@@ -19,6 +19,29 @@ const SCAN: u64 = 2;
 const FREE: u64 = 3;
 const ID: u64 = 65535;
 
+/// Only the final, independently runnable ordinary successor qualifies.
+/// A publication without a matching installed ready owner proves nothing.
+pub(super) fn fallback(cpu: u64) -> bool {
+    if paused() || !crate::preempt::first_online() {
+        return false;
+    }
+    let Some((selection, _)) = *CHOICE.lock() else {
+        return false;
+    };
+    READY[0].lock().as_ref().is_some_and(|w| {
+        let ready = w.thread.instance();
+        w.mode == Mode::Exit
+            && w.host.r.cpu == cpu
+            && ready.cpu == cpu
+            && w.host.unpermitted(ready)
+            && w.host.entry.is_some()
+            && selection & ID == w.host.r.id.principal
+            && (selection >> 32) & 255 == NORMAL
+            && (selection >> 40) & 255 == cpu
+            && selection >> 48 == 5
+    })
+}
+
 struct Facts {
     round: u64,
     cursor: u64,

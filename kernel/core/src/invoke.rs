@@ -41,6 +41,7 @@ pub const NO_METHOD: i64 = -2;
 pub const BAD_HANDLE: i64 = -3;
 pub const WRONG_TYPE: i64 = -4;
 pub const DENIED: i64 = -5;
+pub const TIMEOUT: i64 = -12;
 pub const INVALID: i64 = -7;
 pub const RANGE: i64 = -8;
 pub const UNSUPPORTED: i64 = -17;
@@ -421,10 +422,22 @@ impl BootInfo<'_> {
                 words(out, 32, &[oid, ty, rights, 1, branch, 1, tag, 1]);
                 Reply(0, 0, 0)
             }
-            3..=5 | 7 | 0x501 | 0x502 => match ctx {
-                Context::First(space) => modify(space, 1, req),
-                Context::User(space, role) => modify(space, role.principal(), req),
-            },
+            3..=5 | 7 | 0x501 | 0x502 => {
+                let reply = match ctx {
+                    Context::First(space) => modify(space, 1, req),
+                    Context::User(space, role) => modify(space, role.principal(), req),
+                };
+                // An already terminal result wins even at the deadline.
+                if op == 0x501
+                    && reply.0 == crate::cspace::AGAIN
+                    && b != 0
+                    && b <= self.now_ns(ticks)
+                {
+                    Reply::error(TIMEOUT)
+                } else {
+                    reply
+                }
+            }
             0x401 => {
                 let Context::First(space) = ctx else {
                     return Reply::error(DENIED);

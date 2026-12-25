@@ -343,6 +343,9 @@ pub(crate) fn budget(now: u64) -> bool {
 /// Returns None only when the first subject's ordinary dispatcher owns the
 /// request. Never fall back to bootstrap authority while a carrier is active.
 pub(crate) fn dispatch(req: Request) -> Option<Reply> {
+    if req.number == INVOKE && req.method == 0x419 && !ACTIVE.load(Ordering::Acquire) {
+        return entry::withdraw(req);
+    }
     if !INSTALLED.load(Ordering::Acquire) {
         return None;
     }
@@ -717,9 +720,10 @@ fn launch_from(
     );
     require(w.host.entry.is_none() && w.host.local.is_none() && w.host.roots == (0, 0));
     if let Some(e) = w.host.reserve.take() {
-        e.retire();
+        e.retire(w.host.r, &w.thread)?;
+    } else {
+        w.host.r.release()?;
     }
-    w.host.r.release()?;
     Ok(None)
 }
 

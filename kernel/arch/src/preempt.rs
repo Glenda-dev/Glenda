@@ -63,11 +63,18 @@ pub fn finish() {
     machine::stop_timer().unwrap_or_else(|e| fail(e));
     #[cfg(target_arch = "x86_64")]
     machine::retire_boot_irq().unwrap_or_else(|e| fail(e));
+    FIRST_END.store(0, Ordering::Relaxed);
     *BUDGET.lock() = None;
     log(format_args!(
         "first_replenishments={}",
         REPLENISHMENTS.load(Ordering::Relaxed)
     ));
+}
+
+/// A restored calendar is necessary but not sufficient to retire a
+/// reservation. The boot scheduler must also prove the service handoff.
+pub(super) fn first_online() -> bool {
+    FIRST_END.load(Ordering::Relaxed) != 0 && !RESERVED.load(Ordering::Relaxed)
 }
 
 /// Called on the masked boot CPU only after the exact rescue owner was

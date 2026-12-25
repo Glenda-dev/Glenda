@@ -1,7 +1,7 @@
 """Host-only checks for the versioned boot diagnostic transcript."""
 import unittest
 
-from go_runtime import ENTRY, POLICY, EVENTS, MARKERS, SCAN, DECISION, verify
+from go_runtime import TICKETS, ENTRY, POLICY, EVENTS, MARKERS, SCAN, DECISION, verify
 
 INDEX = "1" * 64
 TIMING = " n=1000 ticks=1000 p50=1 p99=1 p999=1 max=1"
@@ -13,6 +13,10 @@ class DiagnosticTranscript(unittest.TestCase):
         lines = []
         scan = 0
         for event in events:
+            if event in TICKETS:
+                event += (" slots=256 last=619 remove=no_resource consumed=256",
+                          " id=1073741968 ticket=620 revoke=621 sole=busy bound=busy claim=denied wait=timeout",
+                          " ticket=620 polls=2 finish=1 mixed=drained old=stale")[TICKETS.index(event)]
             if event in ENTRY:
                 t = (ENTRY.index(event)+1)*10000000
                 charged = 2000000 if event == ENTRY[1] else 1000
@@ -96,6 +100,19 @@ class DiagnosticTranscript(unittest.TestCase):
                               (b"expires=10005000", b"expires=12005000"),
                               (b"hz=1000000000", b"hz=0"),
                               (b"live=0", b"live=1"), (b"irq=1", b"irq=0")]:
+            self.assertIn(before, serial)
+            with self.subTest(before=before), self.assertRaises(RuntimeError):
+                verify(serial.replace(before, after), "aarch64", INDEX)
+
+    def test_unreserve_tickets(self):
+        serial = self.serial(MARKERS)
+        for before, after in [(b"slots=256", b"slots=255"), (b"last=619", b"last=618"),
+                              (b"last=619", b"last=18446744073709551615"),
+                              (b"consumed=256", b"consumed=255"),
+                              (b"revoke=621", b"revoke=620"), (b"sole=busy", b"sole=ok"),
+                              (b"claim=denied", b"claim=ok"), (b"wait=timeout", b"wait=again"),
+                              (b"ticket=620 polls=2", b"ticket=621 polls=2"),
+                              (b"finish=1", b"finish=2"), (b"mixed=drained", b"mixed=pending")]:
             self.assertIn(before, serial)
             with self.subTest(before=before), self.assertRaises(RuntimeError):
                 verify(serial.replace(before, after), "aarch64", INDEX)

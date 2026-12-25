@@ -21,7 +21,7 @@ LEGACY = (
 )
 
 
-VERSION = 11
+VERSION = 12
 SCHEMA = f"glenda-go-runtime-v{VERSION}"
 RETIRE = re.compile(r"GLENDA:GO_RETIRE generation=([0-9]+) tables=([0-9]+) scrubbed=([0-9]+)")
 TRANSFER = "GLENDA:GO_TRANSFER tasks=2 stacks=2 guards=3 tls=2 replies=1 ack=1"
@@ -104,12 +104,18 @@ RELEASE = "GLENDA:ENTRY_RELEASE id=1073741968 live=0 stale=denied"
 ENTRY = tuple(f"GLENDA:ENTRY_SLICE seq={5+4*i}" for i in range(5))
 CLOCK = re.compile(r"GLENDA:ENTRY_SLICE seq=(\d+) due=(\d+) start=(\d+) end=(\d+) ready=(\d+) expires=(\d+)"
                    r" charged=(\d+) hz=(\d+) irq=(\d+) denied=(\d+) reject=(\d+) next=(\d+) retry=(\d+)", re.ASCII)
-MARKERS = tuple(item for marker in V10 for item in (
+V11 = tuple(item for marker in V10 for item in (
     ((BIND,) if marker == POLICY[0] else ())
     + ((ENTRY[POLICY.index(marker)],) if marker in POLICY else ())
     + (marker,) + ((RELEASE,) if marker == POLICY[-1] else ())
 ))
-EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: V10, 11: MARKERS}
+TICKETS = ("GLENDA:ENTRY_FULL", "GLENDA:ENTRY_PENDING", "GLENDA:ENTRY_FINISH")
+FULL = re.compile(r"GLENDA:ENTRY_FULL slots=256 last=([1-9][0-9]{0,19}) remove=no_resource consumed=256")
+PENDING = re.compile(r"GLENDA:ENTRY_PENDING id=1073741968 ticket=([1-9][0-9]{0,19}) revoke=([1-9][0-9]{0,19})"
+                     r" sole=busy bound=busy claim=denied wait=timeout")
+FINISH = re.compile(r"GLENDA:ENTRY_FINISH ticket=([1-9][0-9]{0,19}) polls=2 finish=1 mixed=drained old=stale")
+MARKERS = V11[:V11.index(RELEASE)] + TICKETS + V11[V11.index(RELEASE):]
+EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: V10, 11: V11, 12: MARKERS}
 
 
 def reservation(line, previous, clock, phase):
@@ -225,8 +231,25 @@ def verify(serial, arch, index, *, version=VERSION, slices=None):
     tasks, pages = [16394, 16395], [2, 3]
     pending = None
     previous, clock, phase, charge = 1, None, None, None
+    last = ticket = None
     for line in lines:
-        if line.startswith("GLENDA:ENTRY_SLICE"):
+        if line.startswith(TICKETS[0]):
+            match = FULL.fullmatch(line)
+            check(version >= 12 and match and last is None, "invalid full ticket pool")
+            last = int(match[1])
+            check(256 <= last < 2**64-2, "invalid last ticket")
+            seen.append(TICKETS[0])
+        elif line.startswith(TICKETS[1]):
+            match = PENDING.fullmatch(line)
+            check(last is not None and match and ticket is None, "unmatched Unreserve")
+            ticket, revoke = map(int, match.groups())
+            check(ticket == last+1 and revoke == ticket+1, "mixed or lost ticket")
+            seen.append(TICKETS[1])
+        elif line.startswith(TICKETS[2]):
+            match = FINISH.fullmatch(line)
+            check(match and ticket == int(match[1]), "wrong Unreserve completion")
+            seen.append(TICKETS[2])
+        elif line.startswith("GLENDA:ENTRY_SLICE"):
             check(version >= 11 and charge is None, "unexpected reserve charge")
             previous, clock, phase, charge = reservation(line, previous, clock, phase)
             seen.append(f"GLENDA:ENTRY_SLICE seq={charge[0]}")

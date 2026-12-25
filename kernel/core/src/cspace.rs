@@ -56,10 +56,15 @@ struct Use {
 struct Ticket {
     id: u64,
     subject: u64,
-    node: usize,
-    // Zero denotes branch closure. A nonzero mask is a local restriction.
-    removed: u64,
+    drain: Drain,
     done: bool,
+}
+
+#[derive(Clone, Copy)]
+enum Drain {
+    // Zero denotes branch closure. A nonzero mask is a local restriction.
+    Rights { node: usize, removed: u64 },
+    Reservation(u64),
 }
 
 /// The small-space layout in §16.2. Node storage is separate so that closing
@@ -327,7 +332,7 @@ impl<const N: usize> Space<N> {
                     .tickets
                     .iter()
                     .flatten()
-                    .any(|t| !t.done && t.node == n)
+                    .any(|t| !t.done && matches!(t.drain, Drain::Rights { node, .. } if node == n))
             {
                 break;
             }
@@ -351,14 +356,18 @@ impl<const N: usize> Space<N> {
         if subject == 0 {
             return Err(INVALID);
         }
-        if self
-            .tickets
-            .iter()
-            .flatten()
-            .any(|t| !t.done && (node == t.node || (removed == 0 && self.below(t.node, node))))
-        {
+        if self.tickets.iter().flatten().any(|t| {
+            let Drain::Rights { node: other, .. } = t.drain else {
+                return false;
+            };
+            !t.done && (node == other || (removed == 0 && self.below(other, node)))
+        }) {
             return Err(BUSY);
         }
+        self.allocate_ticket(subject, Drain::Rights { node, removed })
+    }
+
+    fn allocate_ticket(&mut self, subject: u64, drain: Drain) -> Result<u64, i64> {
         let pos = self
             .tickets
             .iter()
@@ -368,11 +377,54 @@ impl<const N: usize> Space<N> {
         self.tickets[pos] = Some(Ticket {
             id,
             subject,
-            node,
-            removed,
+            drain,
             done: false,
         });
         Ok(id)
+    }
+
+    /// The protected reservation owner alone can acknowledge this drain.
+    /// These records share ticket numbering, capacity, Progress and Finish.
+    pub(crate) fn reserve_drain(
+        &mut self,
+        subject: u64,
+        reservation: u64,
+    ) -> Result<(u64, u64), i64> {
+        if subject == 0 || reservation == 0 {
+            return Err(INVALID);
+        }
+        if !self.tickets.iter().any(Option::is_none) {
+            return Err(NO_RESOURCE);
+        }
+        if self.sequence == u64::MAX {
+            return Err(EXHAUSTED);
+        }
+        let space = self.ensure_instance()?;
+        let id = self.allocate_ticket(subject, Drain::Reservation(reservation))?;
+        Ok((space, id))
+    }
+    pub(crate) fn settle_drain(
+        &mut self,
+        subject: u64,
+        reservation: u64,
+        (space, id): (u64, u64),
+    ) -> Result<(), i64> {
+        if space != self.identity() {
+            return Err(STALE);
+        }
+        let t = self
+            .tickets
+            .iter_mut()
+            .flatten()
+            .find(|t| {
+                t.id == id
+                    && t.subject == subject
+                    && !t.done
+                    && matches!(t.drain,Drain::Reservation(r) if r==reservation)
+            })
+            .ok_or(STALE)?;
+        t.done = true;
+        Ok(())
     }
 
     pub fn revoke(&mut self, subject: u64, h: u64) -> Result<u64, i64> {
@@ -417,25 +469,28 @@ impl<const N: usize> Space<N> {
         if t.done {
             return Ok(());
         }
+        let Drain::Rights { node, removed } = t.drain else {
+            return Err(AGAIN);
+        };
         if self.uses.iter().flatten().any(|u| {
-            if t.removed == 0 {
-                self.below(u.node, t.node)
+            if removed == 0 {
+                self.below(u.node, node)
             } else {
-                u.node == t.node && u.rights & t.removed != 0
+                u.node == node && u.rights & removed != 0
             }
         }) {
             return Err(AGAIN);
         }
-        if t.removed == 0 {
+        if removed == 0 {
             for i in 0..N {
-                if self.nodes[i].is_some() && self.below(i, t.node) {
+                if self.nodes[i].is_some() && self.below(i, node) {
                     self.detach(i);
                     self.collect(i);
                 }
             }
         }
         self.tickets[pos] = Some(Ticket { done: true, ..t });
-        self.collect(t.node);
+        self.collect(node);
         Ok(())
     }
 
@@ -501,6 +556,44 @@ mod tests {
         s.progress(8, id).unwrap();
         s.finish(8, id).unwrap();
         assert_eq!(s.nodes.iter().flatten().count(), 1);
+    }
+
+    #[test]
+    fn exhausted_ticket_serial_has_no_side_effects() {
+        let mut s = Space::<1>::new(1);
+        s.sequence = u64::MAX;
+        assert_eq!(s.reserve_drain(1, 3), Err(EXHAUSTED));
+        assert_eq!(s.identity(), 0);
+        assert!(s.tickets[0].is_none());
+        assert_eq!(s.sequence, u64::MAX);
+    }
+
+    #[test]
+    fn mixed_tickets_cannot_acknowledge_other_drains() {
+        let mut s = Space::<3>::new(1);
+        s.install(1, 3, 2, REV | 1, false).unwrap();
+        let pin = s.admit(1, 1).unwrap();
+        let a = s.revoke(1, 1).unwrap();
+        let b = s.reserve_drain(1, 20).unwrap();
+        let mut other = Space::<3>::new(1);
+        other.reserve_drain(1, 20).unwrap();
+        assert_eq!(other.settle_drain(1, 20, b), Err(STALE));
+        assert_eq!(s.settle_drain(1, 20, (b.0, a)), Err(STALE));
+        assert_eq!(s.settle_drain(2, 20, b), Err(STALE));
+        assert_eq!(s.settle_drain(1, 21, b), Err(STALE));
+        assert_eq!(s.finish(1, b.1), Err(AGAIN));
+        assert_eq!(s.progress(2, b.1), Err(STALE));
+        s.settle_drain(1, 20, b).unwrap();
+        assert_eq!(s.settle_drain(1, 20, b), Err(STALE));
+        s.finish(1, b.1).unwrap();
+        assert_eq!(s.finish(1, a), Err(AGAIN));
+        let c = s.reserve_drain(1, 21).unwrap();
+        s.complete(pin).unwrap();
+        s.finish(1, a).unwrap();
+        assert_eq!(s.progress(1, c.1), Err(AGAIN));
+        assert_eq!(s.finish(1, b.1), Err(STALE));
+        s.settle_drain(1, 21, c).unwrap();
+        s.finish(1, c.1).unwrap();
     }
 
     #[test]

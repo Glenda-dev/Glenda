@@ -2,7 +2,32 @@
 use super::*;
 use core::sync::atomic::AtomicU64;
 use glenda_core::carrier::reserve::Slot;
-use glenda_core::invoke::INVALID;
+use glenda_core::invoke::{Context, INVALID, SELF, TIMEOUT};
+
+// Holds the one boot reservation while the original carrier is off-stack.
+// No pointer to either ticket pool or a service stack crosses Invoke.
+static RETIRING: Mutex<Option<Slot>> = Mutex::new(None);
+pub(super) fn withdraw(req: Request) -> Option<Reply> {
+    let admit = |slot: &mut Slot| {
+        let fallback = rescue::fallback(slot.cpu());
+        slot.unreserve(
+            Context::First(&mut INITIAL.lock()),
+            req.handle,
+            req.args,
+            fallback,
+        )
+        .map_or_else(Reply::error, |ticket| Reply(-16, ticket, 0))
+    };
+    if INSTALLED.load(Ordering::Acquire) {
+        let mut state = THREAD.lock();
+        let w = state.as_mut()?;
+        if w.mode != Mode::Policy {
+            return None;
+        }
+        return Some(admit(&mut w.host.reserve.as_mut()?.slot));
+    }
+    RETIRING.lock().as_mut().map(admit)
+}
 
 const QUANTUM: u64 = 2_000_000;
 static EXHAUSTIONS: AtomicU64 = AtomicU64::new(0);
@@ -70,6 +95,12 @@ pub(super) fn install() {
         fail("entry reservation")
     };
     require(call(ADMIN, args) == Reply::error(BUSY));
+    // No independent recovery handoff exists before the first publication.
+    let remove = |h, args| machine::invoke(gateway, INVOKE, h, 0x419, args);
+    require(remove(SPACE, [id, 0, 0, 0]) == Reply::error(DENIED));
+    require(remove(ADMIN, [id, 0, 1, 0]) == Reply::error(INVALID));
+    require(remove(ADMIN, [id + 1, 0, 0, 0]) == Reply::error(STALE));
+    require(!rescue::fallback(cpu) && remove(ADMIN, [id, 0, 0, 0]) == Reply::error(BUSY));
     let mut state = THREAD.lock();
     let w = state.as_mut().unwrap();
     require(w.host.authorize(w.thread.instance()) == Err(DENIED));
@@ -93,7 +124,6 @@ pub(super) fn install() {
     require(slot.bind(&c, sched, boot, [h, QUANTUM + 1, period]) == Err(INVALID));
     require(slot.bind(&c, sched, boot, [h, QUANTUM, period]).is_ok());
     require(slot.bind(&c, sched, boot, [h, QUANTUM, period]) == Err(BUSY));
-    require(slot.release(id) == Err(BUSY));
     drop(space);
     drop(state);
     log(format_args!(
@@ -176,16 +206,90 @@ impl Entry {
             denied: self.denied,
         }
     }
-    pub(super) fn retire(mut self) {
+    pub(super) fn retire(self, mut r: Reservation, thread: &Carrier) -> Result<(), i64> {
         let id = self.slot.id();
-        require(self.slot.release(id) == Err(BUSY));
-        require(self.slot.unbind().is_ok());
-        require(self.slot.release(id + 1) == Err(STALE));
-        require(self.slot.release(id).is_ok() && self.slot.release(id) == Err(STALE));
+        let gateway = r.id.invoke_va;
+        let h = r.handles[0];
+        require(self.active.is_none() && self.limit == 0 && rescue::fallback(r.cpu));
+        require(RETIRING.lock().replace(self.slot).is_none());
+        let call = |handle, op, a, b| machine::invoke(gateway, INVOKE, handle, op, [a, b, 0, 0]);
+        let remove = || call(ADMIN, 0x419, id, 0);
+        require(remove() == Reply::error(BUSY));
+        RETIRING.lock().as_mut().unwrap().unbind()?;
+        let last = fill_pool(&r, &remove)?;
+        let Reply(-16, ticket, 0) = remove() else {
+            fail("reservation admission")
+        };
+        require(ticket == last.checked_add(1).unwrap() && remove() == Reply::error(BUSY));
+        require(RETIRING.lock().as_mut().unwrap().claim(thread) == Err(DENIED));
+        require(call(h, 0x501, ticket, 0) == Reply::error(DENIED));
+        let poll = |op, t| call(SELF, op, t, 0);
+        require(poll(0x501, ticket) == Reply::error(AGAIN));
+        require(call(SELF, 0x501, ticket, 1) == Reply::error(TIMEOUT));
+        require(poll(0x502, ticket) == Reply::error(AGAIN));
+
+        // Hold a real, distinct rights drain on the pinned management root.
+        // Both occupy the same Space and neither can consume the other.
+        let revoke = INITIAL.lock().revoke(1, h)?;
+        r.ticket = Some(revoke);
+        require(revoke != ticket && poll(0x502, revoke) == Reply::error(AGAIN));
+        log(format_args!(
+            "GLENDA:ENTRY_PENDING id={id} ticket={ticket} revoke={revoke} sole=busy bound=busy claim=denied wait=timeout"
+        ));
+        r.release()?;
+        require(poll(0x501, revoke) == Reply::error(STALE));
+        require(poll(0x501, ticket) == Reply::error(AGAIN));
+        RETIRING
+            .lock()
+            .as_mut()
+            .unwrap()
+            .drained(&mut INITIAL.lock())?;
+        require(remove() == Reply::error(STALE));
+        require(poll(0x501, ticket) == Reply(0, 1, 0) && poll(0x501, ticket) == Reply(0, 1, 0));
+        require(poll(0x502, ticket) == Reply(0, 0, 0));
+        require(
+            poll(0x502, ticket) == Reply::error(STALE)
+                && poll(0x501, ticket) == Reply::error(STALE),
+        );
+        require(RETIRING.lock().take().is_some());
+        log(format_args!(
+            "GLENDA:ENTRY_FINISH ticket={ticket} polls=2 finish=1 mixed=drained old=stale"
+        ));
         log(format_args!(
             "GLENDA:ENTRY_RELEASE id={id} live=0 stale=denied"
         ));
+        Ok(())
     }
+}
+
+/// Fill the actual first CSpace with terminal but unconsumed rights
+/// tickets. Only a derived REV handle is closed. The original CPU grant
+/// stays live and ownership of every outstanding ticket remains explicit.
+#[inline(never)]
+fn fill_pool(r: &Reservation, remove: &impl Fn() -> Reply) -> Result<u64, i64> {
+    let sched = 0x106
+        + r.boot
+            .grants()
+            .position(|g| g.kind == 6 && g.id == r.cpu)
+            .ok_or(DENIED)? as u64;
+    let mut held = [0u64; 256];
+    for id in &mut held {
+        let mut space = INITIAL.lock();
+        let child = space.derive(sched, 8, 0)?;
+        *id = space.revoke(1, child)?;
+        space.progress(1, *id)?;
+    }
+    let last = held[255];
+    require(remove() == Reply::error(glenda_core::cspace::NO_RESOURCE));
+    for id in held {
+        let mut space = INITIAL.lock();
+        space.finish(1, id)?;
+        require(space.finish(1, id) == Err(STALE));
+    }
+    log(format_args!(
+        "GLENDA:ENTRY_FULL slots=256 last={last} remove=no_resource consumed=256"
+    ));
+    Ok(last)
 }
 
 pub(super) struct Record {

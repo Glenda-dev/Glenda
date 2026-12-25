@@ -83,6 +83,7 @@ pub struct Slot {
     claimed: Option<Instance>,
     meter: Meter,
     retired: bool,
+    drain: Option<(u64, u64)>,
 }
 impl Slot {
     /// §0418. Exactly one slot is provisioned for this boot; its protected
@@ -125,7 +126,11 @@ impl Slot {
             claimed: None,
             meter: Meter::new(now, boot.clock_hz(), ns, period)?,
             retired: false,
+            drain: None,
         })
+    }
+    pub fn cpu(&self) -> u64 {
+        self.owner.cpu
     }
     pub fn id(&self) -> u64 {
         self.id
@@ -217,14 +222,58 @@ impl Slot {
         self.bound = false;
         Ok(())
     }
-    pub fn release(&mut self, id: u64) -> Result<()> {
+    /// §0419. The current scheduler supplies the independent fallback proof;
+    /// no wire argument can assert that another execution path exists.
+    pub fn unreserve(
+        &mut self,
+        ctx: crate::invoke::Context,
+        admin: u64,
+        args: [u64; 4],
+        fallback: bool,
+    ) -> Result<u64> {
+        let crate::invoke::Context::First(space) = ctx else {
+            return Err(DENIED);
+        };
+        if space.partition() != 1
+            || admin != ADMIN
+            || require(space, admin, 4, CTL | BIND)?.oid != SPACE
+        {
+            return Err(DENIED);
+        }
+        if args[1..] != [0; 3] {
+            return Err(INVALID);
+        }
+        self.admit(space, args[0], fallback)
+    }
+    fn admit<const N: usize>(
+        &mut self,
+        space: &mut Space<N>,
+        id: u64,
+        fallback: bool,
+    ) -> Result<u64> {
+        if id == self.id && self.drain.is_some() {
+            return Err(BUSY);
+        }
         if self.id != id || self.retired {
             return Err(STALE);
         }
-        if self.bound || self.claimed.is_some() {
+        if self.bound || self.claimed.is_some() || !fallback {
             return Err(BUSY);
         }
+        let ticket = space.reserve_drain(1, id)?;
+        // No failure after the shared ticket is allocated. Block rebinding
+        // and new grants even if Progress is never called by the owner.
         self.retired = true;
+        self.drain = Some(ticket);
+        Ok(ticket.1)
+    }
+
+    /// Called by the protected scheduler after the original carrier and its
+    /// leased backing storage have actually drained. No query can do this.
+    pub fn drained<const N: usize>(&mut self, space: &mut Space<N>) -> Result<()> {
+        let ticket = self.drain.ok_or(STALE)?;
+        space.settle_drain(1, self.id, ticket)?;
+        self.drain = None;
         Ok(())
     }
 }
@@ -278,6 +327,7 @@ mod tests {
             claimed: Some(ready),
             meter: Meter::new(100, 1_000_000_000, 4, 10).unwrap(),
             retired: false,
+            drain: None,
         };
         assert_eq!(slot.open(ready, 100), Err(STALE));
         assert_eq!(slot.open(Instance { cpu: 1, ..active }, 100), Err(STALE));
@@ -298,10 +348,29 @@ mod tests {
         assert_eq!(slot.settle(), Ok(()));
         assert_eq!(slot.settle(), Err(STALE));
         assert_eq!(slot.open(active, 101), Err(DENIED));
-        assert_eq!(slot.release(1), Err(BUSY));
+        let mut s = Space::<1>::new(1);
+        assert_eq!(slot.admit(&mut s, 1, true), Err(BUSY));
         assert_eq!(slot.unbind(), Ok(()));
-        assert_eq!(slot.release(1), Ok(()));
-        assert_eq!(slot.release(1), Err(STALE));
+        assert_eq!(slot.admit(&mut s, 1, false), Err(BUSY));
+        s.install(1, 2, 2, 9, false).unwrap();
+        let pin = s.admit(1, 1).unwrap();
+        let old = s.revoke(1, 1).unwrap();
+        assert_eq!(slot.admit(&mut s, 1, true), Err(crate::cspace::NO_RESOURCE));
+        assert!(!slot.retired && slot.drain.is_none());
+        assert_eq!(s.finish(1, old), Err(AGAIN));
+        s.complete(pin).unwrap();
+        s.finish(1, old).unwrap();
+        let id = slot.admit(&mut s, 1, true).unwrap();
+        assert_eq!(slot.admit(&mut s, 1, true), Err(BUSY));
+        assert_eq!(s.progress(1, id), Err(AGAIN));
+        assert_eq!(s.finish(1, id), Err(AGAIN));
+        assert_eq!(s.finish(1, old), Err(STALE));
+        assert_eq!(slot.drained(&mut Space::<1>::new(1)), Err(STALE));
+        slot.drained(&mut s).unwrap();
+        assert_eq!(slot.drained(&mut s), Err(STALE));
+        assert_eq!(slot.admit(&mut s, 1, true), Err(STALE));
+        s.finish(1, id).unwrap();
+        assert_eq!(s.finish(1, id), Err(STALE));
     }
 
     #[test]
