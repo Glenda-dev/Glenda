@@ -113,6 +113,8 @@ enum Action {
         #[arg(long)]
         test: bool,
     },
+    /// Build an isolated three-ISA signed Go runtime diagnostic ESP.
+    GoDiagnostic,
     /// Package all declared module slices.
     Pack {
         #[arg(long)]
@@ -349,6 +351,45 @@ fn run(cli: Cli) -> Result<()> {
             2,
             install_config(&root, name.as_deref().unwrap_or("default"), *force),
         );
+    }
+    if matches!(cli.command, Action::GoDiagnostic) {
+        ensure!(
+            cli.config.is_none(),
+            "go-diagnostic uses the UEFI base presets"
+        );
+        let mut plans = ["riscv64", "aarch64", "x86_64"]
+            .map(|arch| inputs(&root, Some(&format!("{arch}-uefi-base"))))
+            .into_iter()
+            .collect::<Result<Vec<_>>>()?;
+        let rev = stage(3, build::resolve_llgo(&root, cli.offline))?;
+        let mut binaries = Vec::new();
+        for plan in &mut plans {
+            ensure!(
+                plan.config.modules.is_empty(),
+                "diagnostic requires empty base"
+            );
+            stage(3, build::check(plan))?;
+            let mut artifacts = stage(4, build::compile(plan, cli.offline, None))?;
+            let out = root.join("target/go-diagnostic").join(plan.isa().name());
+            stage(
+                4,
+                exec(
+                    Command::new(root.join("tools/llgo/diagnostic.sh"))
+                        .current_dir(&root)
+                        .env("GLENDA_LLGO_REV", &rev)
+                        .arg(plan.isa().name())
+                        .arg(&out),
+                ),
+            )?;
+            let name = glenda_module::GO_DIAGNOSTIC.to_owned();
+            plan.config.modules.insert(name.clone(), Mode::Kernel);
+            artifacts
+                .modules
+                .insert(name, fs::read(out.join("module.elf"))?);
+            binaries.push((&*plan, artifacts));
+        }
+        stage(5, media::assemble(binaries))?;
+        return Ok(());
     }
     if let Action::Media { presets, test } = &cli.command {
         if cli.config.is_some() {

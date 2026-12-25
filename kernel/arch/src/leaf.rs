@@ -2,6 +2,8 @@
 //! They run with kernel privilege and must obey their C ABI. This is not a
 //! general module manager or a grant of execution authority to other files.
 
+mod receive;
+
 use crate::{
     machine,
     paging::{PAGE, Tables},
@@ -153,9 +155,10 @@ impl Arena {
     }
 
     fn execute(&self, boot: &BootInfo<'_>, image: Image) -> Result<&'static str, &'static str> {
-        let (argument, expected) = match image.name {
-            "execution" => (0x28, 4),
-            "virtio-blk" => ((1 << 32) | (1 << 9) | (1 << 28), (1 << 32) | (1 << 9)),
+        let ordinary = match image.name {
+            glenda_module::GO_DIAGNOSTIC => None,
+            "execution" => Some((0x28, 4)),
+            "virtio-blk" => Some(((1 << 32) | (1 << 9) | (1 << 28), (1 << 32) | (1 << 9))),
             _ => return Err("unknown leaf ABI"),
         };
         let mut tables = Tables::temporary(
@@ -204,24 +207,31 @@ impl Arena {
             return Err("leaf entry");
         }
         machine::activate(tables.root, tables.low);
-        // SAFETY: The module loader matched the compiled-in digest for this
-        // machine and validated the RX entry. Its C ABI uses an independent
-        // guarded stack. The host stack and return code remain pinned.
-        let (value, empty, read) = unsafe {
-            (
-                glenda_leaf_call(image.entry, STACK + STACK_BYTES, 1, argument),
-                glenda_leaf_call(image.entry, STACK + STACK_BYTES, 1, 0),
-                probe.map(|p| glenda_leaf_call(image.entry, STACK + STACK_BYTES, 2, p.dma)),
-            )
+        let result = if let Some((argument, expected)) = ordinary {
+            // SAFETY: Signature, machine and RX entry were checked. The C ABI
+            // uses a guarded stack while the kernel return path remains pinned.
+            let (value, empty, read) = unsafe {
+                (
+                    glenda_leaf_call(image.entry, STACK + STACK_BYTES, 1, argument),
+                    glenda_leaf_call(image.entry, STACK + STACK_BYTES, 1, 0),
+                    probe.map(|p| glenda_leaf_call(image.entry, STACK + STACK_BYTES, 2, p.dma)),
+                )
+            };
+            if (value, empty) == (expected, 0) {
+                Ok(read)
+            } else {
+                Err("leaf result")
+            }
+        } else {
+            receive::run(&image);
+            Ok(None)
         };
         let active = machine::root();
         machine::activate(self.root, self.low);
         if machine::root() != self.root || active != tables.root {
             return Err("leaf root");
         }
-        if (value, empty) != (expected, 0) {
-            return Err("leaf result");
-        }
+        let read = result?;
         log(format_args!("GLENDA:MODULE {}", image.name));
         if let (Some(p), Some(status)) = (probe, read) {
             p.finish(status)?;

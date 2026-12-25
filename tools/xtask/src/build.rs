@@ -358,8 +358,12 @@ pub fn resolve(plan: &Plan, offline: bool) -> Result<Option<String>> {
     if !plan.native.values().any(|m| m.language == "go") {
         return Ok(None);
     }
-    let result = Command::new(plan.root.join("tools/llgo/resolve.sh"))
-        .current_dir(&plan.root)
+    resolve_llgo(&plan.root, offline).map(Some)
+}
+
+pub fn resolve_llgo(root: &Path, offline: bool) -> Result<String> {
+    let result = Command::new(root.join("tools/llgo/resolve.sh"))
+        .current_dir(root)
         .arg(if offline { "--offline" } else { "--online" })
         .stderr(std::process::Stdio::inherit())
         .output()?;
@@ -370,5 +374,5 @@ pub fn resolve(plan: &Plan, offline: bool) -> Result<Option<String>> {
         "invalid LLGo revision"
     );
     println!("LLGo NewGen dev {revision}");
-    Ok(Some(revision))
+    Ok(revision)
 }

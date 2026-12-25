@@ -27,15 +27,39 @@ GLENDA_TEST_ARCHES="riscv64 aarch64 x86_64" tools/llgo/test.sh
 
 探针先调用编译器生成的全局根登记函数。父帧分配期间，它核对 TLS 中的子帧及编译器写入的影子根，并将实际内部指针交给[全停顿参照收集器](../../runtime/go/src/collector.rs)。挂起后由任务表持有根，再清理 TLS 暂存引用。恢复前重新检查帧对与等待凭据。第一次事件使子恢复返回 1，保留原帧并产生新的等待凭据。第二次事件返回 0，LLGo 解开父子链接、调用一次释放帮助函数，读回参数并写出结果。Rust 在影子根弹出后回收两个槽。输入 31 和 11 的即时与挂起路径均须返回 42。旧等待、重复事件、跨代任务、错误的帧地址和未解链的完成均有拒绝检查。
 
-## 内核路径与后续接线
+## 可卸载的内核诊断模块
 
-[内核启动](../../kernel/arch/src/platform.rs) 的 `GLENDA:GO_RUNTIME_CHECK` 当前表示 Rust 生命周期与参照收集器自检通过。实际模块经 [leaf 加载器](../../kernel/arch/src/leaf.rs) 进入 `glenda_leaf_call`。[常驻叶服务支持](../../runtime/go/leaf.rs) 只提供受控网关、检查异常等有限支持。宿主静态探针不会随服务进入启动盘。该启动标记不能证明内核已运行生成的协程。
+在已备妥三种架构的 QEMU、EDK II 固件和离线构建工具的工作目录执行以下命令。诊断使用独立 ESP，无需连接 Alpine 数据卷。
 
-将此路径用于可卸载的内核模块前，需要依次落实以下边界。
+```sh
+cargo xtask --offline go-diagnostic
+python3 -B tests/boot/go_runtime.py --output target/reports/go-runtime
+python3 -B tests/boot/go_runtime.py --review target/reports/go-runtime
+```
 
-1. 由装载器从批准的代码与元数据中登记每个入口、帧图、恢复地址和实例代次。代码、类型和回调在排空前保持映射。每个载体独占 TLS 和影子栈，替换探针的进程级单例。
-2. 由拥有者在提交等待前生成凭据，在受控栈上调用生成入口。发布任务根后才能清除 TLS 和暴露可唤醒状态。唤醒经原凭据核对，恢复必须走受检入口。当前适配器只支持串行、固定父子帧的标量接收。
-3. 将全局根、影子根、所有任务链和运行时持有的引用统一纳入暂停协议。与全停顿结果对照后再接并发屏障、跨载体迁移和卸载。受损实例必须保持封闭。
+输出目录必须尚未存在。`--review` 从现有镜像和串口记录离线复核。省略两个参数时只检查产物。若构建位于隔离树，为两个检查命令指定 `--target /path/to/tree/target`。启动脚本按 ARM64、RV64、AMD64 顺序运行，每次一台单核 2 GiB 虚拟机。Linux 宿主的 MemAvailable 低于 5 GiB 时等待。
+
+[构建脚本](../../tools/llgo/diagnostic.sh) 将同一份 LLGo IR 与 [C ABI 转发层](../../tools/llgo/testdata/diagnostic.c) 链接成只导出 `glenda_entry` 的独立静态 PIE。三个模块切片位于 `target/go-diagnostic/<arch>/module.elf`。打包使用各架构原有 `*-uefi-base` 内核和加载器，输出 `target/image/glenda-go-diagnostic/debug/universal/glenda.img`。测试函数与恢复函数仅在模块中。签名域 `Glenda/1/7/kernel/go-receive-v1` 绑定内核与模块容器摘要。角色只允许 ID 2、内核模式、单个模块且无常驻绑定。不能把这个签名用于普通叶模块或常驻服务。
+
+[正式叶加载器](../../kernel/arch/src/leaf.rs) 校验签名和模块散列，按机器类型选择切片，重定位并建立临时 W^X 映射与独立保护栈。[内核载体](../../kernel/arch/src/leaf/receive.rs) 先确认模块的私有恢复入口落在可执行段内，再进入 Rust 执行器。TLS、影子根、通道事件和帧池归第一颗启动 CPU 所有。挂起后控制权回到内核，后续恢复重新从受保护栈进入模块。运行时在父帧分配时检查内部指针根，等待期间从任务表重新枚举它。活跃任务阻止排空，重复通知被拒绝。完成后断开模块全局引用，恢复原页表并清空整个临时区域。
+
+[验收脚本](../../tests/boot/go_runtime.py) 对照实际 ESP、普通基础内核及三个模块 ELF，检查每份日志中以下事件各出现一次且顺序正确。
+
+```text
+GLENDA:GO_IMMEDIATE result=42
+GLENDA:GO_SUSPEND frames=2 unload=busy
+GLENDA:GO_RESUSPEND roots=1
+GLENDA:GO_RETURN result=42 release=1
+GLENDA:GO_DRAIN
+GLENDA:MODULE go-receive
+GLENDA:UNLOAD go-receive
+```
+
+还须观察签名准入和卸载后的用户态 IPC 与 `GLENDA:PASS`。三架构最终串行验证使用同一张 ESP，SHA-256 为 `3c7f2ec8d95e1fc2a61dc8f57980542747dd1898a93c458835b74bfe60194726`。在同一隔离工作目录中另行构建普通三架构 UEFI 媒体，三个架构的 kernel.elf 各自与基础版本逐字节相同，两份内核 FatELF 的 SHA-256 均为 `86288e8f9219c03d80f8bc902b2d45f67c6c77e3cb4332b9b3b735d6908f91e7`。该摘要属于本次独立开发密钥及构建输入。重新生成密钥会改变结果。报告记录各架构串口及镜像散列，离线回放可检查它们的一致性。报告本身没有独立签名。
+
+## 后续接线
+
+[内核启动](../../kernel/arch/src/platform.rs) 的 `GLENDA:GO_RUNTIME_CHECK` 仍只表示 Rust 状态机自检通过。[常驻服务支持](../../runtime/go/leaf.rs) 仍使用受控网关与有限检查助手。诊断模块使用固定的单载体与标量通道事件，未将通用协程调度引入常驻服务。推广前还需要按模块代次登记每个函数、帧图、全局根和回调，引入真实多载体所有权与等待结算，将所有存活引用纳入统一暂停、并发屏障和卸载协议。
 
 | 设计向量 | 当前已验证范围与缺口 |
 | --- | --- |
@@ -43,6 +67,6 @@ GLENDA_TEST_ARCHES="riscv64 aarch64 x86_64" tools/llgo/test.sh
 | G2、G3 | 两层帧、再次挂起、一次性事件和返回。尚缺多级 Go 调用、defer、select、跨 M 与真实 IPC 结算。 |
 | G4 | 静止快照、内部指针、精确位图与根交接。尚缺并发标记及写屏障。 |
 | G5、G7 | 没有暂停保底调度或生产性能验收数据。 |
-| G6 | 执行器拒绝带任务排空及旧代等待。尚缺模块回调和类型读者的完整卸载验证。 |
+| G6 | 诊断模块实际排空和卸载，宿主单测拒绝旧代等待。尚缺反复热重载以及模块回调和类型读者的完整卸载验证。 |
 | G8、G9 | 尚未在生成的 Go 执行路径验证 KHandle 与 Direct Dispatch。 |
 | G10 至 G13 | 尚未接入跨服务同步调用的主体切换、实际栈容量检查、嵌套退出和故障恢复。 |

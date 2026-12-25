@@ -38,6 +38,25 @@ pub fn seal(
     modules: &[serde_json::Value],
     bindings: Option<&glenda_module::resident::Policy<'_>>,
 ) -> Result<String> {
+    if modules
+        .iter()
+        .any(|m| m["name"] == glenda_module::GO_DIAGNOSTIC)
+    {
+        ensure!(
+            modules.len() == 1
+                && bindings.is_none()
+                && modules[0]["id"] == 2
+                && modules[0]["file"] == "m0000002.fat"
+                && modules[0]["mode"] == "kernel",
+            "invalid diagnostic catalog"
+        );
+        let hash = modules[0]["sha256"]
+            .as_str()
+            .context("missing diagnostic digest")?;
+        let message =
+            glenda_module::diagnostic_message(kernel, hash).map_err(anyhow::Error::msg)?;
+        return Ok(hex::encode(key.sign(&message).to_bytes()));
+    }
     let hashes = glenda_module::NAMES.map(|name| {
         modules
             .iter()
@@ -53,6 +72,39 @@ mod tests {
     use super::*;
     use glenda_module::Approval;
     use serde_json::json;
+
+    #[test]
+    fn receive_signature_is_exclusive() {
+        let key = SigningKey::from_bytes(&[0x45; 32]);
+        let public = hex::encode(key.verifying_key().as_bytes());
+        let kernel = "11".repeat(32);
+        let item = json!({"name":"go-receive","id":2,"mode":"kernel","file":"m0000002.fat","sha256":"22".repeat(32)});
+        let sig = seal(&key, &kernel, std::slice::from_ref(&item), None).unwrap();
+        let mut catalog = json!({"version":1,"abi":1,"revision":7,"kernel":"kernel.fatelf","sha256":kernel,"approval":sig,"modules":[item]});
+        let valid = |c: &serde_json::Value| {
+            Approval::verify(&serde_json::to_vec(c).unwrap(), 1, &public).is_ok()
+        };
+        assert!(valid(&catalog));
+        for (field, value) in [
+            ("name", json!("execution")),
+            ("id", json!(3)),
+            ("mode", json!("user")),
+            ("sha256", json!("33".repeat(32))),
+            ("file", json!("m0000003.fat")),
+        ] {
+            let mut bad = catalog.clone();
+            bad["modules"][0][field] = value;
+            assert!(!valid(&bad));
+        }
+        catalog["modules"][0]["name"] = json!("execution");
+        let ordinary = catalog["modules"][0].clone();
+        let sig = seal(&key, &kernel, std::slice::from_ref(&ordinary), None).unwrap();
+        catalog["approval"] = json!(sig);
+        assert!(valid(&catalog));
+        catalog["modules"][0] = item.clone();
+        assert!(!valid(&catalog));
+        assert!(seal(&key, &kernel, &[item, ordinary], None).is_err());
+    }
 
     #[test]
     fn signed_resident_catalog_covers_resolved_idl_authority() {

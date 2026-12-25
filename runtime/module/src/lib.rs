@@ -186,6 +186,20 @@ pub fn message(
     Ok(data)
 }
 
+/// Boot-only ABI. This role cannot be combined with any ordinary module.
+/// The resident role array, its exact cardinality and both older signature
+/// domains remain independent of diagnostic builds.
+pub const GO_DIAGNOSTIC: &str = "go-receive";
+
+pub fn diagnostic_message(kernel: &str, module: &str) -> Result<[u8; 160]> {
+    let mut data = [0; 160];
+    let domain = b"Glenda/1/7/kernel/go-receive-v1";
+    data[..domain.len()].copy_from_slice(domain);
+    hex::decode_to_slice(kernel, &mut data[62..94]).map_err(|_| "kernel digest")?;
+    hex::decode_to_slice(module, &mut data[94..126]).map_err(|_| "module digest")?;
+    Ok(data)
+}
+
 fn valid_file(s: &str, id: u32) -> bool {
     s.strip_prefix('m')
         .and_then(|s| s.strip_suffix(".fat"))
@@ -216,8 +230,21 @@ impl<'a> Approval<'a> {
             return Err("module product");
         }
         let mut hashes = [None; NAMES.len()];
+        let mut diagnostic = None;
         let mut prev = None;
         for (i, item) in catalog.modules.iter().enumerate() {
+            if item.name == GO_DIAGNOSTIC {
+                if count != 1
+                    || item.id != 2
+                    || item.mode != "kernel"
+                    || !valid_file(item.file, 2)
+                    || catalog.bindings.is_some()
+                {
+                    return Err("diagnostic module authority");
+                }
+                diagnostic = Some(item.sha256);
+                continue;
+            }
             let pos = NAMES
                 .iter()
                 .position(|&n| n == item.name)
@@ -237,11 +264,12 @@ impl<'a> Approval<'a> {
         hex::decode_to_slice(public, &mut key).map_err(|_| "approval key")?;
         hex::decode_to_slice(catalog.approval, &mut sig).map_err(|_| "approval signature")?;
         let key = VerifyingKey::from_bytes(&key).map_err(|_| "approval key")?;
-        key.verify_strict(
-            &message(catalog.sha256, hashes, catalog.bindings.as_ref())?,
-            &Signature::from_bytes(&sig),
-        )
-        .map_err(|_| "unapproved module catalog")?;
+        let signed = match diagnostic {
+            Some(hash) => diagnostic_message(catalog.sha256, hash)?,
+            None => message(catalog.sha256, hashes, catalog.bindings.as_ref())?,
+        };
+        key.verify_strict(&signed, &Signature::from_bytes(&sig))
+            .map_err(|_| "unapproved module catalog")?;
         Ok(Self { catalog })
     }
 
@@ -272,6 +300,7 @@ impl<'a> Approval<'a> {
         }
         let name = NAMES
             .into_iter()
+            .chain([GO_DIAGNOSTIC])
             .find(|&n| n == item.name)
             .ok_or("unknown module")?;
         let image = materialize(select(fat, machine)?, machine, base, memory)?;

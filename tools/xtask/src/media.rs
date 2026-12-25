@@ -111,11 +111,19 @@ pub fn assemble(inputs: Vec<(&Plan, Artifacts)>) -> Result<Media> {
             }
         }
         plan.root
-            .join(if plan.config.modules.contains_key("linux-persona") {
-                "target/image/glenda-alpine"
-            } else {
-                "target/image/glenda-uefi"
-            })
+            .join(
+                if plan
+                    .config
+                    .modules
+                    .contains_key(glenda_module::GO_DIAGNOSTIC)
+                {
+                    "target/image/glenda-go-diagnostic"
+                } else if plan.config.modules.contains_key("linux-persona") {
+                    "target/image/glenda-alpine"
+                } else {
+                    "target/image/glenda-uefi"
+                },
+            )
             .join(plan.profile())
             .join("universal")
     };
