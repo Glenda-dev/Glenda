@@ -102,3 +102,41 @@ for arch, report in analyze("target/bench/before", "target/bench/one-run").items
 PY
 python3 -B -m unittest discover -s tests/bench
 ```
+
+## Native user IPC
+
+Build an independent Release ESP for two unprivileged programs. This target
+does not boot Alpine. The regular kernel and loaders are built without the
+sampling feature. Choose one available host CPU and a fresh output directory.
+
+```sh
+cargo xtask --offline ipc-bench
+python3 -B tests/bench/test_native.py
+python3 -B tests/bench/native.py run target/bench/native --cpu 31 --boots 7
+python3 -B tests/bench/native.py replay target/bench/native --sha256 "$REPORT_SHA256"
+```
+
+Use the digest printed by the run as `REPORT_SHA256`. For paired trials,
+pass `--image "$BEFORE"` and `--compare "$AFTER"` with separate directories
+containing `glenda.img` and `slices.json`. The runner validates the kernel
+slices and requires identical loaders. It rotates ISA order each round and
+alternates which disk boots first. QEMU uses one vCPU and fresh UEFI variables.
+The report includes hashes of the firmware, media and each raw console log.
+
+Each boot first exercises immediate and interrupted Call and Short. Then the
+sender runs four blocks in Short, Call, Call, Short order. Each block has
+145 requests. The 144 intervals span consecutive sender entries to the
+scheduler. Each includes the handoff, the receiver's user code adding 10 and
+20, reply, next accept, resumption and the sender's return-value checks.
+The first 16 intervals of each block warm the path. The remaining 128 per
+block yield 256 samples per method per boot. The kernel reads its existing
+permit counter and prints samples only after both programs exit. All 584
+deliveries must succeed and the queue, cancellation and permission checks
+remain active.
+
+Replay recomputes nearest-rank percentiles from counter ticks and verifies
+the report byte for byte. Each summary is the median of the corresponding
+per-boot statistics. Paired change is the median of individual p50 percentage
+changes. Negative values mean lower latency. These are guest-observed
+round-trip times on the recorded emulator, including trap and scheduling
+costs. They do not establish throughput on physical hardware.

@@ -122,6 +122,8 @@ enum Action {
     GoDiagnostic,
     /// Build four independently loaded Go leaves for nested call diagnostics.
     GoChainDiagnostic,
+    /// Measure unprivileged Short and Call round trips on a separate three-ISA ESP.
+    IpcBench,
     /// Package all declared module slices.
     Pack {
         #[arg(long)]
@@ -312,6 +314,7 @@ fn validate_media(a: &Plan, b: &Plan) -> Result<()> {
     );
     ensure!(
         a.profile() == b.profile()
+            && a.native_bench == b.native_bench
             && a.config.modules == b.config.modules
             && a.config.bindings == b.config.bindings,
         "inconsistent multi-ISA products"
@@ -358,6 +361,29 @@ fn run(cli: Cli) -> Result<()> {
             2,
             install_config(&root, name.as_deref().unwrap_or("default"), *force),
         );
+    }
+    if matches!(cli.command, Action::IpcBench) {
+        ensure!(cli.config.is_none(), "ipc-bench uses three release presets");
+        let mut plans = ["riscv64", "aarch64", "x86_64"]
+            .map(|arch| inputs(&root, Some(&format!("{arch}-uefi-release"))))
+            .into_iter()
+            .collect::<Result<Vec<_>>>()?;
+        let rev = stage(3, build::resolve_llgo(&root, cli.offline))?;
+        let mut binaries = Vec::new();
+        for plan in &mut plans {
+            ensure!(
+                plan.config.bindings.is_empty()
+                    && !plan.config.modules.contains_key("linux-persona"),
+                "ipc-bench needs unbound native products"
+            );
+            plan.config.product.name = format!("glenda-{}-ipc-bench", plan.isa().name());
+            plan.native_bench = true;
+            stage(3, build::check(plan))?;
+            let artifacts = stage(4, build::compile(plan, cli.offline, Some(&rev)))?;
+            binaries.push((&*plan, artifacts));
+        }
+        stage(5, media::assemble(binaries))?;
+        return Ok(());
     }
     if matches!(
         cli.command,
@@ -705,6 +731,33 @@ mod tests {
         r.select("virtio-blk").unwrap();
         assert!(require_block_driver(&r).is_err());
         assert!(validate_media(&a, &r).is_err());
+    }
+
+    #[test]
+    fn native_bench_is_release_kernel_only() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap();
+        let mut a = inputs(root, Some("aarch64-uefi-release")).unwrap();
+        let mut r = inputs(root, Some("riscv64-uefi-release")).unwrap();
+        let mut debug = inputs(root, Some("x86_64-uefi")).unwrap();
+        assert!(!build::graph(&a, true).unwrap().contains("native-bench"));
+        a.native_bench = true;
+        assert!(validate_media(&a, &r).is_err());
+        r.native_bench = true;
+        validate_media(&a, &r).unwrap();
+        debug.native_bench = true;
+        assert!(build::graph(&debug, true).is_err());
+        for plan in [&a, &r] {
+            let graph = build::graph(plan, true).unwrap();
+            let mut commands = graph.lines().filter(|line| line.contains("native-bench"));
+            let command = commands.next().unwrap();
+            assert!(command.contains("--release --features native-bench"));
+            assert!(command.contains("--package glenda-entry"));
+            assert!(commands.next().is_none());
+        }
     }
 
     #[test]

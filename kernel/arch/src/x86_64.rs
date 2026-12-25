@@ -267,6 +267,7 @@ pub fn enter_user(root: u64, pc: u64, sp: u64, _kernel_sp: u64, rx: u64) -> ! {
 }
 
 global_asm!(include_str!("x86_64/fixture.S"),
+    rounds=const crate::user::ROUNDS,
     timer_page=const crate::user::TIMER_PAGE,
     rx_page=const crate::user::RX,
     kernel=const crate::platform::BASE as i64);

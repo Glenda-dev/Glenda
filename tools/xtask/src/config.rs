@@ -244,6 +244,8 @@ pub struct Native {
 }
 
 pub struct Plan {
+    /// Only the dedicated benchmark command can enable instrumentation.
+    pub native_bench: bool,
     pub native: Map<String, Native>,
     pub root: PathBuf,
     pub source: PathBuf,
@@ -610,6 +612,7 @@ impl Plan {
         }
         Ok(Self {
             root: root.into(),
+            native_bench: false,
             source,
             config,
             connections,

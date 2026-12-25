@@ -27,6 +27,13 @@ const TX: u64 = 0x2_1000;
 const STACK: u64 = 0x3_0000;
 pub const TIMER_PAGE: u64 = 0x4_0000;
 
+#[cfg(feature = "native-bench")]
+mod bench;
+#[cfg(feature = "native-bench")]
+pub const ROUNDS: usize = bench::ROUNDS;
+#[cfg(not(feature = "native-bench"))]
+pub const ROUNDS: usize = 0;
+
 struct Mapping {
     root: u64,
     rx: u64,

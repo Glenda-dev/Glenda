@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[features]
+native-bench = []
+
 [target.'cfg(target_os = "none")'.dependencies]
 glenda-core = { path = "../core" }
 spin = { version = "0.9.9", default-features = false, features = ["once", "spin_mutex"] }

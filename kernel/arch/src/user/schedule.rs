@@ -12,7 +12,9 @@ pub(super) struct Schedule {
     issued: u64,
     left: [u64; 2],
     other_wake: Option<u64>,
-    deliveries: u8,
+    deliveries: u16,
+    #[cfg(feature = "native-bench")]
+    previous: u64,
     cpu: u32,
 }
 
@@ -43,6 +45,8 @@ impl Schedule {
             left: [0; 2],
             other_wake: None,
             deliveries: 0,
+            #[cfg(feature = "native-bench")]
+            previous: 0,
             cpu: 0,
         }
     }
@@ -229,6 +233,10 @@ impl Schedule {
                 (self.switch(boot, regs, next, wake), false)
             }
             Dispatch::Deliver(_) | Dispatch::Short(_) => {
+                #[cfg(feature = "native-bench")]
+                if let Some(index) = self.deliveries.checked_sub(4) {
+                    bench::observe(&mut self.previous, index as usize, ticks, req);
+                }
                 let wake = match result {
                     Dispatch::Deliver(reply) => Some(reply),
                     Dispatch::Short(values) => {
@@ -264,7 +272,7 @@ impl Schedule {
             .unwrap_or_else(|_| fail("user retirement"));
         if self.active == UserRole::Receiver {
             if calls {
-                if self.deliveries != 4
+                if usize::from(self.deliveries) != 4 + 4 * ROUNDS
                     || test.receiver_timer.load(Ordering::Acquire) != 2
                     || self.pair.cursors() != (2, 1, 1, 4)
                 {
@@ -287,6 +295,8 @@ impl Schedule {
             fail("user CQ accounting");
         }
         machine::stop_timer().unwrap_or_else(|e| fail(e));
+        #[cfg(feature = "native-bench")]
+        bench::report(test.boot.clock_hz(), self.deliveries);
         log(format_args!("GLENDA:USER_CANCEL"));
         log(format_args!("GLENDA:USER"));
         log(format_args!("GLENDA:PASS"));

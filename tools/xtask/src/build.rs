@@ -229,7 +229,10 @@ pub fn graph(plan: &Plan, offline: bool) -> Result<String> {
             }
             _ => "",
         };
-        let opt = if profile == "release" {
+        let opt = if rule == "kernel" && plan.native_bench {
+            ensure!(profile == "release", "benchmark requires release kernels");
+            "--release --features native-bench"
+        } else if profile == "release" {
             "--release"
         } else {
             ""

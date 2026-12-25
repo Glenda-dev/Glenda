@@ -626,6 +626,22 @@ glenda_user_read_kernel:
     expect_word s3, 72, 1
     expect_word s3, 128, 1
     expect_word s3, 192, 4
+    .if {rounds}
+    .macro send_bench op, extra, count
+    li s9, \count
+8:
+    ipc_call s7, \op, s8, 10, 20, 0, 0, 30, \extra
+    addi s9, s9, -1
+    bnez s9, 8b
+    .endm
+    send_bench 0x60d, 41, {rounds}
+    send_bench 0x60f, 0, 2*{rounds}
+    send_bench 0x60d, 41, {rounds}
+    expect_word s3, 64, 1
+    expect_word s3, 72, 1
+    expect_word s3, 128, 1
+    expect_word s3, 192, 4
+    .endif
 .Lqueued:
     // Leave this message queued for cancellation.
     addi s4, s4, 128
@@ -756,6 +772,49 @@ glenda_user_short_return:
     .endm
     receive_short 4
     receive_short 5
+    .if {rounds}
+    .macro serve_bench op, count
+    li s9, \count
+8:
+    addi s5, s5, 1
+    mv a0, s4
+    li a1, \op
+    mv a2, s6
+    li a3, 0
+    li a4, 0
+    li a5, 0
+    mv a7, s2
+    ecall
+    bnez a0, .Luser_fail
+    .if \op == 0x60e
+    expect_reg a1, 9
+    bne a2, s5, .Luser_fail
+    expect_reg a3, 3
+    add a4, a4, a5
+    .else
+    bne a1, s5, .Luser_fail
+    expect_reg a2, 3
+    fence r, rw
+    expect_word s3, 8, 9
+    ld a4, 72(s3)
+    ld t0, 80(s3)
+    add a4, a4, t0
+    .endif
+    mv a0, s4
+    li a1, 0x602
+    mv a2, s5
+    li a3, 0
+    li a5, 0
+    mv a7, s2
+    ecall
+    bnez a0, .Luser_fail
+    addi s9, s9, -1
+    bnez s9, 8b
+    .endm
+    serve_bench 0x60e, {rounds}
+    serve_bench 0x615, 2*{rounds}
+    serve_bench 0x60e, {rounds}
+    .endif
     ipc_call s4, 0x615, s6, 0, 0, -11, 0, 0
 .Luser_ok:
     li a2, 0
@@ -772,6 +831,7 @@ glenda_user_short_return:
     ecall
     unimp
 "#,
+    rounds = const crate::user::ROUNDS,
     timer_page = const crate::user::TIMER_PAGE,
     rx_page = const crate::user::RX,
     kernel = const crate::platform::BASE as i64

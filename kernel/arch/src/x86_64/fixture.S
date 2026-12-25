@@ -135,6 +135,22 @@ glenda_user_read_kernel:
     word r12,72,1
     word r12,128,1
     word r12,192,4
+    .if {rounds}
+    .macro send_bench op, extra, count
+    mov ebx,\count
+8:
+    invoke 0x49,\op,3,10,20,0,0,30,0x474c0001,\extra
+    dec ebx
+    jnz 8b
+    .endm
+    send_bench 0x60d,41,{rounds}
+    send_bench 0x60f,0,2*{rounds}
+    send_bench 0x60d,41,{rounds}
+    word r12,64,1
+    word r12,72,1
+    word r12,128,1
+    word r12,192,4
+    .endif
 .Lqueued:
     add r14,128
     add r15,128
@@ -246,6 +262,40 @@ glenda_user_short_return:
     .endm
     receive_short 4
     receive_short 5
+    .if {rounds}
+    .macro serve_bench op,count
+    mov ebx,\count
+8:
+    inc r15
+    mov rdi,r14
+    mov esi,\op
+    mov rdx,-1
+    xor r10d,r10d
+    xor r8d,r8d
+    xor r9d,r9d
+    mov eax,0x474c0001
+    syscall
+    expect rax,0
+    .if \op == 0x60e
+    expect rdx,9
+    expect r8,r15
+    expect rdi,3
+    lea r8,[rsi+r10]
+    .else
+    expect rdx,r15
+    expect r8,3
+    word r12,8,9
+    mov r8,[r12+72]
+    add r8,[r12+80]
+    .endif
+    invoke r14,0x602,r15,0,r8,0,0,0
+    dec ebx
+    jnz 8b
+    .endm
+    serve_bench 0x60e,{rounds}
+    serve_bench 0x615,2*{rounds}
+    serve_bench 0x60e,{rounds}
+    .endif
     invoke r14,0x615,-1,0,0,-11,0,0
 .Lok:
     xor edx,edx
