@@ -7,8 +7,8 @@ use crate::{
 };
 
 pub const USER_SELF: u64 = 0x11;
-const USER_SPACE: u64 = 0x13;
-const USER_ADDRESS: u64 = 0x14;
+pub(crate) const USER_SPACE: u64 = 0x13;
+pub(crate) const USER_ADDRESS: u64 = 0x14;
 pub const USER_NOTIFY: u64 = 0x15;
 pub const USER_FRAME: u64 = 0x42;
 

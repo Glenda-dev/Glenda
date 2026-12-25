@@ -432,9 +432,10 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
             return Err(AGAIN);
         }
         let reserved = self.head - self.tail;
+        let signals = reserved + u64::from(self.direct_active());
         if self.head == u64::MAX
-            || u64::MAX - self.event_seq <= reserved
-            || u64::MAX - self.completion.seq <= reserved + u64::from(self.direct_active())
+            || u64::MAX - self.event_seq <= signals
+            || u64::MAX - self.completion.seq <= signals
         {
             return Err(EXHAUSTED);
         }
@@ -781,7 +782,7 @@ pub fn exercise() -> Result<(), i64> {
     {
         return Err(INVALID);
     }
-    let before = c.cursors();
+    let (head, ack, tail, event) = c.cursors();
     for early_wake in [false, true] {
         let token = c.accept(r, 0, u64::MAX, 0)?;
         let regs = c.short(h, [3, 10, 20, 41], 0, 0, r, token)?;
@@ -800,7 +801,7 @@ pub fn exercise() -> Result<(), i64> {
         };
         if result != Reply(0, 0, 30)
             || c.collect_short(1, 41) != Err(STALE)
-            || c.cursors() != before
+            || c.cursors() != (head, ack, tail, event + u64::from(early_wake))
         {
             return Err(INVALID);
         }

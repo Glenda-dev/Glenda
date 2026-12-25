@@ -694,13 +694,13 @@ glenda_user_read_kernel:
     ldr x9, [\base, #\off]
     expect_reg x9, \val
     .endm
-    .macro ipc_call handle, method, p0, p1, p2, status, out0, out1
+    .macro ipc_call handle, method, p0, p1, p2, status, out0, out1, p3=0
     mov x0, \handle
     mov x1, #\method
     mov x2, \p0
     mov x3, #\p1
     mov x4, #\p2
-    mov x5, #0
+    mov x5, #\p3
     mov x8, x20
     svc #0
     expect_reg x0, \status
@@ -758,6 +758,28 @@ glenda_user_read_kernel:
     ipc_call x25, 0x703, x9, 1, 0, -11, 0, 0
     ack_to 1
 
+    ldr x9, [x22, #32]
+    tbz x9, #8, .Lqueued
+    mov x26, #0x46
+    mov x27, #7
+    ipc_call x26, 0x60f, x27, 11, 22, 0, 0, 66, 33
+    expect_word x22, 192, 2
+    ipc_call x26, 0x60f, x27, 11, 22, -16, 3, 2, 33
+    ipc_call x26, 0x60f, x27, 11, 22, -10, 0, 0, 33
+    mov x28, #1
+    ipc_call x19, 0x517, x28, 3, 0, -11, 0, 0
+    ipc_call x19, 0x517, x28, 3, 1, -12, 0, 0
+    ipc_call x19, 0x518, x28, 3, 0, 0, 0, 0
+    ipc_call x19, 0x517, x28, 3, -1, 0, 0, 66
+    ipc_call x19, 0x517, x28, 3, 0, -6, 0, 0
+    ipc_call x25, 0x702, xzr, 0, 0, 0, 1, 3
+    mrs x9, tpidr_el0
+    expect_reg x9, 0x22
+    expect_word x22, 64, 1
+    expect_word x22, 72, 1
+    expect_word x22, 128, 1
+    expect_word x22, 192, 3
+.Lqueued:
     // Leave this message queued for cancellation.
     add x23, x23, #128
     add x24, x24, #128
@@ -793,6 +815,58 @@ glenda_receiver_fixture:
     msr tpidr_el0, x9
     ipc_call x23, 0x602, x24, 0, 2, 0, 0, 0
     ipc_call x23, 0x602, x24, 0, 2, -6, 0, 0
+    sub x9, x22, #1024
+    ldr x9, [x9]
+    tbz x9, #8, .Luser_ok
+    mov x25, #-1
+    .macro receive_call id
+    ipc_call x23, 0x615, x25, 0, 0, 0, \id, 7
+    dmb ishld
+    mrs x9, tpidr_el0
+    expect_reg x9, 0x33
+    ldur w9, [x22, #-24]
+    expect_reg x9, 0x615
+    ldurh w9, [x22, #-20]
+    expect_reg x9, 128
+    ldurh w9, [x22, #-18]
+    expect_reg x9, 1
+    expect_word x22, 0, \id
+    expect_word x22, 8, 0
+    expect_word x22, 16, 2
+    expect_word x22, 24, 1
+    expect_word x22, 32, 0x1001
+    expect_word x22, 40, 1
+    expect_word x22, 48, 0x1003
+    expect_word x22, 56, 1
+    expect_word x22, 64, 7
+    expect_word x22, 72, 11
+    expect_word x22, 80, 22
+    expect_word x22, 88, 33
+    ldr x24, [x22]
+    .if \id == 3
+    mov x9, #{timer_page}
+.Lcall_irq:
+    ldar x10, [x9]
+    cbz x10, .Lcall_irq
+    ipc_call x23, 0x603, x24, 0, 0, 0, 1, -1
+    .endif
+    mov x0, x23
+    mov x1, #0x602
+    mov x2, x24
+    mov x3, xzr
+    ldp x4, x9, [x22, #72]
+    add x4, x4, x9
+    ldr x9, [x22, #88]
+    add x4, x4, x9
+    mov x5, xzr
+    mov x8, x20
+    svc #0
+    cbnz x0, .Luser_fail
+    ipc_call x23, 0x602, x24, 0, 66, -6, 0, 0
+    .endm
+    receive_call 2
+    receive_call 3
+    ipc_call x23, 0x615, x25, 0, 0, -11, 0, 0
 .Luser_ok:
     mov x2, xzr
     b .Luser_exit

@@ -254,6 +254,9 @@ fn failed_reservation_does_not_publish_or_consume_a_waiter() {
         q.completion.seq = u64::MAX;
         assert_eq!(q.call(1, ARGS, ORIGIN, 0, &mut targets), Err(EXHAUSTED));
         q.completion.seq = 1;
+        q.event_seq = u64::MAX;
+        assert_eq!(q.call(1, ARGS, ORIGIN, 0, &mut targets), Err(EXHAUSTED));
+        q.event_seq = 1;
         assert_eq!(q.call(1, ARGS, ORIGIN, 10, &mut targets), Err(AGAIN));
         assert_eq!(*q.replies, 2);
         assert_eq!(output, [0xaa; 1024]);

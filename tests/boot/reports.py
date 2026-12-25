@@ -3,7 +3,7 @@
 import hashlib
 import json
 
-from media import TARGET, check_remote_calls, media_arches
+from media import TARGET, USER_CALL, check_remote_calls, media_arches
 
 
 def sha256(path):
@@ -34,7 +34,7 @@ def verify(arch, profile, image):
     check_remote_calls(lines, expected["cpus"], log)
     required = ["GLENDA:MODULE execution", "GLENDA:UNLOAD execution",
                 "GLENDA:MODULE virtio-blk", f"GLENDA:BLOCK_READ {block}",
-                "GLENDA:UNLOAD virtio-blk", "GLENDA:USER_REPLY",
+                "GLENDA:UNLOAD virtio-blk", USER_CALL, "GLENDA:USER_REPLY",
                 "GLENDA:USER_CANCEL", "GLENDA:PASS"]
     if [line for line in lines if line in required] != required:
         raise ValueError(f"{log} does not show one complete guest run")

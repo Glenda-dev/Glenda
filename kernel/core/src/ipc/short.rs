@@ -147,7 +147,9 @@ impl<const N: usize, const C: usize> Channel<'_, N, C> {
         kind: Kind,
     ) -> Result<u64, i64> {
         debug_assert!(self.direct.is_none());
-        if u64::MAX - self.completion.seq <= self.head - self.tail {
+        if u64::MAX - self.completion.seq <= self.head - self.tail
+            || u64::MAX - self.event_seq <= self.head - self.tail
+        {
             return Err(EXHAUSTED);
         }
         let id = self.replies.checked_add(1).ok_or(EXHAUSTED)?;
@@ -197,6 +199,9 @@ impl<const N: usize, const C: usize> Channel<'_, N, C> {
         }
         f.result = Some(result);
         if f.pending {
+            // The result is now readable independently of the ordinary CQ.
+            // Advance both publication sequences, in that order (§8).
+            self.event_seq += 1;
             self.completion.publish(1)
         }
     }

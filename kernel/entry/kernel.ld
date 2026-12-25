@@ -18,6 +18,7 @@ SECTIONS
         KEEP(*(.text.secondary))
         . = ALIGN(4096);
         KEEP(*(.text.user_fixture))
+        ASSERT(. <= glenda_user_fixture + 4096, "native fixture exceeds its isolated code page")
         . = ALIGN(4096);
         *(.text .text.*)
         . = ALIGN(4096);

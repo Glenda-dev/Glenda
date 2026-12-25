@@ -10,13 +10,13 @@ glenda_user_fixture:
     cmp qword ptr [\base+\offset],\value
     jne .Lfail
     .endm
-    .macro invoke handle, method, arg0, arg1, arg2, status, out0, out1, num=0x474c0001
+    .macro invoke handle, method, arg0, arg1, arg2, status, out0, out1, num=0x474c0001, arg3=0
     mov rdi,\handle
     mov rsi,\method
     mov rdx,\arg0
     mov r10,\arg1
     mov r8,\arg2
-    xor r9d,r9d
+    mov r9,\arg3
     mov eax,\num
     syscall
     expect rdi,\status
@@ -90,6 +90,24 @@ glenda_user_read_kernel:
     invoke rbx,0x703,2,1,0,-11,0,0
     invoke r13,0x511,1,1,0,0,1,1
     word r12,72,1
+    test dword ptr [r12+32],256
+    jz .Lqueued
+    invoke 0x46,0x60f,7,11,22,0,0,66,0x474c0001,33
+    word r12,192,2
+    invoke 0x46,0x60f,7,11,22,-16,3,2,0x474c0001,33
+    invoke 0x46,0x60f,7,11,22,-10,0,0,0x474c0001,33
+    invoke r13,0x517,1,3,0,-11,0,0
+    invoke r13,0x517,1,3,1,-12,0,0
+    invoke r13,0x518,1,3,0,0,0,0
+    invoke r13,0x517,1,3,-1,0,0,66
+    invoke r13,0x517,1,3,0,-6,0,0
+    invoke rbx,0x702,0,0,0,0,1,3
+    expect rbp,0x22
+    word r12,64,1
+    word r12,72,1
+    word r12,128,1
+    word r12,192,3
+.Lqueued:
     add r14,128
     add r15,128
     submit 18,1,2,-13,0
@@ -119,6 +137,52 @@ glenda_receiver_fixture:
     mov ebp,0x33
     invoke r14,0x602,r15,0,2,0,0,0
     invoke r14,0x602,r15,0,2,-6,0,0
+    test dword ptr [r12-1024],256
+    jz .Lok
+    .macro receive_call id
+    invoke r14,0x615,-1,0,0,0,\id,7
+    expect rbp,0x33
+    cmp dword ptr [r12-24],0x615
+    jne .Lfail
+    cmp dword ptr [r12-20],0x10080
+    jne .Lfail
+    word r12, 0, \id
+    word r12, 8, 0
+    word r12, 16, 2
+    word r12, 24, 1
+    word r12, 32, 0x1001
+    word r12, 40, 1
+    word r12, 48, 0x1003
+    word r12, 56, 1
+    word r12, 64, 7
+    word r12, 72, 11
+    word r12, 80, 22
+    word r12, 88, 33
+    mov r15,[r12]
+    .if \id == 3
+    mov rax,{timer_page}
+.Lcall_irq:
+    cmp qword ptr [rax],0
+    je .Lcall_irq
+    invoke r14,0x603,r15,0,0,0,1,-1
+    .endif
+    mov rdi,r14
+    mov esi,0x602
+    mov rdx,r15
+    xor r10d,r10d
+    mov r8,[r12+72]
+    add r8,[r12+80]
+    add r8,[r12+88]
+    xor r9d,r9d
+    mov eax,0x474c0001
+    syscall
+    test rdi,rdi
+    jnz .Lfail
+    invoke r14,0x602,r15,0,66,-6,0,0
+    .endm
+    receive_call 2
+    receive_call 3
+    invoke r14,0x615,-1,0,0,-11,0,0
 .Lok:
     xor edx,edx
     jmp .Lexit

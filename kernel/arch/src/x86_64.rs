@@ -259,7 +259,12 @@ pub fn enter_user(root: u64, pc: u64, sp: u64, _kernel_sp: u64, rx: u64) -> ! {
         for (i, r) in ARGS.into_iter().enumerate() {
             f.regs[ARG + i] = f.regs[r]
         }
+        // The integer-only fixture can now be interrupted between CMP and
+        // Jcc and resumed after the peer has run. Preserve its own flags
+        // and segment bases in the unused tail of the diagnostic frame.
+        f.regs[29..].copy_from_slice(&[f.tls, f.gs, f.flags]);
         f.pc = crate::user::glenda_user_dispatch(&mut f.regs, cause, f.pc);
+        [f.tls, f.gs, f.flags] = [f.regs[29], f.regs[30], f.regs[31]];
         for (i, r) in ARGS.into_iter().enumerate() {
             f.regs[r] = f.regs[ARG + i]
         }

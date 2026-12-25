@@ -355,6 +355,7 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Resul
         required.extend([
             "GLENDA:TIMER".into(),
             "GLENDA:ISOLATION".into(),
+            "GLENDA:USER_CALL immediate=66 pending=66 timer=1 ordinary=AGAIN".into(),
             "GLENDA:USER_REPLY".into(),
             "GLENDA:USER_CANCEL".into(),
             "GLENDA:USER".into(),

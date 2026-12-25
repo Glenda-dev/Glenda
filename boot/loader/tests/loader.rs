@@ -141,6 +141,18 @@ fn manifest(kernel: &[u8], module: &[u8], count: usize) -> String {
 }
 
 #[test]
+fn optional_native_call_is_specific_to_the_unbound_boot_product() {
+    let native = manifest(&[], &[], 0);
+    assert!(Index::parse(native.as_bytes()).unwrap().native_users());
+    let routes = ["[2,3,4]"; 27].join(",");
+    let bound = native.replace(
+        r#""modules""#,
+        &format!(r#""bindings":{{"catalog":"signed","routes":[{routes}]}},"modules""#),
+    );
+    assert!(!Index::parse(bound.as_bytes()).unwrap().native_users());
+}
+
+#[test]
 fn verifies_entire_containers_and_requires_dynamic_modules() {
     let kernel = payload(&[183, 243]);
     let mut module = kernel.clone();

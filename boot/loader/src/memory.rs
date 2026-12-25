@@ -199,6 +199,11 @@ pub struct Record<'a> {
 }
 
 impl<'a> Record<'a> {
+    /// Optional ABI 1 §19. Older cores can leave it out of the intersection.
+    pub fn offer_native_call(&mut self) {
+        self.header.available |= 1 << 8;
+    }
+
     /// The workspace starts at the physical address of the BootData buffer.
     pub fn new(
         info: &'a mut [u8],

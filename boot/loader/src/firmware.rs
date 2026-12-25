@@ -133,6 +133,9 @@ fn load(boot: Boot<'_>, system: &efi::SystemTable) -> Result<core::convert::Infa
         dtb.len() as u64,
         arch::enter as *const () as u64 & !(PAGE - 1),
     )?;
+    if index.native_users() {
+        record.offer_native_call();
+    }
     record.attach(1, INDEX_FILE, manifest)?;
     arch::sync(manifest);
     for module in &index.modules {

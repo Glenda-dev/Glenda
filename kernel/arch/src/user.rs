@@ -1,6 +1,7 @@
 //! Two unprivileged ABI 1 programs, with disjoint address spaces, stacks,
 //! windows and capability tables. Only the immutable code page is shared.
-//! The boot CPU schedules the receiver once, at the first accepted send.
+//! The boot CPU switches between saved user continuations. Kernel stacks
+//! never contain a live service frame.
 
 use crate::{
     machine,
@@ -14,7 +15,7 @@ use glenda_core::{
     invoke::{INVOKE, Reply, Request, UserRole},
     ipc::{
         Control, Record,
-        native::{CAPACITY, Pair, RECEIVE_HANDLE, Window},
+        native::{CALL_FEATURE, CAPACITY, Dispatch, Execution, Pair, RECEIVE_HANDLE, Window},
     },
 };
 use spin::{Mutex, MutexGuard, Once};
@@ -113,59 +114,15 @@ struct Saved {
     extra: machine::UserState,
 }
 
-struct Schedule {
-    sender: Mapping,
-    receiver: Mapping,
-    pair: Pair<'static>,
-    suspended: Option<Saved>,
-    finished: bool,
-}
-
-impl Schedule {
-    fn enter_receiver(&mut self, regs: &mut [u64; 32], pc: u64) -> u64 {
-        let offset = (glenda_receiver_fixture as *const () as u64)
-            .checked_sub(glenda_user_fixture as *const () as u64)
-            .filter(|v| *v < PAGE)
-            .unwrap_or_else(|| fail("receiver code range"));
-        let extra = machine::replace_user(self.receiver.root, machine::UserState::initial());
-        self.suspended = Some(Saved {
-            registers: *regs,
-            pc,
-            extra,
-        });
-        regs.fill(0);
-        regs[machine::ARG] = RECEIVE_HANDLE;
-        regs[machine::ARG + 3] = RX;
-        regs[machine::USER_SP] = STACK + PAGE;
-        CODE + offset
-    }
-
-    fn exit(&mut self, regs: &mut [u64; 32]) -> u64 {
-        if let Some(saved) = self.suspended.take() {
-            if self.pair.cursors() != (1, 0, 1, 2) {
-                fail("receiver completion");
-            }
-            machine::replace_user(self.sender.root, saved.extra);
-            *regs = saved.registers;
-            self.finished = true;
-            log(format_args!("GLENDA:USER_REPLY"));
-            return saved.pc;
-        }
-        if !self.finished || self.pair.cursors() != (2, 2, 2, 3) {
-            fail("user CQ accounting");
-        }
-        log(format_args!("GLENDA:USER_CANCEL"));
-        log(format_args!("GLENDA:USER"));
-        log(format_args!("GLENDA:PASS"));
-        machine::shutdown()
-    }
-}
+mod schedule;
+use schedule::Schedule;
 
 struct Test {
     boot: BootInfo<'static>,
     schedule: Mutex<Schedule>,
     kernel_sp: u64,
     timer: &'static AtomicU64,
+    receiver_timer: &'static AtomicU64,
     deadline: AtomicU64,
     faults: AtomicU8,
 }
@@ -186,11 +143,15 @@ pub fn prepare(boot: BootInfo<'static>, tables: &mut Tables) -> Result<(), &'sta
     let code = boot.image_pa() + (glenda_user_fixture as *const () as u64 - boot.image_va());
     let sender = Mapping::prepare(boot, tables, code, UserRole::Sender)?;
     let receiver = Mapping::prepare(boot, tables, code, UserRole::Receiver)?;
-    let timer = tables.allocate()?;
-    tables.map(sender.root, TIMER_PAGE, timer, PAGE, USER | 1, 0)?;
-    // SAFETY: A reserved zeroed page, written only by the local timer
-    // handler. The sender has a read-only alias and the receiver has none.
-    let timer = unsafe { AtomicU64::from_ptr(tables.page_va(timer)? as *mut u64) };
+    let mut timer_page = |root| {
+        let pa = tables.allocate()?;
+        tables.map(root, TIMER_PAGE, pa, PAGE, USER | 1, 0)?;
+        // SAFETY: A reserved zeroed page, written only by the local timer
+        // handler. Each subject has its own, read-only user alias.
+        Ok::<_, &'static str>(unsafe { AtomicU64::from_ptr(tables.page_va(pa)? as *mut u64) })
+    };
+    let timer = timer_page(sender.root)?;
+    let receiver_timer = timer_page(receiver.root)?;
     let kernel_sp = boot
         .cpus()
         .find(|c| c.flags == 3)
@@ -204,15 +165,10 @@ pub fn prepare(boot: BootInfo<'static>, tables: &mut Tables) -> Result<(), &'sta
     let pair = Pair::new(space, replies).map_err(|_| "user endpoint")?;
     TEST.call_once(|| Test {
         boot,
-        schedule: Mutex::new(Schedule {
-            sender,
-            receiver,
-            pair,
-            suspended: None,
-            finished: false,
-        }),
+        schedule: Mutex::new(Schedule::new(sender, receiver, pair)),
         kernel_sp,
         timer,
+        receiver_timer,
         deadline: AtomicU64::new(0),
         faults: AtomicU8::new(0),
     });
@@ -221,8 +177,8 @@ pub fn prepare(boot: BootInfo<'static>, tables: &mut Tables) -> Result<(), &'sta
 
 pub fn enter() -> ! {
     let test = TEST.get().expect("missing native users");
-    let root = test.schedule.lock().sender.root;
     crate::preempt::finish();
+    let root = test.schedule.lock().start(&test.boot);
     machine::enter_user(root, CODE, STACK + PAGE, test.kernel_sp, RX)
 }
 
@@ -234,15 +190,22 @@ pub(crate) extern "C" fn glenda_user_dispatch(regs: &mut [u64; 32], cause: u64, 
     }
     if cause == machine::TIMER_CAUSE {
         machine::acknowledge_timer().unwrap_or_else(|e| fail(e));
-        let deadline = thread.deadline.load(Ordering::Acquire);
-        if deadline == 0
-            || machine::ticks() < deadline
-            || thread.timer.swap(1, Ordering::Release) != 0
-        {
-            fail("timer delivery");
+        let now = machine::ticks();
+        if thread.timer.load(Ordering::Acquire) == 0 {
+            let deadline = thread.deadline.load(Ordering::Acquire);
+            if deadline == 0 {
+                fail("unarmed timer");
+            }
+            if now < deadline {
+                machine::arm_timer(deadline).unwrap_or_else(|e| fail(e));
+                return pc;
+            }
+            thread.timer.store(1, Ordering::Release);
+            log(format_args!("GLENDA:TIMER"));
+            thread.schedule.lock().arm(&thread.boot);
+            return pc;
         }
-        log(format_args!("GLENDA:TIMER"));
-        return pc;
+        return thread.schedule.lock().interrupt(thread, regs, pc, now);
     }
     // Only these two fixed-width instructions in the resident test fixture
     // can resume after a fault. A normal thread needs an exception handler.
@@ -276,41 +239,18 @@ pub(crate) extern "C" fn glenda_user_dispatch(regs: &mut [u64; 32], cause: u64, 
         args: [regs[a + 2], regs[a + 3], regs[a + 4], regs[a + 5]],
     };
     let mut schedule = thread.schedule.lock();
-    let role = if schedule.suspended.is_some() {
-        UserRole::Receiver
-    } else {
-        UserRole::Sender
-    };
+    let role = schedule.current();
     if req.number == INVOKE && req.method == 0x526 && schedule.pair.is_self(role, req.handle) {
         if req.args != [0; 4] || thread.timer.load(Ordering::Acquire) != 1 || faults != 2 {
             log(format_args!("user exit {role:?} args={:?}", req.args));
             fail("user ABI assertion");
         }
-        return schedule.exit(regs);
+        return schedule.exit(thread, regs);
     }
-    let Schedule {
-        pair,
-        sender,
-        receiver,
-        ..
-    } = &mut *schedule;
-    let tail = pair.cursors().2;
-    fence(Ordering::Acquire);
-    let Reply(status, v0, v1) = pair.invoke(
-        &thread.boot,
-        role,
-        req,
-        machine::ticks(),
-        if role == UserRole::Sender {
-            sender
-        } else {
-            receiver
-        },
-    );
-    sender.publish(pair, tail);
+    let (pc, success) = schedule.invoke(thread, regs, next, req);
     // The fixture issues Query, spins in user mode and checks the read-only
     // completion word. Triggering the interrupt cannot depend on a new call.
-    if req.method == 1 && status == 0 && thread.deadline.load(Ordering::Relaxed) == 0 {
+    if req.method == 1 && success && thread.deadline.load(Ordering::Relaxed) == 0 {
         let ticks = thread.boot.clock_hz().div_ceil(1000);
         let deadline = machine::ticks()
             .checked_add(ticks)
@@ -318,11 +258,5 @@ pub(crate) extern "C" fn glenda_user_dispatch(regs: &mut [u64; 32], cause: u64, 
         thread.deadline.store(deadline, Ordering::Release);
         machine::arm_timer(deadline).unwrap_or_else(|e| fail(e));
     }
-    regs[a] = status as u64;
-    regs[a + 1] = v0;
-    regs[a + 2] = v1;
-    if role == UserRole::Sender && !schedule.finished && schedule.pair.cursors().0 != 0 {
-        return schedule.enter_receiver(regs, next);
-    }
-    next
+    pc
 }

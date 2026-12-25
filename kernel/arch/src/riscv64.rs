@@ -520,13 +520,13 @@ glenda_user_read_kernel:
     ld t0, \off(\base)
     expect_reg t0, \val
     .endm
-    .macro ipc_call handle, method, p0, p1, p2, status, out0, out1
+    .macro ipc_call handle, method, p0, p1, p2, status, out0, out1, p3=0
     mv a0, \handle
     li a1, \method
     mv a2, \p0
     li a3, \p1
     li a4, \p2
-    li a5, 0
+    li a5, \p3
     mv a7, s2
     ecall
     expect_reg a0, \status
@@ -584,6 +584,28 @@ glenda_user_read_kernel:
     ipc_call s6, 0x703, t0, 1, 0, -11, 0, 0
     ack_to 1
 
+    ld t0, 32(s3)
+    andi t0, t0, 256
+    beqz t0, .Lqueued
+    li s7, 0x46
+    li s8, 7
+    ipc_call s7, 0x60f, s8, 11, 22, 0, 0, 66, 33
+    expect_word s3, 192, 2
+    ipc_call s7, 0x60f, s8, 11, 22, -16, 3, 2, 33
+    ipc_call s7, 0x60f, s8, 11, 22, -10, 0, 0, 33
+    li s9, 1
+    ipc_call s1, 0x517, s9, 3, 0, -11, 0, 0
+    ipc_call s1, 0x517, s9, 3, 1, -12, 0, 0
+    ipc_call s1, 0x518, s9, 3, 0, 0, 0, 0
+    ipc_call s1, 0x517, s9, 3, -1, 0, 0, 66
+    ipc_call s1, 0x517, s9, 3, 0, -6, 0, 0
+    ipc_call s6, 0x702, zero, 0, 0, 0, 1, 3
+    expect_reg tp, 0x22
+    expect_word s3, 64, 1
+    expect_word s3, 72, 1
+    expect_word s3, 128, 1
+    expect_word s3, 192, 3
+.Lqueued:
     // Leave this message queued for cancellation.
     addi s4, s4, 128
     addi s5, s5, 128
@@ -616,6 +638,59 @@ glenda_receiver_fixture:
     li tp, 0x33
     ipc_call s4, 0x602, s5, 0, 2, 0, 0, 0
     ipc_call s4, 0x602, s5, 0, 2, -6, 0, 0
+    ld t0, -1024(s3)
+    andi t0, t0, 256
+    beqz t0, .Luser_ok
+    li s6, -1
+    .macro receive_call id
+    ipc_call s4, 0x615, s6, 0, 0, 0, \id, 7
+    fence r, rw
+    expect_reg tp, 0x33
+    lw t0, -24(s3)
+    expect_reg t0, 0x615
+    lhu t0, -20(s3)
+    expect_reg t0, 128
+    lhu t0, -18(s3)
+    expect_reg t0, 1
+    expect_word s3, 0, \id
+    expect_word s3, 8, 0
+    expect_word s3, 16, 2
+    expect_word s3, 24, 1
+    expect_word s3, 32, 0x1001
+    expect_word s3, 40, 1
+    expect_word s3, 48, 0x1003
+    expect_word s3, 56, 1
+    expect_word s3, 64, 7
+    expect_word s3, 72, 11
+    expect_word s3, 80, 22
+    expect_word s3, 88, 33
+    ld s5, 0(s3)
+    .if \id == 3
+    li t0, {timer_page}
+.Lcall_irq:
+    ld t1, 0(t0)
+    beqz t1, .Lcall_irq
+    fence r, rw
+    ipc_call s4, 0x603, s5, 0, 0, 0, 1, -1
+    .endif
+    mv a0, s4
+    li a1, 0x602
+    mv a2, s5
+    li a3, 0
+    ld a4, 72(s3)
+    ld t0, 80(s3)
+    add a4, a4, t0
+    ld t0, 88(s3)
+    add a4, a4, t0
+    li a5, 0
+    mv a7, s2
+    ecall
+    bnez a0, .Luser_fail
+    ipc_call s4, 0x602, s5, 0, 66, -6, 0, 0
+    .endm
+    receive_call 2
+    receive_call 3
+    ipc_call s4, 0x615, s6, 0, 0, -11, 0, 0
 .Luser_ok:
     li a2, 0
     j .Luser_exit

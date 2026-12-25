@@ -417,7 +417,7 @@ pub(super) fn exercise(
         exec_gen: 2,
         address_oid: 8,
     };
-    let before = channel.cursors();
+    let (head, ack, tail, event) = channel.cursors();
     for early in [false, true] {
         let mut output = [0xa5; 1024];
         let token = channel.accept_call(r, u64::MAX, 0)?;
@@ -463,7 +463,7 @@ pub(super) fn exercise(
         };
         if result != Reply(0, 0, 66)
             || channel.collect_call(caller, 1, id, 0, 0) != Err(STALE)
-            || before != channel.cursors()
+            || channel.cursors() != (head, ack, tail, event + u64::from(early))
         {
             return Err(INVALID);
         }

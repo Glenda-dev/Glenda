@@ -84,6 +84,7 @@ fn wait(phase: u8, boot: BootInfo<'_>) {
 
 /// The boot CPU runs this once for each hardware-verified sibling.
 pub(super) fn send(index: usize, boot: BootInfo<'_>) -> Result<(), i64> {
+    let event = exchange().channel.cursors().3;
     for early in [false, true] {
         wait(READY, boot);
         let id = {
@@ -132,7 +133,7 @@ pub(super) fn send(index: usize, boot: BootInfo<'_>) -> Result<(), i64> {
                 channel.resume_call(ORIGIN)?
             };
             if result != Reply(0, 0, 66)
-                || channel.cursors() != (0, 0, 0, 1)
+                || channel.cursors() != (0, 0, 0, event + u64::from(early))
                 || channel.collect_call(ORIGIN, 1, id, 0, now(boot)) != Err(STALE)
             {
                 fail("cross-CPU Call settlement");

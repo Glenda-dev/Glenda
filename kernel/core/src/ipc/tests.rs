@@ -277,7 +277,24 @@ fn short_rendezvous_never_crosses_an_ordinary_arrival() {
         assert_eq!(q.collect_short(2, 41), Err(STALE));
         assert_eq!(q.collect_short(1, 41), Ok(Reply::error(CANCELLED)));
         assert_eq!(q.collect_short(1, 41), Err(STALE));
-        assert_eq!(q.cursors(), (1, 0, 1, 2));
+        assert_eq!(q.cursors(), (1, 0, 1, 3));
+        assert_eq!(q.completion.seq, 3);
+    })
+}
+
+#[test]
+fn a_direct_lease_reserves_the_last_window_event_until_it_settles() {
+    fixture(|q, r| {
+        q.event_seq = u64::MAX - 1;
+        let token = q.accept(r, 0, 20, 0).unwrap();
+        let id = q.short(1, [3, 10, 20, 41], 0, 0, r, token).unwrap()[2];
+        assert_eq!(q.submit(1, 0, 1, 0, |_| sq(1)), Reply(EXHAUSTED, 0, 0));
+        assert_eq!(q.resume_short(), Ok(Reply(-16, 41, 1)));
+        q.abort(r, id, 1).unwrap();
+        assert_eq!(q.cursors(), (0, 0, 0, u64::MAX));
+        assert_eq!(q.completion.seq, 2);
+        assert_eq!(q.collect_short(1, 41), Ok(Reply::error(CANCELLED)));
+        assert_eq!(q.submit(1, 0, 1, 0, |_| sq(1)), Reply(EXHAUSTED, 0, 0));
     })
 }
 

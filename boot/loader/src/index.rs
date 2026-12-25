@@ -74,6 +74,12 @@ fn valid_name(name: &str) -> bool {
 }
 
 impl<'a> Index<'a> {
+    /// Revision 7 products with the resident binding catalog enter Alpine.
+    /// Only the separate native boot product runs the scheduled user pair.
+    pub fn native_users(&self) -> bool {
+        self._bindings.is_none()
+    }
+
     pub fn parse(bytes: &'a [u8]) -> Result<Self> {
         if bytes.is_empty() || bytes.len() as u64 > INDEX_LIMIT {
             return Err("invalid boot.index length");

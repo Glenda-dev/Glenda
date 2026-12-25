@@ -1,0 +1,269 @@
+//! Single-CPU diagnostic policy. A stopped task retains its own remaining
+//! ticks. A timer can interrupt the receiver without touching its registers.
+use super::*;
+
+pub(super) struct Schedule {
+    sender: Mapping,
+    receiver: Mapping,
+    pub(super) pair: Pair<'static>,
+    peer: Option<Saved>,
+    active: UserRole,
+    retired: bool,
+    issued: u64,
+    left: [u64; 2],
+    other_wake: Option<u64>,
+    deliveries: u8,
+    cpu: u32,
+}
+
+fn write(regs: &mut [u64; 32], Reply(status, v0, v1): Reply) {
+    let a = machine::ARG;
+    regs[a..a + 3].copy_from_slice(&[status as u64, v0, v1]);
+}
+
+fn other(role: UserRole) -> UserRole {
+    match role {
+        UserRole::Sender => UserRole::Receiver,
+        UserRole::Receiver => UserRole::Sender,
+    }
+}
+
+impl Schedule {
+    pub(super) fn new(sender: Mapping, receiver: Mapping, pair: Pair<'static>) -> Self {
+        Self {
+            sender,
+            receiver,
+            pair,
+            peer: None,
+            active: UserRole::Sender,
+            retired: false,
+            issued: 0,
+            left: [0; 2],
+            other_wake: None,
+            deliveries: 0,
+            cpu: 0,
+        }
+    }
+
+    pub(super) fn current(&self) -> UserRole {
+        self.active
+    }
+
+    pub(super) fn start(&mut self, boot: &BootInfo<'_>) -> u64 {
+        self.cpu = boot.cpus().find(|c| c.flags == 3).expect("boot CPU").index;
+        // Two separate, nonrenewable one-second diagnostic permits.
+        self.left = [boot.clock_hz(); 2];
+        self.issued = machine::ticks();
+        self.arm(boot);
+        self.sender.root
+    }
+
+    fn expires(&self) -> u64 {
+        self.issued
+            .checked_add(self.left[self.active as usize])
+            .unwrap_or_else(|| fail("user permit overflow"))
+    }
+
+    pub(super) fn arm(&self, boot: &BootInfo<'_>) {
+        let mut deadline = self.expires();
+        if let Some(end) = self.pair.parked(other(self.active))
+            && end != u64::MAX
+        {
+            deadline = deadline.min(boot.clock_scale().ticks_ceil(end));
+        }
+        if let Some(when) = self.other_wake {
+            deadline = deadline.min(when);
+        }
+        machine::arm_timer(deadline).unwrap_or_else(|e| fail(e));
+    }
+
+    fn switch(
+        &mut self,
+        boot: &BootInfo<'_>,
+        regs: &mut [u64; 32],
+        pc: u64,
+        reply: Option<Reply>,
+    ) -> u64 {
+        let target = other(self.active);
+        let mut next = self
+            .peer
+            .take()
+            .unwrap_or_else(|| fail("no saved user frame"));
+        if self.pair.parked(target).is_some() || self.left[target as usize] == 0 {
+            fail("invalid user activation");
+        }
+        let root = match target {
+            UserRole::Sender => self.sender.root,
+            UserRole::Receiver => self.receiver.root,
+        };
+        let now = machine::ticks();
+        if now >= self.expires() {
+            fail("expired user permit");
+        }
+        self.left[self.active as usize] = self.expires() - now;
+        self.issued = now;
+        self.active = target;
+        if let Some(result) = reply {
+            write(&mut next.registers, result);
+        }
+        let extra = machine::replace_user(root, next.extra);
+        if !self.retired {
+            self.peer = Some(Saved {
+                registers: *regs,
+                pc,
+                extra,
+            });
+        }
+        *regs = next.registers;
+        fence(Ordering::Release);
+        self.arm(boot);
+        next.pc
+    }
+
+    fn enter_receiver(&mut self, boot: &BootInfo<'_>, regs: &mut [u64; 32], pc: u64) -> u64 {
+        let offset = (glenda_receiver_fixture as *const () as u64)
+            .checked_sub(glenda_user_fixture as *const () as u64)
+            .filter(|v| *v < PAGE)
+            .unwrap_or_else(|| fail("receiver code range"));
+        let mut registers = [0; 32];
+        registers[machine::ARG] = RECEIVE_HANDLE;
+        registers[machine::ARG + 3] = RX;
+        registers[machine::USER_SP] = STACK + PAGE;
+        self.peer = Some(Saved {
+            registers,
+            pc: CODE + offset,
+            extra: machine::UserState::initial(),
+        });
+        self.switch(boot, regs, pc, None)
+    }
+
+    pub(super) fn interrupt(
+        &mut self,
+        test: &Test,
+        regs: &mut [u64; 32],
+        pc: u64,
+        now: u64,
+    ) -> u64 {
+        if now >= self.expires() {
+            fail("user permit exhausted");
+        }
+        let peer = other(self.active);
+        let external = self.other_wake.is_some_and(|t| now >= t);
+        if external {
+            self.other_wake = None;
+            if peer != UserRole::Sender || test.receiver_timer.swap(1, Ordering::Release) != 0 {
+                fail("unexpected Call timer");
+            }
+        }
+        if let Some(wake) = self.pair.poll(peer, test.boot.now_ns(now), external) {
+            return self.switch(&test.boot, regs, pc, Some(wake));
+        }
+        // A timer may have been reprogrammed after the IRQ became pending.
+        self.arm(&test.boot);
+        pc
+    }
+
+    pub(super) fn invoke(
+        &mut self,
+        test: &Test,
+        regs: &mut [u64; 32],
+        next: u64,
+        req: Request,
+    ) -> (u64, bool) {
+        let boot = &test.boot;
+        let ticks = machine::ticks();
+        if ticks >= self.expires() {
+            fail("expired user invocation");
+        }
+        let run = Execution {
+            ticks,
+            cpu: self.cpu,
+            receiver_until_ns: if self.retired {
+                0
+            } else {
+                boot.now_ns(ticks.saturating_add(self.left[UserRole::Receiver as usize]))
+            },
+        };
+        let tail = self.pair.cursors().2;
+        fence(Ordering::Acquire);
+        let result = self.pair.scheduled(
+            boot,
+            self.active,
+            req,
+            run,
+            &mut self.sender,
+            &mut self.receiver,
+        );
+        self.sender.publish(&self.pair, tail);
+        match result {
+            Dispatch::Return(r) => {
+                write(regs, r);
+                if self.active == UserRole::Sender && !self.retired {
+                    if self.peer.is_none() && self.pair.cursors().0 != 0 {
+                        return (self.enter_receiver(boot, regs, next), false);
+                    }
+                    // An ordinary request wakes AcceptCall even if another
+                    // operation would cancel that request before a Take.
+                    if let Some(wake) =
+                        self.pair
+                            .poll(UserRole::Receiver, boot.now_ns(ticks), false)
+                    {
+                        return (self.switch(boot, regs, next, Some(wake)), false);
+                    }
+                }
+                (next, r.0 == 0)
+            }
+            Dispatch::Park => {
+                let wake = self
+                    .pair
+                    .poll(other(self.active), boot.now_ns(ticks), false);
+                (self.switch(boot, regs, next, wake), false)
+            }
+            Dispatch::Deliver(wake) => {
+                self.deliveries = self
+                    .deliveries
+                    .checked_add(1)
+                    .unwrap_or_else(|| fail("user delivery overflow"));
+                if self.deliveries == 2 {
+                    // Give the second blocked caller an independent, physical
+                    // timer wake while the receiver is executing at CPL3/EL0/U.
+                    self.other_wake = Some(ticks + boot.clock_hz().div_ceil(1000));
+                }
+                (self.switch(boot, regs, next, Some(wake)), false)
+            }
+        }
+    }
+
+    pub(super) fn exit(&mut self, test: &Test, regs: &mut [u64; 32]) -> u64 {
+        let calls = test.boot.features() & CALL_FEATURE != 0;
+        self.pair
+            .retire(self.active)
+            .unwrap_or_else(|_| fail("user retirement"));
+        if self.active == UserRole::Receiver {
+            if calls {
+                if self.deliveries != 2
+                    || test.receiver_timer.load(Ordering::Acquire) != 1
+                    || self.pair.cursors() != (2, 1, 1, 3)
+                {
+                    fail("user Call settlement");
+                }
+                log(format_args!(
+                    "GLENDA:USER_CALL immediate=66 pending=66 timer=1 ordinary=AGAIN"
+                ));
+            } else if self.pair.cursors() != (1, 0, 1, 2) {
+                fail("receiver completion");
+            }
+            self.retired = true;
+            log(format_args!("GLENDA:USER_REPLY"));
+            return self.switch(&test.boot, regs, 0, None);
+        }
+        if !self.retired || self.pair.cursors() != (2, 2, 2, 3 + u64::from(calls)) {
+            fail("user CQ accounting");
+        }
+        machine::stop_timer().unwrap_or_else(|e| fail(e));
+        log(format_args!("GLENDA:USER_CANCEL"));
+        log(format_args!("GLENDA:USER"));
+        log(format_args!("GLENDA:PASS"));
+        machine::shutdown()
+    }
+}

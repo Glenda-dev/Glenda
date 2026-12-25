@@ -354,4 +354,6 @@ mod user_ipc {
         assert_eq!(word(cqe, 32), 1);
         assert_eq!(pair.cursors(), (1, 0, 1, 2));
     }
+
+    mod native_calls;
 }

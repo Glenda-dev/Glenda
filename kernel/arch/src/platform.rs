@@ -115,7 +115,7 @@ extern "C" fn glenda_boot(va: u64, bytes: u64, magic: u64, hwid: u64, sp: u64) -
         root_pa: machine::root(),
         page_shift: 12,
         va_bits: machine::BITS,
-        supported: 0,
+        supported: glenda_core::ipc::native::CALL_FEATURE,
     };
     if entry.check().is_err() || va != BASE + 0x1000_0000 {
         fail("register arguments");

@@ -2,6 +2,7 @@
 //! scheduler serializes both windows with the endpoint and its completion
 //! notification. No request may choose the running principal or its space.
 
+mod calls;
 use super::{Channel, Control, RECV, Receiver, Record, SEND, WAIT, Wait, expired};
 use crate::{
     boot::BootInfo,
@@ -11,6 +12,7 @@ use crate::{
         UserRole, WRONG_TYPE,
     },
 };
+pub use calls::{CALL_FEATURE, Dispatch, Execution};
 
 pub const SEND_HANDLE: u64 = 0x46;
 pub const RECEIVE_HANDLE: u64 = 0x47;
@@ -28,6 +30,7 @@ pub trait Window {
 pub struct Pair<'a> {
     channel: Channel<'a, CAPACITY, 16>,
     receiver: Space<16>,
+    calls: calls::State,
 }
 
 impl<'a> Pair<'a> {
@@ -38,7 +41,7 @@ impl<'a> Pair<'a> {
         let notification = sender.lookup(USER_NOTIFY)?.oid;
         receiver.install(RECEIVE_HANDLE, ENDPOINT, 6, RECV, false)?;
         sender.install(SEND_HANDLE, ENDPOINT, 6, SEND, false)?;
-        let channel = Channel::new(
+        let mut channel = Channel::new(
             sender,
             UserRole::Sender.principal(),
             ENDPOINT,
@@ -47,7 +50,12 @@ impl<'a> Pair<'a> {
             CAPACITY,
             notification,
         )?;
-        Ok(Self { channel, receiver })
+        let calls = calls::State::bind(&mut channel, &mut receiver)?;
+        Ok(Self {
+            channel,
+            receiver,
+            calls,
+        })
     }
 
     pub fn cursors(&self) -> (u64, u64, u64, u64) {
@@ -79,6 +87,9 @@ impl<'a> Pair<'a> {
         ticks: u64,
         window: &mut impl Window,
     ) -> Reply {
+        if let Err(code) = self.runnable(role) {
+            return Reply::error(code);
+        }
         let op = req.method as u32;
         if req.number != INVOKE || !matches!(op, 0x510..=0x512 | 0x601..=0x604 | 0x702..=0x703) {
             return boot.invoke(
@@ -122,7 +133,7 @@ impl<'a> Pair<'a> {
             space: &self.receiver,
             h,
             principal: UserRole::Receiver.principal(),
-            instance: 1,
+            instance: self.calls.generation,
         };
         let ch = &mut self.channel;
         match op {
