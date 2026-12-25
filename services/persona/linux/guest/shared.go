@@ -85,6 +85,49 @@ func (p *page) syncViews(owner, start, end uint64) int64 {
 	return p.syncFile(owner, start, end, 0)
 }
 func (p *page) syncFile(owner, start, end, inode uint64) int64 {
+	return p.writeViews(owner, start, end, inode, 0, 1<<63)
+}
+
+// The backend completes all writeback synchronously. WAIT_BEFORE and
+// WAIT_AFTER have no outstanding requests to drain. WRITE first publishes
+// overlapping dirty mapping pages, then commits a full volume checkpoint
+// because the journal cannot commit an isolated file extent.
+func (p *page) syncRange(owner, fd, offset, length, flags uint64) int64 {
+	fd, flags = uint64(uint32(fd)), uint64(uint32(flags))
+	mode := p.files(11, fd, 3, 0, 0)
+	if mode < 0 || mode&0x200000 != 0 {
+		return -9
+	}
+	if flags&^7 != 0 || offset >= 1<<63 || length > 1<<63-1-offset {
+		return -22
+	}
+	if r := p.files(7, fd, 0, 0, 0); r < 0 {
+		return r
+	}
+	switch p[9] & 0170000 {
+	case 0100000, 0040000, 0060000, 0120000:
+	default:
+		return -29
+	}
+	if flags&2 == 0 {
+		return 0
+	}
+	end := uint64(1 << 63)
+	if length != 0 {
+		end = round(offset + length)
+	}
+	ino := p[8]
+	if r := p.writeViews(owner, 0, userLimit, ino, offset&^4095, end); r < 0 {
+		return r
+	}
+	// Volatile mounts do not own persistent blocks.
+	if ino >= 1<<32 {
+		return 0
+	}
+	return p.core(19, 0, 0, 0, 0)
+}
+
+func (p *page) writeViews(owner, start, end, inode, fileStart, fileEnd uint64) int64 {
 	if viewCount[owner] == 0 {
 		return 0
 	}
@@ -93,7 +136,11 @@ func (p *page) syncFile(owner, start, end, inode uint64) int64 {
 		if v.owner != owner || !v.dirty || inode != 0 && holds[v.hold].inode != inode || v.end <= start || v.start >= end {
 			continue
 		}
-		pos, stop := max(v.start, start), min(v.end, end)
+		lo, hi := max(v.off, fileStart), min(v.off+(v.end-v.start), fileEnd)
+		if lo >= hi {
+			continue
+		}
+		pos, stop := max(v.start+(lo-v.off), start), min(v.start+(hi-v.off), end)
 		for pos < stop {
 			n := min(stop-pos, p[3])
 			// Checked kernel writeback also works after PROT_NONE.

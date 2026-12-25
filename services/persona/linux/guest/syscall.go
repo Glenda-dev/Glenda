@@ -275,6 +275,8 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 			return -14
 		}
 		return p.files(59, uint64(int32(a)), p.word(0), d, 0)
+	case 84:
+		return p.syncRange(p.groupSlot(t), a, b, c, d)
 	case 81, 82, 83:
 		if n != 81 && p.files(17, a, 0, 0, 0) < 0 {
 			return -9
