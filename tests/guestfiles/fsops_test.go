@@ -16,6 +16,7 @@ import (
 	vfs "glenda/services/fs/vfs/guest"
 	linux "glenda/services/persona/linux/guest"
 	files "glenda/services/unix/unix-files/guest"
+	"glenda/tests/internal/fixture"
 )
 
 type harness struct {
@@ -106,10 +107,10 @@ func (s *harness) check(want int64, n uint64, args ...uint64) {
 }
 
 func TestFSOps(t *testing.T) {
-	for _, arch := range []string{"aarch64", "riscv64"} {
+	for _, arch := range fixture.Arches(t) {
 		t.Run(arch, func(t *testing.T) {
 			disk, err := os.ReadFile("../../target/alpine/" + arch + "/base.ext4")
-			if os.IsNotExist(err) {
+			if os.IsNotExist(err) && os.Getenv("GLENDA_REQUIRE_ALPINE") != "1" {
 				t.Skip("Alpine fixture unavailable")
 			}
 			if err != nil {
@@ -125,10 +126,7 @@ func TestFSOps(t *testing.T) {
 			pin.Pin(&s.loan[0])
 			defer func() { files.Entry(16, uint64(uintptr(unsafe.Pointer(&s.files)))); system = nil; pin.Unpin() }()
 			for i, p := range []*[512]uint64{&s.linux, &s.files, &s.vfs} {
-				p[0], p[1], p[2], p[3] = uint64(i+1), 183, uint64(uintptr(unsafe.Pointer(&s.loan[0]))), 4<<20
-				if arch == "riscv64" {
-					p[1] = 243
-				}
+				p[0], p[1], p[2], p[3] = uint64(i+1), uint64(fixture.Machine(arch)), uint64(uintptr(unsafe.Pointer(&s.loan[0]))), 4<<20
 				p[19], p[21], p[22] = 1750000000, 1, 1
 			}
 			const cwd = 0xffffff9c

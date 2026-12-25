@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"glenda/services/fs/ext4"
+	"glenda/tests/internal/fixture"
 )
 
 func check(t *testing.T, err error) {
@@ -40,11 +41,12 @@ func lookup(t *testing.T, v *ext4.Volume, p string) ext4.Node {
 }
 
 func TestAlpine(t *testing.T) {
-	for arch, machine := range map[string]uint16{"riscv64": 243, "aarch64": 183} {
+	for _, arch := range fixture.Arches(t) {
+		machine := fixture.Machine(arch)
 		t.Run(arch, func(t *testing.T) {
 			dir := filepath.Join("../../target/alpine", arch)
 			data, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
-			if errors.Is(err, os.ErrNotExist) {
+			if errors.Is(err, os.ErrNotExist) && os.Getenv("GLENDA_REQUIRE_ALPINE") != "1" {
 				t.Skip("prepare Alpine image first")
 			}
 			check(t, err)

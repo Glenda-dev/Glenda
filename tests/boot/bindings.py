@@ -1,4 +1,4 @@
-"""Reject modified resident bindings on both ISAs using the signed universal ESP."""
+"""Reject modified resident bindings on all media ISAs using the signed universal ESP."""
 
 import argparse
 import json
@@ -10,7 +10,7 @@ import tempfile
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "alpine"))
 from console import Guest, IMAGE, copy_layer, digest, require
-from media import PLATFORMS, TARGET, read
+from media import media_arches, TARGET, read
 
 
 def mutations(raw):
@@ -49,6 +49,7 @@ def reject(arch, image, expected):
 
 
 def run(image, output):
+    arches = media_arches(image)
     source = image / "glenda.img"
     original = digest(source)
     raw = read(source, "Glenda/boot.index")
@@ -72,7 +73,7 @@ def run(image, output):
         modified = digest(disk)
         require(modified != original, "unchanged ESP")
         expected = "GLENDA:FAIL " + reason
-        for arch in PLATFORMS:
+        for arch in arches:
             log = reject(arch, directory, expected)
             results.append(dict(arch=arch, case=label, before=before, after=after,
                                 original_sha256=original, modified_sha256=modified,

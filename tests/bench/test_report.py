@@ -17,7 +17,7 @@ def boot(arch, path, image, binary, offsets=False):
     fake_boot(arch, path, image, binary, offsets)
     launch = path / "run/launch.json"
     data = json.loads(launch.read_bytes())
-    data["command"] += ["-cpu", "rv64" if arch == "riscv64" else "cortex-a72"]
+    data["command"] += ["-cpu", {"riscv64":"rv64","aarch64":"cortex-a72","x86_64":"max"}[arch]]
     data["uefi"] = report.PLATFORMS[arch][1]
     write_json(launch, data)
     bench = path / "bench.json"
@@ -54,11 +54,31 @@ class ReportTests(unittest.TestCase):
                                     results={a: dict(root="a" * 64) for a in compare.ARCHES}))
         self.measure(self.base)
 
-    def measure(self, path, offsets=False):
+    def measure(self, path, offsets=False, arches=compare.ARCHES):
         with patch.object(compare.guest, "run", side_effect=boot), patch.object(
                 compare.guest, "compile_workload", side_effect=lambda a, p, offsets: p.write_text(a)), \
                 redirect_stdout(StringIO()):
-            compare.compare(self.root / "before", self.root / "after", path, 2, compare.ARCHES, offsets)
+            compare.compare(self.root / "before", self.root / "after", path, 2, arches, offsets)
+
+    def test_three_isa_audit_and_machine_identity(self):
+        base = self.root / "three"
+        self.measure(base, arches=compare.SUPPORTED)
+        data = json.loads(self.audit.read_bytes())
+        data["results"]["x86_64"] = dict(root="a" * 64)
+        write_json(self.audit, data)
+        with self.assertRaises(RuntimeError):
+            report.report(base, self.audit)
+        data["boot_count"] = 63
+        write_json(self.audit, data)
+        summary = report.report(base, self.audit)
+        self.assertEqual(summary["boot_count"], 12)
+        self.assertEqual(summary["arches"]["x86_64"]["identity"]["cpu"], "max")
+        launch = base/"x86_64/1/after/run/launch.json"
+        row = json.loads(launch.read_bytes())
+        row["command"][row["command"].index("-accel")+1] = "kvm"
+        write_json(launch, row)
+        with self.assertRaises(RuntimeError):
+            report.report(base, self.audit)
 
     def test_offset_export_and_mixed_arches(self):
         other = self.root / "offsets"

@@ -5,7 +5,7 @@ package guest
 import "unsafe"
 
 // Only one synchronous exec request can own these bounded buffers.
-var executable [4096]byte
+var executable, execName [4096]byte
 var arguments [argArea]byte
 
 func (p *page) initial() int64 {
@@ -28,10 +28,20 @@ func (p *page) start(name, blob string, argc uint64) int64 {
 	for i := 0; i < len(blob); i++ {
 		arguments[i] = blob[i]
 	}
-	return p.load(uint64(len(name)), uint64(len(blob)), argc, 5)
+	return p.load(uint64(len(name)), uint64(len(blob)), argc, 5, imageSource{dir: atCwd})
 }
 
-func (p *page) execve(t *task, pathname, argv, envp uint64) int64 {
+// Only the initial lookup uses the execveat descriptor. PT_INTERP and
+// shebang interpreters are independent pathname lookups.
+type imageSource struct {
+	dir, flags, skip uint64
+	closeOnExec      bool
+}
+
+func (p *page) execveat(t *task, dir, pathname, argv, envp, flags uint64) int64 {
+	if flags & ^uint64(fsEmptyPath|fsNoFollow) != 0 {
+		return -22
+	}
 	if t.leader != 0 {
 		return -95
 	}
@@ -39,11 +49,51 @@ func (p *page) execve(t *task, pathname, argv, envp uint64) int64 {
 	if n < 0 {
 		return n
 	}
-	if n == 0 {
+	if n == 0 && flags&fsEmptyPath == 0 {
 		return -2
 	}
+	src := imageSource{dir: uint64(int64(int32(dir))), flags: flags}
+	if n != 0 && p.get(0) == '/' {
+		src.dir = atCwd
+	}
+	if src.dir != atCwd {
+		// Linux exposes the synthetic name to the program, but loads the
+		// inode directly. A renamed or unlinked ELF can still be executed.
+		const prefix = "/dev/fd/"
+		for i := 0; i < len(prefix); i++ {
+			executable[i] = prefix[i]
+		}
+		src.skip = uint64(len(prefix))
+		var digits [10]byte
+		k := len(digits)
+		for value := uint32(dir); ; value /= 10 {
+			k--
+			digits[k] = byte(value%10) + '0'
+			if value < 10 {
+				break
+			}
+		}
+		for ; k < len(digits); k++ {
+			executable[src.skip] = digits[k]
+			src.skip++
+		}
+		if n != 0 {
+			executable[src.skip] = '/'
+			src.skip++
+		}
+		if src.skip+uint64(n) >= uint64(len(executable)) {
+			return -36
+		}
+	}
 	for i := uint64(0); i < uint64(n); i++ {
-		executable[i] = p.get(i)
+		executable[src.skip+i] = p.get(i)
+	}
+	if src.dir != atCwd {
+		fdFlags := p.files(11, src.dir, 1, 0, 0)
+		if fdFlags < 0 {
+			return fdFlags
+		}
+		src.closeOnExec = fdFlags&1 != 0
 	}
 	var total, argc, envc uint64
 	for pass := 0; pass < 2; pass++ {
@@ -93,7 +143,7 @@ func (p *page) execve(t *task, pathname, argv, envp uint64) int64 {
 	if r := p.core(14, 0, 0, 0, 0); r < 0 {
 		return r
 	}
-	if r := p.load(uint64(n), total, argc, envc); r < 0 {
+	if r := p.load(src.skip+uint64(n), total, argc, envc, src); r < 0 {
 		if p.core(15, 0, 0, 0, 0) < 0 {
 			return -5
 		}
@@ -187,11 +237,14 @@ func (p *page) install(elf *ELF, ino, prefix uint64) int64 {
 	return 0
 }
 
-// Resolve relative paths against the caller's cwd. No descriptor, file
+// Resolve relative paths against the selected directory. No descriptor, file
 // offset, or old address-space mapping is consumed by a failed exec.
-func (p *page) image(nameLen, bias uint64, elf *ELF) int64 {
-	if r := p.files(8, atCwd, 0, nameLen, 0); r < 0 {
+func (p *page) image(nameLen, bias uint64, elf *ELF, src imageSource) int64 {
+	if r := p.files(8, src.dir, src.flags|fsReachable, nameLen, 0); r < 0 {
 		return r
+	}
+	if p[9]&0170000 == 0120000 {
+		return -40
 	}
 	if p[9]&0170000 != 0100000 || !p.fsPermission(1, true) {
 		return -13
@@ -290,23 +343,31 @@ func (p *page) script(nameLen, blobLen uint64) (uint64, uint64, int64) {
 	return length, total, count
 }
 
-func (p *page) load(nameLen, blobLen, argc, envc uint64) int64 {
+func (p *page) load(nameLen, blobLen, argc, envc uint64, src imageSource) int64 {
+	original := nameLen
+	for i := uint64(0); i < original; i++ {
+		execName[i] = executable[i]
+	}
 	t := &tasks[p[21]]
 	var program, interp ELF
 	for depth := 0; ; depth++ {
 		if depth > 4 {
 			return -40
 		}
-		for i := uint64(0); i < nameLen; i++ {
-			p.put(i, executable[i])
+		for i := src.skip; i < nameLen; i++ {
+			p.put(i-src.skip, executable[i])
 		}
-		r := p.image(nameLen, 0x400000, &program)
+		r := p.image(nameLen-src.skip, 0x400000, &program, src)
 		if r == 0 {
 			break
 		}
 		if r != -86 {
 			return r
 		}
+		if src.closeOnExec {
+			return -2 // the interpreter would lose access to its script
+		}
+		src = imageSource{dir: atCwd}
 		nameLen, blobLen, r = p.script(nameLen, blobLen)
 		if r < 0 {
 			return r
@@ -322,13 +383,13 @@ func (p *page) load(nameLen, blobLen, argc, envc uint64) int64 {
 		if p[21] == 1 {
 			p.core(25, program.InterpLen, 0, 2, 0)
 		}
-		if r := p.image(program.InterpLen, 0x40000000, &interp); r < 0 {
+		if r := p.image(program.InterpLen, 0x40000000, &interp, imageSource{dir: atCwd}); r < 0 {
 			return r
 		}
 		entry = interp.Entry
 		loader = &interp
 	}
-	cfg := StackConfig{ExecName: uintptr(unsafe.Pointer(&executable[0])), Blob: uintptr(unsafe.Pointer(&arguments[0])), ExecLen: nameLen, BlobLen: blobLen, Argc: argc, Envc: envc, UID: t.uid, EUID: t.euid, GID: t.gid, EGID: t.egid}
+	cfg := StackConfig{ExecName: uintptr(unsafe.Pointer(&execName[0])), Blob: uintptr(unsafe.Pointer(&arguments[0])), ExecLen: original, BlobLen: blobLen, Argc: argc, Envc: envc, UID: t.uid, EUID: t.euid, GID: t.gid, EGID: t.egid}
 	if p[1] == 62 {
 		cfg.HWCap = 0x07000001 // baseline FPU, FXSR, SSE, SSE2
 	} else if p[1] == 183 {

@@ -241,6 +241,7 @@ fn tests(
     if plan.config.product.kind == config::Kind::System {
         let mut go = Command::new("go");
         go.current_dir(root)
+            .env("GLENDA_TEST_ARCHES", targets)
             .env("GOWORK", "off")
             .env("CGO_ENABLED", "0")
             .args([
@@ -269,6 +270,7 @@ fn tests(
         exec(
             Command::new("python3")
                 .arg("tests/alpine/test_host.py")
+                .env("GLENDA_TEST_ARCHES", targets)
                 .current_dir(root),
         )?;
     }
@@ -663,6 +665,22 @@ mod tests {
         ] {
             assert!(Cli::try_parse_from(args).is_ok());
         }
+        let live = Cli::try_parse_from([
+            "glenda",
+            "--offline",
+            "media",
+            "riscv64-alpine",
+            "aarch64-alpine",
+            "x86_64-alpine",
+            "--test",
+            "--alpine",
+            "--live",
+        ])
+        .unwrap();
+        assert!(live.offline && live.alpine && live.live);
+        assert!(
+            matches!(live.command, Action::Media { test: true, presets } if presets.len() == 3)
+        );
         assert!(Cli::try_parse_from(["glenda", "media", "only-one"]).is_err());
     }
 

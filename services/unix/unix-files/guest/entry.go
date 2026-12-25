@@ -49,7 +49,7 @@ type fd struct {
 }
 type description struct{ generation, refs, kind, inode, offset, flags, owner, parent, lock uint64 }
 type task struct {
-	cwd       uint64
+	cwd, root uint64
 	files     [limit]fd
 	exe       [4096]byte
 	exeLen    uint64
@@ -267,6 +267,10 @@ func (t *task) fork(p *page, child uint64) uint64 {
 	if rc := p.reference(21, t.cwd); int64(rc) < 0 {
 		return rc
 	}
+	if rc := p.reference(21, t.root); int64(rc) < 0 {
+		p.reference(22, t.cwd)
+		return rc
+	}
 	*dst = *t
 	for i := 0; i < limit; i++ {
 		if index := dst.files[i].index; index != 0 {
@@ -353,7 +357,7 @@ func Entry(op, arg uint64) uint64 {
 	}
 	t := &tasks[slot]
 	if t.cwd == 0 && !recheck {
-		t.cwd = 2
+		t.cwd, t.root = volumeRoot, volumeRoot
 		for i := uint64(0); i < 3; i++ {
 			t.install(i, console, devConsole, 2, slot)
 		}
@@ -412,6 +416,9 @@ func Entry(op, arg uint64) uint64 {
 		return p.fs(op-40, a, b, c, d)
 	}
 	if op == 27 {
+		if t.root != volumeRoot {
+			return ^uint64(0)
+		}
 		return p.mount(a, b, c, d)
 	}
 	switch op {
@@ -445,6 +452,11 @@ func Entry(op, arg uint64) uint64 {
 		result := t.poll(p, a, b, slot)
 		p[8] = key
 		return result
+	case 29:
+		if p[28] != 0 {
+			return ^uint64(0)
+		}
+		return t.path(p, op, atCWD, 0, a, 0)
 	case 12:
 		return t.path(p, op, atCWD, 0, a, 0)
 	case 13:
@@ -487,6 +499,9 @@ func Entry(op, arg uint64) uint64 {
 			}
 		}
 		if op == 16 {
+			if rc := t.setRoot(p, 0); int64(rc) < 0 {
+				return rc
+			}
 			if rc := t.move(p, 0); int64(rc) < 0 {
 				return rc
 			}
@@ -523,6 +538,11 @@ func Entry(op, arg uint64) uint64 {
 	case 5:
 		return o.seek(p, b, c)
 	case 6:
+		if o.kind == directory {
+			if err := p.below(o.inode, t.root); int64(err) < 0 {
+				return err
+			}
+		}
 		return o.dents(p, b)
 	case 7:
 		return o.stat(p)
@@ -535,6 +555,9 @@ func Entry(op, arg uint64) uint64 {
 	case 24:
 		if o.kind != directory {
 			return notDir
+		}
+		if err := p.below(o.inode, t.root); int64(err) < 0 {
+			return err
 		}
 		if err := o.stat(p); int64(err) < 0 {
 			return err

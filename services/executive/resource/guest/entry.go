@@ -57,7 +57,7 @@ func policy(provider, target uint64) uint64 {
 	case 8<<8 | 16:
 		return through(19) // process
 	case 9<<8 | 16: // unix-files
-		return through(27) | through(43)&^through(29) | through(57)&^through(45) | 1<<60
+		return through(27) | through(43)&^through(28) | through(57)&^through(45) | 1<<60
 	case 10<<8 | 16:
 		return 1<<5 | 1<<15 // terminal
 	case 13<<8 | 16:

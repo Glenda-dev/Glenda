@@ -219,10 +219,16 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		return p.resizeFile(a, b)
 	case 47:
 		return p.allocateFile(a, b, c, d)
-	case 49:
+	case 49, 51:
+		if n == 51 && (t.euid != 0 || t.capBound&(1<<18) == 0) {
+			return -1
+		}
 		k := p.path(a)
 		if k < 0 {
 			return k
+		}
+		if n == 51 {
+			return p.files(29, uint64(k), 0, 0, 0)
 		}
 		return p.files(12, uint64(k), 0, 0, 0)
 	case 56:
@@ -249,12 +255,8 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		return p.readwrite(6, a, b, c, 0)
 	case 62:
 		return p.files(5, a, b, c, 0)
-	case 63, 64:
-		return p.fileTransfer(p.groupSlot(t), n-60, a, b, c, 0)
-	case 65, 66, 69, 70, 286, 287:
-		return p.vector(n, a, b, c, d, f)
-	case 67, 68:
-		return p.fileTransfer(p.groupSlot(t), n-49, a, b, c, d)
+	case 63, 64, 65, 66, 67, 68, 69, 70, 286, 287:
+		return p.fileTransfer(p.groupSlot(t), n, a, b, c, d, f)
 	case 81, 82, 83:
 		if n != 81 && p.files(17, a, 0, 0, 0) < 0 {
 			return -9
@@ -321,7 +323,7 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		return p.sleep(t, 1, 0, a, b)
 	case 115:
 		return p.sleep(t, a, b, c, d)
-	case 124, 129, 130, 131, 154, 155, 156, 157, 220, 221, 260:
+	case 124, 129, 130, 131, 154, 155, 156, 157, 220, 221, 260, 281:
 		return p.process(t, n, a, b, c, d, e)
 	case 132:
 		return p.sigalt(t, a, b)

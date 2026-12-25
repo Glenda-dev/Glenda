@@ -51,6 +51,20 @@ class SupplementTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify({})
 
+    def test_three_architectures_require_full_coverage(self):
+        self.report["results"]["x86_64"] = self.report["results"]["aarch64"]
+        self.report["platform"] = replay.platform_for(self.report["results"])
+        self.public.write_text(json.dumps(self.report))
+        with self.assertRaises(ValueError):
+            replay.main_report(self.public, None)
+        self.report["boot_count"] = 63
+        self.public.write_text(json.dumps(self.report))
+        replay.main_report(self.public, None)
+        self.report["results"]["x86_64"]["tests"]["N1"]["boots"] -= 1
+        self.public.write_text(json.dumps(self.report))
+        with self.assertRaises(ValueError):
+            replay.main_report(self.public, None)
+
     def test_transcript_identity_and_corruption(self):
         path = self.root/"context/aarch64/run"
         path.mkdir(parents=True)

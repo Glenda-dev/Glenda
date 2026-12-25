@@ -303,19 +303,31 @@ func (p *page) resizeFile(fd, size uint64) int64 {
 	}
 	return 0
 }
-func (p *page) fileTransfer(owner, op, fd, buf, count, off uint64) int64 {
-	if liveViews == 0 || p.files(7, fd, 0, 0, 0) < 0 || p[9]&0170000 != 0100000 {
-		return p.readwrite(op, fd, buf, count, off)
-	}
-	ino := p[8]
-	if op == 3 || op == 18 {
-		if r := p.syncFile(owner, 0, userLimit, ino); r < 0 {
-			return r
+
+// musl may translate pwrite into a one-element pwritev2 with
+// RWF_NOAPPEND. Cover scalar and vectored calls at the same boundary,
+// before filling the transfer loan and after a successful write.
+func (p *page) fileTransfer(owner, nr, fd, buf, count, off, flags uint64) int64 {
+	write := nr == 64 || nr == 66 || nr == 68 || nr == 70 || nr == 287
+	var ino uint64
+	if liveViews != 0 && p.files(7, fd, 0, 0, 0) == 0 && p[9]&0170000 == 0100000 {
+		ino = p[8]
+		if !write {
+			if r := p.syncFile(owner, 0, userLimit, ino); r < 0 {
+				return r
+			}
 		}
-		return p.readwrite(op, fd, buf, count, off)
 	}
-	n := p.readwrite(op, fd, buf, count, off)
-	if n > 0 {
+	var n int64
+	switch nr {
+	case 63, 64:
+		n = p.readwrite(nr-60, fd, buf, count, 0)
+	case 67, 68:
+		n = p.readwrite(nr-49, fd, buf, count, off)
+	default:
+		n = p.vector(nr, fd, buf, count, off, flags)
+	}
+	if n > 0 && write && ino != 0 {
 		if r := p.refreshViews(ino, p[8], uint64(n), false); r < 0 {
 			return r
 		}

@@ -9,6 +9,7 @@ const (
 	fsCWD       = ^uint64(99)
 	fsNoFollow  = 0x100
 	fsEmptyPath = 0x1000
+	fsReachable = 1 << 32 // internal stat_at check for executable or link source
 	fsFiles     = 9
 )
 
@@ -316,7 +317,11 @@ func (p *page) fsChange(n, a, b, c, d, e uint64) int64 {
 		if e&0x400 == 0 {
 			flags |= fsNoFollow
 		}
-		if rc := p.fsStatAt(a, b, flags); rc < 0 {
+		size := p.path(b)
+		if size < 0 {
+			return size
+		}
+		if rc := p.files(8, a, flags|fsReachable, uint64(size), 0); rc < 0 {
 			return rc
 		}
 		if p[9]&0170000 == 0040000 {

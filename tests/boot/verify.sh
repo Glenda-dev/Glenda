@@ -1,23 +1,37 @@
 #!/usr/bin/env bash
-# Re-run the complete two-ISA boot regression against provisioned offline
+# Re-run the boot regression for the legacy pair or all three ISAs against provisioned offline
 # toolchains, LLGo, GenFw and the independently prepared Alpine baselines.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export CARGO_NET_OFFLINE=true GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local
-for arch in riscv64 aarch64; do
+arches=(riscv64 aarch64)
+if [[ $# == 1 && $1 == --amd64 ]]; then
+    arches+=(x86_64)
+elif (( $# )); then
+    echo "usage: $0 [--amd64]" >&2
+    exit 2
+fi
+export GLENDA_TEST_ARCHES="${arches[*]}"
+debug=()
+release=()
+reverse=()
+for arch in "${arches[@]}"; do
+    debug+=("$arch-uefi")
+    release+=("$arch-uefi-release")
+    reverse=("$arch-uefi" "${reverse[@]}")
     if [[ ! -f target/alpine/$arch/base.ext4 ]]; then
         echo "Prepare $arch with python3 tools/alpine/rootfs.py $arch" >&2
         exit 3
     fi
     cargo xtask --offline --config "$arch-uefi-base" build
 done
-cargo xtask --offline media riscv64-uefi aarch64-uefi --test --alpine
+cargo xtask --offline media "${debug[@]}" --test --alpine
 # Reassemble with the opposite argument order after a real firmware run.
 # The whole GPT/ESP, including FAT directory timestamps, must be identical.
 expected=$(sha256sum target/image/glenda-uefi/debug/universal/glenda.img)
-cargo xtask --offline media aarch64-uefi riscv64-uefi
+cargo xtask --offline media "${reverse[@]}"
 sha256sum --check - <<<"$expected"
 python3 tests/boot/media.py --negative --topology
-cargo xtask --offline media riscv64-uefi-release aarch64-uefi-release --test --alpine
-python3 tests/boot/debug.py
+cargo xtask --offline media "${release[@]}" --test --alpine
+python3 tests/boot/debug.py "${arches[@]}"
 python3 tests/boot/reports.py

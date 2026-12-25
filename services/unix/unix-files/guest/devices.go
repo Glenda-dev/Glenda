@@ -4,7 +4,15 @@ func (t *task) openDevice(p *page, fd, node, flags uint64) uint64 {
 	kind := uint64(other)
 	var rc uint64
 	switch baseNode(node) {
-	case devConsole, devTTY, devSerial, devTTYOne:
+	case devTTY:
+		kind = console
+		rc = call(p[0], 10, 14, 2, 0, 0, 0)
+		if rc > 0 && rc <= 16 {
+			id := rc - 1
+			node = ptsSlave | id<<24
+			rc = call(p[0], 10, 8, id, 1, 0, 0)
+		}
+	case devConsole, devSerial, devTTYOne:
 		kind = console
 		rc = call(p[0], 10, 14, (flags>>8)&1, 0, 0, 0)
 	case devPtmx:

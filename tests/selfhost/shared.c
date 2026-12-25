@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -14,6 +15,12 @@
       return 1;                                                                \
     }                                                                          \
   } while (0)
+
+static void *thread_write(void *mapping) {
+  unsigned char *bytes = mapping;
+  bytes[1] = 0x62;
+  return mapping;
+}
 
 int main(void) {
   enum { page = 4096, bytes = 4 * 1024 * 1024 + 37 };
@@ -38,11 +45,6 @@ int main(void) {
   CHECK(pread(fd, &direct, 1, 2 * page + 10) == 1 && direct == 23);
   direct = 91;
   CHECK(pwrite(fd, &direct, 1, 2 * page + 10) == 1);
-  if (a[2 * page + 10] != 91) {
-    unsigned char orig = a[2 * page + 10]; for(int j=0;j<bytes;j++){if(a[j]==91){fprintf(stderr,"offset=%d\n",j);break;}}
-    CHECK(pread(fd,&direct,1,2 * page + 10)==1);
-    fprintf(stderr,"alias=%u disk=%u first=%u\n",orig,direct,a[0]);
-  }
   CHECK(a[2 * page + 10] == 91);
   CHECK(fallocate(fd, 0, 2 * page, 2 * page) == 0);
   CHECK(pread(fd, &direct, 1, 2 * page + 10) == 1 && direct == 91);
@@ -97,6 +99,26 @@ int main(void) {
   CHECK(munmap(a, bytes) == 0);
   CHECK(pread(fd, &value, 1, bytes - 1) == 1 && value == 111);
   CHECK(close(fd) == 0 && unlink(path) == 0);
+  // A closed and unlinked file must stay alive while a mapping refers
+  // to it. Recreating the pathname must not alias that old mapping.
+  fd = open(path, O_CREAT | O_RDWR | O_EXCL, 0600);
+  CHECK(fd >= 0 && ftruncate(fd, 3) == 0);
+  a = mmap(NULL, page, 3, MAP_SHARED, fd, 0);
+  CHECK(a != MAP_FAILED && close(fd) == 0 && unlink(path) == 0);
+  fd = open(path, O_CREAT | O_RDWR | O_EXCL, 0600);
+  CHECK(fd >= 0 && ftruncate(fd, 3) == 0);
+  b = mmap(NULL, page, 3, MAP_SHARED, fd, 0);
+  CHECK(b != MAP_FAILED && close(fd) == 0);
+  a[0] = 42;
+  CHECK(msync(a, page, MS_ASYNC) == 0 && b[0] == 0 && munmap(a, page) == 0);
+  // No explicit msync or munmap for b. Verify exit writeback on the host
+  // after the guest checkpoint and a read-only e2fsck.
+  b[0] = 0x61;
+  pthread_t thread;
+  void *result = NULL;
+  CHECK(pthread_create(&thread, NULL, thread_write, b) == 0);
+  CHECK(pthread_join(thread, &result) == 0 && result == b && b[1] == 0x62);
+  b[2] = 0x63;
   puts("GLENDA_SHARED_PASS");
   return 0;
 }

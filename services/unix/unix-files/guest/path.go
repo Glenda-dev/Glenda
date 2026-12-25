@@ -22,7 +22,7 @@ func (p *page) lookup(parent, size uint64) uint64 {
 	return node
 }
 
-func (p *page) walk(dir, n uint64, follow, parent, creating bool, mode uint64) (uint64, bool) {
+func (p *page) walk(root, dir, n uint64, follow, parent, creating bool, mode uint64) (uint64, bool) {
 	b := p.data()
 	pos := uint64(len(pending)) - n
 	for i := uint64(0); i < n; i++ {
@@ -32,7 +32,9 @@ func (p *page) walk(dir, n uint64, follow, parent, creating bool, mode uint64) (
 		pending[pos+i] = b[i]
 	}
 	if b[0] == '/' {
-		dir = 2
+		dir = root
+	} else if err := p.below(dir, root); int64(err) < 0 {
+		return err, false
 	}
 	links := 0
 	refresh := true
@@ -88,7 +90,7 @@ func (p *page) walk(dir, n uint64, follow, parent, creating bool, mode uint64) (
 				return dir, false
 			}
 		}
-		if dot || (up && dir == 2) {
+		if dot || (up && dir == root) {
 			continue
 		}
 		canCreate := creating && p.allowed(3)
@@ -99,6 +101,9 @@ func (p *page) walk(dir, n uint64, follow, parent, creating bool, mode uint64) (
 		resolvedParent = dir
 		p[8] = 0
 		child := p.lookup(dir, length)
+		if root != volumeRoot && isBound(child) {
+			return crossDevice, false
+		}
 		if child == noEntry && creating && pos == 4096 {
 			if !canCreate {
 				return ^uint64(12), false
@@ -156,7 +161,7 @@ func (p *page) walk(dir, n uint64, follow, parent, creating bool, mode uint64) (
 			pending[pos+i] = b[i]
 		}
 		if b[0] == '/' {
-			dir = 2
+			dir = root
 		}
 	}
 }
@@ -176,7 +181,17 @@ func (t *task) path(p *page, op, dfd, flags, n, mode uint64) uint64 {
 			if dfd >= limit || t.files[dfd].index == 0 {
 				return badFD
 			}
-			return objects[t.files[dfd].index].stat(p)
+			o := &objects[t.files[dfd].index]
+			if flags&requireReachable != 0 && t.root != volumeRoot {
+				if o.kind == directory {
+					if err := p.below(o.inode, t.root); int64(err) < 0 {
+						return err
+					}
+				} else if o.kind != regular || o.inode >= devNull || isBound(o.inode) || int64(p.fdPath(o, t.root)) < 0 {
+					return deniedPath
+				}
+			}
+			return o.stat(p)
 		}
 		if op == 9 && dfd < limit && t.files[dfd].index != 0 {
 			o := &objects[t.files[dfd].index]
@@ -220,7 +235,7 @@ func (t *task) path(p *page, op, dfd, flags, n, mode uint64) uint64 {
 		}
 		follow = flags&noFollow == 0 && flags&(create|exclusive) != create|exclusive
 	}
-	node, created := p.walk(dir, n, follow, op == 23, op == 1 && flags&create != 0, mode)
+	node, created := p.walk(t.root, dir, n, follow, op == 23, op == 1 && flags&create != 0, mode)
 	if int64(node) < 0 {
 		return node
 	}
@@ -238,12 +253,18 @@ func (t *task) path(p *page, op, dfd, flags, n, mode uint64) uint64 {
 			flags = p[3]
 		}
 		return p.fs(3, node, 0, flags, 0)
-	case 12:
+	case 12, 29:
 		if format != 0040000 {
 			return notDir
 		}
 		if !p.allowed(1) {
 			return ^uint64(12)
+		}
+		if op == 29 {
+			if node >= devNull || isBound(node) {
+				return crossDevice
+			}
+			return t.setRoot(p, node)
 		}
 		return t.move(p, node)
 	}
@@ -325,16 +346,19 @@ func (t *task) path(p *page, op, dfd, flags, n, mode uint64) uint64 {
 }
 
 func (t *task) getcwd(p *page, capacity uint64) uint64 {
-	return p.directoryPath(t.cwd, capacity)
+	return p.directoryPath(t.cwd, t.root, capacity)
 }
-func (p *page) directoryPath(cur, capacity uint64) uint64 {
+func (p *page) directoryPath(cur, root, capacity uint64) uint64 {
 	pos := uint64(len(saved) - 1)
 	saved[pos] = 0
-	if cur == 2 {
+	if cur == root {
 		pos--
 		saved[pos] = '/'
 	}
-	for cur != 2 {
+	for cur != root {
+		if root != volumeRoot && (cur <= volumeRoot || cur >= devNull || isBound(cur)) {
+			return noEntry
+		}
 		if cur == (bound | 2) {
 			if linkMount.length > pos {
 				return tooLong

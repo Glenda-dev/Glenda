@@ -32,14 +32,47 @@ def read(disk, name):
     return sp.check_output(["mcopy", "-i", f"{disk}@@1048576", f"::/{name}", "-"])
 
 
+def media_arches(image):
+    """Require the complete legacy pair, with an optional third AMD64 slice."""
+    slices = json.loads((image / "slices.json").read_bytes())
+    check(isinstance(slices, dict) and {"aarch64", "riscv64"} <= slices.keys() <= PLATFORMS.keys(),
+          "expected ARM64 and RV64, optionally with AMD64")
+    if "GLENDA_TEST_ARCHES" in os.environ:
+        requested = os.environ["GLENDA_TEST_ARCHES"].split()
+        check(len(requested) == len(slices) and set(requested) == slices.keys(),
+              "image does not match the requested architecture set")
+    arches = sorted(slices, key=lambda arch: PLATFORMS[arch][0])
+    disk = image / "glenda.img"
+    fat = read(disk, "Glenda/kernel.fatelf")
+    check(struct.unpack_from("<IHBB", fat) == (0x1F0E70FA, 1, len(arches), 0),
+          "kernel FatELF disagrees with slices.json")
+    end = 8 + 24 * len(arches)
+    for i, arch in enumerate(arches):
+        machine, loader, *_ = PLATFORMS[arch]
+        isa, abi, version, size, order, zero, offset, length = struct.unpack_from(
+            "<HBBBBHQQ", fat, 8 + 24 * i)
+        check((isa, abi, version, size, order, zero) == (machine, 0, 0, 2, 1, 0)
+              and end <= offset and offset % 4096 == 0 and length > 64 and offset + length <= len(fat),
+              f"invalid kernel slice for {arch}")
+        end = offset + length
+        check(slices[arch] == dict(machine=machine, loader=loader,
+                                  kernel_sha256=hashlib.sha256(fat[offset:end]).hexdigest(),
+                                  loader_sha256=hashlib.sha256(read(disk, "EFI/BOOT/" + loader)).hexdigest()),
+              f"stale slice metadata for {arch}")
+    check(end == len(fat), "trailing kernel bytes")
+    return arches
+
+
 def inspect():
+    arches = media_arches(MEDIA)
     disk = MEDIA / "glenda.img"
     table = json.loads(sp.check_output(["sfdisk", "-J", disk]))["partitiontable"]
     part, = table["partitions"]
     check(table["label"] == "gpt" and part["start"] == 2048 and
           part["type"].upper() == "C12A7328-F81F-11D2-BA4B-00A0C93EC93B", "ESP geometry")
     manifest = json.loads(read(disk, "Glenda/boot.index"))
-    for arch, (_, loader, _, _) in PLATFORMS.items():
+    for arch in arches:
+        loader = PLATFORMS[arch][1]
         check(read(disk, "EFI/BOOT/" + loader) == (MEDIA / loader).read_bytes(), loader)
         def kernel(suffix):
             return (TARGET / f"bin/glenda-{arch}-uefi{suffix}/debug/{arch}/system/kernel.elf").read_bytes()
@@ -48,9 +81,10 @@ def inspect():
     for entry in [dict(file=manifest["kernel"], sha256=manifest["sha256"])] + manifest["modules"]:
         data = read(disk, "Glenda/" + entry["file"])
         check(hashlib.sha256(data).hexdigest() == entry["sha256"], "digest")
-        check(struct.unpack_from("<IHBB", data) == (0x1F0E70FA, 1, len(PLATFORMS), 0), "FatELF")
-        end = 8 + 24 * len(PLATFORMS)
-        for i, (arch, (machine, *_)) in enumerate(PLATFORMS.items()):
+        check(struct.unpack_from("<IHBB", data) == (0x1F0E70FA, 1, len(arches), 0), "FatELF")
+        end = 8 + 24 * len(arches)
+        for i, arch in enumerate(arches):
+            machine = PLATFORMS[arch][0]
             isa, abi, version, size, order, zero, offset, length = struct.unpack_from(
                 "<HBBBBHQQ", data, 8 + 24 * i)
             check((isa, abi, version, size, order, zero) == (machine, 0, 0, 2, 1, 0), "slice type")
@@ -63,7 +97,7 @@ def inspect():
                   f"{expected} ELF mismatch")
         check(end == len(data), "trailing bytes")
     print("GPT, ESP, firmware, FatELF, module identities and unchanged base kernels passed")
-    return disk, manifest
+    return disk, manifest, arches
 
 
 def qemu_command(arch):
@@ -132,10 +166,10 @@ def log_path(arch, name):
     return report / f"{name}.log"
 
 
-def topology(disk):
+def topology(disk, arches):
     """Boot the unmodified universal disk with no root data device."""
     with tempfile.TemporaryDirectory(dir=TARGET) as directory:
-        for arch in PLATFORMS:
+        for arch in arches:
             for cpus in ((1,) if arch == "x86_64" else (1, 8)):
                 log = log_path(arch, f"cpus-{cpus}")
                 with log.open("wb") as stream:
@@ -183,7 +217,7 @@ def reject(arch, disk, tmp, label, expected):
     print(arch, label, "rejected", log)
 
 
-def negative(original, manifest):
+def negative(original, manifest, arches):
     with tempfile.TemporaryDirectory(dir=TARGET) as directory:
         tmp = Path(directory)
         disk = tmp / "changed.img"
@@ -201,7 +235,7 @@ def negative(original, manifest):
                 data[pos] = ord("b") if data[pos] == ord("a") else ord("a")
             file.write_bytes(data)
             sp.run(["mcopy", "-o", "-i", f"{disk}@@1048576", file, f"::/Glenda/{name}"], check=True)
-            for arch in PLATFORMS:
+            for arch in arches:
                 reject(arch, disk, tmp, label, expected)
 
 
@@ -214,4 +248,4 @@ if __name__ == "__main__":
     if args.negative:
         negative(*artifacts)
     if args.topology:
-        topology(artifacts[0])
+        topology(artifacts[0], artifacts[2])

@@ -132,7 +132,7 @@ func (p *page) enter(op uint64) uint64 {
 			return ^uint64(4)
 		}
 		t.active = true
-		t.capBound = 1<<0 | 1<<1 | 1<<3 | 1<<4 | 1<<5 | 1<<6 | 1<<7 | 1<<10 | 1<<12 | 1<<21 | 1<<22 | 1<<27
+		t.capBound = 1<<0 | 1<<1 | 1<<3 | 1<<4 | 1<<5 | 1<<6 | 1<<7 | 1<<10 | 1<<12 | 1<<18 | 1<<21 | 1<<22 | 1<<27
 		const traceFile = "/etc/glenda.trace"
 		p.text(0, traceFile)
 		traceAll = p.call(4, 19, 2, 0, uint64(len(traceFile)), 0) == 4 && p[11] == 0 && p[9]&0022 == 0 && p.word(0)&0xffffffff == 0x0a6c6c61

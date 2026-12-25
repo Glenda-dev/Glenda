@@ -8,14 +8,15 @@ import (
 	"testing"
 
 	"glenda/services/fs/ext4/guest"
+	"glenda/tests/internal/fixture"
 )
 
 func TestAlpine(t *testing.T) {
-	for _, arch := range []string{"aarch64", "riscv64"} {
+	for _, arch := range fixture.Arches(t) {
 		t.Run(arch, func(t *testing.T) {
 			path := filepath.Join("../../target/alpine", arch, "base.ext4")
 			disk, err := os.ReadFile(path)
-			if os.IsNotExist(err) {
+			if os.IsNotExist(err) && os.Getenv("GLENDA_REQUIRE_ALPINE") != "1" {
 				t.Skip("Alpine fixture unavailable")
 			}
 			if err != nil {

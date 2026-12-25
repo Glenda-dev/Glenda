@@ -30,7 +30,12 @@ func TestPTY(t *testing.T) {
 	clear(u.loan[:4])
 	u.pty(t, 12, 0, 0, 0x40045431, 4, 0)
 	u.page[22], u.page[24], u.page[25] = 22, 22, 22
+	u.check(t, 14, 2, 0, -6)
 	u.check(t, 8, 0, 0, 0)
+	u.check(t, 14, 2, 0, 1)
+	u.page[25] = 23
+	u.check(t, 14, 2, 0, -6)
+	u.page[25] = 22
 	u.pty(t, 12, 0, 1, 0x5429, 4, 0)
 	if u.loan[0] != 22 {
 		t.Fatal("PTY session")
@@ -74,7 +79,9 @@ func TestPTY(t *testing.T) {
 func TestConsoleHandoff(t *testing.T) {
 	u := newUART(t)
 	u.check(t, 3, 0x540f, 4, 0)
+	u.check(t, 14, 2, 0, 0)
 	u.page[22], u.page[24], u.page[25] = 42, 42, 42
+	u.check(t, 14, 2, 0, -6)
 	u.check(t, 14, 1, 0, 0)
 	u.check(t, 3, 0x540f, 4, -25)
 	u.check(t, 14, 0, 0, 0)

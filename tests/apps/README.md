@@ -5,7 +5,7 @@
 ```sh
 IMAGE=target/image/glenda-alpine/release/universal
 taskset -c 28 python3 -B tests/apps/run.py trial-1 --image "$IMAGE"
-taskset -c 28 python3 -B tests/apps/run.py trial-x86 --arch x86_64 --image "$IMAGE"
+taskset -c 28 python3 -B tests/apps/run.py trial-all --arch aarch64 riscv64 x86_64 --image "$IMAGE"
 taskset -c 28 python3 -B tests/apps/run.py sqlite-1 --arch aarch64 --apps sqlite
 ```
 
@@ -24,9 +24,22 @@ taskset -c 28 python3 -B tests/apps/run.py sqlite-1 --arch aarch64 --apps sqlite
 
 ## 实测范围
 
-G4 通用镜像 SHA-256 为 `e2523c9390fcdce38c6c13df05cfb30207d858672bf66fa03598d1ef70e6a3bd`。下表每项通过都包含首次安装和独立重启复验。AMD64 使用 G8 通用镜像，SHA-256 为 `c9ee3ace14c016a902b848952d48030ae72d7331d31045851cd13afa4ad67afe`。这六次启动都未记录 ENOSYS。原始目录 `target/apps-work/g8xapp/x86_64`、 `target/apps-work/g4-retry/aarch64`、`target/apps-work/g4-full/riscv64` 仅在测量宿主上保留。
+三架构使用同一份 G10 通用镜像，SHA-256 为 `ed948f6883215a8eab9b55359db71e60f5d5212ff4f535ba8479a8b36c20263d`。每项通过都包含首次安装和独立重启复验。六次引导共执行 42 项应用检查，未记录 ENOSYS，apk 命令均未触发重试。测量宿主在 `target/apps-work/apps10/<架构>/report.json` 中保留结果。
 
-| Alpine main 包 | 实测版本 | ARM64 G4 | RV64 G4 | AMD64 G8 |
+[精简结果](results.json) 同时列出 G10 应用和 G12 的动态 ABI、[SSH](../ssh/README.md) 检查。G12 在三个架构上均通过 execveat 等动态探针和 SSH 检查。清单仅收录版本、判据、引导镜像和报告摘要。持有测量宿主原始记录时，从仓库根目录运行以下命令可核对九份报告。重新执行测试时会生成新的随机数、密钥和磁盘摘要，报告哈希仅适用于本批次。
+
+```sh
+python3 - <<'PYTHON'
+from pathlib import Path
+from hashlib import sha256
+import json
+for name, expected in json.loads(Path("tests/apps/results.json").read_text())["report_sha256"].items():
+    report = Path("target/apps-work") / name
+    assert sha256(report.read_bytes()).hexdigest() == expected, name
+PYTHON
+```
+
+| Alpine main 包 | 实测版本 | ARM64 | RV64 | AMD64 |
 |---|---|---|---|---|
 | jq | 1.8.2-r0 | 通过 | 通过 | 通过 |
 | bzip2 | 1.0.8-r6 | 通过 | 通过 | 通过 |
@@ -40,10 +53,10 @@ G4 通用镜像 SHA-256 为 `e2523c9390fcdce38c6c13df05cfb30207d858672bf66fa0359
 
 ## 事件与进程接口
 
-使用已授权 UnixFiles 34–40 和相应进程调用的构建，并准备待测架构的 probe-sysroot、Clang 和 LLD。以下用例将动态 musl 测试程序预置到独立根卷副本，检查非阻塞事件计数器、超时、子进程写入唤醒、64 位用户数据和管道边沿重置。另检查 pidfd、waitid、WNOWAIT、wait4、子任务计时与 clone 的 PID 文件描述符。AMD64 额外检查 TLS、stat、信号返回和 XMM。与上面的 apk 用例分开计数。
+使用已授权 UnixFiles 34–40 和相应进程调用的构建，并准备待测架构的 probe-sysroot、Clang 和 LLD。以下用例将动态 musl 测试程序预置到独立根卷副本，检查非阻塞事件计数器、超时、子进程写入唤醒、64 位用户数据和管道边沿重置。另检查 pidfd、waitid、WNOWAIT、wait4、子任务计时与 clone 的 PID 文件描述符。AMD64 额外检查 TLS、stat、信号返回和 XMM。具备 execveat 的新构建另加 `--execveat`，检查目录描述符、空路径、重命名后的可执行文件、符号链接、脚本、CLOEXEC 和 AT_EXECFN。与上面的 apk 用例分开计数。
 
 ```sh
 taskset -c 28 python3 -B tests/apps/events.py event1 --image "$IMAGE"
-taskset -c 28 python3 -B tests/apps/events.py event2 --image "$IMAGE" --arch x86_64
+taskset -c 28 python3 -B tests/apps/events.py event2 --image "$IMAGE" --arch aarch64 riscv64 x86_64 --execveat
 taskset -c 28 python3 -B tests/apps/run.py curl-1 --image "$IMAGE" --apps curl
 ```

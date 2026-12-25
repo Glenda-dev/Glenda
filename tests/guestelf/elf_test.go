@@ -12,6 +12,7 @@ import (
 
 	"glenda/services/persona/linux"
 	"glenda/services/persona/linux/guest"
+	"glenda/tests/internal/fixture"
 )
 
 func pin(p *runtime.Pinner, b []byte) uintptr {
@@ -26,10 +27,11 @@ func plan(data []byte, m linux.Machine, bias uint64, r *guest.ELF) int64 {
 }
 
 func TestAlpine(t *testing.T) {
-	for arch, m := range map[string]linux.Machine{"riscv64": linux.RV64, "aarch64": linux.ARM64, "x86_64": linux.AMD64} {
+	for _, arch := range fixture.Arches(t) {
+		m := linux.Machine(fixture.Machine(arch))
 		t.Run(arch, func(t *testing.T) {
 			disk := filepath.Join("../../target/alpine", arch, "base.ext4")
-			if _, err := os.Stat(disk); os.IsNotExist(err) {
+			if _, err := os.Stat(disk); os.IsNotExist(err) && os.Getenv("GLENDA_REQUIRE_ALPINE") != "1" {
 				t.Skip("Alpine fixture unavailable")
 			}
 			read := func(path string) []byte {

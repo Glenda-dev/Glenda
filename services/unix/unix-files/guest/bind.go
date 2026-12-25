@@ -27,7 +27,7 @@ func (p *page) bindRoot(n uint64) uint64 {
 		}
 		linkMount.path[j] = b[j]
 	}
-	target, _ := p.walk(2, n, false, false, false, 0)
+	target, _ := p.walk(volumeRoot, volumeRoot, n, false, false, false, 0)
 	if int64(target) < 0 {
 		return target
 	}

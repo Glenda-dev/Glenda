@@ -6,6 +6,7 @@ import (
 	"glenda/services/fs/ext4"
 	"glenda/services/fs/vfs"
 	"glenda/services/persona/linux"
+	"glenda/tests/internal/fixture"
 	"io/fs"
 	"os"
 	"testing"
@@ -34,7 +35,8 @@ func check(t *testing.T, err error) {
 }
 
 func TestAlpine(t *testing.T) {
-	for arch, machine := range map[string]linux.Machine{"riscv64": linux.RV64, "aarch64": linux.ARM64} {
+	for _, arch := range fixture.Arches(t) {
+		machine := linux.Machine(fixture.Machine(arch))
 		t.Run(arch, func(t *testing.T) {
 			ctx := t.Context()
 			disk, err := os.Open("../../target/alpine/" + arch + "/base.ext4")

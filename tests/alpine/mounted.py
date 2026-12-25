@@ -12,6 +12,7 @@ import tempfile
 sys.dont_write_bytecode = True
 from console import Guest, IMAGE, TARGET, copy_layer, digest, require
 from recovery import inspect
+from media import media_arches
 
 
 def read(directory, name):
@@ -70,5 +71,5 @@ if __name__ == "__main__":
     parser.add_argument("--image", type=Path, default=IMAGE)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    for target in ("aarch64", "riscv64"):
+    for target in media_arches(args.image):
         check(target, args.output.resolve()/target, args.image.resolve())

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"glenda/services/fs/ext4/guest"
+	"glenda/tests/internal/fixture"
 )
 
 func TestEmptyVolume(t *testing.T) {
@@ -25,10 +26,10 @@ func TestEmptyVolume(t *testing.T) {
 }
 
 func TestPersist(t *testing.T) {
-	for _, arch := range []string{"aarch64", "riscv64"} {
+	for _, arch := range fixture.Arches(t) {
 		t.Run(arch, func(t *testing.T) {
 			base := filepath.Join("../../target/alpine", arch, "base.ext4")
-			if _, err := os.Stat(base); os.IsNotExist(err) {
+			if _, err := os.Stat(base); os.IsNotExist(err) && os.Getenv("GLENDA_REQUIRE_ALPINE") != "1" {
 				t.Skip("Alpine fixture unavailable")
 			}
 			writable(t, base)

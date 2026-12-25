@@ -19,7 +19,22 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "tests/alpine"))
 from console import Guest, TARGET, IMAGE, copy_layer, require, digest  # noqa: E402
 
+from media import qemu_command  # noqa: E402
+
 BACKEND = "QEMU TCG virt 1 vCPU 2048 MiB"
+
+
+def backend(arch, command):
+    if arch != "x86_64":
+        require("-accel" not in command or command[command.index("-accel")+1] == "tcg",
+                "unexpected virt accelerator")
+        return BACKEND
+    require(command.count("-accel") == 1, "AMD64 requires an explicit accelerator")
+    accel = command[command.index("-accel")+1]
+    require(accel in ("tcg", "kvm"), "unexpected AMD64 accelerator")
+    return f"QEMU {accel.upper()} q35 1 vCPU 2048 MiB"
+
+
 # Expected (operations per trial, payload bytes per operation) in workload.c.
 CASES = {
     "getpid": (3000, 0),
@@ -148,12 +163,12 @@ def run(arch, output, image, workload=None, offsets=False):
     for name, row in results.items():
         print(arch, name, f"{row['median_ns']/1000:.3f} us/op",
               f"{row['mib_s']:.2f} MiB/s" if row["mib_s"] else "", flush=True)
-    version = sp.check_output([f"qemu-system-{arch}", "--version"], text=True).splitlines()[0]
-    summary = dict(arch=arch, backend=BACKEND, clock="CLOCK_MONOTONIC", qemu=version,
+    launch = json.loads((output / "run/launch.json").read_text())
+    version = sp.check_output([*qemu_command(arch), "--version"], text=True).splitlines()[0]
+    summary = dict(arch=arch, backend=backend(arch, launch["command"]), clock="CLOCK_MONOTONIC", qemu=version,
                    binary_sha256=digest(binary), image_sha256=digest(image / "glenda.img"),
                    fixture_sha256=info["initial_sha256"], results=results, idle=idle,
                    checkpoints=checkpoints(guest.serial.decode(errors="replace"), offsets))
-    launch = json.loads((output / "run/launch.json").read_text())
     require(launch["image"] == summary["image_sha256"], "image changed during benchmark")
     print(arch, "sleep 3", f"{idle['host_core_percent']:.2f}% host CPU", flush=True)
     (output / "bench.json").write_text(json.dumps(summary, indent=2) + "\n")
@@ -165,7 +180,7 @@ if __name__ == "__main__":
     parser.add_argument("--image", type=Path, default=IMAGE)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--offsets", action="store_true", help="measure 64 KiB I/O at offsets 0–7")
-    parser.add_argument("arches", nargs="+", choices=("aarch64", "riscv64"))
+    parser.add_argument("arches", nargs="+", choices=("aarch64", "riscv64", "x86_64"))
     args = parser.parse_args()
     for arch in args.arches:
         run(arch, args.output / arch, args.image.resolve(), offsets=args.offsets)

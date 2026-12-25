@@ -31,6 +31,8 @@ static void pattern(struct state *s, unsigned role, unsigned round) {
     s->flags = role * 7;
 #ifdef __aarch64__
     s->control = role << 22;
+#elif defined(__x86_64__)
+    s->flags |= 0x1f80 | role << 13;
 #else
     s->flags |= role << 5;
 #endif

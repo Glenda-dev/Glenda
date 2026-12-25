@@ -30,11 +30,12 @@ def probe(arch, image, disk, output, memory_mib, shared=False):
     with tempfile.TemporaryDirectory(dir=output) as td:
         layer = Path(td) / "vm.ext4"
         copy_layer(disk, layer)
-        data = Path(td) / "vm.data"
-        data.write_bytes(bytes((i * 73 + (i >> 12) + (i >> 20)) & 255 for i in range(4 << 20)))
-        sp.run(["debugfs", "-w", "-f", "-", layer], cwd=td, check=True,
-               input=b"write ../vmprobe /vmprobe\nset_inode_field /vmprobe mode 0100755\n"
-                     b"write vm.data /vm.data\n")
+        install = b"write ../vmprobe /vmprobe\nset_inode_field /vmprobe mode 0100755\n"
+        if not shared:
+            data = Path(td) / "vm.data"
+            data.write_bytes(bytes((i * 73 + (i >> 12) + (i >> 20)) & 255 for i in range(4 << 20)))
+            install += b"write vm.data /vm.data\n"
+        sp.run(["debugfs", "-w", "-f", "-", layer], cwd=td, check=True, input=install)
         builder = partial(command, memory_mib=memory_mib, persist=True) if memory_mib != 2048 else None
         with Guest(arch, output / "run", layer, image, cmd_builder=builder) as guest:
             guest.expect("/ # ", timeout=180)
@@ -44,7 +45,10 @@ def probe(arch, image, disk, output, memory_mib, shared=False):
             guest.send("exit 0")
             guest.finish(90)
         sp.run(["e2fsck", "-fn", layer], check=True, stdout=sp.DEVNULL)
-    print(arch, memory_mib, "MiB VM probe passed")
+        if shared:
+            persisted = sp.check_output(["debugfs", "-R", "cat /mapped.data", layer])
+            require(persisted == b"abc", "shared exit writeback lost or extended mapped data")
+    print(arch, memory_mib, "MiB", "shared" if shared else "VM", "probe passed")
 
 
 if __name__ == "__main__":

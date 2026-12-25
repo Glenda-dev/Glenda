@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"glenda/services/persona/linux"
+	"glenda/tests/internal/fixture"
 )
 
 func archive(t *testing.T, arch, digest string) map[string][]byte {
@@ -71,18 +72,16 @@ func archive(t *testing.T, arch, digest string) map[string][]byte {
 }
 
 func TestAlpine(t *testing.T) {
-	for _, c := range []struct {
-		arch    string
-		machine linux.Machine
-		digest  string
-	}{
-		{"riscv64", linux.RV64, "a063c755016f21902d3fee36674737e9dffd2008b610eeefe59221512c93cd72"},
-		{"aarch64", linux.ARM64, "ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964"},
-	} {
-		t.Run(c.arch, func(t *testing.T) {
-			files := archive(t, c.arch, c.digest)
-			ld := "/lib/ld-musl-" + c.arch + ".so.1"
-			l := linux.Launch{Machine: c.machine, MainBase: 0x40000000, InterpreterBase: 0x2000000000, StackTop: 0x3000000000, Env: []string{"HOME=/", "PATH=/bin"}, Random: [16]byte{11, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, UID: 42, EUID: 43, GID: 44, EGID: 45, Secure: true, HWCap: 1, HWCap2: 2}
+	digests := map[string]string{
+		"riscv64": "a063c755016f21902d3fee36674737e9dffd2008b610eeefe59221512c93cd72",
+		"aarch64": "ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964",
+		"x86_64":  "b1382140c8e6c1b83d2aa7a1e2f1ea96d049110e9e75f79ea64af63ec0fa5a53",
+	}
+	for _, arch := range fixture.Arches(t) {
+		t.Run(arch, func(t *testing.T) {
+			files := archive(t, arch, digests[arch])
+			ld := "/lib/ld-musl-" + arch + ".so.1"
+			l := linux.Launch{Machine: linux.Machine(fixture.Machine(arch)), MainBase: 0x40000000, InterpreterBase: 0x2000000000, StackTop: 0x3000000000, Env: []string{"HOME=/", "PATH=/bin"}, Random: [16]byte{11, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, UID: 42, EUID: 43, GID: 44, EGID: 45, Secure: true, HWCap: 1, HWCap2: 2}
 			for _, name := range []string{"/bin/sh", "/sbin/init", "/bin/busybox", "/sbin/apk", ld} {
 				l.ExecName = name
 				l.Args = []string{name, "-i"}
@@ -114,7 +113,13 @@ func TestAlpine(t *testing.T) {
 			}
 			for _, offset := range []int{0, 4, 5, 6, 18, 20, 24, 32, 52, 54, 56, bytes.Index(app, []byte(ld)) + len(ld)} {
 				bad := bytes.Clone(app)
-				bad[offset] ^= 1
+				// x86 allows unaligned entry points. Corrupt the high byte
+				// of e_entry there to force it outside the mapped image.
+				if offset == 24 && l.Machine == linux.AMD64 {
+					bad[31] ^= 1
+				} else {
+					bad[offset] ^= 1
+				}
 				if _, err := linux.Prepare(l, bad, ld, files[ld]); err == nil {
 					t.Fatalf("accepted mutation at %d", offset)
 				}

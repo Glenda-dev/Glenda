@@ -44,11 +44,14 @@ def fake_boot(arch, path, image, binary, offsets=False):
                f"if=pflash,format=raw,file={path}/vars.fd",
                f"if=none,format=raw,readonly=on,id=esp,file={image}/glenda.img",
                f"if=none,format=raw,id=root,file={path}/bench.ext4"]
+    if arch == "x86_64":
+        command[command.index("-machine")+1] = "q35"
+        command += ["-accel", "tcg"]
     sha = digest(image / "glenda.img")
     write_json(run / "launch.json", dict(arch=arch, image=sha, command=command, uefi="BOOT"))
     write_json(path / "bench.json", dict(
         arch=arch, image_sha256=sha, fixture_sha256="a" * 64, binary_sha256=digest(binary),
-        qemu="QEMU emulator version 1", backend=guest.BACKEND, clock="CLOCK_MONOTONIC",
+        qemu="QEMU emulator version 1", backend=guest.backend(arch, command), clock="CLOCK_MONOTONIC",
         idle=dict(cpu_ticks=3, wall_ns=3000000000, clk_tck=100, host_core_percent=1),
         results=guest.parse_results(serial, offsets)))
 

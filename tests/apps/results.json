@@ -1,0 +1,60 @@
+{
+  "G10": {
+    "image_sha256": "ed948f6883215a8eab9b55359db71e60f5d5212ff4f535ba8479a8b36c20263d",
+    "versions": {
+      "jq": "1.8.2-r0",
+      "bzip2": "1.0.8-r6",
+      "sqlite": "3.54.1-r1",
+      "curl": "8.24.0-r0",
+      "git": "2.56.1-r0",
+      "wget": "1.25.0-r3",
+      "lua5.5": "5.5.1-r0"
+    },
+    "passes_per_arch": {
+      "install": 7,
+      "reboot": 7
+    },
+    "enosys": []
+  },
+  "G12": {
+    "image_sha256": "c36d7a70458e0739254a3525e6faa9b9bf3208f254e866c0fa9b546a542f6674",
+    "dynamic_probes": [
+      "events",
+      "accounting",
+      "execveat",
+      "x86 (x86_64 only)"
+    ],
+    "ssh": {
+      "package": "dropbear",
+      "version": "2026.95-r0",
+      "bind": "127.0.0.1",
+      "offline": true,
+      "bytes": 1024,
+      "ssh_exit": [
+        0,
+        37
+      ],
+      "log_exit": 12,
+      "terminal_exit": 23,
+      "fsck": 0,
+      "cleanup": {
+        "guest_key_removed": true,
+        "guest_authorization_removed": true,
+        "host_key_directory_removed": true,
+        "temporary_volume_removed": true
+      }
+    },
+    "enosys": []
+  },
+  "report_sha256": {
+    "apps10/aarch64/report.json": "4d1a0b94a01dac30bf5077e0a553395db41a67f4f8565043c58c1fbd124b635e",
+    "abi12/aarch64/report.json": "7bd276601f39011ca78cf9169bcb46ed9c147aab038d3017087320e045a929ea",
+    "ssh12-aarch64/report.json": "0d1795b534486ced240b84f728df6b34af03f90d31b10823aa7ab9f88c318703",
+    "apps10/riscv64/report.json": "3bd58bfe7a6223f5c2ca2d9317d832cd8bf32449b8d44605e24494db3cb192b5",
+    "abi12/riscv64/report.json": "b34d1283057725078435acbd320ff1688d80fee794336d58b687ccd8fdcdfab6",
+    "ssh12-riscv64/report.json": "64c7e4c28d971edfaccb18adac51dea55f27f60e8867f0e643986cac68bd7b7e",
+    "apps10/x86_64/report.json": "500d12c0b66fbf46425fc94808bc75019221b7236ded31abf176e925dd32daab",
+    "abi12/x86_64/report.json": "8346ddc9eb6934976fb0a9a17d5166facd3d94ca7ad7512ab101c3e801203942",
+    "ssh12-x86_64/report.json": "d5c8f337c9603c14d77d7888728e138c5c908e4ec5072f057771ef3808a67cdb"
+  }
+}

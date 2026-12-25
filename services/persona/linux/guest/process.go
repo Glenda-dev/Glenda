@@ -265,7 +265,9 @@ func (p *page) process(t *task, n, a, b, c, d, e uint64) int64 {
 	case 220:
 		return p.clone(t, a, b, c, d, e)
 	case 221:
-		return p.execve(t, a, b, c)
+		return p.execveat(t, atCwd, a, b, c, 0)
+	case 281:
+		return p.execveat(t, a, b, c, d, uint64(uint32(e)))
 	case 260:
 		return p.wait(t, a, b, c, d)
 	}

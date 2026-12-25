@@ -79,12 +79,13 @@ func releaseSession(sid uint64) {
 //  8. Open slave (id,noctty). A nonzero noctty suppresses acquisition.
 //  9. Read (id,side,count,nonblock).
 //
-// 10. Write (id,side,count,nonblock).
-// 11. Poll (id,side,events), including HUP and ERR independent of mask.
-// 12. Ioctl (id,side,request,size) with the same loan rules as UART.
-// 13. Test whether a master exists (id). The locked slave is still listed.
-// 14. Open UART (noctty) with optional controlling session acquisition.
-// 15. Release controlling terminal at session leader exit (sid).
+//  10. Write (id,side,count,nonblock).
+//  11. Poll (id,side,events), including HUP and ERR independent of mask.
+//  12. Ioctl (id,side,request,size) with the same loan rules as UART.
+//  13. Test whether a master exists (id). The locked slave is still listed.
+//  14. Open UART (0 permits acquisition, 1 suppresses it), or resolve
+//     /dev/tty (2) to the caller's existing UART (0) or PTY (index+1).
+//  15. Release controlling terminal at session leader exit (sid).
 func pseudo(op uint64, p *page, b loan) uint64 {
 	id, side, a, n := p[4], p[5], p[6], p[7]
 	switch op {
@@ -107,6 +108,20 @@ func pseudo(op uint64, p *page, b loan) uint64 {
 		}
 		return 0
 	case 14:
+		if id == 2 {
+			sid := p[25]
+			if sid != 0 {
+				if tty.session == sid {
+					return 0
+				}
+				for j := 0; j < len(pairs); j++ {
+					if pairs[j].line.session == sid {
+						return uint64(j + 1)
+					}
+				}
+			}
+			return ^uint64(5) // ENXIO
+		}
 		if id == 0 {
 			tty.acquire(p, false)
 		}

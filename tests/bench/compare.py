@@ -15,6 +15,7 @@ import guest  # noqa: E402
 from console import TRACE, clean, command_interval, digest, require  # noqa: E402
 
 ARCHES = ("aarch64", "riscv64")
+SUPPORTED = (*ARCHES, "x86_64")
 SIDES = ("before", "after")
 FILES = ("bench.json", "run/launch.json", "run/result.json", "run/serial.log", "run/input.json")
 
@@ -50,7 +51,7 @@ def read_boot(arch, path, base, offsets=False):
             == guest.parse_results(serial, offsets),
             f"{path}: inconsistent samples")
     require(data["binary_sha256"] == digest(path / "bench"), f"{path}: wrong workload PIE")
-    require(data["backend"] == guest.BACKEND and data["clock"] == "CLOCK_MONOTONIC"
+    require(data["backend"] == guest.backend(arch, launch["command"]) and data["clock"] == "CLOCK_MONOTONIC"
             and data["qemu"].startswith("QEMU emulator version "), f"{path}: wrong backend")
     for key in ("image_sha256", "fixture_sha256"):
         require(re.fullmatch("[0-9a-f]{64}", data[key]), f"{path}: invalid {key}")
@@ -62,10 +63,10 @@ def read_boot(arch, path, base, offsets=False):
 
     # Only the writable pflash, ESP and root layer paths vary between boots.
     command = launch["command"].copy()
-    require(command[0] == f"qemu-system-{arch}", f"{path}: wrong QEMU")
+    require(Path(command[0]).name == f"qemu-system-{arch}", f"{path}: wrong QEMU")
     require(command[command.index("-smp") + 1] == "1" and
             command[command.index("-m") + 1] == "2048" and
-            command[command.index("-machine") + 1].split(",")[0] == "virt",
+            command[command.index("-machine") + 1].split(",")[0] == ("q35" if arch == "x86_64" else "virt"),
             f"{path}: unexpected machine configuration")
     for prefix in ("if=pflash,format=raw,", "if=none,format=raw,readonly=on,id=esp,",
                    "if=none,format=raw,id=root,"):
@@ -159,5 +160,5 @@ if __name__ == "__main__":
         parser.add_argument("--" + option, type=Path, required=True)
     parser.add_argument("--repetitions", type=int, default=3)
     parser.add_argument("--offsets", action="store_true", help="measure 64 KiB I/O at offsets 0–7")
-    parser.add_argument("arches", nargs="+", choices=ARCHES)
+    parser.add_argument("arches", nargs="+", choices=SUPPORTED)
     compare(**vars(parser.parse_args()))

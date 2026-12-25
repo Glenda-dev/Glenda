@@ -54,7 +54,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--image", type=Path, default=IMAGE)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("arches", nargs="+", choices=("aarch64", "riscv64"))
+    parser.add_argument("arches", nargs="+", choices=("aarch64", "riscv64", "x86_64"))
     args = parser.parse_args()
     for arch in args.arches:
         run(arch, args.output.resolve() / arch, args.image.resolve())

@@ -12,6 +12,7 @@ import (
 
 	ext "glenda/services/fs/ext4/guest"
 	storage "glenda/services/storage/storage/guest"
+	"glenda/tests/internal/fixture"
 )
 
 const (
@@ -203,10 +204,10 @@ func TestCrash(t *testing.T) {
 }
 
 func TestAlpine(t *testing.T) {
-	for _, arch := range []string{"aarch64", "riscv64"} {
+	for _, arch := range fixture.Arches(t) {
 		t.Run(arch, func(t *testing.T) {
 			base := filepath.Join("../../target/alpine", arch, "base.ext4")
-			if _, err := os.Stat(base); os.IsNotExist(err) {
+			if _, err := os.Stat(base); os.IsNotExist(err) && os.Getenv("GLENDA_REQUIRE_ALPINE") != "1" {
 				t.Skip("Alpine fixture unavailable")
 			}
 			d := newDriver(t, base)

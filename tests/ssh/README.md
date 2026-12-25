@@ -19,6 +19,10 @@ python3 -B tests/ssh/test_client.py
 
 自动测试在独立连接间传输 1024 个随机字节，核对架构、文件内容及退出码 37。随后检查合并日志和退出码 12，强制申请 PTY，验证标准输入、标准输出均为终端，执行 shell 计算并退出 23。正常关机后只读检查卷。在命令输出指定的目录中保留 report.json，可用 `--output` 选择新目录。主机上的本地单测单独检查输出流，不能代替来宾测试。
 
+## 三架构复测
+
+G12 通用引导镜像的 SHA-256 为 `c36d7a70458e0739254a3525e6faa9b9bf3208f254e866c0fa9b546a542f6674`。aarch64、riscv64、x86_64 均通过来宾内的 apk 验签和离线安装 Dropbear 2026.95-r0，完成上述四次连接、授权移除、临时目录清理与卷检查。测量宿主保留 `target/apps-work/ssh12-<架构>/report.json`。G11 记录到 execveat 返回 ENOSYS（ARM64、RV64 为 281，AMD64 为 322）。G12 已支持该调用，本轮未记录 ENOSYS。ARM64 还在同一介质上实测了 `--shell`，tty 返回 /dev/pts/0，交互执行计算、uname、pwd 和 exit 后串口正常关机。[精简结果](../apps/results.json) 中的报告摘要对应自动测试。
+
 ## 已启动的自举来宾
 
 在构造 QEMU 命令之前进入 `with ssh.Forward() as f`，用 `f.forward(cmd)` 修订 QEMU 用户网络参数。等待来宾完成 apk 安装后，在串口保留下一条 `/ # ` 提示符。已经读过提示符时传 `prompted=True`。
@@ -32,7 +36,7 @@ with f.connect(guest) as client:
     result.check_returncode()
 ```
 
-`client.run` 的 data 参数接收字节。默认分别返回 stdout、stderr 字节串；传入 log 时合并两者至打开的二进制文件。测试过程不要打印或传输秘密。离开连接上下文后，调用方继续控制串口和关机。
+`client.run` 的 data 参数接收字节。默认分别返回 stdout、stderr 字节串。传入 log 时合并两者至打开的二进制文件。测试过程不要打印或传输秘密。离开连接上下文后，调用方继续控制串口和关机。
 
 ## OpenSSH 试验
 

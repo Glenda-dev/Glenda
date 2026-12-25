@@ -48,6 +48,7 @@ pub struct Vm {
     index_bits: u32,
     current: u64,
     user_live: bool,
+    batch_aliases: bool,
     available: usize,
     source: Pages,
 }
@@ -112,6 +113,7 @@ impl Vm {
             index_bits,
             current,
             user_live: false,
+            batch_aliases: false,
             available: count,
             source,
         };
@@ -304,7 +306,9 @@ impl Vm {
         if self.tables.lookup(self.tables.root, self.alias(frame))?.0 & !ignored != value {
             self.tables
                 .set_leaf(self.tables.root, self.alias(frame), value)?;
-            machine::invalidate_alias(self.alias(frame));
+            if !self.batch_aliases {
+                machine::invalidate_alias(self.alias(frame));
+            }
         }
         Ok(())
     }
@@ -470,7 +474,31 @@ impl Vm {
         Ok(())
     }
 
-    fn clear(&mut self, root: u64, mut va: u64, end: u64) -> Result<(), i64> {
+    // As in fork, the low root stays detached and no data is written
+    // through the affected aliases during the walk. Permission changes
+    // preserve the PA and memory type. Retire even a failed prefix before
+    // allowing a copy, recycling a page, or resuming user execution.
+    fn edit_aliases(
+        &mut self,
+        bytes: u64,
+        edit: impl FnOnce(&mut Self) -> Result<(), i64>,
+    ) -> Result<(), i64> {
+        if bytes < BIG {
+            return edit(self);
+        }
+        self.retire_user();
+        self.batch_aliases = true;
+        let result = edit(self);
+        self.batch_aliases = false;
+        machine::activate(self.tables.root, self.tables.low);
+        result
+    }
+
+    fn clear(&mut self, root: u64, va: u64, end: u64) -> Result<(), i64> {
+        self.edit_aliases(end - va, |vm| vm.clear_range(root, va, end))
+    }
+
+    fn clear_range(&mut self, root: u64, mut va: u64, end: u64) -> Result<(), i64> {
         while va < end {
             let (value, next) = self.tables.lookup(root, va)?;
             if value == RESERVED {
@@ -481,6 +509,15 @@ impl Vm {
             } else if value != 0 {
                 let frame = self.decode(value)?;
                 self.tables.set_leaf(root, va, 0)?;
+                // Only the last owner may restore a writable pool alias.
+                // Never alter the pinned zero page or any live CoW sibling.
+                if self.batch_aliases
+                    && frame.index != 0
+                    && self.refs(frame.index) == 1
+                    && (frame.cow || frame.perm & WRITE == 0)
+                {
+                    self.alias_perm(frame, true)?;
+                }
                 self.release(frame);
             }
             va = next;
@@ -547,7 +584,10 @@ impl Vm {
             }
             addr = next;
         }
-        addr = va;
+        self.edit_aliases(bytes, |vm| vm.protect_range(va, end, perm, file))
+    }
+
+    fn protect_range(&mut self, mut addr: u64, end: u64, perm: u64, file: bool) -> Result<(), i64> {
         while addr < end {
             let (value, next) = self.tables.lookup(self.current, addr)?;
             if value != RESERVED {
@@ -555,7 +595,7 @@ impl Vm {
                 if file && frame.index != 0 {
                     self.metadata_mut().refs[frame.index] |= FILE;
                 }
-                self.tables.set_leaf(self.current, addr, 0)?;
+                // The low root is already detached. Replace the leaf directly.
                 self.change(addr, frame, perm)?;
             }
             addr = next;
@@ -606,6 +646,20 @@ impl Vm {
             } else if frame.perm & WRITE == 0 {
                 return Err(-14);
             } else if frame.cow {
+                // A whole-page overwrite need not copy the old (often
+                // pinned zero) frame first. Shared writes still need dirty
+                // tracking and must remain visible to all aliases.
+                if va.is_multiple_of(PAGE)
+                    && let Some(page) = src.first_chunk::<{ PAGE as usize }>()
+                    && !self.shared(frame.index)
+                    && self.refs(frame.index) > 1
+                {
+                    self.retire_user();
+                    self.detach(va, frame, Some(page))?;
+                    va += PAGE;
+                    src = &src[PAGE as usize..];
+                    continue;
+                }
                 frame = self.resolve_cow(va & !(PAGE - 1), frame)?;
             }
             let offset = va % PAGE;
@@ -760,16 +814,24 @@ impl Vm {
                 ..frame
             });
         }
+        self.detach(va, frame, None)
+    }
+
+    fn detach(
+        &mut self,
+        va: u64,
+        frame: Frame,
+        contents: Option<&[u8; PAGE as usize]>,
+    ) -> Result<Frame, i64> {
         let private = self.allocate()?;
         if frame.index != 0 && self.frame_state(frame.index) & FILE != 0 {
             self.metadata_mut().refs[private.index] |= FILE;
         }
-        // SAFETY: The shared frame is pinned read-only. The freshly allocated
-        // frame is distinct and exclusively writable through its kernel alias.
-        unsafe {
-            (self.alias(frame) as *const u8)
-                .copy_to_nonoverlapping(self.alias(private) as *mut u8, PAGE as usize)
-        };
+        // SAFETY: Both the checked loan and the pinned read-only frame
+        // are disjoint from this exclusive new alias. Initialize every byte
+        // before installing the user translation.
+        let src = contents.map_or_else(|| self.alias(frame) as *const u8, |page| page.as_ptr());
+        unsafe { crate::usercopy::fragment(src, self.alias(private) as *mut u8, PAGE as usize) };
         self.install(self.current, va, private)?;
         self.release(frame);
         Ok(private)

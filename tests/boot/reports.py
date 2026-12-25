@@ -1,10 +1,9 @@
-"""Bind the four guest reports to the exact shared disks, logs and root data."""
+"""Bind the guest reports to the exact shared disks, logs and root data."""
 
 import hashlib
 import json
-from pathlib import Path
 
-TARGET = Path(__file__).resolve().parents[2] / "target"
+from media import TARGET, media_arches
 
 
 def sha256(path):
@@ -21,7 +20,7 @@ def verify(arch, profile, image):
         block = hashlib.sha256(disk.read(4096)).hexdigest()
     expected = {
         "isa": arch,
-        "cpus": 4,
+        "cpus": 1 if arch == "x86_64" else 4,
         "result": "boot-passed",
         "esp_sha256": image,
         "serial_sha256": sha256(log),
@@ -44,9 +43,15 @@ def verify(arch, profile, image):
 
 def main():
     results = {}
+    expected = None
     for profile in ("debug", "release"):
-        image = sha256(TARGET / "image/glenda-uefi" / profile / "universal/glenda.img")
-        results[profile] = [verify(arch, profile, image) for arch in ("riscv64", "aarch64")]
+        directory = TARGET / "image/glenda-uefi" / profile / "universal"
+        arches = media_arches(directory)
+        if expected is not None and arches != expected:
+            raise ValueError("debug and release images cover different architectures")
+        expected = arches
+        image = sha256(directory / "glenda.img")
+        results[profile] = [verify(arch, profile, image) for arch in arches]
     summary = TARGET / "reports" / "boot-matrix.json"
     temporary = summary.with_suffix(".tmp")
     temporary.write_text(json.dumps(results, indent=2) + "\n")

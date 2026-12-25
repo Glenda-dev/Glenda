@@ -259,7 +259,9 @@ pub fn compile(plan: &Plan, offline: bool, revision: Option<&str>) -> Result<Art
     let mut job = Command::new("ninja");
     job.current_dir(&plan.root).arg("-f").arg(&ninja);
     if let Ok(value) = env::var("GLENDA_BUILD_JOBS") {
-        let jobs = value.parse::<usize>().context("invalid GLENDA_BUILD_JOBS")?;
+        let jobs = value
+            .parse::<usize>()
+            .context("invalid GLENDA_BUILD_JOBS")?;
         ensure!(jobs > 0, "GLENDA_BUILD_JOBS must be positive");
         job.arg("-j").arg(value);
     }

@@ -11,6 +11,7 @@ import (
 
 	ext4 "glenda/services/fs/ext4/guest"
 	vfs "glenda/services/fs/vfs/guest"
+	"glenda/tests/internal/fixture"
 )
 
 type session struct {
@@ -37,10 +38,10 @@ func (s *session) request(op, dir, flags uint64, path string) int64 {
 }
 
 func TestAlpine(t *testing.T) {
-	for _, arch := range []string{"aarch64", "riscv64"} {
+	for _, arch := range fixture.Arches(t) {
 		t.Run(arch, func(t *testing.T) {
 			disk, err := os.ReadFile("../../target/alpine/" + arch + "/base.ext4")
-			if os.IsNotExist(err) {
+			if os.IsNotExist(err) && os.Getenv("GLENDA_REQUIRE_ALPINE") != "1" {
 				t.Skip("Alpine fixture unavailable")
 			}
 			if err != nil {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay 20 supplemental Alpine boots against audit.py --authenticate output.
+"""Replay supplemental Alpine boots against audit.py --authenticate output.
 Pin the public JSON via --sha256 from a trusted channel. Requires mcopy.
 The retained records establish consistency, not independent provenance.
 """
@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from accept import ARCHES, BOOT_COUNT, digest, evidence_digest, media, read
+from accept import ARCHES, SUPPORTED, platform_for, BOOT_COUNT, digest, evidence_digest, media, read
 from audit import sha
 from console import clean, command_interval
 import abort
@@ -30,11 +30,12 @@ def main_report(public, expected):
     anchor = hashlib.sha256(raw).hexdigest()
     check(expected is None or anchor == sha(expected))
     report = json.loads(raw)
-    check(report["status"] == "pass" and report["boot_count"] == 42
+    arches = set(report["results"])
+    check(arches in (set(ARCHES), set(SUPPORTED)))
+    check(report["status"] == "pass" and report["boot_count"] == sum(BOOT_COUNT.values()) * len(arches)
           and report.get("live", True) is True and report.get("same_revision", True) is True
           and report["offline_signature_recheck"] is True and report["physical"] == "not-run"
-          and report["platform"] == "QEMU TCG virt / modern virtio-mmio"
-          and set(report["results"]) == set(ARCHES))
+          and report["platform"] in {platform_for(arches, a) for a in ("tcg", "kvm")})
     for key in ("acceptance_sha256", "evidence_sha256", "product_sha256", "worktree_sha256",
                 "image", "manifest", "binding_sha256"):
         sha(report[key])
@@ -91,7 +92,7 @@ def transcript(root, path, arch, product, manifest, expected_code):
     h = hashlib.sha256(data).hexdigest()
     command = launch["command"]
     check(launch["arch"] == arch and launch["uefi"] == media.PLATFORMS[arch][1]
-          and command[0] == "qemu-system-"+arch and launch["image"] == product
+          and Path(command[0]).name == "qemu-system-"+arch and launch["image"] == product
           and launch["manifest"] == manifest and end["serial"] == h
           and type(end["returncode"]) is int and end["returncode"] == expected_code
           and type(end["seconds"]) in (float,int) and math.isfinite(end["seconds"])
@@ -112,10 +113,15 @@ def audit(root, public, expected=None):
     tree = evidence_digest(root)
     seen, origins, results = set(), set(), {}
     rows = {s:read(root/s/"results.json") for s in ("bindings","abort")}
-    check(len(rows["bindings"]) == 6 and len(rows["abort"]) == 4)
+    arches = sorted(report["results"])
+    check(len(rows["bindings"]) == 3 * len(arches) and len(rows["abort"]) == 2 * len(arches))
 
     def boot(path, name, expected_code=0, product=image, manifest=index):
         data, h, start, end, origin = transcript(root, path, arch, product, manifest, expected_code)
+        if arch == "x86_64":
+            command = read(path/"launch.json")["command"]
+            check(command.count("-accel") == 1 and report["platform"] ==
+                  platform_for(arches, command[command.index("-accel")+1]))
         origins.add(origin)
         seen.add(path/"serial.log")
         if product == image:
@@ -124,7 +130,7 @@ def audit(root, public, expected=None):
         results[arch][name] = dict(serial_sha256=h, returncode=expected_code)
         return data, start, end
 
-    for arch in ARCHES:
+    for arch in arches:
         results[arch] = {}
         source = report["results"][arch]["root"]
         for suite in ("context","translation","vector"):
@@ -173,10 +179,10 @@ def audit(root, public, expected=None):
               and token in b.splitlines() and b.index(b"GLENDA:JOURNAL status=0") < b.index(token)
               < b.index(b"GLENDA:ENVIRONMENT_REAPED") and b"GLENDA:FAIL" not in a+b)
         results[arch]["mounted_B"].update(checkpoint_recovered=True,fsck=0,interrupted_sha256=cut)
-    check(len(origins) == 1 and len(seen) == 20)
+    check(len(origins) == 1 and len(seen) == 10 * len(arches))
     for name in ("serial.log", "launch.json", "result.json"):
         check({path.with_name(name) for path in seen} == set(root.rglob(name)))
-    return dict(status="pass", boot_count=20, image=image, manifest=index, public_sha256=anchor,
+    return dict(status="pass", boot_count=len(seen), image=image, manifest=index, public_sha256=anchor,
                 evidence_sha256=tree, results=results)
 
 

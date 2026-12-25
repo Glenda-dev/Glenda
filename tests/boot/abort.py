@@ -10,7 +10,7 @@ import tempfile
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "alpine"))
 from console import Guest, IMAGE, copy_layer, digest, require
-from media import PLATFORMS, TARGET
+from media import media_arches, TARGET
 
 SHORT = 128 << 20
 FULL = 256 << 20
@@ -65,13 +65,14 @@ def verify(log, case, expected):
 
 
 def run(image, output):
+    arches = media_arches(image)
     if output is None:
         output = Path(tempfile.mkdtemp(prefix="boot-abort-", dir=TARGET))
     else:
         output = output.resolve()
         output.mkdir(parents=True, exist_ok=False)
     results = []
-    for arch in PLATFORMS:
+    for arch in arches:
         source = TARGET / "alpine" / arch / "system.ext4"
         require(source.stat().st_size == FULL, f"wrong volume size for {arch}")
         original = digest(source)

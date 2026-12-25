@@ -159,6 +159,7 @@ protocol UnixFiles {
     25 writable_stat(fd u64) -> u64
     26 label(selector u64, write_flag u64, length u64) -> u64
     27 mount(action u64, target_len u64, type_len u64, flags u64) -> u64
+    29 change_root(path_len u64) -> u64
     30 attach_socket(handle u64, flags u64) -> u64
     31 socket_handle(fd u64) -> u64
     32 flock(fd u64, operation u64) -> u64
@@ -192,7 +193,7 @@ rights UnixFiles.linux-persona = {
     open_at, close, read, write, seek, read_dir, stat, stat_at, read_link, duplicate,
     control, change_dir, get_cwd, fork_table, exec_table, drop_table, kind, read_at,
     write_at, pipe, poll, ioctl, resolve_parent, change_dir_fd, writable_stat, label,
-    mount, attach_socket, socket_handle, flock, record_lock, event_counter, event_poll,
+    mount, change_root, attach_socket, socket_handle, flock, record_lock, event_counter, event_poll,
     event_control, event_ready, share_table, pidfd_open, pidfd_id, map_reference,
     resolve, map_release, inode_write,
     inode_create, inode_truncate, inode_unlink, inode_link, inode_rename,

@@ -57,3 +57,15 @@ Hardware omissions follow the guest device profile.
 | networking | The network service supplies the configured IPv4 link, address and route when the network service starts. |
 | swap | The single ext4 layer has no swap device. |
 | savecache | The test fixture uses its writable persistent root directly. |
+
+The default fixture tests cover ARM64 and RV64. To include AMD64 in a
+host-only run, select all three cached inputs explicitly.
+
+```sh
+export GLENDA_TEST_ARCHES="riscv64 aarch64 x86_64"
+python3 -B tests/alpine/test_host.py
+python3 -B tests/guestbase/test_prepare.py
+```
+
+An explicit matrix requires the cached host apk. Missing requested
+fixtures fail the run. Neither command boots a guest.

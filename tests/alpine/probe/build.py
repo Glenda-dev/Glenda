@@ -52,7 +52,8 @@ def sysroot(stage, dest, arch, cache, offline):
     run(*policy, "fetch", "--output", selected, "musl-dev=" + VERSION)
     require(sha(selected / DEV) == DIGEST[arch], "index selection mismatch")
     run("bsdtar", "-xf", selected / DEV, "-C", root, "usr/include", "usr/lib")
-    require((root / "usr/lib/libc.so").resolve() == root / loader, "libc symlink")
+    require(not (root / loader).is_symlink() and
+            (root / "usr/lib/libc.so").resolve(strict=True) == root.resolve() / loader, "libc symlink")
     manifest.update(host_apk_sha256=HOST_SHA, packages=lock, loader_sha256=sha(root / loader))
     return root, evidence, manifest
 

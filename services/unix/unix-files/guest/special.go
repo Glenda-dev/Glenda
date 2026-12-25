@@ -277,7 +277,7 @@ func (p *page) virtualLink(node, max uint64) uint64 {
 			_, name, _, _ := spec(baseNode(o.inode))
 			n = b.text(b.text(0, "/dev/"), name)
 		} else {
-			n = p.fdPath(o)
+			n = p.fdPath(o, t.root)
 			if int64(n) < 0 {
 				return n
 			}
@@ -298,9 +298,9 @@ func virtualWritable(node uint64) bool {
 	return node == procHost || node == procDomain || node == procHotplug
 }
 
-func (p *page) fdPath(o *description) uint64 {
+func (p *page) fdPath(o *description, root uint64) uint64 {
 	if o.kind == directory {
-		n := p.directoryPath(o.inode, 4096)
+		n := p.directoryPath(o.inode, root, 4096)
 		if int64(n) < 0 {
 			return n
 		}
@@ -315,7 +315,7 @@ func (p *page) fdPath(o *description) uint64 {
 	if parent == 0 {
 		return noEntry
 	}
-	n := p.directoryPath(parent, 4096)
+	n := p.directoryPath(parent, root, 4096)
 	if int64(n) < 0 {
 		return n
 	}

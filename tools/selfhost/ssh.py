@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ephemeral loopback-only SSH into a private Glenda Alpine volume."""
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from hashlib import sha256
 import json
 import os
@@ -45,7 +45,19 @@ class Client:
         args = self.args + ([command] if isinstance(command, str) else command)
         stdout = sp.PIPE if log is None else log
         stderr = sp.PIPE if log is None else sp.STDOUT
-        with sp.Popen(args, stdin=sp.PIPE, stdout=stdout, stderr=stderr) as child:
+        with ExitStack() as stack:
+            stdin = sp.PIPE
+            if command == ["-tt"]:
+                # Dropbear hangs up its PTY on an SSH channel EOF. Keep
+                # stdin open until the shell has consumed the exit command.
+                require(len(data) <= 512, "oversized PTY script")
+                reader, writer = os.pipe()
+                stdin = stack.enter_context(os.fdopen(reader, 'rb'))
+                stream = stack.enter_context(os.fdopen(writer, 'wb'))
+                stream.write(data)
+                stream.flush()
+                data = None
+            child = stack.enter_context(sp.Popen(args, stdin=stdin, stdout=stdout, stderr=stderr))
             deadline = time.monotonic() + timeout
             try:
                 while True:
@@ -78,6 +90,7 @@ class Forward:
 
     def __exit__(self, *exc):
         self.temp.cleanup()
+        require(not self.directory.exists(), 'client key cleanup')
 
     def forward(self, cmd):
         args = list(cmd)
@@ -134,6 +147,7 @@ class Forward:
                 console(f'kill $(cat {name}.proc) || ! kill -0 $(cat {name}.proc)')
         finally:
             console(f'rm -f {name} {name}.pub {name}.log {name}.proc /root/.ssh/authorized_keys && rmdir /root/.ssh')
+            console(f'test ! -e {name} && test ! -e /root/.ssh')
 
 
 def offline_inputs(mirror, arch):
@@ -223,6 +237,8 @@ PidFile /run/trial.pid
                                        if int(e[2]) < 1000 and int(e[5], 16) == 2**64 - 38})
             if b'chroot("/var/empty"): Function not implemented' in g.serial:
                 report['blocker'] = 'chroot /var/empty ENOSYS'
+            elif b'ssh_sandbox_child: prctl(PR_SET_SECCOMP): Invalid argument' in g.serial:
+                report['blocker'] = 'prctl PR_SET_SECCOMP EINVAL'
         command(g, 'test ! -e /root/.ssh && rm -f /root/proof && sync')
         g.expect('/ # ')
         g.send('exit 0')
@@ -240,6 +256,9 @@ def check(arch, image, directory, shell=False, server='dropbear', mirror=None):
     try:
         with tempfile.TemporaryDirectory(dir=directory) as tmp, Forward() as forward:
             session(arch, Path(image).resolve(), Path(tmp), report, shell, server, mirror, forward)
+        require(not Path(tmp).exists(), 'temporary disk cleanup')
+        report.update(cleanup={'guest_key_removed': True, 'guest_authorization_removed': True,
+                               'host_key_directory_removed': True, 'temporary_volume_removed': True})
         report['status'] = 'pass'
     finally:
         (directory / 'report.json').write_text(json.dumps(report, indent=2) + '\n')

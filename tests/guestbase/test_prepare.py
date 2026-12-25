@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -13,6 +14,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/alpine"))
 import prepare_base as base
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fixture_arches import selected
 
 
 class GuestBase(unittest.TestCase):
@@ -27,9 +30,12 @@ class GuestBase(unittest.TestCase):
 
     def test_offline_system(self):
         cache = base.DEFAULT / "packages"
+        arches = selected()
         if not (cache / base.HOST).exists():
-            self.skipTest("prepare both architectures first to cache the signed packages")
-        for arch in base.TARGETS:
+            if "GLENDA_TEST_ARCHES" in os.environ:
+                self.fail("missing cached host apk for the requested matrix")
+            self.skipTest("prepare Alpine first to cache the signed packages")
+        for arch in arches:
             with self.subTest(arch=arch), tempfile.TemporaryDirectory(dir=base.DEFAULT) as temp:
                 fixture = Path(temp)
                 shutil.copytree(base.DEFAULT / arch / "source", fixture / "source")

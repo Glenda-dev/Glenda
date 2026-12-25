@@ -17,6 +17,7 @@ import (
 	files "glenda/services/unix/unix-files/guest"
 	sockets "glenda/services/unix/unix-socket/guest"
 	tty "glenda/services/unix/unix-terminal/guest"
+	"glenda/tests/internal/fixture"
 )
 
 const cwd = ^uint64(99)
@@ -193,18 +194,18 @@ func TestVirtual(t *testing.T) {
 }
 
 func TestAlpine(t *testing.T) {
-	for _, arch := range []string{"aarch64", "riscv64"} {
+	for _, arch := range fixture.Arches(t) {
 		t.Run(arch, func(t *testing.T) {
 			disk, err := os.ReadFile("../../target/alpine/" + arch + "/base.ext4")
-			if os.IsNotExist(err) {
+			if os.IsNotExist(err) && os.Getenv("GLENDA_REQUIRE_ALPINE") != "1" {
 				t.Skip("Alpine fixture unavailable")
 			}
 			if err != nil {
 				t.Fatal(err)
 			}
-			machine, dir, nofollow := uint64(243), uint64(0x10000), uint64(0x20000)
+			machine, dir, nofollow := uint64(fixture.Machine(arch)), uint64(0x10000), uint64(0x20000)
 			if arch == "aarch64" {
-				machine, dir, nofollow = 183, 0x4000, 0x8000
+				dir, nofollow = 0x4000, 0x8000
 			}
 			s := setup(t, machine, disk)
 			s.p[28], s.p[29] = 1000, 1000

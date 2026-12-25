@@ -28,6 +28,10 @@ static void publish(void *base, unsigned n) {
 #elif defined(__riscv)
   insn[0] = 0x513 | n << 20;
   insn[1] = 0x8067;
+#elif defined(__x86_64__)
+  // mov imm32, %eax followed by ret in little-endian instruction order.
+  insn[0] = 0xb8 | n << 8;
+  insn[1] = n >> 24 | 0xc300;
 #else
 #error unsupported guest
 #endif

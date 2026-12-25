@@ -57,7 +57,8 @@ def replay_arch(base, arch, repetitions, recorded, accepted, offsets=False):
     require(identity["binary_sha256"] == digest(binary), f"{arch}: wrong compiled workload")
 
     command = identity.pop("command")
-    cpu = "rv64" if arch == "riscv64" else "cortex-a72"
+    cpu = {"riscv64":"rv64", "aarch64":"cortex-a72",
+           "x86_64":"host" if "KVM" in identity["backend"] else "max"}[arch]
     require(command.count("-cpu") == 1 and command[command.index("-cpu") + 1] == cpu
             and identity["uefi"] == PLATFORMS[arch][1], f"{arch}: unexpected CPU or UEFI")
     identity["cpu"] = cpu
@@ -91,9 +92,9 @@ def report(base, main_public, expected=None):
     anchor = hashlib.sha256(source).hexdigest()
     require(expected is None or anchor == expected, "wrong Alpine public summary")
     main = json.loads(source, object_pairs_hook=unique_object)
-    require(main["status"] == "pass" and main["boot_count"] == 42
+    require(main["status"] == "pass" and main["boot_count"] == 21 * len(main["results"])
             and main["offline_signature_recheck"] is True
-            and set(main["results"]) == set(compare.ARCHES), "expected verified Alpine audit")
+            and set(main["results"]) in (set(compare.ARCHES), set(compare.SUPPORTED)), "expected verified Alpine audit")
     for field in ("worktree_sha256", "acceptance_sha256", "image"):
         require(re.fullmatch("[0-9a-f]{64}", main[field]), f"invalid audit {field}")
 
@@ -101,13 +102,13 @@ def report(base, main_public, expected=None):
     data = json.loads(raw, object_pairs_hook=unique_object)
     n = data["repetitions"]
     require(set(data) == {"arches", "repetitions"} and type(n) is int and n > 0
-            and set(data["arches"]) == set(compare.ARCHES), "invalid comparison layout")
+            and set(data["arches"]) == set(main["results"]), "invalid comparison layout")
     arches = {}
     images = None
     # Select one suite for the whole report. Replay checks its exact cases,
     # trial counts and checkpoints against the serial output of every boot.
     offsets = set(data["arches"]["aarch64"]["workloads"]) == compare.guest.OFFSETS.keys()
-    for arch in compare.ARCHES:
+    for arch in sorted(main["results"]):
         pair, arches[arch] = replay_arch(base, arch, n, data["arches"][arch],
                                          main["results"][arch], offsets)
         require(pair["before"] != pair["after"] == main["image"]

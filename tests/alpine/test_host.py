@@ -9,6 +9,10 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests/guestbase"))
+from fixture_arches import selected
+
+ARCHES = selected()
 TOOL = ROOT / "tools/alpine/rootfs.py"
 EVIDENCE = Path(__file__).with_name("evidence.py")
 DATA = ROOT / "target/alpine"
@@ -21,7 +25,7 @@ class HostPreparation(unittest.TestCase):
         return result.stdout + result.stderr
 
     def test_offline_rebuild_and_write_isolation(self):
-        for arch in ("aarch64", "riscv64"):
+        for arch in ARCHES:
             with self.subTest(arch=arch), tempfile.TemporaryDirectory(dir=DATA) as tmp:
                 fixture = Path(tmp) / arch
                 args = [TOOL, arch, "--output", fixture]
@@ -46,7 +50,7 @@ class HostPreparation(unittest.TestCase):
             with self.subTest(suffix=suffix), tempfile.TemporaryDirectory(dir=DATA) as tmp:
                 source = Path(tmp) / "source"
                 fixture = Path(tmp) / "fixture"
-                shutil.copytree(DATA / "aarch64/source", source)
+                shutil.copytree(DATA / ARCHES[0] / "source", source)
                 if suffix == "missing":
                     (source / "ncopa.asc").unlink()
                 else:
@@ -54,14 +58,14 @@ class HostPreparation(unittest.TestCase):
                     path.chmod(0o600)
                     with path.open("r+b") as stream:
                         stream.write(b"invalid")
-                self.invoke(TOOL, "aarch64", "--offline", source, "--output", fixture, status=1)
+                self.invoke(TOOL, ARCHES[0], "--offline", source, "--output", fixture, status=1)
                 self.assertFalse(fixture.exists())
 
     def test_no_guest_credit_for_empty_or_tampered_evidence(self):
         with tempfile.TemporaryDirectory(dir=DATA) as tmp:
-            root = DATA / "riscv64"
+            root = DATA / ARCHES[-1]
             disk = Path(tmp) / "disk"
-            self.invoke(TOOL, "riscv64", "--clone", disk)
+            self.invoke(TOOL, ARCHES[-1], "--clone", disk)
             bundle = Path(tmp) / "bundle"
             args = [root, disk, TOOL, EVIDENCE, bundle]
             self.invoke(EVIDENCE, "collect", *args, "--environment", "glenda-qemu",

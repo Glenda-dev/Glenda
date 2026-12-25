@@ -9,25 +9,23 @@ import (
 	"unsafe"
 
 	storage "glenda/services/storage/storage/guest"
+	"glenda/tests/internal/fixture"
 )
 
 // Report native service costs. Setup, image load and the initial creation
 // and allocation of the overwrite target are outside the timed intervals.
 // The host gateway does not include context switches, journal or device I/O.
 func BenchmarkServices(b *testing.B) {
-	for _, arch := range []string{"riscv64", "aarch64"} {
+	for _, arch := range fixture.Arches(b) {
 		b.Run(arch, func(b *testing.B) {
 			disk, err := os.ReadFile("../../target/alpine/" + arch + "/base.ext4")
-			if os.IsNotExist(err) {
+			if os.IsNotExist(err) && os.Getenv("GLENDA_REQUIRE_ALPINE") != "1" {
 				b.Skip("Alpine fixture unavailable")
 			}
 			if err != nil {
 				b.Fatal(err)
 			}
-			machine := uint64(243)
-			if arch == "aarch64" {
-				machine = 183
-			}
+			machine := uint64(fixture.Machine(arch))
 			s := setup(b, machine, disk)
 			s.path(3, 1, cwd, 0, "/bin/busybox")
 			s.path(4, 1, cwd, 0, "/bin")

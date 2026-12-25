@@ -23,7 +23,7 @@ def build(arch, root, name="events"):
     return out
 
 
-def check(arch, root, image):
+def check(arch, root, image, execveat=False, chroot=False):
     root.mkdir(parents=True, exist_ok=False)
     binary = build(arch, root)
     accounting = build(arch, root, "accounting")
@@ -31,6 +31,11 @@ def check(arch, root, image):
     extras = {"/events": binary, "/accounting": accounting}
     if arch == "x86_64":
         extras["/x86"] = build(arch, root, "x86")
+    if execveat:
+        extras["/check-at"] = build(arch, root, "execveat")
+    if chroot:
+        extras["/outside"] = build(arch, root, "chroot")
+        extras["/jail/inside"] = extras["/outside"]
     prepare_layer(arch, disk, None, extras)
     with Guest(arch, root / "boot", disk, image=image) as g:
         command(g, "uname -m", arch)
@@ -38,6 +43,13 @@ def check(arch, root, image):
             command(g, "/x86", "AMD64 TLS stat signal XMM passed")
         command(g, "/events", "eventfd and epoll passed", timeout=30)
         command(g, "/accounting", "pidfd waitid accounting passed", timeout=45)
+        if execveat:
+            command(g, "/check-at", "execveat dirfd empty path shebang passed")
+        if chroot:
+            command(g, "mkdir /jail/sub /jail/lib")
+            command(g, f"cp -L /lib/ld-musl-{arch}.so.1 /jail/lib/")
+            command(g, "/outside", "chroot directory symlink fork exec passed")
+            command(g, "test -x /outside && test -x /jail/inside && test ! -e /jail/imported")
         command(g, "sync")
         g.expect("/ # ")
         g.send("exit 0")
@@ -50,6 +62,10 @@ def check(arch, root, image):
     report = dict(arch=arch, image=digest(image / "glenda.img"), events=digest(binary), accounting=digest(accounting), status="pass")
     if arch == "x86_64":
         report["x86"] = digest(extras["/x86"])
+    if execveat:
+        report["execveat"] = digest(extras["/check-at"])
+    if chroot:
+        report["chroot"] = digest(extras["/outside"])
     (root / "report.json").write_text(json.dumps(report, indent=2) + "\n")
 
 
@@ -59,12 +75,14 @@ if __name__ == "__main__":
     parser.add_argument("label")
     parser.add_argument("--image", type=Path, required=True)
     parser.add_argument("--arch", nargs="+", choices=("aarch64", "riscv64", "x86_64"), default=["aarch64", "riscv64"])
+    parser.add_argument("--execveat", action="store_true")
+    parser.add_argument("--chroot", action="store_true")
     args = parser.parse_args()
     require(args.label.isalnum(), "alphanumeric label only")
     failures = []
     for arch in args.arch:
         try:
-            check(arch, WORK / args.label / arch, args.image.resolve())
+            check(arch, WORK / args.label / arch, args.image.resolve(), args.execveat, args.chroot)
         except Exception as error:
             failures.append(arch)
             print(arch, error, flush=True)
