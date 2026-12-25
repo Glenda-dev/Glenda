@@ -1,5 +1,6 @@
 //! Single-CPU diagnostic only. All four leaf identities must be authenticated
 //! together, and no resident endpoint or production CSpace is reachable.
+mod shadow;
 use super::{Arena, BootInfo, CODE, MAX_IMAGE, STACK_BYTES, TABLE_BYTES, file, log, machine};
 use crate::{carrier::call::Root, platform::fail};
 use core::sync::atomic::{AtomicPtr, Ordering};
@@ -53,15 +54,17 @@ pub(super) fn run(
         log(format_args!("GLENDA:MODULE {name}"));
     }
     require(IMAGES.lock().replace(images.map(Option::unwrap)).is_none());
-    let result = crate::carrier::call::run(
-        boot,
-        glenda_core::boot::Memory {
-            bytes: TABLE_BYTES,
-            ..arena.region
-        },
-        arena.low,
-        ram,
-    );
+    let result = shadow::run(|| {
+        crate::carrier::call::run(
+            boot,
+            glenda_core::boot::Memory {
+                bytes: TABLE_BYTES,
+                ..arena.region
+            },
+            arena.low,
+            ram,
+        )
+    });
     IMAGES.lock().take();
     result
 }
@@ -512,8 +515,17 @@ extern "C" fn gate(ptr: *mut Chain, role: usize, method: u64, value: u64) -> u64
     let state = unsafe { &mut *ptr };
     require((state.root.lower..state.root.top).contains(&stack) && state.owner() == role);
     state.root.check(principal(state.root, role));
+    if method == 2 {
+        shadow::enter(state.root, role, value, stack);
+        return 1;
+    }
+    if method == 3 {
+        shadow::exit(role, value);
+        return 1;
+    }
     if method == 0 {
         let result = state.observe(role, value, stack);
+        shadow::body(role);
         if role == 3 && state.case == Case::Revoke {
             require(
                 state.trace == 1234
@@ -724,6 +736,7 @@ pub(crate) fn retire(old: glenda_core::carrier::Instance, root: &mut Space<4>) -
     if order != 432 || unknown != 3 || state.active != [true, false, false, false] {
         return Err(STALE);
     }
+    shadow::revoke();
     slot.take();
     log(format_args!(
         "GLENDA:CHAIN_REVOKE order={order} unknown={unknown} effects=1 replay=0"

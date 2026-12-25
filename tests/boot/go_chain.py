@@ -7,7 +7,8 @@ from go_runtime import SLICE, boot, digest, members
 from media import PLATFORMS, TARGET, check, media_arches, read
 
 ROLES = tuple("go-chain-" + suffix for suffix in "abcd")
-SCHEMA = "glenda-go-chain-v5"
+SCHEMA = "glenda-go-chain-v6"
+REVOKED = "glenda-go-chain-v5"
 RESUMED = "glenda-go-chain-v4"
 BOUND = "glenda-go-chain-v3"
 CARRIER = "glenda-go-chain-v2"
@@ -47,7 +48,7 @@ def inspect(target):
 
 def events(arch, index, *, schema=SCHEMA):
     legacy = schema == LEGACY
-    resumed = schema in (RESUMED, SCHEMA)
+    resumed = schema in (RESUMED, REVOKED, SCHEMA)
     return ["GLENDA:GO_RUNTIME_CHECK", "GLENDA:APPROVED",
             f"GLENDA:CHAIN_ID machine={PLATFORMS[arch][0]} index={index}",
             *("GLENDA:MODULE " + role for role in ROLES),
@@ -62,8 +63,9 @@ def events(arch, index, *, schema=SCHEMA):
             *([] if legacy else [f"GLENDA:NATIVE_SLICE principal=16384 seq={9 if resumed else 5}",
                                  *(["GLENDA:CHAIN_REVOKE order=432 unknown=3 effects=1 replay=0",
                                     "GLENDA:CHAIN_BIND routes=3 calls=19 withdrawn=3"]
-                                   if schema == SCHEMA else []),
+                                   if schema in (REVOKED, SCHEMA) else []),
                                  "GLENDA:CHAIN_DRAIN thread=1 bindings=0"]),
+            *(["GLENDA:CHAIN_STW entry=28 body=28 exit=24 retired=4 live=0"] if schema == SCHEMA else []),
             *("GLENDA:UNLOAD " + role for role in reversed(ROLES)),
             "GLENDA:USER_REPLY", "GLENDA:USER_CANCEL", "GLENDA:USER", "GLENDA:PASS"]
 
@@ -77,7 +79,7 @@ def verify(serial, arch, index, *, schema=SCHEMA):
             match = SLICE.fullmatch(line)
             check(match is not None, "invalid chain carrier timing")
             run, wall = map(int, match.groups()[-2:])
-            expired = schema in (RESUMED, SCHEMA) and match.group(3) == "5"
+            expired = schema in (RESUMED, REVOKED, SCHEMA) and match.group(3) == "5"
             elapsed += wall
             check(run <= wall and elapsed < 2_000_000_000, "chain wall deadline")
             check(run >= 64_000_000 if expired else 0 < run < 64_000_000, "wrong chain slice")
@@ -109,7 +111,7 @@ def main():
     action.add_argument("--output", type=Path)
     action.add_argument("--review", type=Path)
     version = parser.add_mutually_exclusive_group()
-    for number, schema in enumerate((LEGACY, CARRIER, BOUND, RESUMED), 1):
+    for number, schema in enumerate((LEGACY, CARRIER, BOUND, RESUMED, REVOKED), 1):
         version.add_argument(f"--legacy-v{number}", dest="legacy", action="store_const",
                              const=schema, help=f"review version {number} only")
     args = parser.parse_args()
