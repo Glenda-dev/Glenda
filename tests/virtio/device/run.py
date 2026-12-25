@@ -10,8 +10,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "boot"))
 from media import qemu_command
 
 Path("target").mkdir(exist_ok=True)
-with tempfile.TemporaryDirectory(dir="target") as tmp:
-    work = Path(tmp)
+# Keep emulated RAM separate from the persistent block image under test.
+# The driver and QEMU map the same file. Give it the system temporary volume
+# so that dirty RAM does not compete with the device's own writeback.
+with tempfile.TemporaryDirectory(dir="target") as tmp, tempfile.TemporaryDirectory() as ramdir:
+    work = Path(tmp).resolve()
     exe = work / "driver"
     subprocess.run(["c++", "-std=c++20", "-fno-exceptions", "-frtti", "-Wall", "-Wextra", "-Werror", "-O2",
                     "-Ilibs", "-Idrivers/storage/virtio-blk",
@@ -25,7 +28,7 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
         if arch not in os.getenv("GLENDA_TEST_ARCHES", "x86_64 aarch64 riscv64").split():
             continue
         disk = work / f"{arch}.raw"
-        memory = work / f"{arch}.ram"
+        memory = Path(ramdir).resolve() / f"{arch}.ram"
         with disk.open("xb") as f:
             f.truncate(256 << 20)
             f.seek(512)
@@ -52,7 +55,7 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
         print(arch, flush=True)
         with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as qemu:
             try:
-                subprocess.run([exe, memory, mmio, ram, arch], stdin=qemu.stdout,
+                subprocess.run([exe, memory, mmio, ram, arch], cwd=work, stdin=qemu.stdout,
                                stdout=qemu.stdin, check=True, timeout=15)
             finally:
                 qemu.terminate()

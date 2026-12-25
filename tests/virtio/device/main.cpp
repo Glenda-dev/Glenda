@@ -1,5 +1,6 @@
 #include "block.hpp"
 #include <cassert>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -113,7 +114,9 @@ template <class IO> void exercise(IO io, const char *path, uint64_t ram) {
                     transfer ? 512u : 0u, ++counter};
     assert(queue.submit(1, request) == Result::ok);
     assert(device.notify());
-    for (int i = 0; i < 5000; ++i) {
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(15);
+    while (std::chrono::steady_clock::now() < deadline) {
       if (!(device.acknowledge() & 1)) {
         usleep(100);
         continue;
@@ -123,6 +126,8 @@ template <class IO> void exercise(IO io, const char *path, uint64_t ram) {
       assert(queue.poll(1, cookie) == Result::empty);
       return;
     }
+    std::fprintf(stderr, "completion timeout, request %llu\n",
+                 static_cast<unsigned long long>(counter));
     assert(false && "completion timeout");
   };
   run(Op::read, 512);
@@ -141,6 +146,7 @@ template <class IO> void exercise(IO io, const char *path, uint64_t ram) {
   Control control{};
   control.dma = base + 4096;
   control.bytes = Resident<IO>::windowBytes;
+  control.clockHz = 1'000'000'000;
   auto call = [&](uint64_t reason, uint64_t arg) {
     return Resident<IO>::invoke(io, memory, control, reason, arg);
   };
@@ -161,8 +167,13 @@ template <class IO> void exercise(IO io, const char *path, uint64_t ram) {
   assert(call(6, 0) == 0);
   std::memset(tail, 0, 4 * chunk);
   control.length = chunk;
-  for (int64_t pos = 0; pos < capacity; pos += chunk)
-    assert(call(4, pos) == chunk);
+  for (int64_t pos = 0; pos < capacity; pos += chunk) {
+    const auto bytes = call(4, pos);
+    if (bytes != chunk)
+      std::fprintf(stderr, "readback offset %lld returned %lld\n",
+                   static_cast<long long>(pos), static_cast<long long>(bytes));
+    assert(bytes == chunk);
+  }
   for (unsigned i = 0; i < 4 * chunk; ++i)
     assert(tail[i] == i % 256);
   assert(call(7, 0) == 0 && !io.read32(0x44));

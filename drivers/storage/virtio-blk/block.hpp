@@ -2,6 +2,7 @@
 #include <virtio/transport.hpp>
 
 #if __STDC_HOSTED__
+#include <chrono>
 #include <new>
 #else
 inline void *operator new(size_t, void *address) noexcept { return address; }
@@ -121,11 +122,17 @@ template <class IO> class Resident {
 
   static uint64_t ticks() {
     uint64_t t = 0;
-#if !__STDC_HOSTED__ && defined(__aarch64__)
+#if __STDC_HOSTED__
+    // A stopped QEMU guest has no running guest counter. Hosted transport
+    // tests use a monotonic host counter in nanoseconds instead.
+    t = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch())
+            .count();
+#elif defined(__aarch64__)
     asm volatile("mrs %0, cntpct_el0" : "=r"(t));
-#elif !__STDC_HOSTED__ && defined(__riscv)
+#elif defined(__riscv)
     asm volatile("rdtime %0" : "=r"(t));
-#elif !__STDC_HOSTED__ && defined(__x86_64__)
+#elif defined(__x86_64__)
     uint32_t lo, hi;
     asm volatile("lfence; rdtsc" : "=a"(lo), "=d"(hi)::"memory");
     t = uint64_t(hi) << 32 | lo;
