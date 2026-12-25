@@ -1,4 +1,4 @@
-"""Verify a paused UEFI reset and a hardware breakpoint at the ELF entry."""
+"""Observe the ELF entry and frozen native ABI registers from outside the guest."""
 
 from pathlib import Path
 import os
@@ -10,6 +10,44 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def breakpoints(arch, entry):
+    result = {
+        "riscv64": "$a0, $a1, $a2",
+        "aarch64": "$x0, $x1, $x2",
+        "x86_64": "$rax, $rdx, $r8",
+    }[arch]
+    commands = [
+        "set confirm off", "set language c", "info registers pc",
+        f"hbreak *{entry}", "continue", 'printf "ENTRY_PC=%#lx\\n", $pc',
+        "delete breakpoints",
+    ]
+    markers = [f"ENTRY_PC={entry}"]
+    # Observe the first BootGet before the gateway enters the private dispatcher.
+    target, args, alignment = {
+        "riscv64": ("$t0", "$a7, $a0, $a1, $a2, $a3, $a4, $a5", 0),
+        "aarch64": ("$x16", "$x8, $x0, $x1, $x2, $x3, $x4, $x5", 0),
+        "x86_64": ("$r11", "$rax, $rdi, $rsi, $rdx, $r10, $r8, $r9", 8),
+    }[arch]
+    commands += [
+        "hbreak *glenda_invoke", "continue",
+        'printf "NATIVE_GATE=%d,%ld,%#lx,%ld,%#lx,%ld,%ld,%ld,%ld\\n", '
+        f'{target} == $pc, ((unsigned long)$sp & 15), {args}',
+        "delete breakpoints",
+    ]
+    markers.append(f"NATIVE_GATE=1,{alignment},0x474c0001,5,0x401,0,10,0,0")
+    # The user text is remapped at 0x10000. Break before any instruction
+    # in the fixture could adapt the raw return values to its own ABI.
+    commands += [
+        "set $query = 0x10000 + ((unsigned long)&glenda_user_query_return "
+        "- (unsigned long)&glenda_user_fixture)",
+        "hbreak *$query", "continue",
+        f'printf "NATIVE_QUERY=%d,%ld,%ld,%ld\\n", $pc == $query, {result}',
+        "delete breakpoints", "detach",
+    ]
+    markers.append("NATIVE_QUERY=1,0,2,1")
+    return [arg for command in commands for arg in ("-ex", command)], markers
 
 
 def probe(arch):
@@ -37,22 +75,21 @@ def probe(arch):
                 time.sleep(0.1)
 
             elf, address, entry = match.groups()
+            commands, markers = breakpoints(arch, entry)
             gdb = subprocess.run(
                 ["gdb", "-nx", "-batch", "-q", elf, "-ex", "set pagination off", "-ex", "set schedule-multiple on",
-                 "-ex", f"target remote {address}", "-ex", "info registers pc",
-                 "-ex", f"hbreak *{entry}", "-ex", "continue",
-                 "-ex", 'printf "ENTRY_PC=%#lx\\n", $pc', "-ex", "detach"],
+                 "-ex", f"target remote {address}", *commands],
                 cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 timeout=65)
             (out / "gdb.log").write_text(gdb.stdout)
-            if gdb.returncode or f"ENTRY_PC={entry}" not in gdb.stdout:
+            if gdb.returncode or any(gdb.stdout.splitlines().count(m) != 1 for m in markers):
                 raise RuntimeError(f"breakpoint failed, see {out / 'gdb.log'}")
             if proc.wait(timeout=35) or "GLENDA:PASS" not in server.read_text(errors="replace"):
                 raise RuntimeError(f"guest did not finish, see {server}")
             with socket.socket() as check:
                 if check.connect_ex(("127.0.0.1", int(address.split(":")[1]))) == 0:
                     raise RuntimeError("debug listener still open")
-            print(f"{arch} stopped at {entry}, detached, booted and closed {address}")
+            print(f"{arch} stopped at {entry}, verified native ABI, detached, booted and closed {address}")
         finally:
             if proc.poll() is None:
                 os.killpg(proc.pid, signal.SIGINT)

@@ -379,7 +379,9 @@ pub fn park() -> ! {
 }
 
 pub const USER_SP: usize = 31;
-pub const ARG: usize = 0;
+pub const START_RX: usize = 3;
+pub const INPUTS: [usize; 6] = [0, 1, 2, 3, 4, 5];
+pub const OUTPUTS: [usize; 6] = INPUTS;
 pub const NUMBER: usize = 8;
 
 pub fn permission_fault(cause: u64, address: u64, write: bool) -> bool {
@@ -633,6 +635,8 @@ glenda_user_fixture:
     mov x1, #1
     mov x3, xzr
     svc #0
+    .globl glenda_user_query_return
+glenda_user_query_return:
     cbnz x0, .Luser_fail
     cmp x1, #2
     b.ne .Luser_fail

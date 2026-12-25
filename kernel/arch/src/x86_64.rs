@@ -1,4 +1,4 @@
-//! Q35 BSP, four-level IA-32e paging and the trusted SysV gateway.
+//! Q35 BSP, four-level IA-32e paging and the native Invoke gateway.
 use crate::tasks::Frame;
 use core::{
     arch::{asm, global_asm},
@@ -45,7 +45,19 @@ glenda_secondary:
 .text
 .global glenda_invoke
 glenda_invoke:
-    jmp glenda_dispatch
+    // Translate §3 into the private SysV dispatcher. On entry RSP is
+    // 8 mod 16. Place the last two arguments below a private Reply.
+    sub rsp, 40
+    mov [rsp], rax
+    lea rax, [rsp + 16]
+    mov [rsp + 8], rax
+    mov rcx, r10
+    call glenda_dispatch
+    mov rax, [rsp + 16]
+    mov rdx, [rsp + 24]
+    mov r8, [rsp + 32]
+    add rsp, 40
+    ret
 .global glenda_leaf_call
 glenda_leaf_call:
     push rbp
@@ -164,23 +176,18 @@ pub fn launch(boot: &BootInfo<'_>) -> ! {
     }
 }
 pub fn invoke(entry: u64, number: u64, h: u64, m: u64, args: [u64; 4]) -> Reply {
-    let mut result = [0; 3];
-    // SAFETY: The gateway is checked against glenda_invoke, a SysV tail call.
+    let (status, v0, v1);
+    // SAFETY: The checked gateway is the linked glenda_invoke. The kernel
+    // target disables the red zone. The call restores SP and all nonvolatile
+    // registers and the compiler accounts for the remaining clobbers.
     unsafe {
-        let call: unsafe extern "C" fn(u64, u64, u64, u64, u64, u64, u64, *mut [u64; 3]) =
-            core::mem::transmute(entry);
-        call(
-            h,
-            m,
-            args[0],
-            args[1],
-            args[2],
-            args[3],
-            number,
-            &mut result,
-        )
+        asm!("call r11",
+             in("r11") entry, inlateout("rax") number => status,
+             in("rdi") h, in("rsi") m, inlateout("rdx") args[0] => v0,
+             in("r10") args[1], inlateout("r8") args[2] => v1, in("r9") args[3],
+             clobber_abi("C"));
     }
-    Reply(result[0] as i64, result[1], result[2])
+    Reply(status, v0, v1)
 }
 pub fn shutdown() -> ! {
     // SAFETY: Q35 ACPI PM1a S5 power-off register.
@@ -222,7 +229,11 @@ pub fn prepare_user(f: &mut Frame) -> bool {
 }
 pub const SYSCALL: u64 = 256;
 pub const USER_SP: usize = 4;
-pub const ARG: usize = 16;
+// Indices in Frame.regs. The initial fourth argument is in RCX, while
+// SYSCALL uses R10 because hardware uses RCX for the continuation.
+pub const START_RX: usize = 1;
+pub const INPUTS: [usize; 6] = [7, 6, 2, 10, 8, 9];
+pub const OUTPUTS: [usize; 6] = [0, 2, 8, 7, 6, 10];
 pub const NUMBER: usize = 0;
 static USER_ROOT: AtomicU64 = AtomicU64::new(0);
 pub struct UserState;
@@ -247,27 +258,20 @@ pub fn continuation(cause: u64, pc: u64) -> Option<u64> {
 pub fn enter_user(root: u64, pc: u64, sp: u64, _kernel_sp: u64, rx: u64) -> ! {
     let mut f = Frame::new(pc, sp);
     f.regs[7] = 0x42;
-    f.regs[10] = rx;
+    f.regs[START_RX] = rx;
     USER_ROOT.store(root, Ordering::Relaxed);
-    const ARGS: [usize; 6] = [7, 6, 2, 10, 8, 9];
     loop {
         if !prepare_user(&mut f) {
             crate::platform::fail("fixture state")
         }
         // SAFETY: The native fixture has the same pinned mappings as tasks.
         let cause = unsafe { crate::tasks::fixture_run(&mut f, USER_ROOT.load(Ordering::Relaxed)) };
-        for (i, r) in ARGS.into_iter().enumerate() {
-            f.regs[ARG + i] = f.regs[r]
-        }
         // The integer-only fixture can now be interrupted between CMP and
         // Jcc and resumed after the peer has run. Preserve its own flags
         // and segment bases in the unused tail of the diagnostic frame.
         f.regs[29..].copy_from_slice(&[f.tls, f.gs, f.flags]);
         f.pc = crate::user::glenda_user_dispatch(&mut f.regs, cause, f.pc);
         [f.tls, f.gs, f.flags] = [f.regs[29], f.regs[30], f.regs[31]];
-        for (i, r) in ARGS.into_iter().enumerate() {
-            f.regs[r] = f.regs[ARG + i]
-        }
     }
 }
 

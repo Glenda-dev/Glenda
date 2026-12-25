@@ -231,12 +231,12 @@ pub(crate) extern "C" fn glenda_user_dispatch(regs: &mut [u64; 32], cause: u64, 
     if !(CODE..CODE + PAGE).contains(&next) {
         fail("unsafe user return");
     }
-    let a = machine::ARG;
+    let [h, method, a, b, c, d] = machine::INPUTS;
     let req = Request {
         number: regs[machine::NUMBER],
-        handle: regs[a],
-        method: regs[a + 1],
-        args: [regs[a + 2], regs[a + 3], regs[a + 4], regs[a + 5]],
+        handle: regs[h],
+        method: regs[method],
+        args: [regs[a], regs[b], regs[c], regs[d]],
     };
     let mut schedule = thread.schedule.lock();
     let role = schedule.current();

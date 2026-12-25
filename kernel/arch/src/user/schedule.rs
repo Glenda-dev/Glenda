@@ -17,8 +17,10 @@ pub(super) struct Schedule {
 }
 
 fn write(regs: &mut [u64; 32], Reply(status, v0, v1): Reply) {
-    let a = machine::ARG;
-    regs[a..a + 3].copy_from_slice(&[status as u64, v0, v1]);
+    let [s, a, b, ..] = machine::OUTPUTS;
+    regs[s] = status as u64;
+    regs[a] = v0;
+    regs[b] = v1;
 }
 
 fn other(role: UserRole) -> UserRole {
@@ -126,8 +128,8 @@ impl Schedule {
             .filter(|v| *v < PAGE)
             .unwrap_or_else(|| fail("receiver code range"));
         let mut registers = [0; 32];
-        registers[machine::ARG] = RECEIVE_HANDLE;
-        registers[machine::ARG + 3] = RX;
+        registers[machine::INPUTS[0]] = RECEIVE_HANDLE;
+        registers[machine::START_RX] = RX;
         registers[machine::USER_SP] = STACK + PAGE;
         self.peer = Some(Saved {
             registers,

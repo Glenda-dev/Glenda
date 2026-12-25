@@ -19,18 +19,31 @@ glenda_user_fixture:
     mov r9,\arg3
     mov eax,\num
     syscall
-    expect rdi,\status
-    expect rsi,\out0
-    expect rdx,\out1
+    expect rax,\status
+    expect rdx,\out0
+    expect r8,\out1
     .endm
-    mov r12,r10
+    mov r12,rcx
     mov r13,[r12+264]
     expect rdi,0x42
     word r12,296,0
     word r12,328,0
     word r12,376,0
     mov ebp,0x22
-    invoke 0x42,1,0,0,0,0,2,1
+    // Keep the first Query independent of the fixture's Invoke macro.
+    mov edi,0x42
+    mov esi,1
+    xor edx,edx
+    xor r10d,r10d
+    xor r8d,r8d
+    xor r9d,r9d
+    mov eax,0x474c0001
+    syscall
+.global glenda_user_query_return
+glenda_user_query_return:
+    expect rax,0
+    expect rdx,2
+    expect r8,1
     mov rax,{timer_page}
     mov ecx,0x1000000
 .Lwait:
@@ -117,7 +130,7 @@ glenda_user_read_kernel:
 
 .global glenda_receiver_fixture
 glenda_receiver_fixture:
-    mov r12,r10
+    mov r12,rcx
     mov r13,[r12+264]
     expect rdi,0x47
     mov r14,rdi
@@ -176,7 +189,7 @@ glenda_receiver_fixture:
     xor r9d,r9d
     mov eax,0x474c0001
     syscall
-    test rdi,rdi
+    test rax,rax
     jnz .Lfail
     invoke r14,0x602,r15,0,66,-6,0,0
     .endm
