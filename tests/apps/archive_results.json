@@ -1,0 +1,67 @@
+{
+  "image": "4e52e4ba06598d489e35ff44ded21d07851183f0efa18f2ce8463c47a9c2f697",
+  "payload_sha256": "dafbc7fbd4cdb9393c373287d1e27d5122e836c8eb618995d652087709002247",
+  "bytes": 2097152,
+  "runs": {
+    "aarch64": {
+      "manifest": "1f3cea624af96fcf2419625f22137dc8ac643d09552b391e64f38ed79cf9c1a7",
+      "base": "7a844349576bf3b0453769f85694f2a0d9eabfd8d48d96ebc4d58eafe9681ddf",
+      "layers": [
+        "b43dc98edb7c3c04d2a83f019b6edc948d5ff860c4cea55658aa44779a7a8a56",
+        "bcd4ccda11a05a1b0aaf3fc30bc50966fce2d06a4e2078dff389bd37008ba046",
+        "dbf5b82cb48001f5390edfa648d51f1d4594bce0dfb3b904f5071db38d83ec15"
+      ],
+      "index": "1929289d35876080211d46da104843cbbf095e8bd9af84b9764e3f9e190b1da5",
+      "packages": {
+        "tar": "1.35-r5",
+        "pigz": "2.8-r1"
+      },
+      "threads_created": 3,
+      "truncated_exit": 1,
+      "gzip": "7ed4cabb27d4e8d90224b5a68817bb9d2ee94e0c8124b0af65f6b6e851103487",
+      "tar": "992868c61324e6872e3e6c960a24721ea12ae38fe0fbf6c2aae81a4157329bdf",
+      "archive_bytes": 77609,
+      "fsck": 2
+    },
+    "riscv64": {
+      "manifest": "1f3cea624af96fcf2419625f22137dc8ac643d09552b391e64f38ed79cf9c1a7",
+      "base": "cc86e8d35ac9c9038809809166472844eda6c185c79997fd8a6b2a26e4642c17",
+      "layers": [
+        "d17dbf674b1a52e8a49673bedb3affa8d895a29783c0fdb61d6c073664d70dcf",
+        "eeea288a21ea63cad62bb8fa8b0eee163a7bf66bd8c449f220452c00a1c6fb69",
+        "cb5ad4d166e34f0a0628b93f31d7017990d51550477282c6ce931573df085278"
+      ],
+      "index": "a17170f42e2343de18605b935a3f31d1ab202bcb483b9be8b2d8643cb0a9c4f7",
+      "packages": {
+        "tar": "1.35-r5",
+        "pigz": "2.8-r1"
+      },
+      "threads_created": 3,
+      "truncated_exit": 1,
+      "gzip": "7ed4cabb27d4e8d90224b5a68817bb9d2ee94e0c8124b0af65f6b6e851103487",
+      "tar": "992868c61324e6872e3e6c960a24721ea12ae38fe0fbf6c2aae81a4157329bdf",
+      "archive_bytes": 77609,
+      "fsck": 2
+    },
+    "x86_64": {
+      "manifest": "1f3cea624af96fcf2419625f22137dc8ac643d09552b391e64f38ed79cf9c1a7",
+      "base": "d021cf6006dcdd9cc5f00dd96fa0af9e7b8d1ba1d757a397625e4923f3bd0b6c",
+      "layers": [
+        "5112f4f63457ba5563d9dfd44a85c5ee36596ff3f9fadbf9e8b600d9f939394f",
+        "adcc24d710ca0886ee31466d3df05f1afcaf07915d9e01427a0fbb6ac81ba709",
+        "81e9530b39a8da115f1d653940ffd77c94edc060ba4b1fed020ed49c72133e32"
+      ],
+      "index": "08967caab1901336c6c3378bb9130cb275f2bcebe99ba616685adef7dfd469da",
+      "packages": {
+        "tar": "1.35-r5",
+        "pigz": "2.8-r1"
+      },
+      "threads_created": 3,
+      "truncated_exit": 1,
+      "gzip": "7ed4cabb27d4e8d90224b5a68817bb9d2ee94e0c8124b0af65f6b6e851103487",
+      "tar": "992868c61324e6872e3e6c960a24721ea12ae38fe0fbf6c2aae81a4157329bdf",
+      "archive_bytes": 77609,
+      "fsck": 2
+    }
+  }
+}
