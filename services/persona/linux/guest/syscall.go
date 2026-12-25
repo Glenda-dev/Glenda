@@ -453,6 +453,8 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 			return p.core(19, 0, 0, 0, 0)
 		}
 		return 0
+	case 232:
+		return p.mincore(a, b, c)
 	case 233:
 		if a&4095 != 0 || a >= userLimit || b > userLimit-a {
 			return -22

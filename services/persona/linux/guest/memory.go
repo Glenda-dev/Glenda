@@ -2,6 +2,42 @@
 
 package guest
 
+// Linux mincore returns one byte per page, including a trailing fraction.
+// Copy only the initialized prefix. A later unmapped page can still fail
+// after a previous span was returned to userspace.
+func (p *page) mincore(addr, size, vec uint64) int64 {
+	if addr&4095 != 0 {
+		return -22
+	}
+	if addr > userLimit || size > userLimit-addr {
+		return -12
+	}
+	pages := (size + 4095) >> 12
+	if vec > userLimit || pages > userLimit-vec {
+		return -14
+	}
+	for pages != 0 {
+		n := pages
+		if n > 4096 {
+			n = 4096
+		}
+		got := p.core(23, addr, n, 2, 0)
+		if got < 0 {
+			return got
+		}
+		if got == 0 || uint64(got) > n || p.copyout(vec, 0, uint64(got)) < 0 {
+			return -14
+		}
+		if uint64(got) != n {
+			return -12
+		}
+		addr += n << 12
+		vec += n
+		pages -= n
+	}
+	return 0
+}
+
 func (p *page) heap(t *task, addr uint64) int64 {
 	old, next := round(t.brk), round(addr)
 	if addr < heapStart || addr > heapStart+(64<<20) {

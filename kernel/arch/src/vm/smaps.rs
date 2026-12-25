@@ -1,6 +1,6 @@
 //! Current address space only. Never emit frame indices, physical addresses,
 //! page-table entries, or contents. The file is a live view, not a snapshot.
-use super::{DIRTY, FILE, FIRST, LIMIT, RESERVED, SHARED, Vm};
+use super::{DIRTY, FILE, FIRST, LIMIT, PAGE, RESERVED, SHARED, Vm};
 use core::fmt::{self, Write};
 
 struct Window<'a> {
@@ -22,6 +22,30 @@ impl Write for Window<'_> {
 }
 
 impl Vm {
+    /// Report only this stopped task's backing, without faulting in pages or
+    /// enabling dirty tracking. Return an initialized prefix up to a hole.
+    pub fn residency(&self, va: u64, out: &mut [u8]) -> Result<u64, i64> {
+        let end = super::range(va, out.len() as u64 * PAGE).map_err(|_| -12)?;
+        let mut addr = va;
+        let mut done = 0;
+        while addr < end {
+            let (value, next) = self.tables.lookup(self.current, addr)?;
+            if value == 0 {
+                break;
+            }
+            let frame = self.decode(value)?;
+            // A guard has neither accessible backing nor a private frame.
+            // A present zero-page alias is readable without I/O, and a
+            // materialized frame stays resident when protected with NONE.
+            let resident = frame.index != 0 || frame.perm != 0;
+            addr = next.min(end);
+            let stop = ((addr - va) / PAGE) as usize;
+            out[done..stop].fill(u8::from(resident));
+            done = stop;
+        }
+        if done == 0 { Err(-12) } else { Ok(done as u64) }
+    }
+
     // The first successful MADV_FREE or smaps read enables accounting for
     // this address space. Existing eager writable leaves remain unknown
     // until a real write or successful MADV_FREE establishes their state.

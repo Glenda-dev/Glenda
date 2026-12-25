@@ -153,3 +153,20 @@ python3 -B tests/apps/integration.py "$OUT" --image "$IMAGE" --revision "$REVISI
 | aarch64 | `5baccc819b55717bbcc32baede9ad4657329cc51eedf9096e1fbb1535947e96f` | `410bafd6e4b79db5820c2a498d2dddf90d20c5724f66af61e633fab4c2060fc5` |
 | riscv64 | `17c22a3ea7d96c590d996efc354648377827319b78194f1ee4aea3e4080e778f` | `8bc58c67d9e710f666fc27e59abf25345a3371f6084e9adac6d33456dde767ce` |
 | x86_64 | `b5cba3ff4ff55660d41d4b83173376ff63e8f406dea74431b67f555be6bab0f0` | `89eb0b8520baa756bd5160b91b6cf3a45386d1207ac5b0ff87881559833c8ade` |
+
+### 页驻留与进程隔离
+
+[三架构实测](mincore-results.json)为每种架构各启动三个独立写层。动态 musl [探针](mincore.c)使用与 Linux 相同的系统调用，检查 4099 页稀疏映射、向量跨页、长度取整、保护变化、文件映射、fork 写时复制、映射空洞及错误码。其余两次分别复测 smaps 脏页隔离和共享内存与 futex。九次均正常关机并通过 `e2fsck -fn`。同一份 C 源码也在 x86-64 Linux 上通过。
+
+Glenda 的 `mincore` 仅查询当前进程的映射。内核每批返回至多 4096 个字节，每页占一个字节。已分配的帧在变为 `PROT_NONE` 后仍驻留，可读的共享零页也计作驻留。没有物理帧的保护区返回 0，遇到未映射的空洞返回 `ENOMEM`。查询本身不会填充被查页面或开启脏页追踪。匿名映射的分配时机取决于实现。
+
+```sh
+set -eu
+image=target/image/glenda-alpine/release/universal
+out=$(mktemp -d)
+for arch in aarch64 riscv64 x86_64; do
+    python3 -B tests/apps/smaps.py "$arch" --image "$image" --output "$out/$arch-mincore" --mincore
+    python3 -B tests/apps/smaps.py "$arch" --image "$image" --output "$out/$arch-smaps"
+    python3 -B tests/apps/smaps.py "$arch" --image "$image" --output "$out/$arch-shm" --shm
+done
+```

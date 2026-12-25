@@ -991,6 +991,15 @@ impl Host {
                 Ok(0)
             }
             23 if c == 1 => self.vm.lock().written(a, b).map(|()| 0),
+            23 if c == 2 => {
+                if !(1..=PAGE).contains(&b) || d != 0 {
+                    return Err(-22);
+                }
+                // SAFETY: Operation 23 is exclusive to the Linux persona.
+                // One byte per page uses at most the first page of its loan.
+                let out = unsafe { core::slice::from_raw_parts_mut(LOAN as *mut u8, b as usize) };
+                self.vm.lock().residency(a, out)
+            }
             29 => self.vm.lock().segment(a, b, c, d),
             28 if b <= LIMIT && c == 0 && d == 0 => {
                 // SAFETY: Only UnixFiles owns this synchronous output loan.

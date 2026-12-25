@@ -1,0 +1,65 @@
+{
+  "image_sha256": "87653e1853fcdbb7ab605b6cacc6d668056de4dce18715688a8ff00ca3234e10",
+  "probes": {
+    "aarch64": {
+      "mincore": {
+        "binary_sha256": "192feb785a3e4545585f3230f3ecb74078f5845861eb50834b085e85a533488b",
+        "serial_sha256": "f197f2a637d1bf90898884ec8307b83f011ae00df39e95c45ec40a2bf624b803",
+        "exit": 0,
+        "fsck": 0
+      },
+      "smaps": {
+        "binary_sha256": "8646cb637d8e0978c60cd8e751a12cbf346efae945b70f36cea78d1f3960f4e7",
+        "serial_sha256": "1ea55a5c43de4b361e9519a158650754aaf3bd88403f0114048b12dc8a61107d",
+        "exit": 0,
+        "fsck": 0
+      },
+      "shm": {
+        "binary_sha256": "f730b467c8dfc51d612652f31e447450ddb88eafdf5e9840612793cd3d4db258",
+        "serial_sha256": "d836ca31abd2ee98334b53e3fdc5208c612f0f614dcd98b7e0b99dc7162a8026",
+        "exit": 0,
+        "fsck": 0
+      }
+    },
+    "riscv64": {
+      "mincore": {
+        "binary_sha256": "7a32ab08a8f8876732158ceb720e957ada85c5a7ea13387e3a2231d43576fb33",
+        "serial_sha256": "8ec78375767e0bf550a7b1da484e996068d26e45b8b1df5ba501dc086ae3aaa0",
+        "exit": 0,
+        "fsck": 0
+      },
+      "smaps": {
+        "binary_sha256": "60affbe7ff758dd6c76739aaaca125f45c7a44a92bf8ba579a0be11d5178456d",
+        "serial_sha256": "e19895a2cd2b19a1fc8b195dcbcabf08bd705f0b4ed983faad4a9ab528af92c7",
+        "exit": 0,
+        "fsck": 0
+      },
+      "shm": {
+        "binary_sha256": "59f755523545c829834e45e254883487868a0c818f1b77a2d0e356cd1c3d61ff",
+        "serial_sha256": "60a4e3348195b10c150a9f5490307728031bdc06581e5077f2e9016a9d727e2e",
+        "exit": 0,
+        "fsck": 0
+      }
+    },
+    "x86_64": {
+      "mincore": {
+        "binary_sha256": "95e4bd3554f2b2c76844fb6c08df8d58e1ce2b21c970948da8083cd578173b63",
+        "serial_sha256": "44bae27c607f096ac112eb716fec1b6b5e944ea3580ad20e0d47ca88c3ca99fa",
+        "exit": 0,
+        "fsck": 0
+      },
+      "smaps": {
+        "binary_sha256": "ba4b5ea86a14c9055ace0708083279d68afb44dac60001bb4f945ab40d0f8990",
+        "serial_sha256": "60eee516220d620d551fc5bace78a53856113c20d72d0c4203a730a06b0fe92c",
+        "exit": 0,
+        "fsck": 0
+      },
+      "shm": {
+        "binary_sha256": "94c992a6159e4febffdbb328c1500f739c17e2242063343357dc6d542152f8b8",
+        "serial_sha256": "8a4fb4a34020e59e6e7674d86c9ff10ffc05f475aa7db998d99a858919cc1732",
+        "exit": 0,
+        "fsck": 0
+      }
+    }
+  }
+}
