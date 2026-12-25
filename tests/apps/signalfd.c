@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include <sys/signalfd.h>
+#include <sys/prctl.h>
 #include <sys/epoll.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
@@ -59,6 +60,41 @@ int main(void) {
     int status;
     CHECK(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==42);
     CHECK(!close(other) && !close(fd) && !close(ep));
+    int sig=-1, ready[2], report[2];
+    FAILS(prctl(PR_SET_PDEATHSIG,65),EINVAL);
+    FAILS(prctl(PR_GET_PDEATHSIG,NULL),EFAULT);
+    CHECK(!prctl(PR_SET_PDEATHSIG,SIGUSR1));
+    CHECK(!prctl(PR_GET_PDEATHSIG,&sig) && sig==SIGUSR1);
+    CHECK(!pipe(ready) && !pipe(report));
+    child=fork();
+    CHECK(child>=0);
+    char ch;
+    if(!child) {
+        CHECK(!prctl(PR_GET_PDEATHSIG,&sig) && sig==0);
+        pid_t grand=fork();
+        CHECK(grand>=0);
+        if(!grand) {
+            close(ready[0]);
+            CHECK(!prctl(PR_SET_PDEATHSIG,SIGUSR2));
+            int death=signalfd(-1,&mask,SFD_CLOEXEC);
+            CHECK(death>=0 && write(ready[1],"r",1)==1);
+            watch.fd=death;
+            CHECK(poll(&watch,1,3000)==1);
+            CHECK(read(death,si,128)==128 && si[0].ssi_signo==SIGUSR2);
+            CHECK(write(report[1],"y",1)==1);
+            _exit(0);
+        }
+        close(ready[1]);
+        CHECK(read(ready[0],&ch,1)==1 && ch=='r');
+        CHECK(!prctl(PR_SET_PDEATHSIG,SIGUSR2));
+        CHECK(!setuid(65534));
+        CHECK(!prctl(PR_GET_PDEATHSIG,&sig) && sig==0);
+        _exit(0);
+    }
+    close(ready[0]); close(ready[1]); close(report[1]);
+    CHECK(waitpid(child,&status,0)==child && status==0);
+    CHECK(read(report[0],&ch,1)==1 && ch=='y');
+    CHECK(!prctl(PR_SET_PDEATHSIG,0));
     puts("signalfd passed");
     return 0;
 }

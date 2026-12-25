@@ -13,6 +13,7 @@ const (
 	unsupported = ^uint64(94)
 	dirty       = ^uint64(116)
 	regular     = 0x8000
+	socketNode  = 0xc000
 	directory   = 0x4000
 	symlink     = 0xa000
 	block       = 4096

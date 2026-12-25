@@ -97,7 +97,7 @@ func (p *page) fsVolume(user uint64) int64 {
 	}
 	flags := uint64(32)
 	kind := p[9] & 0170000
-	if kind == 0010000 || kind == 0140000 {
+	if kind == 0010000 || kind == 0140000 && p[8]&(1<<62) != 0 {
 		if kind == 0010000 {
 			p.set(0, 0x50495045)
 		} else {
@@ -564,7 +564,7 @@ func (p *page) fsops(n, a, b, c, d, e, f uint64) int64 {
 		return p.fsStatResult(e, true)
 	}
 	kind := p[9] & 0170000
-	if p[8]>>32 != 0 && p[8] < 1<<40 && kind != 0020000 && kind != 0140000 || kind == 0010000 || kind == 0140000 && p[8]>>32 == 0 {
+	if p[8]>>32 != 0 && p[8] < 1<<40 && kind != 0020000 && kind != 0140000 || kind == 0010000 || kind == 0140000 && p[8]&(1<<62) != 0 {
 		return -30
 	}
 	switch n {

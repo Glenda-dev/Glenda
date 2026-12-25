@@ -17,7 +17,7 @@
 //
 //   - 6 writes [6] bytes from the buffer to inode [4] at offset [5]. Returns
 //     the number written, possibly short if allocation failed after progress.
-//   - 7 creates a regular file or directory in parent [4] with full mode [5]
+//   - 7 creates a regular file, Unix socket or directory in parent [4] with full mode [5]
 //     and [6] name bytes in the buffer. Returns the new inode.
 //   - 8 truncates regular inode [4] to size [5], extending with holes.
 //   - 9 unlinks [6] name bytes in parent [4]. Set [5] to 1 for rmdir,

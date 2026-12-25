@@ -321,6 +321,9 @@ func (r *ramFS) operate(p *page, op, id, arg, count, extra uint64) uint64 {
 		}
 		return 0
 	case 3, 6:
+		if kind == 0140000 {
+			return invalid
+		}
 		if kind == 0040000 {
 			return isDir
 		}

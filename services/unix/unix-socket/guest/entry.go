@@ -25,8 +25,9 @@ const (
 )
 
 type name struct {
-	n    uint64
-	data [108]byte
+	inode uint64
+	n     uint64
+	data  [108]byte
 }
 
 func (n *name) load(buf loan, off, size uint64) {
@@ -46,6 +47,9 @@ func (n *name) write(buf loan, off uint64) {
 	}
 }
 func (n *name) equal(other *name) bool {
+	if n.inode != 0 || other.inode != 0 {
+		return n.inode == other.inode
+	}
 	if n.n != other.n {
 		return false
 	}
@@ -61,7 +65,9 @@ type packet struct {
 	from name
 	size uint64
 }
+type credential struct{ pid, uid, gid uint64 }
 type socket struct {
+	listener, peerCred                    credential
 	id, domain, kind, net, peer, shutdown uint64
 	local, remote                         name
 	bound, awaitingAccept                 bool
@@ -111,7 +117,7 @@ func lookup(n *name) *socket {
 	return nil
 }
 
-func (s *socket) connect(n *name) int64 {
+func (s *socket) connect(n *name, caller credential) int64 {
 	if n.n == 0 && s.kind == 2 {
 		s.peer = 0
 		s.remote.n = 0
@@ -119,6 +125,9 @@ func (s *socket) connect(n *name) int64 {
 	}
 	dst := lookup(n)
 	if dst == nil {
+		if n.inode != 0 {
+			return -111
+		}
 		return -2
 	}
 	if dst.kind != s.kind {
@@ -144,6 +153,8 @@ func (s *socket) connect(n *name) int64 {
 	}
 	child.awaitingAccept = true
 	child.peer = s.id
+	child.peerCred = caller
+	s.peerCred = dst.listener
 	child.local = dst.local
 	child.remote = s.local
 	child.options = dst.options
@@ -167,8 +178,19 @@ func (s *socket) send(buf loan, n, path, flags uint64) int64 {
 			return -106
 		}
 		var target name
-		target.load(buf, n, path)
+		// Bit 63 distinguishes a resolved inode from a loan length.
+		if path>>63 != 0 {
+			target.inode = path &^ (uint64(1) << 63)
+			if target.inode == 0 {
+				return -22
+			}
+		} else {
+			target.load(buf, n, path)
+		}
 		dst = lookup(&target)
+		if dst == nil && target.inode != 0 {
+			return -111
+		}
 		if dst == nil {
 			return -2
 		}
@@ -306,7 +328,7 @@ func (s *socket) poll(mask uint64) int64 {
 	return int64(ready & (mask | 24))
 }
 
-func (s *socket) unix(op, b, c, d uint64, buf loan, cap uint64) int64 {
+func (s *socket) unix(op, b, c, d uint64, buf loan, cap uint64, caller credential) int64 {
 	switch op {
 	case 2:
 		for s.total != 0 {
@@ -325,8 +347,9 @@ func (s *socket) unix(op, b, c, d uint64, buf loan, cap uint64) int64 {
 		}
 		var path name
 		path.load(buf, 0, b)
+		path.inode = c
 		if op == 4 {
-			return s.connect(&path)
+			return s.connect(&path, caller)
 		}
 		if s.bound || path.n == 0 {
 			return -22
@@ -338,7 +361,7 @@ func (s *socket) unix(op, b, c, d uint64, buf loan, cap uint64) int64 {
 		s.bound = true
 		return 0
 	case 5:
-		if b > cap || c > 108 || c > cap-b {
+		if b > cap || c>>63 == 0 && (c > 108 || c > cap-b) {
 			return -14
 		}
 		return s.send(buf, b, c, d)
@@ -378,6 +401,7 @@ func (s *socket) unix(op, b, c, d uint64, buf loan, cap uint64) int64 {
 			b = 8
 		}
 		s.backlog = b
+		s.listener = caller
 		return 0
 	case 12:
 		if s.backlog == 0 {
@@ -393,6 +417,14 @@ func (s *socket) unix(op, b, c, d uint64, buf loan, cap uint64) int64 {
 			accepted.awaitingAccept = false
 		}
 		return int64(id)
+	case 23:
+		cred := s.peerCred
+		if cred.pid == 0 {
+			cred.uid, cred.gid = 0xffffffff, 0xffffffff
+		}
+		buf.store(0, cred.pid|cred.uid<<32)
+		buf.store(8, cred.gid)
+		return 0
 	case 22:
 		// Only UnixFiles can see this handle. A pending connection has
 		// no file description yet to own and eventually release rights.
@@ -474,6 +506,8 @@ func (p *page) dispatch(op uint64, buf loan) int64 {
 			}
 			s.peer = peer.id
 			peer.peer = s.id
+			s.peerCred = credential{c, p[28], p[29]}
+			peer.peerCred = s.peerCred
 			return int64(s.id | peer.id<<32)
 		}
 		if a == 2 {
@@ -503,7 +537,11 @@ func (p *page) dispatch(op uint64, buf loan) int64 {
 		return int64(s.options[b-4])
 	}
 	if s.domain == 1 {
-		return s.unix(op, b, c, d, buf, p[3])
+		pid := d
+		if op == 11 {
+			pid = c
+		}
+		return s.unix(op, b, c, d, buf, p[3], credential{pid, p[28], p[29]})
 	}
 	if op < 2 || op > 18 {
 		return -38

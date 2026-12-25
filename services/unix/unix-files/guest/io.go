@@ -8,7 +8,9 @@ func (o *description) stat(p *page) uint64 {
 	}
 	if o.kind == socketKind {
 		p.synthetic(0)
-		p[8], p[9] = o.inode, 0140777
+		// sockfs descriptions and the pathname backing a bind must never
+		// share an inode number, even when a handle equals a disk inode.
+		p[8], p[9] = 1<<62|o.inode, 0140777
 		return 0
 	}
 	if o.kind == pipe {

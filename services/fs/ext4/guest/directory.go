@@ -122,6 +122,8 @@ func (d region) insert(parent, i, e, num, kind, time uint64, b region, n uint64)
 	if kind == directory {
 		fileType = 2
 		d.set16(i+26, d.short(i+26)+1)
+	} else if kind == socketNode {
+		fileType = 6
 	} else if kind == symlink {
 		fileType = 7
 	}
@@ -176,6 +178,11 @@ func (d region) newNode(p *[512]uint64, mode uint64, b region, target uint64) ui
 	d.set16(i+128, 32)
 	d.set32(i+8, p[19])
 	d.set32(i+144, p[19])
+	if kind == socketNode {
+		// S_IFSOCK has no data fork or extent header.
+		d.modified(num, i, p[19])
+		return num
+	}
 	if kind == symlink && target < 60 {
 		d.copyFrom(i+40, b, p[6], target)
 		d.setSize(i, target)
@@ -215,7 +222,7 @@ func (d region) create(op uint64, p *[512]uint64, i uint64, b region, capacity u
 			}
 		}
 		mode = symlink | 0777
-	} else if op == 7 && mode&0xf000 != regular && mode&0xf000 != directory {
+	} else if op == 7 && mode&0xf000 != regular && mode&0xf000 != socketNode && mode&0xf000 != directory {
 		return invalid
 	}
 	old := d.record(parent, i, b, n, false)
@@ -233,7 +240,7 @@ func (d region) create(op uint64, p *[512]uint64, i uint64, b region, capacity u
 			return invalid
 		}
 		mode = d.short(child)
-		if mode&0xf000 != regular && mode&0xf000 != symlink {
+		if mode&0xf000 != regular && mode&0xf000 != socketNode && mode&0xf000 != symlink {
 			return unsupported
 		}
 		if d.short(child+26) >= 65000 {

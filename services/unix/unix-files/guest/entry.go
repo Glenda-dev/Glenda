@@ -47,7 +47,7 @@ type fd struct {
 	index   uint16
 	cloexec bool
 }
-type description struct{ generation, refs, kind, inode, offset, flags, owner, parent, lock uint64 }
+type description struct{ generation, refs, kind, inode, offset, flags, owner, parent, lock, socketNode uint64 }
 type task struct {
 	cwd, root uint64
 	files     [limit]fd
@@ -160,6 +160,7 @@ func (t *task) install(num, kind, inode, flags, owner uint64) uint64 {
 			o.flags = flags &^ (closeExec | create | exclusive | truncate | 0x100)
 			o.owner = owner
 			o.parent = 0
+			o.socketNode = 0
 			o.lock = 0
 			t.files[num].index = uint16(i)
 			t.files[num].cloexec = flags&closeExec != 0
@@ -222,6 +223,12 @@ func (o *description) release(p *page) uint64 {
 		} else if o.kind == socketKind {
 			if rc = o.discardRights(p); int64(rc) < 0 {
 				return rc
+			}
+			if o.socketNode != 0 {
+				if rc = p.reference(22, o.socketNode); int64(rc) < 0 {
+					return rc
+				}
+				o.socketNode = 0
 			}
 			rc = p.socket(2, o.inode, 0, 0, 0)
 			if rc == 0 {
@@ -660,6 +667,8 @@ func Entry(op, arg uint64) uint64 {
 		return o.flock(b)
 	case 33:
 		return o.recordLock(p, b)
+	case 61:
+		return t.socketPath(p, o, b, c)
 	case 31:
 		if o.kind != socketKind {
 			return ^uint64(87)

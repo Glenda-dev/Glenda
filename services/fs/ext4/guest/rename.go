@@ -20,7 +20,7 @@ func (d region) reclaimLeaf(num, i uint64, dir bool) uint64 {
 		if dir {
 			return notDir
 		}
-		if kind != regular && kind != symlink {
+		if kind != regular && kind != socketNode && kind != symlink {
 			return unsupported
 		}
 		if d.short(i+26) > 1 {
@@ -29,6 +29,12 @@ func (d region) reclaimLeaf(num, i uint64, dir bool) uint64 {
 	}
 	if d.word(i+104) != 0 || d.short(i+118) != 0 {
 		return unsupported
+	}
+	if kind == socketNode {
+		if d.word(i+32)&0x80000 != 0 || d.word(i+28) != 0 || d.short(i+116) != 0 {
+			return ioError
+		}
+		return 0
 	}
 	if kind == symlink && d.word(i+32)&0x80000 == 0 {
 		return 0
@@ -110,7 +116,7 @@ func (d region) rename(p *[512]uint64, i uint64, b region, capacity uint64) uint
 		return ioError
 	}
 	kind := d.short(child) & 0xf000
-	if kind != regular && kind != directory && kind != symlink {
+	if kind != regular && kind != directory && kind != socketNode && kind != symlink {
 		return unsupported
 	}
 	dest := d.record(dst, to, name, m, false)

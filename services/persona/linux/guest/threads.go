@@ -65,6 +65,9 @@ func (p *page) exitOne(t *task, status uint64) uint64 {
 	}
 	if t.leader == 0 {
 		p.abandonWait(t)
+		if p.proc(22, 3, 0, 0, 0) < 0 {
+			return ^uint64(4)
+		}
 		t.exiting, t.exitCode = true, status
 		return p.schedule()
 	}

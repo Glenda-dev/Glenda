@@ -13,7 +13,7 @@ func (p *page) installSocket(id, flags uint64) int64 {
 	}
 	return fd
 }
-func (p *page) newSocket(domain, kind, protocol, pair uint64, isPair bool) int64 {
+func (p *page) newSocket(domain, kind, protocol, pair, pid uint64, isPair bool) int64 {
 	if domain != 1 && domain != 2 {
 		return -97
 	}
@@ -31,7 +31,7 @@ func (p *page) newSocket(domain, kind, protocol, pair uint64, isPair bool) int64
 	if isPair {
 		op = 19
 	}
-	r := p.sock(op, domain, typ, 0, 0)
+	r := p.sock(op, domain, typ, pid, 0)
 	if r < 0 {
 		return r
 	}
@@ -165,9 +165,38 @@ func (p *page) socketWait(t *task, fd, id, flags, key uint64) int64 {
 	return -11
 }
 
+// VFS walks use the shared loan, so save the original sockaddr for
+// getsockname. Abstract names never enter the pathname namespace.
+func (p *page) unixAddress(fd, n, create uint64) (uint64, int64) {
+	if n == 0 || p.get(0) == 0 {
+		return n, 0
+	}
+	var spelling [108]byte
+	length := uint64(0)
+	for length < n && p.get(length) != 0 {
+		spelling[length] = p.get(length)
+		length++
+	}
+	node := p.files(61, fd, length, create, 0)
+	if node < 0 {
+		return 0, node
+	}
+	if node == 0 {
+		const logName = "/dev/log"
+		for i := 0; i < len(logName); i++ {
+			p.put(uint64(i), logName[i])
+		}
+		return uint64(len(logName)), 0
+	}
+	for i := uint64(0); i < length; i++ {
+		p.put(i, spelling[i])
+	}
+	return length, node
+}
+
 func (p *page) socket(t *task, n, a, b, c, d, e, f uint64) int64 {
 	if n == 198 || n == 199 {
-		return p.newSocket(a, b, c, d, n == 199)
+		return p.newSocket(a, b, c, d, p.getpid(t), n == 199)
 	}
 	r := p.files(31, a, 0, 0, 0)
 	if r < 0 {
@@ -191,14 +220,31 @@ func (p *page) socket(t *task, n, a, b, c, d, e, f uint64) int64 {
 			}
 			return -p.sock(9, id, 0, 0, 0)
 		}
+		if n == 200 && domain == 1 && p.sock(8, id, 0, 0, 0) > 0 {
+			return -22
+		}
 		value := p.inAddress(domain, b, c, 0)
 		if value < 0 {
 			return value
 		}
-		if n == 200 {
-			return p.sock(3, id, uint64(value), 0, 0)
+		length := uint64(value)
+		var node int64
+		var pid uint64
+		if domain == 1 {
+			create := uint64(0)
+			if n == 200 {
+				create = 1
+			}
+			length, node = p.unixAddress(a, length, create)
+			if node < 0 {
+				return node
+			}
+			pid = p.getpid(t)
 		}
-		r = p.sock(4, id, uint64(value), 0, 0)
+		if n == 200 {
+			return p.sock(3, id, length, uint64(node), 0)
+		}
+		r = p.sock(4, id, length, uint64(node), pid)
 		if r == -115 && p.files(11, a, 3, 0, 0)&0x800 == 0 {
 			return p.socketWait(t, a, id, 0, 5)
 		}
@@ -207,6 +253,9 @@ func (p *page) socket(t *task, n, a, b, c, d, e, f uint64) int64 {
 		}
 		return r
 	case 201:
+		if domain == 1 {
+			return p.sock(11, id, b, p.getpid(t), 0)
+		}
 		return p.sock(11, id, b, 0, 0)
 	case 202, 242:
 		if n == 202 {
@@ -344,6 +393,28 @@ func (p *page) transfer(t *task, fd, id, domain, kind, ptr, count, flags, name, 
 		size = scratch - 128
 	}
 	if send {
+		var destination uint64
+		if name != 0 && nlen != 0 {
+			dest := p.inAddress(domain, name, nlen, 0)
+			if dest < 0 {
+				return dest
+			}
+			destination = uint64(dest)
+			if domain == 1 {
+				length, node := p.unixAddress(fd, destination, 0)
+				if node < 0 {
+					return node
+				}
+				if node != 0 {
+					destination = 1<<63 | uint64(node)
+				} else {
+					destination = length
+					for i := length; i > 0; i-- {
+						p.put(size+i-1, p.get(i-1))
+					}
+				}
+			}
+		}
 		if vector {
 			if p.sockVector(scratch, count, size, true) < 0 {
 				return -14
@@ -351,23 +422,16 @@ func (p *page) transfer(t *task, fd, id, domain, kind, ptr, count, flags, name, 
 		} else if size != 0 && p.copyin(ptr, 0, size) < 0 {
 			return -14
 		}
-		var dest int64
-		if name != 0 && nlen != 0 {
-			dest = p.inAddress(domain, name, nlen, size)
-			if dest < 0 {
-				return dest
-			}
-		}
 		var r int64
 		if control.size != 0 {
 			if size == 0 {
 				return -22
 			}
 			r = p.files(44, fd, size, flags, control.fd)
-		} else if domain == 1 && kind == 1 && dest == 0 {
+		} else if domain == 1 && kind == 1 && destination == 0 {
 			r = p.files(58, fd, size, flags, 0)
 		} else {
-			r = p.sock(5, id, size, uint64(dest), flags)
+			r = p.sock(5, id, size, destination, flags)
 		}
 		if r == -32 && flags&0x4000 == 0 {
 			p.proc(11, p[22], 13, 0, 0)
@@ -479,6 +543,23 @@ func (p *page) sockVector(scratch, count, total uint64, in bool) int64 {
 }
 
 func (p *page) sockOption(id, domain, kind, level, opt, val, length uint64, set bool) int64 {
+	if domain == 1 && level == 1 && opt == 17 && !set {
+		if p.copyin(length, 0, 4) < 0 {
+			return -14
+		}
+		size := uint64(uint32(p.word(0)))
+		if size > 12 {
+			size = 12
+		}
+		if rc := p.sock(23, id, 0, 0, 0); rc < 0 {
+			return rc
+		}
+		if size > 0 && p.copyout(val, 0, size) < 0 {
+			return -14
+		}
+		p.set(0, size)
+		return p.copyout(length, 0, 4)
+	}
 	var key uint64
 	fixed := int64(-1)
 	if level == 1 {

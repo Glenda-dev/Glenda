@@ -119,12 +119,13 @@ protocol UnixProcess {
     19 drop_thread(slot u64) -> u64
     20 async_io(owner_pid u64, real_uid u64, effective_uid u64) -> u64
     21 fd_signal(waiter u64, mask u64, consume u64) -> u64
+    22 parent_death(action u64, signal u64) -> u64
 }
 
 rights UnixProcess.linux-persona = {
     initialize, reserve_child, cancel_child, exit_task, wait_child, identity,
     new_session, set_group, get_group, get_session, signal, dequeue, probe, stop_task,
-    mark_exec, set_credentials, find_slot, snapshot, drop_thread
+    mark_exec, set_credentials, find_slot, snapshot, drop_thread, parent_death
 }
 rights UnixProcess.unix-files = {
     find_slot, snapshot, async_io, fd_signal
@@ -194,6 +195,7 @@ protocol UnixFiles {
     58 send_stream(socket_fd u64, count u64, flags u64) -> u64
     59 signal_fd(fd u64, mask u64, flags u64) -> u64
     60 statfs(inode u64) -> u64
+    61 socket_path(fd u64, length u64, create u64) -> u64
 }
 
 rights UnixFiles.linux-persona = {
@@ -205,7 +207,7 @@ rights UnixFiles.linux-persona = {
     resolve, map_release, send_right, receive_right, inode_write,
     inode_create, inode_truncate, inode_unlink, inode_link, inode_rename,
     inode_symlink, inode_update, inode_set_xattr, inode_get_xattr, inode_list_xattr,
-    inode_remove_xattr, send_stream, signal_fd, statfs
+    inode_remove_xattr, send_stream, signal_fd, statfs, socket_path
 }
 rights UnixFiles.unix-wait = {
     poll
@@ -265,15 +267,15 @@ rights UnixWait.linux-persona = {
 protocol UnixSocket {
     1 open(domain u64, kind u64) -> u64
     2 close(handle u64) -> u64
-    3 bind(handle u64, address u64) -> u64
-    4 connect(handle u64, address u64) -> u64
+    3 bind(handle u64, address u64, inode u64) -> u64
+    4 connect(handle u64, address u64, inode u64, pid u64) -> u64
     5 send(handle u64, count u64, destination u64, flags u64) -> u64
     6 receive(handle u64, count u64, flags u64) -> u64
     7 poll(handle u64, events u64) -> u64
     8 get_name(handle u64, peer u64) -> u64
     9 take_error(handle u64) -> u64
     10 shutdown(handle u64, how u64) -> u64
-    11 listen(handle u64, backlog u64) -> u64
+    11 listen(handle u64, backlog u64, pid u64) -> u64
     12 accept(handle u64) -> u64
     13 pump() -> u64
     14 status(key u64) -> u64
@@ -281,16 +283,17 @@ protocol UnixSocket {
     16 set_option(handle u64, option u64, value u64) -> u64
     17 get_option(handle u64, option u64) -> u64
     18 available(handle u64) -> u64
-    19 socket_pair(domain u64, kind u64) -> u64
+    19 socket_pair(domain u64, kind u64, pid u64) -> u64
     20 info(handle u64) -> u64
     21 lookup_path(length u64, unlink u64) -> u64
     22 stream_target(handle u64) -> u64
+    23 peer_credentials(handle u64) -> u64
 }
 
 rights UnixSocket.linux-persona = {
     open, close, bind, connect, send, receive, poll, get_name, take_error, shutdown,
     listen, accept, pump, status, configure, set_option, get_option, available,
-    socket_pair, info
+    socket_pair, info, peer_credentials
 }
 rights UnixSocket.unix-files = {
     close, send, receive, poll, shutdown, status, available, lookup_path, stream_target

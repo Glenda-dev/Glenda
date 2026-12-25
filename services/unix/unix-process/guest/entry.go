@@ -13,6 +13,7 @@ const (
 )
 
 type process struct {
+	creator, deathSignal             uint64
 	gid, egid, ticks, leader         uint64
 	state, pid, ppid, pgid, sid      uint64
 	uid, euid, pending, exit, status uint64
@@ -136,6 +137,18 @@ func (s *namespace) wait(t *process, target int64, flags uint64, consume bool, p
 	return r
 }
 
+// Linux tracks the creating thread independently of the visible PPID.
+// Consume its identity before a slot can be reused.
+func (s *namespace) parentGone(t *process) {
+	for i := 1; i < len(s.procs); i++ {
+		ch := &s.procs[i]
+		if ch.creator == t.pid && ch.state != none {
+			ch.creator = 0
+			s.post(ch, ch.deathSignal, t.pid)
+		}
+	}
+}
+
 func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 	slot := p[21]
 	if slot == 0 || slot >= uint64(len(s.procs)) {
@@ -176,7 +189,9 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 				return -11
 			}
 			*child = process{state: live, pid: s.next, ppid: s.procs[owner].pid, leader: c, pgid: t.pgid, sid: t.sid, uid: t.uid, euid: t.euid, exit: a, ticks: b, gid: t.gid, egid: t.egid}
+			child.creator = t.pid
 			if c != 0 {
+				child.creator = s.procs[owner].creator
 				child.ppid = s.procs[owner].ppid
 			}
 			s.next++
@@ -194,6 +209,21 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 		}
 		s.procs[a] = process{}
 		return 0
+	case 22:
+		switch a {
+		case 1:
+			if b > 64 {
+				return -22
+			}
+			t.deathSignal = b
+		case 2:
+			return int64(t.deathSignal)
+		case 3:
+			s.parentGone(t)
+		default:
+			return -22
+		}
+		return 0
 	case 21:
 		return s.fdSignal(slot, a, b, c, p)
 	case 20: // UnixFiles-only SIGIO with credentials saved by F_SETOWN.
@@ -210,12 +240,14 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 		if a < 2 || a >= uint64(len(s.procs)) || s.procs[a].leader != slot {
 			return -3
 		}
+		s.parentGone(&s.procs[a])
 		s.procs[a] = process{}
 		return 0
 	case 4:
 		if t.leader != 0 {
 			return -22
 		}
+		s.parentGone(t)
 		t.status = a
 		t.state = zombie
 		s.childEpoch++
@@ -338,6 +370,9 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 		t.exec = true
 		return 0
 	case 16:
+		if t.euid != b || t.egid != p[7] {
+			t.deathSignal = 0
+		}
 		t.uid, t.euid, t.gid, t.egid = a, b, c, p[7]
 		return 0
 	case 18:

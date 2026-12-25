@@ -250,6 +250,15 @@ func (p *page) klog(t *task, action, user, size uint64) int64 {
 
 func (p *page) prctl(t *task, op, a, b, c, d uint64) int64 {
 	switch op {
+	case 1: // PR_SET_PDEATHSIG
+		return p.proc(22, 1, a, 0, 0)
+	case 2: // PR_GET_PDEATHSIG
+		sig := p.proc(22, 2, 0, 0, 0)
+		if sig < 0 {
+			return sig
+		}
+		p.set(0, uint64(sig))
+		return p.copyout(a, 0, 4)
 	case 21: // PR_GET_SECCOMP
 		if t.filter != 0 {
 			return 2

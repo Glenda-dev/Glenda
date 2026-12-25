@@ -55,13 +55,13 @@ func policy(provider, target uint64) uint64 {
 	case 1<<8 | 16:
 		return 1 << 1 // execution
 	case 8<<8 | 16:
-		return through(19) // process
+		return through(19) | 1<<22 // process
 	case 9<<8 | 16: // unix-files
-		return through(60)
+		return through(61)
 	case 10<<8 | 16:
 		return 1<<5 | 1<<15 // terminal
 	case 13<<8 | 16:
-		return through(20) // sockets
+		return through(20) | 1<<23 // sockets
 	case 4<<8 | 9:
 		return through(17)&^through(1) | through(23)&^through(19) // VFS
 	case 8<<8 | 9:

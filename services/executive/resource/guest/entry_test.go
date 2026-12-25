@@ -33,17 +33,23 @@ func TestGrant(t *testing.T) {
 
 func TestAsyncRoles(t *testing.T) {
 	for consumer := uint64(1); consumer <= 24; consumer++ {
+		if (policy(8, consumer)&(1<<22) != 0) != (consumer == 16) {
+			t.Fatal("parent death signal authority", consumer)
+		}
 		if (policy(8, consumer)&(1<<20) != 0) != (consumer == 9) {
 			t.Fatal("SIGIO notification authority", consumer)
 		}
 		if (policy(8, consumer)&(1<<21) != 0) != (consumer == 9) || (policy(9, consumer)&(1<<59) != 0) != (consumer == 16) {
 			t.Fatal("signalfd read and creation authority", consumer)
 		}
+		if (policy(9, consumer)&(1<<61) != 0) != (consumer == 16) || (policy(13, consumer)&(1<<23) != 0) != (consumer == 16) {
+			t.Fatal("pathname or peer credential authority", consumer)
+		}
 		if (policy(9, consumer)&(1<<58) != 0) != (consumer == 16) {
 			t.Fatal("stream send authority", consumer)
 		}
 	}
-	if policy(8, 9)&(1<<11) != 0 || policy(9, 16)&(1<<61) != 0 || policy(8, 9)&(1<<12) != 0 {
+	if policy(8, 9)&(1<<11) != 0 || policy(9, 16)&(1<<62) != 0 || policy(8, 9)&(1<<12) != 0 {
 		t.Fatal("extra method")
 	}
 }
