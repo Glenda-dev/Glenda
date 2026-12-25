@@ -250,6 +250,16 @@ func (p *page) klog(t *task, action, user, size uint64) int64 {
 
 func (p *page) prctl(t *task, op, a, b, c, d uint64) int64 {
 	switch op {
+	case 21: // PR_GET_SECCOMP
+		if t.filter != 0 {
+			return 2
+		}
+		return 0
+	case 22: // PR_SET_SECCOMP
+		if a != 2 {
+			return -22
+		}
+		return p.seccomp(t, 1, 0, b)
 	case 15:
 		if p.copyin(a, 0, 15) < 0 {
 			return -14

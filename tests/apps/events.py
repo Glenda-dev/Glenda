@@ -23,7 +23,7 @@ def build(arch, root, name="events"):
     return out
 
 
-def check(arch, root, image, execveat=False, chroot=False):
+def check(arch, root, image, execveat=False, chroot=False, seccomp=False):
     root.mkdir(parents=True, exist_ok=False)
     binary = build(arch, root)
     accounting = build(arch, root, "accounting")
@@ -36,6 +36,8 @@ def check(arch, root, image, execveat=False, chroot=False):
     if chroot:
         extras["/outside"] = build(arch, root, "chroot")
         extras["/jail/inside"] = extras["/outside"]
+    if seccomp:
+        extras["/filter"] = build(arch, root, "seccomp")
     prepare_layer(arch, disk, None, extras)
     with Guest(arch, root / "boot", disk, image=image) as g:
         command(g, "uname -m", arch)
@@ -50,6 +52,8 @@ def check(arch, root, image, execveat=False, chroot=False):
             command(g, f"cp -L /lib/ld-musl-{arch}.so.1 /jail/lib/")
             command(g, "/outside", "chroot directory symlink fork exec passed")
             command(g, "test -x /outside && test -x /jail/inside && test ! -e /jail/imported")
+        if seccomp:
+            command(g, "/filter", "seccomp filter tsync exec sigsys passed")
         command(g, "sync")
         g.expect("/ # ")
         g.send("exit 0")
@@ -66,6 +70,8 @@ def check(arch, root, image, execveat=False, chroot=False):
         report["execveat"] = digest(extras["/check-at"])
     if chroot:
         report["chroot"] = digest(extras["/outside"])
+    if seccomp:
+        report["seccomp"] = digest(extras["/filter"])
     (root / "report.json").write_text(json.dumps(report, indent=2) + "\n")
 
 
@@ -77,12 +83,14 @@ if __name__ == "__main__":
     parser.add_argument("--arch", nargs="+", choices=("aarch64", "riscv64", "x86_64"), default=["aarch64", "riscv64"])
     parser.add_argument("--execveat", action="store_true")
     parser.add_argument("--chroot", action="store_true")
+    parser.add_argument("--seccomp", action="store_true")
+    parser.add_argument("--work", type=Path, default=WORK)
     args = parser.parse_args()
     require(args.label.isalnum(), "alphanumeric label only")
     failures = []
     for arch in args.arch:
         try:
-            check(arch, WORK / args.label / arch, args.image.resolve(), args.execveat, args.chroot)
+            check(arch, args.work / args.label / arch, args.image.resolve(), args.execveat, args.chroot, args.seccomp)
         except Exception as error:
             failures.append(arch)
             print(arch, error, flush=True)

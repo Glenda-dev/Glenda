@@ -164,6 +164,8 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		return p.socket(t, n, a, b, c, d, e, f)
 	case 116:
 		return p.klog(t, a, b, c)
+	case 277:
+		return p.seccomp(t, uint64(uint32(a)), uint64(uint32(b)), c)
 	case 167:
 		return p.prctl(t, a, b, c, d, e)
 	case 216:

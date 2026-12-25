@@ -66,6 +66,10 @@ func (p *page) signals(t *task) uint64 {
 }
 
 func (p *page) handler(t *task, sig, sender, fault uint64) uint64 {
+	return p.signalFrame(t, sig, sender, fault, nil)
+}
+
+func (p *page) signalFrame(t *task, sig, sender, fault uint64, info *syscallTrap) uint64 {
 	act := t.shared().actions[sig]
 	spreg := p.spreg()
 	top := p[spreg]
@@ -98,11 +102,14 @@ func (p *page) handler(t *task, sig, sender, fault uint64) uint64 {
 		t.hasMask = false
 	}
 	if p[1] == 62 {
-		return p.x86Handler(t, sig, sender, fault, top, mask)
+		return p.x86Handler(t, sig, sender, fault, top, mask, info)
 	}
 	p.zero(length)
 	p.set(0, sig)
 	p.set(16, sender)
+	if info != nil {
+		p.syscallInfo(0, info)
+	}
 	if fault != 0 {
 		p.set(8, 1)
 		p.set(16, fault)

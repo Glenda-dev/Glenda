@@ -18,7 +18,7 @@ const (
 
 var x86SigRegs = [...]uint64{x8, x9, x10, x11, x12, x13, x14, x15, xDI, xSI, xBP, xBX, xDX, xAX, xCX, xSP}
 
-func (p *page) x86Handler(t *task, sig, sender, fault, top, mask uint64) uint64 {
+func (p *page) x86Handler(t *task, sig, sender, fault, top, mask uint64, info *syscallTrap) uint64 {
 	act := t.shared().actions[sig]
 	if top == p[xSP] {
 		if top < 128 {
@@ -56,6 +56,9 @@ func (p *page) x86Handler(t *task, sig, sender, fault, top, mask uint64) uint64 
 	p.set(x86Mask, mask)
 	p.set(x86Info, sig)
 	p.set(x86Info+16, sender)
+	if info != nil {
+		p.syscallInfo(x86Info, info)
+	}
 	if fault != 0 {
 		p.set(x86Info+8, 1)
 		p.set(x86Info+16, fault)

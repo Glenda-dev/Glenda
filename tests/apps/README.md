@@ -60,3 +60,16 @@ taskset -c 28 python3 -B tests/apps/events.py event1 --image "$IMAGE"
 taskset -c 28 python3 -B tests/apps/events.py event2 --image "$IMAGE" --arch aarch64 riscv64 x86_64 --execveat
 taskset -c 28 python3 -B tests/apps/run.py curl-1 --image "$IMAGE" --apps curl
 ```
+
+## 进程根与调用过滤
+
+具备 UnixFiles.29 和 seccomp 支持的构建可以运行下面的扩展回归。报告单独标记每个启用的探针及其 SHA-256，G10 和 G12 的历史证据不包含这些新增项目。
+
+```sh
+python3 -B tests/apps/events.py isolation1 --image "$IMAGE" --work /tmp/glenda-apps \
+    --arch aarch64 riscv64 x86_64 --execveat --chroot --seccomp
+```
+
+- `--chroot` 在私有写层创建一个 ext4 子目录并复制真实 musl 装载器。探针验证权限拒绝不修改原视图、绝对与相对链接从新根解析、目录描述符和 cwd 不能越过新根、子进程能在新根内重新执行动态程序。新根只接受主 ext4 物理目录。已有文件描述符不会自动关闭，目录路径在每次使用时检查归属。切换根后若原 cwd 在外，需要先执行 `chdir("/")`。此限制比 Linux 的传统 chroot 更严格。
+- `--seccomp` 通过 prctl 和 seccomp 两个入口安装 classic BPF。验证对齐、长度、跳转、临时存储和操作码的负例还可用 `go test ./services/persona/linux/guest -run Filter` 独立执行。来宾检查原始系统调用号、audit 架构值、64 位参数、过滤优先级、线程同步、继承、错误码和 SIGSYS。
+- 当前过滤器池最多保有 32 个不可变节点，每段最多 4096 条指令。单条调用链累计不超过 32768 条，每个已有过滤器另计四条。支持 SET_MODE_FILTER 的零标志和 TSYNC。未提供 strict 模式、跟踪器或用户通知监听器。无监听器的通知动作及无跟踪器的 TRACE 返回 ENOSYS，未知返回动作终止进程。过滤器不会改变宿主权限。

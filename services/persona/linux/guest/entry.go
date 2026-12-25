@@ -72,6 +72,7 @@ const (
 )
 
 type task struct {
+	filter                                                         uint32
 	usage                                                          accounting
 	leader, tgid                                                   uint64
 	exiting                                                        bool
@@ -175,6 +176,13 @@ func (p *page) trap(t *task) uint64 {
 	raw, first, second := n, a, b
 	if p[1] == 62 {
 		raw, first, second = p[xAX], p[xDI], p[xSI]
+	}
+	if t.filter != 0 {
+		if rc, done := p.filterCall(t, raw); done {
+			return rc
+		}
+	}
+	if p[1] == 62 {
 		x := decodeX86(raw, first, second, p[xDX], p[x10], p[x8], p[x9])
 		n, a, b, c, d, e, f = x.n, x.a, x.b, x.c, x.d, x.e, x.f
 	}
