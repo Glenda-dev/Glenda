@@ -1,5 +1,50 @@
 # 用 SSH 操作 Glenda 来宾
 
+## 独立试用包
+
+打包时可选 `--ssh-mirror`。需要已验收的批次、匹配的通用镜像和三套只读基线卷。以下示例使用本地 G22，输出到新建的私有目录。使用其他批次时应同时替换批次和镜像路径。
+
+```bash
+set -eu
+umask 077
+out=$(mktemp -d)
+export GLENDA_X86_HOST="$PWD/target/x86-host/usr"
+python3 -B tools/alpine/bundle.py target/validation/g22/target/reports/alpine/20261225T074639Z-CsTWa66n \
+    --image target/selfhost-dev/g22 --ssh-mirror target/selfhost-apk --output "$out"
+cd "$out"
+sha256sum -c *.tar.zst.sha256
+mkdir trial
+tar --zstd -C trial -xf *.tar.zst
+cd trial/glenda-*
+sha256sum -c SHA256SUMS
+for a in aarch64 riscv64 x86_64; do
+    python3 run.py "$a" --check
+    rc=0
+    printf 'input\n' | python3 run.py "$a" --ssh-command 'uname -m; cat; printf "err\n" >&2; exit 37' || rc=$?
+    test "$rc" = 37
+done
+python3 run.py x86_64 --ssh
+```
+
+分发时先从可信渠道取得外层归档摘要，在解压前核对。请妥善保管归档，其中包含测试账户的密码散列。接收端无需仓库、工具链、完整镜像源或探针。宿主需具备对应架构的 QEMU、固件、Python 3.11+、OpenSSH 客户端和 ssh-keygen、debugfs 以及 e2fsck。以上 AMD64 环境变量适用于仓库本地的 QEMU，使用系统安装的 QEMU 时可省略。
+
+`--ssh` 要求真实终端。登录后可用 `tty`、`uname -m`、`exit 0` 检查并退出。`--ssh-command` 单独使用即可，整条命令作为单个参数交给来宾 shell，无 PTY，标准输入、标准输出和标准错误直接传输，正常收尾后返回 SSH 的退出码。SSH 连接错误通常返回 255。省略两个选项仍启动原有串口，`--check` 只做原始介质检查，不启动来宾。不带 `--ssh-mirror` 构建的包不包含 SSH 功能。
+
+每种架构只携带签名的 dropbear、dropbear-openrc、skalibs-libs、utmps-libs 四个 APK。启动器在私有临时目录复制并复核基线卷，仅往副本写入匹配摘要的 APK，回读并检查文件系统。来宾先执行 `apk verify`，成功后才执行 `apk --no-network add`。串口传输引导信息和临时公钥，用户命令走 SSH。宿主只在 127.0.0.1 上转发随机端口，通过一次性 known_hosts 严格核对来宾 Ed25519 主机密钥。每次运行都会新建密钥和可写卷，正常退出时清除来宾授权、主机密钥、客户端密钥及临时卷。强制杀死启动器或宿主掉电可能遗留临时文件。来宾登录为 root，仍有 QEMU 用户网络的对外访问能力。
+
+### G22 复验范围
+
+G22 镜像 SHA-256 为 `37fec06b70fa5bad1d9059c4fe6608ab82c642fff34967aa588026d9d2dcff49`。本次私有 SSH 归档摘要为 `874a08154c077a7da1e4e4ea259aedc97797b22f5f1df18ef035ecc81442773d`，仅适用于该归档。解压后在 TCG 下分别运行 aarch64、riscv64 和 x86_64。三个目标都通过以下检查。
+
+- 运行 `--check`，随后通过 `--ssh-command` 往返 1024 个随机字节，独立核对架构、标准错误和退出码 37。
+- 以宿主 PTY 启动 `--ssh`，在来宾执行 `test -t 0 && test -t 1 && tty && uname -m && echo PTY-$((21+21))`，确认伪终端和计算结果，`exit 23` 返回 23。
+- 仅在一次性解包副本中翻转 Dropbear APK 偏移 256 的一位，先确认启动器拒绝。再将该副本的包清单 SHA-256 改为损坏文件的摘要，确认来宾 apk 阶段失败。两次均返回 1，未执行请求的 SSH 命令。恢复包和清单后重新验证 SHA256SUMS。
+- 每次运行使用独立的私有 TMPDIR，检查退出后目录为空，复核封存卷摘要。
+
+另在 ARM64 上检查不带 SSH 的试用包，普通串口 shell 正常退出。原自托管 Dropbear 离线测试也通过四次连接和文件系统检查。本轮未重新运行在线 OpenSSH 服务端测试。上述试用包检查独立于系统验收。仓库根目录的 `python3 -B tests/ssh/test_client.py` 和 `python3 -B tests/ssh/test_bundle.py` 无需启动虚拟机。
+
+## 仓库内的自托管测试
+
 从仓库根目录运行。宿主需要 Python 3.11 或更新版本、OpenSSH 客户端和 ssh-keygen、QEMU 固件、debugfs、e2fsck。准备目标架构的 Alpine system.ext4、网络探针及其清单。镜像目录应含 glenda.img 与 boot.index。
 
 ```sh

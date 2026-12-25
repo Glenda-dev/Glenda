@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """Ephemeral loopback-only SSH into a private Glenda Alpine volume."""
 import argparse
-from contextlib import contextmanager, ExitStack
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import re
-import socket
 import subprocess as sp
 import sys
 import tempfile
@@ -17,152 +15,12 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests/alpine"))
 sys.path.insert(0, str(ROOT / "tests"))
+sys.path.insert(0, str(ROOT / "tools/alpine"))
+from ssh_session import Client, Forward, interactive, offline_inputs
 from console import Guest, TARGET, IMAGE, TRACE, digest, require
 from media import devices, firmware
 from network.disks import prepare_layer
 from apps.run import command, apk_online, REPO
-
-
-def interactive(g, client):
-    require(sys.stdin.isatty() and sys.stdout.isatty(), "interactive SSH requires a terminal")
-    with sp.Popen(client + ["-tt"]) as child:
-        try:
-            while child.poll() is None:
-                require(g.receive(.1), "guest stopped during SSH")
-        finally:
-            if child.poll() is None:
-                child.terminate()
-    require(child.returncode != 255, "lost SSH session")
-
-
-class Client:
-    """Drain the serial channel while SSH independently transports bytes."""
-
-    def __init__(self, guest, args):
-        self.guest, self.args = guest, args
-
-    def run(self, command, data=b'', timeout=90, log=None):
-        args = self.args + ([command] if isinstance(command, str) else command)
-        stdout = sp.PIPE if log is None else log
-        stderr = sp.PIPE if log is None else sp.STDOUT
-        with ExitStack() as stack:
-            stdin = sp.PIPE
-            if command == ["-tt"]:
-                # Dropbear hangs up its PTY on an SSH channel EOF. Keep
-                # stdin open until the shell has consumed the exit command.
-                require(len(data) <= 512, "oversized PTY script")
-                reader, writer = os.pipe()
-                stdin = stack.enter_context(os.fdopen(reader, 'rb'))
-                stream = stack.enter_context(os.fdopen(writer, 'wb'))
-                stream.write(data)
-                stream.flush()
-                data = None
-            child = stack.enter_context(sp.Popen(args, stdin=stdin, stdout=stdout, stderr=stderr))
-            deadline = time.monotonic() + timeout
-            try:
-                while True:
-                    try:
-                        stdout, stderr = child.communicate(data, timeout=.1)
-                        return sp.CompletedProcess(args, child.returncode, stdout, stderr)
-                    except sp.TimeoutExpired:
-                        data = None
-                        require(self.guest.receive(.01) and time.monotonic() < deadline, 'SSH timeout')
-            finally:
-                if child.poll() is None:
-                    child.kill()
-
-    def interactive(self):
-        interactive(self.guest, self.args)
-
-
-class Forward:
-    """Own one disposable client key and one QEMU user-mode port forward."""
-
-    def __enter__(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.directory = Path(self.temp.name)
-        with socket.socket() as reservation:
-            reservation.bind(('127.0.0.1', 0))
-            self.port = reservation.getsockname()[1]
-        self.key = self.directory / 'client'
-        sp.run(['ssh-keygen', '-q', '-t', 'ed25519', '-C', 'trial', '-N', '', '-f', self.key], check=True)
-        return self
-
-    def __exit__(self, *exc):
-        self.temp.cleanup()
-        require(not self.directory.exists(), 'client key cleanup')
-
-    def forward(self, cmd):
-        args = list(cmd)
-        require(args.count('-netdev') == 1, 'expected one network')
-        i = args.index('-netdev') + 1
-        require(i < len(args) and args[i] == 'user,id=net0', 'unexpected network')
-        args[i] += f',hostfwd=tcp:127.0.0.1:{self.port}-:2222'
-        return args
-
-    def client(self, guest, out):
-        public = re.findall(r'^ssh-ed25519 [A-Za-z0-9+/=]+', out, re.M)
-        require(len(public) == 1, 'host key unavailable')
-        hosts = self.directory / 'known_hosts'
-        hosts.write_text(f'[127.0.0.1]:{self.port} ' + public[0] + '\n')
-        return Client(guest, ['ssh', '-F', '/dev/null', '-o', 'StrictHostKeyChecking=yes',
-                              '-o', f'UserKnownHostsFile={hosts}', '-o', 'GlobalKnownHostsFile=/dev/null',
-                              '-o', 'IdentitiesOnly=yes', '-o', 'IdentityAgent=none', '-o', 'BatchMode=yes',
-                              '-o', 'PreferredAuthentications=publickey', '-o', 'UpdateHostKeys=no',
-                              '-o', 'ConnectTimeout=15', '-i', self.key, '-p', str(self.port), 'root@127.0.0.1'])
-
-    @contextmanager
-    def connect(self, guest, prompted=False, server='dropbear'):
-        """Assumes apk installed the SSH daemon. Never adopt an existing .ssh directory."""
-        public = self.key.with_suffix('.pub').read_text().strip()
-        require(re.fullmatch(r'ssh-ed25519 [A-Za-z0-9+/=]+ trial', public), 'bad client public key')
-        if not prompted:
-            guest.expect('/ # ', 120)
-        guest.command('mkdir -m 700 /root/.ssh')
-
-        def console(text):
-            guest.expect('/ # ', 120)
-            return guest.command(text)[1]
-
-        name = '/run/trial' if server == 'openssh' else '/run/glenda-ssh-' + os.urandom(6).hex()
-        try:
-            console(f"echo '{public}' >/root/.ssh/authorized_keys")
-            if server == 'openssh':
-                console('mkdir -p /run/sshd')
-                console("ssh-keygen -q -t ed25519 -f /run/trial -N ''")
-                out = console('cat /run/trial.pub')
-                console('/usr/sbin/sshd -t -f /root/trial.conf')
-                daemon = '/usr/sbin/sshd -D -e -f /root/trial.conf'
-            else:
-                out = console(f'dropbearkey -t ed25519 -f {name}')
-                daemon = f'/usr/sbin/dropbear -F -E -s -j -k -p 10.0.2.15:2222 -r {name}'
-            client = self.client(guest, out)
-            console(f'{daemon} >{name}.log 2>&1 & echo $! >{name}.proc')
-            try:
-                console(f'sleep 1 && kill -0 $(cat {name}.proc)')
-                yield client
-            finally:
-                if server == 'openssh':
-                    console(f'tail -40 {name}.log')
-                console(f'kill $(cat {name}.proc) || ! kill -0 $(cat {name}.proc)')
-        finally:
-            console(f'rm -f {name} {name}.pub {name}.log {name}.proc /root/.ssh/authorized_keys && rmdir /root/.ssh')
-            console(f'test ! -e {name} && test ! -e /root/.ssh')
-
-
-def offline_inputs(mirror, arch):
-    """Take only the signed SSH packages from the toolchain inventory."""
-    manifest = json.loads((mirror / arch / 'manifest.json').read_text())
-    require(manifest['arch'] == arch, 'wrong package architecture')
-    files = {}
-    for name in ('dropbear', 'dropbear-openrc', 'skalibs-libs', 'utmps-libs'):
-        item = manifest['packages'][name]
-        path = mirror / item['path']
-        require(path.resolve().parent == (mirror / 'main' / arch).resolve()
-                and path.name == f"{name}-{item['version']}.apk"
-                and digest(path) == item['sha256'], 'wrong cached package')
-        files['/root/offline/' + path.name] = path
-    return files
 
 
 def exercise(client, arch, report):

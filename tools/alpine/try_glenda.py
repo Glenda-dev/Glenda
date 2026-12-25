@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess as sp
 import sys
 import tempfile
@@ -41,7 +42,13 @@ def summaries(base):
     return main
 
 
-def launch(arch, check_only):
+def launch(arch, check_only, ssh=False, ssh_command=None):
+    ssh = ssh or ssh_command is not None
+    check(not (check_only and ssh), "--check cannot start SSH")
+    if ssh:
+        check((BASE/"ssh_session.py").is_file() and (BASE/"ssh").is_dir(),
+              "this bundle was built without --ssh-mirror")
+        check(ssh_command != "", "empty SSH command")
     main = summaries(BASE)
     check(arch in main["results"], "architecture missing from the audited image")
     shared, root = BASE/"glenda.img", BASE/(arch + ".ext4")
@@ -55,7 +62,9 @@ def launch(arch, check_only):
     version = sp.check_output([*qemu_command(arch), "--version"], text=True).splitlines()[0]
     if version != expected["emulator"]:
         print("Local QEMU differs from the audited version.", file=sys.stderr)
-    print(f"{arch} verified for Alpine {main['alpine']} with {version}", flush=True)
+    if ssh_command is None:
+        print(f"{arch} verified for Alpine {main['alpine']} with {version}", flush=True,
+              file=sys.stderr if ssh else sys.stdout)
     if check_only:
         return 0
     with tempfile.TemporaryDirectory(prefix="glenda-") as td:
@@ -64,6 +73,9 @@ def launch(arch, check_only):
         shutil.copyfile(root, layer)
         check(sha(layer) == result["root"], "bad temporary root copy")
         args = firmware(arch, shared, tmp, 1) + devices(arch, layer)
+        if ssh:
+            from ssh_session import trial
+            return trial(arch, BASE/"ssh", layer, args, ssh_command)
         if sys.stdin.isatty():
             args[args.index("-serial") + 1] = "stdio,signal=off"
         return sp.run(args).returncode
@@ -73,9 +85,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("arch", choices=PLATFORMS)
     parser.add_argument("--check", action="store_true", help="check files without starting a VM")
+    parser.add_argument("--ssh", action="store_true", help="open a private loopback SSH terminal")
+    parser.add_argument("--ssh-command", help="execute one command over SSH and return its exit status")
     opts = parser.parse_args()
     os.umask(0o077)
+    if opts.ssh or opts.ssh_command is not None:
+        def interrupted(number, frame):
+            raise SystemExit(128 + number)
+
+        for number in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
+            signal.signal(number, interrupted)
     try:
-        sys.exit(launch(opts.arch, opts.check))
-    except (ValueError, KeyError, RuntimeError, OSError, sp.CalledProcessError) as error:
+        sys.exit(launch(opts.arch, opts.check, opts.ssh, opts.ssh_command))
+    except (ValueError, KeyError, RuntimeError, OSError, sp.SubprocessError) as error:
         parser.exit(1, f"Cannot launch Glenda: {error}\n")

@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TARGET = ROOT / "target"
 
 
-def pack(batch, image, roots, output):
+def pack(batch, image, roots, output, ssh_mirror=None):
     main = summaries(batch)
     path = batch/"main/product.json"
     check(sha(path) == main["product_sha256"], "different audited product")
@@ -53,6 +53,21 @@ def pack(batch, image, roots, output):
             (dest/target).chmod(0o400)
             check(sha(dest/target) == expected, "changed disk " + target)
         (dest/"firmware.json").write_text(json.dumps(firmware, indent=2, sort_keys=True)+"\n")
+        ssh_help = ""
+        if ssh_mirror is not None:
+            from ssh_session import include_packages
+            shutil.copyfile(Path(__file__).with_name("ssh_session.py"), dest/"ssh_session.py")
+            for arch in firmware:
+                include_packages(ssh_mirror, dest/"ssh", arch)
+            ssh_help = """
+For SSH install the OpenSSH client (including ssh-keygen) and e2fsprogs
+(debugfs, e2fsck) on the host. Each launch verifies and installs the bundled
+Dropbear packages offline in a disposable root. Keys last for one session.
+Only a random port on 127.0.0.1 is forwarded. Run e.g.
+
+    python3 run.py aarch64 --ssh
+    python3 run.py aarch64 --ssh-command 'uname -m'
+"""
         commands = "\n".join(f"python3 run.py {arch}" for arch in sorted(firmware))
         (dest/"README.md").write_text(f"""# Glenda with Alpine {main['alpine']}
 
@@ -71,11 +86,12 @@ sha256sum -c SHA256SUMS
 {commands}
 ```
 
+{ssh_help}
 The included public summaries cover {main['boot_count']} main boots and
 {10*len(firmware)} supplemental boots. Check the outer archive checksum
 against a trusted copy before extracting or executing any code.
 """)
-        sums = "".join(f"{sha(p)}  {p.name}\n" for p in sorted(dest.iterdir()))
+        sums = "".join(f"{sha(p)}  {p.relative_to(dest)}\n" for p in sorted(dest.rglob("*")) if p.is_file())
         (dest/"SHA256SUMS").write_text(sums)
         sp.run(["tar", "--sort=name", "--mtime=@0", "--numeric-owner", "--owner=0", "--group=0",
                 "--zstd", "-cf", archive, name], cwd=stage, check=True)
@@ -90,6 +106,7 @@ if __name__ == "__main__":
     parser.add_argument("batch", type=Path)
     parser.add_argument("--image", type=Path, default=TARGET/"image/glenda-alpine/release/universal")
     parser.add_argument("--roots", type=Path, default=TARGET/"alpine")
+    parser.add_argument("--ssh-mirror", type=Path, help="include signed offline Dropbear packages")
     parser.add_argument("--output", type=Path, default=TARGET/"bundles")
     os.umask(0o077)
     print(pack(**vars(parser.parse_args())))
