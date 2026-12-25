@@ -46,6 +46,11 @@
 | [7ea7bda](https://github.com/Glenda-dev/Glenda/commit/7ea7bda89f2df74f81cf3f597bb295e0feb431a6) | [63/63](acceptance/7ea7bda89f2d/main-public.json) | [30/30](acceptance/7ea7bda89f2d/supplement-public.json) | 812,490 | `c1ee02e7f2a4` |
 | [cd8c809](https://github.com/Glenda-dev/Glenda/commit/cd8c809f1435f819f1f25625206b38439da5aa9c) | [63/63](acceptance/cd8c809f1435/main-public.json) | [30/30](acceptance/cd8c809f1435/supplement-public.json) | 813,504 | `cf84aac86dee` |
 | [54a1641](https://github.com/Glenda-dev/Glenda/commit/54a164109338492aacc97c70a28ff3bec5aabdc7) | [63/63](acceptance/54a164109338/main-public.json) | [30/30](acceptance/54a164109338/supplement-public.json) | 812,853 | `4e52e4ba0659` |
+| [3bd6eca](https://github.com/Glenda-dev/Glenda/commit/3bd6eca3558dbdc89593c9bd4f3ceb9123732291) | [63/63](acceptance/3bd6eca3558d/main-public.json) | [30/30](acceptance/3bd6eca3558d/supplement-public.json) | 812,605 | `345575d3da40` |
+
+提交 `3bd6eca` 的[固件与启动记录](acceptance/3bd6eca3558d/boot-matrix.json)另计 23 次，涵盖三架构调试版和发布版、多种 vCPU 数量、篡改拒绝和调试器读回。首次 RV64 四核调试引导停留在 EDK II，60 秒未进入加载器。保留[原始串口记录](../../target/validation/boot31/target/attempt-1/reports/glenda-riscv64-uefi/debug/riscv64/boot.log)，SHA-256 为 `590b610d6aaa203c3d674b3958bcd8fc1298fae6e443b2cf651abfab91e0593e`。同一映像的整套重跑通过。该现象仍可能复现。
+
+该提交的 Alpine 首次验收也单独保留。RV64 的 N2 先成功安装 OpenSSL，随后 `apk fetch` 遇到 TLS 连接中断。对照[来宾侧与 NAT 侧记录](../../target/validation/g31/target/reports/alpine/20261225T094409Z-QURsL0VU/main/riscv64/N2/install)，最后一次客户端发送的 1,552 字节已获确认。约 5 秒内没有返回应用载荷，随后 NAT 侧先关闭连接。现有证据无法定位远端原因。表中计数只取原盘重新完整执行的[独立批次](../../target/validation/g31/target/reports/alpine/20261225T095956Z-Yrsjyspm)，三架构均实际联网。复核器重新验证软件包签名，生成的两份公开报告与原件逐字节相同。
 
 提交 `54a1641` 另有一套独立的[固件与启动记录](acceptance/54a164109338/boot-matrix.json)。使用 `1aa353e` 的离线复核器重新读取 23 次原始启动中的 ELF、介质和串口记录，覆盖三架构调试与发布构建、1/4/8 核拓扑、篡改拒绝及 GDB 寄存器检查。矩阵 SHA-256 为 `c81b20968cf8efabfb5acc8a56832e5c381836a738037740c356e0b678b39b1a`。这些启动独立于上表的 Alpine 数据。
 
