@@ -175,7 +175,15 @@ func TestPublishedEdges(t *testing.T) {
 	if cache[12][9] != 1<<21 || cache[12][14] != 0x1e || cache[12][21] != 0x3e || cache[16][12] != 0x3e {
 		t.Fatal("wait permissions")
 	}
-	if cache[10][7] != 0x1c || cache[16][4] != 1<<3|1<<19 || cache[16][9]&(1<<60) == 0 || cache[9][8] != 1<<17|1<<18 || cache[16][6] != 0 {
+	// send_stream (58) belongs to the Linux persona. Only UnixFiles can
+	// ask UnixProcess to deliver SIGIO (20) to a previously checked owner.
+	const filesFromLinux = (1<<59 - 2) | 1<<60
+	const processFromFiles = 1<<17 | 1<<18 | 1<<20
+	if cache[16][9] != filesFromLinux || cache[9][8] != processFromFiles || cache[16][8] != 1<<20-2 {
+		t.Fatalf("file and process permissions: linux/files=%#x files/process=%#x linux/process=%#x",
+			cache[16][9], cache[9][8], cache[16][8])
+	}
+	if cache[10][7] != 0x1c || cache[16][4] != 1<<3|1<<19 || cache[16][6] != 0 {
 		t.Fatal("linux permissions")
 	}
 	h.invoke(4, e, 0, 0, 0)
