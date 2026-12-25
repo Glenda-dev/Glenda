@@ -50,16 +50,16 @@ The optional Linux build uses a separate work volume.
 
 ## Run the verified local bundle
 
-This workspace includes a private [test archive](target/bundles/glenda-alpine-3.25.1-cf84aac86dee.tar.zst),
-its [checksum](target/bundles/glenda-alpine-3.25.1-cf84aac86dee.tar.zst.sha256) and
-the [extracted files](target/bundles/glenda-alpine-3.25.1-cf84aac86dee/README.md).
+This workspace includes a private [test archive](target/bundles/glenda-alpine-3.25.1-345575d3da40.tar.zst),
+its [checksum](target/bundles/glenda-alpine-3.25.1-345575d3da40.tar.zst.sha256) and
+the [extracted files](target/bundles/glenda-alpine-3.25.1-345575d3da40/README.md).
 These generated files live under the ignored `target/` directory. A new
 checkout can use the build commands below. The local launcher needs Linux,
 Python 3.11+, QEMU system emulation, OpenSBI and the EDK II files listed
 under [host setup](#host-setup).
 
 ```sh
-cd target/bundles/glenda-alpine-3.25.1-cf84aac86dee
+cd target/bundles/glenda-alpine-3.25.1-345575d3da40
 sha256sum -c SHA256SUMS
 python3 run.py aarch64 --ssh
 python3 run.py riscv64 --ssh-command 'uname -m'

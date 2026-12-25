@@ -2,15 +2,15 @@
 
 ## 独立试用包
 
-打包时可选 `--ssh-mirror`。需要已验收的批次、匹配的通用镜像和三套只读基线卷。以下示例使用本地 G22，输出到新建的私有目录。使用其他批次时应同时替换批次和镜像路径。
+打包时可选 `--ssh-mirror`。需要已验收的批次、匹配的通用镜像和三套只读基线卷。以下示例使用本地 G31，输出到新建的私有目录。使用其他批次时应同时替换批次和镜像路径。
 
 ```bash
 set -eu
 umask 077
 out=$(mktemp -d)
 export GLENDA_X86_HOST="$PWD/target/x86-host/usr"
-python3 -B tools/alpine/bundle.py target/validation/g22/target/reports/alpine/20261225T074639Z-CsTWa66n \
-    --image target/selfhost-dev/g22 --ssh-mirror target/selfhost-apk --output "$out"
+python3 -B tools/alpine/bundle.py target/validation/g31/target/reports/alpine/20261225T095956Z-Yrsjyspm \
+    --image target/selfhost-dev/g31 --ssh-mirror target/selfhost-apk --output "$out"
 cd "$out"
 sha256sum -c *.tar.zst.sha256
 mkdir trial
@@ -31,6 +31,12 @@ python3 run.py x86_64 --ssh
 `--ssh` 要求真实终端。登录后可用 `tty`、`uname -m`、`exit 0` 检查并退出。`--ssh-command` 单独使用即可，整条命令作为单个参数交给来宾 shell，无 PTY，标准输入、标准输出和标准错误直接传输，正常收尾后返回 SSH 的退出码。SSH 连接错误通常返回 255。省略两个选项仍启动原有串口，`--check` 只做原始介质检查，不启动来宾。不带 `--ssh-mirror` 构建的包不包含 SSH 功能。
 
 每种架构只携带签名的 dropbear、dropbear-openrc、skalibs-libs、utmps-libs 四个 APK。启动器在私有临时目录复制并复核基线卷，仅往副本写入匹配摘要的 APK，回读并检查文件系统。来宾先执行 `apk verify`，成功后才执行 `apk --no-network add`。串口传输引导信息和临时公钥，用户命令走 SSH。宿主只在 127.0.0.1 上转发随机端口，通过一次性 known_hosts 严格核对来宾 Ed25519 主机密钥。每次运行都会新建密钥和可写卷，正常退出时清除来宾授权、主机密钥、客户端密钥及临时卷。强制杀死启动器或宿主掉电可能遗留临时文件。来宾登录为 root，仍有 QEMU 用户网络的对外访问能力。
+
+### G31 复验范围
+
+2026-12-25 使用 [3bd6eca 的三架构 Alpine 验收结果](../../docs/implementation/acceptance/3bd6eca3558d/main-public.json)封装镜像 `345575d3da40db22024c61d2049ffcde28dd65f6f8183a03a367153df0e58aa9`。该次私有归档的 SHA-256 为 `bd90ed52e063f4f4b22e80d44f547c98a59b1a9ad1aa396b8c7b9e09abd91711`。归档包含登录测试卷，仅供本地使用。仓库不发布归档、账户凭据或原始会话记录。
+
+在全新解包目录中用三种架构分别检查常规串口启动、退出后原盘回读、SSH 二进制收发 1,024 字节及标准错误（退出 37）、SSH 伪终端（退出 23）。每种架构还分别验证启动器拒绝摘要不符的包和来宾拒绝摘要清单被同步改动但签名无效的 APK。两种拒绝均发生在用户命令执行之前，临时目录均清空。修改启动盘也遭到拒绝。另用仓库内的 `tools/selfhost/ssh.py` 对同一镜像逐架构核对 65,537 字节、标准错误、退出码 37 和停机后的 `e2fsck -fn`。这些检查独立于 Alpine 验收矩阵。
 
 ### G22 复验范围
 
