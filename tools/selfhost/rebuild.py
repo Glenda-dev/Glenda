@@ -16,6 +16,8 @@ import time
 sys.dont_write_bytecode = True
 from run import command
 import ssh
+import linux
+import linux_product
 from console import Guest, IMAGE, TARGET, copy_layer, digest, require
 import accept as alpine
 from rootfs import VERSION
@@ -121,16 +123,39 @@ def build(args, report):
     report["bootstrap"] = alpine.read(args.output/"builder/launch.json")["image"]
 
 
+def export_file(disk, folder, root, path):
+    dest = folder / path
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with dest.open("xb") as output:
+        sp.run(["debugfs", "-R", f"cat {root}/{path}", disk], check=True,
+               stdout=output, stderr=sp.PIPE)
+    require(dest.stat().st_size > 0, "missing guest artifact " + path)
+
+
+def extract_linux(disk, output, arch):
+    """Bind the three offline files to the hashes captured over SSH."""
+    arch = {"aarch64": "arm64", "x86_64": "x86_64"}[arch]
+    folder = output/"linux"
+    folder.mkdir(mode=0o700)
+    for name in (*linux_product.artifacts(arch), "SHA256SUMS"):
+        export_file(disk, folder, f"{WORK}/linux-out/{arch}", name)
+    export_file(disk, folder, f"{WORK}/linux-6.12", ".source-sha256")
+    require((folder/".source-sha256").read_bytes() == (linux.SHA256 + "\n").encode(),
+            "unexpected unpacked Linux revision")
+    product = linux_product.verify(folder, arch)
+    sums = linux_product.checksums(product)
+    log = (output/"build.log").read_bytes()
+    require((folder/"SHA256SUMS").read_bytes() == sums and log.endswith(sums)
+            and (linux.ARCHIVE + ": OK\n").encode() in log, "Linux build evidence mismatch")
+    product.update(source=linux.ARCHIVE, source_sha256=linux.SHA256, log=digest(output/"build.log"))
+    return product
+
+
 def extract(disk, image, arches):
     """Export a fixed list, never the checkout, credentials, keys or whole volume."""
     image.mkdir(mode=0o700)
     def copy(root, path):
-        dest = image / path
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        with dest.open("xb") as output:
-            sp.run(["debugfs", "-R", f"cat {root}/{path}", disk], check=True,
-                   stdout=output, stderr=sp.PIPE)
-        require(dest.stat().st_size > 0, "missing guest artifact " + path)
+        export_file(disk, image, root, path)
 
     media = SOURCE + "/target/" + image_path(arches)
     for name in ("boot.index", "bindings.json", "slices.json", "glenda.img", "kernel.fatelf"):
@@ -211,7 +236,11 @@ def main():
                   resume=args.resume, workload="linux" if args.linux else "glenda", status="failed")
     try:
         build(args, report)
-        if not args.linux:
+        if args.linux:
+            product = extract_linux(args.disk, args.output, args.arch)
+            alpine.write(args.output/"product.json", product)
+            report["product_sha256"] = digest(args.output/"product.json")
+        else:
             image = args.output/"media"
             product = extract(args.disk, image, args.targets)
             require(report["image"] == product["image"] != report["bootstrap"], "image provenance mismatch")

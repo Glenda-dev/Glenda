@@ -3,6 +3,7 @@
 # work volume, so the same command can resume an interrupted build.
 set -euo pipefail
 export LC_ALL=C
+checker=$(cd "$(dirname "$0")" && pwd)/linux_product.py
 work=${LINUX_WORK:-/opt/work}
 jobs=${LINUX_JOBS:-1}
 arch=${1:-arm64}
@@ -46,23 +47,5 @@ grep -qx 'CONFIG_64BIT=y' "$out/.config"
 grep -qx "CONFIG_${arch^^}=y" "$out/.config"
 build "$goal"
 cd "$out"
-python3 - "$arch" "$image" <<'PY'
-import os, struct, sys
-arch, image = sys.argv[1:]
-with open("vmlinux", "rb") as f:
-    elf = f.read(64)
-with open(image, "rb") as f:
-    header = f.read(1024)
-machine = 183 if arch == "arm64" else 62
-if (not elf.startswith(b"\x7fELF\x02\x01\x01") or len(elf) != 64
-        or struct.unpack_from("<HH", elf, 16) not in ((2, machine), (3, machine))
-        or not struct.unpack_from("<Q", elf, 24)[0] or os.stat(image).st_size <= 1024):
-    sys.exit("invalid vmlinux ELF or truncated kernel")
-if arch == "arm64":
-    if header[56:60] != b"ARM\x64":
-        sys.exit("invalid arm64 Image")
-elif header[510:512] != b"\x55\xaa" or header[514:518] != b"HdrS" or not header[566] & 1:
-    sys.exit("invalid 64-bit x86 boot image")
-print(f"Verified {arch} ELF64 machine={machine} and {image}")
-PY
+python3 -B "$checker" "$arch"
 sha256sum .config vmlinux "$image" | tee SHA256SUMS
