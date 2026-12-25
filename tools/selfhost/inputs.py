@@ -244,8 +244,14 @@ def publish(source, dest, marker):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", required=True, help="published full Git commit to be cloned in the guest")
+    parser.add_argument("--output", type=Path, default=OUTPUT,
+                        help="private external inputs under target, use a separate tree for each active build")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(dir=TARGET) as tmp:
+    output = args.output.absolute()
+    require(output != TARGET and output.is_relative_to(TARGET) and output.resolve() == output,
+            "input output directory must be under target")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         stage = Path(tmp)
         out = stage/"payload"
         src = project(stage, args.commit)
@@ -259,8 +265,8 @@ def main():
         (out/"manifest.json").write_text(json.dumps(meta, indent=2, sort_keys=True)+"\n")
         (out/".glenda-generated").touch()
         validate(out, args.commit, src)
-        publish(out, OUTPUT, ".glenda-generated")
-        print("commit", args.commit, meta["rust"]["crates"], "crates", "manifest", sha(OUTPUT/"manifest.json"))
+        publish(out, output, ".glenda-generated")
+        print("commit", args.commit, meta["rust"]["crates"], "crates", "manifest", sha(output/"manifest.json"))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,65 @@
+# 在 Glenda 中从 GitHub 源码重建系统
+
+[构建器](rebuild.py)用一台已经可以运行 Alpine 的 Glenda 启动。来宾执行 apk、Git、Cargo、Clang、LLGo、CMake、Ninja、GenFw、sfdisk 和 mtools。宿主准备外部依赖和空白工作卷，运行 QEMU，关机后导出指定的产物，再让固件从新盘引导。ARM64 指令集对应命令行名称 `aarch64`，RV64 为 `riscv64`，AMD64 为 `x86_64`。
+
+## 准备外部依赖
+
+先将要构建的提交推送到 GitHub 的 [next 分支](https://github.com/Glenda-dev/Glenda/tree/next)。在包含该提交的检出目录中运行。需要[构建和虚拟化工具](../../README.md#host-setup)、OpenSSH 客户端及 ssh-keygen。下面使用当前机器的三架构启动盘作为初始系统。
+
+```sh
+set -eu
+REV=$(git rev-parse HEAD)
+test "$REV" = "$(git ls-remote https://github.com/Glenda-dev/Glenda.git refs/heads/next | cut -f1)"
+cargo xtask media riscv64-alpine aarch64-alpine x86_64-alpine
+python3 -B tools/alpine/fixtures.py riscv64 aarch64 x86_64
+python3 -B tools/selfhost/packages.py
+INPUTS=target/selfhost-inputs-"$REV"
+python3 -B tools/selfhost/inputs.py --commit "$REV" --output "$INPUTS"
+python3 -B tools/selfhost/verify_inputs.py "$INPUTS" "$REV" --source .
+```
+
+- [packages.py](packages.py)解析 Alpine 3.25 的 main、community 和完整工具链依赖。用 Mini 中的密钥校验各源和 APK，以带版本的列表写入本地镜像。`--offline` 只使用缓存。第一次准备完整自举时保留三套镜像，标准库依赖检查会逐个验证三个架构的 rust-src 软件包。
+- [inputs.py](inputs.py)从指定提交取得依赖锁，使用本地缓存生成离线 Cargo 源、EDK II 的 GenFw 源码子集和固定版本 LLGo 的三个静态阶段零编译器。输入包括外部工具链。Glenda 的代码、预生成模块、内核、装载器、签名种子和启动盘均不在清单中。构建依赖需要提前填充的 Cargo 与 Go 缓存，缺包时会中止。
+- [verify_inputs.py](verify_inputs.py)检查四份锁、编译器摘要、清单本身、每个路径的类型、长度、权限和内容。构建前在宿主和来宾核对同一份清单，工作卷之外的可信摘要可以用 `--sha256` 单独指定。每个正在使用的版本保留独立输入目录。
+
+## 在来宾内运行
+
+以下命令使用一台 20 GiB 内存、单 vCPU 的 ARM64 构建机。大卷和旁边的凭据文件是私有数据。选择有足够空间的持久存储，构建时也需要临时打包空间。第一次运行请使用全新的工作目录。
+
+```sh
+umask 077
+BUILD=target/reports/selfhost/"$REV"
+mkdir -p "$BUILD"
+python3 -B tools/selfhost/volume.py aarch64 --size 8 --extra "$INPUTS" --output "$BUILD/root.ext4"
+python3 -B tools/selfhost/rebuild.py aarch64 --memory-mib 20480 \
+    --disk "$BUILD/root.ext4" --commit "$REV" --inputs "$INPUTS" \
+    --output "$BUILD/first" --show-ssh
+```
+
+初始卷含 Alpine、签名仓库镜像与外部依赖。首次构建要求来宾通过 apk 安装 Git 和工具链，请保留 `volume.py` 的默认安装行为。`--preinstall` 只供快速开发测试。来宾经 HTTPS 直接克隆 GitHub，核对远端、提交、干净工作树及 Git 对象。宿主预检之后分支若前移，来宾会从同一远端按已核对的提交取回源码。
+
+引导控制台只负责准备网络、安装 SSH 服务所需的软件和关机。实际源码获取和长时间编译走 SSH。QEMU 只转发宿主回环端口，客户端校验本次生成的主机公钥。`--show-ssh` 在终端输出临时登录命令，可在另一终端运行 `ps`、`df -h /` 和 `tail`。构建期间不要改动源码、密钥或构建输出。会话结束后删除临时登录材料。独立操作一台测试机可用 [OpenSSH 或 Dropbear](../../tests/ssh/README.md)。
+
+[guest-build.sh](guest-build.sh)从 APK 的 Rust 源码构建所选目标的 core、alloc、compiler_builtins。使用 Alpine 的原生 rustc 和 Cargo，以 `RUSTC_BOOTSTRAP=1` 开启 build-std。目标私有 sysroot 与原生库分开。随后按需编译 GenFw、树内构建程序、内核、EFI 程序、22 个 Go 服务和两份 C++ 驱动。签名密钥由来宾创建。默认要求全部三架构，也可用 `--targets aarch64` 选择单一目标做排查。
+
+构建用时可能很长。主记录在 `first/git.log`、`first/build.log` 和 `first/report.json`。如果主机构建进程已结束且虚拟机关机，使用同一工作卷、同一提交及同一输入目录，加 `--resume` 和新的 `--output` 目录续建。已有源码包含修改或不是对应提交时会拒绝继续。禁止同时挂载或写入同一工作卷。
+
+## 验收边界
+
+通过要求来宾构建成功、串口确认同步与退出、关机后只读 e2fsck 通过。宿主从工作卷按固定名单导出新盘、索引、绑定表、各架构内核和模块文件，校验 FatELF 切片和签名目录。新盘的摘要须与来宾通过 SSH 返回的值相同，并与起始镜像不同。每个目标随后用独立根卷引导，检查 24 个常驻模块、27 条绑定、系统授权、uname、Alpine 版本、apk、写回哨兵和 e2fsck。报告中每个目标必须有独立的 reboot 结果。完整 Alpine 的 21+10 次启动另行执行。
+
+请保留私有目录用于复核。整卷含测试登录材料和新签名种子，不能作为发布附件。导出的 `media/` 不包含密钥、检出目录或原始工作卷。
+
+## 在 Glenda 中挑战编译 Linux
+
+独立准备 Linux 6.12 官方源码和第二份工作卷。下例构建 ARM64 的 tinyconfig Image，AMD64 可使用 `x86_64` 构建 bzImage。配置和所有中间文件都留在该工作卷。
+
+```sh
+python3 -B tools/selfhost/linux.py
+python3 -B tools/selfhost/volume.py aarch64 --size 8 --extra target/linux-inputs \
+    --output "$BUILD/linux.ext4"
+python3 -B tools/selfhost/rebuild.py aarch64 --memory-mib 15360 --linux \
+    --disk "$BUILD/linux.ext4" --commit "$REV" --output "$BUILD/linux-first" --show-ssh
+```
+
+[linux-build.sh](linux-build.sh)在来宾内复核压缩包、解包、运行 tinyconfig、olddefconfig 和 LLVM 构建。最终检查 Linux 配置、ELF64 机器号、可执行入口和启动镜像头。宿主从关机后的卷导出 .config、vmlinux 与 Image 或 bzImage，逐份比对导出文件、卷内校验表和 SSH 日志中的 SHA-256。编译成功只证明产物生成和格式检查，不包含引导 Linux 的测试。
