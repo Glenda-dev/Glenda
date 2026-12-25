@@ -378,13 +378,19 @@ pub fn continuation(cause: u64, pc: u64) -> Option<u64> {
     }
 }
 
+// ASID 0 remains the fallback. The sender tests bit 1 of the WARL ASID
+// field on first entry. The receiver can use ASID 3 iff that bit sticks.
+const NATIVE_SENDER: u64 = 2 << 44;
+const NATIVE_RECEIVER: u64 = 3 << 44;
+
 pub fn enter_user(root: u64, pc: u64, sp: u64, kernel_sp: u64, rx: u64) -> ! {
     unsafe extern "C" {
         fn glenda_enter_user(satp: u64, pc: u64, sp: u64, kernel_sp: u64, rx: u64) -> !;
     }
     // SAFETY: The immutable user mappings and the supervisor-only high half
     // have been prepared. No state remains live on the caller's stack.
-    unsafe { glenda_enter_user((8 << 60) | (root >> 12), pc, sp, kernel_sp, rx) }
+    let value = (8 << 60) | NATIVE_SENDER | (root >> 12);
+    unsafe { glenda_enter_user(value, pc, sp, kernel_sp, rx) }
 }
 
 // SAFETY: sscratch always points to the private kernel stack while in U.
@@ -874,13 +880,30 @@ glenda_leaf_call:
 
 /// The integer frame already includes tp. Both fixtures run with identical
 /// U-mode return status and floating point and vector state disabled.
-pub struct UserState;
+pub struct UserState(u64);
 impl UserState {
     pub fn initial() -> Self {
-        Self
+        // Called once while the sender is still active. ASID bits are
+        // implemented from the low end. With ASIDLEN 0 or 1, both use 0.
+        Self(if satp() & NATIVE_SENDER != 0 {
+            NATIVE_RECEIVER
+        } else {
+            0
+        })
     }
 }
-pub fn replace_user(root: u64, _: UserState) -> UserState {
-    activate(root, 0);
-    UserState
+pub fn replace_user(root: u64, incoming: &mut UserState) {
+    if incoming.0 == 0 {
+        switch_root(root);
+        return;
+    }
+    let old: u64;
+    // SAFETY: glenda_enter_user issued sfence.vma and fence.i for both
+    // pinned roots and their shared RX code. Neither PTEs nor code change
+    // after that point. The local hart never recycles a native ASID.
+    unsafe {
+        asm!("csrrw {old}, satp, {new}", old = out(reg) old,
+            new = in(reg) (8u64 << 60) | incoming.0 | (root >> 12), options(nostack));
+    }
+    incoming.0 = old & (0xffff << 44);
 }

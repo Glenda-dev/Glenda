@@ -21,7 +21,10 @@ use std::{
 pub enum Action {
     Run,
     Test,
-    Debug(Option<u16>),
+    Debug {
+        port: Option<u16>,
+        uniprocessor: bool,
+    },
 }
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 
@@ -170,9 +173,18 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Resul
     ])
     .arg("-smp")
     .arg(
-        cfg.and_then(|c| c.cpus)
-            .unwrap_or(if x86 { 1 } else { 4 })
-            .to_string(),
+        if matches!(
+            action,
+            Action::Debug {
+                uniprocessor: true,
+                ..
+            }
+        ) {
+            1
+        } else {
+            cfg.and_then(|c| c.cpus).unwrap_or(if x86 { 1 } else { 4 })
+        }
+        .to_string(),
     )
     .arg("-m")
     .arg(cfg.and_then(|c| c.memory_mib).unwrap_or(2048).to_string());
@@ -267,7 +279,7 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Resul
     if matches!(action, Action::Test) {
         cmd.stdout(File::create(&log)?).stdin(Stdio::null());
     }
-    let debug = if let Action::Debug(request) = action {
+    let debug = if let Action::Debug { port: request, .. } = action {
         let socket = std::env::temp_dir();
         let qmp = tempfile::tempdir_in(socket)?;
         let address = TcpListener::bind(("127.0.0.1", request.unwrap_or(0)))?.local_addr()?;

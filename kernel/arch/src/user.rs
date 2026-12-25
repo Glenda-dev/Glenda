@@ -197,23 +197,23 @@ pub(crate) extern "C" fn glenda_user_dispatch(regs: &mut [u64; 32], cause: u64, 
         fail("invalid fixture state");
     }
     if cause == machine::TIMER_CAUSE {
-        machine::acknowledge_timer().unwrap_or_else(|e| fail(e));
-        let now = machine::ticks();
+        let mut schedule = thread.schedule.lock();
+        let now = schedule.acknowledge();
         if thread.timer.load(Ordering::Acquire) == 0 {
             let deadline = thread.deadline.load(Ordering::Acquire);
             if deadline == 0 {
                 fail("unarmed timer");
             }
             if now < deadline {
-                machine::arm_timer(deadline).unwrap_or_else(|e| fail(e));
+                schedule.arm(&thread.boot, Some(deadline));
                 return pc;
             }
             thread.timer.store(1, Ordering::Release);
             log(format_args!("GLENDA:TIMER"));
-            thread.schedule.lock().arm(&thread.boot);
+            schedule.arm(&thread.boot, None);
             return pc;
         }
-        return thread.schedule.lock().interrupt(thread, regs, pc, now);
+        return schedule.interrupt(thread, regs, pc, now);
     }
     // Only these two fixed-width instructions in the resident test fixture
     // can resume after a fault. A normal thread needs an exception handler.
@@ -264,7 +264,7 @@ pub(crate) extern "C" fn glenda_user_dispatch(regs: &mut [u64; 32], cause: u64, 
             .checked_add(ticks)
             .unwrap_or_else(|| fail("timer overflow"));
         thread.deadline.store(deadline, Ordering::Release);
-        machine::arm_timer(deadline).unwrap_or_else(|e| fail(e));
+        schedule.arm(&thread.boot, Some(deadline));
     }
     pc
 }

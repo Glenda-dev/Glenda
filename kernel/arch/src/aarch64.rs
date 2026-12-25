@@ -546,13 +546,19 @@ pub fn continuation(cause: u64, pc: u64) -> Option<u64> {
     (cause >> 26 == 0x15 && cause & 0xffff == 0 && pc & 3 == 0).then_some(pc)
 }
 
+// The native pair enters only after the resident/diagnostic choice is final.
+// ASIDs 2 and 3 belong to its two immutable TTBR0s until poweroff. The first
+// entry orders both sets of PTE writes and invalidates all old local entries.
+const NATIVE_SENDER: u64 = 2 << 48;
+const NATIVE_RECEIVER: u64 = 3 << 48;
+
 pub fn enter_user(root: u64, pc: u64, sp: u64, kernel_sp: u64, rx: u64) -> ! {
     unsafe extern "C" {
         fn glenda_enter_user(root: u64, pc: u64, sp: u64, kernel_sp: u64, rx: u64) -> !;
     }
     // SAFETY: Only the lower translation root changes. The EL1 stack remains
     // privileged and no live Rust frame is resumed on the borrowed stack.
-    unsafe { glenda_enter_user(root, pc, sp, kernel_sp, rx) }
+    unsafe { glenda_enter_user(root | NATIVE_SENDER, pc, sp, kernel_sp, rx) }
 }
 
 // SAFETY: The lower-EL synchronous vector lands on SP_EL1. It saves the
@@ -1055,6 +1061,7 @@ glenda_leaf_call:
 pub struct UserState {
     status: u64,
     tls: u64,
+    asid: u64,
 }
 
 impl UserState {
@@ -1062,23 +1069,30 @@ impl UserState {
         Self {
             status: 0x340,
             tls: 0,
+            asid: NATIVE_RECEIVER,
         }
     }
 }
 
-pub fn replace_user(low: u64, incoming: UserState) -> UserState {
-    let (status, tls);
-    // SAFETY: IRQs are masked and TTBR1 retains this trap frame. The target
-    // is an immutable EL0 page table. Reuse of ASID 0 needs local TLBI.
+pub fn replace_user(low: u64, incoming: &mut UserState) {
+    let (status, tls, old): (u64, u64, u64);
+    // SAFETY: IRQs are masked. TTBR1 retains this trap frame, A1 is zero
+    // and every EL0 leaf is nG. Each ASID is restored only with its original
+    // pinned root. No PTE changes or ASID reuse occur between handoffs.
     unsafe {
         asm!(
             "mrs {status}, spsr_el1", "mrs {tls}, tpidr_el0",
-            "dsb ishst", "msr ttbr0_el1, {low}", "isb", "tlbi vmalle1", "dsb ish", "isb",
+            "mrs {old}, ttbr0_el1", "msr ttbr0_el1, {low}", "isb",
             "msr spsr_el1, {new_status}", "msr tpidr_el0, {new_tls}",
-            status = out(reg) status, tls = out(reg) tls, low = in(reg) low,
+            status = out(reg) status, tls = out(reg) tls, old = out(reg) old,
+            low = in(reg) low | incoming.asid,
             new_status = in(reg) incoming.status, new_tls = in(reg) incoming.tls,
             options(nostack)
         );
     }
-    UserState { status, tls }
+    *incoming = UserState {
+        status,
+        tls,
+        asid: old & (0xffffu64 << 48),
+    };
 }

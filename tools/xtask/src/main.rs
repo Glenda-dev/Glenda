@@ -106,6 +106,9 @@ enum Action {
     Debug {
         #[arg(long,value_parser=clap::value_parser!(u16).range(1..))]
         port: Option<u16>,
+        /// Debug on a single virtual CPU without changing the preset or image.
+        #[arg(long)]
+        uniprocessor: bool,
     },
     /// Assemble a shared disk from two or three independently validated presets.
     Media {
@@ -613,7 +616,7 @@ fn run(cli: Cli) -> Result<()> {
     let action = match cli.command {
         Action::Image => return Ok(()),
         Action::Test(_) => qemu::Action::Test,
-        Action::Debug { port } => qemu::Action::Debug(port),
+        Action::Debug { port, uniprocessor } => qemu::Action::Debug { port, uniprocessor },
         Action::Run => qemu::Action::Run,
         _ => unreachable!(),
     };

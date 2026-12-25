@@ -12,7 +12,37 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def breakpoints(arch, entry):
+def native_roots(arch, lines, no_asid=False):
+    if no_asid and arch != "riscv64":
+        raise ValueError("only RV64 has the ASIDLEN fallback")
+    records = [line for line in lines if line.startswith("NATIVE_ROOTS=")]
+    if len(records) != 1:
+        raise RuntimeError("expected two user translation registers")
+    match = re.fullmatch(r"NATIVE_ROOTS=(0x[0-9a-f]+),(0x[0-9a-f]+)", records[0])
+    if not match:
+        raise RuntimeError("missing user translation register")
+    values = tuple(int(raw, 16) for raw in match.groups())
+    if arch == "aarch64":
+        if tuple(r >> 48 for r in values) != (2, 3):
+            raise RuntimeError("wrong TTBR0 ASIDs")
+        roots = [r & ((1 << 48) - 1) for r in values]
+    elif arch == "riscv64":
+        ids = tuple((r >> 44) & 0xffff for r in values)
+        if any(r >> 60 != 8 for r in values) or ids not in ((2, 3), (0, 0)):
+            raise RuntimeError("wrong Sv39 mode or ASIDs")
+        if no_asid and ids != (0, 0):
+            raise RuntimeError("ASID fallback did not stay on ASID 0")
+        roots = [(r & ((1 << 44) - 1)) << 12 for r in values]
+    elif arch == "x86_64":
+        roots = values
+    else:
+        raise RuntimeError("unknown native platform")
+    if roots[0] == roots[1] or any(r == 0 or r % 4096 for r in roots):
+        raise RuntimeError("user roots must be aligned and distinct")
+
+
+def breakpoints(arch, entry, no_asid=False):
+    space = {"riscv64": "$satp", "aarch64": "$TTBR0_EL1", "x86_64": "$cr3"}[arch]
     result = {
         "riscv64": "$a0, $a1, $a2",
         "aarch64": "$x0, $x1, $x2",
@@ -37,6 +67,18 @@ def breakpoints(arch, entry):
         "delete breakpoints",
     ]
     markers.append(f"NATIVE_GATE=1,{alignment},0x474c0001,5,0x401,0,10,0,0")
+    if no_asid:
+        if arch != "riscv64":
+            raise ValueError("only RV64 has the ASIDLEN fallback")
+        # Simulate WARL truncation of the first ASID on a separate boot.
+        # Change only a0 before the satp write and the initial full fence.
+        commands += [
+            "hbreak *glenda_enter_user", "continue",
+            'printf "NATIVE_TAG_INPUT=%lu\\n", (((unsigned long)$a0 >> 44) & 0xffff)',
+            "set $a0 = ((unsigned long)$a0 & 0xf0000fffffffffff)",
+            "delete breakpoints",
+        ]
+        markers.append("NATIVE_TAG_INPUT=2")
     extra = {
         "riscv64": "$a3, $a4, $a5",
         "aarch64": "$x3, $x4, $x5",
@@ -49,12 +91,14 @@ def breakpoints(arch, entry):
         "- (unsigned long)&glenda_user_fixture)",
         "hbreak *$query", "continue",
         f'printf "NATIVE_QUERY=%d,%ld,%ld,%ld\\n", $pc == $query, {result}',
+        f"set $sender_root = (unsigned long){space}",
         "delete breakpoints",
         "set $accept = 0x10000 + ((unsigned long)&glenda_user_short_return "
         "- (unsigned long)&glenda_user_fixture)",
         "hbreak *$accept", "continue",
         'printf "NATIVE_SHORT=%d,%ld,%ld,%ld,%ld,%ld,%ld\\n", '
         f'$pc == $accept, {result}, {extra}',
+        f'printf "NATIVE_ROOTS=%#lx,%#lx\\n", $sender_root, (unsigned long){space}',
         "delete breakpoints", "detach",
     ]
     markers.append("NATIVE_QUERY=1,0,2,1")
@@ -62,14 +106,19 @@ def breakpoints(arch, entry):
     return [arg for command in commands for arg in ("-ex", command)], markers
 
 
-def probe(arch):
+def probe(arch, no_asid=False):
     preset = f"{arch}-uefi"
     out = ROOT / "target/reports" / f"glenda-{preset}" / "debug" / arch
+    if no_asid:
+        out = out / "asid-fallback"
     out.mkdir(exist_ok=True, parents=True)
     server = out / "debug.log"
     with server.open("w") as log:
+        # Leave the ordinary four-hart probe intact. The additional fault
+        # injection exercises only the local, immutable address-space pair.
+        options = ["--uniprocessor"] if no_asid else []
         proc = subprocess.Popen(
-            ["cargo", "xtask", "--offline", "debug", "--config", preset],
+            ["cargo", "xtask", "--offline", "debug", "--config", preset, *options],
             cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
             start_new_session=True)
         try:
@@ -87,7 +136,7 @@ def probe(arch):
                 time.sleep(0.1)
 
             elf, address, entry = match.groups()
-            commands, markers = breakpoints(arch, entry)
+            commands, markers = breakpoints(arch, entry, no_asid)
             transcript = out / "gdb.log"
             # Retain partial progress even if firmware never reaches the ELF.
             with transcript.open("w") as output:
@@ -98,8 +147,14 @@ def probe(arch):
             observed = transcript.read_text(errors="replace").splitlines()
             if gdb.returncode or any(observed.count(m) != 1 for m in markers):
                 raise RuntimeError(f"breakpoint failed, see {transcript}")
-            if proc.wait(timeout=35) or "GLENDA:PASS" not in server.read_text(errors="replace"):
+            native_roots(arch, observed, no_asid)
+            status = proc.wait(timeout=35)
+            console = server.read_text(errors="replace")
+            if status or "GLENDA:PASS" not in console:
                 raise RuntimeError(f"guest did not finish, see {server}")
+            if no_asid and re.findall(r"^root=0x[0-9a-f]+ direct_bytes=\d+ cpus=(\d+)$",
+                                      console, re.MULTILINE) != ["1"]:
+                raise RuntimeError("ASID fallback did not execute on exactly one hart")
             with socket.socket() as check:
                 if check.connect_ex(("127.0.0.1", int(address.split(":")[1]))) == 0:
                     raise RuntimeError("debug listener still open")
@@ -117,3 +172,5 @@ def probe(arch):
 if __name__ == "__main__":
     for target in sys.argv[1:] or ("riscv64", "aarch64"):
         probe(target)
+        if target == "riscv64":
+            probe(target, no_asid=True)

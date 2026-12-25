@@ -11,6 +11,7 @@ pub(super) struct Schedule {
     retired: bool,
     issued: u64,
     left: [u64; 2],
+    armed: Option<u64>,
     other_wake: Option<u64>,
     deliveries: u16,
     #[cfg(feature = "native-bench")]
@@ -43,6 +44,7 @@ impl Schedule {
             retired: false,
             issued: 0,
             left: [0; 2],
+            armed: None,
             other_wake: None,
             deliveries: 0,
             #[cfg(feature = "native-bench")]
@@ -60,7 +62,7 @@ impl Schedule {
         // Two separate, nonrenewable one-second diagnostic permits.
         self.left = [boot.clock_hz(); 2];
         self.issued = machine::ticks();
-        self.arm(boot);
+        self.arm(boot, None);
         self.sender.root
     }
 
@@ -70,7 +72,28 @@ impl Schedule {
             .unwrap_or_else(|| fail("user permit overflow"))
     }
 
-    pub(super) fn arm(&self, boot: &BootInfo<'_>) {
+    pub(super) fn acknowledge(&mut self) -> u64 {
+        machine::acknowledge_timer().unwrap_or_else(|e| fail(e));
+        self.armed = None;
+        let now = machine::ticks();
+        if now >= self.expires() {
+            fail("user permit exhausted");
+        }
+        now
+    }
+
+    fn program(&mut self, deadline: u64) {
+        // A pending earlier tick can service the new owner. The IRQ path
+        // checks absolute deadlines before waking either continuation and
+        // re-arms even on an early interrupt. Never delay an earlier alarm.
+        if self.armed.is_some_and(|old| old <= deadline) {
+            return;
+        }
+        machine::arm_timer(deadline).unwrap_or_else(|e| fail(e));
+        self.armed = Some(deadline);
+    }
+
+    pub(super) fn arm(&mut self, boot: &BootInfo<'_>, query: Option<u64>) {
         let mut deadline = self.expires();
         if let Some(end) = self.pair.parked(other(self.active))
             && end != u64::MAX
@@ -80,7 +103,10 @@ impl Schedule {
         if let Some(when) = self.other_wake {
             deadline = deadline.min(when);
         }
-        machine::arm_timer(deadline).unwrap_or_else(|e| fail(e));
+        if let Some(when) = query {
+            deadline = deadline.min(when);
+        }
+        self.program(deadline);
     }
 
     fn switch(
@@ -91,10 +117,6 @@ impl Schedule {
         reply: Option<Reply>,
     ) -> u64 {
         let target = other(self.active);
-        let mut next = self
-            .peer
-            .take()
-            .unwrap_or_else(|| fail("no saved user frame"));
         if self.pair.parked(target).is_some() || self.left[target as usize] == 0 {
             fail("invalid user activation");
         }
@@ -109,21 +131,27 @@ impl Schedule {
         self.left[self.active as usize] = self.expires() - now;
         self.issued = now;
         self.active = target;
+        let next = self
+            .peer
+            .as_mut()
+            .unwrap_or_else(|| fail("no saved user frame"));
         if let Some(result) = reply {
             write(&mut next.registers, result);
         }
-        let extra = machine::replace_user(root, next.extra);
-        if !self.retired {
-            self.peer = Some(Saved {
-                registers: *regs,
-                pc,
-                extra,
-            });
+        let next_pc = next.pc;
+        machine::replace_user(root, &mut next.extra);
+        if self.retired {
+            *regs = next.registers;
+            self.peer = None;
+        } else {
+            // Both integer frames are already in pinned storage. Exchange
+            // them in place instead of copying the entire continuation out.
+            core::mem::swap(regs, &mut next.registers);
+            next.pc = pc;
         }
-        *regs = next.registers;
         fence(Ordering::Release);
-        self.arm(boot);
-        next.pc
+        self.arm(boot, None);
+        next_pc
     }
 
     fn enter_receiver(&mut self, boot: &BootInfo<'_>, regs: &mut [u64; 32], pc: u64) -> u64 {
@@ -150,9 +178,6 @@ impl Schedule {
         pc: u64,
         now: u64,
     ) -> u64 {
-        if now >= self.expires() {
-            fail("user permit exhausted");
-        }
         let peer = other(self.active);
         let external = self.other_wake.is_some_and(|t| now >= t);
         if external {
@@ -172,7 +197,7 @@ impl Schedule {
             return self.switch(&test.boot, regs, pc, Some(wake));
         }
         // A timer may have been reprogrammed after the IRQ became pending.
-        self.arm(&test.boot);
+        self.arm(&test.boot, None);
         pc
     }
 
@@ -197,7 +222,7 @@ impl Schedule {
                 boot.now_ns(ticks.saturating_add(self.left[UserRole::Receiver as usize]))
             },
         };
-        let tail = self.pair.cursors().2;
+        let before = self.pair.cursors();
         fence(Ordering::Acquire);
         let result = self.pair.scheduled(
             boot,
@@ -207,7 +232,11 @@ impl Schedule {
             &mut self.sender,
             &mut self.receiver,
         );
-        self.sender.publish(&self.pair, tail);
+        // Direct replies go to the saved registers. The read-only RX
+        // cursor lines need publishing only if this operation moved one.
+        if self.pair.cursors() != before {
+            self.sender.publish(&self.pair, before.2);
+        }
         match result {
             Dispatch::Return(r) => {
                 write(regs, r);

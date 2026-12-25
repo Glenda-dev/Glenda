@@ -233,9 +233,8 @@ impl UserState {
         Self
     }
 }
-pub fn replace_user(root: u64, _: UserState) -> UserState {
+pub fn replace_user(root: u64, _: &mut UserState) {
     USER_ROOT.store(root, Ordering::Relaxed);
-    UserState
 }
 pub fn permission_fault(cause: u64, address: u64, write: bool) -> bool {
     let fault: u64;
