@@ -2,7 +2,7 @@
 //! They run with kernel privilege and must obey their C ABI. This is not a
 //! general module manager or a grant of execution authority to other files.
 
-mod chain;
+pub(super) mod chain;
 mod receive;
 pub(super) use receive::{ReceiveJob, direct_receive, settle};
 
@@ -381,7 +381,7 @@ pub fn run(boot: &'static BootInfo<'static>, ram: (u64, u64, u64)) -> Result<(),
             machine::MACHINE,
             Sha256::digest(file(boot, index)?)
         ));
-        let result = chain::run(arena, boot, &manifest);
+        let result = chain::run(arena, boot, &manifest, ram);
         arena.clear();
         result?;
         for name in glenda_module::GO_CHAIN.into_iter().rev() {

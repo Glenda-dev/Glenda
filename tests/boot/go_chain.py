@@ -3,11 +3,13 @@ import argparse
 import json
 from pathlib import Path
 
-from go_runtime import boot, digest, members
+from go_runtime import SLICE, boot, digest, members
 from media import PLATFORMS, TARGET, check, media_arches, read
 
 ROLES = tuple("go-chain-" + suffix for suffix in "abcd")
-SCHEMA = "glenda-go-chain-v1"
+SCHEMA = "glenda-go-chain-v3"
+CARRIER = "glenda-go-chain-v2"
+LEGACY = "glenda-go-chain-v1"
 
 
 def inspect(target):
@@ -41,22 +43,36 @@ def inspect(target):
                       index_sha256=digest(raw), slices=slices)
 
 
-def events(arch, index):
+def events(arch, index, *, schema=SCHEMA):
+    legacy = schema == LEGACY
     return ["GLENDA:GO_RUNTIME_CHECK", "GLENDA:APPROVED",
             f"GLENDA:CHAIN_ID machine={PLATFORMS[arch][0]} index={index}",
             *("GLENDA:MODULE " + role for role in ROLES),
-            "GLENDA:CHAIN_IRQ subject=first depth=3 continued=2",
+            *(['GLENDA:CHAIN_IRQ subject=first depth=3 continued=2'] if legacy else
+              ["GLENDA:CHAIN_IRQ subject=carrier depth=3 continued=2",
+               "GLENDA:CHAIN_ROOT carriers=1 tls=1 grants=1 private=denied"]),
+            *(["GLENDA:CHAIN_BIND routes=3 calls=16 withdrawn=3"] if schema == SCHEMA else []),
             "GLENDA:CHAIN_CALL trace=12343234321 reply=18 busy=2",
             "GLENDA:CHAIN_DENY cycle=1 alias=1 quota=1 pool=1 short=1 foreign=1 replay=0",
+            *([] if legacy else ["GLENDA:NATIVE_SLICE principal=16384 seq=5",
+                                 "GLENDA:CHAIN_DRAIN thread=1 bindings=0"]),
             *("GLENDA:UNLOAD " + role for role in reversed(ROLES)),
             "GLENDA:USER_REPLY", "GLENDA:USER_CANCEL", "GLENDA:USER", "GLENDA:PASS"]
 
 
-def verify(serial, arch, index):
+def verify(serial, arch, index, *, schema=SCHEMA):
     lines = serial.decode(errors="replace").splitlines()
-    expected = events(arch, index)
+    expected = events(arch, index, schema=schema)
+    for i, line in enumerate(lines):
+        if line.startswith("GLENDA:NATIVE_SLICE"):
+            match = SLICE.fullmatch(line)
+            check(match is not None, "invalid chain carrier timing")
+            run, wall = map(int, match.groups()[-2:])
+            check(0 < run < 64_000_000 and run <= wall < 2_000_000_000, "chain budget overrun")
+            lines[i] = match.group(1)
     check(sum(line.endswith(" cpus=1") for line in lines) == 1, "wrong CPU count")
-    prefixes = ("GLENDA:CHAIN", "GLENDA:GO_", "GLENDA:UNLOAD", "GLENDA:MODULE", "GLENDA:FAIL",
+    prefixes = ("GLENDA:NATIVE_", "GLENDA:CARRIER_INVARIANT", "GLENDA:CARRIER_TIMEOUT",
+                "GLENDA:CHAIN", "GLENDA:GO_", "GLENDA:UNLOAD", "GLENDA:MODULE", "GLENDA:FAIL",
                 "GLENDA:FAULT", "GLENDA:EXCEPTION", "GLENDA:RESIDENT")
     check([line for line in lines if line in expected or line.startswith(prefixes)] == expected,
           f"incomplete or mixed module evidence for {arch}")
@@ -70,7 +86,7 @@ def review(directory, evidence):
         serial = (directory / f"{arch}.log").read_bytes()
         check(summary["serial_sha256"] == digest(serial) and summary["cpus"] == 1
               and summary["memory_mib"] == 2048, "changed boot evidence")
-        verify(serial, arch, evidence["index_sha256"])
+        verify(serial, arch, evidence["index_sha256"], schema=evidence["schema"])
     print("Verified three chain transcripts against all twelve modules and the ESP")
 
 
@@ -80,9 +96,18 @@ def main():
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--output", type=Path)
     action.add_argument("--review", type=Path)
+    version = parser.add_mutually_exclusive_group()
+    version.add_argument("--legacy-v2", action="store_true", help="review the carrier diagnostic before 0608")
+    version.add_argument("--legacy-v1", action="store_true", help="review the original pre-040A diagnostic")
     args = parser.parse_args()
+    if (args.legacy_v1 or args.legacy_v2) and not args.review:
+        parser.error("legacy schemas require --review")
     disk, evidence = inspect(args.target.resolve())
     print("Inspected chain ESP", evidence["esp_sha256"], flush=True)
+    if args.legacy_v1:
+        evidence["schema"] = LEGACY
+    if args.legacy_v2:
+        evidence["schema"] = CARRIER
     if args.review:
         review(args.review, evidence)
     if args.output:
@@ -90,7 +115,7 @@ def main():
         boots = {}
         for arch in ("aarch64", "riscv64", "x86_64"):
             serial, boots[arch] = boot(args.output, arch, disk, evidence["esp_sha256"])
-            verify(serial, arch, evidence["index_sha256"])
+            verify(serial, arch, evidence["index_sha256"], schema=evidence["schema"])
         report = dict(evidence, boots=boots)
         (args.output / "chain.json").write_text(json.dumps(report, indent=2) + "\n")
         review(args.output, evidence)

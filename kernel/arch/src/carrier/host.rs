@@ -236,6 +236,7 @@ pub(super) struct Backend {
     pub r: Reservation,
     pub(super) image: Option<glenda_module::Image>,
     pub(super) peer_image: bool,
+    pub(super) chain: bool,
     pub local: Option<Space<4>>,
     pub entry: Option<Entry>,
     pub roots: (u64, u64),
@@ -255,6 +256,7 @@ impl Backend {
             r,
             image,
             peer_image: false,
+            chain: false,
             local: None,
             entry: None,
             roots: (0, 0),
@@ -273,10 +275,10 @@ impl Backend {
     // separate kernel Channel. The small exit/revoke/expiry probes retain
     // their own shorter ceilings. Neither changes the owner's CPU share.
     pub fn image_active(&self) -> bool {
-        self.image.is_some()
+        self.image.is_some() || self.chain
     }
     pub fn allowance_ns(&self) -> u64 {
-        if self.image.is_some() {
+        if self.image_active() {
             64_000_000
         } else {
             16_000_000
@@ -289,7 +291,7 @@ impl Backend {
             return Err(STALE);
         }
         let hz = self.r.boot.clock_hz();
-        let wall = if self.image.is_some() {
+        let wall = if self.image_active() {
             hz.checked_mul(2).ok_or(RANGE)?
         } else {
             hz.div_ceil(4)
@@ -323,7 +325,9 @@ impl Backend {
             t.map(t.root, va, r.ram + off, size, flags, 0)
                 .map_err(|_| NO_RESOURCE)?;
         }
-        if let Some(image) = &self.image {
+        if self.chain {
+            crate::leaf::chain::map(&mut t).map_err(|_| DENIED)?;
+        } else if let Some(image) = &self.image {
             crate::leaf::map_receive(&mut t, image, self.peer_image).map_err(|_| DENIED)?;
         }
         // The peer's reply record remains on its stopped stack. Walk

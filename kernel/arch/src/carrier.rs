@@ -1,6 +1,7 @@
 //! Boot-only native carrier backend for the signed Receive diagnostic.
 //! One physical CPU, one active binding, one immutable CoreImage entry.
 //! No service code may access these scheduler and admission records.
+pub(super) mod call;
 pub(super) mod direct;
 mod handoff;
 mod host;
@@ -50,6 +51,7 @@ const USER_CONTEXT: [u64; 5] = [0x520, 0x529, 0x52b, 0x52c, 0x52d];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
+    Chain,
     Sender,
     Receiver,
     Exit,
@@ -61,6 +63,7 @@ struct Worker {
     thread: Carrier,
     host: Backend,
     mode: Mode,
+    effective: u64,
     observed: bool,
     stop: handoff::Stop,
     old: Option<Instance>,
@@ -171,6 +174,10 @@ impl Worker {
     fn service(&mut self, req: Request) -> Option<Reply> {
         let h = &mut self.host;
         require(h.roots.0 == machine::root() && h.r.tls == tls() && !h.off_stack);
+        // Nested modules must never inherit the root's private handles.
+        if self.effective != h.r.id.principal {
+            return Some(Reply::error(DENIED));
+        }
         let local = h.local.as_ref().unwrap();
         let id = h.r.id;
         if req.number != INVOKE {
@@ -214,8 +221,10 @@ impl Worker {
                 // Only the owner of the current Thread can exit it. The
                 // decision is taken from the protected running record.
                 require(
-                    matches!(self.mode, Mode::Exit | Mode::Sender | Mode::Receiver)
-                        && self.observed,
+                    matches!(
+                        self.mode,
+                        Mode::Exit | Mode::Sender | Mode::Receiver | Mode::Chain
+                    ) && self.observed,
                 );
                 let local = h.local.take().unwrap();
                 let caller = Caller {
@@ -389,6 +398,11 @@ extern "C" fn glenda_native_body(thread: u64, space: u64, tx: u64, rx: u64, sp: 
             && word(rx, 1072) == seq,
     );
     match mode {
+        Mode::Chain => {
+            crate::leaf::chain::execute(self::call::Root::capture());
+            let _ = call(thread, 0x526);
+            fail("native chain returned")
+        }
         Mode::Sender | Mode::Receiver => {
             let image = direct::image();
             crate::leaf::direct_receive(&image, mode == Mode::Sender, sp, tls());
@@ -457,8 +471,10 @@ fn install(
     let gateway = reservation.id.invoke_va;
     let mut host = Backend::new(reservation, image);
     host.peer_image = mode == Mode::Receiver;
+    host.chain = mode == Mode::Chain;
     let allowance_ns = host.allowance_ns();
     *THREAD.lock() = Some(Worker {
+        effective: host.r.id.principal,
         thread,
         host,
         mode,
@@ -522,6 +538,9 @@ fn launch(job: Option<&mut crate::leaf::ReceiveJob<'_>>) -> Result<Option<u64>, 
         require(w.host.authorize(ready) == Err(STALE));
         let allowed = w.thread.permit(ready, &mut w.host)?;
         w.thread.activate(allowed, &mut w.host)?;
+        if w.mode == Mode::Chain {
+            crate::leaf::chain::register(call::Root::snapshot(w), w.host.local.as_mut().unwrap());
+        }
         w.host.off_stack = false;
         w.used = 0;
         let resume = core::mem::take(&mut w.stop.saved);
@@ -613,7 +632,7 @@ pub(super) fn run(
             Mode::Exit => "EXIT",
             Mode::Revoke => "REVOKE",
             Mode::Expire => "EXPIRE",
-            Mode::Sender | Mode::Receiver => unreachable!(),
+            Mode::Sender | Mode::Receiver | Mode::Chain => unreachable!(),
         };
         log(format_args!("GLENDA:NATIVE_{event} tls=1 drained=1"));
     }

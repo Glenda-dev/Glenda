@@ -50,6 +50,12 @@ pub struct EndpointLease {
 }
 
 impl EndpointLease {
+    /// Supplementary origin check on an already admitted use. Grants no
+    /// access and cannot replace admit_endpoint on the current caller.
+    pub(crate) fn originates_from(&self, principal: u64, client: &EndpointClient) -> bool {
+        self.instance == client.instance && principal == client.principal
+    }
+
     pub fn view(&self) -> View {
         self.view
     }

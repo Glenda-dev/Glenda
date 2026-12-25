@@ -1,23 +1,20 @@
 //! Single-CPU diagnostic only. All four leaf identities must be authenticated
 //! together, and no resident endpoint or production CSpace is reachable.
-use super::{
-    Arena, BootInfo, CODE, MAX_IMAGE, STACK, STACK_BYTES, TABLE_BYTES, file, glenda_leaf_call, log,
-    machine,
-};
-use crate::platform::fail;
+use super::{Arena, BootInfo, CODE, MAX_IMAGE, STACK_BYTES, TABLE_BYTES, file, log, machine};
+use crate::{carrier::call::Root, platform::fail};
+use core::sync::atomic::{AtomicPtr, Ordering};
 use glenda_core::{
-    cspace::{
-        BUSY,
-        EndpointAccess::{Receive, Send},
-        EndpointClient, EndpointLease, Space,
-    },
+    carrier::call::{Permit, Registration, Route, Session, endpoint},
+    cspace::{BUSY, EndpointAccess::Send, EndpointClient, EndpointLease, Space},
     invoke::DENIED,
 };
 use glenda_module::{Approval, GO_CHAIN};
+use spin::Mutex;
+static CURRENT: AtomicPtr<Chain> = AtomicPtr::new(core::ptr::null_mut());
 
 const COUNT: usize = GO_CHAIN.len();
 const SLOT: u64 = MAX_IMAGE / COUNT as u64;
-const TOP: u64 = STACK + STACK_BYTES;
+static IMAGES: Mutex<Option<[glenda_module::Image; COUNT]>> = Mutex::new(None);
 const LOCAL: u64 = 256; // compiler stack-size sections for all three leaf functions
 const GATE: u64 = 16 << 10; // diagnostic allowance for the trusted Rust adapter
 const EXIT: u64 = 16 << 10;
@@ -27,11 +24,11 @@ const DUP: u64 = 2;
 
 pub(super) fn run(
     arena: &Arena,
-    boot: &BootInfo<'_>,
+    boot: &'static BootInfo<'static>,
     approval: &Approval<'_>,
+    ram: (u64, u64, u64),
 ) -> Result<(), &'static str> {
-    let mut tables = arena.tables(boot, false)?;
-    let mut entries = [0; COUNT];
+    let mut images = core::array::from_fn(|_| None);
     for (i, name) in GO_CHAIN.into_iter().enumerate() {
         let module = boot
             .modules()
@@ -52,61 +49,142 @@ pub(super) fn run(
         if image.name != name {
             return Err("chain identity");
         }
-        arena.map_code(&mut tables, &image, offset, SLOT)?;
-        entries[i] = image.entry;
+        images[i] = Some(image);
         log(format_args!("GLENDA:MODULE {name}"));
     }
-    machine::activate(tables.root, tables.low);
-    exercise(entries, boot.clock_hz());
-    let active = machine::root();
-    machine::activate(arena.root, arena.low);
-    if active != tables.root || machine::root() != arena.root {
-        return Err("chain root");
+    require(IMAGES.lock().replace(images.map(Option::unwrap)).is_none());
+    let result = crate::carrier::call::run(
+        boot,
+        glenda_core::boot::Memory {
+            bytes: TABLE_BYTES,
+            ..arena.region
+        },
+        arena.low,
+        ram,
+    );
+    IMAGES.lock().take();
+    result
+}
+
+pub(crate) fn map(tables: &mut crate::paging::Tables) -> Result<(), &'static str> {
+    let specs = IMAGES.lock();
+    let images = specs.as_ref().ok_or("missing authenticated chain")?;
+    let arena = super::ARENA.get().ok_or("missing arena")?;
+    for (i, image) in images.iter().enumerate() {
+        if image.name != GO_CHAIN[i] {
+            return Err("chain order");
+        }
+        arena.map_code(tables, image, i as u64 * SLOT, SLOT)?;
     }
     Ok(())
 }
 
+static SERVICES: [Mutex<Option<Service>>; COUNT] = [const { Mutex::new(None) }; COUNT];
+
+// Use the scheduler stack for the cold BindReceiver transaction. No native
+// work or guest code runs until all administrative handles are closed.
+pub(crate) fn register(root: Root, a: &mut Space<4>) {
+    let specs = IMAGES.lock();
+    for (i, image) in specs.as_ref().unwrap().iter().enumerate() {
+        let service = Service::new(root, a, i, image.entry);
+        if let Some(target) = &service.target {
+            SERVICES[i - 1].lock().as_mut().unwrap().session = Some(target.route.session());
+        }
+        require(SERVICES[i].lock().replace(service).is_none());
+    }
+}
+pub(crate) fn execute(root: Root) {
+    let entries = {
+        let specs = IMAGES.lock();
+        let images = specs.as_ref().unwrap();
+        core::array::from_fn(|i| images[i].entry)
+    };
+    exercise(entries, root);
+    root.check(root.principal);
+}
+
+#[track_caller]
 fn require(ok: bool) {
     if !ok {
+        log(format_args!(
+            "GLENDA:CHAIN_INVARIANT line={}",
+            core::panic::Location::caller().line()
+        ));
         fail("Go chain invariant")
     }
 }
 
-fn principal(role: usize) -> u64 {
-    100 + role as u64
-}
-fn endpoint(role: usize) -> u64 {
-    200 + role as u64
+fn principal(root: Root, role: usize) -> u64 {
+    if role == 0 {
+        root.principal
+    } else {
+        100 + role as u64
+    }
 }
 
-struct Service {
+struct Target {
     space: Space<4>,
-    send: EndpointClient,
-    receive: EndpointClient,
+    route: Route,
     back: EndpointClient,
     alias: EndpointClient,
-    entry: u64,
 }
-
+struct Service {
+    target: Option<Target>,
+    send: EndpointClient,
+    session: Option<Session>,
+}
 impl Service {
-    fn new(i: usize, entry: u64) -> Self {
+    fn new(root: Root, a: &mut Space<4>, i: usize, entry: u64) -> Self {
+        let owner = principal(root, i);
+        let install = |space: &mut Space<4>| {
+            space
+                .install(4, endpoint((i + 1) % COUNT), 6, SEND, false)
+                .unwrap();
+            space.endpoint_client(owner, 4).unwrap()
+        };
+        if i == 0 {
+            return Self {
+                target: None,
+                send: install(a),
+                session: None,
+            };
+        }
         let mut space = Space::new(1);
-        // Same numeric H in every CSpace. The verified directory fixes the
-        // successor; the caller cannot supply a destination or a principal.
-        space
-            .install(1, endpoint((i + 1) % COUNT), 6, SEND, false)
-            .unwrap();
+        let send = install(&mut space);
         space.install(2, endpoint(i), 6, RECV, false).unwrap();
         space.install(3, endpoint(0), 6, SEND | DUP, false).unwrap();
         let alias = space.derive(3, SEND, 0).unwrap();
-        let owner = principal(i);
-        Self {
-            send: space.endpoint_client(owner, 1).unwrap(),
-            receive: space.endpoint_client(owner, 2).unwrap(),
+        let target = Target {
+            route: Route::bind(
+                &mut crate::platform::INITIAL.lock(),
+                a,
+                root.principal,
+                &mut space,
+                Registration {
+                    role: i,
+                    caller: principal(root, i - 1),
+                    sender: SERVICES[i - 1].lock().as_ref().unwrap().send,
+                    receiver: owner,
+                    thread: root.thread,
+                    entry,
+                },
+            )
+            .unwrap(),
             back: space.endpoint_client(owner, 3).unwrap(),
             alias: space.endpoint_client(owner, alias).unwrap(),
             space,
-            entry,
+        };
+        Self {
+            target: Some(target),
+            send,
+            session: None,
+        }
+    }
+    fn with_space<T>(&mut self, root: Root, f: impl FnOnce(&mut Space<4>) -> T) -> T {
+        if let Some(target) = self.target.as_mut() {
+            f(&mut target.space)
+        } else {
+            root.space(f)
         }
     }
 }
@@ -127,7 +205,7 @@ struct Frame {
     caller: usize,
     target: usize,
     send: EndpointLease,
-    recv: EndpointLease,
+    recv: Permit,
     sp: u64,
     input: u64,
     entered: bool,
@@ -140,21 +218,21 @@ struct Chain {
     frames: [Option<Frame>; COUNT - 1],
     depth: usize,
     active: [bool; COUNT],
-    credits: [u8; COUNT],
+    serial: u64,
     frame_limit: usize,
     case: Case,
     trace: u64,
     effects: u64,
     busy: u64,
-    clock_hz: u64,
+    root: Root,
     interruptions: u64,
     rejected: bool,
 }
 
-fn stack_ok(sp: u64, lower: u64, local: u64) -> bool {
+fn stack_ok(root: Root, sp: u64, lower: u64, local: u64) -> bool {
     let needed = local.checked_add(GATE).and_then(|v| v.checked_add(EXIT));
-    sp <= TOP
-        && lower >= STACK
+    sp <= root.top
+        && lower >= root.lower
         && sp
             .checked_sub(lower)
             .zip(needed)
@@ -182,21 +260,24 @@ impl Chain {
             .map_or(0, |n| self.frames[n].as_ref().unwrap().target)
     }
     fn unload(&mut self, i: usize) -> Result<(), i64> {
+        if let Some(t) = &mut self.services[i].target {
+            t.route.withdraw()?;
+        }
         if self.active[i] {
             return Err(BUSY);
         }
-        self.services[i].entry = 0;
+        self.services[i].session = None;
         Ok(())
     }
     fn check_interrupt(&mut self) {
-        // The diagnostic runs inside the first subject's existing budget.
+        // The first subject continues to receive timer replenishments.
         // A real timer IRQ must expire and replenish it before the stack
         // continues. Never arm, mask or acknowledge an interrupt here.
         let before = crate::preempt::replenishments();
         let start = machine::ticks();
         let saved = sp();
         while crate::preempt::replenishments() == before {
-            require(machine::ticks().wrapping_sub(start) < self.clock_hz);
+            require(machine::ticks().wrapping_sub(start) < self.root.hz);
             core::hint::spin_loop();
         }
         require(
@@ -212,15 +293,20 @@ impl Chain {
                     && frame.caller == i
                     && frame.target == i + 1
                     && frame.sp > saved
-                    && frame.recv.view().oid == endpoint(i + 1)
+                    && frame.recv.endpoint() == endpoint(i + 1)
                     && frame.send.view().oid == endpoint(i + 1),
             );
         }
+        self.root.check(principal(self.root, 2));
         self.interruptions += 1;
     }
 
     fn observe(&mut self, role: usize, input: u64, stack: u64) -> u64 {
         if self.depth > 0 {
+            use glenda_core::invoke::{INVOKE, Reply, SELF};
+            require(
+                machine::invoke(self.root.gateway, INVOKE, SELF, 1, [0; 4]) == Reply::error(DENIED),
+            );
             let f = self.frames[self.depth - 1].as_mut().unwrap();
             require(
                 !f.entered
@@ -228,8 +314,15 @@ impl Chain {
                     && f.sp > stack
                     && f.caller + 1 == role
                     && f.send.view().oid == endpoint(role)
-                    && f.recv.view().oid == endpoint(role)
-                    && f.send.view().tag == 0,
+                    && f.recv.endpoint() == endpoint(role)
+                    && f.send.view().tag == 0
+                    && f.recv.matches(
+                        self.root.thread,
+                        self.root.principal,
+                        principal(self.root, f.caller),
+                        f.send.view().tag,
+                        self.serial,
+                    ),
             );
             f.entered = true;
         }
@@ -255,20 +348,22 @@ impl Chain {
             from + 1
         };
         let floor = match case {
-            Case::Short => stack.checked_sub(LOCAL + GATE + EXIT - 1)?.max(STACK),
-            Case::Exact => stack.checked_sub(LOCAL + GATE + EXIT)?.max(STACK),
-            _ => STACK,
+            Case::Short => stack
+                .checked_sub(LOCAL + GATE + EXIT - 1)?
+                .max(self.root.lower),
+            Case::Exact => stack.checked_sub(LOCAL + GATE + EXIT)?.max(self.root.lower),
+            _ => self.root.lower,
         };
         let client = match case {
             Case::Denied => self.services[0].send,
-            Case::Cycle => self.services[from].back,
-            Case::Alias => self.services[from].alias,
+            Case::Cycle => self.services[from].target.as_ref().unwrap().back,
+            Case::Alias => self.services[from].target.as_ref().unwrap().alias,
             _ => self.services[from].send,
         };
         let oid = endpoint(target);
-        let send = self.services[from]
-            .space
-            .admit_endpoint(principal(from), &client, oid, Send);
+        let send = self.services[from].with_space(self.root, |space| {
+            space.admit_endpoint(principal(self.root, from), &client, oid, Send)
+        });
         if case == Case::Denied {
             require(send.err() == Some(DENIED));
             return None;
@@ -277,18 +372,34 @@ impl Chain {
         // A use lease reserves only the capability. A synchronous frame
         // is committed after all per-target checks, never on a rejected hop.
         if self.active[target]
-            || self.credits[target] == 0
             || self.depth >= self.frame_limit
-            || !stack_ok(stack, floor, LOCAL)
+            || !stack_ok(self.root, stack, floor, LOCAL)
         {
-            self.services[from].space.complete_endpoint(&send).unwrap();
+            self.services[from]
+                .with_space(self.root, |s| s.complete_endpoint(&send))
+                .unwrap();
             return None;
         }
-        let receiver = &mut self.services[target];
-        let recv = receiver
-            .space
-            .admit_endpoint(principal(target), &receiver.receive, oid, Receive)
-            .unwrap();
+        let session = self.services[from].session.unwrap();
+        let receiver = self.services[target].target.as_mut().unwrap();
+        let next = self.serial.checked_add(1).unwrap();
+        let admitted = receiver.route.enter(
+            &mut receiver.space,
+            &send,
+            principal(self.root, from),
+            self.root.thread,
+            session,
+            next,
+        );
+        if case == Case::Quota {
+            require(admitted.err() == Some(BUSY));
+            self.services[from]
+                .with_space(self.root, |s| s.complete_endpoint(&send))
+                .unwrap();
+            return None;
+        }
+        let (recv, entry) = admitted.unwrap();
+        self.serial = next;
         self.frames[self.depth] = Some(Frame {
             caller: from,
             target,
@@ -300,34 +411,37 @@ impl Chain {
         });
         self.depth += 1;
         self.active[target] = true;
-        self.credits[target] -= 1;
-        Some(receiver.entry)
+        self.root
+            .switch(principal(self.root, from), principal(self.root, target));
+        Some(entry)
     }
 
     fn finish(&mut self, from: usize) {
         self.depth -= 1;
         let frame = self.frames[self.depth].take().unwrap();
         require(frame.entered && frame.caller == from && self.owner() == from);
-        self.services[frame.target]
-            .space
-            .complete_endpoint(&frame.recv)
-            .unwrap();
+        self.root.switch(
+            principal(self.root, frame.target),
+            principal(self.root, from),
+        );
+        let t = self.services[frame.target].target.as_mut().unwrap();
+        t.route.finish(&mut t.space, frame.recv).unwrap();
         self.services[from]
-            .space
-            .complete_endpoint(&frame.send)
+            .with_space(self.root, |s| s.complete_endpoint(&frame.send))
             .unwrap();
         self.active[frame.target] = false;
-        self.credits[frame.target] += 1;
         self.trace = self.trace * 10 + from as u64 + 1;
     }
 }
 
 extern "C" fn gate(ptr: *mut Chain, role: usize, method: u64, value: u64) -> u64 {
     let stack = sp();
+    require(!ptr.is_null() && ptr == CURRENT.load(Ordering::Acquire));
     // SAFETY: The trusted bridge passes the same root carrier at every hop.
     // Each exclusive borrow ends before calling through to the next module.
     let state = unsafe { &mut *ptr };
-    require((STACK..TOP).contains(&stack) && state.owner() == role);
+    require((state.root.lower..state.root.top).contains(&stack) && state.owner() == role);
+    state.root.check(principal(state.root, role));
     if method == 0 {
         return state.observe(role, value, stack);
     }
@@ -345,16 +459,16 @@ extern "C" fn gate(ptr: *mut Chain, role: usize, method: u64, value: u64) -> u64
     result
 }
 
-fn exercise(entries: [u64; COUNT], clock_hz: u64) {
+fn exercise(entries: [u64; COUNT], root: Root) {
     let mut state = Chain {
         gate,
-        clock_hz,
+        root,
         interruptions: 0,
-        services: core::array::from_fn(|i| Service::new(i, entries[i])),
+        services: core::array::from_fn(|i| SERVICES[i].lock().take().unwrap()),
         frames: core::array::from_fn(|_| None),
         depth: 0,
         active: [false; COUNT],
-        credits: [1; COUNT],
+        serial: 0,
         frame_limit: COUNT - 1,
         case: Case::Normal,
         trace: 0,
@@ -362,7 +476,7 @@ fn exercise(entries: [u64; COUNT], clock_hz: u64) {
         busy: 0,
         rejected: false,
     };
-    require(!stack_ok(TOP, STACK, u64::MAX));
+    require(!stack_ok(root, root.top, root.lower, u64::MAX));
     for case in [
         Case::Normal,
         Case::Cycle,
@@ -379,13 +493,18 @@ fn exercise(entries: [u64; COUNT], clock_hz: u64) {
         } else {
             state.frames.len()
         };
-        if case == Case::Quota {
-            state.credits[2] -= 1;
-        }
+        state.services[2]
+            .target
+            .as_mut()
+            .unwrap()
+            .route
+            .capacity(case != Case::Quota);
         if case == Case::Exact {
             for s in &mut state.services {
                 s.send.evict();
-                s.receive.evict();
+                if let Some(t) = s.target.as_mut() {
+                    t.route.evict();
+                }
             }
         }
         state.active[0] = true;
@@ -393,13 +512,16 @@ fn exercise(entries: [u64; COUNT], clock_hz: u64) {
         state.effects = 0;
         state.busy = 0;
         state.rejected = false;
-        // SAFETY: Only the outermost entry switches to the guarded stack.
-        let reply = unsafe { glenda_leaf_call(entries[0], TOP, (&raw mut state).addr() as u64, 1) };
+        // SAFETY: A's approved entry already runs on its 040A stack.
+        let outer = unsafe {
+            core::mem::transmute::<u64, extern "C" fn(*mut Chain, u64) -> u64>(entries[0])
+        };
+        let ptr = &raw mut state;
+        require(CURRENT.swap(ptr, Ordering::AcqRel).is_null());
+        let reply = outer(ptr, 1);
+        require(CURRENT.swap(core::ptr::null_mut(), Ordering::AcqRel) == ptr);
+        root.check(root.principal);
         state.active[0] = false;
-        if case == Case::Quota {
-            state.credits[2] += 1;
-        }
-        require(state.credits == [1; COUNT]);
         require(
             state.effects == 1
                 && state.depth == 0
@@ -414,14 +536,21 @@ fn exercise(entries: [u64; COUNT], clock_hz: u64) {
             require(reply == 0 && state.trace == 121 && state.busy == 0 && state.rejected);
         }
     }
-    require(state.interruptions == 2);
+    require(state.interruptions == 2 && state.serial == 16);
     log(format_args!(
-        "GLENDA:CHAIN_IRQ subject=first depth=3 continued={}",
+        "GLENDA:CHAIN_IRQ subject=carrier depth=3 continued={}",
         state.interruptions
+    ));
+    root.space(|space| space.close(4)).unwrap();
+    log(format_args!(
+        "GLENDA:CHAIN_ROOT carriers=1 tls=1 grants=1 private=denied"
     ));
     for i in (0..COUNT).rev() {
         state.unload(i).unwrap();
     }
+    log(format_args!(
+        "GLENDA:CHAIN_BIND routes=3 calls=16 withdrawn=3"
+    ));
     log(format_args!(
         "GLENDA:CHAIN_CALL trace=12343234321 reply=18 busy=2"
     ));
