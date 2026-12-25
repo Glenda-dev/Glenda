@@ -1,7 +1,7 @@
 # Glenda
 
-Glenda boots Alpine Linux user space on its own Rust kernel on QEMU virt
-(RV64 and AArch64). A single GPT disk carries two native UEFI applications,
+Glenda runs Alpine Linux user space on its Rust kernel on QEMU virt
+(RV64 and ARM64) and Q35 (AMD64). A single GPT disk carries three native UEFI applications,
 one FatELF kernel and 24 FatELF modules. Each VM attaches its own writable
 ext4 data disk. Alpine's dynamic BusyBox, musl, OpenRC, login and apk run as
 guest code through the Linux persona.
@@ -13,36 +13,61 @@ See the [designs](docs/design/README.md), [UEFI handoff](boot/README.md),
 [in-tree module contract](docs/implementation/boot-modules.md) and
 [Alpine evidence guide](docs/implementation/alpine.md).
 
-The recorded dual-ISA run includes [42 main boots](docs/implementation/alpine-results.json),
+The [three-ISA acceptance](docs/implementation/three-isa.md) covers
+[63 main boots](docs/implementation/alpine-triple-results.json) and
+[30 supplemental boots](docs/implementation/alpine-triple-supplement.json)
+from one GPT image. The earlier dual-ISA run includes [42 main boots](docs/implementation/alpine-results.json),
 [20 supplemental boots](docs/implementation/alpine-supplement.json) and a
 [breakdown of syscall returns](docs/implementation/alpine-syscalls.md).
 The [guest benchmarks](docs/implementation/guest-bench.md) measure the
 accepted image under QEMU TCG.
 
+## Interact over SSH
+
+With the universal image and root fixtures prepared as below, start a private
+Alpine instance and log in from a local terminal. The guest installs the
+original server package with apk. QEMU listens on loopback only.
+
+```sh
+python3 -B tools/selfhost/ssh.py aarch64 --server openssh --shell
+```
+
+Use `riscv64` or `x86_64` for the other targets. [SSH checks](tests/ssh/README.md)
+cover privilege separation, public-key login, binary transfers, an interactive
+PTY and cleanup. [Common applications](tests/apps/README.md) and the
+[GitHub-based guest rebuild](tools/selfhost/README.md) have separate procedures.
+The latter builds the kernel, UEFI loaders and modules, exports the media
+after shutdown and checks a new firmware boot on each selected architecture.
+The optional Linux build uses a separate work volume.
+
 ## Run the verified local bundle
 
-This workspace includes a private [test archive](target/bundles/glenda-alpine-3.25.1-baec4ef62d3b.tar.zst),
-its [checksum](target/bundles/glenda-alpine-3.25.1-baec4ef62d3b.tar.zst.sha256) and
-the [extracted files](target/bundles/glenda-alpine-3.25.1-baec4ef62d3b/README.md).
+This workspace includes a private [test archive](target/bundles/glenda-alpine-3.25.1-26d3b018c277.tar.zst),
+its [checksum](target/bundles/glenda-alpine-3.25.1-26d3b018c277.tar.zst.sha256) and
+the [extracted files](target/bundles/glenda-alpine-3.25.1-26d3b018c277/README.md).
 These generated files live under the ignored `target/` directory. A new
 checkout can use the build commands below. The local launcher needs Linux,
 Python 3.11+, QEMU system emulation, OpenSBI and the EDK II files listed
 under [host setup](#host-setup).
 
 ```sh
-cd target/bundles/glenda-alpine-3.25.1-baec4ef62d3b
+cd target/bundles/glenda-alpine-3.25.1-26d3b018c277
 sha256sum -c SHA256SUMS
 python3 run.py aarch64
 python3 run.py riscv64
+python3 run.py x86_64
 ```
 
-Run one command at a time. Both use the verified universal disk and a
+Run one command at a time. Each uses the verified universal disk and a
 temporary copy of the corresponding initial root volume. Type `exit 0`
 at each shell to shut down. Changes to that copy disappear on exit.
 The guest opens a local root shell and uses QEMU user-mode networking
 with outbound access. The volumes contain test account password hashes.
 Keep the bundle private. It excludes plaintext credentials, development
-signing keys, captures and raw acceptance logs.
+signing keys, captures and raw acceptance logs. For an unpacked AMD64
+QEMU installation, point `GLENDA_X86_HOST` at its `usr` directory. To produce
+a private archive from a complete local batch, run
+`python3 -B tools/alpine/bundle.py "$BATCH"` before rebuilding the media.
 
 ## Build a universal disk and open a shell
 
@@ -51,33 +76,35 @@ untouched. The first build needs network access for dependencies. The
 fixture builder authenticates the distribution and creates per-ISA roots.
 
 ```sh
-cargo xtask media riscv64-alpine aarch64-alpine
-python3 tools/alpine/fixtures.py riscv64 aarch64
+cargo xtask media riscv64-alpine aarch64-alpine x86_64-alpine
+python3 tools/alpine/fixtures.py riscv64 aarch64 x86_64
 cargo xtask --config riscv64-alpine run --alpine
 cargo xtask --config aarch64-alpine run --alpine
+cargo xtask --config x86_64-alpine run --alpine
 ```
 
 The media command writes
 [glenda.img](target/image/glenda-alpine/release/universal/glenda.img).
-The two `run` commands build individual images for interactive use. Each
+The three `run` commands build individual images for interactive use. Each
 attaches a disposable copy of the corresponding authenticated `system.ext4`.
 Enter `uname -m`, `cat /etc/alpine-release` and `exit 0` at the serial shell.
-The automated tests below boot both architectures from the **same universal
+The automated tests below boot all selected architectures from the **same universal
 disk** and reuse a written layer across reboots.
 
 ## Full guest acceptance
 
 ```sh
-tests/alpine/verify.sh
+tests/alpine/verify.sh --amd64
 # With all host dependencies and signed fixtures already cached
-tests/alpine/verify.sh --offline
+tests/alpine/verify.sh --offline --amd64
 ```
 
 Both invocations include a live external connection from the guest to
 Alpine's official HTTPS repository. They run A1–A3, B1–B2, N1–N2, power
 loss and failed package deployments. The runner checks the image, kernel,
 drivers, signed service routes, disk continuity, syscall traces, packet
-captures and return codes, then reopens all 42 boot records for audit.
+captures and return codes, then reopens all 63 boot records for audit.
+Omit `--amd64` to select the original RV64 and ARM64 pair (42 main boots).
 It prints the private run directory and a separate shareable JSON summary.
 Additional boots check FP state, address translation, vector I/O, rejected
 service policies, bad root volumes and a power cut after a successful sync.
@@ -90,7 +117,7 @@ It contains private `main/` and `supplement/` evidence and their shareable
 the former by SHA-256. The script fails if the source changes during the run.
 
 ```sh
-cargo xtask media riscv64-alpine aarch64-alpine --test --alpine --live
+cargo xtask media riscv64-alpine aarch64-alpine x86_64-alpine --test --alpine --live
 ```
 
 This shorter entry runs the main matrix. Omitting `--live` skips N2 and the
@@ -105,15 +132,16 @@ LLD 23, Go 1.27.5 and QEMU 11.2. Install the Rust targets on the toolchain
 that runs Cargo and rustc.
 
 ```sh
-rustup target add riscv64imac-unknown-none-elf aarch64-unknown-none-softfloat aarch64-unknown-uefi
+rustup target add riscv64imac-unknown-none-elf aarch64-unknown-none-softfloat aarch64-unknown-uefi \
+    x86_64-unknown-none x86_64-unknown-uefi
 ```
 
 - Install Cargo, Bash, GNU Make, GCC, a C++20 compiler, CMake, Ninja, Clang,
   LLD, LLVM tools, Go, Python 3.11+, curl, GNU tar, coreutils, util-linux
   (including sfdisk, unshare and flock) and mtools with SOURCE_DATE_EPOCH
   support (tested with 4.0.50).
-- Install system and user QEMU for both targets, OpenSBI, EDK II and GDB
-  with both target architectures. `GLENDA_EDK2` overrides `/usr/share/edk2`.
+- Install system and user QEMU for all three targets, OpenSBI, EDK II and GDB
+  with support for the target architectures. `GLENDA_EDK2` overrides `/usr/share/edk2`.
 - Root preparation uses GnuPG, e2fsprogs with tar import, bsdtar, fakeroot,
   OpenSSL and pacman-key with the Arch keyring to verify the host apk tool.
   Network tests require libpcap, iproute2, QEMU user networking, unprivileged
@@ -124,12 +152,19 @@ rustup target add riscv64imac-unknown-none-elf aarch64-unknown-none-softfloat aa
 | --- | --- | --- |
 | riscv64 | `riscv64/RISCV_VIRT_CODE.fd` | `riscv64/RISCV_VIRT_VARS.fd` |
 | aarch64 | `aarch64/QEMU_EFI.fd` | `aarch64/QEMU_VARS.fd` |
+| x86_64 | `x64/OVMF_CODE.4m.fd` | `x64/OVMF_VARS.4m.fd` |
+
+For AMD64, `GLENDA_OVMF_CODE` and `GLENDA_OVMF_VARS` select matching firmware
+files. Q35 boots via UEFI with modern-only PCI virtio devices and one bootstrap
+CPU. TCG is the default. On an AMD64 Linux host with accessible `/dev/kvm`,
+use `GLENDA_X86_ACCEL=kvm cargo xtask --config x86_64-alpine run --alpine`.
+KVM requests host CPU features. The published timing samples use TCG.
 
 RV64 builds prepare GenFw from a digest-checked EDK II source archive.
-Go modules use the same resolved LLGo NewGen revision for both targets.
+Go modules use the same resolved LLGo NewGen revision for all three targets.
 Generated artifacts, dependency caches, test credentials and private
 captures stay in `target/`. Keep the signing seed in `target/host/keys/`
-private. Removing it requires rebuilding both kernels and signing new
+private. Removing it requires rebuilding all kernels and signing new
 catalogs. The firmware and kernel image are trusted inputs for these tests.
 
 ## Diagnostics and other checks
@@ -138,11 +173,14 @@ catalogs. The firmware and kernel image are trusted inputs for these tests.
 cargo xtask --config riscv64-uefi check
 cargo xtask --config aarch64-uefi plan
 cargo xtask media riscv64-uefi aarch64-uefi --test --alpine
-tests/boot/verify.sh
+tests/boot/verify.sh --amd64
+cargo xtask --offline go-diagnostic
 ```
 
-The distinct `*-uefi` diagnostics run a four-vCPU boot with real user IPC
-and return after `GLENDA:PASS`. The optional data path compares a driver
+The `*-uefi` diagnostics exercise user IPC and return after `GLENDA:PASS`.
+RV64 and ARM64 exercise secondary CPUs. AMD64 currently runs on one CPU.
+The independent [Go diagnostics](docs/implementation/go-runtime.md) check
+actual LLGo suspension, precise roots and module unloading. The optional data path compares a driver
 read of the first 4096 bytes against the Mini baseline. The offline script
 also verifies one and eight CPUs, two profiles, identical base kernels,
 damaged media, dynamic module unloading and GDB at the high kernel entry.
@@ -172,9 +210,11 @@ go test -race -tags glendaguest ./tests/guestfiles
 tests/verification/run.sh
 verify/kernel/core/run.sh
 tests/bench/core.sh
-python3 tests/bench/guest.py --output target/bench/one-run aarch64 riscv64
+python3 tests/bench/guest.py --output target/bench/one-run aarch64 riscv64 x86_64
 ```
 
 See the [verification scope](verify/kernel/core/README.md),
-[guest benchmarks](tests/bench/README.md), [host Go measurements](docs/implementation/host-bench.md)
+[guest benchmarks](tests/bench/README.md), [native compilation and mapping costs](docs/implementation/vm-bench.md),
+[ext4 benchmarks](docs/implementation/ext4-bench.md),
+[host Go measurements](docs/implementation/host-bench.md)
 and [nightly Rust benchmarks](docs/implementation/core-bench.md).

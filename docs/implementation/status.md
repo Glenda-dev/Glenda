@@ -1,5 +1,7 @@
 # 双架构系统实施与验证范围
 
+当前三架构结果见[RV64、ARM64 与 AMD64 验收](three-isa.md)，包含同一批 63 次主验收和 30 次补充启动。下文保留较早的双架构基线及其证据。
+
 下文数据对应 2026-12-25 的已验证快照，源文件摘要为 `b26b2172f8ed463929f0849dea11d07353c7e15982c536cf3b1a930b22b5b3ac`。为自托管增加的后续改动需单独验证。
 
 首发预设为 `riscv64-alpine` 和 `aarch64-alpine`。一张 GPT 盘同时提供两个原生 UEFI 入口、一个内核 FatELF 和 24 个模块 FatELF。每次启动按架构挂接独立的 256 MiB ext4 数据盘。两个预设均使用 QEMU TCG virt、单 vCPU、2 GiB RAM、现代 VirtIO MMIO 块设备和网卡。启动后由 Glenda 管理地址空间、任务、设备和系统调用，运行 Alpine 3.25.1 的动态用户程序。

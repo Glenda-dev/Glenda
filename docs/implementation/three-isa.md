@@ -1,0 +1,51 @@
+# 三架构 Alpine 3.25.1 验收
+
+2026-12-25 的[提交 0380176](https://github.com/Glenda-dev/Glenda/commit/038017659ffa5406121b6ab4e8a37c7eaf8d5183)已在一次独立的 GitHub 克隆中完成 **63 次主验收和 30 次补充启动**。源文件摘要在构建和验收期间保持一致。三种架构运行同一张 GPT 启动盘，使用各自的独立 ext4 根卷。
+
+| 架构 | 引导程序 | QEMU 11.2.0 TCG | 主验收 | 补充 | 主验收记录的系统调用返回 |
+| --- | --- | --- | ---: | ---: | ---: |
+| ARM64 | BOOTAA64.EFI | virt，Cortex-A72，GICv3 | 21 | 10 | 270,843 |
+| RV64 | BOOTRISCV64.EFI | virt，rv64 | 21 | 10 | 269,300 |
+| AMD64 | BOOTX64.EFI | Q35，max，现代 VirtIO PCI | 21 | 10 | 272,315 |
+
+每台来宾使用一个 vCPU 和 2 GiB 内存。平台跑在 Glenda 内核上，Alpine 提供原厂动态 BusyBox 1.38.0-r13、musl 1.2.6-r7、OpenRC 和 apk-tools 3.0.12-r0。结果限定于上述 QEMU 配置。宿主没有可用的 /dev/kvm，物理机和 KVM 数据尚缺。
+
+[主报告](alpine-triple-results.json)逐架构保留初始卷、内核、EFI、探针、包版本、系统调用统计和各场景摘要。三次故意缺少根卷的启动没有进入用户态。其余 60 次合计记录 812,458 次系统调用返回，跟踪中没有 ENOSYS。其他应用的诊断独立计数，详见[应用说明](../../tests/apps/README.md)。
+
+| 每架构场景 | 启动数 | 核对内容 |
+| --- | ---: | --- |
+| system | 3 | 用户程序、OpenRC、登录、同卷重启、缺盘拒绝 |
+| recovery | 2 | 写入后切断虚拟机并恢复 |
+| N1 | 5 | 受控网络、包签名与安装、同卷重启、失败部署 |
+| N2 | 2 | 公网 HTTPS 下载、安装、重启后执行 OpenSSL 3.5.10-r0，重新验签软件包和索引 |
+| interruption、dependency、saturated | 各 3 | 传输中断、依赖解包空间不足和满卷，检查候选与上一可用卷 |
+
+[补充报告](alpine-triple-supplement.json)通过 SHA-256 绑定主报告。每架构覆盖浮点和信号、地址转换、向量 I/O、三项模块或授权篡改、容量与校验错误，以及一次写回确认后的切断和恢复。拒绝场景要求在预定阶段停止。重放两套私有原始记录后，公开报告均逐字节相同。
+
+| 核对项 | SHA-256 |
+| --- | --- |
+| 全部架构的 glenda.img | `26d3b018c27729e48c8906179ee6f55261e8c3e2939b02b40bd9c951a98f1acb` |
+| 源文件树 | `d323d6884499e1993b2f396e8eb4ba8c1f83f2a41ca5903dd7ff459996821f89` |
+| 主报告 | `43ea1fe43e2d3e1f6840b5acfe7fee02485e645c239e08ee2141bb0eeb5c8670` |
+| 补充报告 | `861053479f2360873371b951802659d56a1635b32aecdc06f80b792fa8fac306` |
+| [本地私有试用包](../../target/bundles/glenda-alpine-3.25.1-26d3b018c277.tar.zst) | `f1a7a3cadb413fc687a3b6ae9c37ee9a00b7174f735d0c7cb5924bd62d8860dd` |
+
+试用包从实际解压目录分别引导三个目标，核对 PID 1、架构、版本、写入、同步后读回、退出、临时目录清理和原始卷摘要。篡改启动盘后启动器拒绝运行。归档仅供本机使用。它包含测试口令的哈希，未收录登录口令、开发签名种子、原始控制台或抓包。
+
+## 复现和独立复核
+
+从[构建说明](../../README.md)准备工具和输入，在干净工作树中执行。首次构建去掉 `--offline`。N2 始终要求来宾能经公网访问 Alpine 官方源。离线重放使用原始验收目录，不需要再次发起网络安装。
+
+```sh
+bash tests/alpine/verify.sh --offline --amd64
+# BATCH 指向上一步打印的私有批次目录
+python3 -B tests/alpine/audit.py "$BATCH/main" --authenticate \
+    --sha256 "$ACCEPTANCE_SHA256" --output "$BATCH/replay-main.json"
+cmp "$BATCH/main-public.json" "$BATCH/replay-main.json"
+python3 -B tests/alpine/supplement.py "$BATCH/supplement" "$BATCH/main-public.json" \
+    --sha256 "$MAIN_PUBLIC_SHA256" --output "$BATCH/replay-supplement.json"
+cmp "$BATCH/supplement-public.json" "$BATCH/replay-supplement.json"
+python3 -B tools/alpine/bundle.py "$BATCH"
+```
+
+`ACCEPTANCE_SHA256` 取自可信的主报告，`MAIN_PUBLIC_SHA256` 为该公开文件本身的摘要。每次独立构建使用自己的报告和对应的产物目录。本次原始记录保存在[本机批次](../../target/validation/full13/target/reports/alpine/20261225T061331Z-iDcuoTkD)。新的签名密钥、工具链、源码和构建路径都可能改变启动盘摘要。此处证据固定到表中指定版本。后续 OpenSSH 权限分离、ext4 写入优化、来宾自举和 Linux 编译的结论需按各自的提交与产物判断。

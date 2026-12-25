@@ -1,5 +1,7 @@
 # RV64 和 ARM64 的 Alpine 启动与验收
 
+当前三架构结果见[RV64、ARM64 与 AMD64 验收](three-isa.md)，包含同一批 63 次主验收和 30 次补充启动。下文保留较早的双架构基线及其证据。
+
 [验收规范](../design/ALPINE_ACCEPTANCE_V1.md)以每个 ISA 独立判定。两台 QEMU virt 共用只读的 GPT 启动盘，各自使用一份原生 ext4 根卷。固件选择本机 EFI 应用，由它在同一批 FatELF 中选择切片。两个系统都从 Glenda 高地址内核进入 Linux Persona，运行发行版动态 ELF。宿主控制串口、磁盘生命周期和网络夹具。不会让宿主 Linux 或 QEMU 用户态仿真执行验收命令。
 
 ## 本轮结果

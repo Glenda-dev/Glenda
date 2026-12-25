@@ -1,6 +1,6 @@
 # 树内启动模块装载与调用规范
 
-本文补充[构建规范 §7](../design/BUILD_SYSTEM_V1.md)和[核心规范 §4、§6、§9](../design/RUST_VERIFIED_CORE_V1.md)。RV64 与 AArch64 共用两种独立的树内产品。两者都在启动 CPU 上同步调用经过批准的内核特权代码。
+本文补充[构建规范 §7](../design/BUILD_SYSTEM_V1.md)和[核心规范 §4、§6、§9](../design/RUST_VERIFIED_CORE_V1.md)。RV64、ARM64 和 AMD64 共用下述树内产品。它们都在启动 CPU 上同步调用经过批准的内核特权代码。
 
 | 产品 | 模块集 | 验签后的路径 |
 | --- | --- | --- |
@@ -11,9 +11,9 @@
 
 ## 容器和身份
 
-通用镜像在 GPT 的 FAT32 ESP 中提供两份原生 EFI 入口（`EFI/BOOT/BOOTAA64.EFI`、`EFI/BOOT/BOOTRISCV64.EFI`）、一个内核 FatELF 和每个模块各一个 FatELF。单目标镜像使用相同的格式，容器只含该目标。目录与启动顺序见[启动说明](../../boot/README.md)。
+通用镜像在 GPT 的 FAT32 ESP 中提供每架构一份原生 EFI 入口（`EFI/BOOT/BOOTX64.EFI`、`EFI/BOOT/BOOTAA64.EFI`、`EFI/BOOT/BOOTRISCV64.EFI`）、一个内核 FatELF 和每个模块各一个 FatELF。单目标镜像使用相同的格式，容器只含该目标。目录与启动顺序见[启动说明](../../boot/README.md)。
 
-- [FatELF v1](https://raw.githubusercontent.com/icculus/fatelf/HEAD/docs/fatelf-specification.txt) 的记录按 machine 严格递增，183 为 AArch64，243 为 RV64。记录和内部 ELF 的 machine、OSABI、ABI version、字宽和字节序须一致。容器头 8 字节，后跟 1 或 2 条 24 字节记录。模块切片至少 64 字节、4 KiB 对齐且互不重叠，末片抵达文件尾。
+- [FatELF v1](https://raw.githubusercontent.com/icculus/fatelf/HEAD/docs/fatelf-specification.txt) 的记录按 machine 严格递增，62 为 AMD64，183 为 AArch64，243 为 RV64。记录和内部 ELF 的 machine、OSABI、ABI version、字宽和字节序须一致。容器头 8 字节，后跟 1 至 3 条 24 字节记录。模块切片至少 64 字节、4 KiB 对齐且互不重叠，末片抵达文件尾。
 - 首主体的 `boot.index` 是只读 BootModule 1，kind 为 2。kind 为 1 的其余模块按名称排序，id 从 2 递增，连同完整容器交付。文件名由字母 m、七位十进制 id 和后缀 .fat 组成。每个文件独占物理页，填充不计入有效字节，尾部清零。
 - [UEFI loader](../../boot/loader/src/index.rs) 从 `Glenda/` 读取至多 1 MiB 的非空 JSON 索引，要求 version、abi、revision 分别为 1、1、7，kernel 为 `kernel.fatelf`，最多 127 个模块。它核对完整内核及模块容器的 SHA-256，选择本机内核，携带模块文件和索引。它接受 kernel 或 user 标签并解析可选的批准字段和绑定结构，执行资格由首主体另验。
 - 首主体检查文件的只读、不可执行映射及物理范围。[Approval::verify](../../runtime/module/src/lib.rs) 核对实际模块数、版本、文件名、连续 ID、严格递增的已知名称和 kernel 模式，拒绝未知字段。空产品也须验签。`GLENDA:APPROVED` 仅表示目录获批。每次 load 还须按 ID 重算整份模块容器摘要并验证切片。任何环节失败均停止该启动路径。
@@ -94,9 +94,11 @@ C 入口签名为 `uint64_t glenda_entry(uint64_t reason, uint64_t argument)`。
 
 ### 块设备启动诊断
 
-此路径只用于本仓库的 QEMU virt 测试机。EFI 按设备树兼容标识和寄存器范围查找固定的第 0 个 VirtIO MMIO 槽。RV64 寄存器物理地址为 `0x10001000`，ARM64 为 `0x0a000000`。ARM64 要求 `dma-coherent`。设备树出现 `iommus` 或 `iommu-map` 时不启用这条路径。该页使用设备属性，排除在 BootGet 授权目录之外。ARM64 的单页覆盖相邻槽，诊断只访问前 512 字节，测试机保留同页的其他槽。
+在本仓库的 QEMU virt 测试机上，EFI 按设备树兼容标识和寄存器范围查找固定的第 0 个 VirtIO MMIO 槽。RV64 寄存器物理地址为 `0x10001000`，ARM64 为 `0x0a000000`。ARM64 要求 `dma-coherent`。设备树出现 `iommus` 或 `iommu-map` 时不启用这条路径。该页使用设备属性，排除在 BootGet 授权目录之外。ARM64 的单页覆盖相邻槽，诊断只访问前 512 字节，测试机保留同页的其他槽。
 
-只有批准的块驱动例程获得临时映射。虚拟地址 `0xffffffffe1000000` 是 MMIO 页，后面两页为队列和数据，均不可执行。两个物理页连续、独占、清零，取自 CorePool，在关机前不回收，独立于可清零的模块区。QEMU 测试总线使用一致内存和直连地址，未声明 IOMMU 隔离。驱动不取得普通内存池的映射。这里信任同特权模块和虚拟设备。
+Q35 的第 4 号 PCI 设备使用现代 VirtIO 块控制器。UEFI 校验配置空间和 BAR4 布局。内核为诊断驱动复核物理地址、16 KiB 对齐、四页长度、MMIO 类型、设备属性和 RW/NX 权限。映射位于 `0xffffffffe1c00000`，与网卡和 APIC 分离。缺少此设备时不创建块授权。
+
+只有批准的块驱动例程获得临时设备映射。virt 使用 `0xffffffffe1000000` 的 MMIO 页。三个架构统一使用 `0xffffffffe1001000` 和 `0xffffffffe1002000` 存放队列和数据，均不可执行。两个物理页连续、独占、清零，取自 CorePool，在关机前不回收，独立于可清零的模块区。QEMU 测试总线使用一致内存和直连地址，未声明 IOMMU 隔离。驱动不取得普通内存池的映射。这里信任同特权模块和虚拟设备。
 
 驱动协商现代 VirtIO、建立深度为 32 的 split ring，提交偏移 0 的一次 4096 字节读，检查完成长度、状态和 cookie，确认复位后返回。核心对整页计算 SHA-256。开启 `--alpine` 时，验收器要求 `GLENDA:BLOCK_READ` 与宿主从已校验根盘独立读取的首块摘要一致，随后才接受卸载标记。错误码 2 到 4 分别表示 DMA 参数、魔数和设备身份错误，5 表示复位失败，6 到 13 表示提交、通知、超时、完成格式、I/O、不支持、cookie 和设备就绪错误。其他初始化失败返回 16 加 StartResult 编号。失败会终止启动。
 
