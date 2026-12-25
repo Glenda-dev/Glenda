@@ -44,7 +44,10 @@ class DiagnosticTranscript(unittest.TestCase):
 
     def test_changed_identity_or_timing(self):
         serial = self.serial(MARKERS)
-        for before, after in [(b"tls=1", b"tls=0"), (b"drained=1", b"drained=0"),
+        for before, after in [(b"gc=2", b"gc=0"), (b"repark=1", b"repark=0"),
+                              (b"threads=2", b"threads=1"), (b"progress=1", b"progress=0"),
+                              (b"tls=2", b"tls=1"), (b"result=42", b"result=11"),
+                              (b"tls=1", b"tls=0"), (b"drained=1", b"drained=0"),
                               (b"machine=183", b"machine=62"), (INDEX.encode(), b"2"*64),
                               (b"n=1000", b"n=999"), (b"ticks=1000", b"ticks=500"),
                               (b"p999=1", b"p999=2"), (b"p50=1", b"p50=0"),

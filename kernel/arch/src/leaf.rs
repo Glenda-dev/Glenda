@@ -4,6 +4,17 @@
 
 mod chain;
 mod receive;
+pub(super) use receive::ReceiveJob;
+
+pub(super) fn map_receive(tables: &mut Tables, image: &Image) -> Result<(), &'static str> {
+    if image.name != glenda_module::GO_DIAGNOSTIC {
+        return Err("native role");
+    }
+    ARENA
+        .get()
+        .ok_or("native arena")?
+        .map_code(tables, image, 0, MAX_IMAGE)
+}
 
 use crate::{
     machine,
@@ -394,9 +405,12 @@ pub fn run(boot: &'static BootInfo<'static>, ram: (u64, u64, u64)) -> Result<(),
             1
         };
         for _ in 0..rounds {
-            let result = arena
-                .load(boot, &manifest, module)
-                .and_then(|image| arena.execute(boot, image, &mut retired));
+            let result = arena.load(boot, &manifest, module).and_then(|image| {
+                if image.name == glenda_module::GO_DIAGNOSTIC && retired.is_none() {
+                    receive::native(boot, arena, ram, &image)?;
+                }
+                arena.execute(boot, image, &mut retired)
+            });
             // Both failure and success release the staged image, stack and tables.
             arena.clear();
             let name = result?;

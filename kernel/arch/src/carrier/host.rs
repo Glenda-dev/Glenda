@@ -56,7 +56,7 @@ impl Reservation {
             .find(|c| c.hwid == boot.boot_cpu())
             .ok_or(DENIED)?
             .index as u64;
-        if ordinal >= 3 || boot.window_bytes() > 1 << 20 || boot.page() != PAGE {
+        if ordinal >= 5 || boot.window_bytes() > 1 << 20 || boot.page() != PAGE {
             return Err(NO_RESOURCE);
         }
         let bytes = STACK_BYTES + PAGE + 2 * boot.window_bytes();
@@ -233,6 +233,7 @@ impl Reservation {
 
 pub(super) struct Backend {
     pub r: Reservation,
+    image: Option<glenda_module::Image>,
     pub local: Option<Space<4>>,
     pub entry: Option<Entry>,
     pub roots: (u64, u64),
@@ -245,9 +246,10 @@ pub(super) struct Backend {
 }
 
 impl Backend {
-    pub fn new(r: Reservation) -> Self {
+    pub fn new(r: Reservation, image: Option<glenda_module::Image>) -> Self {
         Self {
             r,
+            image,
             local: None,
             entry: None,
             roots: (0, 0),
@@ -294,6 +296,9 @@ impl Backend {
         ] {
             t.map(t.root, va, r.ram + off, size, flags, 0)
                 .map_err(|_| NO_RESOURCE)?;
+        }
+        if let Some(image) = &self.image {
+            crate::leaf::map_receive(&mut t, image).map_err(|_| DENIED)?;
         }
         for guard in [r.stack - PAGE, r.stack + STACK_BYTES] {
             if t.lookup(t.root, guard).map_err(|_| RANGE)?.0 != 0 {
@@ -434,6 +439,7 @@ impl Host for Backend {
         self.quiesce(old)?;
         self.r.wipe();
         self.entry = None;
+        self.image = None;
         self.local = None;
         self.roots = (0, 0);
         self.fenced = None;

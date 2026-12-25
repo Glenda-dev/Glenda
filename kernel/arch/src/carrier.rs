@@ -8,7 +8,7 @@ use crate::{
 };
 use core::{
     arch::{asm, global_asm},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::atomic::{AtomicBool, AtomicPtr, Ordering},
 };
 use glenda_core::{
     boot::{BootInfo, Memory},
@@ -38,6 +38,9 @@ unsafe extern "C" {
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static INSTALLED: AtomicBool = AtomicBool::new(false);
+// The boot CPU lends one synchronous job only while the old stack is
+// resident. Neither the address nor the callback comes from a service.
+static RECEIVE: AtomicPtr<()> = AtomicPtr::new(core::ptr::null_mut());
 static THREAD: Mutex<Option<Worker>> = Mutex::new(None);
 const USER_CONTEXT: [u64; 5] = [0x520, 0x529, 0x52b, 0x52c, 0x52d];
 const ALLOWANCE_NS: u64 = 16_000_000;
@@ -71,7 +74,7 @@ fn require(ok: bool) {
     }
 }
 
-fn tls() -> u64 {
+pub(super) fn tls() -> u64 {
     // SAFETY: Privileged read of the current thread register.
     unsafe {
         #[cfg(target_arch = "x86_64")]
@@ -363,6 +366,13 @@ extern "C" fn glenda_native_body(thread: u64, space: u64, tx: u64, rx: u64, sp: 
     );
     match mode {
         Mode::Exit => {
+            let job = RECEIVE.swap(core::ptr::null_mut(), Ordering::AcqRel);
+            if !job.is_null() {
+                // SAFETY: exercise lent the verified job exclusively, between
+                // launch and return on this CPU. No binding survives this call.
+                let job = unsafe { &mut *job.cast::<crate::leaf::ReceiveJob<'_>>() };
+                job.execute(identity.principal, sp, tls());
+            }
             let _ = call(thread, 0x526);
             fail("native exit returned")
         }
@@ -383,13 +393,14 @@ fn exercise(
     ram: (u64, u64, u64),
     mode: Mode,
     ordinal: u64,
+    job: Option<&mut crate::leaf::ReceiveJob<'_>>,
 ) -> Result<(), i64> {
     let reservation = Reservation::new(boot, pool, low, ram, ordinal)?;
     let h = reservation.handles[0];
     let thread = Carrier::new(reservation.views[0])?;
     let control = reservation.config();
     let gateway = reservation.id.invoke_va;
-    let host = Backend::new(reservation);
+    let host = Backend::new(reservation, job.as_deref().map(|j| j.image()));
     *THREAD.lock() = Some(Worker {
         thread,
         host,
@@ -453,6 +464,11 @@ fn exercise(
     };
     machine::activate(roots.0, roots.1);
     THREAD.lock().as_mut().unwrap().rearm(machine::ticks());
+    if let Some(job) = job {
+        require(mode == Mode::Exit);
+        let p = core::ptr::from_mut(job).cast();
+        require(RECEIVE.swap(p, Ordering::AcqRel).is_null());
+    }
     ACTIVE.store(true, Ordering::Release);
     // SAFETY: The entry PC was checked to be the immutable assembly label.
     // All launch pages and the dormant boot stack remain resident. Only the
@@ -461,6 +477,7 @@ fn exercise(
         glenda_native_enter(entry.sp, entry.tls, entry.args.as_ptr());
     }
     ACTIVE.store(false, Ordering::Release);
+    require(RECEIVE.load(Ordering::Acquire).is_null());
     let mut w = THREAD.lock().take().unwrap();
     INSTALLED.store(false, Ordering::Release);
     require(w.observed && previous == tls() && machine::root() == w.host.roots.0);
@@ -492,13 +509,28 @@ pub(super) fn run(
         .into_iter()
         .enumerate()
     {
-        exercise(boot, pool, low, ram, mode, i as u64).map_err(|_| "native registration")?;
+        exercise(boot, pool, low, ram, mode, i as u64, None).map_err(|_| "native registration")?;
         let event = match mode {
             Mode::Exit => "EXIT",
             Mode::Revoke => "REVOKE",
             Mode::Expire => "EXPIRE",
         };
         log(format_args!("GLENDA:NATIVE_{event} tls=1 drained=1"));
+    }
+    Ok(())
+}
+
+pub(super) fn receive(
+    boot: &'static BootInfo<'static>,
+    pool: Memory,
+    low: u64,
+    ram: (u64, u64, u64),
+    job: &mut crate::leaf::ReceiveJob<'_>,
+) -> Result<(), &'static str> {
+    for ordinal in [3, 4] {
+        exercise(boot, pool, low, ram, Mode::Exit, ordinal, Some(job))
+            .map_err(|_| "native Receive")?;
+        job.retired(ordinal == 4);
     }
     Ok(())
 }

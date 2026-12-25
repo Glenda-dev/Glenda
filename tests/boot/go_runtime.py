@@ -20,7 +20,7 @@ LEGACY = (
 )
 
 
-VERSION = 5
+VERSION = 6
 SCHEMA = f"glenda-go-runtime-v{VERSION}"
 RETIRE = re.compile(r"GLENDA:GO_RETIRE generation=([0-9]+) tables=([0-9]+) scrubbed=([0-9]+)")
 TRANSFER = "GLENDA:GO_TRANSFER tasks=2 stacks=2 guards=3 tls=2 replies=1 ack=1"
@@ -55,8 +55,11 @@ def reload_events():
 
 V4 = tuple(reload_events())
 NATIVE = tuple(f"GLENDA:NATIVE_{mode} tls=1 drained=1" for mode in ("EXIT", "REVOKE", "EXPIRE"))
-MARKERS = V4[:3] + NATIVE + V4[3:]
-EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: MARKERS}
+V5 = V4[:3] + NATIVE + V4[3:]
+HANDOFF = ("GLENDA:NATIVE_PARK frames=2 roots=1 gc=2 drained=1",
+           "GLENDA:NATIVE_RESUME threads=2 tls=2 progress=1 repark=1 result=42 replies=1 ack=1")
+MARKERS = V4[:3] + NATIVE + HANDOFF + V4[3:]
+EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: MARKERS}
 
 
 def digest(data):

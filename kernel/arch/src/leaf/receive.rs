@@ -44,6 +44,7 @@ struct Carrier<'h, 'a> {
     published: bool,
     released: bool,
     top: u64,
+    hardware_tls: u64,
     heap: &'h mut Heap<'a, 4, 2>,
     live_child: Allocation,
     garbage: Option<Allocation>,
@@ -62,7 +63,9 @@ fn require(ok: bool) {
 
 impl Carrier<'_, '_> {
     fn stack(&self, address: u64, words: u64) -> *mut u64 {
-        let lower = if self.top == STACK + GAP {
+        let lower = if self.hardware_tls != 0 {
+            self.top - (64 << 10)
+        } else if self.top == STACK + GAP {
             STACK + DATA + PAGE
         } else {
             STACK + GAP + PAGE
@@ -72,6 +75,12 @@ impl Carrier<'_, '_> {
     }
 
     fn tls(&self) -> u64 {
+        if self.hardware_tls != 0 {
+            require(
+                crate::carrier::tls() == self.hardware_tls
+                    && core::ptr::from_ref(self).addr() as u64 == self.hardware_tls + 64,
+            );
+        }
         (&raw const self.shadow).addr() as u64
     }
 
@@ -85,7 +94,19 @@ impl Carrier<'_, '_> {
         require(self.shadow == 0 && self.suspended == 0);
         // SAFETY: The signed leaf has an RX entry and an exclusive guarded
         // stack. It borrows this boot CPU's carrier for synchronous callbacks.
-        let status = unsafe { glenda_leaf_call(entry, self.top, op, self as *mut Self as u64) };
+        let status = if self.hardware_tls == 0 {
+            unsafe { glenda_leaf_call(entry, self.top, op, self as *mut Self as u64) }
+        } else {
+            require(
+                crate::carrier::tls() == self.hardware_tls
+                    && core::ptr::from_ref(self).addr() as u64 == self.hardware_tls + 64,
+            );
+            // SAFETY: The native root already maps the approved RX entry and
+            // execution is already on this carrier's checked, guarded stack.
+            let invoke: unsafe extern "C" fn(u64, *mut Self) -> u64 =
+                unsafe { core::mem::transmute(entry) };
+            unsafe { invoke(op, self) }
+        };
         require(self.shadow == 0);
         status
     }
@@ -290,6 +311,7 @@ fn carrier<'h, 'a>(
 ) -> Carrier<'h, 'a> {
     Carrier {
         top,
+        hardware_tls: 0,
         gate,
         heap,
         live_child,
@@ -402,7 +424,7 @@ pub(super) fn run(image: &Image, table_bytes: u64, old: Option<&Retired>) -> Ret
                     // TLS borrows its registration only for this resume.
                     peer.registered = c.registered;
                     require(peer.tls() != owner);
-                    let value = settle(|message| {
+                    let value = settle(6, |message| {
                         require(
                             e.signal(wait, message) == Ok(true)
                                 && e.signal(wait, 99) == Err(Error::Stale),
@@ -457,7 +479,7 @@ pub(super) fn run(image: &Image, table_bytes: u64, old: Option<&Retired>) -> Ret
 
 // The original receiver owns the reply ID, which never crosses the
 // continuation boundary. Only scalar payload and result cross carriers.
-fn settle(run: impl FnOnce(u64) -> u64) -> u64 {
+fn settle(principal: u64, run: impl FnOnce(u64) -> u64) -> u64 {
     use glenda_core::{
         cspace::{STALE, Space},
         invoke::{DENIED, Reply},
@@ -472,7 +494,7 @@ fn settle(run: impl FnOnce(u64) -> u64) -> u64 {
     let owner = Receiver {
         space: &receiver,
         h: 1,
-        principal: 6,
+        principal,
         instance: 1,
     };
     let mut sq = [0; 128];
@@ -521,4 +543,158 @@ fn settle(run: impl FnOnce(u64) -> u64) -> u64 {
     q.ack(1, 1).unwrap();
     require(q.completion(0).is_none() && q.completion(1).is_none() && q.cursors() == (1, 1, 1, 2));
     result
+}
+
+/// Boot-owned storage remains pinned across two separate 040A lifetimes.
+/// No raw pointer to either service's stack or data page is retained.
+pub(crate) struct ReceiveJob<'a> {
+    image: &'a Image,
+    heap: Heap<'a, 4, 2>,
+    parameter: u64,
+    child: Allocation,
+    pool: Option<&'a mut [Frame; 4]>,
+    pending: Option<(Executor<'a, 2>, Task, Wait, u64)>,
+    first: Option<(u64, u64, u64)>,
+    result: Option<u64>,
+}
+
+impl ReceiveJob<'_> {
+    pub(crate) fn image(&self) -> Image {
+        Image {
+            entry: self.image.entry,
+            name: self.image.name,
+            segments: self.image.segments.clone(),
+        }
+    }
+
+    pub(crate) fn execute(&mut self, principal: u64, sp: u64, tls: u64) {
+        const {
+            assert!(size_of::<Carrier>() + 64 <= PAGE as usize);
+        }
+        require(tls == crate::carrier::tls() && self.result.is_none());
+        let mut state = carrier(&mut self.heap, self.child, self.parameter, sp);
+        state.hardware_tls = tls;
+        // SAFETY: This CPU exclusively owns the aligned, resident TLS page.
+        // The first two words belong to the entry probe. The module clears
+        // both its globals before this reference and its heap loan expire.
+        let c = unsafe {
+            let p = (tls + 64) as *mut Carrier;
+            p.write(state);
+            &mut *p
+        };
+        let entry = self.image.entry;
+        let resume = c.invoke(entry, 0);
+        require(
+            c.registered
+                && self.image.segments.iter().any(|s| {
+                    s.flags == 5 && (CODE + s.offset..CODE + s.offset + s.bytes).contains(&resume)
+                }),
+        );
+        if let Some((mut executor, task, wait, expected)) = self.pending.take() {
+            let (old, old_stack, old_tls) = self.first.unwrap();
+            require(old != principal && old_stack != sp && old_tls != tls && resume == expected);
+            c.check_roots(executor.roots(&mut [0]).unwrap(), 0);
+            let (other, value) = c.start(&mut executor, entry, true);
+            require(value == Delivery::Complete(42) && executor.spawn() == Err(Error::Capacity));
+            executor.exit(other).unwrap();
+            require(
+                executor.signal(wait, 0) == Ok(true)
+                    && executor.signal(wait, 99) == Err(Error::Stale),
+            );
+            let Delivery::Waiting(next) = c.resume(&mut executor, entry, task, false) else {
+                fail("native Go repark")
+            };
+            require(executor.signal(wait, 99) == Err(Error::Stale) && c.suspended == 0);
+            c.check_roots(executor.roots(&mut [0]).unwrap(), 0);
+            let value = settle(principal, |message| {
+                require(
+                    executor.signal(next, message) == Ok(true)
+                        && executor.signal(next, 99) == Err(Error::Stale),
+                );
+                require(c.resume(&mut executor, entry, task, true) == Delivery::Complete(42));
+                require(
+                    c.released && c.shadow == 0 && executor.signal(next, 99) == Err(Error::Stale),
+                );
+                c.output
+            });
+            require(value == 42);
+            executor.exit(task).unwrap();
+            require(executor.retire() == Ok(()) && executor.retire() == Err(Error::Stale));
+            require(c.heap.sweep(&[]) == Ok(2) && c.heap.live_count() == 0);
+            self.result = Some(value);
+        } else {
+            require(self.first.replace((principal, sp, tls)).is_none());
+            let mut executor = Executor::new(self.pool.take().unwrap(), u64::MAX, resume).unwrap();
+            executor.bind_channel(deliver as *const () as u64).unwrap();
+            let a = c.heap.allocate(NODE).unwrap();
+            let b = c.heap.allocate(NODE).unwrap();
+            c.heap.link(a, 0, Some(b)).unwrap();
+            c.heap.link(b, 0, Some(a)).unwrap();
+            c.garbage = Some(a);
+            let (task, Delivery::Waiting(wait)) = c.start(&mut executor, entry, false) else {
+                fail("native Go wait")
+            };
+            require(c.garbage.is_none() && c.heap.read(a) == Err(Error::Stale));
+            require(executor.roots(&mut [0]).unwrap() == [self.parameter]);
+            c.suspended = 0;
+            self.pending = Some((executor, task, wait, resume));
+        }
+        require(c.invoke(entry, 3) == 0 && c.invoke(entry, 4) == 0 && c.shadow == 0);
+    }
+
+    pub(crate) fn retired(&mut self, last: bool) {
+        if last {
+            require(
+                self.result == Some(42) && self.pending.is_none() && self.heap.live_count() == 0,
+            );
+            log(format_args!(
+                "GLENDA:NATIVE_RESUME threads=2 tls=2 progress=1 repark=1 result=42 replies=1 ack=1"
+            ));
+        } else {
+            let (executor, _, _, _) = self.pending.as_ref().unwrap();
+            require(executor.roots(&mut [0]).unwrap() == [self.parameter]);
+            require(self.heap.sweep(&[self.parameter]) == Ok(1) && self.heap.live_count() == 2);
+            log(format_args!(
+                "GLENDA:NATIVE_PARK frames=2 roots=1 gc=2 drained=1"
+            ));
+        }
+    }
+}
+
+pub(super) fn native(
+    boot: &'static glenda_core::boot::BootInfo<'static>,
+    arena: &super::Arena,
+    ram: (u64, u64, u64),
+    image: &Image,
+) -> Result<(), &'static str> {
+    let mut span = [[0; 2]; 4];
+    let mut pool = [[0; 4]; 4];
+    let mut heap = Heap::new(&mut span, u64::MAX).unwrap();
+    let root = heap.allocate(NODE).unwrap();
+    let child = heap.allocate(NODE).unwrap();
+    heap.link(root, 0, Some(child)).unwrap();
+    heap.scalar(root, 1, 11).unwrap();
+    let parameter = heap.address(root).unwrap() + 8;
+    let mut job = ReceiveJob {
+        image,
+        heap,
+        parameter,
+        child,
+        pool: Some(&mut pool),
+        pending: None,
+        first: None,
+        result: None,
+    };
+    crate::carrier::receive(
+        boot,
+        glenda_core::boot::Memory {
+            bytes: super::TABLE_BYTES,
+            ..arena.region
+        },
+        arena.low,
+        ram,
+        &mut job,
+    )?;
+    require(pool == [[0; 4]; 4]);
+    Ok(())
 }
