@@ -4,6 +4,8 @@
 
 [pgbench 与 WAL 恢复](pg_wal.md)另用九次引导验证了固定交易负载下的提交、来宾突然停机和数据库重放。
 
+[Git 经 OpenSSH 访问来宾](git_ssh.md)涵盖完整推送、克隆、抓取、认证失败与重启后读回。三种架构都使用原版 Alpine Git 和 OpenSSH。
+
 在仓库根目录运行。需要已准备好的待测架构的 `target/alpine/<arch>/system.ext4` 及其清单、动态网络探针、`target/image/glenda-alpine/release/universal/` 通用引导镜像、QEMU 和固件。宿主须能访问 Alpine 公网仓库，使用 Python 3.11 或以上、debugfs、e2fsck。将亲和性调整到可用 CPU，每次使用新的目录名。
 
 ```sh

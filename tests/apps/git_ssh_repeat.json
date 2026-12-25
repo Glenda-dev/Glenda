@@ -1,0 +1,63 @@
+{
+  "image": "4e52e4ba06598d489e35ff44ded21d07851183f0efa18f2ce8463c47a9c2f697",
+  "binary_sha256": "6d72a7db08643b79d602f61128104d3ebf47613bf9b002ab257a20f4f512ebfc",
+  "per_arch": {
+    "boots": 2,
+    "auth_rejected": 2,
+    "wrong_host_rejected": 2,
+    "ssh_exit": [
+      37,
+      37
+    ],
+    "pushes": 2,
+    "clones": 2,
+    "fetches": 1,
+    "git_fsck": 4,
+    "volume_fsck": 2,
+    "cleanup": true
+  },
+  "runs": {
+    "aarch64": {
+      "packages": {
+        "git": "2.56.1-r0",
+        "openssh-server": "10.6_p2-r0"
+      },
+      "index": "1929289d35876080211d46da104843cbbf095e8bd9af84b9764e3f9e190b1da5",
+      "source": "7a844349576bf3b0453769f85694f2a0d9eabfd8d48d96ebc4d58eafe9681ddf",
+      "layers": [
+        "17ce5af4339daa1986523e92baf27bb94f5bac881105613d75955834d12de2ef",
+        "19ec2c8f7768de0aeadb6a95216659f717511e01f49b2cfdbdf53c14628c4bb6",
+        "126b9c3f7df5087e7c1905a8d616e859a22b01725460a3dd41cca82e6acec247"
+      ]
+    },
+    "riscv64": {
+      "packages": {
+        "git": "2.56.1-r0",
+        "openssh-server": "10.6_p2-r0"
+      },
+      "index": "a17170f42e2343de18605b935a3f31d1ab202bcb483b9be8b2d8643cb0a9c4f7",
+      "source": "cc86e8d35ac9c9038809809166472844eda6c185c79997fd8a6b2a26e4642c17",
+      "layers": [
+        "a25b47ad02c06dfd57218c2acba2cd7a3aad5f12f9baf4e6763e39ac74776734",
+        "c68ee512d1e24810e11e4e30a0f46e562617ec84e786186b45889c07b95a2a7e",
+        "3264a2233cbfb2f63796ea6924e1b9f6dc05d484c04cc53ec916f56f4549ea6c"
+      ]
+    },
+    "x86_64": {
+      "packages": {
+        "git": "2.56.1-r0",
+        "openssh-server": "10.6_p2-r0"
+      },
+      "index": "08967caab1901336c6c3378bb9130cb275f2bcebe99ba616685adef7dfd469da",
+      "source": "d021cf6006dcdd9cc5f00dd96fa0af9e7b8d1ba1d757a397625e4923f3bd0b6c",
+      "layers": [
+        "c6c0439883e72f563cc9fe8d2c504299e979c23ed3df5307adacb96029d57d6d",
+        "a888e7f7b781db914c8ac28d2e127ea08a336ff717529cfdc8a7567d77ccf320",
+        "d3db34b21a8fa4ad9c6e65f7b388fd74fbe879fe9f6718d65d43b6f715d6489d"
+      ]
+    }
+  },
+  "first": "ed88d76eeb74665e0d8154183bd64de9c32d000f",
+  "tip": "9495dfeeb219fab4fe8c487b6cc9adbf8b722fc8",
+  "manifest": "1f3cea624af96fcf2419625f22137dc8ac643d09552b391e64f38ed79cf9c1a7"
+}
