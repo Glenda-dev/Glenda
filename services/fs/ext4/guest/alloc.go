@@ -138,6 +138,13 @@ func (d region) checkGroups() bool {
 
 // One bit per resource. Inodes are one-based and blocks are zero-based.
 func (d region) changeBit(number uint64, inode, dir, claim bool) {
+	d.changeBits(number, 1, inode, dir, claim)
+}
+
+// One inode or a run of blocks entirely within one group. The caller has
+// validated the whole run. Seal the bitmap, descriptor and superblock once
+// before returning to any code that can read or publish the metadata.
+func (d region) changeBits(number, count uint64, inode, dir, claim bool) {
 	shift, items, flag := uint64(0), uint64(32768), uint64(2)
 	sb := uint64(1024 + 12)
 	if inode {
@@ -157,17 +164,21 @@ func (d region) changeBit(number uint64, inode, dir, claim bool) {
 		}
 		d.set16(g+18, d.short(g+18)&^flag)
 	}
-	delta := uint64(1)
-	a := mapPos + bit/8
-	mask := byte(1 << (bit % 8))
+	for j := bit; j < bit+count; j++ {
+		a := mapPos + j/8
+		mask := byte(1 << (j % 8))
+		if claim {
+			d.put(a, d.byteAt(a)|mask)
+		} else {
+			d.put(a, d.byteAt(a)&^mask)
+		}
+	}
+	delta := count
 	if claim {
-		d.put(a, d.byteAt(a)|mask)
-		delta = ^uint64(0)
+		delta = -count
 		if inode && d.short(g+28) > items-1-bit {
 			d.set16(g+28, items-1-bit)
 		}
-	} else {
-		d.put(a, d.byteAt(a)&^mask)
 	}
 	d.set32(sb, d.word(sb)+delta)
 	d.set16(g+12+shift, d.short(g+12+shift)+delta)
@@ -184,6 +195,12 @@ func (d region) changeBit(number uint64, inode, dir, claim bool) {
 }
 
 func (d region) claim(inode, dir bool) uint64 {
+	n, _ := d.claimRun(inode, dir, 1)
+	return n
+}
+
+// Preserve first-fit order. Never skip a busy bit to obtain a longer run.
+func (d region) claimRun(inode, dir bool, limit uint64) (uint64, uint64) {
 	for group := uint64(0); group < d.limit()/32768; group++ {
 		g := block + group*64
 		items, shift, flag := uint64(32768), uint64(0), uint64(2)
@@ -211,18 +228,31 @@ func (d region) claim(inode, dir bool) uint64 {
 				}
 			}
 			n := group*items + bit
+			count := uint64(1)
 			if inode {
 				n++
-			} else if !d.dataRange(n, 1) {
-				return 0
+			} else {
+				if !d.dataRange(n, 1) {
+					return 0, 0
+				}
+				free := d.short(g + 12)
+				for count < limit && count < free && bit+count < items {
+					j := bit + count
+					if !lazy && d.byteAt(mapPos+j/8)&(1<<(j%8)) != 0 || !d.dataRange(n+count, 1) {
+						break
+					}
+					count++
+				}
 			}
-			d.changeBit(n, inode, dir, true)
+			d.changeBits(n, count, inode, dir, true)
 			if !inode {
-				d.clear(n*block, block)
-				d.mark(n * block)
+				d.clear(n*block, count*block)
+				for j := uint64(0); j < count; j++ {
+					d.mark((n + j) * block)
+				}
 			}
-			return n
+			return n, count
 		}
 	}
-	return 0
+	return 0, 0
 }

@@ -72,29 +72,41 @@ func (d region) writableLeaf(num, i uint64) uint64 {
 // Allocate only after establishing the insertion point. A failed expansion
 // releases the speculative data block and leaves the original mapping intact.
 func (d region) addBlock(num, i, h, logical uint64) uint64 {
+	pos, _ := d.addRun(num, i, h, logical, 1)
+	return pos
+}
+
+func (d region) addRun(num, i, h, logical, limit uint64) (uint64, uint64) {
 	n := d.short(h + 2)
 	next := uint64(1)
 	for next <= n && d.word(h+12*next) < logical {
 		next++
 	}
-	data := d.claim(false, false)
-	if data == 0 {
-		return noSpace
-	}
 	prev := h + 12*(next-1)
 	length := d.short(prev + 4)
+	// A full root may need a separate leaf immediately after the first
+	// data block. Preserve the original allocation order and rollback.
+	if n == d.short(h+4) {
+		limit = 1
+	} else if next > 1 && length < 32768 && limit > 32768-length {
+		limit = 32768 - length
+	}
+	data, count := d.claimRun(false, false, limit)
+	if data == 0 {
+		return noSpace, 0
+	}
 	if next > 1 && length < 32768 && d.word(prev)+length == logical && d.word(prev+8)+length == data {
-		d.set16(prev+4, length+1)
+		d.set16(prev+4, length+count)
 	} else {
 		if n == d.short(h+4) {
 			if h != i+40 {
 				d.changeBit(data, false, false, false)
-				return noSpace
+				return noSpace, 0
 			}
 			leaf := d.claim(false, false)
 			if leaf == 0 {
 				d.changeBit(data, false, false, false)
-				return noSpace
+				return noSpace, 0
 			}
 			h = leaf * block
 			d.copyFrom(h, d, i+40, 60)
@@ -111,13 +123,13 @@ func (d region) addBlock(num, i, h, logical uint64) uint64 {
 		}
 		e := h + 12*next
 		d.set32(e, logical)
-		d.set32(e+4, 1)
+		d.set32(e+4, count)
 		d.set32(e+8, data)
 		d.set16(h+2, n+1)
 	}
-	d.set32(i+28, d.word(i+28)+8)
+	d.set32(i+28, d.word(i+28)+8*count)
 	d.sealLeaf(num, i, h)
-	return data * block
+	return data * block, count
 }
 
 func (d region) write(num, i, off, time uint64, b region, n uint64) uint64 {
@@ -138,8 +150,12 @@ func (d region) write(num, i, off, time uint64, b region, n uint64) uint64 {
 	for done < n {
 		pos, run := d.extentRun(num, i, off/block)
 		if pos == 0 {
-			run = 1
-			pos = d.addBlock(num, i, h, off/block)
+			// Stop at the next mapped key as well as the end of the write.
+			needed := (off%block + n - done + block - 1) / block
+			if run > needed {
+				run = needed
+			}
+			pos, run = d.addRun(num, i, h, off/block, run)
 			if d.short(i+46) != 0 {
 				h = d.word(i+56) * block
 			}
@@ -177,9 +193,17 @@ func (d region) shrink(num, i, h, size uint64) {
 		count := d.short(e + 4)
 		base := d.word(e + 8)
 		for count != 0 && start+count > keep {
-			count--
-			d.changeBit(base+count, false, false, false)
-			d.set32(i+28, d.word(i+28)-8)
+			// Split a physical extent at each block-group boundary.
+			drop := (base+count-1)%32768 + 1
+			if drop > count {
+				drop = count
+			}
+			if drop > start+count-keep {
+				drop = start + count - keep
+			}
+			count -= drop
+			d.changeBits(base+count, drop, false, false, false)
+			d.set32(i+28, d.word(i+28)-8*drop)
 		}
 		if count != 0 {
 			d.set16(e+4, count)
