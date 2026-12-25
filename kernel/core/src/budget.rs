@@ -16,6 +16,7 @@ pub struct FirstBudget {
     period: u128,
     start: u128,
     limit: u128,
+    idle: Option<(u64, u128)>,
 }
 
 fn tick(value: u128) -> Option<u64> {
@@ -38,6 +39,7 @@ impl FirstBudget {
                 period,
                 start,
                 limit,
+                idle: None,
             },
             initial,
         ))
@@ -47,6 +49,16 @@ impl FirstBudget {
     /// the interrupt. Whole quanta of excess skip entire replenishments.
     /// A failed computation leaves the last valid window intact.
     pub fn preempt(&mut self, now_ticks: u64) -> Option<Window> {
+        let window = self.preempt_for_idle(now_ticks)?;
+        self.idle = None;
+        Some(window)
+    }
+
+    /// Withhold this replenishment until resume_after_idle.
+    pub fn preempt_for_idle(&mut self, now_ticks: u64) -> Option<Window> {
+        if self.idle.is_some() {
+            return None;
+        }
         let now = u128::from(now_ticks) * TICK;
         let overrun = now.checked_sub(self.limit)?;
         let intervals = 1 + overrun / self.quantum;
@@ -64,6 +76,41 @@ impl FirstBudget {
         };
         self.start = start;
         self.limit = limit;
+        self.idle = Some((now_ticks, ready));
+        Some(window)
+    }
+
+    /// Called exactly once by the masked boot CPU if an independent subject
+    /// occupied the CPU after a genuine expiration. Never extend the period
+    /// or forgive interrupt debt in the pending replenishment. Missed whole
+    /// periods are discarded, not accumulated.
+    pub fn resume_after_idle(&mut self, now_ticks: u64) -> Option<Window> {
+        let (stopped, pending) = self.idle?;
+        if now_ticks < stopped {
+            return None;
+        }
+        let now = u128::from(now_ticks) * TICK;
+        let skip = now.saturating_sub(self.start) / self.period;
+        let start = self.start.checked_add(skip.checked_mul(self.period)?)?;
+        let ready = pending.max(now);
+        let remaining = if skip == 0 {
+            self.limit.checked_sub(pending)?
+        } else {
+            self.quantum
+        };
+        let limit = ready
+            .checked_add(remaining)?
+            .min(start.checked_add(self.period)?);
+        let window = Window {
+            ready: tick(ready)?,
+            expires: tick(limit)?,
+        };
+        if window.ready >= window.expires {
+            return None;
+        }
+        self.start = start;
+        self.limit = limit;
+        self.idle = None;
         Some(window)
     }
 }
@@ -71,6 +118,64 @@ impl FirstBudget {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn idle_does_not_reset_debt_or_roll_forward_unused_time() {
+        let (mut b, _) = FirstBudget::new(0, 1_000_000_000, 10, 100).unwrap();
+        assert_eq!(b.resume_after_idle(1), None);
+        b.preempt_for_idle(13).unwrap();
+        assert_eq!(b.resume_after_idle(12), None);
+        assert_eq!(
+            b.resume_after_idle(105),
+            Some(Window {
+                ready: 105,
+                expires: 112
+            })
+        );
+        assert_eq!(b.resume_after_idle(110), None);
+        b.preempt_for_idle(112).unwrap();
+        assert_eq!(
+            b.resume_after_idle(496),
+            Some(Window {
+                ready: 496,
+                expires: 500
+            })
+        );
+        b.preempt_for_idle(500).unwrap();
+        assert_eq!(
+            b.resume_after_idle(600),
+            Some(Window {
+                ready: 600,
+                expires: 610
+            })
+        );
+        b.preempt_for_idle(610).unwrap();
+        assert_eq!(b.resume_after_idle(u64::MAX), None);
+        assert_eq!(
+            b.resume_after_idle(611),
+            Some(Window {
+                ready: 700,
+                expires: 710
+            })
+        );
+    }
+
+    #[test]
+    fn normal_expiry_cannot_replay_as_idle() {
+        let (mut b, _) = FirstBudget::new(0, 1_000_000_000, 10, 100).unwrap();
+        b.preempt(10).unwrap();
+        assert_eq!(b.resume_after_idle(20), None);
+        b.preempt_for_idle(110).unwrap();
+        assert_eq!(b.preempt(210), None);
+        assert_eq!(b.preempt_for_idle(210), None);
+        assert_eq!(
+            b.resume_after_idle(211),
+            Some(Window {
+                ready: 211,
+                expires: 221
+            })
+        );
+    }
 
     #[test]
     fn late_preemption_charges_the_next_period() {

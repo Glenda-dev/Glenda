@@ -3,6 +3,7 @@
 //! No service code may access these scheduler and admission records.
 pub(super) mod call;
 pub(super) mod direct;
+mod entry;
 mod handoff;
 mod host;
 mod rescue;
@@ -117,12 +118,19 @@ fn word(base: u64, offset: u64) -> u64 {
 
 impl Worker {
     fn rearm(&mut self, now: u64) {
+        let (now, limit) = match self.host.reserve.as_mut() {
+            Some(e) => e.open(now, self.host.deadline),
+            None => (now, u64::MAX),
+        };
         self.start = now;
         let end = now.checked_add(self.allowance - self.used).unwrap();
-        crate::preempt::arm_nested(end.min(self.host.deadline));
+        crate::preempt::arm_nested(end.min(self.host.deadline).min(limit));
     }
 
     fn charge(&mut self, now: u64) {
+        if let Some(e) = self.host.reserve.as_mut() {
+            e.charge(now, now.checked_sub(self.start).unwrap());
+        }
         self.elapsed = now.checked_sub(self.host.authorized_at).unwrap();
         self.used = self
             .used
@@ -148,6 +156,7 @@ impl Worker {
             op if USER_CONTEXT.contains(&op) && req.handle == glenda_core::invoke::SELF => {
                 Err(DENIED)
             }
+            0x418 if self.mode == Mode::Policy => self.reserve(&caller, req),
             0x40a => {
                 // SAFETY: One bounded snapshot of the first subject's TX.
                 let control =
@@ -301,6 +310,9 @@ pub(crate) fn budget(now: u64) -> bool {
     {
         let mut state = THREAD.try_lock().unwrap();
         let w = state.as_mut().unwrap();
+        if let Some(e) = w.host.reserve.as_mut() {
+            e.interrupt();
+        }
         w.charge(now);
         let resumed = machine::ticks();
         if w.used < w.allowance && resumed < w.host.deadline {
@@ -337,7 +349,12 @@ pub(crate) fn dispatch(req: Request) -> Option<Reply> {
     if !ACTIVE.load(Ordering::Acquire) {
         if req.number != INVOKE
             || !(matches!(req.method, 0x40a | 0x521 | 0x522 | 0x523 | 0x501 | 0x502)
-                || USER_CONTEXT.contains(&req.method))
+                || USER_CONTEXT.contains(&req.method)
+                || (req.method == 0x418
+                    && THREAD
+                        .lock()
+                        .as_ref()
+                        .is_some_and(|w| w.mode == Mode::Policy)))
         {
             return None;
         }
@@ -562,8 +579,15 @@ fn authorize(w: &mut Worker) -> Result<Instance, i64> {
     let ready = w.thread.instance();
     require(w.thread.activate(ready, &mut w.host) == Err(STALE));
     require(w.thread.permit(ready, &mut w.host) == Err(DENIED));
-    w.host.authorize(ready)?;
-    require(w.host.authorize(ready) == Err(STALE));
+    if w.mode == Mode::Policy {
+        require(w.host.authorize(ready) == Err(DENIED));
+        w.host.reserve.as_mut().ok_or(DENIED)?.claim(&w.thread)?;
+        w.host.authorize_reserve(ready)?;
+        require(w.host.authorize(ready) == Err(DENIED));
+    } else {
+        w.host.authorize(ready)?;
+        require(w.host.authorize(ready) == Err(STALE));
+    }
     w.thread.permit(ready, &mut w.host)
 }
 
@@ -617,7 +641,14 @@ fn launch_from(
         )
     };
     machine::activate(roots.0, roots.1);
-    THREAD.lock().as_mut().unwrap().rearm(machine::ticks());
+    {
+        let mut state = THREAD.lock();
+        let w = state.as_mut().unwrap();
+        if let Some(e) = w.host.reserve.as_mut() {
+            e.switch(w.thread.instance());
+        }
+        w.rearm(machine::ticks());
+    }
     if let Some(job) = job {
         require(matches!(mode, Mode::Exit | Mode::Scan));
         let p = core::ptr::from_mut(job).cast();
@@ -632,7 +663,7 @@ fn launch_from(
     }
     ACTIVE.store(false, Ordering::Release);
     require(RECEIVE.load(Ordering::Acquire).is_null());
-    let (paused, timing) = {
+    let (paused, timing, record) = {
         let mut state = THREAD.lock();
         let w = state.as_mut().unwrap();
         require(w.observed && previous == tls() && machine::root() == w.host.roots.0);
@@ -648,9 +679,17 @@ fn launch_from(
             };
             (r.id.principal, ns(w.used), ns(w.elapsed))
         });
-        (paused, timing)
+        let record = w
+            .host
+            .reserve
+            .as_mut()
+            .map(|e| e.finish(w.used, w.host.r.boot.clock_hz()));
+        (paused, timing, record)
     };
     machine::enable_preemption();
+    if let Some(r) = record {
+        r.emit();
+    }
     if let Some((principal, used, wall)) = timing {
         log(format_args!(
             "GLENDA:NATIVE_SLICE principal={principal} seq={seq} run_ns={used} wall_ns={wall}"
@@ -677,6 +716,9 @@ fn launch_from(
             && w.thread.instance().cpu == u64::MAX,
     );
     require(w.host.entry.is_none() && w.host.local.is_none() && w.host.roots == (0, 0));
+    if let Some(e) = w.host.reserve.take() {
+        e.retire();
+    }
     w.host.r.release()?;
     Ok(None)
 }

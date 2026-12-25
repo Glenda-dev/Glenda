@@ -1,5 +1,5 @@
-//! Boot-only pause experiment. The resident first subject still pays for
-//! the protected entries. No 0410 window or 0418 budget is synthesized.
+//! Boot-only pause experiment. The policy uses a dedicated reservation.
+//! Scans and ordinary work remain under the first subject.
 use super::*;
 use crate::{leaf::ReceiveJob, paging::PAGE};
 use glenda_core::cspace::NO_RESOURCE;
@@ -39,6 +39,9 @@ pub(super) fn serve() {
     // and the fixed offset of this reviewed three-register function.
     let pick = unsafe { core::mem::transmute::<u64, Pick>(image.entry) };
     for round in 0..=4 {
+        if round == 1 {
+            entry::exhaust();
+        }
         let facts = FACTS.lock().take().unwrap();
         require(facts.round == round && paused() == (1..=3).contains(&round));
         let choose = |class: u64, [a, b]: [u64; 2]| {
@@ -214,6 +217,7 @@ pub(super) fn run(
     };
     prepare(0, 3, Some(job.image()))?;
     install(boot, part(3), low, ram, Mode::Policy, 9, Some(job.policy()))?;
+    entry::install();
     let cpu = THREAD.lock().as_ref().unwrap().host.r.cpu;
     require(cpu <= 255);
     let mut pages = Pages::reserve(boot, ram)?;

@@ -1,5 +1,6 @@
 //! The first subject has one boot-CPU budget. No other task can run during
-//! replenishment, and secondary processors do not share this state.
+//! ordinary replenishment. An explicitly reserved boot carrier can own
+//! the timer instead, while the first subject is off CPU.
 
 use crate::{
     machine,
@@ -11,6 +12,7 @@ use spin::Mutex;
 
 static PROBE: AtomicBool = AtomicBool::new(true);
 static REPLENISHMENTS: AtomicU64 = AtomicU64::new(0);
+static RESERVED: AtomicBool = AtomicBool::new(false);
 static FIRST_END: AtomicU64 = AtomicU64::new(0);
 static BUDGET: Mutex<Option<FirstBudget>> = Mutex::new(None);
 
@@ -68,11 +70,58 @@ pub fn finish() {
     ));
 }
 
+/// Called on the masked boot CPU only after the exact rescue owner was
+/// admitted. Consume the tail of the ordinary window before changing owner.
+pub(super) fn withhold_first() -> (u64, u64) {
+    let end = FIRST_END.load(Ordering::Relaxed);
+    while machine::ticks() < end {
+        core::hint::spin_loop()
+    }
+    let now = machine::ticks();
+    if RESERVED.swap(true, Ordering::Relaxed) {
+        fail("nested reserve")
+    }
+    BUDGET
+        .lock()
+        .as_mut()
+        .and_then(|b| b.preempt_for_idle(now))
+        .unwrap_or_else(|| fail("reserve transition"));
+    (end, now)
+}
+
+/// No part of the independent interval belongs to the first subject.
+pub(super) fn restore_first() -> (u64, u64, u64) {
+    if !RESERVED.swap(false, Ordering::Relaxed) {
+        fail("reserve owner")
+    }
+    let now = machine::ticks();
+    let window = BUDGET
+        .lock()
+        .as_mut()
+        .and_then(|b| b.resume_after_idle(now))
+        .unwrap_or_else(|| fail("resume calendar"));
+    while machine::ticks() < window.ready {
+        core::hint::spin_loop()
+    }
+    REPLENISHMENTS.fetch_add(1, Ordering::Relaxed);
+    FIRST_END.store(window.expires, Ordering::Relaxed);
+    machine::arm_timer(window.expires).unwrap_or_else(|e| fail(e));
+    (now, window.ready, window.expires)
+}
+
 /// A boot-only nested execution can shorten the hardware deadline, but
 /// must never extend or reset the owner's existing period or allowance.
 /// The boot CPU changes deadlines only with interrupts masked.
 pub(super) fn arm_nested(limit: u64) {
-    machine::arm_timer(FIRST_END.load(Ordering::Relaxed).min(limit)).unwrap_or_else(|e| fail(e));
+    let target = if RESERVED.load(Ordering::Relaxed) {
+        if limit == u64::MAX {
+            return;
+        }
+        limit
+    } else {
+        FIRST_END.load(Ordering::Relaxed).min(limit)
+    };
+    machine::arm_timer(target).unwrap_or_else(|e| fail(e));
 }
 
 #[unsafe(no_mangle)]
@@ -84,7 +133,7 @@ pub(crate) extern "C" fn glenda_budget_irq() {
     // The boot CPU is the sole owner. Normal code accesses this slot only
     // while IRQs are masked. Nested interrupts cannot contend with this one.
     let now = machine::ticks();
-    if now < FIRST_END.load(Ordering::Relaxed) {
+    if RESERVED.load(Ordering::Relaxed) || now < FIRST_END.load(Ordering::Relaxed) {
         // A shorter nested limit fired. Do not replenish the owner early.
         if !crate::carrier::budget(now) {
             fail("early boot timer");

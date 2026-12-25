@@ -1,7 +1,7 @@
 """Host-only checks for the versioned boot diagnostic transcript."""
 import unittest
 
-from go_runtime import EVENTS, MARKERS, SCAN, DECISION, verify
+from go_runtime import ENTRY, POLICY, EVENTS, MARKERS, SCAN, DECISION, verify
 
 INDEX = "1" * 64
 TIMING = " n=1000 ticks=1000 p50=1 p99=1 p999=1 max=1"
@@ -13,6 +13,12 @@ class DiagnosticTranscript(unittest.TestCase):
         lines = []
         scan = 0
         for event in events:
+            if event in ENTRY:
+                t = (ENTRY.index(event)+1)*10000000
+                charged = 2000000 if event == ENTRY[1] else 1000
+                event += (f" due={t} start={t+1} end={t+charged+2000} ready={t+charged+3000} expires={t+charged+4000}"
+                          f" charged={charged} hz=1000000000 irq=1 denied=1 reject={t+300}"
+                          f" next={t+500} retry={t+501}")
             if event in DECISION:
                 event += " cursor=0 " + (
                     "tasks=16387,0 pages=1,0 task=16387 page=1",
@@ -26,7 +32,10 @@ class DiagnosticTranscript(unittest.TestCase):
             if event == "GLENDA:GO_ID":
                 event += " machine=183 index=" + INDEX
             if event.startswith("GLENDA:NATIVE_SLICE "):
-                event += " run_ns=1000 wall_ns=3000"
+                if event == POLICY[1] and ENTRY[1] in events:
+                    event += " run_ns=2000000 wall_ns=3000000"
+                else:
+                    event += " run_ns=1000 wall_ns=3000"
             if event.startswith("GLENDA:GO_METRIC "):
                 event += TIMING
             if event.startswith("GLENDA:GO_RETIRE "):
@@ -74,6 +83,22 @@ class DiagnosticTranscript(unittest.TestCase):
             self.assertIn(before, serial)
             with self.subTest(before=before), self.assertRaises(RuntimeError):
                 verify(serial.replace(before, after, 1), "aarch64", INDEX)
+
+    def test_reservation_calendar_and_settlement(self):
+        serial = self.serial(MARKERS)
+        for before, after in [(b"refs=1", b"refs=2"), (b"ns=2000000 period", b"ns=3000000 period"),
+                              (b"start=10000001", b"start=9999999"),
+                              (b"charged=1000", b"charged=900"),
+                              (b"due=20000000", b"due=10000000"),
+                              (b"retry=20000501", b"retry=20000499"),
+                              (b"next=20000500", b"next=20000490"),
+                              (b"denied=1", b"denied=15"),
+                              (b"expires=10005000", b"expires=12005000"),
+                              (b"hz=1000000000", b"hz=0"),
+                              (b"live=0", b"live=1"), (b"irq=1", b"irq=0")]:
+            self.assertIn(before, serial)
+            with self.subTest(before=before), self.assertRaises(RuntimeError):
+                verify(serial.replace(before, after), "aarch64", INDEX)
 
     def test_legacy_is_explicit(self):
         for version, events in EVENTS.items():

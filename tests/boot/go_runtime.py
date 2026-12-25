@@ -21,7 +21,7 @@ LEGACY = (
 )
 
 
-VERSION = 10
+VERSION = 11
 SCHEMA = f"glenda-go-runtime-v{VERSION}"
 RETIRE = re.compile(r"GLENDA:GO_RETIRE generation=([0-9]+) tables=([0-9]+) scrubbed=([0-9]+)")
 TRANSFER = "GLENDA:GO_TRANSFER tasks=2 stacks=2 guards=3 tls=2 replies=1 ack=1"
@@ -92,14 +92,48 @@ PICK = re.compile(r"GLENDA:NATIVE_PICK round=([0-4]) cursor=([0-9]{1,5}) tasks=(
 SCAN = "GLENDA:NATIVE_SLICE principal=scan seq=5"
 POLICY = tuple(f"GLENDA:NATIVE_SLICE principal=16393 seq={5+4*i}" for i in range(5))
 DECISION = tuple(f"GLENDA:NATIVE_PICK round={i}" for i in range(5))
-MARKERS = V9[:V9.index(SLICES[0])] + (
+V10 = V9[:V9.index(SLICES[0])] + (
     POLICY[0], DECISION[0], SLICES[0], HANDOFF[0],
     "GLENDA:NATIVE_PAUSE ordinary=0 cache=0 frames=2 roots=1",
     POLICY[1], DECISION[1], SCAN, POLICY[2], DECISION[2], SCAN,
     POLICY[3], DECISION[3], POLICY[4], DECISION[4], SLICES[1], HANDOFF[1],
     "GLENDA:NATIVE_RESCUE scans=2 pages=3 exhausted=2 ordinary=denied stale=denied scrubbed=3",
 ) + V9[V9.index(SLICES[2]):]
-EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: MARKERS}
+BIND = "GLENDA:ENTRY_BIND id=1073741968 cpu=0 ns=2000000 period=10000000 refs=1 duplicate=busy ordinary=denied"
+RELEASE = "GLENDA:ENTRY_RELEASE id=1073741968 live=0 stale=denied"
+ENTRY = tuple(f"GLENDA:ENTRY_SLICE seq={5+4*i}" for i in range(5))
+CLOCK = re.compile(r"GLENDA:ENTRY_SLICE seq=(\d+) due=(\d+) start=(\d+) end=(\d+) ready=(\d+) expires=(\d+)"
+                   r" charged=(\d+) hz=(\d+) irq=(\d+) denied=(\d+) reject=(\d+) next=(\d+) retry=(\d+)", re.ASCII)
+MARKERS = tuple(item for marker in V10 for item in (
+    ((BIND,) if marker == POLICY[0] else ())
+    + ((ENTRY[POLICY.index(marker)],) if marker in POLICY else ())
+    + (marker,) + ((RELEASE,) if marker == POLICY[-1] else ())
+))
+EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: V10, 11: MARKERS}
+
+
+def reservation(line, previous, clock, phase):
+    match = CLOCK.fullmatch(line)
+    check(match is not None, "invalid reserve record")
+    values = tuple(map(int, match.groups()))
+    seq, due, start, end, ready, expires, charged, hz, irq, denied, reject, boundary, retry = values
+    check(max(values) < 2**64 and hz >= 1000 and hz % 100 == 0 and clock in (None, hz), "invalid reserve clock")
+    check(0 < previous <= due <= start < end <= ready < expires and
+          (expires-ready)*1000 <= hz+999 and 0 < charged <= end-start,
+          "overlap, reset or inflated first-subject credit")
+    period = hz // 100
+    check(irq <= charged and denied <= 1 + (end-start)//period, "impossible reserve counts")
+    if denied:
+        check(phase in (None, boundary % period), "shifted reserve period")
+        phase = boundary % period
+        check(start <= reject < boundary <= retry <= end and
+              (boundary-reject)*100 <= hz and (retry-reject) <= end-start-charged,
+              "invalid reserve replenishment")
+    else:
+        check(reject == boundary == retry == 0, "spurious reserve denial")
+    if seq == 9:
+        check(irq > 0 and denied > 0 and charged >= hz//500, "no in-pause exhaustion interrupt")
+    return expires, hz, phase, (seq, charged*1_000_000_000//hz)
 
 
 def decision(line, tasks, pages):
@@ -190,12 +224,20 @@ def verify(serial, arch, index, *, version=VERSION, slices=None):
     dispatch_wall = policy_wall = 0
     tasks, pages = [16394, 16395], [2, 3]
     pending = None
+    previous, clock, phase, charge = 1, None, None, None
     for line in lines:
-        if line.startswith("GLENDA:NATIVE_SLICE"):
+        if line.startswith("GLENDA:ENTRY_SLICE"):
+            check(version >= 11 and charge is None, "unexpected reserve charge")
+            previous, clock, phase, charge = reservation(line, previous, clock, phase)
+            seen.append(f"GLENDA:ENTRY_SLICE seq={charge[0]}")
+        elif line.startswith("GLENDA:NATIVE_SLICE"):
             match = SLICE.fullmatch(line)
             check(match is not None, "invalid native budget record")
             principal, seq, run, wall = map(int, match.groups()[1:])
             check(0 < run < 64_000_000 and run <= wall < 2_000_000_000, "native budget overrun")
+            if version >= 11 and principal == 16393:
+                check(charge == (seq, run), "unmatched reserve settlement")
+                charge = None
             if version >= 9 and principal in (16391, 16392):
                 dispatch_wall += wall
                 check(dispatch_wall < 2_000_000_000, "dispatch deadline")
@@ -242,7 +284,7 @@ def verify(serial, arch, index, *, version=VERSION, slices=None):
             check(line == f"GLENDA:GO_ID machine={PLATFORMS[arch][0]} index={index}",
                   "different machine or signed catalog")
             seen.append("GLENDA:GO_ID")
-        elif line in LEGACY or line.startswith(("GLENDA:GO_", "GLENDA:NATIVE_", "GLENDA:MODULE ", "GLENDA:UNLOAD ")):
+        elif line in LEGACY or line.startswith(("GLENDA:GO_", "GLENDA:ENTRY_", "GLENDA:NATIVE_", "GLENDA:MODULE ", "GLENDA:UNLOAD ")):
             seen.append(line)
     check(tuple(seen) == EVENTS[version],
           "missing, duplicate or out-of-order runtime evidence")

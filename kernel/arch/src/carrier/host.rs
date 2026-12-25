@@ -234,6 +234,7 @@ impl Reservation {
 
 pub(super) struct Backend {
     pub r: Reservation,
+    pub(super) reserve: Option<entry::Entry>,
     pub(super) image: Option<glenda_module::Image>,
     pub(super) peer_image: bool,
     pub(super) chain: bool,
@@ -254,6 +255,7 @@ impl Backend {
     pub fn new(r: Reservation, image: Option<glenda_module::Image>) -> Self {
         Self {
             r,
+            reserve: None,
             image,
             peer_image: false,
             chain: false,
@@ -295,6 +297,18 @@ impl Backend {
     /// A one-shot limit nested inside the first subject's existing budget.
     /// Only the signed boot driver can issue this, never a service caller.
     pub fn authorize(&mut self, ready: Instance) -> Result<()> {
+        if self.reserve.is_some() {
+            return Err(DENIED);
+        }
+        self.authorize_time(ready)
+    }
+    pub(super) fn authorize_reserve(&mut self, ready: Instance) -> Result<()> {
+        if self.reserve.is_none() {
+            return Err(DENIED);
+        }
+        self.authorize_time(ready)
+    }
+    fn authorize_time(&mut self, ready: Instance) -> Result<()> {
         if self.ready != Some(ready) || self.deadline != 0 {
             return Err(STALE);
         }
