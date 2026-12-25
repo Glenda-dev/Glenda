@@ -120,6 +120,21 @@ glenda_user_read_kernel:
     word r12,72,1
     word r12,128,1
     word r12,192,3
+    invoke 0x49,0x60d,3,10,20,0,0,30,0x474c0001,41
+    word r12,192,3
+    invoke 0x49,0x60d,3,10,20,-16,41,1,0x474c0001,41
+    invoke 0x46,0x60f,7,11,22,-10,0,0,0x474c0001,33
+    invoke r13,0x517,1,41,0,-6,0,0
+    invoke r13,0x515,1,41,0,-11,0,0
+    invoke r13,0x515,1,41,1,-12,0,0
+    invoke r13,0x516,1,41,0,0,0,0
+    invoke r13,0x515,1,41,-1,0,0,30
+    invoke r13,0x515,1,41,0,-6,0,0
+    invoke rbx,0x702,0,0,0,0,1,4
+    word r12,64,1
+    word r12,72,1
+    word r12,128,1
+    word r12,192,4
 .Lqueued:
     add r14,128
     add r15,128
@@ -195,6 +210,42 @@ glenda_receiver_fixture:
     .endm
     receive_call 2
     receive_call 3
+    .macro receive_short id
+    mov rdi,r14
+    mov esi,0x60e
+    mov rdx,-1
+    xor r10d,r10d
+    xor r8d,r8d
+    xor r9d,r9d
+    mov eax,0x474c0001
+    syscall
+    .if \id == 4
+    .global glenda_user_short_return
+glenda_user_short_return:
+    .endif
+    expect rax,0
+    expect rdx,9
+    expect r8,\id
+    expect rdi,3
+    expect rsi,10
+    expect r10,20
+    mov r15,r8
+    lea rbx,[rsi+r10]
+    // Short may not overwrite the last Call control record.
+    word r12,0,3
+    word r12,88,33
+    .if \id == 5
+    mov rax,{timer_page}
+.Lshort_irq:
+    cmp qword ptr [rax],2
+    jne .Lshort_irq
+    invoke r14,0x603,r15,0,0,0,1,-1
+    .endif
+    invoke r14,0x602,r15,0,rbx,0,0,0
+    invoke r14,0x602,r15,0,30,-6,0,0
+    .endm
+    receive_short 4
+    receive_short 5
     invoke r14,0x615,-1,0,0,-11,0,0
 .Lok:
     xor edx,edx

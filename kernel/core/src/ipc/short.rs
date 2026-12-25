@@ -109,6 +109,20 @@ impl<const N: usize, const C: usize> Channel<'_, N, C> {
         r: Receiver<D>,
         token: Accept,
     ) -> Result<[u64; 6], i64> {
+        self.try_short(h, args, cpu, now, r, Some(token))
+    }
+
+    /// A missing or temporarily ineligible waiter is a miss only after the
+    /// sender's authority, method and private slot have been checked.
+    pub(super) fn try_short<const D: usize>(
+        &mut self,
+        h: u64,
+        args: [u64; 4],
+        cpu: u64,
+        now: u64,
+        r: Receiver<D>,
+        token: Option<Accept>,
+    ) -> Result<[u64; 6], i64> {
         let v = access(self.sender, h, 6, self.oid, SEND)?;
         let [op, a, b, cookie] = args;
         if op > u32::MAX as u64 {
@@ -124,7 +138,7 @@ impl<const N: usize, const C: usize> Channel<'_, N, C> {
             return Err(CLOSED);
         }
         let w = self.accepting.ok_or(AGAIN)?;
-        if token != w.token
+        if token != Some(w.token)
             || w.cpu != cpu
             || w.head != self.head
             || expired(w.deadline, now)
@@ -207,7 +221,11 @@ impl<const N: usize, const C: usize> Channel<'_, N, C> {
     }
 
     pub fn resume_short(&mut self) -> Result<Reply, i64> {
-        let f = self.direct.as_mut().filter(|f| !f.pending).ok_or(STALE)?;
+        let f = self
+            .direct
+            .as_mut()
+            .filter(|f| !f.pending && !f.abandoned)
+            .ok_or(STALE)?;
         let Kind::Short(cookie) = f.kind else {
             return Err(STALE);
         };
@@ -226,7 +244,9 @@ impl<const N: usize, const C: usize> Channel<'_, N, C> {
         let f = self
             .direct
             .as_mut()
-            .filter(|f| f.kind == Kind::Short(cookie) && f.result.is_none())
+            .filter(|f| {
+                f.kind == Kind::Short(cookie) && f.pending && !f.abandoned && f.result.is_none()
+            })
             .ok_or(STALE)?;
         f.cancel = true;
         Ok(())
@@ -238,10 +258,47 @@ impl<const N: usize, const C: usize> Channel<'_, N, C> {
         }
         let f = self
             .direct
-            .filter(|f| f.kind == Kind::Short(cookie) && f.pending)
+            .filter(|f| f.kind == Kind::Short(cookie) && f.pending && !f.abandoned)
             .ok_or(STALE)?;
         let result = f.result.ok_or(AGAIN)?;
         self.direct = None;
         Ok(result)
+    }
+
+    pub(super) fn collect_short_until(
+        &mut self,
+        epoch: u64,
+        cookie: u64,
+        deadline: u64,
+        now: u64,
+    ) -> Result<Option<Reply>, i64> {
+        match self.collect_short(epoch, cookie) {
+            Ok(r) => Ok(Some(r)),
+            Err(AGAIN) if deadline != 0 => {
+                if expired(deadline, now) {
+                    Err(TIMEOUT)
+                } else {
+                    Ok(None)
+                }
+            }
+            Err(code) => Err(code),
+        }
+    }
+
+    /// Each Channel belongs to exactly one sending thread. A death must
+    /// retain an admitted lease, but must never signal a replacement thread.
+    pub(super) fn abandon_short(&mut self) -> Result<(), i64> {
+        let f = self
+            .direct
+            .as_mut()
+            .filter(|f| matches!(f.kind, Kind::Short(_)) && !f.abandoned)
+            .ok_or(STALE)?;
+        if f.result.is_some() {
+            self.direct = None;
+        } else {
+            f.cancel = true;
+            f.abandoned = true;
+        }
+        Ok(())
     }
 }

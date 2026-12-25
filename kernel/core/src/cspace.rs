@@ -198,6 +198,18 @@ impl<const N: usize> Space<N> {
     }
 
     pub fn derive(&mut self, h: u64, rights: u64, tag: u64) -> Result<u64, i64> {
+        self.derive_at(h, rights, tag, None)
+    }
+
+    /// A trusted constructor can assign a documented initial handle. Keep all
+    /// the same parent, rights, tag and slot generation checks as a user Dup.
+    pub(crate) fn derive_at(
+        &mut self,
+        h: u64,
+        rights: u64,
+        tag: u64,
+        target: Option<u64>,
+    ) -> Result<u64, i64> {
         let n = self.resolve(h)?;
         let node = self.node(n);
         let view = node.view;
@@ -212,7 +224,11 @@ impl<const N: usize> Space<N> {
         {
             return Err(DENIED);
         }
-        let child = self.free_handle()?;
+        let child = match target {
+            Some(0) => return Err(INVALID),
+            Some(h) => h,
+            None => self.free_handle()?,
+        };
         self.insert(
             child,
             Node {

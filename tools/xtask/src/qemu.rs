@@ -369,6 +369,7 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Resul
             "GLENDA:TIMER".into(),
             "GLENDA:ISOLATION".into(),
             "GLENDA:USER_CALL immediate=66 pending=66 timer=1 ordinary=AGAIN".into(),
+            "GLENDA:USER_SHORT tag=9 immediate=30 pending=30 cookie=41 timer=1".into(),
             "GLENDA:USER_REPLY".into(),
             "GLENDA:USER_CANCEL".into(),
             "GLENDA:USER".into(),

@@ -1,5 +1,5 @@
 //! Two unprivileged ABI 1 programs, with disjoint address spaces, stacks,
-//! windows and capability tables. Only the immutable code page is shared.
+//! windows and capability tables. Only the immutable code pages are shared.
 //! The boot CPU switches between saved user continuations. Kernel stacks
 //! never contain a live service frame.
 
@@ -21,6 +21,7 @@ use glenda_core::{
 use spin::{Mutex, MutexGuard, Once};
 
 const CODE: u64 = 0x1_0000;
+const CODE_BYTES: u64 = 2 * PAGE;
 pub const RX: u64 = 0x2_0000;
 const TX: u64 = 0x2_1000;
 const STACK: u64 = 0x3_0000;
@@ -43,7 +44,7 @@ impl Mapping {
         let stack = tables.allocate()?;
         let tx = tables.allocate()?;
         let rx = tables.allocate()?;
-        tables.map(root, CODE, code, PAGE, USER | 5, 0)?;
+        tables.map(root, CODE, code, CODE_BYTES, USER | 5, 0)?;
         tables.map(root, STACK, stack, PAGE, USER | 3, 0)?;
         tables.map(root, TX, tx, PAGE, USER | 3, 0)?;
         tables.map(root, RX, rx, PAGE, USER | 1, 0)?;
@@ -185,7 +186,7 @@ pub fn enter() -> ! {
 #[unsafe(no_mangle)]
 pub(crate) extern "C" fn glenda_user_dispatch(regs: &mut [u64; 32], cause: u64, pc: u64) -> u64 {
     let thread = TEST.get().expect("unexpected user trap");
-    if !(CODE..CODE + PAGE).contains(&pc) || regs[machine::USER_SP] != STACK + PAGE {
+    if !(CODE..CODE + CODE_BYTES).contains(&pc) || regs[machine::USER_SP] != STACK + PAGE {
         fail("invalid fixture state");
     }
     if cause == machine::TIMER_CAUSE {
@@ -228,7 +229,7 @@ pub(crate) extern "C" fn glenda_user_dispatch(regs: &mut [u64; 32], cause: u64, 
         log(format_args!("user cause={cause:#x} pc={pc:#x}"));
         fail("unexpected user trap");
     };
-    if !(CODE..CODE + PAGE).contains(&next) {
+    if !(CODE..CODE + CODE_BYTES).contains(&next) {
         fail("unsafe user return");
     }
     let [h, method, a, b, c, d] = machine::INPUTS;

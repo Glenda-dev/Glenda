@@ -241,3 +241,186 @@ fn retiring_receiver_resolves_unknown_and_exit_disallows_reuse() {
         );
     });
 }
+
+fn listen(end: u64) -> Request {
+    call(RECEIVE_HANDLE, 0x60e, [end, 0, 0, 0])
+}
+
+fn short() -> Request {
+    call(
+        crate::ipc::native::TAGGED_SEND_HANDLE,
+        0x60d,
+        [3, 10, 20, 41],
+    )
+}
+
+#[test]
+fn short_admission_needs_a_live_local_waiter_and_exclusive_slot() {
+    use crate::ipc::native::TAGGED_SEND_HANDLE as TAGGED;
+    run(true, |boot, pair, w| {
+        let grant = pair.invoke(boot, Sender, call(0x48, 1, [0; 4]), 100, &mut w[0]);
+        assert_eq!(grant, Reply::error(BAD_HANDLE));
+        for (req, code) in [
+            (call(TAGGED, 0x60d, [1 << 32, 0, 0, 41]), -8),
+            (call(TAGGED, 0x60d, [3, 10, 20, 0]), INVALID),
+            (call(TAGGED, 0x60e, [2000, 0, 0, 0]), DENIED),
+            (call(TAGGED, 0x60d | (1 << 32), [3, 10, 20, 41]), INVALID),
+            (call(USER_SELF, 0x516, [1, 41, 1, 0]), INVALID),
+            (short(), AGAIN),
+        ] {
+            assert_eq!(send(boot, pair, w, Sender, req, 2000), error(code));
+        }
+        assert_eq!(send(boot, pair, w, Receiver, accept(1500), 0), Park);
+        assert_eq!(send(boot, pair, w, Sender, short(), 2000), error(AGAIN));
+        assert_eq!(pair.poll(Receiver, 1500, false), Some(Reply::error(-12)));
+        assert_eq!(send(boot, pair, w, Receiver, listen(2000), 0), Park);
+        assert_eq!(
+            send(boot, pair, w, Sender, invoke_call(), 2000),
+            error(AGAIN)
+        );
+        for until in [0, 999, 1000] {
+            assert_eq!(send(boot, pair, w, Sender, short(), until), error(AGAIN));
+        }
+        let [s, r] = w;
+        assert_eq!(
+            pair.scheduled(
+                boot,
+                Sender,
+                short(),
+                Execution {
+                    ticks: 100,
+                    cpu: 1,
+                    receiver_until_ns: 2000
+                },
+                s,
+                r
+            ),
+            error(AGAIN)
+        );
+        assert_eq!(pair.parked(Receiver), Some(2000));
+        assert_eq!(
+            send(boot, pair, w, Sender, short(), 2000),
+            Dispatch::Short([0, 9, 71, 3, 10, 20])
+        );
+        assert_eq!(pair.poll(Sender, 1050, true), Some(Reply(-16, 41, 1)));
+        for req in [short(), invoke_call()] {
+            assert_eq!(send(boot, pair, w, Sender, req, 2000), error(BUSY));
+        }
+        assert_eq!(pair.cursors(), (0, 0, 0, 1));
+    });
+}
+
+#[test]
+fn short_six_register_return_never_touches_control_and_timeout_is_non_consuming() {
+    for early in [false, true] {
+        // Short is a base service even when optional Endpoint.Call is absent.
+        run(false, |boot, pair, w| {
+            let settle = |op, end| call(USER_SELF, op, [1, 41, end, 0]);
+            let reply = call(RECEIVE_HANDLE, 0x602, [71, 0, 30, 0]);
+            assert_eq!(send(boot, pair, w, Receiver, listen(u64::MAX), 0), Park);
+            assert_eq!(
+                send(boot, pair, w, Sender, short(), 2000),
+                Dispatch::Short([0, 9, 71, 3, 10, 20])
+            );
+            assert!(w.iter().all(|window| window.control == [0xaa; 1024]));
+            assert_eq!(pair.poll(Sender, 1000, false), None);
+            if early {
+                assert_eq!(pair.poll(Sender, 1050, true), Some(Reply(-16, 41, 1)));
+                for (request, code) in [
+                    (settle(0x515, 0), AGAIN),
+                    (settle(0x515, 1), -12),
+                    (call(USER_SELF, 0x515, [2, 41, 0, 0]), STALE),
+                    (call(USER_SELF, 0x516, [1, 71, 0, 0]), STALE),
+                ] {
+                    assert_eq!(send(boot, pair, w, Sender, request, 0), error(code));
+                }
+                assert_eq!(send(boot, pair, w, Sender, settle(0x515, 1300), 0), Park);
+                assert_eq!(pair.poll(Sender, 1200, false), None);
+                assert_eq!(pair.poll(Sender, 1300, false), Some(Reply::error(-12)));
+                assert_eq!(
+                    send(boot, pair, w, Sender, settle(0x516, 0), 0),
+                    Return(Reply(0, 0, 0))
+                );
+                assert_eq!(
+                    send(
+                        boot,
+                        pair,
+                        w,
+                        Receiver,
+                        call(RECEIVE_HANDLE, 0x603, [71, 0, 0, 0]),
+                        0
+                    ),
+                    Return(Reply(0, 1, u64::MAX))
+                );
+                assert_eq!(
+                    send(boot, pair, w, Sender, settle(0x515, u64::MAX), 0),
+                    Park
+                );
+            }
+            assert_eq!(
+                send(boot, pair, w, Receiver, reply, 0),
+                Return(Reply(0, 0, 0))
+            );
+            assert_eq!(pair.poll(Sender, 1400, true), Some(Reply(0, 0, 30)));
+            assert_eq!(pair.poll(Sender, 1400, true), None);
+            assert_eq!(
+                send(boot, pair, w, Sender, settle(0x515, 0), 0),
+                error(STALE)
+            );
+            assert_eq!(send(boot, pair, w, Receiver, reply, 0), error(STALE));
+            assert_eq!(pair.cursors(), (0, 0, 0, if early { 2 } else { 1 }));
+            assert!(w.iter().all(|window| window.control == [0xaa; 1024]));
+        });
+    }
+}
+
+#[test]
+fn short_ordinary_wake_and_both_retirement_orders_are_terminal() {
+    run(true, |boot, pair, w| {
+        assert_eq!(send(boot, pair, w, Receiver, listen(u64::MAX), 0), Park);
+        set(&mut w[0].sqe, 0, SEND_HANDLE);
+        set(&mut w[0].sqe, 8, 41);
+        assert_eq!(
+            send(
+                boot,
+                pair,
+                w,
+                Sender,
+                call(USER_SELF, 0x510, [1, 0, 1, 0]),
+                0
+            ),
+            Return(Reply(0, 1, 1))
+        );
+        assert_eq!(pair.poll(Receiver, 1100, false), Some(Reply::error(AGAIN)));
+        assert_eq!(
+            send(boot, pair, w, Receiver, listen(u64::MAX), 0),
+            error(AGAIN)
+        );
+    });
+    for first in [Receiver, Sender] {
+        run(true, |boot, pair, w| {
+            assert_eq!(send(boot, pair, w, Receiver, listen(u64::MAX), 0), Park);
+            assert_eq!(
+                send(boot, pair, w, Sender, short(), 2000),
+                Dispatch::Short([0, 9, 71, 3, 10, 20])
+            );
+            assert_eq!(pair.poll(Sender, 1050, true), Some(Reply(-16, 41, 1)));
+            pair.retire(first).unwrap();
+            if first == Sender {
+                let reply = call(RECEIVE_HANDLE, 0x602, [71, 0, 30, 0]);
+                assert_eq!(
+                    send(boot, pair, w, Receiver, reply, 0),
+                    Return(Reply(0, 0, 0))
+                );
+                assert_eq!(pair.cursors(), (0, 0, 0, 1));
+                pair.retire(Receiver).unwrap();
+            } else {
+                let collect = call(USER_SELF, 0x515, [1, 41, 0, 0]);
+                assert_eq!(send(boot, pair, w, Sender, collect, 0), error(-20));
+                assert_eq!(send(boot, pair, w, Sender, collect, 0), error(STALE));
+                pair.retire(Sender).unwrap();
+            }
+            assert_eq!(pair.poll(Sender, 1200, true), None);
+        });
+    }
+}

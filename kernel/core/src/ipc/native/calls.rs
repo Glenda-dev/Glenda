@@ -4,7 +4,7 @@ use super::*;
 use crate::{
     cspace::{BUSY, STALE},
     invoke::{USER_ADDRESS, USER_SPACE},
-    ipc::{AcceptCall, CallTarget, Caller},
+    ipc::{Accept, AcceptCall, CallTarget, Caller, short::Kind},
 };
 
 pub const CALL_FEATURE: u64 = 1 << 8;
@@ -17,6 +17,8 @@ pub enum Dispatch {
     Park,
     /// Save the caller and resume the receiver's parked 0615 with this reply.
     Deliver(Reply),
+    /// A successful 060E has six outputs and leaves both control areas alone.
+    Short([u64; 6]),
 }
 
 /// Snapshot from the scheduler under the same lock as both windows. A
@@ -29,15 +31,44 @@ pub struct Execution {
 }
 
 #[derive(Clone, Copy)]
+enum Listener {
+    Short(Accept),
+    Call(AcceptCall),
+}
+
+#[derive(Clone, Copy)]
+enum Key {
+    Short(u64),
+    Call(u64),
+}
+
+impl Key {
+    fn collect(
+        self,
+        channel: &mut Channel<'_, CAPACITY, 16>,
+        caller: Caller,
+        epoch: u64,
+        deadline: u64,
+        now: u64,
+    ) -> Result<Option<Reply>, i64> {
+        match self {
+            Self::Short(cookie) => channel.collect_short_until(epoch, cookie, deadline, now),
+            Self::Call(id) => channel.collect_call(caller, epoch, id, deadline, now),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 enum Waiting {
     Call,
-    Collect { epoch: u64, id: u64, deadline: u64 },
+    Short,
+    Collect { epoch: u64, key: Key, deadline: u64 },
 }
 
 pub(super) struct State {
     pub(super) generation: u64,
     caller: Caller,
-    accept: Option<(AcceptCall, u64)>,
+    accept: Option<(Listener, u64)>,
     waiting: Option<Waiting>,
     retired: [bool; 2],
 }
@@ -90,7 +121,7 @@ impl Pair<'_> {
         receiver: &mut W,
     ) -> Dispatch {
         let op = req.method as u32;
-        if req.number != INVOKE || !matches!(op, 0x60f | 0x615 | 0x517 | 0x518) {
+        if req.number != INVOKE || !matches!(op, 0x60d..=0x60f | 0x615 | 0x515..=0x518) {
             let window = match role {
                 UserRole::Sender => sender,
                 UserRole::Receiver => receiver,
@@ -119,8 +150,8 @@ impl Pair<'_> {
             return Err(WRONG_TYPE);
         }
         let authorized = match op {
-            0x60f => role == UserRole::Sender && v.rights & SEND != 0,
-            0x615 => role == UserRole::Receiver && v.rights & RECV != 0,
+            0x60d | 0x60f => role == UserRole::Sender && v.rights & SEND != 0,
+            0x60e | 0x615 => role == UserRole::Receiver && v.rights & RECV != 0,
             _ => h == USER_SELF,
         };
         if !authorized {
@@ -129,7 +160,7 @@ impl Pair<'_> {
         if req.method >> 32 != 0 {
             return Err(INVALID);
         }
-        if boot.features() & CALL_FEATURE == 0 {
+        if matches!(op, 0x60f | 0x615 | 0x517 | 0x518) && boot.features() & CALL_FEATURE == 0 {
             return Err(UNSUPPORTED);
         }
         let now = boot.now_ns(run.ticks);
@@ -143,46 +174,76 @@ impl Pair<'_> {
         let ch = &mut self.channel;
         let caller = self.calls.caller;
         match op {
-            0x615 if b | c | d == 0 => {
+            0x60e | 0x615 if b | c | d == 0 => {
                 if h != RECEIVE_HANDLE {
                     return Err(DENIED);
                 }
-                let token = ch.accept_call(ep, a, now)?;
+                let token = if op == 0x615 {
+                    Listener::Call(ch.accept_call(ep, a, now)?)
+                } else {
+                    Listener::Short(ch.accept(ep, run.cpu.into(), a, now)?)
+                };
                 self.calls.accept = Some((token, a));
                 Ok(Dispatch::Park)
+            }
+            0x60d => {
+                let target = match self.calls.accept {
+                    Some((Listener::Short(token), _)) if run.receiver_until_ns > now => Some(token),
+                    _ => None,
+                };
+                let registers = ch.try_short(h, req.args, run.cpu.into(), now, ep, target)?;
+                self.calls.accept = None;
+                self.calls.waiting = Some(Waiting::Short);
+                Ok(Dispatch::Short(registers))
             }
             0x60f => {
                 // Even with no eligible target, call() checks authority, range
                 // and the occupied single slot before reporting a miss.
-                let mut target = self.calls.accept.map(|(token, _)| CallTarget {
-                    token,
-                    receiver: ep,
-                    cpu: run.cpu,
-                    until: run.receiver_until_ns,
-                    output: receiver.output(),
+                let mut target = self.calls.accept.and_then(|(listener, _)| {
+                    let Listener::Call(token) = listener else {
+                        return None;
+                    };
+                    Some(CallTarget {
+                        token,
+                        receiver: ep,
+                        cpu: run.cpu,
+                        until: run.receiver_until_ns,
+                        output: receiver.output(),
+                    })
                 });
                 let delivery = ch.call(h, req.args, caller, now, target.as_mut_slice())?;
                 self.calls.accept = None;
                 self.calls.waiting = Some(Waiting::Call);
                 Ok(Dispatch::Deliver(delivery.registers))
             }
-            0x517 | 0x518 if d != 0 || op == 0x518 && c != 0 => Err(INVALID),
-            0x517 | 0x518 if role != UserRole::Sender => Err(STALE),
-            0x518 => {
-                ch.cancel_call(caller, a, b)?;
+            0x515..=0x518 if d != 0 || matches!(op, 0x516 | 0x518) && c != 0 => Err(INVALID),
+            0x515..=0x518 if role != UserRole::Sender => Err(STALE),
+            0x516 | 0x518 => {
+                if op == 0x516 {
+                    ch.cancel_short(a, b)?;
+                } else {
+                    ch.cancel_call(caller, a, b)?;
+                }
                 Ok(Dispatch::Return(Reply(0, 0, 0)))
             }
-            0x517 => match ch.collect_call(caller, a, b, c, now)? {
-                Some(r) => Ok(Dispatch::Return(r)),
-                None => {
-                    self.calls.waiting = Some(Waiting::Collect {
-                        epoch: a,
-                        id: b,
-                        deadline: c,
-                    });
-                    Ok(Dispatch::Park)
+            0x515 | 0x517 => {
+                let key = if op == 0x515 {
+                    Key::Short(b)
+                } else {
+                    Key::Call(b)
+                };
+                match key.collect(ch, caller, a, c, now)? {
+                    Some(r) => Ok(Dispatch::Return(r)),
+                    None => {
+                        self.calls.waiting = Some(Waiting::Collect {
+                            epoch: a,
+                            key,
+                            deadline: c,
+                        });
+                        Ok(Dispatch::Park)
+                    }
                 }
-            },
+            }
             _ => Err(INVALID),
         }
     }
@@ -191,35 +252,40 @@ impl Pair<'_> {
         match role {
             UserRole::Receiver => self.calls.accept.map(|(_, end)| end),
             UserRole::Sender => self.calls.waiting.map(|w| match w {
-                Waiting::Call => u64::MAX,
+                Waiting::Call | Waiting::Short => u64::MAX,
                 Waiting::Collect { deadline, .. } => deadline,
             }),
         }
     }
 
     /// Retry on a service reply, an ordinary arrival or a clock interrupt.
-    /// An unrelated wake can only cause PENDING on the original 060F.
+    /// An unrelated wake can only cause PENDING on the original 060D or 060F.
     pub fn poll(&mut self, role: UserRole, now: u64, interrupt: bool) -> Option<Reply> {
         let caller = self.calls.caller;
         let ch = &mut self.channel;
         match role {
             UserRole::Receiver => {
                 let (token, _) = self.calls.accept?;
-                let status = ch
-                    .poll_accept_call(token, now, interrupt)
-                    .expect("registered receiver")?;
+                let status = match token {
+                    Listener::Call(token) => ch.poll_accept_call(token, now, interrupt),
+                    Listener::Short(token) => ch.poll_accept(token, now, interrupt),
+                }
+                .expect("registered receiver")?;
                 self.calls.accept = None;
                 Some(Reply::error(status))
             }
             UserRole::Sender => {
                 let result = match self.calls.waiting? {
-                    Waiting::Call if !interrupt && ch.direct_active() => return None,
+                    Waiting::Call | Waiting::Short if !interrupt && ch.direct_active() => {
+                        return None;
+                    }
                     Waiting::Call => ch.resume_call(caller),
+                    Waiting::Short => ch.resume_short(),
                     Waiting::Collect {
                         epoch,
-                        id,
+                        key,
                         deadline,
-                    } => match ch.collect_call(caller, epoch, id, deadline, now) {
+                    } => match key.collect(ch, caller, epoch, deadline, now) {
                         Ok(None) => return None,
                         Ok(Some(r)) => Ok(r),
                         Err(e) => Err(e),
@@ -246,8 +312,11 @@ impl Pair<'_> {
                 self.calls.accept = None;
             }
             UserRole::Sender => {
-                if self.channel.direct.is_some() {
-                    self.channel.abandon_call(self.calls.caller)?;
+                if let Some(f) = self.channel.direct {
+                    match f.kind {
+                        Kind::Short(_) => self.channel.abandon_short()?,
+                        Kind::Call(_) => self.channel.abandon_call(self.calls.caller)?,
+                    }
                 }
                 self.calls.waiting = None;
             }

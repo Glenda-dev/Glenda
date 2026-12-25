@@ -37,6 +37,11 @@ def breakpoints(arch, entry):
         "delete breakpoints",
     ]
     markers.append(f"NATIVE_GATE=1,{alignment},0x474c0001,5,0x401,0,10,0,0")
+    extra = {
+        "riscv64": "$a3, $a4, $a5",
+        "aarch64": "$x3, $x4, $x5",
+        "x86_64": "$rdi, $rsi, $r10",
+    }[arch]
     # The user text is remapped at 0x10000. Break before any instruction
     # in the fixture could adapt the raw return values to its own ABI.
     commands += [
@@ -44,9 +49,16 @@ def breakpoints(arch, entry):
         "- (unsigned long)&glenda_user_fixture)",
         "hbreak *$query", "continue",
         f'printf "NATIVE_QUERY=%d,%ld,%ld,%ld\\n", $pc == $query, {result}',
+        "delete breakpoints",
+        "set $accept = 0x10000 + ((unsigned long)&glenda_user_short_return "
+        "- (unsigned long)&glenda_user_fixture)",
+        "hbreak *$accept", "continue",
+        'printf "NATIVE_SHORT=%d,%ld,%ld,%ld,%ld,%ld,%ld\\n", '
+        f'$pc == $accept, {result}, {extra}',
         "delete breakpoints", "detach",
     ]
     markers.append("NATIVE_QUERY=1,0,2,1")
+    markers.append("NATIVE_SHORT=1,0,9,4,3,10,20")
     return [arg for command in commands for arg in ("-ex", command)], markers
 
 
@@ -76,14 +88,16 @@ def probe(arch):
 
             elf, address, entry = match.groups()
             commands, markers = breakpoints(arch, entry)
-            gdb = subprocess.run(
-                ["gdb", "-nx", "-batch", "-q", elf, "-ex", "set pagination off", "-ex", "set schedule-multiple on",
-                 "-ex", f"target remote {address}", *commands],
-                cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                timeout=65)
-            (out / "gdb.log").write_text(gdb.stdout)
-            if gdb.returncode or any(gdb.stdout.splitlines().count(m) != 1 for m in markers):
-                raise RuntimeError(f"breakpoint failed, see {out / 'gdb.log'}")
+            transcript = out / "gdb.log"
+            # Retain partial progress even if firmware never reaches the ELF.
+            with transcript.open("w") as output:
+                gdb = subprocess.run(
+                    ["gdb", "-nx", "-batch", "-q", elf, "-ex", "set pagination off",
+                     "-ex", "set schedule-multiple on", "-ex", f"target remote {address}", *commands],
+                    cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, timeout=120)
+            observed = transcript.read_text(errors="replace").splitlines()
+            if gdb.returncode or any(observed.count(m) != 1 for m in markers):
+                raise RuntimeError(f"breakpoint failed, see {transcript}")
             if proc.wait(timeout=35) or "GLENDA:PASS" not in server.read_text(errors="replace"):
                 raise RuntimeError(f"guest did not finish, see {server}")
             with socket.socket() as check:

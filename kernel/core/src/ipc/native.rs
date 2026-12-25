@@ -16,6 +16,7 @@ pub use calls::{CALL_FEATURE, Dispatch, Execution};
 
 pub const SEND_HANDLE: u64 = 0x46;
 pub const RECEIVE_HANDLE: u64 = 0x47;
+pub const TAGGED_SEND_HANDLE: u64 = 0x49;
 const ENDPOINT: u64 = 0x3001;
 pub const CAPACITY: usize = 16;
 
@@ -41,6 +42,13 @@ impl<'a> Pair<'a> {
         let notification = sender.lookup(USER_NOTIFY)?.oid;
         receiver.install(RECEIVE_HANDLE, ENDPOINT, 6, RECV, false)?;
         sender.install(SEND_HANDLE, ENDPOINT, 6, SEND, false)?;
+        // §13's Short sender uses the same endpoint with a nonzero tag.
+        // Never publish the constructor's CTL/DUP authority to either user.
+        let issuer = 0x48;
+        sender.install(issuer, ENDPOINT, 6, SEND | 16 | 2, false)?;
+        let grant = sender.derive_at(issuer, SEND, 9, Some(TAGGED_SEND_HANDLE));
+        sender.close(issuer)?;
+        grant?;
         let mut channel = Channel::new(
             sender,
             UserRole::Sender.principal(),

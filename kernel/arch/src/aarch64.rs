@@ -783,6 +783,23 @@ glenda_user_read_kernel:
     expect_word x22, 72, 1
     expect_word x22, 128, 1
     expect_word x22, 192, 3
+    mov x26, #0x49
+    mov x27, #3
+    ipc_call x26, 0x60d, x27, 10, 20, 0, 0, 30, 41
+    expect_word x22, 192, 3
+    ipc_call x26, 0x60d, x27, 10, 20, -16, 41, 1, 41
+    ipc_call x26, 0x60f, x27, 11, 22, -10, 0, 0, 33
+    ipc_call x19, 0x517, x28, 41, 0, -6, 0, 0
+    ipc_call x19, 0x515, x28, 41, 0, -11, 0, 0
+    ipc_call x19, 0x515, x28, 41, 1, -12, 0, 0
+    ipc_call x19, 0x516, x28, 41, 0, 0, 0, 0
+    ipc_call x19, 0x515, x28, 41, -1, 0, 0, 30
+    ipc_call x19, 0x515, x28, 41, 0, -6, 0, 0
+    ipc_call x25, 0x702, xzr, 0, 0, 0, 1, 4
+    expect_word x22, 64, 1
+    expect_word x22, 72, 1
+    expect_word x22, 128, 1
+    expect_word x22, 192, 4
 .Lqueued:
     // Leave this message queued for cancellation.
     add x23, x23, #128
@@ -870,6 +887,50 @@ glenda_receiver_fixture:
     .endm
     receive_call 2
     receive_call 3
+    .macro receive_short id
+    mov x0, x23
+    mov x1, #0x60e
+    mov x2, x25
+    mov x3, xzr
+    mov x4, xzr
+    mov x5, xzr
+    mov x8, x20
+    svc #0
+    .if \id == 4
+    .globl glenda_user_short_return
+glenda_user_short_return:
+    .endif
+    expect_reg x0, 0
+    expect_reg x1, 9
+    expect_reg x2, \id
+    expect_reg x3, 3
+    expect_reg x4, 10
+    expect_reg x5, 20
+    mov x24, x2
+    add x26, x4, x5
+    expect_word x22, 0, 3
+    expect_word x22, 88, 33
+    .if \id == 5
+    mov x9, #{timer_page}
+.Lshort_irq:
+    ldar x10, [x9]
+    cmp x10, #2
+    b.ne .Lshort_irq
+    ipc_call x23, 0x603, x24, 0, 0, 0, 1, -1
+    .endif
+    mov x0, x23
+    mov x1, #0x602
+    mov x2, x24
+    mov x3, xzr
+    mov x4, x26
+    mov x5, xzr
+    mov x8, x20
+    svc #0
+    cbnz x0, .Luser_fail
+    ipc_call x23, 0x602, x24, 0, 30, -6, 0, 0
+    .endm
+    receive_short 4
+    receive_short 5
     ipc_call x23, 0x615, x25, 0, 0, -11, 0, 0
 .Luser_ok:
     mov x2, xzr

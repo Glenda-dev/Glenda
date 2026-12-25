@@ -125,7 +125,7 @@ impl Schedule {
     fn enter_receiver(&mut self, boot: &BootInfo<'_>, regs: &mut [u64; 32], pc: u64) -> u64 {
         let offset = (glenda_receiver_fixture as *const () as u64)
             .checked_sub(glenda_user_fixture as *const () as u64)
-            .filter(|v| *v < PAGE)
+            .filter(|v| *v < CODE_BYTES)
             .unwrap_or_else(|| fail("receiver code range"));
         let mut registers = [0; 32];
         registers[machine::INPUTS[0]] = RECEIVE_HANDLE;
@@ -153,8 +153,15 @@ impl Schedule {
         let external = self.other_wake.is_some_and(|t| now >= t);
         if external {
             self.other_wake = None;
-            if peer != UserRole::Sender || test.receiver_timer.swap(1, Ordering::Release) != 0 {
-                fail("unexpected Call timer");
+            let wake = u64::from(self.deliveries / 2);
+            if peer != UserRole::Sender
+                || !matches!(self.deliveries, 2 | 4)
+                || test
+                    .receiver_timer
+                    .compare_exchange(wake - 1, wake, Ordering::Release, Ordering::Relaxed)
+                    .is_err()
+            {
+                fail("unexpected direct IPC timer");
             }
         }
         if let Some(wake) = self.pair.poll(peer, test.boot.now_ns(now), external) {
@@ -221,17 +228,31 @@ impl Schedule {
                     .poll(other(self.active), boot.now_ns(ticks), false);
                 (self.switch(boot, regs, next, wake), false)
             }
-            Dispatch::Deliver(wake) => {
+            Dispatch::Deliver(_) | Dispatch::Short(_) => {
+                let wake = match result {
+                    Dispatch::Deliver(reply) => Some(reply),
+                    Dispatch::Short(values) => {
+                        let peer = self
+                            .peer
+                            .as_mut()
+                            .unwrap_or_else(|| fail("no Short receiver"));
+                        for (index, value) in machine::OUTPUTS.into_iter().zip(values) {
+                            peer.registers[index] = value;
+                        }
+                        None
+                    }
+                    _ => unreachable!(),
+                };
                 self.deliveries = self
                     .deliveries
                     .checked_add(1)
                     .unwrap_or_else(|| fail("user delivery overflow"));
-                if self.deliveries == 2 {
-                    // Give the second blocked caller an independent, physical
+                if matches!(self.deliveries, 2 | 4) {
+                    // Give each second blocked caller an independent, physical
                     // timer wake while the receiver is executing at CPL3/EL0/U.
                     self.other_wake = Some(ticks + boot.clock_hz().div_ceil(1000));
                 }
-                (self.switch(boot, regs, next, Some(wake)), false)
+                (self.switch(boot, regs, next, wake), false)
             }
         }
     }
@@ -243,14 +264,17 @@ impl Schedule {
             .unwrap_or_else(|_| fail("user retirement"));
         if self.active == UserRole::Receiver {
             if calls {
-                if self.deliveries != 2
-                    || test.receiver_timer.load(Ordering::Acquire) != 1
-                    || self.pair.cursors() != (2, 1, 1, 3)
+                if self.deliveries != 4
+                    || test.receiver_timer.load(Ordering::Acquire) != 2
+                    || self.pair.cursors() != (2, 1, 1, 4)
                 {
                     fail("user Call settlement");
                 }
                 log(format_args!(
                     "GLENDA:USER_CALL immediate=66 pending=66 timer=1 ordinary=AGAIN"
+                ));
+                log(format_args!(
+                    "GLENDA:USER_SHORT tag=9 immediate=30 pending=30 cookie=41 timer=1"
                 ));
             } else if self.pair.cursors() != (1, 0, 1, 2) {
                 fail("receiver completion");
@@ -259,7 +283,7 @@ impl Schedule {
             log(format_args!("GLENDA:USER_REPLY"));
             return self.switch(&test.boot, regs, 0, None);
         }
-        if !self.retired || self.pair.cursors() != (2, 2, 2, 3 + u64::from(calls)) {
+        if !self.retired || self.pair.cursors() != (2, 2, 2, 3 + 2 * u64::from(calls)) {
             fail("user CQ accounting");
         }
         machine::stop_timer().unwrap_or_else(|e| fail(e));

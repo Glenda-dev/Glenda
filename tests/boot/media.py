@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TARGET = ROOT / "target"
 MEDIA = TARGET / "image/glenda-uefi/debug/universal"
 USER_CALL = "GLENDA:USER_CALL immediate=66 pending=66 timer=1 ordinary=AGAIN"
+USER_SHORT = "GLENDA:USER_SHORT tag=9 immediate=30 pending=30 cookie=41 timer=1"
 
 
 def read(disk, name):
@@ -158,7 +159,7 @@ def topology(disk, arches):
                           f"missing CPU acknowledgements, see {log}")
                 check(not any(s.startswith(("GLENDA:FAIL", "GLENDA:BLOCK_READ")) for s in lines),
                       f"unexpected failure or data disk, see {log}")
-                check(lines[-5:] == [USER_CALL, "GLENDA:USER_REPLY", "GLENDA:USER_CANCEL",
+                check(lines[-6:] == [USER_CALL, USER_SHORT, "GLENDA:USER_REPLY", "GLENDA:USER_CANCEL",
                                      "GLENDA:USER", "GLENDA:PASS"], f"missing IPC, see {log}")
                 print(arch, cpus, "CPUs passed without a root disk", log)
 

@@ -18,8 +18,9 @@ SECTIONS
         KEEP(*(.text.secondary))
         . = ALIGN(4096);
         KEEP(*(.text.user_fixture))
-        ASSERT(. <= glenda_user_fixture + 4096, "native fixture exceeds its isolated code page")
-        . = ALIGN(4096);
+        ASSERT(. <= glenda_user_fixture + 8192, "native fixture exceeds its isolated code pages")
+        /* Pad both user RX pages even on ISAs whose fixture fits in one. */
+        . = glenda_user_fixture + 8192;
         *(.text .text.*)
         . = ALIGN(4096);
     } :code
