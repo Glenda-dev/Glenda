@@ -254,10 +254,16 @@ def official_files(disk, arch, archive, repo):
     return records
 
 
+def require_baseline(disk):
+    require(not disk.is_symlink() and disk.is_file() and disk.stat().st_mode & 0o777 == 0o400,
+            "system disk must be a private read-only file")
+
+
 def audit(arch, dest, cache, output):
     """Reauthenticate an existing baseline without modifying its disk or evidence."""
     meta = json.loads((dest / "system/manifest.json").read_text())
     disk = dest / "system.ext4"
+    require_baseline(disk)
     require(meta["arch"] == arch and meta["initial_sha256"] == sha(disk)
             and meta["runlevels"] == LEVELS and meta["native_sha256"] == HOST_SHA,
             "unexpected cached system")
@@ -324,7 +330,9 @@ def prepare(arch, dest, cache, offline):
         work = stage / disk.name
         run("mke2fs", "-q", "-t", "ext4", "-b", "4096", "-L", "alp-" + arch,
             "-O", "^orphan_file,^metadata_csum_seed", "-d", image, work, "256M")
-        work.chmod(0o600)
+        # The published baseline carries login credentials. Only disposable
+        # copies may be writable, including during the first offline run.
+        work.chmod(0o400)
         volume = inspect(work, root, arch, evidence)
         details["official_files"] = official_files(work, arch, archive, evidence / "main" / arch)
         manifest.update(**details, volume=volume, initial_sha256=sha(work), guest="untested")

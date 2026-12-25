@@ -40,6 +40,11 @@ class GuestBase(unittest.TestCase):
                 fixture = Path(temp)
                 shutil.copytree(base.DEFAULT / arch / "source", fixture / "source")
                 disk = base.prepare(arch, fixture, cache, True)
+                self.assertEqual(disk.stat().st_mode & 0o777, 0o400)
+                disk.chmod(0o600)
+                with self.assertRaisesRegex(ValueError, "private read-only"):
+                    base.audit(arch, fixture, cache, fixture)
+                disk.chmod(0o400)
                 evidence = fixture / "system"
                 manifest = json.loads((evidence / "manifest.json").read_text())
                 self.assertEqual(base.sha(disk), manifest["initial_sha256"])

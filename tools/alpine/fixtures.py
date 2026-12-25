@@ -8,7 +8,7 @@ import sys
 
 sys.dont_write_bytecode = True
 from rootfs import DEFAULT, KEY, TARGETS, VERSION, require, sha
-from prepare_base import LOCK, HOST_SHA
+from prepare_base import LOCK, HOST_SHA, require_baseline
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -28,12 +28,12 @@ def prepare(arch, offline):
             not (base/"base.ext4").stat().st_mode & 0o222, "changed Mini fixture")
     if not (base/"system.ext4").exists():
         run("tools/alpine/prepare_base.py", arch, *options)
+    require_baseline(base/"system.ext4")
     info = json.loads((base/"system/manifest.json").read_text())
     require(info["arch"] == arch and info["version"] == VERSION and
             "VALIDSIG "+KEY in info["signature"] and info["native_sha256"] == HOST_SHA and
             info["sha256_packages"] == json.loads(LOCK.read_text())[arch] and
-            info["initial_sha256"] == sha(base/"system.ext4") and
-            not (base/"system.ext4").stat().st_mode & 0o222, "changed serial-login fixture")
+            info["initial_sha256"] == sha(base/"system.ext4"), "changed serial-login fixture")
     require((base/"system/credentials.json").stat().st_mode & 0o077 == 0, "unsafe credentials")
     # Rebuild the dynamic probe whenever the test job changes. Its own
     # sysroot builder reauthenticates Mini, musl-dev and the repository index.
