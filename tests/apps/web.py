@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Run concurrent real HTTP clients and servers inside one Glenda guest."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess as sp
+import tempfile
+
+from run import Guest, TRACE, command, install, prepare_layer, require, digest, ApplicationFailure
+
+HERE = Path(__file__).resolve().parent
+
+
+def trial(args, disk, report):
+    extras = {'/root/web.conf': HERE / 'nginx.conf', '/root/web.py': HERE / 'python_web.py',
+              '/root/web.js': HERE / 'node_web.js', '/root/nginx.sh': HERE / 'nginx.sh'}
+    if args.trace:
+        trace = disk.parent / 'trace'
+        trace.write_text('all\n')
+        extras['/etc/glenda.trace'] = trace
+    layer = prepare_layer(args.arch, disk, None, extras)
+    report.update(source=layer['source'], image=digest(args.image / 'glenda.img'))
+    for phase in ('install', 'reboot'):
+        out = args.output / phase
+        with Guest(args.arch, out, disk, image=args.image) as g:
+            launch = json.loads((out / 'launch.json').read_text())
+            require(launch['image'] == report['image'] and launch['layer'] ==
+                    (layer['initial_sha256'] if phase == 'install' else report['post_install']), "identity")
+            command(g, "uname -m", args.arch)
+            if phase == 'install':
+                require("GLENDA:PROBE PASS net" in command(g, "/usr/local/bin/probe net"), "network")
+                install(g, args.apps, report)
+            status = report[phase + '_tests'] = {}
+            for app in report["versions"]:
+                try:
+                    command(g, "apk info -e " + app)
+                    if app == 'python3':
+                        mode = 'create' if phase == 'install' else 'read'
+                        command(g, f'python3 -Bu /root/web.py {mode}', 'python-http-sqlite-ok', timeout=100)
+                    elif app == 'nodejs':
+                        report['node_mode'] = 'jitless' if args.jitless else 'default'
+                        exe = 'node --jitless' if args.jitless else 'node'
+                        command(g, exe + ' /root/web.js', 'node-http-ok', timeout=100)
+                    elif app == 'nginx':
+                        command(g, 'sh /root/nginx.sh', 'nginx-http-ok')
+                    status[app] = "pass"
+                except ApplicationFailure as error:
+                    status[app] = 'fail'
+                    print(error, flush=True)
+            command(g, "sync")
+            g.expect("/ # ")
+            g.send("exit 0")
+            g.finish(90)
+            require(b"GLENDA:FLUSH status=0" in g.serial and b"GLENDA:FAIL" not in g.serial
+                    and b"GLENDA:DENIED" not in g.serial, "shutdown")
+            report[phase + "_enosys"] = sorted({int(e[2]) for e in TRACE.finditer(g.serial)
+                                                if int(e[2]) < 1000 and int(e[5], 16) == 2**64 - 38})
+        with (out / "fsck.log").open("wb") as log:
+            sp.run(["e2fsck", "-fn", disk], check=True, stdout=log, stderr=sp.STDOUT)
+        report[phase + '_fsck'] = 0
+        report['post_' + phase] = digest(disk)
+        if 'fail' in status.values() or report['install']:
+            raise RuntimeError("application test failure")
+    report['status'] = 'pass'
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('arch', choices=('aarch64', 'riscv64', 'x86_64'))
+    parser.add_argument('--apps', nargs='+', choices=('nginx', 'python3', 'nodejs'), default=['python3', 'nginx'])
+    parser.add_argument('--jitless', action='store_true')
+    parser.add_argument('--trace', action='store_true')
+    parser.add_argument('--image', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=False)
+    report = dict(arch=args.arch, versions={}, install={}, status='fail')
+    try:
+        with tempfile.TemporaryDirectory(dir='/tmp') as work:
+            trial(args, Path(work)/'root.ext4', report)
+    finally:
+        (args.output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')

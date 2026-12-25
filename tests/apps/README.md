@@ -79,3 +79,41 @@ python3 -B tests/apps/events.py isolation1 --image "$IMAGE" --work /tmp/glenda-a
 在上述命令后追加 `--rights` 可运行动态 musl 探针。G15 的[三架构结果](openssh-results.json)同时覆盖该探针和[原版 OpenSSH 登录](../ssh/README.md)。每次 SCM_RIGHTS 消息支持一个描述符及非空数据，每条接收流最多排队 16 个描述符。允许普通文件、管道和 PTY，拒绝目录及套接字。
 
 探针检查普通数据和辅助数据顺序、MSG_PEEK、MSG_CMSG_CLOEXEC、MSG_CTRUNC、跨进程共享文件偏移，以及普通读取、复制失败、关闭读端或关闭套接字时能否释放最后一个管道写端。宿主可另运行 `go test -race ./tests/guestfiles -run TestStreamRights` 检查队列满时返回 ENOBUFS、无效发送无副作用以及逐条消耗时的引用释放。
+
+## Python 3 与 nginx 的并发 HTTP
+
+[逐次结果](web-results.json)按镜像 SHA-256 区分构建。测试使用单台 2048 MiB 虚拟机，根卷为 /tmp 内的独立 256 MiB ext4 克隆。通过来宾 apk 获取并验证 Alpine v3.25 main 的官方索引及软件包。每次正常退机后执行只读 `e2fsck -fn`，重启时核对写层摘要。HTTP 客户端、服务端和回环网络均在 Glenda 来宾中运行，未转发任何宿主端口。
+
+- 公共 G15 镜像（提交 `579367eae30652581a6973af295289b0d976ff8d`）的 aarch64、riscv64、x86_64 均通过 Python 3.14.11-r0。四个客户端线程同步发起请求，四个 ThreadingHTTPServer 处理线程全部到达第二道屏障后，分别向 SQLite 写入输入和平方值。测试逐一核对 HTTP 200 及响应正文、事务回滚、四条有序记录与完整性检查，重启后重新打开同一数据库复核。各架构的两次卷检查都通过。
+- G15 的 ARM64 nginx 在创建工作进程时因 FIOASYNC 返回 EFAULT 而无法提供服务。含异步通知的 ARM64 本地构建（摘要前缀 `3c0fe7724422`）在首启和重启均通过 nginx 1.30.9-r0。保留 master 与降权 worker，使用一个 worker，显式指定进程号文件、日志和站点文件。每轮并发启动四个 BusyBox wget 进程，逐一检查退出码、响应文件与访问日志中的唯一 HTTP 200 记录，然后请求 nginx 正常退出。两轮均观测到 io_setup 返回 ENOSYS（ARM64 系统调用号 0）、PR_SET_DUMPABLE 返回 EINVAL。这些调用仍不受支持，测试覆盖常规静态 HTTP。
+- `--sigio` 单独验证 AF_UNIX 已连接流套接字。F_SETOWN 限当前 PID 或清除，FIOASYNC 和 O_ASYNC 在共享打开描述上生效。检查错误指针、组目标拒绝、跨 fork 写入和禁用通知。宿主另测旧身份权限失效、槽位复用、关闭及授权范围。
+
+从仓库根目录运行，先按本文准备好各架构根卷与网络探针。IMAGE 指向待测镜像目录。NGINX_IMAGE 需要含 UnixProcess.20、UnixFiles.58 和对应角色授权。私有日志仅保留在 OUT，汇总器校验报告、启动记录、工作负载标记与卷检查记录后输出脱敏数据。
+
+```sh
+set -eu
+umask 077
+OUT=$(mktemp -d)
+for arch in aarch64 riscv64 x86_64; do
+    python3 -B tests/apps/web.py "$arch" --image "$IMAGE" --apps python3 --output "$OUT/$arch"
+done
+python3 -B tests/apps/web.py aarch64 --image "$NGINX_IMAGE" --apps nginx --trace --output "$OUT/nginx"
+python3 -B tests/apps/events.py async1 --image "$NGINX_IMAGE" --arch aarch64 --work "$OUT" --rights --sigio
+python3 -B tests/apps/web_summary.py "$OUT/aarch64" "$OUT/riscv64" "$OUT/x86_64" "$OUT/nginx"
+```
+
+## Node.js 的执行模式与计数器
+
+Node.js 26.15.1-r0 的测试启动同一进程内的回环 HTTP 服务器，使用四个独立连接并发请求不同路径，逐个核对状态码和响应正文，关闭服务器并检查进程正常退出。复核时使用原版 Alpine 包和显式 `--jitless`。成功摘要中的 `node_mode` 记录执行模式。
+
+```sh
+python3 -B tests/apps/web.py riscv64 --image "$IMAGE" --apps nodejs --jitless --trace --output "$OUT/node-rv"
+python3 -B tests/apps/web.py x86_64 --image "$IMAGE" --apps nodejs --jitless --trace --output "$OUT/node-amd"
+python3 -B tests/apps/web.py aarch64 --image "$COUNTER_IMAGE" --apps nodejs --jitless --trace --output "$OUT/node-arm"
+python3 -B tests/apps/events.py clock1 --image "$COUNTER_IMAGE" --arch aarch64 --work "$OUT" --counter
+python3 -B tests/apps/web_summary.py "$OUT/aarch64" "$OUT/riscv64" "$OUT/x86_64" "$OUT/nginx" \
+    "$OUT/node-amd" "$OUT/node-arm" "$OUT/node-rv"
+```
+
+- x86_64 和 riscv64 使用 G15。ARM64 的 G15 在四次 HTTP 校验完成后读取 CNTVCT_EL0 触发 SIGILL，退出 132。ARM64 新构建（摘要前缀 `1185637a0f9b`）通过 arm-sysregs 配置 CNTKCTL_EL1，允许用户态读取虚拟计数器。独立动态 musl 探针读取频率与递增值，再以三个子进程分别读取物理计数器和两个定时器控制寄存器，确认均收到 SIGILL。三个架构均在首启与重启完成测试，共校验 24 个 HTTP 响应。跟踪还记录了 capget、io_uring_setup 以及部分轮次的 sched_getparam 返回 ENOSYS。
+- 去掉 `--jitless` 并使用新的输出目录可复测默认模式。上述 ARM64 新构建在完整跟踪中记录到事件 1016 的权限参数为 7，紧接着同一任务对同一地址和长度的 mprotect（226）返回 EINVAL。V8 请求将内存同时标为可读、可写、可执行，内核依据 W^X 拒绝。V8 的 errno 断言失败，进程退出 132，卷检查通过。默认模式这次失败未计入成功摘要。仅完整跟踪会记录 1016，普通启动保持原来的跟踪范围。
