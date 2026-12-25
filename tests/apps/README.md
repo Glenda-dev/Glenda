@@ -117,3 +117,31 @@ python3 -B tests/apps/web_summary.py "$OUT/aarch64" "$OUT/riscv64" "$OUT/x86_64"
 
 - x86_64 和 riscv64 使用 G15。ARM64 的 G15 在四次 HTTP 校验完成后读取 CNTVCT_EL0 触发 SIGILL，退出 132。ARM64 新构建（摘要前缀 `1185637a0f9b`）通过 arm-sysregs 配置 CNTKCTL_EL1，允许用户态读取虚拟计数器。独立动态 musl 探针读取频率与递增值，再以三个子进程分别读取物理计数器和两个定时器控制寄存器，确认均收到 SIGILL。三个架构均在首启与重启完成测试，共校验 24 个 HTTP 响应。跟踪还记录了 capget、io_uring_setup 以及部分轮次的 sched_getparam 返回 ENOSYS。
 - 去掉 `--jitless` 并使用新的输出目录可复测默认模式。上述 ARM64 新构建在完整跟踪中记录到事件 1016 的权限参数为 7，紧接着同一任务对同一地址和长度的 mprotect（226）返回 EINVAL。V8 请求将内存同时标为可读、可写、可执行，内核依据 W^X 拒绝。V8 的 errno 断言失败，进程退出 132，卷检查通过。默认模式这次失败未计入成功摘要。仅完整跟踪会记录 1016，普通启动保持原来的跟踪范围。
+
+## 同一镜像的三架构复核
+
+[G18 脱敏摘要](integration-results.json)对应提交 `f2ab93d3de226c2c9d15f392404220a722a43a91`，镜像 SHA-256 为 `c93b8b57f03b705766d9ffe7a1df35051f6b28ff06a6bf518ad183fa17d29936`。三个架构的 Python 3.14.11-r0、nginx 1.30.9-r0、Node.js 26.15.1-r0（显式禁用 JIT）和 OpenSSH 10.6_p2-r0 均通过。各架构有两组安装及重启、一轮 SSH、一轮 ABI，共 18 次来宾启动和 18 次只读卷检查。历史批次的结果单独保存，不重复累计。
+
+G18 的 nginx 仍报告 PR_SET_DUMPABLE 返回 EINVAL 和 io_setup 返回 ENOSYS。Node.js 运行中观察到 capget、sched_getparam、io_uring_setup 返回 ENOSYS，具体编号与轮次见摘要。同卷的 Python 与 nginx 共用启动记录，ENOSYS 列表随启动记录汇总，不按软件重复记数。
+
+在 Linux 宿主从根目录运行，设置 IMAGE 为含 glenda.img 与 boot.index 的目录，REVISION 为该镜像的完整源提交号。命令需要全套动态探针、虚拟计数器和 SIGIO 支持。OUT 必须是新目录。脚本串行启动来宾，在可用内存低于 8 GiB 时等待。Python 与 nginx 共用一份卷，Node.js、OpenSSH 和 ABI 测试各用独立卷。原始记录仅留在本地私有目录，退出后销毁临时卷。
+
+```sh
+OUT=target/reports/web-integration-1
+python3 -B tests/apps/integration.py "$OUT" --image "$IMAGE" --revision "$REVISION"
+python3 -B tests/apps/integration.py "$OUT" --image "$IMAGE" --revision "$REVISION" --replay | cmp "$OUT/summary.json" -
+```
+
+回放不启动 QEMU。按架构核对镜像 SHA-256、安装与重启卷衔接、串口中每条应用命令的独立退出记录、系统调用、SSH 权限分离事件和动态探针。提交号由调用方提供，工具只验证格式。重复的启动记录会被拒绝。Python 重启只复查 SQLite，不再发起 HTTP 请求。每个架构分别计 4 个 Python、8 个 nginx、8 个 Node.js 请求及 4 次 SSH 连接。各项均成功时总计 60 个 HTTP 响应和 12 次 SSH 连接。
+
+### 调度与凭据查询
+
+包含查询扩展的后续构建可运行 `python3 -B tests/apps/events.py query1 --image "$IMAGE" --work /tmp/glenda-apps --arch aarch64 --queries`。该项独立于上面的集成复核。sched_getparam 读取普通调度优先级 0。capget 支持三个版本和空数据参数的版本协商，按现有 root 身份和能力界限报告有效集与许可集，继承集为空。查询其他任务沿用 UnixProcess 的可见性规则，不可见或已经回收的 PID 返回 ESRCH。测试包含版本覆盖长度、错误指针、负 PID、fork 继承及降权。没有实现 capset、实时调度或内核转储策略。
+
+下列独立单架构测试镜像均已通过 /queries 和只读卷检查，未计入 G18 的结果。
+
+| 架构 | 单架构镜像 SHA-256 | 探针 SHA-256 |
+| --- | --- | --- |
+| aarch64 | `5baccc819b55717bbcc32baede9ad4657329cc51eedf9096e1fbb1535947e96f` | `410bafd6e4b79db5820c2a498d2dddf90d20c5724f66af61e633fab4c2060fc5` |
+| riscv64 | `17c22a3ea7d96c590d996efc354648377827319b78194f1ee4aea3e4080e778f` | `8bc58c67d9e710f666fc27e59abf25345a3371f6084e9adac6d33456dde767ce` |
+| x86_64 | `b5cba3ff4ff55660d41d4b83173376ff63e8f406dea74431b67f555be6bab0f0` | `89eb0b8520baa756bd5160b91b6cf3a45386d1207ac5b0ff87881559833c8ade` |

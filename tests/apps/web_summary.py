@@ -6,9 +6,10 @@ import re
 import sys
 
 from run import TRACE, digest, require
+from console import command_interval
 
 
-def summarize(directory):
+def summarize(directory, seen=None):
     path = directory / "report.json"
     data = json.loads(path.read_text())
     require(data["status"] == "pass" and not data["install"] and data["versions"], "incomplete run")
@@ -23,6 +24,7 @@ def summarize(directory):
     if "nodejs" in data["versions"]:
         require(data["node_mode"] in ("default", "jitless"), "node mode")
         summary["node_mode"] = data["node_mode"]
+    seen = set() if seen is None else seen
     for phase in ("install", "reboot"):
         folder = directory / phase
         boot = json.loads((folder / "launch.json").read_text())
@@ -36,13 +38,20 @@ def summarize(directory):
             "nginx": "sh /root/nginx.sh",
             "nodejs": "node " + ("--jitless " if data.get("node_mode") == "jitless" else "") + "/root/web.js",
         }
+        inputs = json.loads((folder / "input.json").read_text())
+        raw = (folder / "serial.log").read_bytes()
+        session = digest(folder / "serial.log")
+        require(session not in seen, "repeated boot evidence")
+        seen.add(session)
         for package in data["versions"]:
+            text, exit_record = command_interval(inputs, raw, expected[package])
             marker = {"python3": "python-http-sqlite-ok", "nginx": "nginx-http-ok", "nodejs": "node-http-ok"}[package]
+            require(exit_record[1] == "0" and text[:exit_record.start()].splitlines().count(marker) == 1,
+                    "missing serial workload result")
             require(data[phase + "_tests"][package] == "pass" and
                     any(c["command"] == expected[package] and c["exit"] == 0
                         and marker in c["output"].splitlines() for c in calls), "workload")
         enosys = data[phase + "_enosys"]
-        raw = (folder / "serial.log").read_bytes()
         require(b"GLENDA:FLUSH status=0" in raw and b"GLENDA:ENVIRONMENT_REAPED" in raw, "shutdown")
         require(enosys == sorted({int(e[2]) for e in TRACE.finditer(raw)
                                   if int(e[2]) < 1000 and int(e[5], 16) == 2**64 - 38}), "enosys")
@@ -53,4 +62,5 @@ def summarize(directory):
 
 if __name__ == "__main__":
     require(len(sys.argv) > 1, "supply private run directories")
-    print(json.dumps([summarize(Path(arg)) for arg in sys.argv[1:]], indent=2))
+    used = set()
+    print(json.dumps([summarize(Path(arg), used) for arg in sys.argv[1:]], indent=2))
