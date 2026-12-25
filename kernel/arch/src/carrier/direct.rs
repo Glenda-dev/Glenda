@@ -2,7 +2,7 @@
 //! The scheduler alone supplies both protected execution records. No
 //! service stack pointer, control page or Call/Short record is transferred.
 use super::*;
-use glenda_core::carrier::dispatch::{Dispatch, Party, Session};
+use glenda_core::carrier::dispatch::{Dispatch, Party, REQUESTS, Session};
 use glenda_module::Image;
 
 static ROUTE: Mutex<Option<Dispatch>> = Mutex::new(None);
@@ -57,25 +57,43 @@ pub(super) fn image() -> Image {
     result
 }
 
-pub(crate) fn receive() -> u64 {
+pub(crate) fn barrier() {
+    require(handoff::pause(0) == 0);
+}
+
+pub(crate) fn receive(round: u64) -> Option<u64> {
+    let wait = round + 1;
     let session = current(Mode::Receiver, |w, d| {
-        d.post(w.party(), 1).unwrap();
-        require(d.post(w.party(), 2) == Err(BUSY));
-        d.withdraw(w.party(), 1).unwrap();
-        require(d.post(w.party(), 1) == Err(STALE));
-        d.post(w.party(), 2).unwrap();
+        if round == 1 {
+            d.post(w.party(), 1).unwrap();
+            require(d.post(w.party(), 2) == Err(BUSY));
+            d.withdraw(w.party(), 1).unwrap();
+            require(d.post(w.party(), 1) == Err(STALE));
+        } else {
+            require(d.drained() && d.post(w.party(), wait - 1) == Err(STALE));
+        }
+        d.post(w.party(), wait).unwrap();
         d.session()
     });
-    require(handoff::pause(0) == 0);
+    require(handoff::pause(round) == 0);
     current(Mode::Receiver, |w, d| {
         require(
             d.session() == session
                 && session.protocol == glenda_core::carrier::dispatch::PROTOCOL
                 && session.method == 1,
         );
-        require(d.withdraw(w.party(), 2) == Err(STALE));
-        let input = d.take(w.party(), session, 2).unwrap();
-        require(d.take(w.party(), session, 2) == Err(STALE));
+        require(d.withdraw(w.party(), wait) == Err(STALE));
+        require(d.take(w.party(), session, wait - 1) == Err(STALE));
+        if round == 2 {
+            require(d.take(w.party(), session, wait) == Err(STALE));
+            d.acknowledge_cancel(w.party(), session, wait).unwrap();
+            require(d.acknowledge_cancel(w.party(), session, wait) == Err(STALE));
+            require(d.reply(w.party(), wait, 99) == Err(STALE));
+            return None;
+        }
+        require(d.acknowledge_cancel(w.party(), session, wait) == Err(STALE));
+        let input = d.take(w.party(), session, wait).unwrap();
+        require(d.take(w.party(), session, wait) == Err(STALE));
         let sender = handoff::SENDER.lock();
         let a = sender.as_ref().unwrap();
         let old = a.thread.instance();
@@ -89,20 +107,21 @@ pub(crate) fn receive() -> u64 {
                 && input.execution == old.generation
                 && input.tag == 0
                 && input.epoch == 1
-                && input.serial == 1,
+                && input.serial == round,
         );
-        input.input
+        Some(input.input)
     })
 }
 
-pub(crate) fn reply(value: u64) {
+pub(crate) fn reply(round: u64, value: u64) {
     current(Mode::Receiver, |w, d| {
-        d.reply(w.party(), 2, value).unwrap();
-        require(d.reply(w.party(), 2, 99) == Err(STALE));
+        d.reply(w.party(), round + 1, value).unwrap();
+        require(d.reply(w.party(), round + 1, 99) == Err(STALE));
     });
 }
 
-pub(crate) fn request(value: u64) -> u64 {
+pub(crate) fn request(round: u64, wait: u64, value: u64) -> Option<u64> {
+    require(wait == 2 * round);
     current(Mode::Sender, |w, d| {
         let mut parked = handoff::PARKED.lock();
         let b = parked.as_mut().unwrap();
@@ -113,12 +132,19 @@ pub(crate) fn request(value: u64) -> u64 {
             ..session
         };
         let now = machine::ticks();
-        require(d.send(w.party(), b.party(), stale.submission(1, value, 0), now) == Err(STALE));
-        require(d.send(w.party(), b.party(), session.submission(1, value, now), now) == Err(-12));
+        require(d.send(w.party(), b.party(), stale.submission(wait, value, 0), now) == Err(STALE));
+        require(
+            d.send(
+                w.party(),
+                b.party(),
+                session.submission(wait, value, now),
+                now,
+            ) == Err(-12),
+        );
         d.send(
             w.party(),
             b.party(),
-            session.submission(1, value, 0),
+            session.submission(wait, value, 0),
             machine::ticks(),
         )
         .unwrap();
@@ -126,17 +152,33 @@ pub(crate) fn request(value: u64) -> u64 {
             d.send(
                 w.party(),
                 b.party(),
-                session.submission(2, 99, 0),
+                session.submission(wait + 1, 99, 0),
                 machine::ticks(),
             ) == Err(BUSY),
         );
-        require(d.reply(w.party(), 2, 99) == Err(STALE));
+        require(d.reply(w.party(), round + 1, 99) == Err(STALE));
+        require(d.cancel(w.party(), wait - 1) == Err(STALE));
+        if round == 2 {
+            d.cancel(w.party(), wait).unwrap();
+            require(d.cancel(w.party(), wait) == Err(STALE));
+            require(d.collect_cancelled(w.party(), wait) == Err(STALE));
+        }
     });
-    require(handoff::pause(0) == 0);
+    require(handoff::pause(round) == 0);
     current(Mode::Sender, |w, d| {
-        require(d.collect(w.party(), 2) == Err(STALE));
-        let result = d.collect(w.party(), 1).unwrap();
-        require(d.collect(w.party(), 1) == Err(STALE));
+        require(d.collect(w.party(), wait - 1) == Err(STALE));
+        require(d.cancel(w.party(), wait) == Err(STALE));
+        let result = if round == 2 {
+            d.collect_cancelled(w.party(), wait).unwrap();
+            None
+        } else {
+            Some(d.collect(w.party(), wait).unwrap())
+        };
+        require(
+            d.drained()
+                && d.collect(w.party(), wait) == Err(STALE)
+                && d.collect_cancelled(w.party(), wait) == Err(STALE),
+        );
         result
     })
 }
@@ -175,15 +217,18 @@ pub(crate) fn run(
         );
         require(ROUTE.lock().replace(route).is_none());
     }
-    require(launch(None)? == Some(0));
+    require(launch(None)? == Some(1));
     require(THREAD.lock().replace(sender).is_none());
     INSTALLED.store(true, Ordering::Release);
-    require(launch(None)? == Some(0));
-    handoff::resume(0)?;
-    handoff::resume_sender()?;
+    require(launch(None)? == Some(1));
+    for round in 2..=REQUESTS {
+        handoff::dispatch_turn(Some(0))?;
+        handoff::dispatch_turn(Some(round))?;
+    }
+    handoff::dispatch_turn(None)?;
     require(ROUTE.lock().take().unwrap().drained());
     log(format_args!(
-        "GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=1 reply=1 collect=1 result=53"
+        "GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=2 reply=2 collect=3 cancel=1 pins=0"
     ));
     Ok(())
 }

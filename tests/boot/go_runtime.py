@@ -20,7 +20,7 @@ LEGACY = (
 )
 
 
-VERSION = 8
+VERSION = 9
 SCHEMA = f"glenda-go-runtime-v{VERSION}"
 RETIRE = re.compile(r"GLENDA:GO_RETIRE generation=([0-9]+) tables=([0-9]+) scrubbed=([0-9]+)")
 TRANSFER = "GLENDA:GO_TRANSFER tasks=2 stacks=2 guards=3 tls=2 replies=1 ack=1"
@@ -69,8 +69,24 @@ V7 = V4[:3] + NATIVE + (SLICES[0], HANDOFF[0], SLICES[1], HANDOFF[1], SLICES[2],
 DISPATCH = tuple(f"GLENDA:NATIVE_SLICE principal={principal} seq={seq}"
                  for seq in (5, 9) for principal in (16392, 16391)) + (
     "GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=1 reply=1 collect=1 result=53",)
-MARKERS = V7[:V7.index(OWNER[1])+1] + DISPATCH + V4[3:]
-EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: MARKERS}
+V8 = V7[:V7.index(OWNER[1])+1] + DISPATCH + V4[3:]
+
+
+def dispatch_round(seq, event):
+    # B publishes, A submits, B settles, A retires its own wait.
+    return (f"GLENDA:NATIVE_SLICE principal=16392 seq={seq}",
+            f"GLENDA:NATIVE_SLICE principal=16391 seq={seq}",
+            f"GLENDA:NATIVE_SLICE principal=16392 seq={seq+4}", event,
+            f"GLENDA:NATIVE_SLICE principal=16391 seq={seq+4}")
+
+
+MARKERS = (V7[:V7.index(OWNER[1])+1]
+           + dispatch_round(5, "GLENDA:NATIVE_LATE wait=2 enqueue=1 result=53")
+           + dispatch_round(13, "GLENDA:NATIVE_CANCEL wait=4 ack=1 claim=0 resume=0")
+           + dispatch_round(21, "GLENDA:NATIVE_EARLY wait=6 enqueue=0 reuse=2 stale=1 result=59")
+           + ("GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=2 reply=2 collect=3 cancel=1 pins=0",)
+           + V4[3:])
+EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: MARKERS}
 
 
 def digest(data):
@@ -105,14 +121,17 @@ def inspect(target):
     fat = read(disk, "Glenda/m0000002.fat")
     check(module == dict(id=2, name="go-receive", mode="kernel", file="m0000002.fat",
                          sha256=digest(fat)), "diagnostic identity")
+    kernel_fat = read(disk, "Glenda/kernel.fatelf")
     check(catalog["kernel"] == "kernel.fatelf" and
-          catalog["sha256"] == digest(read(disk, "Glenda/kernel.fatelf")), "kernel identity")
+          catalog["sha256"] == digest(kernel_fat), "kernel identity")
+    kernels = members(kernel_fat, arches)
     for arch, member in members(fat, arches).items():
         source = target / "go-diagnostic" / arch
         code = (source / "module.elf").read_bytes()
         check(member == code, "module ELF differs from build")
         kernel = target / f"bin/glenda-{arch}-uefi-base/debug/{arch}/system/kernel.elf"
-        check(slices[arch]["kernel_sha256"] == digest(kernel.read_bytes()), "base kernel changed")
+        check(kernel.read_bytes() == kernels[arch] and
+              slices[arch]["kernel_sha256"] == digest(kernels[arch]), "base kernel changed")
         slices[arch].update(module_sha256=digest(code), metadata_sha256=digest(
             (source / "module.meta").read_bytes()))
     return disk, dict(esp_sha256=digest(disk.read_bytes()), index_sha256=digest(raw),
@@ -127,12 +146,16 @@ def verify(serial, arch, index, *, version=VERSION, slices=None):
     check(sum(line.endswith(" cpus=1") for line in lines) == 1, "wrong CPU count")
     seen, metrics = [], []
     high_water = None
+    dispatch_wall = 0
     for line in lines:
         if line.startswith("GLENDA:NATIVE_SLICE"):
             match = SLICE.fullmatch(line)
             check(match is not None, "invalid native budget record")
             principal, seq, run, wall = map(int, match.groups()[1:])
             check(0 < run < 64_000_000 and run <= wall < 2_000_000_000, "native budget overrun")
+            if version == 9 and principal in (16391, 16392):
+                dispatch_wall += wall
+                check(dispatch_wall < 2_000_000_000, "dispatch deadline")
             if slices is not None:
                 slices.append(dict(principal=principal, seq=seq, run_ns=run, wall_ns=wall))
             seen.append(match.group(1))

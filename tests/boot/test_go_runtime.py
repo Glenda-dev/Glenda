@@ -31,7 +31,7 @@ class DiagnosticTranscript(unittest.TestCase):
         serial = self.serial(MARKERS)
         slices = []
         verify(serial, "aarch64", INDEX, slices=slices)
-        self.assertEqual(len(slices), 9)
+        self.assertEqual(len(slices), 17)
         self.assertEqual(slices[2]["principal"], slices[4]["principal"])
         for before, after in [(b"seq=9", b"seq=5"), (b"run_ns=1000", b"run_ns=0"),
                               (b"wall_ns=3000", b"wall_ns=999"),
@@ -39,6 +39,17 @@ class DiagnosticTranscript(unittest.TestCase):
                               (b"run_ns=1000 wall_ns=3000", b"run_ns=64000000 wall_ns=65000000")]:
             with self.subTest(after=after), self.assertRaises(RuntimeError):
                 verify(serial.replace(before, after, 1), "aarch64", INDEX)
+
+    def test_reject_late_writes_repeated_wakes_and_budget_reset(self):
+        serial = self.serial(MARKERS)
+        for before, after in [(b"wait=6", b"wait=4"), (b"enqueue=0", b"enqueue=1"),
+                              (b"claim=0", b"claim=1"), (b"resume=0", b"resume=1"),
+                              (b"pins=0", b"pins=1"), (b"reuse=2", b"reuse=1"),
+                              (b"seq=25", b"seq=21"), (b"result=59", b"result=53"),
+                              (b"wall_ns=3000", b"wall_ns=180000000")]:
+            self.assertIn(before, serial)
+            with self.subTest(before=before), self.assertRaises(RuntimeError):
+                verify(serial.replace(before, after), "aarch64", INDEX)
 
     def test_legacy_is_explicit(self):
         for version, events in EVENTS.items():
@@ -59,8 +70,8 @@ class DiagnosticTranscript(unittest.TestCase):
 
     def test_changed_identity_or_timing(self):
         serial = self.serial(MARKERS)
-        for before, after in [(b"binding=1", b"binding=0"), (b"receive=1", b"receive=2"),
-                              (b"collect=1", b"collect=2"), (b"result=53", b"result=42"),
+        for before, after in [(b"binding=1", b"binding=0"), (b"receive=2", b"receive=3"),
+                              (b"collect=3", b"collect=2"), (b"result=53", b"result=42"),
                               (b"principal=16392", b"principal=16391"), (b"saved=1", b"saved=0"), (b"ticket=1", b"ticket=0"),
                               (b"resumed=1", b"resumed=0"), (b"drained=2", b"drained=1"),
                               (b"gc=2", b"gc=0"), (b"repark=1", b"repark=0"),

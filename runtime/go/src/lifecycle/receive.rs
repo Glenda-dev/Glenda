@@ -9,6 +9,13 @@ pub enum Delivery {
     Waiting(Wait),
 }
 
+impl Wait {
+    /// Scoped to this pinned executor, never an authority by itself.
+    pub fn serial(self) -> u64 {
+        self.serial
+    }
+}
+
 const STATE: u64 = (1 << 32) | 1;
 
 impl<const N: usize> Executor<'_, N> {
@@ -35,6 +42,19 @@ impl<const N: usize> Executor<'_, N> {
         task: Task,
         parameter: u64,
         call: impl FnOnce(&mut [u64; 4], &mut [u64; 4]) -> Option<u64>,
+    ) -> Result<Delivery, Error> {
+        self.receive_before_park(task, parameter, call, |_| None)
+    }
+
+    /// The signed entry must publish and return both verified frames before
+    /// submission. The owner may stop here. It must retain this executor and
+    /// both slots until returning a latched result or a still pending wait.
+    pub fn receive_before_park(
+        &mut self,
+        task: Task,
+        parameter: u64,
+        call: impl FnOnce(&mut [u64; 4], &mut [u64; 4]) -> Option<u64>,
+        submit: impl FnOnce(Wait) -> Option<u64>,
     ) -> Result<Delivery, Error> {
         let channel = self.channel.ok_or(Error::State)?;
         if self.active(task, Phase::Running)?.root != 0 || parameter == 0 {
@@ -72,10 +92,35 @@ impl<const N: usize> Executor<'_, N> {
             return Err(Error::Layout);
         }
         self.staged = parent.as_ptr().addr() as u64;
+        if let Some(value) = submit(wait)
+            && self.signal(wait, value)?
+        {
+            self.faulted = true;
+            return Err(Error::State);
+        }
         self.tasks[task.index].as_mut().ok_or(Error::Stale)?.receive =
             Some((expected[0], parameter));
         self.park(task)?;
         Ok(Delivery::Waiting(wait))
+    }
+
+    /// Retire a stopped scalar Receive with no defers, only after the
+    /// original owner has settled a pre-claim cancellation at the endpoint.
+    /// Never discard a running task, latched result or unrelated wait.
+    pub fn retire_cancelled_receive(&mut self, wait: Wait) -> Result<(), Error> {
+        let record = self.record(wait.task)?;
+        if record.wait != wait.serial
+            || record.phase != Phase::Suspended
+            || record.result.is_some()
+            || self.current.is_some()
+        {
+            return Err(Error::Stale);
+        }
+        let (parent, child) = self.receive_pair(record)?;
+        self.pool[parent] = [0; 4];
+        self.pool[child] = [0; 4];
+        self.tasks[wait.task.index] = None;
+        Ok(())
     }
 
     pub(super) fn receive_pair(&self, record: &Record) -> Result<(usize, usize), Error> {
@@ -151,6 +196,86 @@ mod tests {
             panic!()
         };
         (task, wait)
+    }
+
+    #[test]
+    fn immediate_or_invalid_return_cannot_submit_external_work() {
+        let mut slots = [[0; 4]; 2];
+        let mut e = Executor::<1>::new(&mut slots, 1, 1).unwrap();
+        e.bind_channel(2).unwrap();
+        let task = e.spawn().unwrap();
+        e.enter(task).unwrap();
+        assert_eq!(
+            e.receive_before_park(task, 32, |_, _| Some(5), |_| panic!()),
+            Ok(Delivery::Complete(5))
+        );
+        assert_eq!(
+            e.receive_before_park(task, 32, |_, _| None, |_| panic!()),
+            Err(Error::Layout)
+        );
+        assert_eq!(e.roots(&mut []), Err(Error::State));
+    }
+
+    #[test]
+    fn early_delivery_latches_once_and_prevents_cancellation() {
+        let mut slots = [[0; 4]; 2];
+        let mut e = Executor::<1>::new(&mut slots, 1, 1).unwrap();
+        e.bind_channel(2).unwrap();
+        let task = e.spawn().unwrap();
+        e.enter(task).unwrap();
+        let Delivery::Waiting(wait) = e
+            .receive_before_park(
+                task,
+                32,
+                |p, c| {
+                    *p = [c.as_ptr().addr() as u64, 1, STATE, 32];
+                    *c = [0, 2, STATE, 0];
+                    None
+                },
+                |wait| {
+                    assert_eq!(wait.serial(), 2);
+                    Some(42)
+                },
+            )
+            .unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(e.phase(task), Ok(Phase::Ready));
+        assert_eq!(e.signal(wait, 7), Err(Error::Stale));
+        assert_eq!(e.retire_cancelled_receive(wait), Err(Error::Stale));
+        assert_eq!(e.roots(&mut [0]).unwrap(), [32]);
+        assert_eq!(
+            e.resume_receive(task, |p, _, v| {
+                p[0] = 0;
+                Some(v + 11)
+            }),
+            Ok(Delivery::Complete(53))
+        );
+        e.exit(task).unwrap();
+        e.retire().unwrap();
+    }
+
+    #[test]
+    fn cancelled_pair_is_scrubbed_before_reuse() {
+        let mut slots = [[0; 4]; 2];
+        let mut e = Executor::<2>::new(&mut slots, 1, 1).unwrap();
+        e.bind_channel(2).unwrap();
+        let (old, w) = suspend(&mut e, 32);
+        e.pool[0][3] = 24;
+        assert_eq!(e.retire_cancelled_receive(w), Err(Error::Layout));
+        assert_eq!(e.phase(old), Ok(Phase::Suspended));
+        e.pool[0][3] = 32;
+        e.retire_cancelled_receive(w).unwrap();
+        assert_eq!(e.pool, [[0; 4]; 2]);
+        let (new, next) = suspend(&mut e, 48);
+        assert_eq!(e.signal(w, 7), Err(Error::Stale));
+        assert_eq!(e.retire_cancelled_receive(w), Err(Error::Stale));
+        assert_eq!(e.resume_receive(old, |_, _, _| panic!()), Err(Error::Stale));
+        assert_eq!(e.roots(&mut [0]).unwrap(), [48]);
+        assert_eq!(e.phase(new), Ok(Phase::Suspended));
+        e.retire_cancelled_receive(next).unwrap();
+        e.retire().unwrap();
     }
 
     #[test]

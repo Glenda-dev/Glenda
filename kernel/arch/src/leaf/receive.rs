@@ -6,7 +6,7 @@ use crate::platform::fail;
 use glenda_go_runtime::{
     Error, Layout,
     heap::{Allocation, Heap},
-    lifecycle::{Delivery, Executor, Task, Wait},
+    lifecycle::{Delivery, Executor, Phase, Task, Wait},
 };
 
 type Frame = [u64; 4];
@@ -117,6 +117,16 @@ impl Carrier<'_, '_> {
     }
 
     fn start(&mut self, e: &mut Executor<'_, 2>, entry: u64, immediate: bool) -> (Task, Delivery) {
+        self.start_before_park(e, entry, immediate, |_| None)
+    }
+
+    fn start_before_park(
+        &mut self,
+        e: &mut Executor<'_, 2>,
+        entry: u64,
+        immediate: bool,
+        submit: impl FnOnce(Wait) -> Option<u64>,
+    ) -> (Task, Delivery) {
         let task = e.spawn().unwrap();
         require(e.enter(task).unwrap().is_none());
         self.available = immediate;
@@ -125,14 +135,19 @@ impl Carrier<'_, '_> {
         self.released = false;
         self.output = 0;
         let start = e
-            .receive(task, self.parameter, |parent, child| {
-                self.lend(parent, child);
-                match self.invoke(entry, 1) {
-                    0 if self.suspended == 0 => Some(self.output),
-                    1 if self.published && self.suspended == self.parent => None,
-                    _ => fail("Go start"),
-                }
-            })
+            .receive_before_park(
+                task,
+                self.parameter,
+                |parent, child| {
+                    self.lend(parent, child);
+                    match self.invoke(entry, 1) {
+                        0 if self.suspended == 0 => Some(self.output),
+                        1 if self.published && self.suspended == self.parent => None,
+                        _ => fail("Go start"),
+                    }
+                },
+                submit,
+            )
             .unwrap();
         (task, start)
     }
@@ -776,28 +791,94 @@ pub(crate) fn direct_receive(image: &Image, sender: bool, sp: u64, tls: u64) {
     );
     let mut e = Executor::<2>::new(&mut pool, generation, resume).unwrap();
     e.bind_channel(deliver as *const () as u64).unwrap();
-    if sender {
-        let (task, Delivery::Waiting(wait)) = c.start(&mut e, entry, false) else {
-            fail("dispatch sender")
-        };
-        require(e.roots(&mut [0]).unwrap() == [parameter]);
-        c.suspended = 0;
-        let reply = direct::request(31);
-        require(
-            reply == 42
-                && e.signal(wait, reply) == Ok(true)
-                && e.signal(wait, 99) == Err(Error::Stale),
-        );
-        require(c.resume(&mut e, entry, task, true) == Delivery::Complete(53));
-        e.exit(task).unwrap();
-    } else {
-        let input = direct::receive();
-        require(input == 31);
-        c.channel = input;
-        let (task, result) = c.start(&mut e, entry, true);
-        require(result == Delivery::Complete(42));
-        e.exit(task).unwrap();
-        direct::reply(c.output);
+    let mut cancelled = None;
+    for round in 1..=glenda_core::carrier::dispatch::REQUESTS {
+        let value = if round == 3 { 37 } else { 31 };
+        if sender {
+            let (task, Delivery::Waiting(wait)) =
+                c.start_before_park(&mut e, entry, false, |wait| {
+                    if round == 3 {
+                        let result = direct::request(round, wait.serial(), value);
+                        require(result == Some(48));
+                        result
+                    } else {
+                        None
+                    }
+                })
+            else {
+                fail("dispatch sender")
+            };
+            require(
+                e.roots(&mut [0]).unwrap() == [parameter] && c.published && c.suspended == c.parent,
+            );
+            c.suspended = 0;
+            match round {
+                1 => {
+                    require(e.phase(task) == Ok(Phase::Suspended));
+                    let reply = direct::request(round, wait.serial(), value).unwrap();
+                    require(
+                        reply == 42
+                            && e.signal(wait, reply) == Ok(true)
+                            && e.signal(wait, 99) == Err(Error::Stale),
+                    );
+                    require(c.resume(&mut e, entry, task, true) == Delivery::Complete(53));
+                    e.exit(task).unwrap();
+                    log(format_args!(
+                        "GLENDA:NATIVE_LATE wait=2 enqueue=1 result=53"
+                    ));
+                }
+                2 => {
+                    require(e.phase(task) == Ok(Phase::Suspended));
+                    require(direct::request(round, wait.serial(), value).is_none());
+                    // The receiver acknowledged before claim and the owner
+                    // collected the cancellation. No active Go stack is popped.
+                    e.retire_cancelled_receive(wait).unwrap();
+                    require(
+                        e.signal(wait, 99) == Err(Error::Stale)
+                            && e.phase(task) == Err(Error::Stale)
+                            && !c.released
+                            && c.output == 0,
+                    );
+                    cancelled = Some((wait, c.parent, c.child));
+                    log(format_args!(
+                        "GLENDA:NATIVE_CANCEL wait=4 ack=1 claim=0 resume=0"
+                    ));
+                }
+                3 => {
+                    let (old, parent, child) = cancelled.take().unwrap();
+                    require(
+                        (parent, child) == (c.parent, c.child)
+                            && e.phase(task) == Ok(Phase::Ready)
+                            && e.signal(old, 99) == Err(Error::Stale)
+                            && e.retire_cancelled_receive(old) == Err(Error::Stale)
+                            && e.signal(wait, 99) == Err(Error::Stale),
+                    );
+                    require(c.resume(&mut e, entry, task, true) == Delivery::Complete(59));
+                    e.exit(task).unwrap();
+                    log(format_args!(
+                        "GLENDA:NATIVE_EARLY wait=6 enqueue=0 reuse=2 stale=1 result=59"
+                    ));
+                }
+                _ => unreachable!(),
+            }
+            require(e.signal(wait, 99) == Err(Error::Stale));
+        } else {
+            match direct::receive(round) {
+                None => require(round == 2),
+                Some(input) => {
+                    require(round != 2 && input == value);
+                    c.channel = input;
+                    let (task, result) = c.start(&mut e, entry, true);
+                    require(result == Delivery::Complete(input + 11));
+                    e.exit(task).unwrap();
+                    direct::reply(round, c.output);
+                }
+            }
+        }
+        require(e.roots(&mut []).unwrap().is_empty() && c.shadow == 0 && c.suspended == 0);
+        if round < glenda_core::carrier::dispatch::REQUESTS {
+            direct::barrier();
+        }
     }
     require(e.retire() == Ok(()) && c.invoke(entry, 3) == 0 && c.invoke(entry, 4) == 0);
     require(c.heap.sweep(&[]) == Ok(2) && c.heap.live_count() == 0);

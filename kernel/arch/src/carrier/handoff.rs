@@ -39,13 +39,10 @@ impl Worker {
             };
             // A single preallocated slot scoped to this boot owner and
             // this unique Thread. Never interchangeable with CSpace tickets.
-            // Only the chain repeats a stop. Keep the first ticket stale
-            // when the second completion is issued to the same owner.
-            t.ticket = (1 << 63) | self.host.r.id.principal;
-            if t.charge.is_some() {
-                require(self.mode == Mode::Chain && t.expired.is_none());
-                t.ticket |= 1 << 62;
-            }
+            // The boot-only sequence is 5,9,...,21. Each stop has a
+            // distinct ticket even when it reuses the same physical slot.
+            require(old.seq <= 21 && self.host.r.id.principal <= u32::MAX as u64);
+            t.ticket = (1 << 63) | (old.seq << 32) | self.host.r.id.principal;
             self.old = Some(old);
             return Reply(-16, t.ticket, 0);
         }
@@ -106,7 +103,10 @@ pub(super) fn pause(message: u64) -> u64 {
         let mut state = THREAD.lock();
         let w = state.as_mut().unwrap();
         let (principal, old, base, deadline) = identity;
-        if matches!(w.mode, Mode::Chain | Mode::Rival) {
+        if matches!(
+            w.mode,
+            Mode::Chain | Mode::Rival | Mode::Sender | Mode::Receiver
+        ) {
             require(machine::ticks() < deadline);
             w.host.deadline = w.host.deadline.min(deadline);
             w.rearm(w.start);
@@ -168,8 +168,8 @@ pub(super) fn stop() -> u64 {
     require(call(SELF, 0x501, ticket) == Reply::error(AGAIN));
     require(call(SELF, 0x502, ticket) == Reply::error(AGAIN));
     require(call(SELF, 0x501, ticket + 1) == Reply::error(STALE));
-    if ticket & (1 << 62) != 0 {
-        let previous = ticket ^ (1 << 62);
+    if seq > 5 {
+        let previous = ticket - (4 << 32);
         require(call(SELF, 0x501, previous) == Reply::error(STALE));
         require(call(SELF, 0x502, previous) == Reply::error(STALE));
     }
@@ -182,12 +182,16 @@ pub(super) fn stop() -> u64 {
         w.host.off_stack = true;
         require(w.used > 0);
         if let Some(prior) = w.stop.charge.replace(w.used) {
-            require(
-                w.mode == Mode::Chain
-                    && prior >= w.allowance
-                    && w.used < w.allowance
-                    && w.stop.expired.replace(prior).is_none(),
-            );
+            if matches!(w.mode, Mode::Sender | Mode::Receiver) {
+                require(prior < w.allowance && w.used < w.allowance && seq <= 21);
+            } else {
+                require(
+                    w.mode == Mode::Chain
+                        && prior >= w.allowance
+                        && w.used < w.allowance
+                        && w.stop.expired.replace(prior).is_none(),
+                );
+            }
         }
         w.stop.done = Some(w.thread.progress(old, &mut w.host).unwrap());
         require(w.thread.progress(old, &mut w.host) == Err(STALE));
@@ -219,6 +223,15 @@ pub(super) fn resume_chain(value: u64) -> Result<Option<u64>, i64> {
 }
 pub(super) fn resume_sender() -> Result<(), i64> {
     restore(&SENDER, 0).map(|m| require(m.is_none()))
+}
+/// Alternate the exact two stopped dispatch owners, never a service-selected
+/// target. The completion turn must precede the next reservation.
+pub(super) fn dispatch_turn(expected: Option<u64>) -> Result<(), i64> {
+    for (slot, mode) in [(&PARKED, Mode::Receiver), (&SENDER, Mode::Sender)] {
+        require(slot.lock().as_ref().is_some_and(|w| w.mode == mode));
+        require(restore(slot, 0)? == expected);
+    }
+    Ok(())
 }
 fn restore(slot: &Mutex<Option<Worker>>, value: u64) -> Result<Option<u64>, i64> {
     let mut w = slot.lock().take().unwrap();

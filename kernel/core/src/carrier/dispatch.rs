@@ -12,6 +12,9 @@ use core::sync::atomic::{AtomicBool, Ordering, fence};
 
 const ENDPOINT: u64 = 0x4001_0000;
 const LOCAL: u64 = 4;
+/// One pinned session, no queue. The boot experiment closes admission
+/// permanently after the late, cancelled and early submissions.
+pub const REQUESTS: u64 = 3;
 const TIMEOUT: i64 = -12;
 static RESERVED: AtomicBool = AtomicBool::new(false);
 
@@ -124,6 +127,8 @@ enum Phase {
     Idle,
     Posted,
     Sent,
+    Cancelling,
+    Cancelled,
     Taken,
     Replied,
     Done,
@@ -239,7 +244,10 @@ impl Dispatch {
 
     pub fn post(&mut self, mut b: Party<'_>, wait: u64) -> Result<()> {
         self.receiver.check(&b, State::Running)?;
-        if self.phase != Phase::Idle {
+        if self.serial >= REQUESTS {
+            return Err(STALE);
+        }
+        if !matches!(self.phase, Phase::Idle | Phase::Done) {
             return Err(BUSY);
         }
         if wait <= self.receive_wait {
@@ -279,7 +287,7 @@ impl Dispatch {
         } = request;
         self.sender.check(&a, State::Running)?;
         self.receiver.check(&b, State::Stopped)?;
-        if session != self.session || wait == 0 {
+        if session != self.session || wait <= self.send_wait {
             return Err(STALE);
         }
         if deadline != 0 {
@@ -313,11 +321,42 @@ impl Dispatch {
         self.receive_pin = Some(rx);
         self.send_pin = Some(tx);
         self.send_wait = wait;
-        self.serial = 1; // One request for this (Thread, execGen, epoch=1).
+        self.serial += 1; // Bounded by post, unique within this execution epoch.
         self.input = value;
         fence(Ordering::Release);
         self.phase = Phase::Sent;
         Ok(())
+    }
+
+    /// Cancellation after admission wins only before B claims the input.
+    /// It is an intent, never a lease release or a synthetic reply.
+    pub fn cancel(&mut self, a: Party<'_>, wait: u64) -> Result<()> {
+        self.sender.check(&a, State::Running)?;
+        if self.phase != Phase::Sent || wait != self.send_wait {
+            return Err(STALE);
+        }
+        self.phase = Phase::Cancelling;
+        Ok(())
+    }
+
+    /// Only the original receiver may discharge its claim. No callback or
+    /// user stack is involved and the submitting wait stays pinned.
+    pub fn acknowledge_cancel(&mut self, b: Party<'_>, session: Session, wait: u64) -> Result<()> {
+        self.receiver.check(&b, State::Running)?;
+        if self.phase != Phase::Cancelling || session != self.session || wait != self.receive_wait {
+            return Err(STALE);
+        }
+        b.space
+            .complete_endpoint(self.receive_pin.as_ref().ok_or(STALE)?)?;
+        self.receive_pin = None;
+        self.input = 0;
+        fence(Ordering::Release);
+        self.phase = Phase::Cancelled;
+        Ok(())
+    }
+
+    pub fn collect_cancelled(&mut self, a: Party<'_>, wait: u64) -> Result<()> {
+        self.settle(a, wait, Phase::Cancelled)
     }
 
     pub fn take(&mut self, b: Party<'_>, session: Session, wait: u64) -> Result<Delivery> {
@@ -354,8 +393,12 @@ impl Dispatch {
         Ok(())
     }
     pub fn collect(&mut self, a: Party<'_>, wait: u64) -> Result<u64> {
+        self.settle(a, wait, Phase::Replied)?;
+        Ok(core::mem::take(&mut self.output))
+    }
+    fn settle(&mut self, a: Party<'_>, wait: u64, expected: Phase) -> Result<()> {
         self.sender.check(&a, State::Running)?;
-        if self.phase != Phase::Replied || wait != self.send_wait {
+        if self.phase != expected || wait != self.send_wait {
             return Err(STALE);
         }
         fence(Ordering::Acquire);
@@ -363,11 +406,15 @@ impl Dispatch {
             .complete_endpoint(self.send_pin.as_ref().ok_or(STALE)?)?;
         self.send_pin = None;
         self.phase = Phase::Done;
-        Ok(self.output)
+        self.input = 0;
+        Ok(())
     }
     pub fn drained(&self) -> bool {
         self.phase == Phase::Done
-            && self.serial == 1
+            && self.serial > 0
+            && self.serial <= REQUESTS
+            && self.input == 0
+            && self.output == 0
             && self.send_pin.is_none()
             && self.receive_pin.is_none()
     }
@@ -542,6 +589,67 @@ mod tests {
         assert_eq!(b.1.finish(4, rx), Ok(()));
         let ticket = a.1.restrict(3, LOCAL, Q).unwrap();
         assert_eq!(a.1.finish(3, ticket), Ok(()));
+    }
+
+    #[test]
+    fn cancellation_is_two_sided_and_does_not_outlive_a_wait() {
+        let (mut d, mut a, mut b) = pair();
+        let s = d.session();
+        for n in 1..=REQUESTS {
+            d.post(b.run(), n).unwrap();
+            assert_eq!(
+                d.send(a.run(), b.stop(), s.submission(n - 1, 11, 0), 1),
+                Err(STALE)
+            );
+            d.send(a.run(), b.stop(), s.submission(n, 11, 0), 1)
+                .unwrap();
+            assert_eq!(d.cancel(b.run(), n), Err(STALE));
+            assert_eq!(d.cancel(a.run(), n - 1), Err(STALE));
+            if n == 2 {
+                d.cancel(a.run(), n).unwrap();
+                assert_eq!(d.cancel(a.run(), n), Err(STALE));
+                assert_eq!(d.take(b.run(), s, n), Err(STALE));
+                assert_eq!(d.collect_cancelled(a.run(), n), Err(STALE));
+                assert_eq!(d.acknowledge_cancel(a.run(), s, n), Err(STALE));
+                assert_eq!(d.acknowledge_cancel(b.run(), s, n - 1), Err(STALE));
+                assert!(!d.drained());
+                d.acknowledge_cancel(b.run(), s, n).unwrap();
+                assert_eq!(d.reply(b.run(), n, 99), Err(STALE));
+                assert_eq!(d.collect(a.run(), n), Err(STALE));
+                assert_eq!(d.post(b.run(), n + 1), Err(BUSY));
+                d.collect_cancelled(a.run(), n).unwrap();
+            } else {
+                assert_eq!(d.take(b.run(), s, n).unwrap().serial, n);
+                assert_eq!(d.cancel(a.run(), n), Err(STALE));
+                assert_eq!(d.acknowledge_cancel(b.run(), s, n), Err(STALE));
+                d.reply(b.run(), n, 42).unwrap();
+                assert_eq!(d.collect_cancelled(a.run(), n), Err(STALE));
+                assert_eq!(d.collect(a.run(), n), Ok(42));
+            }
+            assert_eq!(d.collect_cancelled(a.run(), n), Err(STALE));
+            assert!(d.drained());
+        }
+        assert_eq!(d.post(b.run(), REQUESTS + 1), Err(STALE));
+    }
+
+    #[test]
+    fn cancelling_preserves_both_pins_until_their_owners_settle() {
+        let (mut d, mut a, mut b) = pair();
+        let s = d.session();
+        d.post(b.run(), 1).unwrap();
+        d.send(a.run(), b.stop(), s.submission(1, 31, 0), 1)
+            .unwrap();
+        d.cancel(a.run(), 1).unwrap();
+        let tx = a.1.restrict(3, LOCAL, Q).unwrap();
+        let rx = b.1.restrict(4, LOCAL, Q).unwrap();
+        assert_eq!(b.1.progress(4, rx), Err(AGAIN));
+        assert_eq!(a.1.progress(3, tx), Err(AGAIN));
+        d.acknowledge_cancel(b.run(), s, 1).unwrap();
+        assert_eq!(b.1.finish(4, rx), Ok(()));
+        assert_eq!(a.1.progress(3, tx), Err(AGAIN));
+        d.collect_cancelled(a.run(), 1).unwrap();
+        assert_eq!(a.1.finish(3, tx), Ok(()));
+        assert!(d.drained());
     }
 
     #[test]
