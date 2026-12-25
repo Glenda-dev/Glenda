@@ -12,11 +12,14 @@ cargo clippy -p glenda-loader --all-targets -- -D warnings
 cargo clippy -p glenda-loader --release --target aarch64-unknown-uefi -- -D warnings
 cargo clippy -p glenda-loader --release --target riscv64imac-unknown-none-elf -- -D warnings
 cargo clippy -p glenda-loader --release --target x86_64-unknown-uefi -- -D warnings
+python3 -B tests/boot/loader_repro.py
 cargo xtask media riscv64-uefi aarch64-uefi x86_64-uefi --test
 cargo xtask media riscv64-alpine aarch64-alpine x86_64-alpine --test --alpine --live
 ```
 
 第一条 `media` 命令运行双模块诊断，第二条运行[常驻系统和 Alpine 验收](../docs/implementation/three-isa.md)。两种产品使用相同的加载器和交接结构。常驻产品另有三个按 ISA 选择的 ext4 数据卷，每台机器挂载自己的可写副本。
+
+ARM64 和 AMD64 原生 PE 加载器的 COFF 时间戳与 FAT 写入器默认使用同一个 UTC 时间点（2000 年 1 月 1 日）。可用 `SOURCE_DATE_EPOCH` 指定 Unix 秒，PE 字段要求无符号 32 位。发布版 EFI 不写入随构建路径变化的 PDB 签名，内核 ELF 仍保留调试信息。上面的重复链接测试在两个空输出目录逐字节比较这两份 EFI，并检查修改时间与越界拒绝。RV64 走 GenFw 转换，三架构共用盘的重新组装另由 [启动验证](../tests/boot/verify.sh) 检查。
 
 | 架构 | Rust 目标 | ESP 回退路径 | 生成方式 |
 | --- | --- | --- | --- |

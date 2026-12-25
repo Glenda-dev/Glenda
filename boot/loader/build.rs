@@ -6,5 +6,20 @@ fn main() {
         println!("cargo:rustc-link-arg-bin=glenda-loader=-T{dir}/riscv64.ld");
         println!("cargo:rustc-link-arg-bin=glenda-loader=--emit-relocs");
         println!("cargo:rustc-link-arg-bin=glenda-loader=--no-relax");
+    } else if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("uefi") {
+        // The ESP ships a standalone EFI executable. Keep the link time
+        // and the build-directory-dependent PDB signature out of the image.
+        println!("cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH");
+        let epoch = std::env::var_os("SOURCE_DATE_EPOCH")
+            .map(|s| {
+                s.to_str()
+                    .and_then(|s| s.parse::<u32>().ok())
+                    .expect("SOURCE_DATE_EPOCH must fit a PE timestamp")
+            })
+            .unwrap_or(946_684_800);
+        println!("cargo:rustc-link-arg-bin=glenda-loader=/timestamp:{epoch}");
+        if std::env::var("PROFILE").as_deref() == Ok("release") {
+            println!("cargo:rustc-link-arg-bin=glenda-loader=/debug:none");
+        }
     }
 }
