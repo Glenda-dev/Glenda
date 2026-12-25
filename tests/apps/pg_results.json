@@ -1,0 +1,129 @@
+{
+  "image": "cf84aac86dee6a0cffcc95aae587c6e384a545b42673fe06797762f2fa5b508c",
+  "workload": "0476cc60c39c39acec191f69afe7b5e875730ac819598dcd7da1c723324fbbe4",
+  "parameters": {
+    "scale": 1,
+    "clients": 2,
+    "threads": 1,
+    "seed": 9173,
+    "transactions_per_client": 25,
+    "protocol": "prepared",
+    "mode": "TPC-B-like",
+    "fsync": true,
+    "synchronous_commit": true,
+    "full_page_writes": true
+  },
+  "results": {
+    "aarch64": {
+      "version": "18.7-r1",
+      "index": "1929289d35876080211d46da104843cbbf095e8bd9af84b9764e3f9e190b1da5",
+      "initial": "33b1b6d0ec8500269a3ac15cdb82c139a9c2d99e1155127ca0baa074bfe9da0a",
+      "source": "7a844349576bf3b0453769f85694f2a0d9eabfd8d48d96ebc4d58eafe9681ddf",
+      "report": "3df1ee5ab6c7d56dae2ddf5571554cbf3aaa5694a52440bc864d6d60faee5b6c",
+      "prepare": {
+        "layer": "5977ca672ed4ead77ec9d862e575e08c575b6fafaae0346aa00e58519abed802",
+        "fsck": 0
+      },
+      "wal_sync_method": "fdatasync",
+      "pgbench": {
+        "transactions": 50,
+        "failed": 0,
+        "flushes": 55,
+        "tps": 31.650558,
+        "average_ms": 63.19,
+        "p50_ms": 52.881,
+        "p95_ms": 78.253,
+        "max_ms": 288.309
+      },
+      "balance": 16799,
+      "interrupted": "f31e4e9dafc6089c662b06ecce7ef7e8e117f034f494d4ac83c69bd7766fe556",
+      "recover": {
+        "layer": "5472fea11f92376116216cce06aead6bdac0559e7484d94f2109bcfef8039fd6",
+        "fsck": 0
+      },
+      "wal": {
+        "start": "0/25878A8",
+        "aborted": 817,
+        "committed": 818,
+        "insert_lsn": "0/0258A608",
+        "commit_lsn": "0/0258A778",
+        "redo_start": "0/25877D8",
+        "redo_end": "0/258A778"
+      }
+    },
+    "riscv64": {
+      "version": "18.7-r1",
+      "index": "a17170f42e2343de18605b935a3f31d1ab202bcb483b9be8b2d8643cb0a9c4f7",
+      "initial": "a3c1391fc2866f6be9ce08bf2b4eeb7fb4b071cd4359056b73cd13cb648f09fc",
+      "source": "cc86e8d35ac9c9038809809166472844eda6c185c79997fd8a6b2a26e4642c17",
+      "report": "d8643706f4fe6cb9e0a7d6fd54ea493aaa57ee27e63d3bfe8546cd23bf2b2924",
+      "prepare": {
+        "layer": "eb09618064c34b4d1da00d6fae59996e16288f57eae2ee25100601d7bc561cb1",
+        "fsck": 0
+      },
+      "wal_sync_method": "fdatasync",
+      "pgbench": {
+        "transactions": 50,
+        "failed": 0,
+        "flushes": 53,
+        "tps": 34.303929,
+        "average_ms": 58.302,
+        "p50_ms": 45.633,
+        "p95_ms": 77.959,
+        "max_ms": 302.3
+      },
+      "balance": 16799,
+      "interrupted": "d3bb6b05c14a18fc6995cf71c584fdc8b822168f63286773d33255555c7a6329",
+      "recover": {
+        "layer": "14095a061d3566e51b6ea6b52b4b0d6037726a8fef4d66545ea293a14241eaea",
+        "fsck": 0
+      },
+      "wal": {
+        "start": "0/25878E0",
+        "aborted": 817,
+        "committed": 818,
+        "insert_lsn": "0/0258A640",
+        "commit_lsn": "0/0258A7B0",
+        "redo_start": "0/2587810",
+        "redo_end": "0/258A7B0"
+      }
+    },
+    "x86_64": {
+      "version": "18.7-r1",
+      "index": "08967caab1901336c6c3378bb9130cb275f2bcebe99ba616685adef7dfd469da",
+      "initial": "128f67dc987fc0024aaea56d4fa2591871fa5992d413c4d2f57999f6447b1047",
+      "source": "d021cf6006dcdd9cc5f00dd96fa0af9e7b8d1ba1d757a397625e4923f3bd0b6c",
+      "report": "5e3b854ed40df1d4adcc4a06687011d7464ac0d5d0de426859df51a6d083a1d0",
+      "prepare": {
+        "layer": "d6eb1b8ee09117c49837c2d30f1a59a40dda6b8df4743cc43302ea7e2c3f2e6b",
+        "fsck": 0
+      },
+      "wal_sync_method": "fdatasync",
+      "pgbench": {
+        "transactions": 50,
+        "failed": 0,
+        "flushes": 55,
+        "tps": 32.465741,
+        "average_ms": 61.603,
+        "p50_ms": 48.272,
+        "p95_ms": 79.157,
+        "max_ms": 299.787
+      },
+      "balance": 16799,
+      "interrupted": "d2b3754920c51ee979948486e5251504a12409c0311bf8e6c53d0969bdb07068",
+      "recover": {
+        "layer": "13d88cdcfc235309fcbfb15217223afdd31e6ef9618060ae466bc6b44bbd6ef5",
+        "fsck": 0
+      },
+      "wal": {
+        "start": "0/25878F0",
+        "aborted": 817,
+        "committed": 818,
+        "insert_lsn": "0/0258A650",
+        "commit_lsn": "0/0258A7C0",
+        "redo_start": "0/2587820",
+        "redo_end": "0/258A7C0"
+      }
+    }
+  }
+}

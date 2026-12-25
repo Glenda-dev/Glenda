@@ -1,5 +1,7 @@
 # Alpine PostgreSQL 18 动态来宾验收
 
+固定负载的事务延时和强制停机后的恢复结果见 [pgbench 与 WAL 恢复](pg_wal.md)。
+
 [本轮脱敏结果](postgres-results.json)涵盖同一 G28 镜像上的 18 次独立引导。18 次停机后的卷检查均返回 0。12 次数据库引导开启了全量系统调用跟踪，未观察到返回 `ENOSYS` 的系统调用。
 
 | 架构 | Alpine 包 | 共享内存与 futex | 范围写回 | peer 首次与重启计数 | SCRAM 首次与重启计数 |
