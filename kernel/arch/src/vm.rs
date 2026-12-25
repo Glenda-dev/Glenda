@@ -483,7 +483,9 @@ impl Vm {
         bytes: u64,
         edit: impl FnOnce(&mut Self) -> Result<(), i64>,
     ) -> Result<(), i64> {
-        if bytes < BIG {
+        // Batch medium-sized ELF segments without paying for a full TLB
+        // flush on small mappings. This is independent of the guard size.
+        if bytes < 128 * 1024 {
             return edit(self);
         }
         self.retire_user();
