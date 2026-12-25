@@ -1,0 +1,86 @@
+"""QEMU UEFI and modern virtio devices shared by tests and private bundles."""
+import os
+from pathlib import Path
+import shutil
+
+EDK = Path(os.getenv("GLENDA_EDK2", "/usr/share/edk2"))
+# The source checkout may carry a local unpacked QEMU. A portable bundle
+# defaults to installed tools and never searches outside its own directory.
+_HERE = Path(__file__).resolve().parent
+_LOCAL = _HERE.parents[1] / "target/x86-host/usr" if _HERE.name == "boot" else _HERE / "x86-host/usr"
+X86_HOST = Path(os.getenv("GLENDA_X86_HOST", _LOCAL))
+PLATFORMS = {
+    "x86_64": (62, "BOOTX64.EFI", "OVMF_CODE.4m.fd", "OVMF_VARS.4m.fd"),
+    "aarch64": (183, "BOOTAA64.EFI", "QEMU_EFI.fd", "QEMU_VARS.fd"),
+    "riscv64": (243, "BOOTRISCV64.EFI", "RISCV_VIRT_CODE.fd", "RISCV_VIRT_VARS.fd"),
+}
+
+
+def check(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def qemu_command(arch):
+    binary = "qemu-system-" + arch
+    local = X86_HOST / "bin" / binary
+    if arch == "x86_64" and local.is_file():
+        return [str(local), "-L", str(X86_HOST / "share/qemu")]
+    return [binary]
+
+
+def firmware_paths(arch):
+    _, _, code, variables = PLATFORMS[arch]
+    if arch == "x86_64":
+        default = X86_HOST / "share/edk2" if len(qemu_command(arch)) > 1 else EDK
+        fw = Path(os.getenv("GLENDA_EDK2", default)) / "x64"
+        return (Path(os.getenv("GLENDA_OVMF_CODE", fw / code)),
+                Path(os.getenv("GLENDA_OVMF_VARS", fw / variables)))
+    return EDK / arch / code, EDK / arch / variables
+
+
+def drive_name(path):
+    """QEMU uses doubled commas within a -drive file argument."""
+    return os.fspath(path).replace(",", ",,")
+
+
+def firmware(arch, disk, tmp, cpus):
+    code, variables = firmware_paths(arch)
+    vars_copy = tmp / f"{arch}-vars.fd"
+    shutil.copyfile(variables, vars_copy)
+    args = qemu_command(arch)
+    if arch == "x86_64":
+        check(cpus == 1, "AMD64 currently supports only the boot CPU")
+        accel = os.getenv("GLENDA_X86_ACCEL", "tcg")
+        check(accel in ("tcg", "kvm"), "invalid AMD64 accelerator")
+        args += ["-accel", accel]
+        model, cpu = "q35", "host" if accel == "kvm" else "max"
+    else:
+        model = "virt,acpi=off" + (",gic-version=3" if arch == "aarch64" else "")
+        cpu = "rv64" if arch == "riscv64" else "cortex-a72"
+    return args + ["-machine", model, "-cpu", cpu, "-nodefaults", "-display", "none",
+                   "-monitor", "none", "-serial", "stdio", "-smp", str(cpus), "-m", "2048",
+                   "-no-reboot", "-drive", f"if=pflash,format=raw,readonly=on,file={drive_name(code)}",
+                   "-drive", f"if=pflash,format=raw,file={drive_name(vars_copy)}",
+                   "-drive", f"if=none,format=raw,readonly=on,id=esp,file={drive_name(disk)}",
+                   "-device", "virtio-blk-pci,drive=esp,disable-legacy=on,bootindex=1"]
+
+
+def devices(arch, disk, netdev="user,id=net0", snapshot=False):
+    """Resident device slots follow tools/xtask/src/qemu.rs."""
+    pci = arch == "x86_64"
+    args = [] if pci else ["-global", "virtio-mmio.force-legacy=false"]
+    args += ["-object", "rng-random,id=entropy,filename=/dev/urandom", "-device",
+             "virtio-rng-pci,rng=entropy,addr=0x6,disable-legacy=on" if pci else
+             "virtio-rng-device,rng=entropy,bus=virtio-mmio-bus.2"]
+    if netdev:
+        device = ("virtio-net-pci,addr=0x5,disable-legacy=on,romfile=" if pci else
+                  "virtio-net-device,bus=virtio-mmio-bus.1")
+        args += ["-netdev", netdev, "-device", device + ",netdev=net0,mac=52:54:00:12:34:56"]
+    if disk:
+        overlay = "snapshot=on," if snapshot else ""
+        device = ("virtio-blk-pci,addr=0x4,drive=root,disable-legacy=on" if pci else
+                  "virtio-blk-device,bus=virtio-mmio-bus.0,drive=root")
+        args += ["-drive", f"if=none,format=raw,id=root,{overlay}file={drive_name(disk)}",
+                 "-device", device + ",serial=glenda-root"]
+    return args

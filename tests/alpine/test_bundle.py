@@ -1,0 +1,61 @@
+"""Portable bundle checks against the two archived public summaries."""
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT/"tools/alpine"))
+import try_glenda
+from qemu_platform import devices, firmware
+
+
+class Bundle(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name)
+        docs = ROOT/"docs/implementation"
+        shutil.copyfile(docs/"alpine-results.json", self.path/"main-public.json")
+        shutil.copyfile(docs/"alpine-supplement.json", self.path/"supplement-public.json")
+
+    def test_authentic_summaries(self):
+        self.assertEqual(try_glenda.summaries(self.path)["status"], "pass")
+
+    def test_modified_summary(self):
+        path = self.path/"main-public.json"
+        path.write_bytes(path.read_bytes()+b"\n")
+        with self.assertRaisesRegex(RuntimeError, "mismatched"):
+            try_glenda.summaries(self.path)
+
+    def test_missing_supplement_or_mixed_image(self):
+        path = self.path/"supplement-public.json"
+        old = json.loads(path.read_bytes())
+        for field, value in (("image", "0"*64), ("boot_count", 10), ("status", "fail")):
+            path.write_text(json.dumps(old | {field:value}))
+            with self.assertRaisesRegex(RuntimeError, "mismatched"):
+                try_glenda.summaries(self.path)
+
+    def test_pci_and_acceleration(self):
+        template = self.path/"vars.fd"
+        template.write_bytes(b"firmware")
+        with patch("qemu_platform.firmware_paths", return_value=("code.fd", template)):
+            for acceleration, cpu in (("tcg", "max"), ("kvm", "host")):
+                with patch.dict(os.environ, GLENDA_X86_ACCEL=acceleration):
+                    args = firmware("x86_64", "a,b.img", self.path, 1) + devices("x86_64", "r,w")
+                    self.assertEqual(args[args.index("-cpu")+1], cpu)
+                    self.assertEqual(args[args.index("-accel")+1], acceleration)
+                    self.assertTrue(any("file=a,,b.img" in arg for arg in args))
+                    self.assertTrue(any("file=r,,w" in arg for arg in args))
+                    self.assertTrue(all("disable-legacy=on" in arg for arg in args if "-pci," in arg))
+            with patch.dict(os.environ, GLENDA_X86_ACCEL="auto"):
+                with self.assertRaisesRegex(RuntimeError, "invalid AMD64"):
+                    firmware("x86_64", "boot.img", self.path, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
