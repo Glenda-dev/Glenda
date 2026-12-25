@@ -31,22 +31,36 @@ struct Arena {
 /// This QEMU-only path uses an untranslated coherent bus. Pin two dedicated
 /// pages until poweroff, outside the reusable module arena, even on failure.
 struct Probe {
-    mmio: u64,
+    registers: Memory,
     dma: u64,
     data: u64,
 }
 
 impl Probe {
     fn prepare(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Option<Self>, &'static str> {
-        let Some(mmio) = boot.memory().find(|r| r.kind == MMIO && r.va == BLOCK) else {
-            return Ok(None);
-        };
-        let expected = match boot.machine() {
-            183 => 0x0a00_0000,
-            243 => 0x1000_1000,
+        // Only slot 4's modern PCI BAR is a block grant on Q35. Its
+        // registers are disjoint from the two DMA pages in the leaf ABI.
+        let va = match boot.machine() {
+            62 => crate::resident::BLOCK_BAR,
+            183 | 243 => BLOCK,
             _ => return Err("unexpected MMIO platform"),
         };
-        if mmio.bytes != PAGE || mmio.flags != 3 || mmio.attr != 2 || mmio.pa != expected {
+        let Some(registers) = boot.memory().find(|r| r.va == va) else {
+            return Ok(None);
+        };
+        let pa = registers.pa;
+        let valid = match boot.machine() {
+            62 => {
+                registers.bytes == 4 * PAGE
+                    && pa != 0
+                    && pa < 1 << 48
+                    && pa.is_multiple_of(4 * PAGE)
+            }
+            183 => registers.bytes == PAGE && pa == 0x0a00_0000,
+            243 => registers.bytes == PAGE && pa == 0x1000_1000,
+            _ => false,
+        };
+        if !valid || registers.kind != MMIO || registers.flags != 3 || registers.attr != 2 {
             return Err("invalid diagnostic window");
         }
         let dma = tables.allocate()?;
@@ -55,7 +69,7 @@ impl Probe {
             return Err("noncontiguous diagnostic RAM");
         }
         Ok(Some(Self {
-            mmio: mmio.pa,
+            registers,
             dma,
             data: tables.page_va(buffer)?,
         }))
@@ -200,7 +214,8 @@ impl Arena {
         )?;
         let probe = self.probe.as_ref().filter(|_| image.name == "virtio-blk");
         if let Some(p) = probe {
-            tables.map(tables.root, BLOCK, p.mmio, PAGE, 3, 2)?;
+            let r = p.registers;
+            tables.map(tables.root, r.va, r.pa, r.bytes, r.flags, r.attr)?;
             tables.map(tables.root, BLOCK + PAGE, p.dma, 2 * PAGE, 3, 0)?;
         }
         let mut executable = false;

@@ -39,7 +39,7 @@ const ENV: u64 = 16;
 const SYSTEM: u64 = 17;
 const NET: u64 = 19;
 const PCI: bool = machine::MACHINE == 62;
-const BLOCK_BAR: u64 = 0xffff_ffff_e1c0_0000;
+pub(super) const BLOCK_BAR: u64 = 0xffff_ffff_e1c0_0000;
 const NET_BAR: u64 = 0xffff_ffff_e1c1_0000;
 const BLK_VA: u64 = QUEUE - PAGE;
 const NET_VA: u64 = if machine::MACHINE == 183 {
