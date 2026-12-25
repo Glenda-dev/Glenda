@@ -154,7 +154,12 @@ impl Arena {
         index.load(module.id, bytes, boot.machine(), CODE, dest)
     }
 
-    fn execute(&self, boot: &BootInfo<'_>, image: Image) -> Result<&'static str, &'static str> {
+    fn execute(
+        &self,
+        boot: &BootInfo<'_>,
+        image: Image,
+        retired: &mut Option<receive::Retired>,
+    ) -> Result<&'static str, &'static str> {
         let ordinary = match image.name {
             glenda_module::GO_DIAGNOSTIC => None,
             "execution" => Some((0x28, 4)),
@@ -177,7 +182,22 @@ impl Arena {
         }
         let stack_pa = self.region.pa + TABLE_BYTES;
         let code_pa = stack_pa + STACK_BYTES;
-        tables.map(tables.root, STACK, stack_pa, STACK_BYTES, 3, 0)?;
+        // Only the signed diagnostic needs a small, disjoint RW/NX heap
+        // and sample buffer below the inner, unmapped stack guard.
+        let reserved = if ordinary.is_none() {
+            tables.map(tables.root, STACK, stack_pa, receive::DATA, 3, 0)?;
+            receive::DATA + PAGE
+        } else {
+            0
+        };
+        tables.map(
+            tables.root,
+            STACK + reserved,
+            stack_pa + reserved,
+            STACK_BYTES - reserved,
+            3,
+            0,
+        )?;
         let probe = self.probe.as_ref().filter(|_| image.name == "virtio-blk");
         if let Some(p) = probe {
             tables.map(tables.root, BLOCK, p.mmio, PAGE, 3, 2)?;
@@ -223,7 +243,7 @@ impl Arena {
                 Err("leaf result")
             }
         } else {
-            receive::run(&image);
+            *retired = Some(receive::run(&image, retired.as_ref()));
             Ok(None)
         };
         let active = machine::root();
@@ -265,13 +285,26 @@ pub fn run(boot: &BootInfo<'_>, ram: (u64, u64, u64)) -> Result<(), &'static str
     let arena = ARENA.get().ok_or("missing leaf arena")?;
     arena.clear();
     for module in boot.modules().filter(|m| m.kind == 1) {
-        let result = arena
-            .load(boot, &manifest, module)
-            .and_then(|image| arena.execute(boot, image));
-        // Both failure and success release the staged image, stack and tables.
-        arena.clear();
-        let name = result?;
-        log(format_args!("GLENDA:UNLOAD {name}"));
+        let mut retired = None;
+        let rounds = if manifest.contains(glenda_module::GO_DIAGNOSTIC) {
+            log(format_args!(
+                "GLENDA:GO_ID machine={} index={:x}",
+                machine::MACHINE,
+                Sha256::digest(file(boot, index)?)
+            ));
+            2
+        } else {
+            1
+        };
+        for _ in 0..rounds {
+            let result = arena
+                .load(boot, &manifest, module)
+                .and_then(|image| arena.execute(boot, image, &mut retired));
+            // Both failure and success release the staged image, stack and tables.
+            arena.clear();
+            let name = result?;
+            log(format_args!("GLENDA:UNLOAD {name}"));
+        }
     }
     Ok(())
 }

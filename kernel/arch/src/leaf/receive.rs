@@ -1,18 +1,32 @@
 //! Boot-only carrier for the separately signed go-receive leaf. The kernel
 //! owns the task table and both cframe slots across returns from module code.
 //! No module address or foreign stack pointer survives a successful drain.
-use super::{CODE, Image, STACK, STACK_BYTES, glenda_leaf_call, log};
+use super::{CODE, Image, PAGE, STACK, STACK_BYTES, glenda_leaf_call, log, machine};
 use crate::platform::fail;
 use glenda_go_runtime::{
-    Layout,
-    collector::{Object, collect},
-    lifecycle::{Delivery, Executor},
+    Error, Layout,
+    heap::{Allocation, Heap},
+    lifecycle::{Delivery, Executor, Task, Wait},
 };
 
 type Frame = [u64; 4];
 
+pub(super) const DATA: u64 = PAGE * 3;
+const NODE: Layout<'static> = Layout {
+    bytes: 16,
+    pointer_bytes: 8,
+    bitmap: &[1],
+};
+
+/// No address into the retired image, heap, task pool or stack may escape.
+pub(super) struct Retired {
+    task: Task,
+    wait: Wait,
+    allocation: Allocation,
+}
+
 #[repr(C)]
-struct Carrier {
+struct Carrier<'a> {
     gate: extern "C" fn(&mut Carrier, u64, u64, u64, u64) -> u64,
     parameter: u64,
     channel: u64,
@@ -26,6 +40,9 @@ struct Carrier {
     allocated: bool,
     published: bool,
     released: bool,
+    heap: Heap<'a, 4, 2>,
+    live_child: Allocation,
+    garbage: Option<Allocation>,
 }
 
 fn require(ok: bool) {
@@ -36,12 +53,14 @@ fn require(ok: bool) {
 
 fn stack(address: u64, words: u64) -> *mut u64 {
     require(
-        address.is_multiple_of(8) && address >= STACK && address <= STACK + STACK_BYTES - words * 8,
+        address.is_multiple_of(8)
+            && address >= STACK + DATA + PAGE
+            && address <= STACK + STACK_BYTES - words * 8,
     );
     address as *mut u64
 }
 
-impl Carrier {
+impl Carrier<'_> {
     fn tls(&self) -> u64 {
         (&raw const self.shadow).addr() as u64
     }
@@ -67,21 +86,65 @@ impl Carrier {
         self.child = child.as_mut_ptr() as u64;
     }
 
-    fn check_roots(&self, roots: &[u64]) {
+    fn start(&mut self, e: &mut Executor<'_, 1>, entry: u64, immediate: bool) -> (Task, Delivery) {
+        let task = e.spawn().unwrap();
+        require(e.enter(task).unwrap().is_none());
+        self.available = immediate;
+        self.allocated = false;
+        self.published = false;
+        self.released = false;
+        self.output = 0;
+        let start = e
+            .receive(task, self.parameter, |parent, child| {
+                self.lend(parent, child);
+                match self.invoke(entry, 1) {
+                    0 if self.suspended == 0 => Some(self.output),
+                    1 if self.published && self.suspended == self.parent => None,
+                    _ => fail("Go start"),
+                }
+            })
+            .unwrap();
+        (task, start)
+    }
+
+    fn resume(&mut self, e: &mut Executor<'_, 1>, entry: u64, task: Task, ready: bool) -> Delivery {
+        e.resume_receive(task, |parent, child, value| {
+            self.lend(parent, child);
+            self.available = ready;
+            self.channel = value;
+            match self.invoke(entry, 2) {
+                1 if !self.released => None,
+                0 if self.released => Some(self.output),
+                _ => fail("Go resume"),
+            }
+        })
+        .unwrap()
+    }
+
+    fn measure(&mut self, e: &mut Executor<'_, 1>, entry: u64) {
+        for immediate in [true, false] {
+            sample(if immediate { "immediate" } else { "suspend" }, || {
+                let before = machine::ticks();
+                let (task, result) = self.start(e, entry, immediate);
+                match (immediate, result) {
+                    (true, Delivery::Complete(42)) => require(!self.allocated),
+                    (false, Delivery::Waiting(wait)) => {
+                        self.suspended = 0;
+                        require(e.signal(wait, 31) == Ok(true));
+                        require(self.resume(e, entry, task, true) == Delivery::Complete(42));
+                    }
+                    _ => fail("Go timed delivery"),
+                }
+                e.exit(task).unwrap();
+                machine::ticks().wrapping_sub(before)
+            });
+        }
+    }
+
+    fn check_roots(&mut self, roots: &[u64], expected: usize) {
         require(roots == [self.parameter]);
-        // SAFETY: parameter is the interior pointer into run's live two-word
-        // allocation. Its owner does not mutate the array during this call.
-        let words = unsafe { core::slice::from_raw_parts((self.parameter - 8) as *const u64, 2) };
-        let heap = [Object {
-            base: self.parameter - 8,
-            words,
-            layout: Layout {
-                bytes: 16,
-                pointer_bytes: 0,
-                bitmap: &[],
-            },
-        }];
-        require(collect(&heap, roots, &mut [0], |_| fail("Go lost live root")) == Ok(0));
+        require(self.heap.sweep(roots) == Ok(expected) && self.heap.live_count() == 2);
+        require(self.heap.read(self.live_child).is_ok());
     }
 }
 
@@ -131,7 +194,16 @@ extern "C" fn gate(c: &mut Carrier, op: u64, a: u64, b: u64, n: u64) -> u64 {
             require(
                 !c.allocated && a == 32 && c.suspended == c.child && c.shadow_slot(3) == c.child,
             );
-            c.check_roots(&[c.shadow_slot(2)]);
+            let roots = [c.shadow_slot(2)];
+            require(roots == [c.parameter]);
+            if let Some(dead) = c.garbage.take() {
+                let address = c.heap.address(dead).unwrap();
+                c.check_roots(&roots, 2);
+                require(c.heap.read(dead) == Err(Error::Stale));
+                let fresh = c.heap.allocate(NODE).unwrap();
+                require(c.heap.address(fresh) == Ok(address) && c.heap.read(fresh) == Ok([0, 0]));
+                c.heap.scalar(fresh, 1, 99).unwrap();
+            }
             c.allocated = true;
             return c.parent;
         }
@@ -183,11 +255,49 @@ extern "C" fn deliver(tls: u64, child: u64, result: u64) -> i32 {
     0
 }
 
-pub(super) fn run(image: &Image) {
-    let pair = [0u64, 11];
-    let parameter = pair.as_ptr().wrapping_add(1) as u64;
+fn sample(kind: &str, mut work: impl FnMut() -> u64) {
+    const N: usize = 1000;
+    const _: () = assert!(PAGE + size_of::<[u64; N]>() as u64 <= DATA);
+    // SAFETY: Exclusive scratch on the second and third mapped pages.
+    // Only the boot CPU is active and the timed closure does not reenter.
+    let samples = unsafe { &mut *((STACK + PAGE) as *mut [u64; N]) };
+    work();
+    for value in &mut *samples {
+        *value = work();
+    }
+    samples.sort_unstable();
+    let total: u64 = samples.iter().sum();
+    log(format_args!(
+        "GLENDA:GO_METRIC {kind} n={N} ticks={total} p50={} p99={} p999={} max={}",
+        samples[499], samples[989], samples[998], samples[999]
+    ));
+}
+
+pub(super) fn run(image: &Image, old: Option<&Retired>) -> Retired {
+    let generation = if old.is_some() { 2 } else { 1 };
+    log(format_args!("GLENDA:GO_GENERATION {generation}"));
+    // SAFETY: The temporary diagnostic root maps three private RW pages
+    // below the stack guard. The first page belongs to this stopped heap.
+    let span = unsafe { &mut *(STACK as *mut [[u64; 2]; 4]) };
+    let mut heap = Heap::new(span, generation).unwrap();
+    let root = heap.allocate(NODE).unwrap();
+    let live_child = heap.allocate(NODE).unwrap();
+    let dead = heap.allocate(NODE).unwrap();
+    let other = heap.allocate(NODE).unwrap();
+    heap.link(root, 0, Some(live_child)).unwrap();
+    heap.scalar(root, 1, 11).unwrap();
+    // A scalar with precisely the value of a valid pointer must not retain it.
+    heap.scalar(live_child, 1, heap.address(dead).unwrap())
+        .unwrap();
+    heap.link(dead, 0, Some(other)).unwrap();
+    heap.link(other, 0, Some(dead)).unwrap();
+    let parameter = heap.address(root).unwrap() + 8;
+    let mut retired = None;
     let mut c = Carrier {
         gate,
+        heap,
+        live_child,
+        garbage: None,
         parameter,
         channel: 31,
         parent: 0,
@@ -209,23 +319,12 @@ pub(super) fn run(image: &Image) {
             }),
     );
     let mut pool = [[0; 4]; 2];
-    let mut e = Executor::<1>::new(&mut pool, 1, resume).unwrap();
+    let mut e = Executor::<1>::new(&mut pool, generation, resume).unwrap();
     e.bind_channel(deliver as *const () as u64).unwrap();
+    c.measure(&mut e, image.entry);
+    c.garbage = Some(dead);
     for immediate in [true, false] {
-        let task = e.spawn().unwrap();
-        require(e.enter(task).unwrap().is_none());
-        c.available = immediate;
-        c.output = 0;
-        let start = e
-            .receive(task, parameter, |parent, child| {
-                c.lend(parent, child);
-                match c.invoke(image.entry, 1) {
-                    0 if c.suspended == 0 => Some(c.output),
-                    1 if c.published && c.suspended == c.parent => None,
-                    _ => fail("Go start"),
-                }
-            })
-            .unwrap();
+        let (task, start) = c.start(&mut e, image.entry, immediate);
         if immediate {
             require(start == Delivery::Complete(42) && !c.allocated);
             log(format_args!("GLENDA:GO_IMMEDIATE result={}", c.output));
@@ -234,23 +333,37 @@ pub(super) fn run(image: &Image) {
                 fail("Go wait")
             };
             c.suspended = 0;
+            retired = Some(Retired {
+                task,
+                wait,
+                allocation: root,
+            });
+            if let Some(old) = old {
+                require(e.signal(old.wait, 99) == Err(Error::Stale));
+                require(
+                    e.resume_receive(old.task, |_, _, _| fail("Go retired resume"))
+                        == Err(Error::Stale),
+                );
+                require(c.heap.read(old.allocation) == Err(Error::Stale));
+                log(format_args!("GLENDA:GO_STALE wait=1 resume=1 heap=1"));
+            }
             require(!e.drain());
             log(format_args!("GLENDA:GO_SUSPEND frames=2 unload=busy"));
             for (ready, message) in [(false, 0), (true, 31)] {
-                c.check_roots(e.roots(&mut [0]).unwrap());
+                c.check_roots(e.roots(&mut [0]).unwrap(), usize::from(!ready));
+                if !ready {
+                    sample("gc", || {
+                        let a = c.heap.allocate(NODE).unwrap();
+                        let b = c.heap.allocate(NODE).unwrap();
+                        c.heap.link(a, 0, Some(b)).unwrap();
+                        c.heap.link(b, 0, Some(a)).unwrap();
+                        let before = machine::ticks();
+                        c.check_roots(e.roots(&mut [0]).unwrap(), 2);
+                        machine::ticks().wrapping_sub(before)
+                    });
+                }
                 require(e.signal(wait, message).unwrap() && e.signal(wait, 99).is_err());
-                let result = e
-                    .resume_receive(task, |parent, child, value| {
-                        c.lend(parent, child);
-                        c.available = ready;
-                        c.channel = value;
-                        match c.invoke(image.entry, 2) {
-                            1 if !c.released => None,
-                            0 if c.released => Some(c.output),
-                            _ => fail("Go resume"),
-                        }
-                    })
-                    .unwrap();
+                let result = c.resume(&mut e, image.entry, task, ready);
                 require(e.signal(wait, 99).is_err());
                 match (ready, result) {
                     (false, Delivery::Waiting(next)) => {
@@ -268,5 +381,15 @@ pub(super) fn run(image: &Image) {
         e.exit(task).unwrap();
     }
     require(e.drain() && c.invoke(image.entry, 3) == 0);
+    c.parameter = 0;
+    require(
+        e.roots(&mut [0]).unwrap().is_empty()
+            && c.heap.sweep(&[]) == Ok(2)
+            && c.heap.live_count() == 0,
+    );
+    log(format_args!(
+        "GLENDA:GO_GC shadow=2 parked=1 resuspended=0 drained=2 reuse=1"
+    ));
     log(format_args!("GLENDA:GO_DRAIN"));
+    retired.unwrap()
 }

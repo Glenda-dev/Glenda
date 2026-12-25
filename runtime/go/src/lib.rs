@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod collector;
+pub mod heap;
 pub mod lifecycle;
 
 pub use lifecycle::exercise;

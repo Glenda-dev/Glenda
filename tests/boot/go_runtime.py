@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -10,13 +11,29 @@ import time
 
 from media import PLATFORMS, TARGET, check, firmware, media_arches, read
 
-MARKERS = (
+LEGACY = (
     "GLENDA:GO_RUNTIME_CHECK", "GLENDA:APPROVED",
     "GLENDA:GO_IMMEDIATE result=42", "GLENDA:GO_SUSPEND frames=2 unload=busy",
     "GLENDA:GO_RESUSPEND roots=1", "GLENDA:GO_RETURN result=42 release=1",
     "GLENDA:GO_DRAIN", "GLENDA:MODULE go-receive", "GLENDA:UNLOAD go-receive",
     "GLENDA:USER_REPLY", "GLENDA:USER_CANCEL", "GLENDA:USER", "GLENDA:PASS",
 )
+
+
+SCHEMA = "glenda-go-runtime-v2"
+METRIC = re.compile(r"GLENDA:GO_METRIC (immediate|suspend|gc) n=1000 ticks=([0-9]+)"
+                    r" p50=([0-9]+) p99=([0-9]+) p999=([0-9]+) max=([0-9]+)")
+
+
+def generation(number):
+    stale = ("GLENDA:GO_STALE wait=1 resume=1 heap=1",) if number == 2 else ()
+    return ((f"GLENDA:GO_GENERATION {number}", "GLENDA:GO_METRIC immediate",
+             "GLENDA:GO_METRIC suspend", LEGACY[2]) + stale +
+            (LEGACY[3], "GLENDA:GO_METRIC gc", LEGACY[4], LEGACY[5],
+             "GLENDA:GO_GC shadow=2 parked=1 resuspended=0 drained=2 reuse=1") + LEGACY[6:9])
+
+
+MARKERS = LEGACY[:2] + ("GLENDA:GO_ID",) + generation(1) + generation(2) + LEGACY[9:]
 
 
 def digest(data):
@@ -58,28 +75,49 @@ def inspect(target):
                       module_sha256=digest(fat), slices=slices)
 
 
-def verify(serial):
+def verify(serial, arch, index, *, legacy=False):
     lines = serial.decode(errors="replace").splitlines()
     check(not any(line.startswith(("GLENDA:FAIL", "GLENDA:FAULT", "GLENDA:EXCEPTION",
                                    "GLENDA:RESIDENT")) for line in lines), "diagnostic fault")
-    check(any(line.endswith(" cpus=1") for line in lines), "wrong CPU count")
-    seen = [line for line in lines if line in MARKERS or
-            line.startswith(("GLENDA:GO_IMMEDIATE", "GLENDA:GO_SUSPEND", "GLENDA:GO_RESUSPEND",
-                             "GLENDA:GO_RETURN", "GLENDA:GO_DRAIN", "GLENDA:MODULE ", "GLENDA:UNLOAD "))]
-    check(tuple(seen) == MARKERS, "missing, duplicate or out-of-order runtime evidence")
+    check(sum(line.endswith(" cpus=1") for line in lines) == 1, "wrong CPU count")
+    seen, metrics = [], []
+    for line in lines:
+        if line.startswith("GLENDA:GO_METRIC "):
+            match = METRIC.fullmatch(line)
+            check(match is not None, "invalid timing record")
+            kind, *values = match.groups()
+            total, median, p99, p999, maximum = map(int, values)
+            check(0 < median <= p99 <= p999 <= maximum and
+                  490*median + 9*p99 + p999 + maximum <= total <=
+                  500*median + 490*p99 + 9*p999 + maximum and total < 2**64,
+                  "impossible timing summary")
+            metrics.append(dict(kind=kind, n=1000, ticks=total, p50=median, p99=p99,
+                                p999=p999, max=maximum))
+            seen.append("GLENDA:GO_METRIC " + kind)
+        elif line.startswith("GLENDA:GO_ID"):
+            check(line == f"GLENDA:GO_ID machine={PLATFORMS[arch][0]} index={index}",
+                  "different machine or signed catalog")
+            seen.append("GLENDA:GO_ID")
+        elif line in LEGACY or line.startswith(("GLENDA:GO_", "GLENDA:MODULE ", "GLENDA:UNLOAD ")):
+            seen.append(line)
+    check(tuple(seen) == (LEGACY if legacy else MARKERS),
+          "missing, duplicate or out-of-order runtime evidence")
+    return metrics
 
 
-def review(directory, evidence):
+def review(directory, evidence, *, legacy=False):
     report = json.loads((directory / "diagnostic.json").read_bytes())
-    check(set(report) == set(evidence) | {"boots", "markers"} and
-          all(report[k] == v for k, v in evidence.items()), "different diagnostic image")
-    check(tuple(report["markers"]) == MARKERS and set(report["boots"]) == set(PLATFORMS),
-          "incomplete diagnostic matrix")
+    expected = dict(evidence) if legacy else dict(evidence, schema=SCHEMA)
+    check(set(report) == set(expected) | {"boots", "markers"} and
+          all(report[k] == v for k, v in expected.items()), "different diagnostic image or version")
+    check(tuple(report["markers"]) == (LEGACY if legacy else MARKERS)
+          and set(report["boots"]) == set(PLATFORMS), "incomplete diagnostic matrix")
     for arch, result in report["boots"].items():
         serial = (directory / f"{arch}.log").read_bytes()
         check(result["serial_sha256"] == digest(serial) and result["cpus"] == 1
               and result["memory_mib"] == 2048, f"changed diagnostic evidence for {arch}")
-        verify(serial)
+        metrics = verify(serial, arch, evidence["index_sha256"], legacy=legacy)
+        check(result.get("metrics", []) == metrics, "changed runtime measurements")
     print("Verified three diagnostic transcripts against the build and ESP")
 
 
@@ -89,11 +127,14 @@ def main():
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--output", type=Path, help="run and create a new evidence directory")
     action.add_argument("--review", type=Path, help="verify an existing evidence directory offline")
+    parser.add_argument("--legacy-v1", action="store_true", help="review pre-GC single-load logs only")
     args = parser.parse_args()
+    if args.legacy_v1 and not args.review:
+        parser.error("--legacy-v1 requires --review")
     disk, evidence = inspect(args.target.resolve())
     print("Inspected three diagnostic slices", evidence["esp_sha256"], flush=True)
     if args.review:
-        review(args.review, evidence)
+        review(args.review, evidence, legacy=args.legacy_v1)
         return
     if not args.output:
         return
@@ -113,12 +154,12 @@ def main():
                 subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=stream,
                                stderr=subprocess.STDOUT, timeout=180, check=True)
             serial = log.read_bytes()
-            verify(serial)
+            metrics = verify(serial, arch, evidence["index_sha256"])
             check(digest(disk.read_bytes()) == evidence["esp_sha256"], "changed ESP")
-            results[arch] = dict(serial_sha256=digest(serial), cpus=1, memory_mib=2048,
+            results[arch] = dict(metrics=metrics, serial_sha256=digest(serial), cpus=1, memory_mib=2048,
                                  machine=cmd[cmd.index("-machine")+1], cpu=cmd[cmd.index("-cpu")+1])
             print(arch, "receive, suspend, resume, drain and unload verified", flush=True)
-    report = dict(evidence, boots=results, markers=MARKERS)
+    report = dict(evidence, schema=SCHEMA, boots=results, markers=MARKERS)
     (args.output / "diagnostic.json").write_text(json.dumps(report, indent=2) + "\n")
     review(args.output, evidence)
 
