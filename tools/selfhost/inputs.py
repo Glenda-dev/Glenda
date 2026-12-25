@@ -20,6 +20,7 @@ import tempfile
 import tomllib
 
 sys.dont_write_bytecode = True
+from verify_inputs import validate
 from packages import DEFAULT, TARGETS, verify
 from prepare_base import native_apk
 from rootfs import require, run, sha, sources
@@ -257,6 +258,7 @@ def main():
         meta["files_sha256"] = inventory(out)
         (out/"manifest.json").write_text(json.dumps(meta, indent=2, sort_keys=True)+"\n")
         (out/".glenda-generated").touch()
+        validate(out, args.commit, src)
         publish(out, OUTPUT, ".glenda-generated")
         print("commit", args.commit, meta["rust"]["crates"], "crates", "manifest", sha(OUTPUT/"manifest.json"))
 

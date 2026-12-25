@@ -29,16 +29,11 @@ export LC_ALL=C GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 commit=$(git rev-parse --verify HEAD)
 changes=$(git status --porcelain)
 [[ -z "$changes" ]] || { echo "source tree changed" >&2; exit 1; }
-python3 - "$work" "$commit" <<'PY'
-import hashlib, json, pathlib, sys
-work = pathlib.Path(sys.argv[1])
-manifest = json.loads((work/"manifest.json").read_bytes())
-if manifest["format"] != "glenda-selfhost-2" or manifest["commit"] != sys.argv[2]:
-    sys.exit("wrong self-hosting input revision")
-for name, digest in manifest["locks"].items():
-    if hashlib.sha256(pathlib.Path(name).read_bytes()).hexdigest() != digest:
-        sys.exit("dependency lock mismatch")
-PY
+verify_args=()
+if [[ -n ${GLENDA_INPUT_SHA256:-} ]]; then
+    verify_args+=(--sha256 "$GLENDA_INPUT_SHA256")
+fi
+python3 -B tools/selfhost/verify_inputs.py "$work" "$commit" --source "$src" "${verify_args[@]}"
 # Only resume build products created for this checkout by this script.
 state=$src/target/selfhost
 if [[ -e target || -L target ]]; then

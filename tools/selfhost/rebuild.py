@@ -9,6 +9,7 @@ import argparse
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess as sp
 import sys
 import time
@@ -18,6 +19,7 @@ from run import command
 import ssh
 import linux
 import linux_product
+import verify_inputs
 from console import Guest, IMAGE, TARGET, copy_layer, digest, require
 import accept as alpine
 from rootfs import VERSION
@@ -40,11 +42,18 @@ def check_volume(disk, log):
 
 
 def checkout(commit, resume=False):
-    # Do not let a branch update during the boot silently change the build.
-    fetch = "test -d src/.git" if resume else (
-        "test ! -e src && git -c pack.threads=1 -c index.threads=1 -c http.version=HTTP/1.1 "
-        f"clone --depth=1 --branch next --single-branch {REMOTE} src")
-    return (f"set -eu; cd {WORK}; {fetch}; cd src; "
+    require(re.fullmatch("[a-f0-9]{40}", commit), "invalid Git revision")
+    # An interrupted apk transaction or clone can leave no checkout. Never
+    # replace an existing tree, even when resuming a previous attempt.
+    existing = "test -d src/.git" if resume else "exit 1"
+    git = "git -c pack.threads=1 -c index.threads=1 -c http.version=HTTP/1.1"
+    return (f"set -eu; cd {WORK}; test ! -L src; "
+            f"if test -e src; then {existing}; else "
+            f"{git} clone --no-checkout --depth=1 --branch next --single-branch {REMOTE} src; "
+            # The branch can advance during a lengthy in-guest apk install.
+            f"if test \"$(git -C src rev-parse HEAD)\" != {commit}; then "
+            f"{git} -C src fetch --depth=1 origin {commit}; fi; "
+            f"{git} -C src checkout --detach {commit}; fi; cd src; "
             f'test "$(git remote get-url origin)" = "{REMOTE}"; '
             f'test "$(git rev-parse --verify HEAD)" = {commit}; '
             'test -z "$(git status --porcelain)"; git fsck --no-dangling; git rev-parse HEAD; sync')
@@ -68,6 +77,8 @@ def install(guest, arch, resume):
 
 
 def run_build(client, args, report):
+    if args.show_ssh:
+        print("Temporary SSH command", shlex.join(map(os.fspath, client.args)), flush=True)
     versions = client.run("set -e; uname -m; apk --version; git --version; rustc --version; go version; df -h /", timeout=180)
     require(versions.returncode == 0 and versions.stdout.splitlines()[0].decode() == args.arch, "wrong builder")
     report["tools"] = versions.stdout.decode().splitlines()
@@ -77,12 +88,19 @@ def run_build(client, args, report):
     require(git.returncode == 0 and git.stdout.splitlines()[-1].decode() == args.commit, "GitHub checkout failed")
     print("GitHub HEAD", args.commit, flush=True)
     report["git_log_sha256"] = digest(args.output/"git.log")
+    prefix = ""
     script = "guest-build.sh " + " ".join(args.targets)
     if args.linux:
         script = "linux-build.sh " + args.arch
+    else:
+        wanted = report["input_manifest_sha256"]
+        current = client.run(f"cd {WORK} && sha256sum manifest.json", timeout=120)
+        require(current.returncode == 0 and current.stdout == f"{wanted}  manifest.json\n".encode(),
+                "guest dependency manifest differs from the host input")
+        prefix = f"export GLENDA_INPUT_SHA256={wanted}; "
     start = time.monotonic()
     with (args.output/"build.log").open("xb") as out:
-        result = client.run(f"cd {SOURCE} && exec bash tools/selfhost/{script}", timeout=args.timeout, log=out)
+        result = client.run(f"{prefix}cd {SOURCE} && exec bash tools/selfhost/{script}", timeout=args.timeout, log=out)
     report["build_seconds"] = round(time.monotonic()-start, 2)
     report["build_exit"] = result.returncode
     report["build_log_sha256"] = digest(args.output/"build.log")
@@ -217,6 +235,9 @@ def main():
     parser.add_argument("--memory-mib", type=int, default=20480)
     parser.add_argument("--timeout", type=int, default=86400)
     parser.add_argument("--resume", action="store_true", help="resume an interrupted in-guest build at the same revision")
+    parser.add_argument("--inputs", type=Path, default=TARGET/"selfhost-inputs",
+                        help="external dependency tree originally staged on the guest disk")
+    parser.add_argument("--show-ssh", action="store_true", help="print a second terminal command during the build")
     parser.add_argument("--linux", action="store_true", help="run the Linux compilation challenge on a separate volume")
     args = parser.parse_args()
     os.umask(0o077)
@@ -235,6 +256,9 @@ def main():
     report = dict(remote=REMOTE, commit=args.commit, arch=args.arch, memory_mib=args.memory_mib,
                   resume=args.resume, workload="linux" if args.linux else "glenda", status="failed")
     try:
+        if not args.linux:
+            fingerprint, count = verify_inputs.validate(args.inputs, args.commit)
+            report.update(input_manifest_sha256=fingerprint, input_files=count)
         build(args, report)
         if args.linux:
             product = extract_linux(args.disk, args.output, args.arch)

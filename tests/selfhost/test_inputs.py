@@ -1,0 +1,79 @@
+"""Negative checks for guest dependency staging, independent of a network or VM."""
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"tools/selfhost"))
+import verify_inputs as checks
+
+
+class Dependencies(unittest.TestCase):
+    revision = "a"*40
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work = Path(tmp.name)
+        self.source = self.work/"src"
+        locks, builds = {}, {}
+        for name in checks.LOCKS:
+            path = self.source/name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(name.encode())
+            locks[name] = checks.digest(path)
+        self.file = self.work/"vendor/lib.rs"
+        self.inventory = self.work/"files.jsonl"
+        with self.inventory.open("w") as stream:
+            for name in [*checks.STAGE0, "vendor/lib.rs"]:
+                path = self.work/name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(name.encode())
+                path.chmod(0o644)
+                digest = checks.digest(path)
+                if name in checks.STAGE0:
+                    builds[checks.STAGE0[name]] = {"sha256":digest}
+                print(json.dumps(dict(path=name, sha256=digest, bytes=len(name), mode="0o644")), file=stream)
+        self.manifest = self.work/"manifest.json"
+        self.manifest.write_text(json.dumps(dict(format="glenda-selfhost-2", commit=self.revision,
+            locks=locks, llgo=dict(builds=builds), files_sha256=checks.digest(self.inventory))))
+        self.expected = checks.digest(self.manifest)
+
+    def verify(self):
+        return checks.validate(self.work, self.revision, self.source, self.expected)
+
+    def test_valid(self):
+        self.assertEqual(self.verify(), (self.expected, 4))
+
+    def test_changed_files(self):
+        for path in (self.file, self.manifest, self.inventory, self.source/"go.sum"):
+            with self.subTest(path=path):
+                saved = path.read_bytes()
+                path.write_bytes(b"!" + saved[1:])
+                with self.assertRaises(ValueError):
+                    self.verify()
+                path.write_bytes(saved)
+
+    def test_extra_and_missing(self):
+        extra = self.work/"vendor/extra"
+        extra.touch()
+        with self.assertRaisesRegex(ValueError, "unlisted"):
+            self.verify()
+        extra.unlink()
+        self.file.unlink()
+        with self.assertRaisesRegex(ValueError, "missing"):
+            self.verify()
+
+    def test_mode_and_alias(self):
+        self.file.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, "changed input"):
+            self.verify()
+        self.file.unlink()
+        self.file.symlink_to(self.manifest)
+        with self.assertRaisesRegex(ValueError, "changed input"):
+            self.verify()
+
+
+if __name__ == "__main__":
+    unittest.main()
