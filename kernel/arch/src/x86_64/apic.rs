@@ -3,6 +3,10 @@
 use super::{AtomicBool, AtomicU64, BootInfo, Ordering, asm, output, read, ticks, write};
 use glenda_core::boot::MMIO;
 
+#[path = "startup.rs"]
+mod startup;
+pub use startup::{secondary_id, startup};
+
 pub const APIC: u64 = 0xffff_ffff_e1c2_0000;
 pub const TIMER_CAUSE: u64 = 32;
 const LVT: u32 = 0x320;
@@ -50,7 +54,8 @@ pub fn setup_timer(boot: &BootInfo<'_>) -> Result<(), &'static str> {
     {
         return Err("missing local APIC window");
     }
-    X2.store(x2, Ordering::Relaxed);
+    startup::BASE.store(base & !4095, Ordering::Release);
+    X2.store(x2, Ordering::Release);
     // Retire firmware's legacy interrupt sources before enabling IF.
     output(0x21, 255);
     output(0xa1, 255);
@@ -149,4 +154,35 @@ extern "C" fn glenda_x86_irq() {
     } else {
         let _ = acknowledge_timer();
     }
+}
+
+// Local APIC IRR[32..63]. Reads of the xAPIC register also order the
+// preceding timer cancellation before inspecting pending delivery.
+fn pending() -> bool {
+    if X2.load(Ordering::Relaxed) {
+        read(0x821) & 1 != 0
+    } else {
+        // SAFETY: setup_timer verified this uncached local APIC page.
+        unsafe { ((APIC + 0x210) as *const u32).read_volatile() & 1 != 0 }
+    }
+}
+
+/// Cancelling the one-shot timer does not withdraw vector 32 from the
+/// APIC IRR. Let the kernel IRQ path acknowledge that final interrupt
+/// before the next owner arms a timer and enables IF in ring three.
+pub fn retire_boot_irq() -> Result<(), &'static str> {
+    if BUDGET.load(Ordering::Relaxed) || DEADLINE.load(Ordering::Relaxed) != 0 {
+        return Err("boot timer still active");
+    }
+    for _ in 0..4096 {
+        if !pending() {
+            return Ok(());
+        }
+        // SAFETY: The BSP still uses its kernel stack and IDT. No budget is
+        // live. STI delays delivery through NOP, then CLI restores IF=0.
+        unsafe {
+            asm!("sti", "nop", "cli");
+        }
+    }
+    Err("pending boot timer")
 }

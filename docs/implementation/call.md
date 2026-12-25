@@ -49,3 +49,22 @@ bash tests/boot/verify.sh --amd64
 [跨核握手](../../kernel/arch/src/smp/rendezvous.rs)在次核核对硬件 ID 和最终页表后、停驻前运行。每次只唤起一个接收者。接收者先登记，首核检查失效许可不会接纳，再发布 `(7,11,22,33)`。次核检查控制页中的身份与参数，计算 66 并回复，重复回复须返回 STALE。第二轮在发布前先使首核进入等待领取状态。首核核对两轮结果、重复领取拒绝以及游标未动。单核诊断拒绝任何伪造的跨核成功行。
 
 这里的有界握手使用共享的锁与原子发布，验证两个虚拟 CPU 间的数据交接。它没有测量通用 IPI、空闲核心唤醒、抢占式服务调度或跨核预算迁移。[宿主对照实验](call-bench.md)单列了 Linux 线程切换和核心状态转换的成本。
+
+## AMD64 的跨核诊断
+
+上表保留原先单核 AMD64 验收的记录。后续在 `924bef7` 上隔离验证了 AMD64 的 1、4、8 vCPU 引导。配置为 Q35、OVMF、64 位 UEFI、QEMU TCG `-cpu max`、2 GiB RAM。启动盘和根盘使用禁用 legacy 的 virtio-blk-pci。常规 Alpine 预设仍为单核。这里验证启动时的两个内核 Call 回合，两个用户线程仍由启动核调度。未实测 KVM、物理 CPU 或 x2APIC 模式。
+
+1. [加载器](../../boot/loader/src/arch/processors.rs)在退出 UEFI Boot Services 前使用 PI MP Services 枚举启用且健康的处理器，核对 BSP、处理器数量和 APIC ID。逻辑核 0 是 BSP。缺失协议时只登记 BSP，要求多核的验收会拒绝。加载器继续复制经验证的 RSDP，次核启动不依赖固件回调或回读 ACPI 指针。
+2. 加载器只在多核时申请低地址连续两页，用 BootTables 保留。首核切换前将[复位入口](../../kernel/arch/src/x86_64/secondary.S)和临时 PML4 分别写入这两页。交接时的写映射不可执行，最终页表没有这些别名。首核通过 [Local APIC](../../kernel/arch/src/x86_64/startup.rs)逐个发送定向 INIT 和 SIPI，限制投递等待时间。次核在 SIPI 后从处理器规定的 16 位复位状态进入保护模式，加载低地址 CR3，启用长模式和 NX 后跳至高地址。该过渡不调用 BIOS 或 CSM。
+3. [次核入口](../../kernel/arch/src/x86_64/secondary.rs)原子领取一次性上下文，切换到最终 CR3、专属栈、GDT、TSS 和 IDT。次核以关中断状态读取本地 APIC ID，检查时钟前进和分页状态，再交由[公共握手](../../kernel/arch/src/smp.rs)比对固件 ID、逻辑槽与实际 CR3。确认超时或不匹配时启动失败。每核只完成两轮 Call 后停驻，不继承首核额度。全部确认后，首核使用独立 RW/NX 映射清零并读回两页，切回最终根，断开临时低地址映射。低页保留在启动资源内，不作为可用内存发放。
+4. 从启动预算移交到用户调度前，撤销单次计时无法清除已排队的 APIC 向量 32。曾在一次 Release 单核启动中观察到 `unarmed timer`。在隔离构建中，关闭中断后主动使计时器到期并等到 IRR 置位，再取消计时，复现了首次 Query 之前的异常。修正后在内核栈上有界地打开中断窗口，由原有内核 IRQ 入口确认该向量。若仍有待决请求则失败。相同注入在单核、四核通过，正式镜像移除注入，保留用户态未设定时器的拒绝检查。
+
+在准备好离线工具链、固件和三份 Alpine 基线后，从仓库根执行以下命令。完整回归还会复核介质、拒绝案例及调试器。
+
+```bash
+cargo test --offline -p glenda-loader
+python3 -B tests/boot/test_amd64_smp.py
+bash tests/boot/verify.sh --amd64
+```
+
+四核 Debug 和 Release 诊断使用现代块设备核对第一个块的 SHA-256，要求 `GLENDA:CALL_REMOTE peers=3 immediate=3 deferred=3`。无根盘拓扑另测单核、四核与八核。四核使用 `cpus=4,maxcpus=6,sockets=2,cores=3,threads=1`，核对 APIC ID 集合为 1、2、4。八核要求两个回合各 7 次。多核必须有唯一的 `GLENDA:SIPI_RETIRED`，每个 `GLENDA:AP` 的 CR3 都要与首核记录一致。单核禁止次核确认、回收和跨核成功记录。三种配置均须继续走到用户调用、回复、取消和 `GLENDA:PASS`。

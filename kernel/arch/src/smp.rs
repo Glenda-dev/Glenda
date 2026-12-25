@@ -6,7 +6,7 @@ mod rendezvous;
 
 use crate::{
     machine,
-    paging::{PAGE, Tables},
+    paging::Tables,
     platform::{fail, log},
 };
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -23,6 +23,7 @@ struct Layout {
 }
 
 unsafe extern "C" {
+    #[cfg(not(target_arch = "x86_64"))]
     fn glenda_secondary();
     fn glenda_secondary_high();
 }
@@ -31,9 +32,15 @@ pub fn prepare(boot: BootInfo<'static>, tables: &mut Tables) -> Result<(), &'sta
     if !boot.cpus().any(|c| c.flags == 2) {
         return Ok(());
     }
-    let entry = boot.image_pa() + (glenda_secondary as *const () as u64 - boot.image_va());
     let temp = tables.private_root()?;
-    tables.map(temp, entry, entry, PAGE, 5, 0)?;
+    #[cfg(target_arch = "x86_64")]
+    let entry = machine::prepare_ap(boot, tables, temp)?;
+    #[cfg(not(target_arch = "x86_64"))]
+    let entry = {
+        let entry = boot.image_pa() + (glenda_secondary as *const () as u64 - boot.image_va());
+        tables.map(temp, entry, entry, crate::paging::PAGE, 5, 0)?;
+        entry
+    };
     for cpu in boot.cpus().filter(|c| c.flags == 2) {
         let context = [
             temp,
@@ -69,13 +76,24 @@ pub fn start() {
     rendezvous::prepare().unwrap_or_else(|_| fail("cross-CPU Call setup"));
     let mut count = 1;
     for cpu in layout.boot.cpus().filter(|c| c.flags == 2) {
-        let record = layout
-            .boot
-            .memory()
-            .find(|r| r.va != 0 && cpu.local >= r.va && cpu.local - r.va < r.bytes)
-            .unwrap_or_else(|| fail("secondary area"));
-        let context = record.pa + (cpu.local - record.va);
-        let status = machine::start_cpu(cpu.hwid, layout.entry, context);
+        #[cfg(target_arch = "x86_64")]
+        let status = machine::start_cpu(
+            cpu.hwid,
+            layout.entry,
+            cpu.local,
+            layout.boot.boot_cpu(),
+            layout.boot.clock_hz(),
+        );
+        #[cfg(not(target_arch = "x86_64"))]
+        let status = {
+            let record = layout
+                .boot
+                .memory()
+                .find(|r| r.va != 0 && cpu.local >= r.va && cpu.local - r.va < r.bytes)
+                .unwrap_or_else(|| fail("secondary area"));
+            let context = record.pa + (cpu.local - record.va);
+            machine::start_cpu(cpu.hwid, layout.entry, context)
+        };
         if status != 0 {
             log(format_args!("secondary {} status {status}", cpu.hwid));
             fail("CPU start");
@@ -87,10 +105,21 @@ pub fn start() {
             }
             core::hint::spin_loop();
         }
+        #[cfg(target_arch = "x86_64")]
+        log(format_args!(
+            "GLENDA:AP index={} apic={} root={:#x}",
+            cpu.index, cpu.hwid, layout.root
+        ));
         rendezvous::send(cpu.index as usize, layout.boot)
             .unwrap_or_else(|_| fail("cross-CPU Call send"));
         count += 1;
     }
+    #[cfg(target_arch = "x86_64")]
+    if !machine::retire_ap(layout.entry, layout.root) {
+        fail("SIPI retirement");
+    }
+    #[cfg(target_arch = "x86_64")]
+    log(format_args!("GLENDA:SIPI_RETIRED"));
     if count != layout.boot.cpus().filter(|c| c.flags & 2 != 0).count() {
         fail("offline boot CPU");
     }
@@ -108,7 +137,7 @@ pub fn start() {
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn glenda_secondary_main(index: usize, hwid: u64) -> ! {
+pub(crate) extern "C" fn glenda_secondary_main(index: usize, hwid: u64) -> ! {
     let layout = LAYOUT.get().expect("secondary before boot");
     let cpu = layout.boot.cpus().nth(index).expect("unknown secondary");
     if cpu.hwid != hwid || cpu.flags != 2 || machine::root() != layout.root || machine::ticks() == 0

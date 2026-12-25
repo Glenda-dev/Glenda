@@ -133,6 +133,11 @@ fn load(boot: Boot<'_>, system: &efi::SystemTable) -> Result<core::convert::Infa
         dtb.len() as u64,
         arch::enter as *const () as u64 & !(PAGE - 1),
     )?;
+    #[cfg(target_arch = "x86_64")]
+    if platform.cpus.len() > 1 {
+        let ap = boot.allocate_below(8192, 0x9ffff)?;
+        record.ap_startup(ap.as_ptr() as u64)?;
+    }
     if index.native_users() {
         record.offer_native_call();
     }

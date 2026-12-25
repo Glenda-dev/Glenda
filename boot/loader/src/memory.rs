@@ -412,6 +412,22 @@ impl<'a> Record<'a> {
         MODULE_LIMIT - self.next_va
     }
 
+    /// Reserve the two pages allocated by UEFI for the AMD64 SIPI entry
+    /// and its low CR3. The BSP cannot reach this alias after handoff.
+    pub fn ap_startup(&mut self, pa: u64) -> Result<()> {
+        const ALIAS: u64 = 0xffff_ffff_e1c3_0000;
+        if self.header.machine != Isa::X86_64.machine()
+            || self.header.cpu_count < 2
+            || !(PAGE..=0x9e000).contains(&pa)
+            || !pa.is_multiple_of(PAGE)
+            || self.mappings().iter().any(|r| r.va == ALIAS)
+        {
+            return Err("invalid SIPI allocation");
+        }
+        self.add(Region::new(pa, ALIAS, 2 * PAGE, BOOT_TABLES, RW))?;
+        self.sort_and_check()
+    }
+
     /// Publish a page-isolated file. The exact length excludes the zeroed
     /// tail of the final page. Execution rights are never transferred here.
     pub fn attach(&mut self, id: u32, name: &str, data: &[u8]) -> Result<()> {

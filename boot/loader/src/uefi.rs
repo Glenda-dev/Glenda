@@ -41,16 +41,23 @@ impl<'fw> Boot<'fw> {
     }
 
     pub fn allocate(&self, bytes: u64) -> Result<&'static mut [u8]> {
+        self.allocate_below(bytes, u64::MAX)
+    }
+    pub fn allocate_below(&self, bytes: u64, limit: u64) -> Result<&'static mut [u8]> {
         let size = pages(bytes)?;
         if size == 0 || size > isize::MAX as u64 {
             return Err("invalid firmware allocation size");
         }
-        let mut base = 0;
+        let mut base = if limit == u64::MAX { 0 } else { limit };
         // SAFETY: UEFI returns exclusive ownership of an identity-mapped
         // contiguous allocation. The application never frees or reuses it.
         unsafe {
             let status = (self.services.allocate_pages)(
-                efi::ALLOCATE_ANY_PAGES,
+                if limit == u64::MAX {
+                    efi::ALLOCATE_ANY_PAGES
+                } else {
+                    efi::ALLOCATE_MAX_ADDRESS
+                },
                 efi::LOADER_DATA,
                 (size / PAGE) as usize,
                 &mut base,
@@ -58,7 +65,7 @@ impl<'fw> Boot<'fw> {
             if status.is_error()
                 || base == 0
                 || !base.is_multiple_of(PAGE)
-                || base.checked_add(size).is_none()
+                || base.checked_add(size).is_none_or(|end| end - 1 > limit)
             {
                 return Err("firmware page allocation failed");
             }

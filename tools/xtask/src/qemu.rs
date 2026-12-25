@@ -349,7 +349,20 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Resul
             required.push(format!("GLENDA:UNLOAD {name}"));
         }
         let cpus = cfg.and_then(|c| c.cpus).unwrap_or(if x86 { 1 } else { 4 });
+        let count = cpus - 1;
+        let remote = format!("GLENDA:CALL_REMOTE peers={count} immediate={count} deferred={count}");
+        let records = output
+            .lines()
+            .filter(|s| s.starts_with("GLENDA:CALL_REMOTE"))
+            .collect::<Vec<_>>();
+        ensure!(
+            records.len() == usize::from(cpus > 1)
+                && records.iter().all(|s| s.trim_end() == remote),
+            "incorrect remote Call records, see {}",
+            log.display()
+        );
         if cpus > 1 {
+            required.push(remote);
             required.push("GLENDA:SMP".into());
         }
         required.extend([

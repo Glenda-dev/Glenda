@@ -457,3 +457,57 @@ fn local_apic_maps_only_the_active_bsp_mmio_page() {
         assert!(apic_window(invalid, 36).is_err());
     }
 }
+
+#[test]
+fn sipi_workspace_is_low_exclusive_and_never_a_free_grant() {
+    let blob = payload(&[62]);
+    let image = Image::parse(&blob, 62).unwrap();
+    let platform = Platform {
+        pci: [None; 2],
+        local_apic: Some(0xfee0_0000),
+        isa: Isa::X86_64,
+        cpus: [9, 27].into_iter().collect(),
+        clock_hz: 1_000_000_000,
+        pa_bits: 48,
+        nonce: 123,
+        gic: None,
+        diagnostic_mmio: None,
+        resident_rtc: None,
+    };
+    let layout = Layout::new(&platform, 36).unwrap();
+    let mut storage = vec![0; INFO_BYTES + G];
+    let padding = storage.as_ptr().align_offset(G);
+    let info = &mut storage[padding..padding + INFO_BYTES];
+    let mut record = Record::new(
+        info,
+        &layout,
+        &platform,
+        &image,
+        0x8000_0000,
+        36,
+        0x9000_0000,
+    )
+    .unwrap();
+    for pa in [0, 1, 0x9e001, 0x9f000, 0x100000, u64::MAX] {
+        assert!(record.ap_startup(pa).is_err());
+    }
+    record.ap_startup(0x81000).unwrap();
+    assert!(record.ap_startup(0x91000).is_err());
+    record
+        .finish([descriptor(0x80000, 4, efi::CONVENTIONAL_MEMORY)].into_iter())
+        .unwrap();
+    let low = record
+        .mappings()
+        .iter()
+        .filter(|r| r.pa < 0x100000)
+        .map(|r| (r.pa, r.bytes, r.kind, r.flags))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        low,
+        [
+            (0x80000, PAGE, 1, 0),
+            (0x81000, 2 * PAGE, 4, 3),
+            (0x83000, PAGE, 1, 0)
+        ]
+    );
+}

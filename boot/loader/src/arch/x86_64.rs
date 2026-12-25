@@ -11,6 +11,9 @@ use glenda_loader::{
 };
 use r_efi::{efi, protocols::pci_io as pci};
 
+#[path = "processors.rs"]
+mod processors;
+
 pub const ISA: Isa = Isa::X86_64;
 
 pub fn ticks() -> u64 {
@@ -25,7 +28,11 @@ pub fn cpu(services: &efi::BootServices) -> Result<(u64, u64, u8)> {
         ext = __cpuid(0x80000000).eax;
         features = __cpuid(0x80000001).edx;
         width = __cpuid(0x80000008).eax as u8;
-        bsp = __cpuid(1).ebx >> 24;
+        bsp = if __cpuid(0).eax >= 11 && __cpuid(11).ebx != 0 {
+            __cpuid(11).edx
+        } else {
+            __cpuid(1).ebx >> 24
+        };
         asm!("mov {}, cr4",out(reg) cr4,options(nomem,nostack,preserves_flags));
     }
     let cr4: u64 = cr4;
@@ -167,10 +174,11 @@ pub fn platform<'a>(
         slice::from_raw_parts(ptr.cast::<u8>(), 36)
     };
     amd64::check_rsdp(rsdp)?;
+    let local_apic = local_apic(pa_bits)?;
     Ok((
         Platform {
             isa: ISA,
-            cpus: [id].into_iter().collect(),
+            cpus: processors::enumerate(services, id, local_apic.is_none())?,
             clock_hz,
             pa_bits,
             nonce,
@@ -178,7 +186,7 @@ pub fn platform<'a>(
             diagnostic_mmio: None,
             resident_rtc: None,
             pci: devices(services)?,
-            local_apic: local_apic(pa_bits)?,
+            local_apic,
         },
         rsdp,
     ))

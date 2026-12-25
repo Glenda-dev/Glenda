@@ -491,7 +491,10 @@ impl Plan {
                     && q.machine
                         .as_deref()
                         .is_none_or(|s| s == if isa == Isa::X86_64 { "q35" } else { "virt" })
-                    && (isa != Isa::X86_64 || q.cpus.unwrap_or(1) == 1),
+                    && (isa != Isa::X86_64
+                        || q.cpus.unwrap_or(1) == 1
+                        || (!config.modules.contains_key("linux-persona")
+                            && matches!(q.cpus, Some(4 | 8)))),
                 "invalid QEMU configuration"
             );
         }

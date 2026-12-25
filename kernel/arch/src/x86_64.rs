@@ -34,14 +34,6 @@ _start:
 glenda_first:
     call glenda_first_main
     ud2
-.section .text.secondary,"ax"
-.global glenda_secondary
-.global glenda_secondary_high
-glenda_secondary_high:
-glenda_secondary:
-    cli
-1:  hlt
-    jmp 1b
 .text
 .global glenda_invoke
 glenda_invoke:
@@ -124,7 +116,7 @@ pub fn verify(boot: &BootInfo<'_>) -> bool {
     for (port, value) in [(1, 0), (3, 0x80), (0, 1), (1, 0), (3, 3), (2, 7), (4, 3)] {
         output(0x3f8 + port, value)
     }
-    boot.cpu_count() == 1
+    boot.cpu_count() >= 1
         && boot.pa_bits() <= 52
         && boot.clock_hz() != 0
         && control() & 0x80010001 == 0x80010001
@@ -198,10 +190,9 @@ pub fn park() -> ! {
     // SAFETY: No live task remains on this CPU.
     unsafe { asm!("cli", "2:", "hlt", "jmp 2b", options(noreturn)) }
 }
-// BSP-only. Do not issue INIT/SIPI until per-CPU TSS stacks exist.
-pub fn start_cpu(_: u64, _: u64, _: u64) -> i64 {
-    -95
-}
+#[path = "x86_64/secondary.rs"]
+mod secondary;
+pub use secondary::{prepare_ap, retire_ap, start_cpu};
 
 #[derive(Clone, Copy)]
 #[repr(C, align(64))]

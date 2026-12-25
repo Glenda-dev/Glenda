@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import struct
@@ -105,19 +106,53 @@ def check_remote_calls(lines, cpus, log):
     check(actual == expected, f"cross-CPU Call records, see {log}")
 
 
+def check_amd64_aps(lines, cpus, log):
+    """Match verified AP identities with the final kernel CR3 and exclude the BSP."""
+    roots = [line for line in lines if line.startswith("root=")]
+    boot = [line for line in lines if line.startswith("online=")]
+    records = [line for line in lines if line.startswith("GLENDA:AP ")]
+    check(len(roots) == 1 and len(records) == cpus - 1 and len(boot) == int(cpus > 1),
+          f"AMD64 CPU record count, see {log}")
+    root = re.fullmatch(rf"root=(0x[0-9a-f]+) direct_bytes=[0-9]+ cpus={cpus}", roots[0])
+    check(root and int(root[1], 16) > 0 and int(root[1], 16) % 4096 == 0,
+          f"invalid AMD64 kernel root, see {log}")
+    check(lines.count("GLENDA:SIPI_RETIRED") == int(cpus > 1),
+          f"incorrect AP startup retirement, see {log}")
+    if cpus == 1:
+        return
+    bsp = re.fullmatch(rf"online={cpus} boot_hwid=([0-9]+)", boot[0])
+    check(bsp, f"missing APIC BSP, see {log}")
+    ids = {int(bsp[1])}
+    for index, line in enumerate(records, 1):
+        entry = re.fullmatch(rf"GLENDA:AP index={index} apic=([0-9]+) root={root[1]}", line)
+        check(entry and int(entry[1]) < 0xffffffff and int(entry[1]) not in ids,
+              f"wrong APIC ID or kernel root, see {log}")
+        ids.add(int(entry[1]))
+
+
 def topology(disk, arches):
     """Boot the unmodified universal disk with no root data device."""
     with tempfile.TemporaryDirectory(dir=TARGET) as directory:
         for arch in arches:
-            for cpus in ((1,) if arch == "x86_64" else (1, 8)):
+            for cpus in ((1, 4, 8) if arch == "x86_64" else (1, 8)):
                 log = log_path(arch, f"cpus-{cpus}")
+                cmd = firmware(arch, disk, Path(directory), cpus)
+                if arch == "x86_64" and cpus == 4:
+                    # Q35 assigns APIC IDs 0,1,2,4. Catch use of the ordinal as an APIC ID.
+                    cmd[cmd.index("-smp") + 1] = "cpus=4,maxcpus=6,sockets=2,cores=3,threads=1"
                 with log.open("wb") as stream:
-                    sp.run(firmware(arch, disk, Path(directory), cpus), stdin=sp.DEVNULL,
+                    sp.run(cmd, stdin=sp.DEVNULL,
                            stdout=stream, stderr=sp.STDOUT, timeout=90, check=True)
                 lines = log.read_text(errors="replace").splitlines()
                 check(any(s.endswith(f" cpus={cpus}") for s in lines), f"CPU count, see {log}")
                 check(("GLENDA:SMP" in lines) == (cpus > 1), f"SMP state, see {log}")
                 check_remote_calls(lines, cpus, log)
+                if arch == "x86_64":
+                    check_amd64_aps(lines, cpus, log)
+                    if cpus == 4:
+                        ids = {int(line.split(" apic=")[1].split()[0]) for line in lines
+                               if line.startswith("GLENDA:AP ")}
+                        check(ids == {1, 2, 4}, f"non-contiguous APIC IDs, see {log}")
                 if cpus > 1:
                     check(any(s.startswith(f"online={cpus} boot_hwid=") for s in lines),
                           f"missing CPU acknowledgements, see {log}")
@@ -130,7 +165,7 @@ def topology(disk, arches):
 
 def reject(arch, disk, tmp, label, expected):
     log = log_path(arch, f"reject-{label}")
-    cmd = firmware(arch, disk, tmp, 1 if arch == "x86_64" else 4)
+    cmd = firmware(arch, disk, tmp, 4)
     # Keep the negative tests deterministic. RV64 EDK II has occasionally
     # stopped in its boot menu under MTTCG before reaching either loader.
     # Normal boots and topology() continue to use concurrent vCPUs.

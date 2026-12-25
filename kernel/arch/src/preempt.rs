@@ -59,6 +59,8 @@ pub fn begin(boot: &BootInfo<'_>) -> Result<(), &'static str> {
 pub fn finish() {
     machine::disable_preemption();
     machine::stop_timer().unwrap_or_else(|e| fail(e));
+    #[cfg(target_arch = "x86_64")]
+    machine::retire_boot_irq().unwrap_or_else(|e| fail(e));
     *BUDGET.lock() = None;
     log(format_args!(
         "first_replenishments={}",

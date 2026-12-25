@@ -3,7 +3,7 @@
 import hashlib
 import json
 
-from media import TARGET, USER_CALL, check_remote_calls, media_arches
+from media import TARGET, USER_CALL, check_amd64_aps, check_remote_calls, media_arches
 
 
 def sha256(path):
@@ -20,7 +20,7 @@ def verify(arch, profile, image):
         block = hashlib.sha256(disk.read(4096)).hexdigest()
     expected = {
         "isa": arch,
-        "cpus": 1 if arch == "x86_64" else 4,
+        "cpus": 4,
         "result": "boot-passed",
         "esp_sha256": image,
         "serial_sha256": sha256(log),
@@ -32,6 +32,8 @@ def verify(arch, profile, image):
             raise ValueError(f"{directory} has a missing or stale {key}")
     lines = log.read_text(errors="replace").splitlines()
     check_remote_calls(lines, expected["cpus"], log)
+    if arch == "x86_64":
+        check_amd64_aps(lines, expected["cpus"], log)
     required = ["GLENDA:MODULE execution", "GLENDA:UNLOAD execution",
                 "GLENDA:MODULE virtio-blk", f"GLENDA:BLOCK_READ {block}",
                 "GLENDA:UNLOAD virtio-blk", USER_CALL, "GLENDA:USER_REPLY",
