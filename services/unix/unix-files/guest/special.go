@@ -82,6 +82,9 @@ func (p *page) virtualLookup(dir, n uint64) uint64 {
 	for id := devNull; id < procTask; id++ {
 		parent, name, _, _ := spec(id)
 		if parent == base && b.matches(0, n, name) {
+			if id == procTaskSmaps && slot != p[21] {
+				return ^uint64(12)
+			}
 			if id == devRoot && !p.mounted(3) || id == procRoot && !p.mounted(1) || id == sysRoot && !p.mounted(2) {
 				return 0
 			}

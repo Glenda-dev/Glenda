@@ -9,6 +9,11 @@ func (o *description) status(p *page, off, count uint64) uint64 {
 	b := p.data()
 	p[18] = o.owner
 	switch base {
+	case procTaskSmaps:
+		if slot != p[21] || o.owner != p.pid() {
+			return ^uint64(12)
+		}
+		return call(p[0], 0, 28, off, count, 0, 0)
 	case procTaskInfo, procTaskMounts:
 		op = viewsMounts
 		p[17] = 0

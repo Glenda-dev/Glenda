@@ -3,6 +3,7 @@
 //! A supervisor-only window provides checked access to resident frames.
 
 mod regions;
+mod smaps;
 
 use crate::{
     machine,
@@ -33,6 +34,10 @@ const COW: u64 = if RISCV {
     1 << 55
 };
 
+// A second software-only PTE bit records possible writes that predate
+// smaps accounting. This is mapping state, never part of the physical PA.
+const UNKNOWN: u64 = COW << 1;
+
 struct Metadata<'a> {
     refs: &'a mut [u16],
     lease: &'a mut [u64],
@@ -47,6 +52,8 @@ pub struct Vm {
     count: usize,
     index_bits: u32,
     current: u64,
+    slot: usize,
+    tracking: [bool; 256],
     user_live: bool,
     batch_aliases: bool,
     available: usize,
@@ -58,6 +65,7 @@ struct Frame {
     index: usize,
     perm: u64,
     cow: bool,
+    unknown: bool,
 }
 
 fn range(va: u64, bytes: u64) -> Result<u64, i64> {
@@ -112,6 +120,8 @@ impl Vm {
             count,
             index_bits,
             current,
+            slot: 0,
+            tracking: [false; 256],
             user_live: false,
             batch_aliases: false,
             available: count,
@@ -235,6 +245,8 @@ impl Vm {
     }
 
     fn decode(&self, value: u64) -> Result<Frame, i64> {
+        let unknown = value & UNKNOWN != 0;
+        let value = value & !UNKNOWN;
         // Invalid, nonzero entries hold the PA of a resident inaccessible page.
         let (pa, mut perm) = if value == RESERVED {
             (self.pool, 0)
@@ -258,7 +270,12 @@ impl Vm {
         if index >= self.count || self.refs(index) == 0 {
             return Err(-14);
         }
-        Ok(Frame { index, perm, cow })
+        Ok(Frame {
+            index,
+            perm,
+            cow,
+            unknown,
+        })
     }
 
     fn frame(&self, va: u64) -> Result<Frame, i64> {
@@ -293,7 +310,8 @@ impl Vm {
         } else {
             machine::leaf(pa, USER | frame.perm as u32, 0, false)
         };
-        self.tables.set_leaf(root, va, value)
+        self.tables
+            .set_leaf(root, va, value | if frame.unknown { UNKNOWN } else { 0 })
     }
 
     fn alias_perm(&mut self, frame: Frame, writable: bool) -> Result<(), i64> {
@@ -333,6 +351,7 @@ impl Vm {
             index,
             perm: 3,
             cow: false,
+            unknown: false,
         };
         self.alias_perm(frame, true)?;
         Ok(frame)
@@ -358,15 +377,22 @@ impl Vm {
         if shared && perm & EXEC != 0 {
             return Err(-13);
         }
-        // A clean shared page also starts read-only. A first-write fault
-        // records dirtiness without allocating or detaching this page.
+        // Ordinary eager private mappings do not trap every first write.
+        // A later query cannot reconstruct stores to these leaves.
+        let state = self.frame_state(frame.index);
+        let clean = state & DIRTY == 0;
         frame.cow = perm & WRITE != 0
-            && if shared {
-                self.frame_state(frame.index) & DIRTY == 0
-            } else {
-                self.refs(frame.index) > 1
-            };
-        self.alias_perm(frame, shared || (perm & WRITE != 0 && !frame.cow))?;
+            && ((shared || self.tracking[self.slot]) && clean || !shared && state & REF_MASK > 1);
+        if !frame.cow && clean && perm & WRITE != 0 {
+            frame.unknown = true;
+        }
+        // The exclusive, non-executable alias can stay writable while the
+        // user leaf traps. Kernel copyout also checks frame.cow. Fork
+        // must revoke the alias even if the user leaf already traps.
+        self.alias_perm(
+            frame,
+            shared || (perm & WRITE != 0 && frame.index != 0 && state & REF_MASK == 1),
+        )?;
         if perm & EXEC != 0 {
             machine::publish_code(self.alias(frame), PAGE);
         }
@@ -457,6 +483,7 @@ impl Vm {
                         index: 0,
                         perm,
                         cow: perm == 3,
+                        unknown: false,
                     },
                 )?;
             } else {
@@ -594,8 +621,15 @@ impl Vm {
             let (value, next) = self.tables.lookup(self.current, addr)?;
             if value != RESERVED {
                 let frame = self.decode(value)?;
+                let mut frame = frame;
                 if file && frame.index != 0 {
-                    self.metadata_mut().refs[frame.index] |= FILE;
+                    let state = &mut self.metadata_mut().refs[frame.index];
+                    // The initial file load is clean relative to its backing.
+                    if *state & !DIRTY == 1 {
+                        *state &= !DIRTY;
+                        frame.unknown = false;
+                    }
+                    *state |= FILE;
                 }
                 // The low root is already detached. Replace the leaf directly.
                 self.change(addr, frame, perm)?;
@@ -713,6 +747,7 @@ impl Vm {
             .ok_or(-12)?;
         let root = self.tables.private_root().map_err(|_| -12)?;
         self.metadata_mut().roots[slot] = root;
+        self.tracking[slot] = false;
         Ok(root)
     }
 
@@ -725,7 +760,8 @@ impl Vm {
     }
 
     pub fn select(&mut self, root: u64) -> Result<(), i64> {
-        self.root_slot(root)?;
+        let slot = self.root_slot(root)?;
+        self.slot = slot;
         if self.current != root {
             self.retire_user();
             self.current = root;
@@ -747,6 +783,8 @@ impl Vm {
 
     pub fn fork(&mut self) -> Result<u64, i64> {
         let child = self.empty()?;
+        let slot = self.root_slot(child)?;
+        self.tracking[slot] = self.tracking[self.slot];
         self.retire_user();
         let result = self.share(child);
         // Neither process nor the kernel accesses the shared data during
@@ -773,9 +811,15 @@ impl Vm {
                 if self.refs(frame.index) == REF_MASK && frame.index != 0 {
                     return Err(-12);
                 }
-                if frame.perm & WRITE != 0 && !frame.cow && !self.shared(frame.index) {
-                    frame.cow = true;
-                    self.install(self.current, va, frame)?;
+                if frame.perm & WRITE != 0
+                    && frame.index != 0
+                    && self.refs(frame.index) == 1
+                    && !self.shared(frame.index)
+                {
+                    if !frame.cow {
+                        frame.cow = true;
+                        self.install(self.current, va, frame)?;
+                    }
                     let readonly = machine::leaf(self.pa(frame), 1, 0, false);
                     self.tables
                         .set_leaf(self.tables.root, self.alias(frame), readonly)?;
@@ -794,8 +838,8 @@ impl Vm {
     /// Resolve only a write fault on a logically writable, shared page.
     pub fn cow(&mut self, va: u64) -> Result<bool, i64> {
         let frame = self.frame(va)?;
-        self.resolve_cow(va, frame)
-            .map(|_| !self.shared(frame.index))
+        let copied = !self.shared(frame.index) && self.refs(frame.index) > 1;
+        self.resolve_cow(va, frame).map(|_| copied)
     }
 
     // Both callers hold the exclusive VM borrow from frame lookup through
@@ -805,16 +849,15 @@ impl Vm {
             return Err(-14);
         }
         self.retire_user();
-        let shared = self.shared(frame.index);
-        if shared {
+        if self.shared(frame.index) || self.refs(frame.index) == 1 {
             self.metadata_mut().refs[frame.index] |= DIRTY;
-        }
-        if shared || self.refs(frame.index) == 1 {
-            self.change(va, frame, frame.perm)?;
-            return Ok(Frame {
+            let frame = Frame {
                 cow: false,
+                unknown: false,
                 ..frame
-            });
+            };
+            self.change(va, frame, frame.perm)?;
+            return Ok(frame);
         }
         self.detach(va, frame, None)
     }
@@ -826,6 +869,7 @@ impl Vm {
         contents: Option<&[u8; PAGE as usize]>,
     ) -> Result<Frame, i64> {
         let private = self.allocate()?;
+        self.metadata_mut().refs[private.index] |= DIRTY;
         if frame.index != 0 && self.frame_state(frame.index) & FILE != 0 {
             self.metadata_mut().refs[private.index] |= FILE;
         }
@@ -907,6 +951,7 @@ impl Vm {
                         index: 0,
                         perm: old.perm,
                         cow: old.perm & WRITE != 0,
+                        unknown: false,
                     },
                 )?;
                 self.release(old);

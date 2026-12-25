@@ -434,6 +434,9 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 			if b == 0 {
 				return 0
 			}
+			if c == 8 {
+				return p.core(23, a, round(b), 8, 0)
+			}
 			mode := uint64(0)
 			if c == 4 {
 				mode = 4

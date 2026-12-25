@@ -98,6 +98,8 @@ func spec(id uint64) (uint64, string, uint64, uint64) {
 		return procTask, "fd", 040500, 0
 	case procTaskMounts:
 		return procTask, "mounts", 0100444, 0
+	case procTaskSmaps:
+		return procTask, "smaps", 0100400, 0
 	case procTaskInfo:
 		return procTask, "mountinfo", 0100444, 0
 	case sysRoot:

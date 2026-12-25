@@ -85,6 +85,7 @@ const (
 	sysTXBytes
 	sysLoRXBytes
 	sysLoTXBytes
+	procTaskSmaps
 	procTask
 	procFDLink
 	ptsSlave
