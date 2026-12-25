@@ -1,0 +1,504 @@
+//! Boot-only native carrier backend for the signed Receive diagnostic.
+//! One physical CPU, one active binding, one immutable CoreImage entry.
+//! No service code may access these scheduler and admission records.
+mod host;
+use crate::{
+    machine,
+    platform::{INITIAL, fail, log},
+};
+use core::{
+    arch::{asm, global_asm},
+    sync::atomic::{AtomicBool, Ordering},
+};
+use glenda_core::{
+    boot::{BootInfo, Memory},
+    carrier::{Caller, Carrier, Instance},
+    cspace::{AGAIN, BUSY, REVOKED, STALE},
+    invoke::{ADMIN, BAD_HANDLE, DENIED, INVOKE, NO_CALL, Reply, Request, SPACE, UNSUPPORTED},
+};
+use host::{Backend, Reservation};
+use spin::Mutex;
+
+#[cfg(target_arch = "aarch64")]
+global_asm!(include_str!("carrier/aarch64.S"));
+#[cfg(target_arch = "riscv64")]
+global_asm!(include_str!("carrier/riscv64.S"));
+#[cfg(target_arch = "x86_64")]
+global_asm!(include_str!("carrier/x86_64.S"));
+
+#[unsafe(no_mangle)]
+static mut glenda_native_saved_sp: u64 = 0;
+
+unsafe extern "C" {
+    fn glenda_invoke();
+    fn glenda_native_start();
+    fn glenda_native_enter(sp: u64, tls: u64, args: *const u64);
+    fn glenda_native_leave() -> !;
+}
+
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+static INSTALLED: AtomicBool = AtomicBool::new(false);
+static THREAD: Mutex<Option<Worker>> = Mutex::new(None);
+const USER_CONTEXT: [u64; 5] = [0x520, 0x529, 0x52b, 0x52c, 0x52d];
+const ALLOWANCE_NS: u64 = 16_000_000;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Exit,
+    Revoke,
+    Expire,
+}
+
+struct Worker {
+    thread: Carrier,
+    host: Backend,
+    mode: Mode,
+    observed: bool,
+    old: Option<Instance>,
+    start: u64,
+    used: u64,
+    allowance: u64,
+}
+
+#[track_caller]
+fn require(ok: bool) {
+    if !ok {
+        log(format_args!(
+            "GLENDA:CARRIER_INVARIANT line={}",
+            core::panic::Location::caller().line()
+        ));
+        fail("native carrier");
+    }
+}
+
+fn tls() -> u64 {
+    // SAFETY: Privileged read of the current thread register.
+    unsafe {
+        #[cfg(target_arch = "x86_64")]
+        {
+            let (lo, hi): (u32, u32);
+            asm!("rdmsr",in("ecx")0xc0000100u32,out("eax")lo,out("edx")hi,options(nostack));
+            u64::from(lo) | (u64::from(hi) << 32)
+        }
+        #[cfg(not(target_arch = "x86_64"))]
+        {
+            let value: u64;
+            #[cfg(target_arch = "aarch64")]
+            asm!("mrs {}, tpidr_el0",out(reg)value,options(nostack));
+            #[cfg(target_arch = "riscv64")]
+            asm!("mv {}, tp",out(reg)value,options(nostack));
+            value
+        }
+    }
+}
+
+fn word(base: u64, offset: u64) -> u64 {
+    // SAFETY: Called only for checked, aligned fields of the current
+    // resident window and private data Frame while the binding is pinned.
+    unsafe { ((base + offset) as *const u64).read_volatile() }
+}
+
+impl Worker {
+    fn rearm(&mut self, now: u64) {
+        self.start = now;
+        let end = now.checked_add(self.allowance - self.used).unwrap();
+        crate::preempt::arm_nested(end.min(self.host.deadline));
+    }
+
+    fn charge(&mut self, now: u64) {
+        self.used = self
+            .used
+            .checked_add(now.checked_sub(self.start).unwrap())
+            .unwrap();
+    }
+
+    fn management(&mut self, req: Request) -> Reply {
+        let s = INITIAL.lock();
+        let caller = Caller {
+            space: &s,
+            space_oid: SPACE,
+            principal: 1,
+            first_root: true,
+        };
+        let result = match req.method {
+            op if USER_CONTEXT.contains(&op) && req.handle == self.host.r.handles[0] => {
+                self.thread.allow_user_context().and(Err(UNSUPPORTED))
+            }
+            op if USER_CONTEXT.contains(&op) && req.handle == glenda_core::invoke::SELF => {
+                Err(DENIED)
+            }
+            0x40a => {
+                // SAFETY: One bounded snapshot of the first subject's TX.
+                let control =
+                    unsafe { ((self.host.r.boot.tx() + 1024) as *const [u8; 1024]).read() };
+                self.thread.register(
+                    &caller,
+                    req.handle,
+                    req.args,
+                    &control,
+                    self.host.r.boot,
+                    &mut self.host,
+                )
+            }
+            0x521 if req.args == [0; 4] => {
+                // SAFETY: The boot CPU owns the private RX writer mapping.
+                let out = unsafe { &mut *((crate::platform::RX_WRITER + 1024) as *mut [u8; 1024]) };
+                self.thread.query(&caller, req.handle, 0, out)
+            }
+            0x522 if req.args[1..] == [0; 3] => self
+                .thread
+                .ready(&caller, req.handle, req.args[0], &mut self.host)
+                .map(|seq| (seq, 0)),
+            _ => Err(UNSUPPORTED),
+        };
+        result.map_or_else(Reply::error, |(a, b)| Reply(0, a, b))
+    }
+
+    fn service(&mut self, req: Request) -> Option<Reply> {
+        let h = &mut self.host;
+        require(h.roots.0 == machine::root() && h.r.tls == tls() && !h.off_stack);
+        let local = h.local.as_ref().unwrap();
+        let id = h.r.id;
+        if req.number != INVOKE {
+            return Some(Reply::error(NO_CALL));
+        }
+        let view = match local.lookup(req.handle) {
+            Ok(v) => v,
+            Err(e) => return Some(Reply::error(e)),
+        };
+        let caller = Caller {
+            space: local,
+            space_oid: h.r.views[1].oid,
+            principal: id.principal,
+            first_root: false,
+        };
+        let reply = match req.method {
+            op if USER_CONTEXT.contains(&op) && req.handle == id.thread_h => Reply::error(
+                self.thread
+                    .allow_user_context()
+                    .err()
+                    .unwrap_or(UNSUPPORTED),
+            ),
+            1 if req.args == [0; 4] => Reply(0, view.ty as u64, view.rights),
+            0x40a => {
+                let local = h.local.take().unwrap();
+                let caller = Caller {
+                    space: &local,
+                    space_oid: h.r.views[1].oid,
+                    principal: id.principal,
+                    first_root: false,
+                };
+                // SAFETY: This is the active binding's private TX.
+                let control = unsafe { ((h.r.tx + 1024) as *const [u8; 1024]).read() };
+                let result = self
+                    .thread
+                    .register(&caller, req.handle, req.args, &control, h.r.boot, h);
+                h.local = Some(local);
+                result.map_or_else(Reply::error, |(a, b)| Reply(0, a, b))
+            }
+            0x526 if req.handle == id.thread_h && req.args == [0; 4] => {
+                // Only the owner of the current Thread can exit it. The
+                // decision is taken from the protected running record.
+                require(self.mode == Mode::Exit && self.observed);
+                let local = h.local.take().unwrap();
+                let caller = Caller {
+                    space: &local,
+                    space_oid: h.r.views[1].oid,
+                    principal: id.principal,
+                    first_root: false,
+                };
+                self.old = Some(self.thread.exit(&caller, req.handle, 0, h).unwrap());
+                h.local = Some(local);
+                return None;
+            }
+            0x521 if req.handle == id.thread_h && req.args == [0; 4] => {
+                // SAFETY: The current root maps the private RX writer alias.
+                let out = unsafe { &mut *((crate::platform::RX_WRITER + 1024) as *mut [u8; 1024]) };
+                let (state, seq) = self.thread.query(&caller, req.handle, 0, out).unwrap();
+                require(state == 4 && seq == self.thread.instance().seq);
+                if self.observed {
+                    require(self.mode == Mode::Revoke);
+                    self.revoke();
+                    return None;
+                }
+                self.observed = true;
+                Reply(0, state, seq)
+            }
+            _ => Reply::error(UNSUPPORTED),
+        };
+        Some(reply)
+    }
+
+    fn revoke(&mut self) {
+        let r = &mut self.host.r;
+        let mut initial = INITIAL.lock();
+        let ticket = initial.revoke(1, r.handles[0]).unwrap();
+        require(initial.lookup(r.handles[0]) == Err(REVOKED));
+        require(initial.progress(1, ticket) == Err(AGAIN));
+        r.ticket = Some(ticket);
+        drop(initial);
+        self.old = Some(self.thread.revoke(&mut self.host).unwrap());
+    }
+
+    fn fence_check(&mut self) {
+        let old = self.old.unwrap();
+        require(self.thread.activate(old, &mut self.host) == Err(STALE));
+        require(self.thread.progress(old, &mut self.host) == Err(AGAIN));
+    }
+}
+
+// The launch wrapper restores the first subject's SP and hardware TLS.
+// No references, locks or temporary slices may be live across this exit.
+fn leave() -> ! {
+    machine::disable_preemption();
+    crate::preempt::arm_nested(u64::MAX);
+    // SAFETY: This is the sole boot CPU and the entry frame is still live.
+    unsafe { glenda_native_leave() }
+}
+
+/// Interrupts are masked on entry. Charge only time executing the subject,
+/// excluding the first-subject replenishment wait in the timer handler.
+pub(crate) fn budget(now: u64) -> bool {
+    if !ACTIVE.load(Ordering::Acquire) {
+        return false;
+    }
+    {
+        let mut state = THREAD.try_lock().unwrap();
+        let w = state.as_mut().unwrap();
+        w.charge(now);
+        let resumed = machine::ticks();
+        if w.used < w.allowance && resumed < w.host.deadline {
+            w.rearm(resumed);
+            return true;
+        }
+        require(w.observed && w.mode == Mode::Expire);
+        w.revoke();
+        w.fence_check();
+    }
+    leave()
+}
+
+/// Returns None only when the first subject's ordinary dispatcher owns the
+/// request. Never fall back to bootstrap authority while a carrier is active.
+pub(crate) fn dispatch(req: Request) -> Option<Reply> {
+    if !INSTALLED.load(Ordering::Acquire) {
+        return None;
+    }
+    if !ACTIVE.load(Ordering::Acquire) {
+        if req.number != INVOKE
+            || !(matches!(req.method, 0x40a | 0x521 | 0x522) || USER_CONTEXT.contains(&req.method))
+        {
+            return None;
+        }
+        return Some(THREAD.lock().as_mut().unwrap().management(req));
+    }
+    machine::disable_preemption();
+    let reply = {
+        let mut state = THREAD.lock();
+        let w = state.as_mut().unwrap();
+        let value = w.service(req);
+        if value.is_none() {
+            let now = machine::ticks();
+            w.charge(now);
+            require(w.used < w.allowance && now < w.host.deadline);
+            w.fence_check();
+        }
+        value
+    };
+    if reply.is_none() {
+        leave();
+    }
+    machine::enable_preemption();
+    reply
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn glenda_native_body(thread: u64, space: u64, tx: u64, rx: u64, sp: u64) -> ! {
+    let (identity, mode, oid) = {
+        let state = THREAD.lock();
+        let w = state.as_ref().unwrap();
+        let r = &w.host.r;
+        let entry = w.host.entry.unwrap();
+        require(
+            [thread, space, tx, rx] == entry.args
+                && sp == entry.sp
+                && tls() == entry.tls
+                && word(tls(), 0) == r.id.principal
+                && word(rx, 0) == 0x1_31525147
+                && word(rx, 256) == 0x1_31545347
+                && word(rx, 264) == thread
+                && word(rx, 272) == space
+                && word(rx, 280) == 0
+                && word(rx, 288) == r.id.notify_h
+                && word(rx, 296) == 0
+                && word(rx, 312) == r.id.principal
+                && word(rx, 328) == 0
+                && word(rx, 376) == r.id.invoke_va
+                && word(tx, 0) == 0,
+        );
+        (r.id, w.mode, r.views[0].oid)
+    };
+    // SAFETY: The service alone can write its TX and TLS pages. Both are
+    // checked again by the boot owner after control has left this stack.
+    unsafe {
+        ((tls() + 8) as *mut u64).write_volatile(identity.principal);
+        ((tx + 1024) as *mut u64).write_volatile(identity.principal);
+    }
+    machine::enable_preemption();
+    let call = |h, m| machine::invoke(identity.invoke_va, INVOKE, h, m, [0; 4]);
+    require(call(thread, 1) == Reply(0, 5, 1 | 4096 | 8192));
+    require(call(ADMIN, 1) == Reply::error(BAD_HANDLE));
+    require(call(space, 0x40a) == Reply::error(DENIED));
+    for op in USER_CONTEXT {
+        require(call(thread, op) == Reply::error(DENIED));
+    }
+    let Reply(0, 4, seq) = call(thread, 0x521) else {
+        fail("native state");
+    };
+    require(
+        word(rx, 1024) == 0x1_31434947
+            && word(rx, 1056) == oid
+            && word(rx, 1064) == 4
+            && word(rx, 1072) == seq,
+    );
+    match mode {
+        Mode::Exit => {
+            let _ = call(thread, 0x526);
+            fail("native exit returned")
+        }
+        Mode::Revoke => {
+            let _ = call(thread, 0x521);
+            fail("revoked service resumed")
+        }
+        Mode::Expire => loop {
+            core::hint::spin_loop()
+        },
+    }
+}
+
+fn exercise(
+    boot: &'static BootInfo<'static>,
+    pool: Memory,
+    low: u64,
+    ram: (u64, u64, u64),
+    mode: Mode,
+    ordinal: u64,
+) -> Result<(), i64> {
+    let reservation = Reservation::new(boot, pool, low, ram, ordinal)?;
+    let h = reservation.handles[0];
+    let thread = Carrier::new(reservation.views[0])?;
+    let control = reservation.config();
+    let gateway = reservation.id.invoke_va;
+    let host = Backend::new(reservation);
+    *THREAD.lock() = Some(Worker {
+        thread,
+        host,
+        mode,
+        observed: false,
+        old: None,
+        start: 0,
+        used: 0,
+        allowance: (u128::from(boot.clock_hz()) * u128::from(ALLOWANCE_NS)).div_ceil(1_000_000_000)
+            as u64,
+    });
+    INSTALLED.store(true, Ordering::Release);
+    let call = |handle, method, args| machine::invoke(gateway, INVOKE, handle, method, args);
+    let Reply(0, 0, seq) = call(h, 0x521, [0; 4]) else {
+        fail("native query");
+    };
+    // SAFETY: The boot owner has exclusive access to its contiguous TX.
+    let original = unsafe {
+        let p = (boot.tx() + 1024) as *mut [u8; 1024];
+        p.replace(control)
+    };
+    let register = || call(ADMIN, 0x40a, [h, seq, 0, 0]);
+    require(call(SPACE, 0x40a, [h, seq, 0, 0]) == Reply::error(DENIED));
+    // SAFETY: The boot owner mutates only the stack VA in its TX snapshot.
+    unsafe {
+        let stack = (boot.tx() + 1024 + 120) as *mut u64;
+        let base = stack.replace(word(boot.tx() + 1024, 96));
+        require(register() == Reply::error(BUSY));
+        stack.write(base);
+    }
+    require(call(h, 0x521, [0; 4]) == Reply(0, 0, seq));
+    let Reply(0, next, 1) = register() else {
+        fail("native register");
+    };
+    require(register() == Reply::error(STALE));
+    // SAFETY: Both synchronous registration calls have consumed the snapshot.
+    unsafe {
+        ((boot.tx() + 1024) as *mut [u8; 1024]).write(original);
+    }
+    for op in USER_CONTEXT {
+        for target in [h, glenda_core::invoke::SELF] {
+            require(call(target, op, [0; 4]) == Reply::error(DENIED));
+        }
+    }
+    require(call(h, 0x521, [0; 4]) == Reply(0, 1, next));
+    require(call(h, 0x522, [next, 0, 0, 0]) == Reply(0, next + 1, 0));
+    let previous = tls();
+    machine::disable_preemption();
+    let (entry, roots) = {
+        let mut state = THREAD.lock();
+        let w = state.as_mut().unwrap();
+        let ready = w.thread.instance();
+        require(w.thread.activate(ready, &mut w.host) == Err(STALE));
+        require(w.thread.permit(ready, &mut w.host) == Err(DENIED));
+        w.host.authorize(ready)?;
+        require(w.host.authorize(ready) == Err(STALE));
+        let allowed = w.thread.permit(ready, &mut w.host)?;
+        w.thread.activate(allowed, &mut w.host)?;
+        w.host.off_stack = false;
+        (w.host.entry.unwrap(), w.host.roots)
+    };
+    machine::activate(roots.0, roots.1);
+    THREAD.lock().as_mut().unwrap().rearm(machine::ticks());
+    ACTIVE.store(true, Ordering::Release);
+    // SAFETY: The entry PC was checked to be the immutable assembly label.
+    // All launch pages and the dormant boot stack remain resident. Only the
+    // masked exit path may resume this exact invocation.
+    unsafe {
+        glenda_native_enter(entry.sp, entry.tls, entry.args.as_ptr());
+    }
+    ACTIVE.store(false, Ordering::Release);
+    let mut w = THREAD.lock().take().unwrap();
+    INSTALLED.store(false, Ordering::Release);
+    require(w.observed && previous == tls() && machine::root() == w.host.roots.0);
+    let r = &w.host.r;
+    machine::activate(r.old_root, r.old_low);
+    machine::enable_preemption();
+    let data = machine::DIRECT + r.ram + (64 << 10);
+    require(word(data, 8) == r.id.principal && word(data + 4096, 1024) == r.id.principal);
+    w.host.off_stack = true;
+    let old = w.old.unwrap();
+    require(w.thread.progress(old, &mut w.host) == Ok((0, 0)));
+    require(w.thread.progress(old, &mut w.host) == Err(STALE));
+    require(
+        w.thread.allow_user_context() == Err(DENIED)
+            && w.used > 0
+            && w.thread.instance().cpu == u64::MAX,
+    );
+    require(w.host.entry.is_none() && w.host.local.is_none() && w.host.roots == (0, 0));
+    w.host.r.release()
+}
+
+pub(super) fn run(
+    boot: &'static BootInfo<'static>,
+    pool: Memory,
+    low: u64,
+    ram: (u64, u64, u64),
+) -> Result<(), &'static str> {
+    for (i, mode) in [Mode::Exit, Mode::Revoke, Mode::Expire]
+        .into_iter()
+        .enumerate()
+    {
+        exercise(boot, pool, low, ram, mode, i as u64).map_err(|_| "native registration")?;
+        let event = match mode {
+            Mode::Exit => "EXIT",
+            Mode::Revoke => "REVOKE",
+            Mode::Expire => "EXPIRE",
+        };
+        log(format_args!("GLENDA:NATIVE_{event} tls=1 drained=1"));
+    }
+    Ok(())
+}

@@ -4,6 +4,8 @@
 //! Platform entry, address translation and privilege transitions.
 
 #[cfg(target_os = "none")]
+mod carrier;
+#[cfg(target_os = "none")]
 mod leaf;
 #[cfg(all(target_os = "none", target_arch = "riscv64"))]
 #[path = "riscv64.rs"]

@@ -338,7 +338,7 @@ unsafe extern "C" {
     fn glenda_leaf_call(entry: u64, stack: u64, reason: u64, argument: u64) -> u64;
 }
 
-pub fn run(boot: &BootInfo<'_>, ram: (u64, u64, u64)) -> Result<(), &'static str> {
+pub fn run(boot: &'static BootInfo<'static>, ram: (u64, u64, u64)) -> Result<(), &'static str> {
     let index = boot
         .modules()
         .find(|m| m.kind == 2 && m.id == 1)
@@ -380,6 +380,15 @@ pub fn run(boot: &BootInfo<'_>, ram: (u64, u64, u64)) -> Result<(), &'static str
                 machine::MACHINE,
                 Sha256::digest(file(boot, index)?)
             ));
+            crate::carrier::run(
+                boot,
+                Memory {
+                    bytes: TABLE_BYTES,
+                    ..arena.region
+                },
+                arena.low,
+                ram,
+            )?;
             16
         } else {
             1

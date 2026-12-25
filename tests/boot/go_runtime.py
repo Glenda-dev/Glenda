@@ -20,7 +20,7 @@ LEGACY = (
 )
 
 
-VERSION = 4
+VERSION = 5
 SCHEMA = f"glenda-go-runtime-v{VERSION}"
 RETIRE = re.compile(r"GLENDA:GO_RETIRE generation=([0-9]+) tables=([0-9]+) scrubbed=([0-9]+)")
 TRANSFER = "GLENDA:GO_TRANSFER tasks=2 stacks=2 guards=3 tls=2 replies=1 ack=1"
@@ -53,8 +53,10 @@ def reload_events():
     yield from LEGACY[9:]
 
 
-MARKERS = tuple(reload_events())
-EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: MARKERS}
+V4 = tuple(reload_events())
+NATIVE = tuple(f"GLENDA:NATIVE_{mode} tls=1 drained=1" for mode in ("EXIT", "REVOKE", "EXPIRE"))
+MARKERS = V4[:3] + NATIVE + V4[3:]
+EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: MARKERS}
 
 
 def digest(data):
@@ -135,7 +137,7 @@ def verify(serial, arch, index, *, version=VERSION):
             check(line == f"GLENDA:GO_ID machine={PLATFORMS[arch][0]} index={index}",
                   "different machine or signed catalog")
             seen.append("GLENDA:GO_ID")
-        elif line in LEGACY or line.startswith(("GLENDA:GO_", "GLENDA:MODULE ", "GLENDA:UNLOAD ")):
+        elif line in LEGACY or line.startswith(("GLENDA:GO_", "GLENDA:NATIVE_", "GLENDA:MODULE ", "GLENDA:UNLOAD ")):
             seen.append(line)
     check(tuple(seen) == EVENTS[version],
           "missing, duplicate or out-of-order runtime evidence")

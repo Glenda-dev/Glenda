@@ -11,6 +11,7 @@ use spin::Mutex;
 
 static PROBE: AtomicBool = AtomicBool::new(true);
 static REPLENISHMENTS: AtomicU64 = AtomicU64::new(0);
+static FIRST_END: AtomicU64 = AtomicU64::new(0);
 static BUDGET: Mutex<Option<FirstBudget>> = Mutex::new(None);
 
 /// Read-only progress witness for diagnostics on the boot CPU. This is
@@ -49,6 +50,7 @@ pub fn begin(boot: &BootInfo<'_>) -> Result<(), &'static str> {
     )
     .ok_or("invalid boot budget")?;
     *BUDGET.lock() = Some(budget);
+    FIRST_END.store(deadline, Ordering::Relaxed);
     machine::arm_timer(deadline)?;
     machine::enable_preemption();
     Ok(())
@@ -64,6 +66,13 @@ pub fn finish() {
     ));
 }
 
+/// A boot-only nested execution can shorten the hardware deadline, but
+/// must never extend or reset the owner's existing period or allowance.
+/// The boot CPU changes deadlines only with interrupts masked.
+pub(super) fn arm_nested(limit: u64) {
+    machine::arm_timer(FIRST_END.load(Ordering::Relaxed).min(limit)).unwrap_or_else(|e| fail(e));
+}
+
 #[unsafe(no_mangle)]
 pub(crate) extern "C" fn glenda_budget_irq() {
     machine::acknowledge_timer().unwrap_or_else(|e| fail(e));
@@ -72,13 +81,24 @@ pub(crate) extern "C" fn glenda_budget_irq() {
     }
     // The boot CPU is the sole owner. Normal code accesses this slot only
     // while IRQs are masked. Nested interrupts cannot contend with this one.
+    let now = machine::ticks();
+    if now < FIRST_END.load(Ordering::Relaxed) {
+        // A shorter nested limit fired. Do not replenish the owner early.
+        if !crate::carrier::budget(now) {
+            fail("early boot timer");
+        }
+        return;
+    }
     let window = BUDGET
         .try_lock()
-        .and_then(|mut state| state.as_mut()?.preempt(machine::ticks()))
+        .and_then(|mut state| state.as_mut()?.preempt(now))
         .unwrap_or_else(|| fail("boot budget expired"));
     while machine::ticks() < window.ready {
         core::hint::spin_loop();
     }
     REPLENISHMENTS.fetch_add(1, Ordering::Relaxed);
-    machine::arm_timer(window.expires).unwrap_or_else(|e| fail(e));
+    FIRST_END.store(window.expires, Ordering::Relaxed);
+    if !crate::carrier::budget(now) {
+        machine::arm_timer(window.expires).unwrap_or_else(|e| fail(e));
+    }
 }

@@ -43,6 +43,20 @@ python3 -B tests/boot/go_runtime.py --review target/reports/go-runtime
 
 [正式叶加载器](../../kernel/arch/src/leaf.rs) 校验签名和模块散列，按机器类型选择切片，重定位并建立临时 W^X 映射与独立保护栈。[内核载体](../../kernel/arch/src/leaf/receive.rs) 先确认模块的私有恢复入口落在可执行段内，再进入 Rust 执行器。TLS、影子根、通道事件和帧池归第一颗启动 CPU 所有。挂起后控制权回到内核，后续恢复重新从受保护栈进入模块。运行时在父帧分配时检查内部指针根，等待期间从任务表重新枚举它。活跃任务阻止排空，重复通知被拒绝。完成后断开模块全局引用，恢复原页表并清空整个临时区域。
 
+### 首核受控 Native Carrier
+
+v5 在单模块 `go-receive` 签名清单通过后、第一次模块装载前运行[架构后端](../../kernel/arch/src/carrier.rs)。入口固定在已加载 CoreImage 的汇编标签。此时执行的是受控 Rust 代码，下一阶段才由叶加载器校验模块容器和切片并执行 LLGo。普通启动、常驻模块及四模块诊断都不安装这个临时分派器。
+
+[启动预留](../../kernel/arch/src/carrier/host.rs) 在首主体实际 CSpace 中登记固定的 Thread、服务 CSpace、Notification 和两个 Frame，持有来源 RAM 和各项管理授权的租约。首主体经真实寄存器入口查询 0521，用 TX.Control 提交 040A 并调用 0522。检查错误 ADMIN、重叠栈、过期序号、未授权激活和重复许可。该路径只允许预先选定的启动 CPU、入口和内存范围，不向通用 Retype 提供新类型。
+
+三次启动分别有独立的 principal、临时监督态根、两端不映射的 64 KiB 栈、数据页和 TX/RX。服务在实际入口核对 B0–B3、SP、StartInfo、硬件 TLS 和只读 RX.Control。ARM64 使用 TPIDR_EL0，RV64 使用 tp，AMD64 使用 IA32_FS_BASE。服务通过自己的空间查询 Thread，无法借用首主体的管理权限。检查管理端和服务端均拒绝 0520、0529、052B–052D。受信入口与核心同特权级，RX 的核心写别名仍在该根中，不能将它用于隔离不可信代码。
+
+- `NATIVE_EXIT` 由运行中的线程经 0526 自行退出。
+- `NATIVE_REVOKE` 在第二次 Thread 查询进入核心时封闭真实管理根，确认授权查找失败、仍有租约时排空返回 AGAIN，服务不再恢复。
+- `NATIVE_EXPIRE` 在完成查询后只自旋。首核定时 IRQ 接管并撤权。[定时器](../../kernel/arch/src/preempt.rs) 取首主体原期限、线程剩余额度和绝对截止时刻中最早的一项。启动驱动一次授权最多 16 ms 执行时间和 250 ms 墙钟时间，首主体补充预算的等待不计入执行时间。中断延迟可能产生超支，后端保留实际经过的刻度。该检查不区分两项线程限制中哪一项先到。
+
+三条路径均在原栈上拒绝迟到激活和提前排空。回到首主体栈后恢复硬件 TLS、旧根和原有定时期限，检查服务写入的 TLS 与 TX。完成核心排空后再验证重复排空失效、逐字清零临时 RAM 和表页、归还租约。证据只覆盖单核顺序执行和嵌套于首主体预算的一次性许可。没有实现通用 0412、0418、跨核运行、0523 保存恢复或外部 0526 票据。
+
 ### 回收与卸载
 
 签名目录只准入一个诊断角色。它在同一次启动中装载、排空、卸载 16 轮。每轮都重新校验模块、重定位并建立临时页表。跨轮只保留代次、页表占用和旧任务、等待、分配句柄，均不包含地址。从第二代开始，建立新等待后尝试上一代事件、任务恢复和分配读取，三项均须返回 `Stale`。恢复检查若误入回调会立即失败。
@@ -68,13 +82,15 @@ python3 -B tests/boot/go_runtime.py --review target/reports/go-runtime
 
 前两代每项预热一次，再记录 1,000 个样本。即时路径覆盖创建任务、调用生成代码、核对结果和退出。单次挂起额外覆盖一次发布、通知、恢复和释放。两者使用预留的两个 32 字节帧槽。GC 路径在首次挂起时反复构造不可达环，仅计入任务根枚举、检查、标记、清零和存活核对，建环在计时外。计时区间内不打印日志。每组结束后按序统计第 500、990、999 和 1,000 项及总计数。ARM64 使用 CNTPCT_EL0，RV64 使用 time，AMD64 使用 TSC。结果受模拟器、调试构建和宿主调度影响。只在同一架构和配置下复测，不跨架构比较原始计数。
 
-[验收脚本](../../tests/boot/go_runtime.py) 要求每份新日志携带机器号与已签名 boot.index 的 SHA-256，并按顺序核对 16 代事件、六组计时、每代排空和实际卸载、最终用户态 IPC 及 `GLENDA:PASS`。报告 `diagnostic.json` 的版本为 `glenda-go-runtime-v4`，`boots.<arch>.metrics` 依次记录两轮 immediate、suspend、gc。离线复核校验摘要、计时分位顺序及总计数的可行范围。报告仅保留聚合值，不能从中还原每个样本，且报告自身无独立签名。
+[验收脚本](../../tests/boot/go_runtime.py) 要求每份新日志携带机器号与已签名 boot.index 的 SHA-256，并按顺序核对三条原生线程记录、16 代事件、六组计时、每代排空和实际卸载、最终用户态 IPC 及 `GLENDA:PASS`。报告 `diagnostic.json` 的版本为 `glenda-go-runtime-v5`，`boots.<arch>.metrics` 依次记录两轮 immediate、suspend、gc。离线复核校验摘要、计时分位顺序及总计数的可行范围。报告仅保留聚合值，不能从中还原每个样本，且报告自身无独立签名。
+
+v5 隔离树中三种架构均完成三条 Native Carrier 路径、16 代装卸和用户态 IPC。诊断 ESP 的 SHA-256 为 `288498492731d8ae4ab28afae3d205e69f5d59d23a8241be92b6c84ac283f7c2`。同树普通 UEFI 与诊断内核 FatELF 的 SHA-256 均为 `5d5556f94f401c81ff3e23b0efbff4a9ed6c07f7d21deb968b53b17f82bac1dd`。隔离树没有包含同期其他分支的 IPC 和 SMP 变更。
 
 v4 隔离树串行复验使用同一张 ESP，SHA-256 为 `bc9f474777531df7d2805490489254022b228e599cfc9bacf65e50a1d929b74a`。ARM64 和 AMD64 的临时页表高水位均为 45,056 字节，RV64 为 36,864 字节。每个架构的 16 轮读数相同，48 轮均通过整区清零复核。同树普通 UEFI 与诊断内核 FatELF 的 SHA-256 均为 `04fbd75c6d5b3662dcfd3cfa4a6f3eabd04cda479f9afcb52d7775022db944e7`。该树复用了前次隔离构建缓存和独立开发密钥，没有合入其他并行开发的内核改动。
 
 早期单载体 v2 三架构串行验证使用独立开发密钥，诊断 ESP 的 SHA-256 为 `e475c2deb847be54d54f53fff7a9825df928208824025c84349f2cfa1875bff0`。同一隔离工作目录另行构建普通三架构 UEFI 媒体，各架构 kernel.elf 与基础版本逐字节相同，两份内核 FatELF 的 SHA-256 均为 `a8d0c2a0a6f819549c099e5ce74b69f8cfbd62f339dc8afe39dd89a071d5b2f8`。更换密钥或源码会改变摘要。
 
-复验早期双载体两代报告使用 `--review` 与 `--legacy-v3`。复验上述单载体回收报告时使用 `--review` 与 `--legacy-v2`，当前双载体报告不接受该选项。原单次装载报告没有版本字段。仅在 `--review` 复验旧镜像时显式增加 `--legacy-v1`，并用 `--target` 指向当时的产物。旧版 ESP `3c7f2ec8d95e1fc2a61dc8f57980542747dd1898a93c458835b74bfe60194726` 不提供跨代失效、实际堆回收或计时证据。
+复验未含 Native Carrier 的 16 代记录使用 `--review --legacy-v4`。复验早期双载体两代报告使用 `--review` 与 `--legacy-v3`。复验上述单载体回收报告时使用 `--review` 与 `--legacy-v2`，当前双载体报告不接受该选项。原单次装载报告没有版本字段。仅在 `--review` 复验旧镜像时显式增加 `--legacy-v1`，并用 `--target` 指向当时的产物。旧版 ESP `3c7f2ec8d95e1fc2a61dc8f57980542747dd1898a93c458835b74bfe60194726` 不提供跨代失效、实际堆回收或计时证据。
 
 ## 四模块嵌套调用诊断
 
@@ -103,7 +119,7 @@ python3 -B tests/boot/go_chain.py --review target/reports/go-chain
 
 ## 后续接线
 
-[040A 的核心机制](../../kernel/core/src/carrier.rs) 要求受保护的 `Host` 后端提供授权固定、独立 IPC 窗口、调度许可、特权现场激活和撤权排空。当前的 [Model](../../kernel/core/src/carrier/checks.rs) 用来测试状态转换。独立 040A 线程的 TLS 和进展仍须在架构后端落地后另行验证。
+[040A 的核心机制](../../kernel/core/src/carrier.rs) 要求受保护的 `Host` 后端提供授权固定、独立 IPC 窗口、调度许可、特权现场激活和撤权排空。当前的 [Model](../../kernel/core/src/carrier/checks.rs) 用来测试状态转换。v5 独立验证了受控 040A 入口与硬件 TLS。LLGo 挂起任务在两个已登记线程之间接续仍需另行验证。
 
 [内核启动](../../kernel/arch/src/platform.rs) 的 `GLENDA:GO_RUNTIME_CHECK` 仍只表示 Rust 状态机自检通过。[常驻服务支持](../../runtime/go/leaf.rs) 仍使用受控网关与有限检查助手。Receive 诊断使用串行双载体与标量通道事件，未将通用协程调度引入常驻服务。推广前还需要按模块代次登记每个函数、帧图、全局根和回调，引入真实多载体所有权与等待结算，将所有存活引用纳入统一暂停、并发屏障和卸载协议。
 

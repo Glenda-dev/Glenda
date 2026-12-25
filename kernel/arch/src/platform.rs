@@ -319,6 +319,13 @@ extern "C" fn glenda_dispatch(
         method,
         args: [p0, p1, p2, p3],
     };
+    if let Some(Reply(status, v0, v1)) = crate::carrier::dispatch(req) {
+        // SAFETY: The checked register gateway lent this aligned result slot.
+        unsafe {
+            result.write([status as u64, v0, v1]);
+        }
+        return;
+    }
     // SAFETY: The initial thread is the only writer to its private RX.Control.
     // The register gateway saves an aligned output slot on its private stack.
     unsafe {
