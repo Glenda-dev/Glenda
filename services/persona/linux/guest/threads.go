@@ -118,7 +118,7 @@ func (p *page) wakeFutex(t *task, addr, count, mask, move, dst, flags uint64) in
 	var nw, nm uint64
 	for i := uint64(1); i <= 64; i++ {
 		w := &tasks[i]
-		if !w.active || w.waitnr != 98 || w.awoken || w.futexMask&mask == 0 || w.futexShared != (key != 0) {
+		if !w.active || w.waitnr != 98 || w.futexAddr == 0 || w.awoken || w.futexMask&mask == 0 || w.futexShared != (key != 0) {
 			continue
 		}
 		if w.futexShared {
