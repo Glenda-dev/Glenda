@@ -1,14 +1,43 @@
 """Local test of the SSH subprocess wrapper and its serial-drain loop."""
+from contextlib import redirect_stderr, redirect_stdout
+import io
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 
 from openssh import security_events, check_events
 import ssh
+
+
+class CommandTests(unittest.TestCase):
+    def test_reject_conflicting_or_empty_modes_before_boot(self):
+        for invalid in (["--command", "  "], ["--shell", "--command", "date"],
+                        ["--server", "openssh", "--mirror", "local"]):
+            with self.subTest(invalid=invalid), patch.object(ssh, "check") as boot:
+                with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exit:
+                    ssh.main(["riscv64", *invalid])
+                self.assertEqual(exit.exception.code, 2)
+                boot.assert_not_called()
+
+    def test_command_status_and_quiet_progress(self):
+        remote = "printf '%s' 'one two' && exit 37"
+        def boot(*args, **kwargs):
+            print("private bootstrap progress")
+            self.assertEqual(kwargs["remote"], remote)
+            return {"remote_exit": 37}
+        output = io.StringIO()
+        with patch.object(ssh, "check", side_effect=boot), redirect_stdout(output):
+            self.assertEqual(ssh.main(["aarch64", "--command", remote]), 37)
+        self.assertEqual(output.getvalue(), "")
+
+    def test_shell_returns_guest_status(self):
+        with patch.object(ssh, "check", return_value={"remote_exit": 23}), redirect_stdout(io.StringIO()):
+            self.assertEqual(ssh.main(["x86_64", "--shell"]), 23)
 
 
 class EvidenceTests(unittest.TestCase):

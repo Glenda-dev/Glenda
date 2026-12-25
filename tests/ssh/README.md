@@ -60,9 +60,36 @@ python3 -B tools/selfhost/ssh.py aarch64 --image "$IMAGE" --mirror target/selfho
 python3 -B tests/ssh/test_client.py
 ```
 
-架构参数可替换为 riscv64 或 x86_64。省略 `--shell` 时仅做自动检查。工具为 QEMU 分配随机端口，转发 `127.0.0.1` 到来宾 `10.0.2.15:2222`。客户端私钥只在宿主的临时目录内。来宾创建一次性主机密钥，宿主通过串口读取主机公钥并严格检查 known_hosts。服务端禁用密码认证和端口转发，登录账户为隔离来宾的 root。脚本拒绝接管已有的 /root/.ssh 目录。测试仅适用于私有试用卷，结束后删除授权和密钥，不更改原始根卷的登录策略。
+架构参数可替换为 riscv64 或 x86_64。省略 `--shell` 和 `--command` 时仅做自动检查。工具为 QEMU 分配随机端口，转发 `127.0.0.1` 到来宾 `10.0.2.15:2222`。客户端私钥只在宿主的临时目录内。来宾创建一次性主机密钥，宿主通过串口读取主机公钥并严格检查 known_hosts。服务端禁用密码认证和端口转发，登录账户为隔离来宾的 root。脚本拒绝接管已有的 /root/.ssh 目录。测试仅适用于私有试用卷，结束后删除授权和密钥，不更改原始根卷的登录策略。
 
 自动测试在独立连接间传输 1024 个随机字节，核对架构、文件内容及退出码 37。随后检查合并日志和退出码 12，强制申请 PTY，验证标准输入、标准输出均为终端，执行 shell 计算并退出 23。正常关机后只读检查卷。在命令输出指定的目录中保留 report.json，可用 `--output` 选择新目录。主机上的本地单测单独检查输出流，不能代替来宾测试。
+
+### 用仓库里的启动器执行单条命令
+
+`--command` 直接运行一条 SSH 命令，不分配终端。命令字符串作为单个参数交给来宾 shell，支持管道和二进制输入。启动器把标准输入、标准输出和标准错误直接交给 SSH，正常关机和卷检查后返回 SSH 的退出码。退出码 255 也可能来自 SSH 连接错误。命令行可能被宿主的进程列表显示，请勿把密钥或密码写入参数。
+
+```sh
+set -eu
+IMAGE=target/image/glenda-alpine/release/universal
+status=0
+printf 'input\n' | python3 -B tools/selfhost/ssh.py aarch64 --image "$IMAGE" \
+  --server openssh --command 'uname -m && cat && echo log >&2 && exit 37' || status=$?
+test "$status" = 37
+python3 -B tools/selfhost/ssh.py riscv64 --image "$IMAGE" \
+  --mirror target/selfhost-apk --command 'apk --version'
+```
+
+该模式跳过交互前的自动传输测试。指定 `--output` 可以在新目录保存 `report.json`。其中 `status` 表示启动、检查及清理流程，`remote_exit` 单独表示命令或交互 shell 的退出码。命令和标准流内容不会写入报告。
+
+[二进制检查](checkout.py)分别用联网安装的 OpenSSH 与离线安装的 Dropbear 验证三个架构。使用提交 `3bd6eca3558dbdc89593c9bd4f3ceb9123732291` 的系统盘，SHA-256 为 `345575d3da40db22024c61d2049ffcde28dd65f6f8183a03a367153df0e58aa9`。六次均原样回传 65,537 字节随机数据，标准错误单独回传随机标记，退出码为 37。另用真实宿主伪终端连接三架构的 Dropbear，检查来宾 `tty`、shell 运算和退出码 23。九次均核对临时授权移除、卷清理与 `e2fsck -fn`，未观察到 ENOSYS。
+
+```sh
+out=$(mktemp -d)
+for arch in aarch64 riscv64 x86_64; do
+    python3 -B tests/ssh/checkout.py "$arch" --image "$IMAGE" --output "$out/$arch" --mirror target/selfhost-apk
+    python3 -B tests/ssh/checkout.py "$arch" --image "$IMAGE" --output "$out/$arch-openssh" --openssh
+done
+```
 
 ## 三架构复测
 

@@ -33,9 +33,12 @@ original server package with apk. QEMU listens on loopback only.
 
 ```sh
 python3 -B tools/selfhost/ssh.py aarch64 --server openssh --shell
+python3 -B tools/selfhost/ssh.py riscv64 --command 'uname -m && apk --version'
 ```
 
-Use `riscv64` or `x86_64` for the other targets. [SSH checks](tests/ssh/README.md)
+Choose `aarch64`, `riscv64` or `x86_64`. The command mode passes through the
+three standard streams and the SSH exit status. Add `--mirror target/selfhost-apk`
+for offline Dropbear with a [prepared mirror](tools/selfhost/README.md). [SSH checks](tests/ssh/README.md)
 cover privilege separation, public-key login, binary transfers, an interactive
 PTY and cleanup. [Git over OpenSSH](tests/apps/git_ssh.md) also checks push, fetch,
 clone and repository integrity across a guest restart.

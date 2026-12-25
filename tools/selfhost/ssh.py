@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Ephemeral loopback-only SSH into a private Glenda Alpine volume."""
 import argparse
+from contextlib import redirect_stdout
 from hashlib import sha256
 import json
 import os
@@ -41,7 +42,7 @@ def exercise(client, arch, report):
     report['terminal_exit'] = 23
 
 
-def session(arch, image, directory, report, shell, server, mirror, forward):
+def session(arch, image, directory, report, shell, server, mirror, forward, remote=None):
     extras = {}
     if server == 'openssh':
         require(mirror is None, 'OpenSSH probe requires the public repository')
@@ -87,9 +88,12 @@ PidFile /run/trial.pid
         report.update(package=package, version=version[1], offline=mirror is not None)
         try:
             with forward.connect(g, server=server) as client:
-                exercise(client, arch, report)
-                if shell:
-                    client.interactive()
+                if remote is not None:
+                    report['remote_exit'] = client.execute(remote)
+                else:
+                    exercise(client, arch, report)
+                    if shell:
+                        report['remote_exit'] = client.interactive()
         finally:
             report['enosys'] = sorted({int(e[2]) for e in TRACE.finditer(g.serial)
                                        if int(e[2]) < 1000 and int(e[5], 16) == 2**64 - 38})
@@ -102,18 +106,19 @@ PidFile /run/trial.pid
         g.send('exit 0')
         g.finish(90)
     require(b'GLENDA:FLUSH status=0' in g.serial and b'GLENDA:FAIL' not in g.serial, 'shutdown')
-    sp.run(['e2fsck', '-fn', disk], check=True, stdout=sp.DEVNULL)
+    sp.run(['e2fsck', '-fn', disk], check=True, stdout=sp.DEVNULL, stderr=sp.PIPE)
     report['fsck'] = 0
 
 
-def check(arch, image, directory, shell=False, server='dropbear', mirror=None):
+def check(arch, image, directory, shell=False, server='dropbear', mirror=None, remote=None):
     require(server in ('openssh', 'dropbear'), 'unsupported SSH server')
+    require(remote is None or (not shell and remote.strip()), 'invalid SSH command')
     directory = Path(directory).resolve()
     directory.mkdir(mode=0o700, exist_ok=False, parents=True)
     report = dict(status='fail', arch=arch, server=server)
     try:
         with tempfile.TemporaryDirectory(dir=directory) as tmp, Forward() as forward:
-            session(arch, Path(image).resolve(), Path(tmp), report, shell, server, mirror, forward)
+            session(arch, Path(image).resolve(), Path(tmp), report, shell, server, mirror, forward, remote)
         require(not Path(tmp).exists(), 'temporary disk cleanup')
         report.update(cleanup={'guest_key_removed': True, 'guest_authorization_removed': True,
                                'host_key_directory_removed': True, 'temporary_volume_removed': True})
@@ -123,16 +128,35 @@ def check(arch, image, directory, shell=False, server='dropbear', mirror=None):
     return report
 
 
-if __name__ == '__main__':
-    os.umask(0o077)
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('arch', choices=['aarch64','riscv64','x86_64'])
     parser.add_argument('--image', type=Path, default=IMAGE)
-    parser.add_argument("--shell", action="store_true", help="open SSH terminal after transfer checks")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--shell", action="store_true", help="open SSH terminal after transfer checks")
+    mode.add_argument("--command", help="run one SSH command, passing through stdin, stdout, stderr and status")
     parser.add_argument("--server", choices=["dropbear", "openssh"], default="dropbear")
     parser.add_argument("--output", type=Path, help="new report directory")
     parser.add_argument("--mirror", type=Path, help="verified selfhost package mirror for offline Dropbear")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.command is not None and not args.command.strip():
+        parser.error('empty SSH command')
+    if args.server == 'openssh' and args.mirror:
+        parser.error('the offline mirror supplies Dropbear only')
     output = args.output or TARGET / 'apps-work' / f'ssh-{args.arch}-{time.time_ns()}'
+    if args.command is not None:
+        # Suppress Python progress lines only. The ssh subprocess inherits
+        # the original descriptors directly, including binary input/output.
+        with open(os.devnull, 'w') as quiet, redirect_stdout(quiet):
+            report = check(args.arch, args.image, output, server=args.server, mirror=args.mirror,
+                           remote=args.command)
+        return report['remote_exit']
     print(output, flush=True)
-    print(json.dumps(check(args.arch, args.image, output, args.shell, args.server, args.mirror), indent=2))
+    report = check(args.arch, args.image, output, args.shell, args.server, args.mirror)
+    print(json.dumps(report, indent=2))
+    return report.get('remote_exit', 0)
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    sys.exit(main())
