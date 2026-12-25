@@ -1,0 +1,7 @@
+--- a/services/persona/linux/guest/shared.go
++++ b/services/persona/linux/guest/shared.go
+@@ -372 +372,3 @@
+-	if liveViews != 0 && p.files(7, fd, 0, 0, 0) == 0 && p[9]&0170000 == 0100000 {
++	// Reads only flush the caller group's mappings. Writes must still
++	// refresh aliases belonging to any group, including after fork.
++	if liveViews != 0 && (write || viewCount[owner] != 0) && p.files(7, fd, 0, 0, 0) == 0 && p[9]&0170000 == 0100000 {
