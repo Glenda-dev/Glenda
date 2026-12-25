@@ -89,15 +89,40 @@ func gate(g, h, op, a, b, c, d uint64) uint64 {
 	return ret
 }
 
+// Independent Linux UAPI numbers for the asm-generic calls in this suite.
+// Don't use the persona's decoder to construct its own test inputs.
+var amd64FSNumbers = map[uint64]uint64{
+	5: 188, 8: 191, 10: 193, 11: 194, 16: 199, 23: 32,
+	33: 259, 34: 258, 35: 263, 36: 266, 37: 265, 38: 264, 39: 166, 40: 165,
+	43: 137, 44: 138, 45: 76, 46: 77, 48: 269, 52: 91, 53: 268, 54: 260,
+	55: 93, 56: 257, 57: 3, 63: 0, 64: 1, 67: 17, 78: 267, 79: 262, 80: 5,
+	88: 280, 147: 117, 149: 119, 159: 116, 276: 316, 285: 326, 291: 332, 439: 439,
+}
+
 func (s *harness) check(want int64, n uint64, args ...uint64) {
 	s.t.Helper()
 	r, nr := 32, 40
 	if s.linux[1] == 243 {
 		r, nr = 42, 49
 	}
-	s.linux[nr] = n
-	clear(s.linux[r : r+6])
-	copy(s.linux[r:r+6], args)
+	if s.linux[1] == 62 {
+		raw, ok := amd64FSNumbers[n]
+		if !ok {
+			s.t.Fatalf("missing AMD64 number for syscall %d", n)
+		}
+		// RAX, RDI, RSI, RDX, R10, R8, R9 in the service-page trap frame.
+		s.linux[32] = raw
+		for i, slot := range [...]int{39, 38, 34, 42, 40, 41} {
+			s.linux[slot] = 0
+			if i < len(args) {
+				s.linux[slot] = args[i]
+			}
+		}
+	} else {
+		s.linux[nr] = n
+		clear(s.linux[r : r+6])
+		copy(s.linux[r:r+6], args)
+	}
 	if ret := linux.Entry(2, uint64(uintptr(unsafe.Pointer(&s.linux)))); ret != 0 {
 		s.t.Fatalf("unexpected action %d", ret)
 	}
@@ -144,8 +169,12 @@ func TestFSOps(t *testing.T) {
 			s.check(0, 46, 3, 37)
 			s.check(0, 80, 3, out)
 			u64 := func(i int) uint64 { return binary.LittleEndian.Uint64(s.memory[out+i:]) }
-			if u64(48) != 37 || u64(16)&0xffff != 0100644 {
-				t.Fatal("stat layout", u64(48), u64(16))
+			modeOffset, linksShift := 16, 32
+			if arch == "x86_64" {
+				modeOffset, linksShift = 24, 0
+			}
+			if u64(48) != 37 || u64(modeOffset)&0xffff != 0100644 || u64(16)>>linksShift != 1 {
+				t.Fatal("stat layout", u64(48), u64(modeOffset), u64(16)>>linksShift)
 			}
 			s.check(0, 45, file, 19)
 			s.check(0, 53, cwd, file, 0700)
@@ -179,7 +208,7 @@ func TestFSOps(t *testing.T) {
 				t.Fatal("target")
 			}
 			s.check(0, 79, cwd, link, out, 0x100)
-			if u64(16)&0170000 != 0120000 {
+			if u64(modeOffset)&0170000 != 0120000 {
 				t.Fatal("nofollow")
 			}
 			s.check(0, 37, cwd, file, cwd, alias, 0)
@@ -194,9 +223,20 @@ func TestFSOps(t *testing.T) {
 			s.check(4, 56, cwd, dest, 0x42, 0644)
 			s.check(4, 64, 4, value, 4)
 			s.check(4, 64, 3, attr, 4)
+			// Explicit offsets leave both shared file positions unchanged.
+			clear(s.memory[out : out+16])
+			s.memory[out+8] = 4
+			s.check(4, 285, 3, out, 4, out+8, 4, 0)
+			if u64(0) != 4 || u64(8) != 8 {
+				t.Fatal("copy_file_range offsets", u64(0), u64(8))
+			}
+			s.check(4, 63, 4, out, 4)
+			if string(s.memory[out:out+4]) != "user" {
+				t.Fatal("copy_file_range data")
+			}
 			s.check(0, 276, cwd, file, cwd, dest, 0)
 			s.check(0, 80, 4, out)
-			if u64(16)>>32 != 0 {
+			if u64(16)>>linksShift != 0 {
 				t.Fatal("replaced inode still linked")
 			}
 			s.check(4, 67, 4, out, 4, 0)
