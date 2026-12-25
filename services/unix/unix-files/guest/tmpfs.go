@@ -19,6 +19,11 @@ type ramFS struct {
 	nodes [2048]ramNode
 	next  [3801]uint16
 	data  [3800][4096]byte
+	// Only named entries are indexed. A chain holds entry slots, never
+	// hard-link targets. Slot zero terminates each chain.
+	heads    [2048]uint16
+	chain    [2048]uint16
+	previous [2048]uint16
 }
 
 func (p *page) ram() *ramFS {
@@ -70,6 +75,7 @@ func (r *ramFS) discard(root uint64) {
 		if n.volumeID != root {
 			continue
 		}
+		r.detach(uint16(j))
 		r.resize(n, 0)
 		*n = ramNode{}
 	}
@@ -85,14 +91,59 @@ func (n *ramNode) stat(p *page, id uint64) {
 	p[8], p[9], p[10], p[11], p[12], p[13] = id, n.mode, n.size, n.uid, n.gid, n.links
 	p[14], p[15], p[16], p[17], p[18] = (n.size+4095)/4096*8, n.atime, n.mtime, n.ctime, 0
 }
-func (n *ramNode) setName(parent uint64, b *buffer, start, size uint64) {
+
+// Name bytes and the parent are still checked on every match, including
+// when all 2044 entries collide. The serialized dispatcher owns updates.
+func nameHash(h uint32, c byte) uint32 {
+	return (h ^ uint32(c)) * 16777619
+}
+
+func (n *ramNode) bucket() uint32 {
+	h := uint32(n.parent)
+	for i := uint64(0); i < n.length; i++ {
+		h = nameHash(h, n.name[i])
+	}
+	return h & 2047
+}
+
+func (r *ramFS) detach(slot uint16) {
+	n := &r.nodes[slot]
+	if n.length == 0 {
+		return
+	}
+	prev, next := r.previous[slot], r.chain[slot]
+	if prev == 0 {
+		r.heads[n.bucket()] = next
+	} else {
+		r.chain[prev] = next
+	}
+	if next != 0 {
+		r.previous[next] = prev
+	}
+	r.previous[slot], r.chain[slot], n.length = 0, 0, 0
+}
+
+func (r *ramFS) setName(slot uint16, parent uint64, b *buffer, start, size uint64) {
+	r.detach(slot)
+	n := &r.nodes[slot]
 	n.parent, n.length = parent, size
 	for i := uint64(0); i < size; i++ {
 		n.name[i] = b[start+i]
 	}
+	index := n.bucket()
+	if head := r.heads[index]; head != 0 {
+		r.previous[head] = slot
+		r.chain[slot] = head
+	}
+	r.heads[index] = slot
 }
 func (r *ramFS) find(parent uint64, b *buffer, start, size uint64) uint64 {
-	for j := 4; j < len(r.nodes); j++ {
+	h := uint32(parent)
+	for i := uint64(0); i < size; i++ {
+		h = nameHash(h, b[start+i])
+	}
+	index := h & 2047
+	for j := r.heads[index]; j != 0; j = r.chain[j] {
 		n := &r.nodes[j]
 		if n.parent != parent || n.length != size {
 			continue
@@ -250,7 +301,7 @@ func (r *ramFS) remove(id, time uint64) {
 	} else {
 		n.links--
 	}
-	entry.length = 0
+	r.detach(uint16(id - ramBase))
 	if entry != n {
 		*entry = ramNode{}
 	}
@@ -435,7 +486,7 @@ func (r *ramFS) operate(p *page, op, id, arg, count, extra uint64) uint64 {
 			n.links--
 			dst.links++
 		}
-		r.nodes[entry-ramBase].setName(arg, b, count, extra)
+		r.setName(uint16(entry-ramBase), arg, b, count, extra)
 		n.mtime, n.ctime, dst.mtime, dst.ctime = p[19], p[19], p[19], p[19]
 		return 0
 	case 7, 10, 12:
@@ -481,7 +532,7 @@ func (r *ramFS) operate(p *page, op, id, arg, count, extra uint64) uint64 {
 			node.atime, node.mtime, node.ctime = p[19], p[19], p[19]
 		}
 		node.volumeID = n.volumeID
-		node.setName(id, b, 0, count)
+		r.setName(uint16(j), id, b, 0, count)
 		n.mtime, n.ctime = p[19], p[19]
 		return num
 	}
