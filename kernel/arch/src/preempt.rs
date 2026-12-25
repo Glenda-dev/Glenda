@@ -116,6 +116,51 @@ pub(super) fn restore_first() -> (u64, u64, u64) {
     (now, window.ready, window.expires)
 }
 
+/// The only active carrier is already off-stack. Keep the original boot
+/// calendar while the CPU idles in WFI/HLT without any scheduler lock.
+pub(super) fn sleep_until(deadline: u64) -> (u64, u64) {
+    let now = machine::ticks();
+    if !first_online() {
+        fail("missing calendar")
+    }
+    // The deadline can pass while switching roots. Do not charge idle
+    // time or extend the old permit. The scheduler must still resolve it.
+    if deadline <= now {
+        arm_nested(u64::MAX);
+        return (0, 0);
+    }
+    BUDGET
+        .lock()
+        .as_mut()
+        .and_then(|b| b.idle(now))
+        .unwrap_or_else(|| fail("idle calendar"));
+    let sleep = |until| {
+        while machine::ticks() < until {
+            machine::arm_timer(until).unwrap_or_else(|e| fail(e));
+            machine::wait_until_timer(until).unwrap_or_else(|e| fail(e));
+        }
+    };
+    machine::arm_timer(deadline).unwrap_or_else(|e| fail(e));
+    let entered = machine::ticks();
+    machine::wait_until_timer(deadline).unwrap_or_else(|e| fail(e));
+    // Some devices can report a pending interrupt from the old calendar.
+    sleep(deadline);
+    let fired = machine::ticks();
+    let window = BUDGET
+        .lock()
+        .as_mut()
+        .and_then(|b| b.resume_after_idle(machine::ticks()))
+        .unwrap_or_else(|| fail("wake calendar"));
+    sleep(window.ready);
+    FIRST_END.store(window.expires, Ordering::Relaxed);
+    machine::arm_timer(window.expires).unwrap_or_else(|e| fail(e));
+    if entered < deadline {
+        (entered, fired)
+    } else {
+        (0, 0)
+    }
+}
+
 /// A boot-only nested execution can shorten the hardware deadline, but
 /// must never extend or reset the owner's existing period or allowance.
 /// The boot CPU changes deadlines only with interrupts masked.

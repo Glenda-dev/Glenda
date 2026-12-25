@@ -10,6 +10,7 @@ use crate::{
 pub mod call;
 pub mod dispatch;
 pub mod reserve;
+pub mod wait;
 
 const Q: u64 = 1;
 const CTL: u64 = 16;
@@ -340,6 +341,7 @@ pub enum State {
     Ready = 2,
     Permitted = 3,
     Running = 4,
+    Blocked = 5,
     Exiting = 8,
     Exited = 9,
 }
@@ -589,6 +591,9 @@ impl Carrier {
             return Err(DENIED);
         }
         self.check(seq)?;
+        if self.state == State::Blocked {
+            return Err(BUSY);
+        }
         if self.state != State::Stopped {
             return Err(INVALID);
         }

@@ -54,6 +54,24 @@ impl FirstBudget {
         Some(window)
     }
 
+    /// Parking before expiration preserves only the unspent fraction of
+    /// this first-subject period, never a fresh quantum for the same period.
+    pub fn idle(&mut self, now_ticks: u64) -> Option<()> {
+        if self.idle.is_some() {
+            return None;
+        }
+        let now = u128::from(now_ticks) * TICK;
+        if now >= self.limit {
+            self.preempt_for_idle(now_ticks)?;
+        } else {
+            if now < self.start {
+                return None;
+            }
+            self.idle = Some((now_ticks, now));
+        }
+        Some(())
+    }
+
     /// Withhold this replenishment until resume_after_idle.
     pub fn preempt_for_idle(&mut self, now_ticks: u64) -> Option<Window> {
         if self.idle.is_some() {
@@ -118,6 +136,37 @@ impl FirstBudget {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parking_preserves_only_unused_credit() {
+        let (mut b, _) = FirstBudget::new(10, 1_000_000_000, 10, 100).unwrap();
+        assert_eq!(b.idle(9), None);
+        b.idle(18).unwrap();
+        assert_eq!(b.idle(19), None);
+        assert_eq!(
+            b.resume_after_idle(60),
+            Some(Window {
+                ready: 60,
+                expires: 62
+            })
+        );
+        b.idle(63).unwrap();
+        assert_eq!(
+            b.resume_after_idle(65),
+            Some(Window {
+                ready: 110,
+                expires: 119
+            })
+        );
+        b.idle(111).unwrap();
+        assert_eq!(
+            b.resume_after_idle(216),
+            Some(Window {
+                ready: 216,
+                expires: 226
+            })
+        );
+    }
 
     #[test]
     fn idle_does_not_reset_debt_or_roll_forward_unused_time() {

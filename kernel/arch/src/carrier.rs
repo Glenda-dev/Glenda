@@ -7,6 +7,7 @@ mod entry;
 mod handoff;
 mod host;
 mod rescue;
+mod wait;
 use crate::{
     machine,
     platform::{INITIAL, fail, log},
@@ -59,6 +60,7 @@ enum Mode {
     Receiver,
     Policy,
     Scan,
+    Wait,
     Exit,
     Revoke,
     Expire,
@@ -71,6 +73,7 @@ struct Worker {
     effective: u64,
     observed: bool,
     stop: handoff::Stop,
+    progress: wait::Pending,
     old: Option<Instance>,
     start: u64,
     used: u64,
@@ -117,6 +120,17 @@ fn word(base: u64, offset: u64) -> u64 {
 }
 
 impl Worker {
+    fn timeout(&self, now: u64) -> ! {
+        log(format_args!(
+            "GLENDA:CARRIER_TIMEOUT principal={} used={} limit={} wall={}",
+            self.host.r.id.principal,
+            self.used,
+            self.allowance,
+            now >= self.host.deadline
+        ));
+        fail("native time limit")
+    }
+
     fn rearm(&mut self, now: u64) {
         let (now, limit) = match self.host.reserve.as_mut() {
             Some(e) => e.open(now, self.host.deadline),
@@ -191,6 +205,12 @@ impl Worker {
         if self.effective != h.r.id.principal {
             return Some(Reply::error(DENIED));
         }
+        if self.mode == Mode::Wait
+            && req.number == INVOKE
+            && matches!(req.method, 7 | 0x407 | 0x502)
+        {
+            return Some(self.wait_request(req));
+        }
         let local = h.local.as_ref().unwrap();
         let id = h.r.id;
         if req.number != INVOKE {
@@ -238,6 +258,7 @@ impl Worker {
                         self.mode,
                         Mode::Exit
                             | Mode::Policy
+                            | Mode::Wait
                             | Mode::Scan
                             | Mode::Sender
                             | Mode::Receiver
@@ -325,14 +346,7 @@ pub(crate) fn budget(now: u64) -> bool {
             return true;
         }
         if !w.observed || w.mode != Mode::Expire {
-            log(format_args!(
-                "GLENDA:CARRIER_TIMEOUT principal={} used={} limit={} wall={}",
-                w.host.r.id.principal,
-                w.used,
-                w.allowance,
-                resumed >= w.host.deadline
-            ));
-            fail("native time limit")
+            w.timeout(resumed)
         }
         w.revoke();
         w.fence_check();
@@ -367,11 +381,22 @@ pub(crate) fn dispatch(req: Request) -> Option<Reply> {
     let reply = {
         let mut state = THREAD.lock();
         let w = state.as_mut().unwrap();
+        if w.mode == Mode::Wait && req.number == INVOKE && req.method == 0x501 {
+            let result = w.poll(req);
+            drop(state);
+            if let Some(reply) = result {
+                machine::enable_preemption();
+                return Some(reply);
+            }
+            return Some(wait::park(req.args[0]));
+        }
         let value = w.service(req);
         if value.is_none() {
             let now = machine::ticks();
             w.charge(now);
-            require(w.used < w.allowance && now < w.host.deadline);
+            if w.used >= w.allowance || now >= w.host.deadline {
+                w.timeout(now)
+            }
             w.fence_check();
         }
         value
@@ -449,6 +474,7 @@ extern "C" fn glenda_native_body(thread: u64, space: u64, tx: u64, rx: u64, sp: 
             let _ = call(thread, 0x526);
             fail("native dispatch returned")
         }
+        Mode::Wait => wait::service(identity),
         Mode::Policy => {
             rescue::serve();
             let _ = call(thread, 0x526);
@@ -532,6 +558,7 @@ fn install(
         mode,
         observed: false,
         stop: handoff::Stop::default(),
+        progress: wait::Pending::default(),
         old: None,
         start: 0,
         used: 0,
@@ -590,6 +617,10 @@ fn authorize(w: &mut Worker) -> Result<Instance, i64> {
     } else {
         w.host.authorize(ready)?;
         require(w.host.authorize(ready) == Err(STALE));
+    }
+    if w.mode == Mode::Wait {
+        let limit = *w.progress.cutoff.get_or_insert(w.host.deadline);
+        w.host.deadline = w.host.deadline.min(limit);
     }
     w.thread.permit(ready, &mut w.host)
 }
@@ -675,13 +706,16 @@ fn launch_from(
         if paused {
             handoff::capture(w);
         }
-        let timing = (w.host.image_active() || mode == Mode::Scan).then(|| {
-            let r = &w.host.r;
-            let ns = |ticks: u64| {
-                (u128::from(ticks) * 1_000_000_000 / u128::from(r.boot.clock_hz())) as u64
-            };
-            (r.id.principal, ns(w.used), ns(w.elapsed))
-        });
+        let timing = (w.host.image_active()
+            || mode == Mode::Scan
+            || (mode == Mode::Wait && !paused))
+            .then(|| {
+                let r = &w.host.r;
+                let ns = |ticks: u64| {
+                    (u128::from(ticks) * 1_000_000_000 / u128::from(r.boot.clock_hz())) as u64
+                };
+                (r.id.principal, ns(w.used), ns(w.elapsed))
+            });
         let record = w
             .host
             .reserve
@@ -689,14 +723,21 @@ fn launch_from(
             .map(|e| e.finish(w.used, w.host.r.boot.clock_hz()));
         (paused, timing, record)
     };
+    let blocked = (paused && mode == Mode::Wait).then(wait::capture);
     machine::enable_preemption();
     if let Some(r) = record {
         r.emit();
+    }
+    if mode == Mode::Wait && !paused {
+        wait::emit();
     }
     if let Some((principal, used, wall)) = timing {
         log(format_args!(
             "GLENDA:NATIVE_SLICE principal={principal} seq={seq} run_ns={used} wall_ns={wall}"
         ));
+    }
+    if blocked.is_some() {
+        return Ok(blocked);
     }
     if paused {
         return Ok(Some(handoff::stop()));
@@ -747,11 +788,12 @@ pub(super) fn run(
             | Mode::Chain
             | Mode::Rival
             | Mode::Policy
-            | Mode::Scan => unreachable!(),
+            | Mode::Scan
+            | Mode::Wait => unreachable!(),
         };
         log(format_args!("GLENDA:NATIVE_{event} tls=1 drained=1"));
     }
-    Ok(())
+    wait::run(boot, pool, low, ram).map_err(|_| "progress wait")
 }
 
 pub(super) fn receive(

@@ -371,3 +371,89 @@ fn window_query_is_local_and_read_only() {
     assert_eq!(t.progress(old, &mut m), Ok((0, 0)));
     assert_eq!(t.allow_user_context(), Err(DENIED));
 }
+
+#[test]
+fn ticket_wait_binds_space_owner_generation_and_publication() {
+    retry_publication(false);
+    retry_publication(true);
+}
+
+#[cfg(test)]
+fn retry_publication(consumed: bool) {
+    use crate::invoke::{INVOKE, Reply, Request, TIMEOUT};
+    let boot = fixture();
+    let mut m = model(&boot);
+    let mut s = Space::new(1);
+    install(&mut s).unwrap();
+    let caller = Caller {
+        space: &s,
+        space_oid: SPACE,
+        principal: 1,
+        first_root: true,
+    };
+    let mut t = Carrier::new(s.lookup(6).unwrap()).unwrap();
+    t.register_checked(&caller, ADMIN, [6, 1, 0, 0], &vector(), &boot, &mut m)
+        .unwrap();
+    t.ready(&caller, 6, 2, &mut m).unwrap();
+    let permit = t.permit(t.instance(), &mut m).unwrap();
+    t.activate(permit, &mut m).unwrap();
+    let mut local = core::mem::replace(&mut m.local, Space::new(1));
+    let pin = local.admit(1, SIGNAL).unwrap();
+    let ticket = local.restrict(7, 1, Q | WAIT).unwrap();
+    let req = Request {
+        number: INVOKE,
+        handle: 1,
+        method: 0x501,
+        args: [ticket, 10, 0, 0],
+    };
+    let wait::Progress::Blocked(mut wait) = t.wait_progress(&mut local, req, 1, &mut m).unwrap()
+    else {
+        panic!()
+    };
+    let epoch = t.instance();
+    assert_eq!(t.ready(&caller, 6, epoch.seq, &mut m), Err(BUSY));
+    assert_eq!(wait.quiesce(&mut t, &mut m), Err(AGAIN));
+    m.stack_owner = None;
+    wait.quiesce(&mut t, &mut m).unwrap();
+    assert_eq!(
+        wait.wake(&mut t, &mut Space::<4>::new(1), epoch, 10, &mut m),
+        Err(STALE)
+    );
+    assert_eq!(
+        wait.wake(
+            &mut t,
+            &mut local,
+            Instance {
+                generation: 2,
+                ..epoch
+            },
+            10,
+            &mut m
+        ),
+        Err(STALE)
+    );
+    assert_eq!(wait.wake(&mut t, &mut local, epoch, 9, &mut m), Err(AGAIN));
+    m.stack_owner = Some(epoch);
+    assert_eq!(wait.wake(&mut t, &mut local, epoch, 10, &mut m), Err(BUSY));
+    local.complete(pin).unwrap();
+    m.stack_owner = None;
+    if consumed {
+        local.progress(7, ticket).unwrap();
+        local.finish(7, ticket).unwrap();
+        assert_eq!(wait.wake(&mut t, &mut local, epoch, 11, &mut m), Err(STALE));
+        assert_eq!(t.instance(), epoch);
+        return;
+    }
+    assert_eq!(
+        wait.wake(&mut t, &mut local, epoch, 11, &mut m),
+        Ok(Reply::error(TIMEOUT))
+    );
+    assert_eq!(wait.wake(&mut t, &mut local, epoch, 11, &mut m), Err(STALE));
+    let permit = t.permit(t.instance(), &mut m).unwrap();
+    t.activate(permit, &mut m).unwrap();
+    assert_eq!(
+        wait.deliver(&t, &mut local, ticket),
+        Ok(Reply::error(TIMEOUT))
+    );
+    local.finish(7, ticket).unwrap();
+}

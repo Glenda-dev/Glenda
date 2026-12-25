@@ -1,7 +1,7 @@
 """Host-only checks for the versioned boot diagnostic transcript."""
 import unittest
 
-from go_runtime import TICKETS, ENTRY, POLICY, EVENTS, MARKERS, SCAN, DECISION, verify
+from go_runtime import WAKE, TICKETS, ENTRY, POLICY, EVENTS, MARKERS, SCAN, DECISION, verify
 
 INDEX = "1" * 64
 TIMING = " n=1000 ticks=1000 p50=1 p99=1 p999=1 max=1"
@@ -13,6 +13,12 @@ class DiagnosticTranscript(unittest.TestCase):
         lines = []
         scan = 0
         for event in events:
+            if event in WAKE:
+                args = ("principal=16396 blocked=6 ticket=5 armed=1000 until=4000 wake=4500 cutoff=10000 idle=1100 fired=4100",
+                        "principal=16396 blocked=10 ticket=5 armed=5000 until=8000 wake=6000 cutoff=10000 idle=0 fired=0",
+                        "principal=16397 blocked=6 ticket=5 armed=12000 until=18000 wake=13000 cutoff=20000 idle=0 fired=0")
+                event = event.replace(" reason=", " " + args[WAKE.index(event)] + " reason=")
+                event += " ticks=1000 hz=1000000000"
             if event in TICKETS:
                 event += (" slots=256 last=619 remove=no_resource consumed=256",
                           " id=1073741968 ticket=620 revoke=621 sole=busy bound=busy claim=denied wait=timeout",
@@ -36,7 +42,9 @@ class DiagnosticTranscript(unittest.TestCase):
             if event == "GLENDA:GO_ID":
                 event += " machine=183 index=" + INDEX
             if event.startswith("GLENDA:NATIVE_SLICE "):
-                if event == POLICY[1] and ENTRY[1] in events:
+                if event.endswith("principal=16396 seq=9"):
+                    event += " run_ns=1000 wall_ns=1250"
+                elif event == POLICY[1] and ENTRY[1] in events:
                     event += " run_ns=2000000 wall_ns=3000000"
                 else:
                     event += " run_ns=1000 wall_ns=3000"
@@ -55,8 +63,8 @@ class DiagnosticTranscript(unittest.TestCase):
         serial = self.serial(MARKERS)
         slices = []
         verify(serial, "aarch64", INDEX, slices=slices)
-        self.assertEqual(len(slices), 24)
-        self.assertEqual(slices[9]["principal"], slices[11]["principal"])
+        self.assertEqual(len(slices), 28)
+        self.assertEqual(slices[13]["principal"], slices[15]["principal"])
         for before, after in [(b"seq=9", b"seq=5"), (b"run_ns=1000", b"run_ns=0"),
                               (b"wall_ns=3000", b"wall_ns=999"),
                               (b"wall_ns=3000", b"wall_ns=2000000000"),
@@ -113,6 +121,20 @@ class DiagnosticTranscript(unittest.TestCase):
                               (b"claim=denied", b"claim=ok"), (b"wait=timeout", b"wait=again"),
                               (b"ticket=620 polls=2", b"ticket=621 polls=2"),
                               (b"finish=1", b"finish=2"), (b"mixed=drained", b"mixed=pending")]:
+            self.assertIn(before, serial)
+            with self.subTest(before=before), self.assertRaises(RuntimeError):
+                verify(serial.replace(before, after), "aarch64", INDEX)
+
+    def test_future_ticket_wait(self):
+        serial = self.serial(MARKERS)
+        for before, after in [(b"fired=4100", b"fired=3999"), (b"idle=1100", b"idle=0"),
+                              (b"seq=13 run_ns=1000 wall_ns=3000", b"seq=13 run_ns=1000 wall_ns=4001"),
+                              (b"wall_ns=1250", b"wall_ns=1501"),
+                              (b"blocked=10", b"blocked=6"), (b"wake=6000", b"wake=8000"),
+                              (b"wake=13000", b"wake=18000"), (b"ticks=1000 hz", b"ticks=900 hz"),
+                              (b"ticket=5 armed=5000", b"ticket=6 armed=5000"),
+                              (b"wake=6000 cutoff=10000", b"wake=6000 cutoff=11000"),
+                              (b"reason=revoked", b"reason=complete"), (b"resumed=2", b"resumed=3")]:
             self.assertIn(before, serial)
             with self.subTest(before=before), self.assertRaises(RuntimeError):
                 verify(serial.replace(before, after), "aarch64", INDEX)

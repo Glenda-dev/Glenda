@@ -13,7 +13,7 @@ use glenda_core::{
 type Result<T> = core::result::Result<T, i64>;
 const RW: u64 = 1 | 16 | 32 | 64 | 256;
 pub(crate) const STACK_BYTES: u64 = 64 << 10;
-pub(super) const BINDINGS: u64 = 12;
+pub(super) const BINDINGS: u64 = 14;
 const BASE: u64 = crate::platform::BASE + 0x4000_0000;
 const STRIDE: u64 = 8 << 20;
 const GRANTS: [(u16, u64); 5] = [
@@ -245,6 +245,7 @@ pub(super) struct Backend {
     permitted: Option<Instance>,
     running: Option<Instance>,
     fenced: Option<Instance>,
+    pub(super) blocked: Option<Instance>,
     stopped: bool,
     pub deadline: u64,
     pub authorized_at: u64,
@@ -266,6 +267,7 @@ impl Backend {
             permitted: None,
             running: None,
             fenced: None,
+            blocked: None,
             stopped: false,
             deadline: 0,
             authorized_at: 0,
@@ -448,6 +450,17 @@ impl Host for Backend {
         {
             return Err(DENIED);
         }
+        if let Some(old) = self.blocked {
+            if next
+                != (Instance {
+                    seq: old.seq.checked_add(1).ok_or(RANGE)?,
+                    ..old
+                })
+            {
+                return Err(STALE);
+            }
+            self.blocked = None;
+        }
         self.ready = Some(next);
         Ok(())
     }
@@ -490,7 +503,18 @@ impl Host for Backend {
         Ok(())
     }
     fn fence(&mut self, old: Instance, exit: Option<u64>) {
-        require(self.running == Some(old));
+        if self.blocked == Some(old) {
+            require(
+                exit.is_some()
+                    && self.off_stack
+                    && self.running.is_none()
+                    && self.permitted.is_none()
+                    && self.ready.is_none(),
+            );
+            self.blocked = None;
+        } else {
+            require(self.running == Some(old));
+        }
         self.stopped = exit.is_none();
         self.running = None;
         self.fenced = Some(old);

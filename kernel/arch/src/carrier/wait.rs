@@ -1,0 +1,377 @@
+//! Boot-only cooperative wait inside a real register invocation. The
+//! continuation stays on the protected caller stack, never in the wire data.
+use super::*;
+use glenda_core::{
+    carrier::{
+        Identity,
+        wait::{Progress, Wait},
+    },
+    invoke::{INVALID, TIMEOUT},
+};
+
+const SIGNAL: u64 = 4096;
+const WAIT: u64 = 8192;
+
+#[derive(Default)]
+pub(super) struct Pending {
+    wait: Option<Wait>,
+    lease: Option<u64>,
+    armed: u64,
+    idle: bool,
+    slept: (u64, u64),
+    pub(super) cutoff: Option<u64>,
+    records: [Option<Record>; 2],
+}
+
+impl Worker {
+    /// Called only on the masked boot CPU, inside the same critical section
+    /// as the 4→5 transition. No local Space reference can survive this call.
+    pub(super) fn poll(&mut self, req: Request) -> Option<Reply> {
+        let h = &mut self.host;
+        require(
+            self.observed
+                && self.effective == h.r.id.principal
+                && h.roots.0 == machine::root()
+                && tls() == h.r.tls
+                && !h.off_stack,
+        );
+        let mut local = h.local.take().unwrap();
+        let now = h.r.boot.now_ns(machine::ticks());
+        let action = self.thread.wait_progress(&mut local, req, now, h);
+        h.local = Some(local);
+        match action {
+            Ok(Progress::Immediate(r)) => Some(r),
+            Err(code) => Some(Reply::error(code)),
+            Ok(Progress::Blocked(wait)) => {
+                require(self.progress.wait.replace(wait).is_none());
+                self.progress.armed = now;
+                let seq = self.thread.instance().seq;
+                self.charge(machine::ticks());
+                require(
+                    self.used < self.allowance
+                        && machine::ticks() < self.host.deadline
+                        && self.stop.message.replace(seq).is_none(),
+                );
+                None
+            }
+        }
+    }
+    pub(super) fn wait_request(&mut self, req: Request) -> Reply {
+        let h = &mut self.host;
+        let id = h.r.id;
+        let s = h.local.as_mut().unwrap();
+        if req.args[1..] != [0; 3] {
+            return Reply::error(INVALID);
+        }
+        let a = req.args[0];
+        match req.method {
+            0x407
+                if req.handle == id.space_h
+                    && a == 0
+                    && s.lookup(id.space_h).is_ok_and(|v| v.rights & 1 != 0) =>
+            {
+                Reply(0, h.r.boot.now_ns(machine::ticks()), h.r.boot.clock_hz())
+            }
+            7 if req.handle == id.thread_h => s
+                .restrict(id.principal, req.handle, a)
+                .map_or_else(Reply::error, |t| Reply(-16, t, 0)),
+            0x502
+                if req.handle == id.thread_h
+                    && s.lookup(req.handle).is_ok_and(|v| v.rights & WAIT != 0) =>
+            {
+                s.finish(id.principal, a)
+                    .map_or_else(Reply::error, |_| Reply(0, 0, 0))
+            }
+            _ => Reply::error(DENIED),
+        }
+    }
+    fn wake(&mut self, epoch: Instance, now: u64) -> Result<Reply, i64> {
+        let mut local = self.host.local.take().unwrap();
+        let result = self.progress.wait.as_mut().unwrap().wake(
+            &mut self.thread,
+            &mut local,
+            epoch,
+            now,
+            &mut self.host,
+        );
+        self.host.local = Some(local);
+        result
+    }
+}
+
+pub(super) fn park(ticket: u64) -> Reply {
+    // Called with interrupts masked, no SpinGuard and no borrowed Space.
+    let base = tls();
+    handoff::park();
+    let r = {
+        let mut state = THREAD.lock();
+        let w = state.as_mut().unwrap();
+        require(
+            w.mode == Mode::Wait
+                && tls() == base
+                && base == w.host.r.tls
+                && w.host.roots.0 == machine::root()
+                && w.effective == w.host.r.id.principal
+                && w.stop.saved == 0
+                && w.stop.message.is_none(),
+        );
+        let wait = w.progress.wait.take().unwrap();
+        wait.deliver(&w.thread, w.host.local.as_mut().unwrap(), ticket)
+            .unwrap()
+    };
+    machine::enable_preemption();
+    r
+}
+
+pub(super) fn service(id: Identity) -> ! {
+    let call = |h, m, a, b| machine::invoke(id.invoke_va, INVOKE, h, m, [a, b, 0, 0]);
+    let run = |m, a, b| call(id.thread_h, m, a, b);
+    let time = || {
+        let Reply(0, ns, _) = call(id.space_h, 0x407, 0, 0) else {
+            fail("wait clock")
+        };
+        ns
+    };
+    let Reply(-16, t, 0) = run(7, 1 | WAIT, 0) else {
+        fail("wait restrict")
+    };
+    require(call(id.space_h, 0x501, t, 0) == Reply::error(DENIED));
+    require(run(0x501, t, 0) == Reply::error(AGAIN));
+    require(run(0x501, t, 1) == Reply::error(TIMEOUT));
+    require(run(0x502, t, 0) == Reply::error(AGAIN));
+    let deadline = time().checked_add(40_000_000).unwrap();
+    require(run(0x501, t, deadline) == Reply::error(TIMEOUT) && time() >= deadline);
+    require(run(0x502, t, 0) == Reply::error(AGAIN));
+    let deadline = time().checked_add(100_000_000).unwrap();
+    require(run(0x501, t, deadline) == Reply(0, 1, 0));
+    require(run(0x501, t, 1) == Reply(0, 1, 0) && run(0x502, t, 0) == Reply(0, 0, 0));
+    require(
+        run(0x501, t, deadline) == Reply::error(STALE) && run(0x502, t, 0) == Reply::error(STALE),
+    );
+    let _ = run(0x526, 0, 0);
+    fail("wait exit")
+}
+
+/// IRQs remain masked while moving off-stack and handing the timer to the
+/// idle loop. Complete the handoff before logging or doing other boot work.
+pub(super) fn capture() -> u64 {
+    let (epoch, deadline) = {
+        let mut state = THREAD.lock();
+        let w = state.as_mut().unwrap();
+        w.host.off_stack = true;
+        require(w.mode == Mode::Wait && w.stop.saved != 0 && w.used > 0 && w.used < w.allowance);
+        w.stop.charge = Some(w.used);
+        let epoch = w.thread.instance();
+        let wait = w.progress.wait.as_mut().unwrap();
+        wait.quiesce(&mut w.thread, &mut w.host).unwrap();
+        require(w.host.blocked.replace(epoch).is_none());
+        require(w.thread.permit(epoch, &mut w.host) == Err(STALE));
+        require(w.stop.message.take() == Some(epoch.seq));
+        let deadline = core::mem::take(&mut w.progress.idle)
+            .then(|| w.host.r.boot.clock_scale().ticks_ceil(wait.deadline()));
+        (epoch, deadline)
+    };
+    let slept = deadline
+        .map(crate::preempt::sleep_until)
+        .unwrap_or_default();
+    THREAD.lock().as_mut().unwrap().progress.slept = slept;
+    epoch.seq
+}
+
+enum Action {
+    Timeout,
+    Complete,
+    Revoke,
+}
+
+fn drive(action: Action) -> Result<(), i64> {
+    let mut state = THREAD.lock();
+    let w = state.as_mut().unwrap();
+    let epoch = w.thread.instance();
+    let scale = w.host.r.boot.clock_scale();
+    let wait = w.progress.wait.as_ref().unwrap();
+    let deadline = wait.deadline();
+    let ticket = wait.ticket();
+    require(w.stop.charge == Some(w.used) && w.host.off_stack);
+    {
+        let c = Caller {
+            space: &INITIAL.lock(),
+            space_oid: SPACE,
+            principal: 1,
+            first_root: true,
+        };
+        let h = w.host.r.handles[0];
+        require(w.thread.query(&c, h, 0, &mut [0; 1024]) == Ok((5, epoch.seq)));
+        require(w.thread.ready(&c, h, epoch.seq, &mut w.host) == Err(BUSY));
+    }
+    let before = scale.nanos(machine::ticks());
+    require(
+        w.wake(
+            Instance {
+                seq: epoch.seq - 1,
+                ..epoch
+            },
+            before,
+        ) == Err(STALE),
+    );
+    if !matches!(action, Action::Timeout) {
+        require(w.wake(epoch, before) == Err(AGAIN));
+    }
+    if matches!(action, Action::Revoke) {
+        w.revoke();
+    }
+    if !matches!(action, Action::Timeout) {
+        let pin = w.progress.lease.take().unwrap();
+        w.host.local.as_mut().unwrap().complete(pin)?;
+    }
+    let (idle, fired) = w.progress.slept;
+    let cutoff = w.progress.cutoff.unwrap();
+    let stamp = machine::ticks();
+    if stamp >= cutoff {
+        log(format_args!(
+            "GLENDA:WAIT_EXPIRED principal={} stamp={stamp} cutoff={cutoff} idle={idle} fired={fired}",
+            w.effective
+        ));
+        fail("blocked wall deadline")
+    }
+    let now = scale.nanos(stamp);
+    let result = w.wake(epoch, now);
+    let reason = match action {
+        Action::Timeout => {
+            require(
+                ((idle, fired) == (0, 0)
+                    || (scale.nanos(idle) < deadline && scale.nanos(fired) >= deadline))
+                    && now >= deadline
+                    && result == Ok(Reply::error(TIMEOUT)),
+            );
+            "timeout"
+        }
+        Action::Complete => {
+            require(now < deadline && result == Ok(Reply(0, 1, 0)));
+            "complete"
+        }
+        Action::Revoke => {
+            require(now < deadline && result == Err(STALE));
+            "revoked"
+        }
+    };
+    require(w.wake(epoch, now) == Err(STALE));
+    let record = Record {
+        principal: w.effective,
+        blocked: epoch.seq,
+        ticket,
+        armed: w.progress.armed,
+        deadline,
+        now,
+        cutoff,
+        idle,
+        fired,
+        reason,
+        charged: w.used,
+        hz: scale.hz(),
+        used: scale.nanos(w.used),
+        wall: scale.nanos(w.elapsed),
+    };
+    let slot = usize::from(matches!(action, Action::Complete));
+    require(w.progress.records[slot].replace(record).is_none());
+    Ok(())
+}
+
+// Synchronous serial output between two permits can consume much of the
+// original wall deadline. Buffer only the two bounded diagnostic records.
+struct Record {
+    principal: u64,
+    blocked: u64,
+    ticket: u64,
+    armed: u64,
+    deadline: u64,
+    now: u64,
+    cutoff: u64,
+    idle: u64,
+    fired: u64,
+    reason: &'static str,
+    charged: u64,
+    hz: u64,
+    used: u64,
+    wall: u64,
+}
+
+pub(super) fn emit() {
+    let records = core::mem::take(&mut THREAD.lock().as_mut().unwrap().progress.records);
+    for r in records.into_iter().flatten() {
+        log(format_args!(
+            "GLENDA:NATIVE_SLICE principal={} seq={} run_ns={} wall_ns={}",
+            r.principal,
+            r.blocked - 1,
+            r.used,
+            r.wall,
+        ));
+        log(format_args!(
+            "GLENDA:PROGRESS_WAIT principal={} blocked={} ticket={} armed={} until={} wake={} cutoff={} idle={} fired={} reason={} ticks={} hz={}",
+            r.principal,
+            r.blocked,
+            r.ticket,
+            r.armed,
+            r.deadline,
+            r.now,
+            r.cutoff,
+            r.idle,
+            r.fired,
+            r.reason,
+            r.charged,
+            r.hz,
+        ));
+    }
+}
+
+fn start(
+    boot: &'static BootInfo<'static>,
+    pool: Memory,
+    low: u64,
+    ram: (u64, u64, u64),
+    ordinal: u64,
+) -> Result<(), i64> {
+    install(boot, pool, low, ram, Mode::Wait, ordinal, None)?;
+    {
+        let mut state = THREAD.lock();
+        let w = state.as_mut().unwrap();
+        let h = w.host.r.id.thread_h;
+        w.progress.idle = ordinal == 12;
+        w.progress.lease = Some(w.host.local.as_mut().unwrap().admit(h, SIGNAL)?);
+    }
+    require(launch(None)? == Some(6));
+    Ok(())
+}
+
+pub(super) fn run(
+    boot: &'static BootInfo<'static>,
+    pool: Memory,
+    low: u64,
+    ram: (u64, u64, u64),
+) -> Result<(), i64> {
+    start(boot, pool, low, ram, 12)?;
+    drive(Action::Timeout)?;
+    let slept = THREAD.lock().as_ref().unwrap().progress.slept != (0, 0);
+    require(launch(None)? == Some(10));
+    drive(Action::Complete)?;
+    require(launch(None)?.is_none());
+    start(boot, pool, low, ram, 13)?;
+    drive(Action::Revoke)?;
+    emit();
+    let mut w = THREAD.lock().take().unwrap();
+    INSTALLED.store(false, Ordering::Release);
+    let old = w.old.take().unwrap();
+    require(w.thread.progress(old, &mut w.host) == Ok((0, 0)));
+    require(w.thread.progress(old, &mut w.host) == Err(STALE));
+    require(w.host.local.is_none() && w.host.entry.is_none() && w.host.roots == (0, 0));
+    w.host.r.release()?;
+    // A legitimate timeout during the stack switch is not evidence of
+    // timed idle. Deliver and drain it normally before rejecting the run.
+    if !slept {
+        fail("missing timed idle")
+    }
+    log(format_args!(
+        "GLENDA:PROGRESS_DONE slept=1 ready=1 revoked=1 resumed=2 stale=denied finish=1"
+    ));
+    Ok(())
+}

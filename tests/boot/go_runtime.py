@@ -21,7 +21,7 @@ LEGACY = (
 )
 
 
-VERSION = 12
+VERSION = 13
 SCHEMA = f"glenda-go-runtime-v{VERSION}"
 RETIRE = re.compile(r"GLENDA:GO_RETIRE generation=([0-9]+) tables=([0-9]+) scrubbed=([0-9]+)")
 TRANSFER = "GLENDA:GO_TRANSFER tasks=2 stacks=2 guards=3 tls=2 replies=1 ack=1"
@@ -114,8 +114,41 @@ FULL = re.compile(r"GLENDA:ENTRY_FULL slots=256 last=([1-9][0-9]{0,19}) remove=n
 PENDING = re.compile(r"GLENDA:ENTRY_PENDING id=1073741968 ticket=([1-9][0-9]{0,19}) revoke=([1-9][0-9]{0,19})"
                      r" sole=busy bound=busy claim=denied wait=timeout")
 FINISH = re.compile(r"GLENDA:ENTRY_FINISH ticket=([1-9][0-9]{0,19}) polls=2 finish=1 mixed=drained old=stale")
-MARKERS = V11[:V11.index(RELEASE)] + TICKETS + V11[V11.index(RELEASE):]
-EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: V10, 11: V11, 12: MARKERS}
+V12 = V11[:V11.index(RELEASE)] + TICKETS + V11[V11.index(RELEASE):]
+WAIT_RUN = tuple(f"GLENDA:NATIVE_SLICE principal={p} seq={s}" for p,s in
+                 ((16396,5),(16396,9),(16396,13),(16397,5)))
+WAKE = tuple(f"GLENDA:PROGRESS_WAIT reason={name}" for name in ("timeout","complete","revoked"))
+DONE = "GLENDA:PROGRESS_DONE slept=1 ready=1 revoked=1 resumed=2 stale=denied finish=1"
+WAIT = re.compile(r"GLENDA:PROGRESS_WAIT principal=(\d+) blocked=(\d+) ticket=(\d+) armed=(\d+)"
+                  r" until=(\d+) wake=(\d+) cutoff=(\d+) idle=(\d+) fired=(\d+) reason=(timeout|complete|revoked)"
+                  r" ticks=(\d+) hz=(\d+)", re.ASCII)
+MARKERS = V12[:V12.index(BIND)] + (WAIT_RUN[0], WAKE[0], WAIT_RUN[1], WAKE[1], WAIT_RUN[2],
+                                    WAIT_RUN[3], WAKE[2], DONE) + V12[V12.index(BIND):]
+EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: V10, 11: V11, 12: V12, 13: MARKERS}
+
+
+def progress(line, previous, clock, owner):
+    match = WAIT.fullmatch(line)
+    check(match and previous, "missing wait accounting")
+    reason = match[10]
+    values = tuple(map(int, match.groups()[:9] + match.groups()[10:]))
+    principal, epoch, ticket, armed, until, wake, cutoff, idle, fired, ticks, hz = values
+    check(max(values) < 2**64 and ticket > 0 and hz > 0 and clock in (None, hz), "wait identity")
+    check(previous[:3] == (principal, epoch-1, ticks*1_000_000_000//hz), "wait charge or generation")
+    limit = cutoff*1_000_000_000//hz
+    check(0 < armed <= wake < limit <= armed+250_000_000, "wait wall deadline")
+    check(armed < until <= armed + (100_000_000 if reason == "complete" else 40_000_000),
+          "not a future wait")
+    if reason == "timeout":
+        check(armed <= idle*1_000_000_000//hz < until <= fired*1_000_000_000//hz <= wake,
+              "missing idle interval or early wake")
+    else:
+        check(idle == fired == 0 and wake < until, "unexpected timer or late completion")
+    if reason == "complete":
+        check(owner is not None and owner[:3] == (principal,ticket,cutoff) and
+              owner[3] <= armed and owner[3]+previous[3] <= wake,
+              "different waiting subject or renewed deadline")
+    return hz, (principal,ticket,cutoff,wake), f"GLENDA:PROGRESS_WAIT reason={reason}"
 
 
 def reservation(line, previous, clock, phase):
@@ -232,8 +265,14 @@ def verify(serial, arch, index, *, version=VERSION, slices=None):
     pending = None
     previous, clock, phase, charge = 1, None, None, None
     last = ticket = None
+    wait_run = waiter = None
     for line in lines:
-        if line.startswith(TICKETS[0]):
+        if line.startswith("GLENDA:PROGRESS_WAIT"):
+            check(version >= 13, "unexpected progress wait")
+            clock, waiter, marker = progress(line, wait_run, clock, waiter)
+            seen.append(marker)
+            wait_run = None
+        elif line.startswith(TICKETS[0]):
             match = FULL.fullmatch(line)
             check(version >= 12 and match and last is None, "invalid full ticket pool")
             last = int(match[1])
@@ -258,6 +297,12 @@ def verify(serial, arch, index, *, version=VERSION, slices=None):
             check(match is not None, "invalid native budget record")
             principal, seq, run, wall = map(int, match.groups()[1:])
             check(0 < run < 64_000_000 and run <= wall < 2_000_000_000, "native budget overrun")
+            if principal in (16396,16397):
+                check(version >= 13 and run < 16_000_000 and wall < 250_000_000, "wait budget")
+                if principal == 16396 and seq in (9, 13):
+                    check(waiter and waiter[0] == principal and waiter[3] + wall <=
+                          waiter[2]*1_000_000_000//clock, "resume exceeds original deadline")
+                wait_run = (principal,seq,run,wall)
             if version >= 11 and principal == 16393:
                 check(charge == (seq, run), "unmatched reserve settlement")
                 charge = None
@@ -307,7 +352,7 @@ def verify(serial, arch, index, *, version=VERSION, slices=None):
             check(line == f"GLENDA:GO_ID machine={PLATFORMS[arch][0]} index={index}",
                   "different machine or signed catalog")
             seen.append("GLENDA:GO_ID")
-        elif line in LEGACY or line.startswith(("GLENDA:GO_", "GLENDA:ENTRY_", "GLENDA:NATIVE_", "GLENDA:MODULE ", "GLENDA:UNLOAD ")):
+        elif line in LEGACY or line.startswith(("GLENDA:GO_", "GLENDA:PROGRESS_", "GLENDA:ENTRY_", "GLENDA:NATIVE_", "GLENDA:MODULE ", "GLENDA:UNLOAD ")):
             seen.append(line)
     check(tuple(seen) == EVENTS[version],
           "missing, duplicate or out-of-order runtime evidence")
