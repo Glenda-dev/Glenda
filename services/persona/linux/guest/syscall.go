@@ -160,6 +160,14 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 			return p.socketIOCTL(t, a, b, c)
 		}
 		return p.ioctl(a, b, c)
+	case 194:
+		return p.shmget(t, a, b, c)
+	case 195:
+		return p.shmctl(t, a, b, c)
+	case 196:
+		return p.shmat(t, a, b, c)
+	case 197:
+		return p.shmdt(t, a)
 	case 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 242, 243, 269:
 		return p.socket(t, n, a, b, c, d, e, f)
 	case 116:

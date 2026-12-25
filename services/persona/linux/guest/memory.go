@@ -60,6 +60,19 @@ func (p *page) mmapFile(t *task, addr, n, prot, flags, fd, offset uint64) int64 
 		return -22
 	}
 	owner := p.groupSlot(&tasks[p[21]])
+	// A shared anonymous region must stay shared through fork. Allocate
+	// real shared frames first, then restrict access before returning.
+	sharedAnon := anon && flags&1 != 0
+	if sharedAnon {
+		if prot&4 != 0 {
+			return -13
+		}
+		if prot > 3 {
+			return -22
+		}
+		replace |= 2
+		mode = 3
+	}
 	shared := !anon && flags&1 != 0
 	need := 0
 	var hold uint64
@@ -89,6 +102,12 @@ func (p *page) mmapFile(t *task, addr, n, prot, flags, fd, offset uint64) int64 
 		if r := p.cutViews(owner, addr, addr+size); r < 0 {
 			p.core(2, addr, size, 0, 0)
 			p.putHold(hold)
+			return r
+		}
+	}
+	if sharedAnon && prot != 3 {
+		if r := p.core(3, addr, size, prot, 0); r < 0 {
+			p.core(2, addr, size, 0, 0)
 			return r
 		}
 	}
@@ -152,14 +171,9 @@ func (p *page) remap(t *task, old, oldSize, size, flags, dest uint64) int64 {
 			}
 		}
 	}
-	prot := p.core(23, old, 0, 0, 0)
+	prot := p.core(29, 3, old, oldSize, 0)
 	if prot < 0 {
 		return prot
-	}
-	for i := uint64(4096); i < oldSize; i += 4096 {
-		if p.core(23, old+i, 0, 0, 0) != prot {
-			return -14
-		}
 	}
 	if size < oldSize {
 		if r := p.core(2, old+size, oldSize-size, 0, 0); r < 0 {

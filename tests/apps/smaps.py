@@ -11,8 +11,8 @@ from events import build
 from run import Guest, command, digest, prepare_layer, require
 
 
-def check(arch, image, output, cost, paired):
-    name = "pagecost" if cost else "smaps"
+def check(arch, image, output, cost, paired, shm=False):
+    name = "shm" if shm else "pagecost" if cost else "smaps"
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory(dir='/tmp') as temp:
         disk = Path(temp)/'root.ext4'
@@ -22,7 +22,7 @@ def check(arch, image, output, cost, paired):
             boot = json.loads((output/'boot/launch.json').read_text())
             require(boot['layer'] == layer['initial_sha256'] and boot['image'] == digest(image/'glenda.img'), "identity")
             command(g, 'uname -m', arch)
-            command(g, '/' + name, 'pagecost passed' if cost else 'smaps dirty isolation passed')
+            command(g, '/' + name, 'smaps dirty isolation passed' if name == 'smaps' else name + ' passed')
             if paired:
                 command(g, '/pagecost tracked', 'pagecost passed')
             command(g, 'sync')
@@ -44,7 +44,8 @@ if __name__ == '__main__':
     parser.add_argument('--image', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--shm", action="store_true", help="test SysV and anonymous shared memory")
     mode.add_argument("--cost", action="store_true")
     mode.add_argument("--paired", action="store_true", help="also measure first writes after MADV_FREE")
     args = parser.parse_args()
-    check(args.arch, args.image, args.output, args.cost or args.paired, args.paired)
+    check(args.arch, args.image, args.output, args.cost or args.paired, args.paired, args.shm)

@@ -987,6 +987,7 @@ impl Host {
                 Ok(0)
             }
             23 if c == 1 => self.vm.lock().written(a, b).map(|()| 0),
+            29 => self.vm.lock().segment(a, b, c, d),
             28 if b <= LIMIT && c == 0 && d == 0 => {
                 // SAFETY: Only UnixFiles owns this synchronous output loan.
                 let out = unsafe { core::slice::from_raw_parts_mut(LOAN as *mut u8, b as usize) };
@@ -1136,7 +1137,7 @@ extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
     let host = HOST.get().unwrap_or_else(|| fail("gateway before boot"));
     let caller = host.owner.load(Relaxed);
     if h == 0 {
-        if !matches!((caller,op),(ENV,1..=7|10..=20|22..=25|27)|(5,26)|(7,8|9)|(10,7)|(9,10|21|28)|(24,7|20)|(14,7|12)|(15,7|10))
+        if !matches!((caller,op),(ENV,1..=7|10..=20|22..=25|27|29)|(5,26)|(7,8|9)|(10,7)|(9,10|21|28)|(24,7|20)|(14,7|12)|(15,7|10))
         {
             return (-13_i64) as u64;
         }

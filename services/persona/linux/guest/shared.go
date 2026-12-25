@@ -68,6 +68,7 @@ func (p *page) pinFile(fd, write uint64) int64 {
 	return -12
 }
 func copyViews(owner, child uint64) {
+	inheritShm(owner, child)
 	if viewCount[owner] == 0 {
 		return
 	}
@@ -125,6 +126,9 @@ func (p *page) syncFile(owner, start, end, inode uint64) int64 {
 // Reserve space for the single extra record a middle cut may require.
 // Do this and the writeback before modifying either the PTEs or the list.
 func (p *page) beforeCut(owner, start, end uint64, need int) int64 {
+	if rc := checkShm(owner, start, end, false); rc < 0 {
+		return rc
+	}
 	if viewCount[owner] != 0 {
 		for i := range views {
 			v := &views[i]
@@ -140,6 +144,9 @@ func (p *page) beforeCut(owner, start, end uint64, need int) int64 {
 	return p.syncViews(owner, start, end)
 }
 func (p *page) cutViews(owner, start, end uint64) int64 {
+	if rc := p.cutShm(owner, start, end); rc < 0 {
+		return rc
+	}
 	if viewCount[owner] == 0 {
 		return 0
 	}
@@ -208,6 +215,11 @@ func (p *page) attachView(v fileView) int64 {
 func (p *page) protectViews(owner, start, n, prot uint64) int64 {
 	if start >= userLimit || n > userLimit-start {
 		return -22
+	}
+	if prot&2 != 0 {
+		if rc := checkShm(owner, start, start+n, true); rc < 0 {
+			return rc
+		}
 	}
 	if viewCount[owner] != 0 && prot&2 != 0 {
 		for i := range views {

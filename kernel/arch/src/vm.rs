@@ -3,6 +3,7 @@
 //! A supervisor-only window provides checked access to resident frames.
 
 mod regions;
+mod shm;
 mod smaps;
 
 use crate::{
@@ -34,9 +35,9 @@ const COW: u64 = if RISCV {
     1 << 55
 };
 
-// A second software-only PTE bit records possible writes that predate
-// smaps accounting. This is mapping state, never part of the physical PA.
-const UNKNOWN: u64 = COW << 1;
+// The second software PTE bit marks private leaves with unknown dirty
+// history, or shared leaves backed by a SysV segment. Never part of a PA.
+const TAG: u64 = COW << 1;
 
 struct Metadata<'a> {
     refs: &'a mut [u16],
@@ -54,6 +55,8 @@ pub struct Vm {
     current: u64,
     slot: usize,
     tracking: [bool; 256],
+    store_root: u64,
+    segments: [u64; 32],
     user_live: bool,
     batch_aliases: bool,
     available: usize,
@@ -65,7 +68,7 @@ struct Frame {
     index: usize,
     perm: u64,
     cow: bool,
-    unknown: bool,
+    tag: bool,
 }
 
 fn range(va: u64, bytes: u64) -> Result<u64, i64> {
@@ -122,6 +125,8 @@ impl Vm {
             current,
             slot: 0,
             tracking: [false; 256],
+            store_root: 0,
+            segments: [0; 32],
             user_live: false,
             batch_aliases: false,
             available: count,
@@ -163,6 +168,11 @@ impl Vm {
         let root = self.current;
         self.current = 0;
         self.destroy(root).map_err(|_| "final user root")?;
+        if self.store_root != 0 {
+            self.destroy(self.store_root)
+                .map_err(|_| "shared memory backing root")?;
+            self.store_root = 0;
+        }
         let meta = self.metadata_mut();
         if meta.roots.iter().any(|&r| r != 0)
             || meta.refs[1..].iter().any(|&r| r != 0)
@@ -245,8 +255,8 @@ impl Vm {
     }
 
     fn decode(&self, value: u64) -> Result<Frame, i64> {
-        let unknown = value & UNKNOWN != 0;
-        let value = value & !UNKNOWN;
+        let tag = value & TAG != 0;
+        let value = value & !TAG;
         // Invalid, nonzero entries hold the PA of a resident inaccessible page.
         let (pa, mut perm) = if value == RESERVED {
             (self.pool, 0)
@@ -274,7 +284,7 @@ impl Vm {
             index,
             perm,
             cow,
-            unknown,
+            tag,
         })
     }
 
@@ -311,7 +321,7 @@ impl Vm {
             machine::leaf(pa, USER | frame.perm as u32, 0, false)
         };
         self.tables
-            .set_leaf(root, va, value | if frame.unknown { UNKNOWN } else { 0 })
+            .set_leaf(root, va, value | if frame.tag { TAG } else { 0 })
     }
 
     fn alias_perm(&mut self, frame: Frame, writable: bool) -> Result<(), i64> {
@@ -351,7 +361,7 @@ impl Vm {
             index,
             perm: 3,
             cow: false,
-            unknown: false,
+            tag: false,
         };
         self.alias_perm(frame, true)?;
         Ok(frame)
@@ -384,7 +394,7 @@ impl Vm {
         frame.cow = perm & WRITE != 0
             && ((shared || self.tracking[self.slot]) && clean || !shared && state & REF_MASK > 1);
         if !frame.cow && clean && perm & WRITE != 0 {
-            frame.unknown = true;
+            frame.tag = true;
         }
         // The exclusive, non-executable alias can stay writable while the
         // user leaf traps. Kernel copyout also checks frame.cow. Fork
@@ -483,7 +493,7 @@ impl Vm {
                         index: 0,
                         perm,
                         cow: perm == 3,
-                        unknown: false,
+                        tag: false,
                     },
                 )?;
             } else {
@@ -627,7 +637,7 @@ impl Vm {
                     // The initial file load is clean relative to its backing.
                     if *state & !DIRTY == 1 {
                         *state &= !DIRTY;
-                        frame.unknown = false;
+                        frame.tag = false;
                     }
                     *state |= FILE;
                 }
@@ -853,7 +863,7 @@ impl Vm {
             self.metadata_mut().refs[frame.index] |= DIRTY;
             let frame = Frame {
                 cow: false,
-                unknown: false,
+                tag: false,
                 ..frame
             };
             self.change(va, frame, frame.perm)?;
@@ -951,7 +961,7 @@ impl Vm {
                         index: 0,
                         perm: old.perm,
                         cow: old.perm & WRITE != 0,
-                        unknown: false,
+                        tag: false,
                     },
                 )?;
                 self.release(old);

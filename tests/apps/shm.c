@@ -1,0 +1,119 @@
+// Exercise SysV and shared anonymous pages without any database or network.
+#define _GNU_SOURCE
+#include <errno.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/shm.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define CHECK(c) do { if (!(c)) { fprintf(stderr, "line %d: %s errno=%d\n", __LINE__, #c, errno); return 1; } } while (0)
+#define FAILS(c,e) CHECK((c)==-1 && errno==(e))
+#define DENIED(c,e) CHECK((c)==(void *)-1 && errno==(e))
+static int waited(pid_t child) {
+    int status;
+    return child>0 && waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0;
+}
+
+int main(int argc, char **argv) {
+    const size_t bytes=8193;
+    struct shmid_ds info;
+    if(argc==2) {
+        CHECK(!shmctl(atoi(argv[1]),IPC_STAT,&info) && info.shm_nattch==1);
+        return 0;
+    }
+    key_t key=0x4277;
+    FAILS(shmget(key,1024,0),ENOENT);
+    FAILS(shmget(IPC_PRIVATE,0,0600),EINVAL);
+    FAILS(shmget(IPC_PRIVATE,(8<<20)+1,0600),EINVAL);
+    int id=shmget(key,bytes,IPC_CREAT|IPC_EXCL|0600);
+    CHECK(id>=0 && shmget(key,0,0)==id);
+    FAILS(shmget(key,bytes,IPC_CREAT|IPC_EXCL|0600),EEXIST);
+    FAILS(shmget(key,bytes+1,0),EINVAL);
+    DENIED(shmat(id,(void *)1,0),EINVAL);
+    DENIED(shmat(id,(void *)(1UL<<38),0),EINVAL);
+    char *a=shmat(id,NULL,0);
+    CHECK(a!=(void *)-1 && !a[0] && !a[bytes-1]);
+    DENIED(shmat(id,a,0),EINVAL);
+    a[0]=7; a[bytes-1]=9;
+    CHECK(!shmctl(id,IPC_STAT,&info) && info.shm_segsz==bytes && info.shm_nattch==1 &&
+          info.shm_cpid==getpid() && info.shm_lpid==getpid() && info.shm_perm.mode==0600);
+    FAILS(shmdt(a+4096),EINVAL);
+    FAILS(munmap(a+4096,4096),EINVAL);
+    DENIED(mmap(a,4096,PROT_READ,MAP_FIXED|MAP_ANONYMOUS|MAP_PRIVATE,-1,0),EINVAL);
+    DENIED(mremap(a,12288,16384,MREMAP_MAYMOVE),ENOTSUP);
+    FAILS(mprotect(a,4096,PROT_EXEC|PROT_READ),EACCES);
+    CHECK(!shmdt(a));
+    CHECK(!shmctl(id,IPC_STAT,&info) && info.shm_nattch==0);
+    a=shmat(id,NULL,0);
+    CHECK(a!=(void *)-1 && a[0]==7 && a[bytes-1]==9);
+    char *r=shmat(id,NULL,SHM_RDONLY);
+    CHECK(r!=(void *)-1 && r[0]==7 && r[bytes-1]==9);
+    FAILS(mprotect(r,4096,PROT_READ|PROT_WRITE),EACCES);
+    CHECK(!shmdt(r));
+    char *z=mmap(NULL,8192,PROT_READ|PROT_WRITE,MAP_SHARED|MAP_ANONYMOUS,-1,0);
+    CHECK(z!=MAP_FAILED);
+    z[0]=31;
+    DENIED(mremap(z,8192,16384,MREMAP_MAYMOVE),ENOTSUP);
+    pid_t child=fork();
+    if(child==0){
+        CHECK(!shmctl(id,IPC_STAT,&info) && info.shm_nattch==2);
+        CHECK(z[0]==31 && a[bytes-1]==9);
+        z[4096]=11;
+        a[bytes-1]=21;
+        char num[24];
+        snprintf(num,sizeof(num),"%d",id);
+        execl("/shm","shm",num,NULL);
+        return 1;
+    }
+    CHECK(waited(child) && z[4096]==11 && a[bytes-1]==21);
+    CHECK(!munmap(z,8192));
+    child=fork();
+    if(child==0) {
+        CHECK(!setgid(65534) && !setuid(65534));
+        FAILS(shmget(key,1,0400),EACCES);
+        DENIED(shmat(id,NULL,0),EACCES);
+        FAILS(shmctl(id,IPC_STAT,&info),EACCES);
+        FAILS(shmctl(id,IPC_RMID,NULL),EPERM);
+        _exit(0);
+    }
+    CHECK(waited(child) && !shmctl(id,IPC_STAT,&info) && info.shm_nattch==1);
+    CHECK(!shmctl(id,IPC_RMID,NULL));
+    FAILS(shmget(key,1,0),ENOENT);
+    CHECK(!shmctl(id,IPC_STAT,&info) && (info.shm_perm.mode&01000));
+    int newer=shmget(key,bytes,IPC_CREAT|IPC_EXCL|0600);
+    CHECK(newer>=0 && newer!=id && a[bytes-1]==21);
+    r=shmat(newer,NULL,0);
+    CHECK(r!=(void *)-1 && r[bytes-1]==0);
+    CHECK(!shmctl(newer,IPC_RMID,NULL) && !munmap(r,bytes) && !shmdt(a));
+    FAILS(shmctl(id,IPC_STAT,&info),EINVAL);
+    FAILS(shmctl(newer,IPC_STAT,&info),EINVAL);
+    int ids[32];
+    for(int i=0;i<32;i++)CHECK((ids[i]=shmget(IPC_PRIVATE,1,0600))>=0);
+    FAILS(shmget(IPC_PRIVATE,1,0600),ENOSPC);
+    for(int i=0;i<32;i++)CHECK(!shmctl(ids[i],IPC_RMID,NULL));
+    newer=shmget(IPC_PRIVATE,8192,0600);
+    CHECK(newer>=0 && newer!=id);
+    char *many[32];
+    for(int i=0;i<32;i++)CHECK((many[i]=shmat(newer,NULL,0))!=(void *)-1);
+    DENIED(shmat(newer,NULL,0),ENOMEM);
+    CHECK(!shmdt(many[1]));
+    many[1]=shmat(newer,NULL,0);
+    CHECK(many[1]!=(void *)-1 && !shmctl(newer,IPC_RMID,NULL));
+    for(int i=0;i<32;i++)CHECK(!shmdt(many[i]));
+    FAILS(shmctl(newer,IPC_STAT,&info),EINVAL);
+    id=shmget(IPC_PRIVATE,8<<20,0600);
+    CHECK(id>=0);
+    a=shmat(id,NULL,0);
+    CHECK(a!=(void *)-1 && a[0]==0 && a[(8<<20)-1]==0);
+    a[(8<<20)-1]=5;
+    CHECK(!shmdt(a));
+    a=shmat(id,NULL,0);
+    CHECK(a!=(void *)-1 && a[(8<<20)-1]==5);
+    CHECK(!shmctl(id,IPC_RMID,NULL) && !shmdt(a));
+    puts("shm passed");
+    return 0;
+}

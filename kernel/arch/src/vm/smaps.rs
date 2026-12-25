@@ -33,9 +33,9 @@ impl Vm {
         let mut addr = FIRST;
         while addr < LIMIT {
             let (value, next) = self.tables.lookup(self.current, addr)?;
-            if value & super::UNKNOWN != 0 {
+            if value & super::TAG != 0 {
                 let mut frame = self.decode(value)?;
-                if frame.perm & super::WRITE != 0 && !frame.cow {
+                if !self.shared(frame.index) && frame.perm & super::WRITE != 0 && !frame.cow {
                     frame.cow = true;
                     self.install(self.current, addr, frame)?;
                 }
@@ -75,14 +75,7 @@ impl Vm {
                     let f = vm.decode(value)?;
                     if f.index != 0 && vm.refs(f.index) == 1 {
                         vm.metadata_mut().refs[f.index] &= !DIRTY;
-                        vm.change(
-                            addr,
-                            super::Frame {
-                                unknown: false,
-                                ..f
-                            },
-                            f.perm,
-                        )?;
+                        vm.change(addr, super::Frame { tag: false, ..f }, f.perm)?;
                     }
                 }
                 addr = next;
@@ -117,11 +110,11 @@ impl Vm {
                 };
                 Ok((
                     f.perm,
-                    f.unknown,
+                    f.tag && state & SHARED == 0,
                     state & (SHARED | FILE),
                     f.index != 0,
                     state & DIRTY != 0,
-                    self.refs(f.index) > 1,
+                    self.refs(f.index) > 1 + u16::from(f.tag && state & SHARED != 0),
                 ))
             };
             let class = classify(value)?;
