@@ -14,13 +14,16 @@ from media import media_arches, TARGET
 
 SHORT = 128 << 20
 FULL = 256 << 20
+LARGE = 4 << 30
 CHECKSUM = 1024 + 1020
 
 
 def mutate(disk, case):
+    sizes = {"capacity": SHORT, "arena": LARGE, "checksum": FULL}
+    require(case in sizes, "unknown abort scenario")
     with disk.open("r+b") as stream:
-        if case == "capacity":
-            stream.truncate(SHORT)
+        if case in ("capacity", "arena"):
+            stream.truncate(sizes[case])
         else:
             stream.seek(CHECKSUM)
             changed = bytes([stream.read(1)[0] ^ 1])
@@ -28,8 +31,7 @@ def mutate(disk, case):
             stream.write(changed)
             stream.seek(CHECKSUM)
             require(stream.read(1) == changed, "checksum mutation failed")
-    require(disk.stat().st_size == (SHORT if case == "capacity" else FULL),
-            "unexpected layer size")
+    require(disk.stat().st_size == sizes[case], "unexpected layer size")
 
 
 def verify(log, case, expected):
@@ -54,7 +56,10 @@ def verify(log, case, expected):
             sequence.extend([events[3], b"GLENDA:ROOT_DEVICE bytes=-5"])
         else:
             sequence.append(f"GLENDA:ROOT_DEVICE bytes={SHORT}".encode())
+    elif case == "arena":
+        sequence.append(f"GLENDA:ROOT_DEVICE bytes={LARGE}".encode())
     else:
+        require(case == "checksum", "unknown abort scenario")
         sequence.extend([f"GLENDA:ROOT_DEVICE bytes={FULL}".encode(),
                          b"GLENDA:JOURNAL status=-117"])
     sequence.extend([f"GLENDA:BOOT_ABORTED epoch={epoch} bytes=132120576".encode(),
@@ -64,7 +69,7 @@ def verify(log, case, expected):
     return [line.decode() for line in events]
 
 
-def run(image, output):
+def run(image, output, *, arena=False):
     arches = media_arches(image)
     if output is None:
         output = Path(tempfile.mkdtemp(prefix="boot-abort-", dir=TARGET))
@@ -72,11 +77,14 @@ def run(image, output):
         output = output.resolve()
         output.mkdir(parents=True, exist_ok=False)
     results = []
+    # Keep the normal two supplement cases and their historical evidence stable.
+    cases = (("arena", "resident arena capacity"),) if arena else (
+        ("capacity", "root device capacity"), ("checksum", "volume replay"))
     for arch in arches:
         source = TARGET / "alpine" / arch / "system.ext4"
         require(source.stat().st_size == FULL, f"wrong volume size for {arch}")
         original = digest(source)
-        for case, reason in (("capacity", "root device capacity"), ("checksum", "volume replay")):
+        for case, reason in cases:
             directory = output / case / arch
             expected = "GLENDA:FAIL " + reason
             with tempfile.TemporaryDirectory(dir=output) as tmp:
@@ -104,5 +112,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", type=Path, default=IMAGE)
     parser.add_argument("--output", type=Path, help="new directory for boot evidence")
+    parser.add_argument("--arena", action="store_true",
+                        help="test a supported 4 GiB device with only 2 GiB of guest RAM")
     args = parser.parse_args()
-    run(args.image.resolve(), args.output)
+    run(args.image.resolve(), args.output, arena=args.arena)

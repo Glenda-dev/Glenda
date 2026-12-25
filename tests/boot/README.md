@@ -44,6 +44,13 @@ network gate still contacts the Alpine repository.
 cargo xtask --offline media riscv64-alpine aarch64-alpine x86_64-alpine --test --alpine --live
 ```
 
+Run `python3 -B tests/boot/abort.py --arena` separately to test insufficient
+contiguous memory on each architecture. The test presents a sparse 4 GiB
+block device to a 2 GiB guest. It checks that the driver reports the actual
+capacity, the partition releases the small grant before any mount, and the
+kernel reports the memory shortage. The original device and checksum cases
+remain part of the 30 supplemental boots.
+
 The host fixture tests receive the selected architecture names through
 `GLENDA_TEST_ARCHES`. The boot, binding and abort checks compare
 `slices.json` to the kernel and EFI loaders read back from the ESP. They

@@ -6,6 +6,7 @@ const M: u64 = 1 << 20;
 const G: u64 = 1 << 30;
 const ALIGN: u64 = 2 * M;
 pub const SMALL: u64 = 256 * M;
+pub const LARGE_VOLUMES: [u64; 3] = [4 * G, 6 * G, 8 * G];
 pub const LARGE_META: u64 = 32 * M;
 pub const ALLOCATOR: u64 = 0xffff_ffe0_0000_0000;
 const _: () = assert!(ALLOCATOR >= 0xffff_ffc0_0000_0000);
@@ -38,7 +39,7 @@ impl Layout {
             .filter(|&v| v <= 1 << 48)
             .ok_or("arena PA")?;
         let large = volume != SMALL;
-        if large && ![4 * G, 6 * G, 8 * G].contains(&volume) {
+        if large && !LARGE_VOLUMES.contains(&volume) {
             return Err("root device capacity");
         }
         // Code [0,64), banks [64,80), tables, then 16 MiB for loan,
@@ -75,6 +76,19 @@ impl Layout {
         })
     }
 
+    /// A small grant skips the early MMIO size hint. When the negotiated
+    /// capacity is valid but cannot fit, report the grant shortage during
+    /// normal device teardown. Never start I/O on a mismatched volume.
+    pub fn check_capacity(&self, grant: u64, reported: i64) -> Result<(), &'static str> {
+        if reported == self.volume as i64 {
+            return Ok(());
+        }
+        if grant < LARGE_VOLUMES[0] && LARGE_VOLUMES.contains(&(reported as u64)) {
+            return Err("resident arena capacity");
+        }
+        Err("root device capacity")
+    }
+
     pub fn end(self) -> u64 {
         self.extra + 32 * M
     }
@@ -91,6 +105,28 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn distinguish_fragmented_ram_from_a_wrong_disk() {
+        let layout = Layout::new(G, 2 * G, SMALL).unwrap();
+        assert_eq!(layout.check_capacity(2 * G, SMALL as i64), Ok(()));
+        for size in LARGE_VOLUMES {
+            assert_eq!(
+                layout.check_capacity(2 * G, size as i64),
+                Err("resident arena capacity")
+            );
+            assert_eq!(
+                layout.check_capacity(12 * G, size as i64),
+                Err("root device capacity")
+            );
+        }
+        for size in [-1, 0, SMALL as i64 - 4096, (5 * G) as i64] {
+            assert_eq!(
+                layout.check_capacity(2 * G, size),
+                Err("root device capacity")
+            );
+        }
+    }
 
     #[test]
     fn original() {

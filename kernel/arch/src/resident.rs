@@ -6,7 +6,7 @@ use crate::{
     leaf, machine,
     pages::{
         Pages,
-        layout::{ALLOCATOR, LARGE_META, Layout, SMALL},
+        layout::{ALLOCATOR, LARGE_META, LARGE_VOLUMES, Layout, SMALL},
     },
     paging::{PAGE, Tables},
     platform::{INITIAL, UART, fail, log},
@@ -172,7 +172,7 @@ pub fn run(
     // or unrecognized disk still traverses normal driver admission and
     // teardown. Never issue I/O before the negotiated size matches.
     let mut volume = SMALL;
-    if present[0] && bytes >= 4 << 30 {
+    if present[0] && bytes >= LARGE_VOLUMES[0] {
         // SAFETY: The checked MMIO grant is already present in the boot
         // root. Read the two little-endian virtio-blk capacity words only
         // on the known modern block transport.
@@ -191,7 +191,7 @@ pub fn run(
                 let low = u64::from(capacity.read_volatile());
                 let high = u64::from(capacity.add(1).read_volatile());
                 if let Some(size) = (low | high << 32).checked_mul(512)
-                    && [4 << 30, 6 << 30, 8 << 30].contains(&size)
+                    && LARGE_VOLUMES.contains(&size)
                 {
                     volume = size;
                 }
@@ -409,9 +409,7 @@ pub fn run(
         block = true;
         let capacity = host.block(3, layout.loan + 8 * M, 0);
         log(format_args!("GLENDA:ROOT_DEVICE bytes={capacity}"));
-        if capacity != volume as i64 {
-            return Err("root device capacity");
-        }
+        layout.check_capacity(bytes, capacity)?;
         host.session(epoch, &mut persona)
     })();
     // Attempt independent shutdown steps even if another device is stuck.
