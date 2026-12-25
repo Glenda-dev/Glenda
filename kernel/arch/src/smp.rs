@@ -9,11 +9,13 @@ use crate::{
     paging::Tables,
     platform::{fail, log},
 };
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicU8, Ordering};
 use glenda_core::boot::{BootInfo, MAX_CPUS};
 use spin::Once;
 
-static ACK: [AtomicBool; MAX_CPUS] = [const { AtomicBool::new(false) }; MAX_CPUS];
+const ONLINE: u8 = 1;
+const QUIESCENT: u8 = 2;
+static ACK: [AtomicU8; MAX_CPUS] = [const { AtomicU8::new(0) }; MAX_CPUS];
 static LAYOUT: Once<Layout> = Once::new();
 
 struct Layout {
@@ -98,13 +100,16 @@ pub fn start() {
             log(format_args!("secondary {} status {status}", cpu.hwid));
             fail("CPU start");
         }
-        let begin = machine::ticks();
-        while !ACK[cpu.index as usize].load(Ordering::Acquire) {
-            if machine::ticks().wrapping_sub(begin) >= layout.boot.clock_hz() {
-                fail("secondary did not acknowledge");
+        let await_state = |state| {
+            let begin = machine::ticks();
+            while ACK[cpu.index as usize].load(Ordering::Acquire) != state {
+                if machine::ticks().wrapping_sub(begin) >= layout.boot.clock_hz() {
+                    fail("secondary did not acknowledge");
+                }
+                core::hint::spin_loop();
             }
-            core::hint::spin_loop();
-        }
+        };
+        await_state(ONLINE);
         #[cfg(target_arch = "x86_64")]
         log(format_args!(
             "GLENDA:AP index={} apic={} root={:#x}",
@@ -112,6 +117,7 @@ pub fn start() {
         ));
         rendezvous::send(cpu.index as usize, layout.boot)
             .unwrap_or_else(|_| fail("cross-CPU Call send"));
+        await_state(QUIESCENT);
         count += 1;
     }
     #[cfg(target_arch = "x86_64")]
@@ -129,6 +135,7 @@ pub fn start() {
         count - 1,
         count - 1
     ));
+    log(format_args!("GLENDA:QUIESCENT peers={}", count - 1));
     log(format_args!("GLENDA:SMP"));
     log(format_args!(
         "online={count} boot_hwid={}",
@@ -144,7 +151,10 @@ pub(crate) extern "C" fn glenda_secondary_main(index: usize, hwid: u64) -> ! {
     {
         fail("secondary mismatch");
     }
-    ACK[index].store(true, Ordering::Release);
+    ACK[index].store(ONLINE, Ordering::Release);
     rendezvous::serve(index, layout.boot).unwrap_or_else(|_| fail("cross-CPU Call service"));
+    // The last reply has been published, all locks dropped. From this
+    // point the AP can only park; no scheduling permit is installed.
+    ACK[index].store(QUIESCENT, Ordering::Release);
     machine::park()
 }

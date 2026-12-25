@@ -127,7 +127,9 @@ class Guest:
     """Only the serial cable conveys input. Disk access stops before boot."""
 
     def __init__(self, arch, directory, disk, image=IMAGE, fixture=None, capture=False, extra=(), link=None,
-                 cmd_builder=None):
+                 cmd_builder=None, *, cpus=1):
+        require(cpus == 1 or (cpus in (4, 8) and cmd_builder is None), "invalid SMP launch")
+        self.cpus = cpus
         self.arch = arch
         self.directory = directory
         self.disk = disk
@@ -155,7 +157,7 @@ class Guest:
             require(self.disk and not self.link and not self.fixture, "ambiguous custom launch")
             cmd = self.cmd_builder(self.arch, self.image, self.disk, self.directory)
         else:
-            cmd = firmware(self.arch, media, self.directory, 1)
+            cmd = firmware(self.arch, media, self.directory, self.cpus)
             if self.link:
                 require(not self.fixture and not self.capture, "ambiguous network backends")
                 prefix = devices(self.arch, None, netdev=None)

@@ -118,6 +118,10 @@ pub fn run(
     index: &Approval<'_>,
     (handle, base, bytes): (u64, u64, u64),
 ) -> Result<(), &'static str> {
+    // A successful resident boot shuts down directly and never reaches
+    // the native user fixture. Complete AP startup on the kernel root
+    // before granting any service access to the arena or devices.
+    crate::smp::start();
     crate::preempt::finish();
     crate::sources::initialize(boot)?;
     log(format_args!(

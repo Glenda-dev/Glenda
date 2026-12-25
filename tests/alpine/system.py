@@ -312,8 +312,8 @@ def check_missing_root(serial):
             "rootless boot advanced or failed for an unrelated reason")
 
 
-def missing_root(arch, directory, image):
-    with Guest(arch, directory, None, image) as guest:
+def missing_root(arch, directory, image, *, cpus=1):
+    with Guest(arch, directory, None, image, cpus=cpus) as guest:
         guest.expect(b"GLENDA:FAIL root device unavailable", expect_failure=True)
         guest.shutdown()
     check_missing_root(bytes(guest.serial))
@@ -327,7 +327,7 @@ def required_calls(arch):
     return (59, 63, 64, 129, 139, 220, 221, 260)
 
 
-def check(arch, directory, image=IMAGE, offline=True):
+def check(arch, directory, image=IMAGE, offline=True, *, cpus=1):
     del offline
     directory = directory.resolve()
     directory.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -338,7 +338,7 @@ def check(arch, directory, image=IMAGE, offline=True):
     token = secrets.token_hex(12)
     report = dict(arch=arch, image=digest(image / "glenda.img"), manifest=digest(image / "boot.index"),
                   layer=layer, token=token)
-    with Guest(arch, directory/"A", disk, image) as guest:
+    with Guest(arch, directory/"A", disk, image, cpus=cpus) as guest:
         state, short, identity = shell(guest, token)
     a, images, events, exits = boot(arch, directory/"A", "/bin/sh")
     if arch == "riscv64":
@@ -357,7 +357,7 @@ def check(arch, directory, image=IMAGE, offline=True):
     report["A2"] = dict(wait=[37,143], interrupted_read=True, short_write=short)
     report["A3"] = dict(file=identity, after=after_a)
     record(directory/"A/gates.json",report)
-    with Guest(arch, directory/"B", disk, image) as guest:
+    with Guest(arch, directory/"B", disk, image, cpus=cpus) as guest:
         require(read(directory/"B/launch.json")["layer"] == after_a, "reboot on wrong root")
         b1, b2 = initialize(guest, token, identity)
     b, images, events, exits = boot(arch, directory/"B", "/sbin/init")
@@ -373,7 +373,7 @@ def check(arch, directory, image=IMAGE, offline=True):
     require(b1["mounts"] == snapshot["mounts"], "B mount table changed in serial")
     b1.update(mount_evidence=snapshot["mount_evidence"], boot=b, runlevels={name:dict(pid=pid, status=exits[pid]) for pid,name in stages},
               failures=[], after=filesystem(disk,"after-B.fsck.log"))
-    report.update(B1=b1, B2=b2, missing_root=missing_root(arch, directory/"missing", image))
+    report.update(B1=b1, B2=b2, missing_root=missing_root(arch, directory/"missing", image, cpus=cpus))
     require(digest(TARGET / "alpine" / arch / "system.ext4") == layer["source"],
             "changed original root")
     for stage in ("A","B","missing"):
