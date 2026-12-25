@@ -113,6 +113,10 @@ enum Action {
         presets: Vec<String>,
         #[arg(long)]
         test: bool,
+        /// Test an exported self-host image against a pinned builder report.
+        #[arg(long, num_args = 3, value_names = ["IMAGE", "EVIDENCE", "SHA256"],
+              requires_all = ["test", "live"])]
+        sealed: Vec<PathBuf>,
     },
     /// Build an isolated three-ISA signed Go runtime diagnostic ESP.
     GoDiagnostic,
@@ -406,7 +410,12 @@ fn run(cli: Cli) -> Result<()> {
         stage(5, media::assemble(binaries))?;
         return Ok(());
     }
-    if let Action::Media { presets, test } = &cli.command {
+    if let Action::Media {
+        presets,
+        test,
+        sealed,
+    } = &cli.command
+    {
         if cli.config.is_some() {
             return Err(anyhow::anyhow!("media takes named presets").context(Stage(2)));
         }
@@ -444,6 +453,21 @@ fn run(cli: Cli) -> Result<()> {
                 6,
                 tests(a, cli.offline, rev.as_deref(), cli.alpine, &arches),
             )?;
+        }
+        if !sealed.is_empty() {
+            // Keep the host tests and fixture preparation above. The guest
+            // already assembled and signed this product on its own work disk.
+            let mut cmd = Command::new("python3");
+            cmd.current_dir(&root)
+                .args(["-B", "tests/alpine/sealed.py", "main", "--sealed"])
+                .args(sealed);
+            for plan in &plans {
+                cmd.arg("--arch").arg(plan.isa().name());
+            }
+            if cli.offline {
+                cmd.arg("--offline");
+            }
+            return stage(6, exec(&mut cmd));
         }
         let mut binaries = Vec::new();
         for plan in &plans {
@@ -735,9 +759,28 @@ mod tests {
         .unwrap();
         assert!(live.offline && live.alpine && live.live);
         assert!(
-            matches!(live.command, Action::Media { test: true, presets } if presets.len() == 3)
+            matches!(live.command, Action::Media { test: true, presets, sealed } if presets.len() == 3 && sealed.is_empty())
         );
         assert!(Cli::try_parse_from(["glenda", "media", "only-one"]).is_err());
+    }
+
+    #[test]
+    fn sealed_media_requires_live_alpine_tests_and_three_arguments() {
+        let args = [
+            "glenda", "media", "a", "b", "c", "--sealed", "image", "report", "pin",
+        ];
+        let parse = |flags: &[&str]| Cli::try_parse_from(args.iter().chain(flags));
+        assert!(parse(&["--test", "--alpine", "--live"]).is_ok());
+        assert!(parse(&["--alpine", "--live"]).is_err());
+        assert!(parse(&["--test", "--alpine"]).is_err());
+        assert!(parse(&["--test", "--live"]).is_err());
+        assert!(
+            Cli::try_parse_from([
+                "glenda", "media", "a", "b", "--test", "--alpine", "--live", "--sealed", "image",
+                "report"
+            ])
+            .is_err()
+        );
     }
 
     #[test]

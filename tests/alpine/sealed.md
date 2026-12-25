@@ -1,0 +1,28 @@
+# 验收来宾构建的通用介质
+
+使用完整的三架构 Glenda 自举输出。原有 `tests/alpine/verify.sh --offline --amd64` 路径保持本机构建和签装。增加 `--sealed` 后，仍运行原有宿主测试、Alpine 根卷和动态探针准备、63 次主验收及 30 次补测。跳过宿主重新编译和签装待验系统。N2 仍要求来宾真实访问 Alpine 公网仓库。
+
+先用 [自举证据检查程序](../../tools/selfhost/evidence.py) 在停机工作卷上复核原始记录、Git 提交、依赖清单、镜像和三架构重启。妥善保管输出的公开 JSON，另经可信渠道固定其 SHA-256。自举有多次续建时，按从早到晚的顺序重复传入 `--previous`。下例假设首次成功，环境变量 `REPORT_SHA256` 指向事先固定的自举 report.json 摘要。
+
+```sh
+python3 -B tools/selfhost/evidence.py "$BUILD" --bootstrap "$BOOTSTRAP" \
+    --inputs "$INPUTS" --disk "$DISK" --sha256 "$REPORT_SHA256" --output "$BUILDER_JSON"
+```
+
+在仓库根目录使用原始导出的 media 目录、上述 JSON 和独立保存的摘要 `BUILDER_SHA256`。不得将待测目录内临时计算的摘要作为信任依据。只读预检不启动来宾。
+
+```sh
+python3 -B tests/alpine/sealed.py check --sealed "$BUILD/media" "$BUILDER_JSON" "$BUILDER_SHA256"
+tests/alpine/verify.sh --offline --amd64 --sealed "$BUILD/media" "$BUILDER_JSON" "$BUILDER_SHA256"
+```
+
+预检限定三架构、24 个模块、27 条绑定、75 份随介质导出的独立 ELF，并核对 ESP、装载器、FatELF 切片及整个 product.json 的摘要。验证环境须匹配自举检查记录，包括各架构配置、固件、QEMU 版本和 AMD64 加速器选择。预检依赖已固定的自举证据，运行中的签名批准和错误绑定拒绝仍由原有引导与串口检查验证。不要在验收期间修改源码或介质。
+
+成功后，批次目录内的 `sealed-public.json` 把自举来源、主验收和补测摘要绑定在一起。`product_commit` 是来宾从 GitHub 取得的产品提交。`harness_commit`、`harness_modified` 和 `harness_worktree_sha256` 标识执行验收时的宿主源码，对应 `main-public.json` 中的提交和工作树。两个提交可以不同。旧产品仍须完整通过现行验收。保留私有批次目录和原始介质，单独固定输出的封存 SHA-256。只发布公开摘要。
+
+使用受信任的封存摘要回放全部记录。回放重新核验 N2 签名、串口、日志摘要、引导次数及两份公开报告，不运行虚拟机。
+
+```sh
+python3 -B tests/alpine/sealed.py replay --sealed "$BUILD/media" "$BUILDER_JSON" "$BUILDER_SHA256" \
+    --batch "$BATCH" --sha256 "$SEALED_SHA256"
+```

@@ -1,0 +1,137 @@
+"""Sealed product and cross-run isolation tests. No guests or network needed."""
+from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import sealed
+from accept import write
+
+
+H = "a"*64
+ARCHES = sorted(sealed.ARCHES)
+
+
+class SealedTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.image = self.root/"guest media"
+        (self.image/"bin").mkdir(parents=True)
+        self.evidence = self.root/"builder.json"
+        self.product = dict(image=H, manifest=H, catalog=dict(sha256=H, modules=list(range(24))),
+                            platform="test", resolved=list(range(27)),
+                            slices={a:dict(loader_sha256=H) for a in ARCHES},
+                            products={a:dict(elfs={"system/kernel.elf": H} |
+                                                  {str(n):H for n in range(24)}) for a in ARCHES})
+        write(self.root/"product.json", self.product)
+        self.sha = sealed.digest(self.root/"product.json")
+        attempt = dict(arch="aarch64", workload="glenda", commit="d"*40, build_exit=0,
+                       report=H, log=H, git_log=H, serial=H, bootstrap="b"*64, before_fsck=H, after_fsck=H)
+        product = dict(image=H, manifest=H, kernel_fatelf=H, modules=24, routes=27, input_files=1,
+                       input_manifest_sha256=H, reboots={a:dict(root=H, after=H, boot=H, fsck=H,
+                                                              kernel=H, loader=H) for a in ARCHES})
+        self.builder = dict(format="glenda-builder-evidence-1", remote=sealed.REMOTE,
+                            stopped_volume_rechecked=True, product_sha256=self.sha,
+                            attempts=[attempt | dict(build_exit=1), attempt], product=product)
+        write(self.evidence, self.builder)
+        self.args = [self.image, self.evidence, sealed.digest(self.evidence)]
+        self.source = sealed.validate(self.builder, self.product)
+        self.main = dict(status="pass", boot_count=63, live=True, offline_signature_recheck=True,
+                         same_revision=True, product_sha256=self.sha, platform="test", image=H,
+                         manifest=H, results=dict.fromkeys(ARCHES), worktree_sha256=H,
+                         commit="e"*40, modified=False, acceptance_sha256=H)
+        self.extra = dict(status="pass", boot_count=30, public_sha256=H, image=H, manifest=H,
+                          results=dict.fromkeys(ARCHES))
+
+    def test_builder_chain_and_reboots(self):
+        for path, bad in [
+            (("stopped_volume_rechecked",), False), (("remote",), "other"),
+            (("attempts", 0, "commit"), "c"*40), (("attempts", 0, "build_exit"), 0),
+            (("attempts", 1, "build_exit"), 2), (("attempts", 1, "workload"), "linux"),
+            (("attempts", 1, "bootstrap"), H), (("attempts", 1, "log"), "bad"),
+            (("product", "reboots"), {}), (("product", "image"), "0"*64),
+            (("product", "reboots", "x86_64", "kernel"), "f"*64),
+            (("product", "reboots", "riscv64", "loader"), "f"*64),
+        ]:
+            with self.subTest(path=path):
+                candidate = deepcopy(self.builder)
+                item = candidate
+                for key in path[:-1]:
+                    item = item[key]
+                item[path[-1]] = bad
+                with self.assertRaises(ValueError):
+                    sealed.validate(candidate, self.product)
+
+    def test_media_requires_own_products_and_trusted_digest(self):
+        with patch.object(sealed.accept.media, "media_arches"), \
+             patch.object(sealed.accept, "inspect", return_value=self.product) as inspect:
+            self.assertEqual(sealed.inspect(self.args)["product_commit"], "d"*40)
+            self.product["platform"] = "other"
+            with self.assertRaises(ValueError):
+                sealed.inspect(self.args)
+            inspect.reset_mock()
+            (self.image/"bin").rmdir()
+            with self.assertRaises(ValueError):
+                sealed.inspect(self.args)
+            (self.image/"bin").symlink_to(self.root)
+            with self.assertRaises(ValueError):
+                sealed.inspect(self.args)
+            self.evidence.write_bytes(self.evidence.read_bytes()+b" ")
+            with self.assertRaises(ValueError):
+                sealed.inspect(self.args)
+            inspect.assert_not_called()
+
+    def test_main_keeps_live_and_rechecks_image(self):
+        args = SimpleNamespace(arch=ARCHES, sealed=self.args, offline=True)
+        with patch.object(sealed, "inspect", side_effect=[self.source, {}]), \
+             patch.object(sealed.subprocess, "run") as run:
+            with self.assertRaises(ValueError):
+                sealed.run(args)
+            cmd = run.call_args.args[0]
+            self.assertTrue(run.call_args.kwargs["check"])
+            self.assertIn("--live", cmd)
+            self.assertIn("--offline", cmd)
+            self.assertEqual(cmd[cmd.index("--image")+1], self.image)
+            self.assertEqual(cmd.count("--arch"), 3)
+            args.arch = ARCHES[:2]
+            with self.assertRaises(ValueError):
+                sealed.run(args)
+            run.assert_called_once()
+
+    def test_split_revision_and_batch(self):
+        result = sealed.bind(self.source, self.main, self.extra, H, H)
+        self.assertEqual((result["product_commit"], result["harness_commit"], result["boot_count"]),
+                         ("d"*40, "e"*40, 93))
+        for bad in (dict(platform="other"), dict(boot_count=62), dict(live=False),
+                    dict(offline_signature_recheck=False), dict(same_revision=False)):
+            with self.assertRaises(ValueError):
+                sealed.bind(self.source, self.main | bad, self.extra, H, H)
+        for bad in (dict(public_sha256="0"*64), dict(boot_count=29), dict(manifest="0"*64)):
+            with self.assertRaises(ValueError):
+                sealed.bind(self.source, self.main, self.extra | bad, H, H)
+
+    def test_replay_requires_authenticated_main_and_matching_supplement(self):
+        public = self.root/"main-public.json"
+        write(public, self.main)
+        anchor = sealed.digest(public)
+        self.extra["public_sha256"] = anchor
+        write(self.root/"supplement-public.json", self.extra)
+        with patch.object(sealed.audit, "audit", return_value=self.main) as main, \
+             patch.object(sealed.supplement, "audit", return_value=self.extra) as extra:
+            sealed.review(self.root, self.source, anchor, True)
+            main.assert_called_once_with(self.root/"main", H, authenticate=True)
+            extra.assert_called_once_with(self.root/"supplement", public, anchor)
+            extra.return_value = self.extra | dict(evidence_sha256="f"*64)
+            with self.assertRaises(ValueError):
+                sealed.review(self.root, self.source, anchor, True)
+            main.return_value = self.main | dict(evidence_sha256="f"*64)
+            with self.assertRaises(ValueError):
+                sealed.review(self.root, self.source, anchor, True)
+
+
+if __name__ == "__main__":
+    unittest.main()
