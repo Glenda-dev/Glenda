@@ -93,3 +93,21 @@ for v in trial control; do
     python3 -B tests/selfhost/rustc.py --replay --output "$D/$v-rust"
 done
 ```
+
+## 常规系统服务对照
+
+同一对启动盘另跑了 [13 项服务负载](../../tests/bench/guest.py)。每架构单独执行 AB、BA、AB 三轮，共 18 次启动。每次都从独立 Alpine 副本启动，完成后复读全部串口记录、命令、退出状态、原始计时和工作负载哈希。此处以两张对照盘和三个源根卷的实际哈希核对，结果只衡量这一组变更。完整系统验收另见 [Alpine 记录](alpine.md)。
+
+| 架构 | fork、exec、wait 对照中位数 | 试验中位数 | 13 项加速比几何平均 | 试验组 sleep 3 宿主单核占用中位数 |
+| --- | ---: | ---: | ---: | ---: |
+| ARM64 | 37.59 ms | 31.48 ms | 1.0211× | 5.18% |
+| RV64 | 32.64 ms | 29.17 ms | 1.0102× | 3.92% |
+| AMD64 | 34.90 ms | 30.19 ms | 1.0006× | 5.18% |
+
+新进程装入可执行文件受益较多。常规系统服务的整体变动小得多，AMD64 的 fstat 加速比为 0.960×。三个时点只能说明这台主机本次采样的结果。[逐项耗时、校验摘要及空闲 CPU 样本](vm-service-results.json)保留了所有三轮观测。可按以下命令生成和独立回放。BEFORE 和 AFTER 指前述两套介质所在目录，OUT 需为全新目录。本次选择宿主 CPU 37，工作卷放在宿主 tmpfs 上，测试未衡量物理磁盘的写入延迟。
+
+```sh
+taskset -c 37 python3 -B tests/bench/compare.py --before "$BEFORE" --after "$AFTER" \
+    --output "$OUT" --repetitions 3 aarch64 riscv64 x86_64
+python3 -B tests/bench/replay.py "$OUT" --before "$BEFORE" --after "$AFTER"
+```
