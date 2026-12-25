@@ -1,13 +1,18 @@
 """Run or review the isolated four-module LLGo diagnostic."""
 import argparse
 import json
+import os
+import subprocess
 from pathlib import Path
 
 from go_runtime import SLICE, boot, digest, members
 from media import PLATFORMS, TARGET, check, media_arches, read
 
 ROLES = tuple("go-chain-" + suffix for suffix in "abcd")
-SCHEMA = "glenda-go-chain-v6"
+SCHEMA = "glenda-go-chain-v7"
+SHADOW = "glenda-go-chain-v6"
+PEAKS = {"aarch64": "80,80,80,80", "riscv64": "64,80,64,64", "x86_64": "96,96,80,96"}
+REVIEW = b"review=1 llgo=36993b18d86e4b77221249972831fdeec2773038 llvm=23.1.7\n"
 REVOKED = "glenda-go-chain-v5"
 RESUMED = "glenda-go-chain-v4"
 BOUND = "glenda-go-chain-v3"
@@ -15,7 +20,21 @@ CARRIER = "glenda-go-chain-v2"
 LEGACY = "glenda-go-chain-v1"
 
 
-def inspect(target):
+def audit(source, code):
+    def run(*args):
+        return subprocess.check_output([*args, "audit.elf"], cwd=source,
+                                       env=dict(os.environ, LC_ALL="C"))
+
+    check((source / "review.txt").read_bytes() == REVIEW, "different Step review")
+    check(len(code) >= 64 and code[40:48] == bytes(8) and code[58:64] == bytes(6)
+          and run("llvm-strip", "--strip-sections", "-o", "-") == code, "different stripped Step")
+    check(run("llvm-readelf", "--stack-sizes") == (source / "stack.txt").read_bytes(),
+          "different compiler stack records")
+    check(run("llvm-objdump", "--disassemble", "--no-show-raw-insn") ==
+          (source / "disassembly.txt").read_bytes(), "different disassembly")
+
+
+def inspect(target, schema=SCHEMA):
     image = target / "image/glenda-go-chain-diagnostic/debug/universal"
     disk = image / "glenda.img"
     arches = media_arches(image)
@@ -40,15 +59,18 @@ def inspect(target):
         for arch, code in members(fat, arches).items():
             source = target / "go-chain-diagnostic" / arch / name
             check(code == (source / "module.elf").read_bytes(), "changed module")
-            slices[arch]["roles"][name] = {file: digest((source / file).read_bytes())
-                                            for file in ("module.elf", "checked.ll", "stack.txt")}
-    return disk, dict(schema=SCHEMA, esp_sha256=digest(disk.read_bytes()),
+            files = ("module.elf", "checked.ll", "stack.txt")
+            if schema == SCHEMA:
+                audit(source, code)
+                files += ("audit.elf", "review.txt", "disassembly.txt")
+            slices[arch]["roles"][name] = {f: digest((source / f).read_bytes()) for f in files}
+    return disk, dict(schema=schema, esp_sha256=digest(disk.read_bytes()),
                       index_sha256=digest(raw), slices=slices)
 
 
 def events(arch, index, *, schema=SCHEMA):
     legacy = schema == LEGACY
-    resumed = schema in (RESUMED, REVOKED, SCHEMA)
+    resumed = schema in (RESUMED, REVOKED, SHADOW, SCHEMA)
     return ["GLENDA:GO_RUNTIME_CHECK", "GLENDA:APPROVED",
             f"GLENDA:CHAIN_ID machine={PLATFORMS[arch][0]} index={index}",
             *("GLENDA:MODULE " + role for role in ROLES),
@@ -61,11 +83,13 @@ def events(arch, index, *, schema=SCHEMA):
             "GLENDA:CHAIN_CALL trace=12343234321 reply=18 busy=2",
             "GLENDA:CHAIN_DENY cycle=1 alias=1 quota=1 pool=1 short=1 foreign=1 replay=0",
             *([] if legacy else [f"GLENDA:NATIVE_SLICE principal=16384 seq={9 if resumed else 5}",
+                                 *([f"GLENDA:CHAIN_STACK review=1 bytes={PEAKS[arch]} samples=105"]
+                                   if schema == SCHEMA else []),
                                  *(["GLENDA:CHAIN_REVOKE order=432 unknown=3 effects=1 replay=0",
                                     "GLENDA:CHAIN_BIND routes=3 calls=19 withdrawn=3"]
-                                   if schema in (REVOKED, SCHEMA) else []),
+                                   if schema in (REVOKED, SHADOW, SCHEMA) else []),
                                  "GLENDA:CHAIN_DRAIN thread=1 bindings=0"]),
-            *(["GLENDA:CHAIN_STW entry=28 body=28 exit=24 retired=4 live=0"] if schema == SCHEMA else []),
+            *(["GLENDA:CHAIN_STW entry=28 body=28 exit=24 retired=4 live=0"] if schema in (SHADOW, SCHEMA) else []),
             *("GLENDA:UNLOAD " + role for role in reversed(ROLES)),
             "GLENDA:USER_REPLY", "GLENDA:USER_CANCEL", "GLENDA:USER", "GLENDA:PASS"]
 
@@ -79,7 +103,7 @@ def verify(serial, arch, index, *, schema=SCHEMA):
             match = SLICE.fullmatch(line)
             check(match is not None, "invalid chain carrier timing")
             run, wall = map(int, match.groups()[-2:])
-            expired = schema in (RESUMED, REVOKED, SCHEMA) and match.group(3) == "5"
+            expired = schema in (RESUMED, REVOKED, SHADOW, SCHEMA) and match.group(3) == "5"
             elapsed += wall
             check(run <= wall and elapsed < 2_000_000_000, "chain wall deadline")
             check(run >= 64_000_000 if expired else 0 < run < 64_000_000, "wrong chain slice")
@@ -111,16 +135,14 @@ def main():
     action.add_argument("--output", type=Path)
     action.add_argument("--review", type=Path)
     version = parser.add_mutually_exclusive_group()
-    for number, schema in enumerate((LEGACY, CARRIER, BOUND, RESUMED, REVOKED), 1):
+    for number, schema in enumerate((LEGACY, CARRIER, BOUND, RESUMED, REVOKED, SHADOW), 1):
         version.add_argument(f"--legacy-v{number}", dest="legacy", action="store_const",
                              const=schema, help=f"review version {number} only")
     args = parser.parse_args()
     if args.legacy and not args.review:
         parser.error("legacy schemas require --review")
-    disk, evidence = inspect(args.target.resolve())
+    disk, evidence = inspect(args.target.resolve(), args.legacy or SCHEMA)
     print("Inspected chain ESP", evidence["esp_sha256"], flush=True)
-    if args.legacy:
-        evidence["schema"] = args.legacy
     if args.review:
         review(args.review, evidence)
     if args.output:

@@ -9,14 +9,17 @@ use glenda_core::{
     cspace::{BUSY, EndpointAccess::Send, EndpointClient, EndpointLease, Space},
     invoke::DENIED,
 };
-use glenda_module::{Approval, GO_CHAIN};
+use glenda_module::{Approval, GO_CHAIN, chain::Bound};
 use spin::Mutex;
 static CURRENT: AtomicPtr<Chain> = AtomicPtr::new(core::ptr::null_mut());
 
 const COUNT: usize = GO_CHAIN.len();
 const SLOT: u64 = MAX_IMAGE / COUNT as u64;
-static IMAGES: Mutex<Option<[glenda_module::Image; COUNT]>> = Mutex::new(None);
-const LOCAL: u64 = 256; // compiler stack-size sections for all three leaf functions
+struct Loaded {
+    image: glenda_module::Image,
+    bound: Bound,
+}
+static IMAGES: Mutex<Option<[Loaded; COUNT]>> = Mutex::new(None);
 const GATE: u64 = 16 << 10; // diagnostic allowance for the trusted Rust adapter
 const EXIT: u64 = 16 << 10;
 const SEND: u64 = 1 << 10;
@@ -50,7 +53,8 @@ pub(super) fn run(
         if image.name != name {
             return Err("chain identity");
         }
-        images[i] = Some(image);
+        let bound = glenda_module::chain::admit(boot.machine(), i, CODE + offset, &image, memory)?;
+        images[i] = Some(Loaded { image, bound });
         log(format_args!("GLENDA:MODULE {name}"));
     }
     require(IMAGES.lock().replace(images.map(Option::unwrap)).is_none());
@@ -73,7 +77,8 @@ pub(crate) fn map(tables: &mut crate::paging::Tables) -> Result<(), &'static str
     let specs = IMAGES.lock();
     let images = specs.as_ref().ok_or("missing authenticated chain")?;
     let arena = super::ARENA.get().ok_or("missing arena")?;
-    for (i, image) in images.iter().enumerate() {
+    for (i, loaded) in images.iter().enumerate() {
+        let image = &loaded.image;
         if image.name != GO_CHAIN[i] {
             return Err("chain order");
         }
@@ -88,8 +93,8 @@ static SERVICES: [Mutex<Option<Service>>; COUNT] = [const { Mutex::new(None) }; 
 // work or guest code runs until all administrative handles are closed.
 pub(crate) fn register(root: Root, a: &mut Space<4>) {
     let specs = IMAGES.lock();
-    for (i, image) in specs.as_ref().unwrap().iter().enumerate() {
-        let service = Service::new(root, a, i, image.entry);
+    for (i, loaded) in specs.as_ref().unwrap().iter().enumerate() {
+        let service = Service::new(root, a, i, loaded.image.entry, loaded.bound);
         if let Some(target) = &service.target {
             SERVICES[i - 1].lock().as_mut().unwrap().session = Some(target.route.session());
         }
@@ -100,7 +105,7 @@ pub(crate) fn execute(root: Root) {
     let entries = {
         let specs = IMAGES.lock();
         let images = specs.as_ref().unwrap();
-        core::array::from_fn(|i| images[i].entry)
+        core::array::from_fn(|i| images[i].image.entry)
     };
     exercise(entries, root);
     root.check(root.principal);
@@ -132,12 +137,13 @@ struct Target {
     alias: EndpointClient,
 }
 struct Service {
+    bound: Bound,
     target: Option<Target>,
     send: EndpointClient,
     session: Option<Session>,
 }
 impl Service {
-    fn new(root: Root, a: &mut Space<4>, i: usize, entry: u64) -> Self {
+    fn new(root: Root, a: &mut Space<4>, i: usize, entry: u64, bound: Bound) -> Self {
         let owner = principal(root, i);
         let install = |space: &mut Space<4>| {
             space
@@ -147,6 +153,7 @@ impl Service {
         };
         if i == 0 {
             return Self {
+                bound,
                 target: None,
                 send: install(a),
                 session: None,
@@ -178,6 +185,7 @@ impl Service {
             space,
         };
         Self {
+            bound,
             target: Some(target),
             send,
             session: None,
@@ -217,12 +225,14 @@ struct Frame {
 
 #[repr(C)]
 struct Chain {
-    gate: extern "C" fn(*mut Chain, usize, u64, u64) -> u64,
+    gate: unsafe extern "C" fn(*mut Chain, usize, u64, u64) -> u64,
     services: [Service; COUNT],
     frames: [Option<Frame>; COUNT - 1],
     depth: usize,
     active: [bool; COUNT],
     serial: u64,
+    outer_sp: u64,
+    samples: u64,
     frame_limit: usize,
     case: Case,
     trace: u64,
@@ -243,6 +253,7 @@ fn stack_ok(root: Root, sp: u64, lower: u64, local: u64) -> bool {
             .is_some_and(|(a, n)| a >= n)
 }
 
+#[inline(always)]
 fn sp() -> u64 {
     let value: u64;
     // SAFETY: Read the live stack pointer without modifying it.
@@ -420,11 +431,12 @@ impl Chain {
         } else {
             from + 1
         };
+        let local = self.services[target].bound.peak();
         let floor = match case {
             Case::Short => stack
-                .checked_sub(LOCAL + GATE + EXIT - 1)?
+                .checked_sub(local + GATE + EXIT - 1)?
                 .max(self.root.lower),
-            Case::Exact => stack.checked_sub(LOCAL + GATE + EXIT)?.max(self.root.lower),
+            Case::Exact => stack.checked_sub(local + GATE + EXIT)?.max(self.root.lower),
             _ => self.root.lower,
         };
         let client = match case {
@@ -446,7 +458,7 @@ impl Chain {
         // is committed after all per-target checks, never on a rejected hop.
         if self.active[target]
             || self.depth >= self.frame_limit
-            || !stack_ok(self.root, stack, floor, LOCAL)
+            || !stack_ok(self.root, stack, floor, local)
         {
             self.services[from]
                 .with_space(self.root, |s| s.complete_endpoint(&send))
@@ -507,7 +519,26 @@ impl Chain {
     }
 }
 
-extern "C" fn gate(ptr: *mut Chain, role: usize, method: u64, value: u64) -> u64 {
+// SAFETY: The approved bridge supplies the same four C ABI arguments on
+// all entries. Preserve the original link and capture SP in argument five
+// before the Rust adapter has any prologue or local stack allocation.
+#[unsafe(naked)]
+unsafe extern "C" fn gate(_ptr: *mut Chain, _role: usize, _method: u64, _value: u64) -> u64 {
+    #[cfg(target_arch = "aarch64")]
+    core::arch::naked_asm!("mov x4, sp", "b {}", sym checked_gate);
+    #[cfg(target_arch = "riscv64")]
+    core::arch::naked_asm!("mv a4, sp", "tail {}", sym checked_gate);
+    #[cfg(target_arch = "x86_64")]
+    core::arch::naked_asm!("mov r8, rsp", "jmp {}", sym checked_gate);
+}
+
+extern "C" fn checked_gate(
+    ptr: *mut Chain,
+    role: usize,
+    method: u64,
+    value: u64,
+    incoming: u64,
+) -> u64 {
     let stack = sp();
     require(!ptr.is_null() && ptr == CURRENT.load(Ordering::Acquire));
     // SAFETY: The trusted bridge passes the same root carrier at every hop.
@@ -515,6 +546,27 @@ extern "C" fn gate(ptr: *mut Chain, role: usize, method: u64, value: u64) -> u64
     let state = unsafe { &mut *ptr };
     require((state.root.lower..state.root.top).contains(&stack) && state.owner() == role);
     state.root.check(principal(state.root, role));
+    let before = if role == 0 {
+        state.outer_sp
+    } else {
+        state.frames[role - 1].as_ref().unwrap().sp
+    };
+    let bound = state.services[role].bound;
+    // Only B's first call retains the Go frame. Its second call and
+    // A/C's sole call tail-branch after restoring the handler stack.
+    let expected = match method {
+        0 => bound.body(),
+        1 if role == 1 && state.trace == 12 => bound.body(),
+        1..=3 => bound.direct(),
+        _ => fail("Step method"),
+    };
+    require(
+        before.is_multiple_of(16)
+            && before.checked_sub(incoming) == Some(expected)
+            && expected <= bound.peak()
+            && stack <= incoming,
+    );
+    state.samples += 1;
     if method == 2 {
         shadow::enter(state.root, role, value, stack);
         return 1;
@@ -565,6 +617,8 @@ fn exercise(entries: [u64; COUNT], root: Root) {
         depth: 0,
         active: [false; COUNT],
         serial: 0,
+        outer_sp: sp(),
+        samples: 0,
         frame_limit: COUNT - 1,
         case: Case::Normal,
         trace: 0,
@@ -573,6 +627,12 @@ fn exercise(entries: [u64; COUNT], root: Root) {
         rejected: false,
     };
     require(!stack_ok(root, root.top, root.lower, u64::MAX));
+    require(stack_ok(
+        root,
+        state.outer_sp,
+        root.lower,
+        state.services[0].bound.peak(),
+    ));
     for case in [
         Case::Normal,
         Case::Cycle,
@@ -737,6 +797,12 @@ pub(crate) fn retire(old: glenda_core::carrier::Instance, root: &mut Space<4>) -
         return Err(STALE);
     }
     shadow::revoke();
+    require(state.samples == 105);
+    let [a, b, c, d] = state.services.each_ref().map(|s| s.bound.peak());
+    log(format_args!(
+        "GLENDA:CHAIN_STACK review=1 bytes={a},{b},{c},{d} samples={}",
+        state.samples
+    ));
     slot.take();
     log(format_args!(
         "GLENDA:CHAIN_REVOKE order={order} unknown={unknown} effects=1 replay=0"

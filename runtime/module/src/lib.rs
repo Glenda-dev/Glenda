@@ -9,6 +9,7 @@ use elf::{ElfBytes, abi::*, endian::LittleEndian, file::Class, relocation::RelaI
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
+pub mod chain;
 pub mod resident;
 
 type Result<T> = core::result::Result<T, &'static str>;
