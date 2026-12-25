@@ -3,7 +3,7 @@
 import hashlib
 import json
 
-from media import TARGET, media_arches
+from media import TARGET, check_remote_calls, media_arches
 
 
 def sha256(path):
@@ -31,6 +31,7 @@ def verify(arch, profile, image):
         if report.get(key) != value:
             raise ValueError(f"{directory} has a missing or stale {key}")
     lines = log.read_text(errors="replace").splitlines()
+    check_remote_calls(lines, expected["cpus"], log)
     required = ["GLENDA:MODULE execution", "GLENDA:UNLOAD execution",
                 "GLENDA:MODULE virtio-blk", f"GLENDA:BLOCK_READ {block}",
                 "GLENDA:UNLOAD virtio-blk", "GLENDA:USER_REPLY",

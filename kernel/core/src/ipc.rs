@@ -9,6 +9,8 @@ use crate::{
     invoke::{DENIED, INVALID, RANGE, Reply, UNSUPPORTED, WRONG_TYPE},
 };
 
+mod call;
+pub use call::{AcceptCall, CallDelivery, CallTarget, Caller};
 pub mod native;
 mod short;
 pub use short::Accept;
@@ -305,7 +307,8 @@ pub struct Channel<'a, const N: usize, const C: usize> {
     event_seq: u64,
     closed: bool,
     completion: Notification<4>,
-    short: Option<short::Flight>,
+    direct: Option<short::Flight>,
+    calls: call::Rendezvous,
     accepting: Option<short::Registration>,
     last_wait: u64,
 }
@@ -345,7 +348,8 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
             event_seq: 1,
             closed: false,
             completion: Notification::new(notify_oid),
-            short: None,
+            direct: None,
+            calls: call::Rendezvous::new(),
             accepting: None,
             last_wait: 0,
         })
@@ -430,7 +434,7 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
         let reserved = self.head - self.tail;
         if self.head == u64::MAX
             || u64::MAX - self.event_seq <= reserved
-            || u64::MAX - self.completion.seq <= reserved + u64::from(self.short_active())
+            || u64::MAX - self.completion.seq <= reserved + u64::from(self.direct_active())
         {
             return Err(EXHAUSTED);
         }
@@ -568,6 +572,9 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
         if r.principal == 0 || r.instance == 0 || r.space.partition() != self.sender.partition() {
             return Err(DENIED);
         }
+        if rights & RECV != 0 {
+            self.calls.authorize(r)?;
+        }
         Ok(())
     }
 
@@ -634,7 +641,7 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
 
     pub fn check<const D: usize>(&self, r: Receiver<D>, id: u64, now: u64) -> Result<Reply, i64> {
         self.authorize(r, RECV)?;
-        if let Some(f) = self.short_by_id(r, id)? {
+        if let Some(f) = self.direct_by_id(r, id)? {
             return Ok(Reply(0, f.cancel as u64, u64::MAX));
         }
         let req = &self.requests[self.delivered(r, id)?];
@@ -658,11 +665,11 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
         input: Option<&Control>,
     ) -> Result<(), i64> {
         self.authorize(r, RECV)?;
-        if self.short_by_id(r, id)?.is_some() {
+        if self.direct_by_id(r, id)?.is_some() {
             if length != 0 {
                 return Err(INVALID);
             }
-            self.finish_short(Reply(0, business, value));
+            self.finish_direct(Reply(0, business, value));
             return Ok(());
         }
         let data = reply_bytes(length, input)?;
@@ -684,8 +691,8 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
             3 => CLOSED,
             _ => return Err(INVALID),
         };
-        if self.short_by_id(r, id)?.is_some() {
-            self.finish_short(Reply::error(status));
+        if self.direct_by_id(r, id)?.is_some() {
+            self.finish_direct(Reply::error(status));
             return Ok(());
         }
         let i = self.delivered(r, id)?;
@@ -707,7 +714,11 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
         Ok(())
     }
     pub fn drained(&self) -> bool {
-        self.closed && self.head == self.tail && !self.short_active() && self.accepting.is_none()
+        self.closed
+            && self.head == self.tail
+            && !self.direct_active()
+            && self.accepting.is_none()
+            && self.calls.idle()
     }
 }
 
@@ -794,8 +805,11 @@ pub fn exercise() -> Result<(), i64> {
             return Err(INVALID);
         }
     }
-    Ok(())
+    call::exercise(&mut c, h, &mut receiver)
 }
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod call_tests;

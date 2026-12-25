@@ -2,16 +2,24 @@
 //! across sleep and supplies the current receiver context again at commit.
 use super::*;
 
+/// Short and Call share a physical slot. Their collection keys never alias.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Kind {
+    Short(u64),
+    Call(Caller),
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Flight {
-    cookie: u64,
+    pub(super) kind: Kind,
     lease: u64,
-    id: u64,
-    principal: u64,
-    instance: u64,
+    pub(super) id: u64,
+    pub(super) principal: u64,
+    pub(super) instance: u64,
     pub(super) cancel: bool,
-    pending: bool,
-    result: Option<Reply>,
+    pub(super) pending: bool,
+    pub(super) abandoned: bool,
+    pub(super) result: Option<Reply>,
 }
 
 #[derive(Clone, Copy)]
@@ -20,7 +28,7 @@ pub(super) struct Registration {
     head: u64,
     deadline: u64,
     cpu: u64,
-    principal: u64,
+    pub(super) principal: u64,
     instance: u64,
     h: u64,
 }
@@ -45,6 +53,9 @@ impl<const N: usize, const C: usize> Channel<'_, N, C> {
         }
         if expired(deadline, now) {
             return Err(TIMEOUT);
+        }
+        if self.calls.waiting(r.principal) {
+            return Err(BUSY);
         }
         if self.accepting.is_some() {
             return Err(NO_RESOURCE);
@@ -106,7 +117,7 @@ impl<const N: usize, const C: usize> Channel<'_, N, C> {
         if cookie == 0 {
             return Err(INVALID);
         }
-        if self.short.is_some() {
+        if self.direct.is_some() {
             return Err(BUSY);
         }
         if self.closed {
@@ -122,36 +133,50 @@ impl<const N: usize, const C: usize> Channel<'_, N, C> {
         {
             return Err(AGAIN);
         }
+        let id = self.reserve_direct(h, r, Kind::Short(cookie))?;
+        self.accepting = None;
+        Ok([0, v.tag, id, op, a, b])
+    }
+
+    /// Reserve a reply and completion signal before removing the waiter.
+    /// The channel borrows a non-recycling sequence across window epochs.
+    pub(super) fn reserve_direct<const D: usize>(
+        &mut self,
+        h: u64,
+        r: Receiver<D>,
+        kind: Kind,
+    ) -> Result<u64, i64> {
+        debug_assert!(self.direct.is_none());
         if u64::MAX - self.completion.seq <= self.head - self.tail {
             return Err(EXHAUSTED);
         }
         let id = self.replies.checked_add(1).ok_or(EXHAUSTED)?;
         let lease = self.sender.admit(h, SEND)?;
         *self.replies = id;
-        self.accepting = None;
-        self.short = Some(Flight {
-            cookie,
+        self.direct = Some(Flight {
+            kind,
             lease,
             id,
             principal: r.principal,
             instance: r.instance,
             cancel: false,
             pending: false,
+            abandoned: false,
             result: None,
         });
-        Ok([0, v.tag, id, op, a, b])
+        Ok(id)
     }
 
-    pub(super) fn short_active(&self) -> bool {
-        self.short.is_some_and(|f| f.result.is_none())
+    pub(super) fn direct_active(&self) -> bool {
+        self.direct.is_some_and(|f| f.result.is_none())
     }
 
-    pub(super) fn short_by_id<const D: usize>(
+    pub(super) fn direct_by_id<const D: usize>(
         &self,
         r: Receiver<D>,
         id: u64,
     ) -> Result<Option<Flight>, i64> {
-        let Some(f) = self.short.filter(|f| f.id == id && f.result.is_none()) else {
+        let Some(f) = self.direct.filter(|f| f.id == id && f.result.is_none()) else {
             return Ok(None);
         };
         if f.principal != r.principal {
@@ -163,9 +188,13 @@ impl<const N: usize, const C: usize> Channel<'_, N, C> {
         Ok(Some(f))
     }
 
-    pub(super) fn finish_short(&mut self, result: Reply) {
-        let f = self.short.as_mut().unwrap();
-        self.sender.complete(f.lease).expect("live Short lease");
+    pub(super) fn finish_direct(&mut self, result: Reply) {
+        let f = self.direct.as_mut().unwrap();
+        self.sender.complete(f.lease).expect("live direct lease");
+        if f.abandoned {
+            self.direct = None;
+            return;
+        }
         f.result = Some(result);
         if f.pending {
             self.completion.publish(1)
@@ -173,13 +202,16 @@ impl<const N: usize, const C: usize> Channel<'_, N, C> {
     }
 
     pub fn resume_short(&mut self) -> Result<Reply, i64> {
-        let f = self.short.as_mut().filter(|f| !f.pending).ok_or(STALE)?;
+        let f = self.direct.as_mut().filter(|f| !f.pending).ok_or(STALE)?;
+        let Kind::Short(cookie) = f.kind else {
+            return Err(STALE);
+        };
         if let Some(result) = f.result {
-            self.short = None;
+            self.direct = None;
             return Ok(result);
         }
         f.pending = true;
-        Ok(Reply(-16, f.cookie, 1))
+        Ok(Reply(-16, cookie, 1))
     }
 
     pub fn cancel_short(&mut self, epoch: u64, cookie: u64) -> Result<(), i64> {
@@ -187,9 +219,9 @@ impl<const N: usize, const C: usize> Channel<'_, N, C> {
             return Err(STALE);
         }
         let f = self
-            .short
+            .direct
             .as_mut()
-            .filter(|f| f.cookie == cookie && f.result.is_none())
+            .filter(|f| f.kind == Kind::Short(cookie) && f.result.is_none())
             .ok_or(STALE)?;
         f.cancel = true;
         Ok(())
@@ -200,11 +232,11 @@ impl<const N: usize, const C: usize> Channel<'_, N, C> {
             return Err(STALE);
         }
         let f = self
-            .short
-            .filter(|f| f.cookie == cookie && f.pending)
+            .direct
+            .filter(|f| f.kind == Kind::Short(cookie) && f.pending)
             .ok_or(STALE)?;
         let result = f.result.ok_or(AGAIN)?;
-        self.short = None;
+        self.direct = None;
         Ok(result)
     }
 }

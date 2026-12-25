@@ -4,7 +4,7 @@ use super::*;
 use crate::{cspace::REVOKED, invoke::BAD_HANDLE};
 use std::{sync::Mutex, thread};
 
-fn sq(cookie: u64) -> Record {
+pub(super) fn sq(cookie: u64) -> Record {
     let mut s = [0; 128];
     s[0] = 1;
     put(&mut s, 8, cookie);
@@ -12,7 +12,7 @@ fn sq(cookie: u64) -> Record {
     s
 }
 
-fn fixture(f: impl FnOnce(&mut Channel<16, 16>, Receiver<4>)) {
+pub(super) fn fixture(f: impl FnOnce(&mut Channel<16, 16>, Receiver<4>)) {
     let mut a = Space::new(42);
     a.install(1, 7, 6, SEND | 8, false).unwrap();
     a.install(2, 8, 7, WAIT, false).unwrap();

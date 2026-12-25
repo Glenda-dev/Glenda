@@ -56,6 +56,21 @@ impl EndpointLease {
 }
 
 impl<const N: usize> Space<N> {
+    /// Protected identity shared by bindings and cached endpoint clients.
+    /// Allocating it is a cold operation and moves no handles.
+    pub(crate) fn ensure_instance(&mut self) -> Result<u64, i64> {
+        if self.instance == 0 {
+            self.instance = NEXT_INSTANCE
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_add(1))
+                .map_err(|_| EXHAUSTED)?;
+        }
+        Ok(self.instance)
+    }
+
+    pub(crate) fn identity(&self) -> u64 {
+        self.instance
+    }
+
     pub fn endpoint_client(&mut self, principal: u64, h: u64) -> Result<EndpointClient, i64> {
         if principal == 0 {
             return Err(INVALID);
@@ -65,11 +80,7 @@ impl<const N: usize> Space<N> {
         if view.ty != ENDPOINT {
             return Err(WRONG_TYPE);
         }
-        if self.instance == 0 {
-            self.instance = NEXT_INSTANCE
-                .try_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_add(1))
-                .map_err(|_| EXHAUSTED)?;
-        }
+        self.ensure_instance()?;
         Ok(EndpointClient {
             instance: self.instance,
             principal,

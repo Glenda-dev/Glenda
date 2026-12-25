@@ -2,6 +2,8 @@
 //! acknowledges its hardware identity and final translation root only after
 //! retiring that mapping. No initial execution budget is granted to a sibling.
 
+mod rendezvous;
+
 use crate::{
     machine,
     paging::{PAGE, Tables},
@@ -64,6 +66,7 @@ pub fn start() {
     let Some(layout) = LAYOUT.get() else {
         return;
     };
+    rendezvous::prepare().unwrap_or_else(|_| fail("cross-CPU Call setup"));
     let mut count = 1;
     for cpu in layout.boot.cpus().filter(|c| c.flags == 2) {
         let record = layout
@@ -84,11 +87,19 @@ pub fn start() {
             }
             core::hint::spin_loop();
         }
+        rendezvous::send(cpu.index as usize, layout.boot)
+            .unwrap_or_else(|_| fail("cross-CPU Call send"));
         count += 1;
     }
     if count != layout.boot.cpus().filter(|c| c.flags & 2 != 0).count() {
         fail("offline boot CPU");
     }
+    log(format_args!(
+        "GLENDA:CALL_REMOTE peers={} immediate={} deferred={}",
+        count - 1,
+        count - 1,
+        count - 1
+    ));
     log(format_args!("GLENDA:SMP"));
     log(format_args!(
         "online={count} boot_hwid={}",
@@ -105,5 +116,6 @@ extern "C" fn glenda_secondary_main(index: usize, hwid: u64) -> ! {
         fail("secondary mismatch");
     }
     ACK[index].store(true, Ordering::Release);
+    rendezvous::serve(index, layout.boot).unwrap_or_else(|_| fail("cross-CPU Call service"));
     machine::park()
 }

@@ -205,8 +205,8 @@ impl Chain {
                 && self.owner() == 2
                 && self.active == [true, true, true, false],
         );
-        for i in 0..2 {
-            let frame = self.frames[i].as_ref().unwrap();
+        for (i, frame) in self.frames.iter().take(2).enumerate() {
+            let frame = frame.as_ref().unwrap();
             require(
                 frame.entered
                     && frame.caller == i

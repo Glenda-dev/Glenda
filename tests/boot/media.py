@@ -96,6 +96,14 @@ def log_path(arch, name):
     return report / f"{name}.log"
 
 
+def check_remote_calls(lines, cpus, log):
+    peers = cpus - 1
+    expected = ([f"GLENDA:CALL_REMOTE peers={peers} immediate={peers} deferred={peers}"]
+                if peers else [])
+    actual = [line for line in lines if line.startswith("GLENDA:CALL_REMOTE")]
+    check(actual == expected, f"cross-CPU Call records, see {log}")
+
+
 def topology(disk, arches):
     """Boot the unmodified universal disk with no root data device."""
     with tempfile.TemporaryDirectory(dir=TARGET) as directory:
@@ -108,6 +116,7 @@ def topology(disk, arches):
                 lines = log.read_text(errors="replace").splitlines()
                 check(any(s.endswith(f" cpus={cpus}") for s in lines), f"CPU count, see {log}")
                 check(("GLENDA:SMP" in lines) == (cpus > 1), f"SMP state, see {log}")
+                check_remote_calls(lines, cpus, log)
                 if cpus > 1:
                     check(any(s.startswith(f"online={cpus} boot_hwid=") for s in lines),
                           f"missing CPU acknowledgements, see {log}")
