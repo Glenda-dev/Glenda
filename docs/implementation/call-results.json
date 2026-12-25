@@ -1,0 +1,2111 @@
+{
+  "config": {
+    "model": "Intel(R) Xeon(R) CPU E5-2696 v3 @ 2.30GHz",
+    "kernel": "7.0.14-15-pve",
+    "topology": [
+      {
+        "cpu": 31,
+        "package": "1",
+        "core": "20",
+        "siblings": "31,67",
+        "llc": "18-35,54-71",
+        "node": "node1",
+        "governor": "performance"
+      },
+      {
+        "cpu": 32,
+        "package": "1",
+        "core": "24",
+        "siblings": "32,68",
+        "llc": "18-35,54-71",
+        "node": "node1",
+        "governor": "performance"
+      },
+      {
+        "cpu": 5,
+        "package": "0",
+        "core": "8",
+        "siblings": "5,41",
+        "llc": "0-17,36-53",
+        "node": "node0",
+        "governor": "performance"
+      }
+    ],
+    "rustc": "rustc 1.103.0-nightly (9431e4e32 2026-12-23)",
+    "core": "038107fee0e001e5253d69bc0118cbf3cb5f33001bfb7f83ba536c6af6cd6555",
+    "probe": "0ad05b0bfd850802dc7eacc2e7b689cc7a04528035f21b98fa2f930679db7615",
+    "rounds": 5,
+    "warmup": 512,
+    "measured": 4096
+  },
+  "percentiles": [
+    50.0,
+    95.0,
+    99.0,
+    99.9
+  ],
+  "micro_ns": {
+    "short": [
+      142.42,
+      142.57,
+      142.92,
+      142.3,
+      154.82
+    ],
+    "call": [
+      209.95,
+      210.69,
+      215.08,
+      209.86,
+      223.5
+    ],
+    "queue": [
+      323.03,
+      322.54,
+      322.72,
+      322.37,
+      322.87
+    ],
+    "fallback": [
+      360.01,
+      358.51,
+      358.54,
+      359.84,
+      359.0
+    ],
+    "pre_take": [
+      377.01,
+      373.91,
+      374.43,
+      374.72,
+      374.1
+    ],
+    "miss": [
+      26.44,
+      26.35,
+      26.34,
+      26.38,
+      26.79
+    ],
+    "check_flight": [
+      17.38,
+      17.47,
+      17.52,
+      17.43,
+      17.45
+    ],
+    "clock_pair": [
+      47.1,
+      47.1,
+      47.1,
+      47.17,
+      47.14
+    ],
+    "lookup_pair": [
+      14.91,
+      14.87,
+      14.87,
+      14.9,
+      14.89
+    ],
+    "lease": [
+      39.14,
+      39.91,
+      39.9,
+      39.21,
+      39.08
+    ],
+    "copy_record": [
+      5.0,
+      5.0,
+      5.01,
+      5.07,
+      5.01
+    ],
+    "clear_control_and_copy": [
+      19.77,
+      19.79,
+      19.8,
+      26.64,
+      19.79
+    ]
+  },
+  "cases": {
+    "31-short": {
+      "rounds": [
+        {
+          "wall_ns": 74903239,
+          "total_ns": [
+            9381,
+            11306,
+            14023,
+            20926
+          ],
+          "ops_s": 54684,
+          "round": 0,
+          "peer": 31,
+          "mode": "short",
+          "sha256": "3a657e63c8298f83c5c78529389690f6409e2e6865afd0fbbe9b6bd5d40f0eee",
+          "cpu_us": 89264,
+          "voluntary": 18457,
+          "involuntary": 16053
+        },
+        {
+          "wall_ns": 75194988,
+          "total_ns": [
+            9395,
+            10438,
+            13125,
+            16299
+          ],
+          "ops_s": 54472,
+          "round": 1,
+          "peer": 31,
+          "mode": "short",
+          "sha256": "bb9f4db851495bc53898310783322ebda0514f5aa655258ec3f7a9ba1fd601df",
+          "cpu_us": 88758,
+          "voluntary": 18451,
+          "involuntary": 16197
+        },
+        {
+          "wall_ns": 73529298,
+          "total_ns": [
+            9319,
+            10215,
+            12805,
+            18146
+          ],
+          "ops_s": 55706,
+          "round": 2,
+          "peer": 31,
+          "mode": "short",
+          "sha256": "f767ec300de11888d05187b34ad9a7b922cd511502ff50fae7d5c7d9e209145b",
+          "cpu_us": 87438,
+          "voluntary": 18453,
+          "involuntary": 15942
+        },
+        {
+          "wall_ns": 73500660,
+          "total_ns": [
+            9313,
+            10262,
+            13044,
+            16472
+          ],
+          "ops_s": 55727,
+          "round": 3,
+          "peer": 31,
+          "mode": "short",
+          "sha256": "46d63264fda7cb4e4ab403ae0cb018b793a2c88ca432e33fa1c5b2871ce0803f",
+          "cpu_us": 87210,
+          "voluntary": 18458,
+          "involuntary": 15921
+        },
+        {
+          "wall_ns": 74078764,
+          "total_ns": [
+            9369,
+            9605,
+            13678,
+            20386
+          ],
+          "ops_s": 55292,
+          "round": 4,
+          "peer": 31,
+          "mode": "short",
+          "sha256": "46852d36ac2c91e0fd615a6acb1cd1f0583367ed1998304b8281f977c930be3a",
+          "cpu_us": 87635,
+          "voluntary": 18454,
+          "involuntary": 16022
+        }
+      ],
+      "ns": {
+        "prepare": [
+          46,
+          53,
+          61,
+          126
+        ],
+        "send": [
+          81,
+          96,
+          120,
+          241
+        ],
+        "notify_receiver": [
+          1120,
+          4293,
+          6105,
+          8133
+        ],
+        "handoff_receiver": [
+          2039,
+          2314,
+          3082,
+          6034
+        ],
+        "decode": [
+          49,
+          66,
+          68,
+          115
+        ],
+        "reply": [
+          80,
+          96,
+          111,
+          198
+        ],
+        "notify_caller": [
+          1116,
+          4254,
+          5155,
+          8146
+        ],
+        "handoff_caller": [
+          2047,
+          2310,
+          3078,
+          5885
+        ],
+        "finish": [
+          29,
+          69,
+          71,
+          94
+        ],
+        "total": [
+          9356,
+          10369,
+          13362,
+          18786
+        ]
+      },
+      "median_ops_s": 55292
+    },
+    "31-call": {
+      "rounds": [
+        {
+          "wall_ns": 75889500,
+          "total_ns": [
+            9444,
+            12344,
+            14850,
+            22041
+          ],
+          "ops_s": 53973,
+          "round": 0,
+          "peer": 31,
+          "mode": "call",
+          "sha256": "6f096519f477f5d84bb3736230941b64494c464d50428fb71cf47526bc4c2f65",
+          "cpu_us": 92754,
+          "voluntary": 18451,
+          "involuntary": 16249
+        },
+        {
+          "wall_ns": 74532183,
+          "total_ns": [
+            9445,
+            10406,
+            13832,
+            18973
+          ],
+          "ops_s": 54956,
+          "round": 1,
+          "peer": 31,
+          "mode": "call",
+          "sha256": "f6945f624d853b54adcf9731d4b6fb53aaa772cd6fd07be7a7886f5b71e6ad70",
+          "cpu_us": 88296,
+          "voluntary": 18454,
+          "involuntary": 16051
+        },
+        {
+          "wall_ns": 75099424,
+          "total_ns": [
+            9556,
+            10564,
+            13286,
+            20618
+          ],
+          "ops_s": 54541,
+          "round": 2,
+          "peer": 31,
+          "mode": "call",
+          "sha256": "a0bbad9e855ff5da71cebf8f5abc3c5c9a740553bf8d41ba73cf562930dd91ab",
+          "cpu_us": 88773,
+          "voluntary": 18449,
+          "involuntary": 16255
+        },
+        {
+          "wall_ns": 75978136,
+          "total_ns": [
+            9504,
+            10641,
+            13832,
+            18637
+          ],
+          "ops_s": 53910,
+          "round": 3,
+          "peer": 31,
+          "mode": "call",
+          "sha256": "f2a6d8fb7bb4bc539014591687a4be5e2ecf3cb5d5a98347040c3e1d176e677e",
+          "cpu_us": 89770,
+          "voluntary": 18456,
+          "involuntary": 16342
+        },
+        {
+          "wall_ns": 75010641,
+          "total_ns": [
+            9494,
+            10383,
+            13483,
+            16999
+          ],
+          "ops_s": 54606,
+          "round": 4,
+          "peer": 31,
+          "mode": "call",
+          "sha256": "76f11e6d41afc0166ba7c44b96ccda8ecd0a18beff239e78cbeeea0d557111c0",
+          "cpu_us": 88458,
+          "voluntary": 18449,
+          "involuntary": 16101
+        }
+      ],
+      "ns": {
+        "prepare": [
+          46,
+          79,
+          85,
+          150
+        ],
+        "send": [
+          172,
+          230,
+          258,
+          472
+        ],
+        "notify_receiver": [
+          4175,
+          4365,
+          6174,
+          8362
+        ],
+        "handoff_receiver": [
+          2036,
+          2341,
+          3157,
+          6448
+        ],
+        "decode": [
+          45,
+          71,
+          73,
+          144
+        ],
+        "reply": [
+          79,
+          95,
+          117,
+          257
+        ],
+        "notify_caller": [
+          606,
+          4300,
+          4856,
+          8338
+        ],
+        "handoff_caller": [
+          2256,
+          2329,
+          3167,
+          6509
+        ],
+        "finish": [
+          30,
+          71,
+          79,
+          110
+        ],
+        "total": [
+          9487,
+          10613,
+          13843,
+          20598
+        ]
+      },
+      "median_ops_s": 54541
+    },
+    "31-queue": {
+      "rounds": [
+        {
+          "wall_ns": 76140342,
+          "total_ns": [
+            9650,
+            11612,
+            14213,
+            23112
+          ],
+          "ops_s": 53795,
+          "round": 0,
+          "peer": 31,
+          "mode": "queue",
+          "sha256": "f2c88f76661d794e166bfd90dca540f8387e331968ce5e9e506e2a55bee12371",
+          "cpu_us": 90200,
+          "voluntary": 18458,
+          "involuntary": 16143
+        },
+        {
+          "wall_ns": 75452654,
+          "total_ns": [
+            9612,
+            10727,
+            13868,
+            20623
+          ],
+          "ops_s": 54286,
+          "round": 1,
+          "peer": 31,
+          "mode": "queue",
+          "sha256": "e8c408be80fb0ad9e29b5eef09f5cbb9504972b79a3422212a82e338a55eeb2d",
+          "cpu_us": 89628,
+          "voluntary": 18449,
+          "involuntary": 16130
+        },
+        {
+          "wall_ns": 74487131,
+          "total_ns": [
+            9568,
+            10567,
+            12776,
+            16249
+          ],
+          "ops_s": 54989,
+          "round": 2,
+          "peer": 31,
+          "mode": "queue",
+          "sha256": "fe88ab3ebc9d5330042c979f27a0dd745e1db878cab204b8bbb34037cbc0c42b",
+          "cpu_us": 88074,
+          "voluntary": 18455,
+          "involuntary": 16026
+        },
+        {
+          "wall_ns": 74623481,
+          "total_ns": [
+            9596,
+            10453,
+            13383,
+            19349
+          ],
+          "ops_s": 54889,
+          "round": 3,
+          "peer": 31,
+          "mode": "queue",
+          "sha256": "08a1f45995552a66ff376ef9cdb5f15a99e42d566babc3cccec4823672333c46",
+          "cpu_us": 88123,
+          "voluntary": 18456,
+          "involuntary": 16048
+        },
+        {
+          "wall_ns": 75735250,
+          "total_ns": [
+            9670,
+            10846,
+            13987,
+            22560
+          ],
+          "ops_s": 54083,
+          "round": 4,
+          "peer": 31,
+          "mode": "queue",
+          "sha256": "d368c73ba2c1fe951e9e0669375ea615f44b2133b2acefa62546a66b0275e1f5",
+          "cpu_us": 89594,
+          "voluntary": 18463,
+          "involuntary": 16116
+        }
+      ],
+      "ns": {
+        "prepare": [
+          23,
+          33,
+          43,
+          107
+        ],
+        "send": [
+          139,
+          158,
+          196,
+          346
+        ],
+        "notify_receiver": [
+          1112,
+          4310,
+          6158,
+          8457
+        ],
+        "handoff_receiver": [
+          2256,
+          2320,
+          3089,
+          6213
+        ],
+        "decode": [
+          159,
+          172,
+          189,
+          315
+        ],
+        "reply": [
+          127,
+          152,
+          185,
+          261
+        ],
+        "notify_caller": [
+          1138,
+          4289,
+          5299,
+          9006
+        ],
+        "handoff_caller": [
+          2046,
+          2324,
+          3100,
+          5802
+        ],
+        "finish": [
+          58,
+          68,
+          84,
+          177
+        ],
+        "total": [
+          9621,
+          10723,
+          13695,
+          22036
+        ]
+      },
+      "median_ops_s": 54286
+    },
+    "31-fallback": {
+      "rounds": [
+        {
+          "wall_ns": 74928119,
+          "total_ns": [
+            9619,
+            10167,
+            14483,
+            21666
+          ],
+          "ops_s": 54666,
+          "round": 0,
+          "peer": 31,
+          "mode": "fallback",
+          "sha256": "7e2edcc46c250c96416fcf4b4ceada463af20c40b30700e316c838047f1ee7e0",
+          "cpu_us": 88983,
+          "voluntary": 18459,
+          "involuntary": 16010
+        },
+        {
+          "wall_ns": 75527781,
+          "total_ns": [
+            9668,
+            10714,
+            13822,
+            16845
+          ],
+          "ops_s": 54232,
+          "round": 1,
+          "peer": 31,
+          "mode": "fallback",
+          "sha256": "37bb36440664b457b527dd13e3b517d67335d827fd4436dadd821c70edd86e58",
+          "cpu_us": 89629,
+          "voluntary": 18454,
+          "involuntary": 16109
+        },
+        {
+          "wall_ns": 75893578,
+          "total_ns": [
+            9638,
+            11066,
+            13380,
+            20389
+          ],
+          "ops_s": 53970,
+          "round": 2,
+          "peer": 31,
+          "mode": "fallback",
+          "sha256": "9a63106ad04ae1e176af7082dcbcd05185db4d6b53c5a209b820e45fdbb77b5a",
+          "cpu_us": 89812,
+          "voluntary": 18459,
+          "involuntary": 16125
+        },
+        {
+          "wall_ns": 75351161,
+          "total_ns": [
+            9640,
+            11026,
+            13629,
+            22107
+          ],
+          "ops_s": 54359,
+          "round": 3,
+          "peer": 31,
+          "mode": "fallback",
+          "sha256": "cff26d557a94b9ffa51d3754bca2e80997d94fbb6592adbbf66778b06c1ac0a3",
+          "cpu_us": 89215,
+          "voluntary": 18447,
+          "involuntary": 16078
+        },
+        {
+          "wall_ns": 75765972,
+          "total_ns": [
+            9710,
+            10256,
+            13969,
+            21048
+          ],
+          "ops_s": 54061,
+          "round": 4,
+          "peer": 31,
+          "mode": "fallback",
+          "sha256": "d95992a88702220a2ffab4cb235057d96afaa8a9ef9993ceee67bb132296798c",
+          "cpu_us": 89581,
+          "voluntary": 18456,
+          "involuntary": 16063
+        }
+      ],
+      "ns": {
+        "prepare": [
+          23,
+          37,
+          38,
+          109
+        ],
+        "send": [
+          180,
+          208,
+          248,
+          440
+        ],
+        "notify_receiver": [
+          1127,
+          4331,
+          6116,
+          8927
+        ],
+        "handoff_receiver": [
+          2064,
+          2343,
+          3056,
+          6231
+        ],
+        "decode": [
+          153,
+          167,
+          193,
+          295
+        ],
+        "reply": [
+          123,
+          152,
+          191,
+          331
+        ],
+        "notify_caller": [
+          1128,
+          4273,
+          4428,
+          8447
+        ],
+        "handoff_caller": [
+          2071,
+          2332,
+          3062,
+          6127
+        ],
+        "finish": [
+          64,
+          84,
+          87,
+          162
+        ],
+        "total": [
+          9655,
+          10665,
+          13715,
+          21119
+        ]
+      },
+      "median_ops_s": 54232
+    },
+    "31-pre_take": {
+      "rounds": [
+        {
+          "wall_ns": 78226875,
+          "total_ns": [
+            9580,
+            13566,
+            18481,
+            27615
+          ],
+          "ops_s": 52361,
+          "round": 0,
+          "peer": 31,
+          "mode": "pre_take",
+          "sha256": "b494b09ef92e92ad098c2aa1c83e0decf5baf5b0ed4bf9c6996982a05c848a37",
+          "cpu_us": 92606,
+          "voluntary": 18454,
+          "involuntary": 16165
+        },
+        {
+          "wall_ns": 75712604,
+          "total_ns": [
+            9613,
+            11248,
+            13568,
+            16423
+          ],
+          "ops_s": 54099,
+          "round": 1,
+          "peer": 31,
+          "mode": "pre_take",
+          "sha256": "3c83bfb6c9b72dc44ee23c233d5551c448154e817e8b70473d62c49d37f61a8f",
+          "cpu_us": 89961,
+          "voluntary": 18451,
+          "involuntary": 16128
+        },
+        {
+          "wall_ns": 74678196,
+          "total_ns": [
+            9550,
+            9759,
+            12930,
+            15591
+          ],
+          "ops_s": 54849,
+          "round": 2,
+          "peer": 31,
+          "mode": "pre_take",
+          "sha256": "5d4238de1ad9058451d75cf250bb01db0c96bc187f96708a8cd286ac885ea2e3",
+          "cpu_us": 88332,
+          "voluntary": 18451,
+          "involuntary": 16065
+        },
+        {
+          "wall_ns": 77887486,
+          "total_ns": [
+            9672,
+            13254,
+            13691,
+            21393
+          ],
+          "ops_s": 52589,
+          "round": 3,
+          "peer": 31,
+          "mode": "pre_take",
+          "sha256": "78d9b13873e1dfbaaefbaadf386bb13846973ccfb8cbd4704d08339a9062dd5a",
+          "cpu_us": 95072,
+          "voluntary": 18452,
+          "involuntary": 15869
+        },
+        {
+          "wall_ns": 75071218,
+          "total_ns": [
+            9600,
+            9965,
+            13011,
+            16396
+          ],
+          "ops_s": 54562,
+          "round": 4,
+          "peer": 31,
+          "mode": "pre_take",
+          "sha256": "2634593880fce8017c4dd1b148de3bfb022a3ee2c86af5c7286e4291046fcbd8",
+          "cpu_us": 88770,
+          "voluntary": 18451,
+          "involuntary": 16081
+        }
+      ],
+      "ns": {
+        "prepare": [
+          88,
+          104,
+          148,
+          218
+        ],
+        "send": [
+          242,
+          277,
+          384,
+          623
+        ],
+        "notify_receiver": [
+          4151,
+          5130,
+          6185,
+          8889
+        ],
+        "handoff_receiver": [
+          2031,
+          2814,
+          3262,
+          5606
+        ],
+        "decode": [
+          50,
+          71,
+          76,
+          131
+        ],
+        "reply": [
+          130,
+          168,
+          236,
+          386
+        ],
+        "notify_caller": [
+          740,
+          4264,
+          5215,
+          7648
+        ],
+        "handoff_caller": [
+          2268,
+          2332,
+          3289,
+          5957
+        ],
+        "finish": [
+          65,
+          109,
+          129,
+          187
+        ],
+        "total": [
+          9602,
+          11901,
+          14380,
+          21101
+        ]
+      },
+      "median_ops_s": 54099
+    },
+    "32-call": {
+      "rounds": [
+        {
+          "wall_ns": 99046927,
+          "total_ns": [
+            11925,
+            14959,
+            20023,
+            31506
+          ],
+          "ops_s": 41354,
+          "round": 0,
+          "peer": 32,
+          "mode": "call",
+          "sha256": "76f3c1a653a35c55a525a41ba2b30ea7709c770cbe300baa2fd7f273853c857e",
+          "cpu_us": 122349,
+          "voluntary": 18435,
+          "involuntary": 3
+        },
+        {
+          "wall_ns": 74845192,
+          "total_ns": [
+            9369,
+            9997,
+            10948,
+            13460
+          ],
+          "ops_s": 54726,
+          "round": 1,
+          "peer": 32,
+          "mode": "call",
+          "sha256": "d1137706603b92d15e2e9ecf688b536ff0a9c2c3dd6e85fda7b7f7540570d633",
+          "cpu_us": 88907,
+          "voluntary": 18439,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 91775590,
+          "total_ns": [
+            11209,
+            13460,
+            16041,
+            21554
+          ],
+          "ops_s": 44631,
+          "round": 2,
+          "peer": 32,
+          "mode": "call",
+          "sha256": "588735296b46f9bc1ce4408cbe44fab8acfc5eec6939b8444ea51fc3a3740293",
+          "cpu_us": 107984,
+          "voluntary": 18435,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 75981113,
+          "total_ns": [
+            9377,
+            9858,
+            11472,
+            14394
+          ],
+          "ops_s": 53908,
+          "round": 3,
+          "peer": 32,
+          "mode": "call",
+          "sha256": "86f8176b565e54fcbff75997fb63db04fdfb1a8a673f65fb898e6e7b7168c803",
+          "cpu_us": 89682,
+          "voluntary": 18437,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 74567244,
+          "total_ns": [
+            9326,
+            9621,
+            10964,
+            14096
+          ],
+          "ops_s": 54930,
+          "round": 4,
+          "peer": 32,
+          "mode": "call",
+          "sha256": "3f232a39c4f985c294e33f4177cb791b401e71047a5d0a0cea28a9177d31d895",
+          "cpu_us": 87513,
+          "voluntary": 18436,
+          "involuntary": 1
+        }
+      ],
+      "ns": {
+        "prepare": [
+          80,
+          136,
+          196,
+          339
+        ],
+        "send": [
+          446,
+          772,
+          971,
+          1155
+        ],
+        "notify_receiver": [
+          1129,
+          1677,
+          1903,
+          4455
+        ],
+        "handoff_receiver": [
+          3137,
+          5135,
+          6219,
+          9922
+        ],
+        "decode": [
+          121,
+          147,
+          173,
+          353
+        ],
+        "reply": [
+          184,
+          291,
+          369,
+          675
+        ],
+        "notify_caller": [
+          1168,
+          1567,
+          1785,
+          4246
+        ],
+        "handoff_caller": [
+          3148,
+          5576,
+          7064,
+          11846
+        ],
+        "finish": [
+          82,
+          119,
+          145,
+          341
+        ],
+        "total": [
+          9482,
+          13238,
+          15486,
+          23598
+        ]
+      },
+      "median_ops_s": 53908
+    },
+    "32-queue": {
+      "rounds": [
+        {
+          "wall_ns": 123091921,
+          "total_ns": [
+            15280,
+            17440,
+            24199,
+            275614
+          ],
+          "ops_s": 33276,
+          "round": 0,
+          "peer": 32,
+          "mode": "queue",
+          "sha256": "f481a8b47b162c596da0f178a7cd0282c7bf334569e77dcadc7436a341081d04",
+          "cpu_us": 144220,
+          "voluntary": 18438,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 75061518,
+          "total_ns": [
+            9488,
+            9826,
+            11389,
+            14109
+          ],
+          "ops_s": 54569,
+          "round": 1,
+          "peer": 32,
+          "mode": "queue",
+          "sha256": "2f38c4b0aaeb04e4830b7868305183c7efeda1e32c5134a6416724cbd5a8354b",
+          "cpu_us": 88752,
+          "voluntary": 18437,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 76095235,
+          "total_ns": [
+            9581,
+            9956,
+            11774,
+            15816
+          ],
+          "ops_s": 53827,
+          "round": 2,
+          "peer": 32,
+          "mode": "queue",
+          "sha256": "8358cdb782a3867c117bf85fe5d4d115bf2d670c2cb02404191ddcdd4f8edea6",
+          "cpu_us": 90431,
+          "voluntary": 18438,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 75687884,
+          "total_ns": [
+            9519,
+            9947,
+            11301,
+            14414
+          ],
+          "ops_s": 54117,
+          "round": 3,
+          "peer": 32,
+          "mode": "queue",
+          "sha256": "ba1ca5ad63c1a517fa7d667d737dc72aa8b6ec6957a900749fe518810ccf6595",
+          "cpu_us": 89464,
+          "voluntary": 18437,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 77269242,
+          "total_ns": [
+            9698,
+            10026,
+            12146,
+            15675
+          ],
+          "ops_s": 53009,
+          "round": 4,
+          "peer": 32,
+          "mode": "queue",
+          "sha256": "4c1662ea9f5358b7de470c0ebf81e3caad2730802fde480ffb4acaef32001a01",
+          "cpu_us": 90272,
+          "voluntary": 18438,
+          "involuntary": 2
+        }
+      ],
+      "ns": {
+        "prepare": [
+          23,
+          56,
+          73,
+          113
+        ],
+        "send": [
+          238,
+          556,
+          668,
+          854
+        ],
+        "notify_receiver": [
+          1251,
+          1648,
+          1860,
+          6818
+        ],
+        "handoff_receiver": [
+          3107,
+          5239,
+          6004,
+          27956
+        ],
+        "decode": [
+          320,
+          488,
+          568,
+          855
+        ],
+        "reply": [
+          226,
+          408,
+          461,
+          756
+        ],
+        "notify_caller": [
+          1166,
+          1558,
+          1678,
+          3874
+        ],
+        "handoff_caller": [
+          3160,
+          5728,
+          6664,
+          11671
+        ],
+        "finish": [
+          168,
+          359,
+          413,
+          666
+        ],
+        "total": [
+          9624,
+          15743,
+          17497,
+          46197
+        ]
+      },
+      "median_ops_s": 53827
+    },
+    "32-fallback": {
+      "rounds": [
+        {
+          "wall_ns": 101770503,
+          "total_ns": [
+            12392,
+            15630,
+            19432,
+            26355
+          ],
+          "ops_s": 40247,
+          "round": 0,
+          "peer": 32,
+          "mode": "fallback",
+          "sha256": "7270bd4ab2ef713136bbec1805c34e00a9f78652c8fe12898758a50c1aefbc09",
+          "cpu_us": 120928,
+          "voluntary": 18436,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 75820399,
+          "total_ns": [
+            9603,
+            10030,
+            11829,
+            14180
+          ],
+          "ops_s": 54022,
+          "round": 1,
+          "peer": 32,
+          "mode": "fallback",
+          "sha256": "0642488e645102ab095b5273c7cb81d23f56c72844deeabd1ea5f4effd9e1614",
+          "cpu_us": 89498,
+          "voluntary": 18437,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 76280555,
+          "total_ns": [
+            9653,
+            10092,
+            11416,
+            13665
+          ],
+          "ops_s": 53697,
+          "round": 2,
+          "peer": 32,
+          "mode": "fallback",
+          "sha256": "76b6df67e658558b389b9b67faa599f32bd725d81696dd61f66aa011107e42f8",
+          "cpu_us": 90248,
+          "voluntary": 18437,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 76951825,
+          "total_ns": [
+            9652,
+            10444,
+            12683,
+            19223
+          ],
+          "ops_s": 53228,
+          "round": 3,
+          "peer": 32,
+          "mode": "fallback",
+          "sha256": "c46b92e7bd0068536ab7269eda4d3f1fb58e6ce5796d5e46bd7bd0812cf25789",
+          "cpu_us": 90987,
+          "voluntary": 18436,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 76390465,
+          "total_ns": [
+            9662,
+            9995,
+            11825,
+            16445
+          ],
+          "ops_s": 53619,
+          "round": 4,
+          "peer": 32,
+          "mode": "fallback",
+          "sha256": "9807b3b517083877708ce41b2629bf0ac476ec1cbcac256c592f4ea06f5def9d",
+          "cpu_us": 89958,
+          "voluntary": 18436,
+          "involuntary": 2
+        }
+      ],
+      "ns": {
+        "prepare": [
+          23,
+          53,
+          77,
+          108
+        ],
+        "send": [
+          280,
+          747,
+          859,
+          1020
+        ],
+        "notify_receiver": [
+          1254,
+          1636,
+          1839,
+          4195
+        ],
+        "handoff_receiver": [
+          3123,
+          3492,
+          5179,
+          7625
+        ],
+        "decode": [
+          325,
+          392,
+          471,
+          707
+        ],
+        "reply": [
+          212,
+          262,
+          382,
+          596
+        ],
+        "notify_caller": [
+          1154,
+          1256,
+          1547,
+          4227
+        ],
+        "handoff_caller": [
+          3159,
+          5899,
+          6743,
+          11924
+        ],
+        "finish": [
+          147,
+          358,
+          427,
+          639
+        ],
+        "total": [
+          9685,
+          13595,
+          15737,
+          22047
+        ]
+      },
+      "median_ops_s": 53619
+    },
+    "32-pre_take": {
+      "rounds": [
+        {
+          "wall_ns": 114068762,
+          "total_ns": [
+            15137,
+            17185,
+            21683,
+            25366
+          ],
+          "ops_s": 35908,
+          "round": 0,
+          "peer": 32,
+          "mode": "pre_take",
+          "sha256": "38f62bbb8751cab76e7a0be4c504c283d2cefe7639ffe834c03480342a8d8679",
+          "cpu_us": 139223,
+          "voluntary": 18439,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 76239263,
+          "total_ns": [
+            9607,
+            9986,
+            11870,
+            14646
+          ],
+          "ops_s": 53726,
+          "round": 1,
+          "peer": 32,
+          "mode": "pre_take",
+          "sha256": "0ebb906bd878a47c2cbfa152deeddc68afd7ee2fed7f04e2f196f464556c6791",
+          "cpu_us": 90239,
+          "voluntary": 18436,
+          "involuntary": 3
+        },
+        {
+          "wall_ns": 75839034,
+          "total_ns": [
+            9519,
+            9850,
+            11535,
+            13666
+          ],
+          "ops_s": 54009,
+          "round": 2,
+          "peer": 32,
+          "mode": "pre_take",
+          "sha256": "3f8c5ab723d46287725ae9f0a5ad7188d91f5eaced85e98ef6cf86f9ff6b43ce",
+          "cpu_us": 89921,
+          "voluntary": 18437,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 76870221,
+          "total_ns": [
+            9641,
+            10077,
+            11699,
+            15571
+          ],
+          "ops_s": 53285,
+          "round": 3,
+          "peer": 32,
+          "mode": "pre_take",
+          "sha256": "720cf3750ed126de37c11f4c7cd8aad587666b180a7452f307fe6fad38091d7d",
+          "cpu_us": 90656,
+          "voluntary": 18436,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 76117757,
+          "total_ns": [
+            9535,
+            9856,
+            10994,
+            14669
+          ],
+          "ops_s": 53811,
+          "round": 4,
+          "peer": 32,
+          "mode": "pre_take",
+          "sha256": "d5418da710c9bfe728015c2992e9a92ecc8e71c694d4f9a32dfd7a30c17e85dc",
+          "cpu_us": 89902,
+          "voluntary": 18437,
+          "involuntary": 3
+        }
+      ],
+      "ns": {
+        "prepare": [
+          164,
+          284,
+          327,
+          499
+        ],
+        "send": [
+          502,
+          1045,
+          1220,
+          2194
+        ],
+        "notify_receiver": [
+          1168,
+          1708,
+          1898,
+          4104
+        ],
+        "handoff_receiver": [
+          3117,
+          5184,
+          5761,
+          8362
+        ],
+        "decode": [
+          120,
+          156,
+          189,
+          236
+        ],
+        "reply": [
+          292,
+          503,
+          557,
+          844
+        ],
+        "notify_caller": [
+          1162,
+          1563,
+          1678,
+          4442
+        ],
+        "handoff_caller": [
+          3155,
+          5728,
+          6745,
+          10751
+        ],
+        "finish": [
+          121,
+          355,
+          403,
+          606
+        ],
+        "total": [
+          9617,
+          15911,
+          17239,
+          24230
+        ]
+      },
+      "median_ops_s": 53726
+    },
+    "5-call": {
+      "rounds": [
+        {
+          "wall_ns": 144692012,
+          "total_ns": [
+            18052,
+            19959,
+            25293,
+            29601
+          ],
+          "ops_s": 28308,
+          "round": 0,
+          "peer": 5,
+          "mode": "call",
+          "sha256": "149e792167444e2e8643c1f792abe8d45fa7f197a699883b68375adbc3f9a64e",
+          "cpu_us": 170091,
+          "voluntary": 18437,
+          "involuntary": 3
+        },
+        {
+          "wall_ns": 99900055,
+          "total_ns": [
+            12671,
+            13443,
+            15637,
+            18521
+          ],
+          "ops_s": 41001,
+          "round": 1,
+          "peer": 5,
+          "mode": "call",
+          "sha256": "dbad4e60f1be2b45621c605e974616f65bb8882021d2e0a8ef64ce44450dbd82",
+          "cpu_us": 114335,
+          "voluntary": 18437,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 102467252,
+          "total_ns": [
+            12605,
+            15829,
+            17148,
+            24813
+          ],
+          "ops_s": 39974,
+          "round": 2,
+          "peer": 5,
+          "mode": "call",
+          "sha256": "9c699dbe106dc62a14d5922e8378b72610a1356874065915ad30b6ff7999281d",
+          "cpu_us": 117030,
+          "voluntary": 18439,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 99430981,
+          "total_ns": [
+            12546,
+            13312,
+            15857,
+            17684
+          ],
+          "ops_s": 41194,
+          "round": 3,
+          "peer": 5,
+          "mode": "call",
+          "sha256": "d6f7b7ac6ce535221c226d6cff44d4b32bd45a3d59a65da3d9f3995b066f5dc4",
+          "cpu_us": 114258,
+          "voluntary": 18437,
+          "involuntary": 1
+        },
+        {
+          "wall_ns": 99461505,
+          "total_ns": [
+            12679,
+            13524,
+            15681,
+            18124
+          ],
+          "ops_s": 41182,
+          "round": 4,
+          "peer": 5,
+          "mode": "call",
+          "sha256": "df015be88e3dccad40a3e04fb3c804b111fe21961dc800fd4eaca8e81671151b",
+          "cpu_us": 114286,
+          "voluntary": 18437,
+          "involuntary": 1
+        }
+      ],
+      "ns": {
+        "prepare": [
+          147,
+          263,
+          349,
+          527
+        ],
+        "send": [
+          904,
+          1122,
+          1297,
+          4663
+        ],
+        "notify_receiver": [
+          1614,
+          2106,
+          2295,
+          5128
+        ],
+        "handoff_receiver": [
+          4045,
+          6312,
+          7137,
+          12464
+        ],
+        "decode": [
+          172,
+          266,
+          356,
+          468
+        ],
+        "reply": [
+          288,
+          469,
+          544,
+          750
+        ],
+        "notify_caller": [
+          1605,
+          2192,
+          2416,
+          4587
+        ],
+        "handoff_caller": [
+          4047,
+          6408,
+          7235,
+          10311
+        ],
+        "finish": [
+          150,
+          172,
+          190,
+          366
+        ],
+        "total": [
+          12737,
+          18514,
+          20073,
+          27937
+        ]
+      },
+      "median_ops_s": 41001
+    },
+    "5-queue": {
+      "rounds": [
+        {
+          "wall_ns": 152175404,
+          "total_ns": [
+            19607,
+            21944,
+            28062,
+            33593
+          ],
+          "ops_s": 26916,
+          "round": 0,
+          "peer": 5,
+          "mode": "queue",
+          "sha256": "626ac753b9f7bfcd3d27001aab9cffe22d78c8dac659f995be9657a4c3a2867d",
+          "cpu_us": 177863,
+          "voluntary": 18437,
+          "involuntary": 3
+        },
+        {
+          "wall_ns": 106813294,
+          "total_ns": [
+            12576,
+            16422,
+            18282,
+            45344
+          ],
+          "ops_s": 38347,
+          "round": 1,
+          "peer": 5,
+          "mode": "queue",
+          "sha256": "8173327d4a87b6904011a9c9ec9aa14362030ce5052dff980159aaf65fc1b5fb",
+          "cpu_us": 117697,
+          "voluntary": 18439,
+          "involuntary": 3
+        },
+        {
+          "wall_ns": 104638095,
+          "total_ns": [
+            13076,
+            15934,
+            17679,
+            21531
+          ],
+          "ops_s": 39144,
+          "round": 2,
+          "peer": 5,
+          "mode": "queue",
+          "sha256": "2d4efa5593c9956e0a3b706283080fbc17da180a5d3f8518691d9daee10e54dc",
+          "cpu_us": 120208,
+          "voluntary": 18438,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 116524431,
+          "total_ns": [
+            13110,
+            15346,
+            28883,
+            80137
+          ],
+          "ops_s": 35151,
+          "round": 3,
+          "peer": 5,
+          "mode": "queue",
+          "sha256": "43715dd08b500fdc84fc125bc5cf1668d9ef114dded9dcfef8090ddad282ffa2",
+          "cpu_us": 107515,
+          "voluntary": 18440,
+          "involuntary": 4
+        },
+        {
+          "wall_ns": 101206464,
+          "total_ns": [
+            12797,
+            13641,
+            15925,
+            22888
+          ],
+          "ops_s": 40472,
+          "round": 4,
+          "peer": 5,
+          "mode": "queue",
+          "sha256": "af020bcfc8defd925602133e1b17f5709d08dccb41cdc4c16684f61ab34eaa63",
+          "cpu_us": 115355,
+          "voluntary": 18437,
+          "involuntary": 4
+        }
+      ],
+      "ns": {
+        "prepare": [
+          109,
+          144,
+          176,
+          404
+        ],
+        "send": [
+          521,
+          970,
+          1119,
+          1307
+        ],
+        "notify_receiver": [
+          1689,
+          2304,
+          2543,
+          6011
+        ],
+        "handoff_receiver": [
+          4045,
+          6487,
+          7512,
+          14642
+        ],
+        "decode": [
+          517,
+          810,
+          951,
+          1200
+        ],
+        "reply": [
+          333,
+          661,
+          776,
+          1058
+        ],
+        "notify_caller": [
+          1634,
+          2348,
+          2681,
+          5624
+        ],
+        "handoff_caller": [
+          4050,
+          6671,
+          7977,
+          42224
+        ],
+        "finish": [
+          292,
+          635,
+          718,
+          936
+        ],
+        "total": [
+          13105,
+          20208,
+          22756,
+          56725
+        ]
+      },
+      "median_ops_s": 38347
+    },
+    "5-fallback": {
+      "rounds": [
+        {
+          "wall_ns": 148841074,
+          "total_ns": [
+            19154,
+            21505,
+            27026,
+            33758
+          ],
+          "ops_s": 27519,
+          "round": 0,
+          "peer": 5,
+          "mode": "fallback",
+          "sha256": "8e15796680b7f4499d77e737d1e02bbabb1eeb7ff933bdb90cd6f393a548350f",
+          "cpu_us": 173784,
+          "voluntary": 18441,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 102254429,
+          "total_ns": [
+            12927,
+            14148,
+            16617,
+            21218
+          ],
+          "ops_s": 40057,
+          "round": 1,
+          "peer": 5,
+          "mode": "fallback",
+          "sha256": "9d4ee600b52f730d314ac3b3a12322ab10c94cf6eb3c4b4155f94596ee4f3ffe",
+          "cpu_us": 116178,
+          "voluntary": 18437,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 101980420,
+          "total_ns": [
+            12754,
+            16214,
+            17877,
+            22215
+          ],
+          "ops_s": 40165,
+          "round": 2,
+          "peer": 5,
+          "mode": "fallback",
+          "sha256": "6da2a4d7a768ea6b9646d84d070f1e280f440ed4caf5d6d10117d5dc9a6a0715",
+          "cpu_us": 117268,
+          "voluntary": 18438,
+          "involuntary": 3
+        },
+        {
+          "wall_ns": 100799842,
+          "total_ns": [
+            12916,
+            13799,
+            16122,
+            19674
+          ],
+          "ops_s": 40635,
+          "round": 3,
+          "peer": 5,
+          "mode": "fallback",
+          "sha256": "e754b5cd5806a009aa9aa0f10097664af03fd598755727f14c7c08f134a581ad",
+          "cpu_us": 115316,
+          "voluntary": 18437,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 98870964,
+          "total_ns": [
+            12708,
+            13556,
+            15989,
+            18366
+          ],
+          "ops_s": 41428,
+          "round": 4,
+          "peer": 5,
+          "mode": "fallback",
+          "sha256": "c13cec9b8c37f91b9a36df66165f67a59c25a20c0e2063b6ffee9201bb3d0916",
+          "cpu_us": 112990,
+          "voluntary": 18438,
+          "involuntary": 2
+        }
+      ],
+      "ns": {
+        "prepare": [
+          38,
+          114,
+          190,
+          337
+        ],
+        "send": [
+          540,
+          1005,
+          1142,
+          1492
+        ],
+        "notify_receiver": [
+          1605,
+          2138,
+          2390,
+          5391
+        ],
+        "handoff_receiver": [
+          4017,
+          6470,
+          7338,
+          11619
+        ],
+        "decode": [
+          527,
+          762,
+          923,
+          1314
+        ],
+        "reply": [
+          367,
+          603,
+          718,
+          1044
+        ],
+        "notify_caller": [
+          1641,
+          2348,
+          2610,
+          6074
+        ],
+        "handoff_caller": [
+          4017,
+          6454,
+          7303,
+          10926
+        ],
+        "finish": [
+          313,
+          836,
+          1021,
+          1316
+        ],
+        "total": [
+          12945,
+          19833,
+          21639,
+          29885
+        ]
+      },
+      "median_ops_s": 40165
+    },
+    "5-pre_take": {
+      "rounds": [
+        {
+          "wall_ns": 126509680,
+          "total_ns": [
+            16074,
+            18154,
+            22897,
+            29876
+          ],
+          "ops_s": 32377,
+          "round": 0,
+          "peer": 5,
+          "mode": "pre_take",
+          "sha256": "4fbfd62bc3f80127dd8ca005d2e7d88fe862ea8be0e6601139468a59dc35395a",
+          "cpu_us": 149066,
+          "voluntary": 18440,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 102941909,
+          "total_ns": [
+            13168,
+            14297,
+            16316,
+            18661
+          ],
+          "ops_s": 39789,
+          "round": 1,
+          "peer": 5,
+          "mode": "pre_take",
+          "sha256": "2ec16bae32440e032767015dba3f83d89a781d47705f1edb6208651473b10082",
+          "cpu_us": 117545,
+          "voluntary": 18436,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 104847169,
+          "total_ns": [
+            13059,
+            16085,
+            18258,
+            24028
+          ],
+          "ops_s": 39066,
+          "round": 2,
+          "peer": 5,
+          "mode": "pre_take",
+          "sha256": "18274d9946c3296a9097bb2ce3a88c3770aa6c7c6df0110c014c85661ee97903",
+          "cpu_us": 119849,
+          "voluntary": 18437,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 105104491,
+          "total_ns": [
+            13008,
+            16485,
+            17884,
+            24666
+          ],
+          "ops_s": 38971,
+          "round": 3,
+          "peer": 5,
+          "mode": "pre_take",
+          "sha256": "3fa2c3e6b1e0aadf56937151c1f31b1d0ba382dace7e2c0853560efa044bdb86",
+          "cpu_us": 119836,
+          "voluntary": 18437,
+          "involuntary": 2
+        },
+        {
+          "wall_ns": 103702918,
+          "total_ns": [
+            13297,
+            14090,
+            17042,
+            26327
+          ],
+          "ops_s": 39497,
+          "round": 4,
+          "peer": 5,
+          "mode": "pre_take",
+          "sha256": "ed9e58a831142f86d343b5cd8d0bb83d2609ed1da6c23d5f2b87c1e8ae317d14",
+          "cpu_us": 118334,
+          "voluntary": 18439,
+          "involuntary": 4
+        }
+      ],
+      "ns": {
+        "prepare": [
+          340,
+          603,
+          732,
+          947
+        ],
+        "send": [
+          1015,
+          1238,
+          1408,
+          1890
+        ],
+        "notify_receiver": [
+          1595,
+          1809,
+          1980,
+          5137
+        ],
+        "handoff_receiver": [
+          4068,
+          6753,
+          7631,
+          14342
+        ],
+        "decode": [
+          177,
+          285,
+          346,
+          530
+        ],
+        "reply": [
+          505,
+          814,
+          998,
+          2057
+        ],
+        "notify_caller": [
+          1656,
+          2485,
+          2792,
+          6115
+        ],
+        "handoff_caller": [
+          3904,
+          4356,
+          5236,
+          8154
+        ],
+        "finish": [
+          250,
+          298,
+          331,
+          627
+        ],
+        "total": [
+          13273,
+          16720,
+          18808,
+          26870
+        ]
+      },
+      "median_ops_s": 39066
+    }
+  }
+}

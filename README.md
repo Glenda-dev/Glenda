@@ -16,7 +16,9 @@ See the [designs](docs/design/README.md), [UEFI handoff](boot/README.md),
 The [three-ISA acceptance](docs/implementation/three-isa.md) covers
 [63 main boots](docs/implementation/alpine-triple-results.json) and
 [30 supplemental boots](docs/implementation/alpine-triple-supplement.json)
-from one GPT image. The earlier dual-ISA run includes [42 main boots](docs/implementation/alpine-results.json),
+from one GPT image. [Independent repeat runs](docs/implementation/three-isa.md#后续独立回归)
+keep the reports and image digests separate for each GitHub revision.
+The earlier dual-ISA run includes [42 main boots](docs/implementation/alpine-results.json),
 [20 supplemental boots](docs/implementation/alpine-supplement.json) and a
 [breakdown of syscall returns](docs/implementation/alpine-syscalls.md).
 The [guest benchmarks](docs/implementation/guest-bench.md) measure the
@@ -178,7 +180,8 @@ cargo xtask --offline go-diagnostic
 ```
 
 The `*-uefi` diagnostics exercise user IPC and return after `GLENDA:PASS`.
-RV64 and ARM64 exercise secondary CPUs. AMD64 currently runs on one CPU.
+RV64 and ARM64 exercise [Call delivery and one-shot replies](docs/implementation/call.md)
+on the boot CPU and each secondary. AMD64 currently runs on one CPU.
 The independent [Go diagnostics](docs/implementation/go-runtime.md) check
 actual LLGo suspension, precise roots and module unloading. The optional data path compares a driver
 read of the first 4096 bytes against the Mini baseline. The offline script

@@ -32,6 +32,18 @@
 
 试用包从实际解压目录分别引导三个目标，核对 PID 1、架构、版本、写入、同步后读回、退出、临时目录清理和原始卷摘要。篡改启动盘后启动器拒绝运行。归档仅供本机使用。它包含测试口令的哈希，未收录登录口令、开发签名种子、原始控制台或抓包。
 
+## 后续独立回归
+
+下列各批都从已推送的 GitHub 提交单独检出，验收时源码干净，运行相同的公网 N2 和故障恢复场景。三架构在每一行共享一张启动盘。每批的主报告与补充报告都从原始记录分别重新生成并逐字节比对通过。各批包含重复场景，按版本分别报告覆盖范围。
+
+| GitHub 提交 | 主验收 | 补充启动 | 主验收系统调用返回数 | 启动盘 SHA-256 前 12 位 |
+| --- | --- | --- | ---: | --- |
+| [0380176](https://github.com/Glenda-dev/Glenda/commit/038017659ffa5406121b6ab4e8a37c7eaf8d5183) | [63/63](alpine-triple-results.json) | [30/30](alpine-triple-supplement.json) | 812,458 | `26d3b018c277` |
+| [6892174](https://github.com/Glenda-dev/Glenda/commit/68921745a402b3875055756578a728ddd99d204f) | [63/63](acceptance/68921745a402/main-public.json) | [30/30](acceptance/68921745a402/supplement-public.json) | 812,812 | `7826c0f26294` |
+| [f2ab93d](https://github.com/Glenda-dev/Glenda/commit/f2ab93d3de226c2c9d15f392404220a722a43a91) | [63/63](acceptance/f2ab93d3de22/main-public.json) | [30/30](acceptance/f2ab93d3de22/supplement-public.json) | 812,431 | `c93b8b57f03b` |
+
+`f2ab93d` 的同一映像另有 [18 次应用启动记录](../../tests/apps/integration-results.json)，覆盖 60 个 HTTP 响应和 12 次 OpenSSH 登录。三架构 [本机试用包](../../target/bundles/glenda-alpine-3.25.1-c93b8b57f03b.tar.zst) 的 SHA-256 为 `7f089df1df6a928723f6164c170b862066910c67086f35d1387145fdc24c8a94`。从归档重新解压后分别启动，核验 Alpine 版本、架构、PID 1、同步写入和读回。破坏启动盘内容后，启动器拒绝运行。该归档沿用上面的本机私有分发限制。
+
 ## 复现和独立复核
 
 从[构建说明](../../README.md)准备工具和输入，在干净工作树中执行。首次构建去掉 `--offline`。N2 始终要求来宾能经公网访问 Alpine 官方源。离线重放使用原始验收目录，不需要再次发起网络安装。
