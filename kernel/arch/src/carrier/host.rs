@@ -489,6 +489,12 @@ impl Host for Backend {
     }
     fn drain(&mut self, old: Instance) -> Result<()> {
         self.quiesce(old)?;
+        if self.chain {
+            if self.r.ticket.is_none() {
+                return Err(DENIED);
+            }
+            crate::leaf::chain::retire(old, self.local.as_mut().ok_or(DENIED)?)?;
+        }
         self.r.wipe();
         self.entry = None;
         self.image = None;

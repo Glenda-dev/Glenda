@@ -1,7 +1,7 @@
 """Host-side rejection tests for the four-module diagnostic."""
 import unittest
 
-from go_chain import BOUND, CARRIER, LEGACY, SCHEMA, events, verify
+from go_chain import BOUND, CARRIER, LEGACY, RESUMED, SCHEMA, events, verify
 
 INDEX = "1" * 64
 
@@ -14,7 +14,7 @@ class ChainTranscript(unittest.TestCase):
         lines = events("riscv64", INDEX, schema=schema)
         for i, line in enumerate(lines):
             if line.startswith("GLENDA:NATIVE_SLICE"):
-                expired = schema == SCHEMA and line.endswith("seq=5")
+                expired = schema in (RESUMED, SCHEMA) and line.endswith("seq=5")
                 lines[i] += (" run_ns=64000010 wall_ns=100000000" if expired
                              else " run_ns=12000 wall_ns=35000")
         return lines
@@ -42,6 +42,16 @@ class ChainTranscript(unittest.TestCase):
             self.check(old)
         for mutation in [("100000000", "1999999999"), ("64000010", "63999999"), ("seq=9", "seq=5"),
                          ("grants=2", "grants=1"), ("frames=2", "frames=1")]:
+            with self.subTest(mutation=mutation), self.assertRaises(RuntimeError):
+                self.check("\n".join(self.lines).replace(*mutation).splitlines())
+
+    def test_revocation_requires_all_three_terminal_results(self):
+        old = self.transcript(RESUMED)
+        verify(("boot cpus=1\n" + "\n".join(old)).encode(), "riscv64", INDEX, schema=RESUMED)
+        with self.assertRaises(RuntimeError):
+            self.check(old)
+        for mutation in [("unknown=3", "unknown=2"), ("order=432", "order=234"),
+                         ("calls=19", "calls=16"), ("effects=1", "effects=2")]:
             with self.subTest(mutation=mutation), self.assertRaises(RuntimeError):
                 self.check("\n".join(self.lines).replace(*mutation).splitlines())
 

@@ -40,6 +40,7 @@ pub struct Route {
     session: Session,
     receive: EndpointClient,
     active: Option<u64>,
+    unknown: Option<u64>,
     last: u64,
     open: bool,
     enabled: bool,
@@ -136,6 +137,7 @@ impl Route {
                 service,
             },
             active: None,
+            unknown: None,
             last: 0,
             open: true,
             enabled: true,
@@ -217,6 +219,34 @@ impl Route {
         self.active = None;
         Ok(())
     }
+    /// The off-stack owner takes responsibility for an entered request
+    /// whose effect cannot be reconstructed. Seal this single-use route
+    /// before making the terminal result available to the drain worker.
+    pub fn abandon(&mut self, target: &mut Space<4>, permit: Permit, old: Instance) -> Result<()> {
+        let root = self.config.thread;
+        if old.oid != root.oid
+            || old.generation != root.generation
+            || old.cpu != root.cpu
+            || old.seq < root.seq
+            || self.unknown.is_some()
+        {
+            return Err(STALE);
+        }
+        let serial = permit.serial;
+        self.finish(target, permit)?;
+        self.withdraw()?;
+        self.unknown = Some(serial);
+        Ok(())
+    }
+    /// No async reply token or target window survives the failed stack.
+    pub fn take_unknown(&mut self, serial: u64) -> Result<Reply> {
+        if self.unknown != Some(serial) {
+            return Err(STALE);
+        }
+        self.unknown = None;
+        Ok(Reply::error(-20))
+    }
+
     pub fn withdraw(&mut self) -> Result<()> {
         if self.active.is_some() {
             return Err(BUSY);
@@ -232,6 +262,57 @@ impl Route {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn off_stack_terminal_is_exclusive_and_never_reopens() {
+        let mut m = Space::new(1);
+        let mut a = Space::new(1);
+        let mut b = Space::new(1);
+        let t = Instance {
+            oid: 9,
+            seq: 5,
+            generation: 1,
+            cpu: 0,
+        };
+        a.install(1, t.oid, 5, Q, true).unwrap();
+        a.install(3, 10, 7, Q | WAIT, true).unwrap();
+        a.install(4, endpoint(2), 6, 1 << 10, false).unwrap();
+        b.install(2, endpoint(2), 6, 1 << 11, false).unwrap();
+        let sender = a.endpoint_client(100, 4).unwrap();
+        let mut route = Route::bind(
+            &mut m,
+            &mut a,
+            100,
+            &mut b,
+            Registration {
+                sender,
+                role: 2,
+                caller: 100,
+                receiver: 101,
+                thread: t,
+                entry: 42,
+            },
+        )
+        .unwrap();
+        let s = route.session();
+        let send = a
+            .admit_endpoint(100, &sender, endpoint(2), EndpointAccess::Send)
+            .unwrap();
+        let (permit, _) = route.enter(&mut b, &send, 100, t, s, 9).unwrap();
+        assert_eq!(route.take_unknown(9), Err(STALE));
+        route
+            .abandon(&mut b, permit, Instance { seq: 9, ..t })
+            .unwrap();
+        assert_eq!(route.take_unknown(8), Err(STALE));
+        assert_eq!(route.take_unknown(9), Ok(Reply::error(-20)));
+        assert_eq!(route.take_unknown(9), Err(STALE));
+        assert_eq!(route.withdraw(), Err(STALE));
+        assert_eq!(
+            route.enter(&mut b, &send, 100, t, s, 10).err(),
+            Some(DENIED)
+        );
+        a.complete_endpoint(&send).unwrap();
+    }
 
     #[test]
     fn binding_is_exclusive_and_rejects_stale_or_foreign_frames() {

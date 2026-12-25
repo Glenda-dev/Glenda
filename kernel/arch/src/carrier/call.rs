@@ -173,3 +173,35 @@ pub(super) fn expired() {
     #[cfg(target_arch = "x86_64")]
     machine::resume_budget_irq();
 }
+
+/// A diagnostic management action at D's entry, never callable over Invoke.
+/// No Rust borrow, lock or reply to an earlier frame crosses the stack exit.
+pub(crate) fn revoke(root: Root, effective: u64) -> ! {
+    machine::disable_preemption();
+    {
+        let mut state = THREAD.try_lock().unwrap();
+        let w = state.as_mut().unwrap();
+        root.verify(w, effective);
+        let now = machine::ticks();
+        w.charge(now);
+        require(
+            ACTIVE.load(Ordering::Acquire)
+                && w.mode == Mode::Chain
+                && w.host.roots.0 == machine::root()
+                && !w.host.off_stack
+                && w.used < w.allowance
+                && now < w.host.deadline
+                && w.stop.charge.is_some()
+                && w.old.is_none(),
+        );
+        let old = w.thread.instance();
+        w.revoke();
+        w.fence_check();
+        require(
+            w.old == Some(old)
+                && w.thread.instance().generation == old.generation + 1
+                && w.host.r.ticket.is_some(),
+        );
+    }
+    leave()
+}

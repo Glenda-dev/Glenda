@@ -199,6 +199,7 @@ enum Case {
     Short,
     Exact,
     Denied,
+    Revoke,
 }
 
 struct Frame {
@@ -400,7 +401,7 @@ impl Chain {
             self.effects += 1;
         }
         if role == 2 {
-            if self.busy == 0 {
+            if self.busy == 0 && self.case != Case::Revoke {
                 self.check_interrupt();
             }
             require(self.unload(1) == Err(BUSY));
@@ -512,7 +513,21 @@ extern "C" fn gate(ptr: *mut Chain, role: usize, method: u64, value: u64) -> u64
     require((state.root.lower..state.root.top).contains(&stack) && state.owner() == role);
     state.root.check(principal(state.root, role));
     if method == 0 {
-        return state.observe(role, value, stack);
+        let result = state.observe(role, value, stack);
+        if role == 3 && state.case == Case::Revoke {
+            require(
+                state.trace == 1234
+                    && state.effects == 1
+                    && state.depth == 3
+                    && state.active == [true; COUNT]
+                    && state.serial == 19,
+            );
+            for i in 1..COUNT {
+                require(state.unload(i) == Err(BUSY));
+            }
+            crate::carrier::call::revoke(state.root, principal(state.root, role));
+        }
+        return result;
     }
     require(method == 1);
     let Some(entry) = state.admit(role, value, stack) else {
@@ -610,15 +625,8 @@ fn exercise(entries: [u64; COUNT], root: Root) {
         "GLENDA:CHAIN_IRQ subject=carrier depth=3 continued={}",
         state.interruptions
     ));
-    root.space(|space| space.close(4)).unwrap();
     log(format_args!(
         "GLENDA:CHAIN_ROOT carriers=1 tls=1 grants=2 private=denied"
-    ));
-    for i in (0..COUNT).rev() {
-        state.unload(i).unwrap();
-    }
-    log(format_args!(
-        "GLENDA:CHAIN_BIND routes=3 calls=16 withdrawn=3"
     ));
     log(format_args!(
         "GLENDA:CHAIN_CALL trace=12343234321 reply=18 busy=2"
@@ -626,4 +634,102 @@ fn exercise(entries: [u64; COUNT], root: Root) {
     log(format_args!(
         "GLENDA:CHAIN_DENY cycle=1 alias=1 quota=1 pool=1 short=1 foreign=1 replay=0"
     ));
+
+    state.case = Case::Revoke;
+    state.active[0] = true;
+    state.trace = 0;
+    state.effects = 0;
+    state.busy = 0;
+    // The management record must outlive the stack it is about to revoke.
+    // Only this CPU can borrow it, either in gate or after quiescence.
+    let ptr = {
+        let mut record = RETIRING.lock();
+        require(record.is_none());
+        core::ptr::from_mut(record.insert(state))
+    };
+    require(CURRENT.swap(ptr, Ordering::AcqRel).is_null());
+    // SAFETY: Same signed A entry. No C or Go frame may return from D.
+    let outer =
+        unsafe { core::mem::transmute::<u64, extern "C" fn(*mut Chain, u64) -> u64>(entries[0]) };
+    outer(ptr, 1);
+    fail("revoked chain returned")
+}
+
+static RETIRING: Mutex<Option<Chain>> = Mutex::new(None);
+
+/// Called only by Backend::drain after quiescence and before stack wipe.
+/// Leave any inconsistent record sealed for quarantine. Never attempt
+/// to unwind the abandoned C/Go stack or write into a service window.
+pub(crate) fn retire(old: glenda_core::carrier::Instance, root: &mut Space<4>) -> Result<(), i64> {
+    use glenda_core::{cspace::STALE, invoke::Reply};
+    let mut slot = RETIRING.lock();
+    let state = slot.as_mut().ok_or(STALE)?;
+    let ptr = CURRENT.swap(core::ptr::null_mut(), Ordering::AcqRel);
+    if ptr != core::ptr::from_mut(state)
+        || !FROZEN.load(Ordering::Acquire).is_null()
+        || state.case != Case::Revoke
+        || state.depth != 3
+        || state.trace != 1234
+        || state.effects != 1
+        || state.serial != 19
+        || state.active != [true; COUNT]
+        || old.seq != state.root.thread.seq + 4
+    {
+        return Err(STALE);
+    }
+    let mut order = 0;
+    let mut unknown = 0;
+    while state.depth > 0 {
+        let role = state.depth;
+        let frame = state.frames[role - 1].take().ok_or(STALE)?;
+        let serial = 16 + role as u64;
+        if !frame.entered
+            || frame.caller != role - 1
+            || frame.target != role
+            || !frame.recv.matches(
+                state.root.thread,
+                state.root.principal,
+                principal(state.root, frame.caller),
+                frame.send.view().tag,
+                serial,
+            )
+        {
+            return Err(STALE);
+        }
+        let t = state.services[role].target.as_mut().ok_or(STALE)?;
+        t.route.abandon(&mut t.space, frame.recv, old)?;
+        if t.route.take_unknown(serial)? != Reply::error(-20)
+            || t.route.take_unknown(serial) != Err(STALE)
+            || t.route.withdraw() != Err(STALE)
+        {
+            return Err(STALE);
+        }
+        unknown += 1;
+        t.space.close(2)?;
+        let source = if frame.caller == 0 {
+            &mut *root
+        } else {
+            &mut state.services[frame.caller]
+                .target
+                .as_mut()
+                .ok_or(STALE)?
+                .space
+        };
+        source.complete_endpoint(&frame.send)?;
+        source.close(4)?;
+        state.active[role] = false;
+        state.depth -= 1;
+        order = order * 10 + role + 1;
+    }
+    if order != 432 || unknown != 3 || state.active != [true, false, false, false] {
+        return Err(STALE);
+    }
+    slot.take();
+    log(format_args!(
+        "GLENDA:CHAIN_REVOKE order={order} unknown={unknown} effects=1 replay=0"
+    ));
+    log(format_args!(
+        "GLENDA:CHAIN_BIND routes=3 calls=19 withdrawn=3"
+    ));
+    Ok(())
 }
