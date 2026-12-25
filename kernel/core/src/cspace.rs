@@ -2,6 +2,9 @@
 //! Callers hold the space exclusively through check and commit. A lease can
 //! outlive that critical section, but cannot be used to admit new work.
 
+mod endpoint;
+pub use endpoint::{EndpointAccess, EndpointClient, EndpointLease};
+
 use crate::invoke::{BAD_HANDLE, DENIED, INVALID};
 
 pub const STALE: i64 = -6;
@@ -63,6 +66,7 @@ struct Ticket {
 /// an intermediate handle cannot cut a live child's path to its ancestors.
 pub struct Space<const N: usize> {
     partition: u64,
+    instance: u64,
     slots: [Slot; N],
     nodes: [Option<Node>; N],
     uses: [Option<Use>; N],
@@ -75,6 +79,7 @@ impl<const N: usize> Space<N> {
         assert!(N != 0 && N <= 256 && partition != 0);
         Self {
             partition,
+            instance: 0,
             slots: [Slot {
                 last: 0,
                 node: None,
@@ -163,6 +168,10 @@ impl<const N: usize> Space<N> {
             .filter(|s| s.last == h)
             .ok_or(BAD_HANDLE)?;
         let n = slot.node.ok_or(BAD_HANDLE)?;
+        self.check_sources(n)
+    }
+
+    fn check_sources(&self, n: usize) -> Result<usize, i64> {
         let mut chain = Some(n);
         while let Some(i) = chain {
             let node = self.node(i);
@@ -259,6 +268,10 @@ impl<const N: usize> Space<N> {
     /// needs the original slot, which may already have been closed and reused.
     pub fn admit(&mut self, h: u64, rights: u64) -> Result<u64, i64> {
         let node = self.resolve(h)?;
+        self.admit_node(node, rights)
+    }
+
+    fn admit_node(&mut self, node: usize, rights: u64) -> Result<u64, i64> {
         if rights == 0 || rights & !self.node(node).view.rights != 0 {
             return Err(DENIED);
         }
