@@ -15,6 +15,10 @@ serde = { version = "1", default-features = false, features = ["derive"] }
 serde-json-core = { version = "0.7", default-features = false }
 sha2 = { version = "0.10", default-features = false }
 
+# x86_64-unknown-uefi uses the soft-float ABI, as does the bare kernel.
+[target.'cfg(all(target_arch = "x86_64", target_os = "uefi"))'.dependencies]
+sha2 = { version = "0.10", default-features = false, features = ["force-soft"] }
+
 [[bin]]
 name = "glenda-loader"
 path = "src/main.rs"
