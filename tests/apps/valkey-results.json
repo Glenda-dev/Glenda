@@ -1,0 +1,138 @@
+{
+  "runs": [
+    {
+      "arch": "aarch64",
+      "image": "158189f86feb64ab3d2c28c37532fc9ba64ff97848bd214eaa70ef456102faed",
+      "index": "1929289d35876080211d46da104843cbbf095e8bd9af84b9764e3f9e190b1da5",
+      "versions": {
+        "valkey": "9.2.2-r0",
+        "valkey-cli": "9.2.2-r0",
+        "valkey-benchmark": "9.2.2-r0"
+      },
+      "rdb": "ff90ee3c181a14362abc5dffa21aa0161d505702fb71c84f7bc8a8604cea9e49",
+      "status": "pass",
+      "install_fsck": 0,
+      "reboot_fsck": 0,
+      "install_enosys": [],
+      "reboot_enosys": [],
+      "traced": true,
+      "arm64_madvise_4k_ok": {
+        "install": 1,
+        "reboot": 1
+      },
+      "clients": 4,
+      "requests_per_test": 100,
+      "benchmark": {
+        "SET": {
+          "rps": 115.21,
+          "p50_ms": 21.375,
+          "p95_ms": 29.263
+        },
+        "GET": {
+          "rps": 115.61,
+          "p50_ms": 22.543,
+          "p95_ms": 37.727
+        }
+      },
+      "report_sha256": "504424d48336fd49810bab46a768f9618649151941c9f6e425f91f625ac86ac4",
+      "smaps": {
+        "probe_sha256": "8646cb637d8e0978c60cd8e751a12cbf346efae945b70f36cea78d1f3960f4e7",
+        "fsck": 0,
+        "report_sha256": "86ad1e14f593042624cf2165b9399d7d1f30177edd5104143cceccc4582cb1fb"
+      }
+    },
+    {
+      "arch": "riscv64",
+      "image": "158189f86feb64ab3d2c28c37532fc9ba64ff97848bd214eaa70ef456102faed",
+      "index": "a17170f42e2343de18605b935a3f31d1ab202bcb483b9be8b2d8643cb0a9c4f7",
+      "versions": {
+        "valkey": "9.2.2-r0",
+        "valkey-cli": "9.2.2-r0",
+        "valkey-benchmark": "9.2.2-r0"
+      },
+      "rdb": "76d7d6a1df420454e32cfbe535d8eac3995a1619dc31bff6508c42aaf0b16f4a",
+      "status": "pass",
+      "install_fsck": 0,
+      "reboot_fsck": 0,
+      "install_enosys": [],
+      "reboot_enosys": [],
+      "traced": true,
+      "arm64_madvise_4k_ok": {},
+      "clients": 4,
+      "requests_per_test": 100,
+      "benchmark": {
+        "SET": {
+          "rps": 85.11,
+          "p50_ms": 38.847,
+          "p95_ms": 53.471
+        },
+        "GET": {
+          "rps": 86.58,
+          "p50_ms": 37.535,
+          "p95_ms": 55.007
+        }
+      },
+      "report_sha256": "e4c1c99ec6d50f201782e94731de2386fd152a5f65337e649ed2275e39a18312",
+      "smaps": {
+        "probe_sha256": "60affbe7ff758dd6c76739aaaca125f45c7a44a92bf8ba579a0be11d5178456d",
+        "fsck": 0,
+        "report_sha256": "7c758fcf3e1e9a13e4db406f17c4a0554cba4a7c413d567fab8e5ee1eae4eb0f"
+      }
+    },
+    {
+      "arch": "x86_64",
+      "image": "158189f86feb64ab3d2c28c37532fc9ba64ff97848bd214eaa70ef456102faed",
+      "index": "08967caab1901336c6c3378bb9130cb275f2bcebe99ba616685adef7dfd469da",
+      "versions": {
+        "valkey": "9.2.2-r0",
+        "valkey-cli": "9.2.2-r0",
+        "valkey-benchmark": "9.2.2-r0"
+      },
+      "rdb": "a9786126439620b0957cef5952365f14bf89d8bf355768b0a81752a86a6c1364",
+      "status": "pass",
+      "install_fsck": 0,
+      "reboot_fsck": 0,
+      "install_enosys": [],
+      "reboot_enosys": [],
+      "traced": true,
+      "arm64_madvise_4k_ok": {},
+      "clients": 4,
+      "requests_per_test": 100,
+      "benchmark": {
+        "SET": {
+          "rps": 85.54,
+          "p50_ms": 33.631,
+          "p95_ms": 53.183
+        },
+        "GET": {
+          "rps": 88.26,
+          "p50_ms": 37.695,
+          "p95_ms": 56.191
+        }
+      },
+      "report_sha256": "4c844838ecc032c741a4b406204e3304e4829807152aeba5b42e40e53ffe296b",
+      "smaps": {
+        "probe_sha256": "ba4b5ea86a14c9055ace0708083279d68afb44dac60001bb4f945ab40d0f8990",
+        "fsck": 0,
+        "report_sha256": "16bd658bb6464eec30611435031f1bc16d45ee9479471728521ded1d3c32df8a"
+      }
+    }
+  ],
+  "aarch64_pagecost": {
+    "probe_sha256": "175e455950116c6f8cf86e0fa9dfc39c39e95454b88d1a5ac0ecbdaba1518468",
+    "fsck": 0,
+    "report_sha256": "b1dbb50fd2dce493004d97c42a0b7b315ed4e28fe372f037f755fd31eb8dd16e",
+    "ordinary_median_ns": {
+      "map": 540568.0,
+      "first_write": 107888.0,
+      "rewrite": 105400.0,
+      "fork_write_wait": 6441456.0
+    },
+    "tracked_median_ns": {
+      "map": 551384.0,
+      "first_write": 2909232.0,
+      "rewrite": 108152.0,
+      "fork_write_wait": 6204616.0
+    }
+  }
+}

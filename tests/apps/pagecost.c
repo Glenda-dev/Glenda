@@ -1,6 +1,7 @@
 // Separate eager anonymous mappings, first writes, later stores and fork.
 #define _GNU_SOURCE
 #include <stdint.h>
+#include <string.h>
 #include <stdio.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
@@ -12,7 +13,15 @@ static uint64_t now(void) {
     if(clock_gettime(CLOCK_MONOTONIC,&t)) abort();
     return (uint64_t)t.tv_sec*1000000000+t.tv_nsec;
 }
-int main(void) {
+int main(int argc, char **argv) {
+    if (argc > 2 || (argc == 2 && strcmp(argv[1],"tracked")))return 8;
+    if (argc == 2) {
+        volatile char *p=mmap(NULL,4096,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+        if(p==MAP_FAILED)return 6;
+        *p=42;
+        if(madvise((void *)p,4096,MADV_FREE) || munmap((void *)p,4096))return 7;
+        puts("MADV_FREE enabled");
+    }
     const size_t n=128*4096;
     for(int i=0;i<9;i++) {
         uint64_t start=now();
