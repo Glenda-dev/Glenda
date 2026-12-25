@@ -17,6 +17,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 import rebuild
+import interrupted_builder
 from rebuild import alpine, digest, linux, linux_product, require, verify_inputs
 from console import command_interval
 
@@ -70,7 +71,7 @@ def extra_packages(path):
     return dict(sha256=digest(path), installed=installed)
 
 
-def boot(directory, arch, product=None):
+def boot(directory, arch, product=None, *, allow_interruption=False):
     launch = alpine.read(directory/"launch.json")
     result = alpine.read(directory/"result.json")
     args = launch["command"]
@@ -79,12 +80,21 @@ def boot(directory, arch, product=None):
             and Path(args[0]).name == f"qemu-system-{arch}"
             and not set(args) & {"-kernel", "-initrd", "-append"}
             and any("if=pflash" in a for a in args), "unexpected QEMU launch")
-    require(result["returncode"] == 0 and HEX.fullmatch(result["layer"])
+    interrupted = allow_interruption and result["returncode"] == -9
+    require(type(result["returncode"]) is int and (result["returncode"] == 0 or interrupted)
+            and HEX.fullmatch(result["layer"])
             and HEX.fullmatch(launch["layer"]), "incomplete guest exit")
     hashed(directory/"serial.log", result["serial"])
     serial = (directory/"serial.log").read_bytes()
-    require(b"GLENDA:FLUSH status=0" in serial and b"GLENDA:FAIL" not in serial
-            and b"GLENDA:ENVIRONMENT_REAPED" in serial, "incomplete Glenda shutdown")
+    if interrupted:
+        require(product is None and HEX.fullmatch(launch["image"]) and HEX.fullmatch(launch["manifest"])
+                and b"GLENDA:ENVIRONMENT_REAPED" not in serial and b"GLENDA:FAIL" not in serial
+                and b"GLENDA:FLUSH" in serial
+                and not re.search(rb"GLENDA:FLUSH(?! status=0(?:\s|$))", serial),
+                "invalid interrupted builder")
+    else:
+        require(b"GLENDA:FLUSH status=0" in serial and b"GLENDA:FAIL" not in serial
+                and b"GLENDA:ENVIRONMENT_REAPED" in serial, "incomplete Glenda shutdown")
     if product is not None:
         require(launch["image"] == product["image"] and launch["manifest"] == product["manifest"],
                 "wrong boot product")
@@ -114,7 +124,13 @@ def history(directory, previous, final, product=None):
     git = (directory/"git.log").read_bytes().splitlines()
     require(git and git[0] == rec["commit"].encode()
             and (previous or b"Cloning into 'src'..." in git), "missing guest GitHub checkout")
-    launch, result, inputs, serial = boot(directory/"builder", arch, product)
+    # Cleanly stopped failed builds can have the same sidecars. Select
+    # the exception only by the paired SSH and QEMU exits, then require both.
+    allow = not final and rec["workload"] == "glenda" and rec["build_exit"] == 255
+    launch, result, inputs, serial = boot(directory/"builder", arch, product, allow_interruption=allow)
+    interrupted = result["returncode"] == -9
+    if interrupted:
+        require((directory/"build.log").stat().st_size > 0, "empty interrupted build log")
     if previous:
         require(previous["layer"] == launch["layer"], "interrupted volume was replaced")
     if final:
@@ -141,6 +157,9 @@ def history(directory, previous, final, product=None):
     for key in ("input_manifest_sha256", "input_files"):
         if key in rec:
             record[key] = rec[key]
+    if interrupted:
+        record.update(interrupted=True, returncode=result["returncode"],
+                      stopped_fsck=interrupted_builder.stopped(directory, launch, result))
     if final:
         record["after_fsck"] = fsck(directory/"after.fsck")
     supplement = directory/"apk-util-linux-dev.log"
@@ -374,6 +393,27 @@ def glenda_output(directory, rec, inputs, disk):
                 modules=len(product["catalog"]["modules"]), routes=len(product["resolved"]))
 
 
+def recovery_link(old, current, previous, attempt):
+    """A recovered boot must retire exactly the preceding trial authorization."""
+    report = alpine.read(current/"report.json")
+    if not previous or not previous.get("interrupted"):
+        require("recovered_from" not in report, "unexpected recovery claim")
+        return
+    require(report.get("recovered_from") == previous["report"], "wrong interrupted build report")
+    key = interrupted_builder.credential(old)
+    cleanup = interrupted_builder.cleanup(key)
+    inputs = alpine.read(current/"builder/input.json")
+    raw = (current/"builder/serial.log").read_bytes()
+    invocation(inputs, raw, cleanup)
+    invocation(inputs, raw, interrupted_builder.CREATE)
+    commands = [row["data"] for row in inputs]
+    retired, = [i for i, s in enumerate(commands) if s.startswith(cleanup+";")]
+    created, = [i for i, s in enumerate(commands) if s.startswith(interrupted_builder.CREATE+";")]
+    require(retired < created and not any(key in s for s in commands[created:]),
+            "stale or reused builder authorization")
+    attempt["recovered_from"] = previous["report"]
+
+
 def audit(directory, previous, bootstrap, inputs, disk, anchor=None):
     """Read only completed work volumes. No SSH credentials or raw logs are published."""
     if anchor:
@@ -384,6 +424,9 @@ def audit(directory, previous, bootstrap, inputs, disk, anchor=None):
         attempts.append(history(old, attempts[-1] if attempts else None, False))
     original = alpine.inspect(bootstrap, [rec["arch"]])
     attempts.append(history(directory, attempts[-1] if attempts else None, True, original))
+    paths = [*previous, directory]
+    for i, path in enumerate(paths):
+        recovery_link(paths[i-1] if i else None, path, attempts[i-1] if i else None, attempts[i])
     for key in ("report", "serial"):
         require(len({row[key] for row in attempts}) == len(attempts), "duplicate build attempt")
     if disk is not None:

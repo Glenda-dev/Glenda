@@ -76,6 +76,34 @@ class SealedTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     sealed.validate(candidate, self.product)
 
+    def test_interrupted_attempts(self):
+        failed, final = self.builder["attempts"]
+        failed.update(build_exit=255)
+        self.assertEqual(sealed.validate(self.builder, self.product), self.source)
+        stopped = dict(interrupted=True, returncode=-9, stopped_fsck=H)
+        first = failed | stopped
+        del first["after_fsck"]
+        second = first | dict(report="1"*64, serial="2"*64, recovered_from=first["report"])
+        recovered = final | dict(recovered_from=second["report"])
+        chain = [first, second, recovered]
+        self.assertEqual(sealed.validate(self.builder | dict(attempts=chain), self.product), self.source)
+        for i, key, value in [
+            (0, "interrupted", 1), (0, "interrupted", False), (0, "returncode", -9.0),
+            (0, "returncode", 0), (0, "build_exit", 1), (0, "stopped_fsck", "bad"),
+            (0, "stopped_fsck", None), (0, "after_fsck", H), (0, "recovered_from", None),
+            (2, "recovered_from", first["report"]), (2, "interrupted", True),
+            (2, "returncode", -9), (2, "stopped_fsck", H),
+        ]:
+            with self.subTest(i=i, key=key, value=value), self.assertRaises(ValueError):
+                rows = deepcopy(chain)
+                rows[i][key] = value
+                sealed.validate(self.builder | dict(attempts=rows), self.product)
+        for key in (*stopped, "recovered_from", "after_fsck"):
+            with self.subTest(missing=key), self.assertRaises(ValueError):
+                rows = deepcopy(chain)
+                del rows[2 if key == "after_fsck" else 1][key]
+                sealed.validate(self.builder | dict(attempts=rows), self.product)
+
     def test_media_requires_own_products_and_trusted_digest(self):
         with patch.object(sealed.accept.media, "media_arches"), \
              patch.object(sealed.accept, "inspect", return_value=self.product) as inspect:

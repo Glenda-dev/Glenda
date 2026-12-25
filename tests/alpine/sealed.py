@@ -44,14 +44,31 @@ def validate(builder, product):
     last = attempts[-1]
     require(last["arch"] in ARCHES and re.fullmatch("[a-f0-9]{40}", last["commit"]),
             "invalid product source")
+    pending = None
     for i, row in enumerate(attempts):
         require(row["workload"] == "glenda" and row["arch"] == last["arch"]
                 and row["commit"] == last["commit"] and type(row["build_exit"]) is int
                 and (row["build_exit"] == 0) == (i == len(attempts)-1), "wrong build attempt")
         for key in ("report", "log", "git_log", "serial", "bootstrap", "before_fsck"):
             audit.sha(row[key])
+        if pending is None:
+            require("recovered_from" not in row, "unexpected recovery claim")
+        else:
+            require(row.get("recovered_from") == pending, "wrong interrupted build report")
+            pending = None
+        if "interrupted" in row:
+            require(row["interrupted"] is True and row["build_exit"] == 255
+                    and type(row.get("returncode")) is int and row["returncode"] == -9
+                    and isinstance(row.get("stopped_fsck"), str) and "after_fsck" not in row,
+                    "invalid interrupted builder")
+            audit.sha(row["stopped_fsck"])
+            pending = row["report"]
+        else:
+            require("returncode" not in row and "stopped_fsck" not in row,
+                    "unexpected interruption evidence")
     for key in ("report", "serial"):
         require(len({row[key] for row in attempts}) == len(attempts), "duplicate build attempt")
+    require(isinstance(last.get("after_fsck"), str), "missing final filesystem check")
     audit.sha(last["after_fsck"])
     evidence = builder["product"]
     # Both rebuild.py and accept.py serialize inspect() using accept.write.

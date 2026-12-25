@@ -17,6 +17,7 @@ import time
 sys.dont_write_bytecode = True
 from run import command
 import ssh
+import interrupted_builder
 import linux
 import linux_product
 import verify_inputs
@@ -38,7 +39,24 @@ def image_path(arches):
 
 def check_volume(disk, log):
     with log.open("xb") as stream:
-        sp.run(["e2fsck", "-fn", disk], stdout=stream, stderr=sp.STDOUT, check=True)
+        sp.run(["e2fsck", "-fn", disk], stdout=stream, stderr=sp.STDOUT, check=True,
+               env=dict(os.environ, LC_ALL="C"))
+
+
+def record_interruption(output, disk, report):
+    """Guest.__exit__ records result.json only after the emulator has stopped."""
+    result_path = output/"builder/result.json"
+    if report["workload"] != "glenda" or report.get("build_exit") != 255 or not result_path.is_file():
+        return
+    result = alpine.read(result_path)
+    if result["returncode"] != -9:
+        return
+    check_volume(disk, output/"stopped.fsck")
+    fingerprint = digest(disk)
+    require(fingerprint == result["layer"], "stopped disk changed after interruption")
+    with (output/"stopped.sha256").open("xb") as record:
+        record.write(fingerprint.encode() + b"  " + os.fsencode(disk) + b"\n")
+    interrupted_builder.stopped(output, alpine.read(output/"builder/launch.json"), result)
 
 
 def checkout(commit, resume=False):
@@ -117,6 +135,7 @@ def run_build(client, args, report):
 def build(args, report):
     disk = args.disk
     check_volume(disk, args.output/"before.fsck")
+    cleanup = interrupted_builder.prepare(args.interrupted, disk, report) if args.interrupted else None
     with ssh.Forward() as channel:
         def launch(arch, image, disk, temporary):
             return channel.forward(command(arch, image, disk, temporary, memory_mib=args.memory_mib, persist=True))
@@ -125,6 +144,9 @@ def build(args, report):
             print("Booting builder", args.arch, flush=True)
             try:
                 install(guest, args.arch, args.resume)
+                if cleanup:
+                    guest.expect("/ # ", 120)
+                    guest.command(cleanup, 360)
                 with channel.connect(guest) as client:
                     run_build(client, args, report)
             finally:
@@ -239,7 +261,11 @@ def main():
                         help="external dependency tree originally staged on the guest disk")
     parser.add_argument("--show-ssh", action="store_true", help="print a second terminal command during the build")
     parser.add_argument("--linux", action="store_true", help="run the Linux compilation challenge on a separate volume")
+    parser.add_argument("--interrupted", type=Path, metavar="PREVIOUS",
+                        help="verify a stopped builder and remove its own stale trial key during --resume")
     args = parser.parse_args()
+    if args.interrupted and (not args.resume or args.linux):
+        parser.error("--interrupted requires a Glenda --resume build")
     os.umask(0o077)
     require(not args.linux or args.arch in linux_product.GUEST_ARCH, "unsupported Linux build target")
     args.output = args.output.absolute()
@@ -277,6 +303,7 @@ def main():
         report["status"] = "pass"
     finally:
         alpine.write(args.output/"report.json", report)
+        record_interruption(args.output, args.disk, report)
     print(report["status"], args.output/"report.json", flush=True)
 
 

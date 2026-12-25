@@ -133,6 +133,91 @@ class Evidence(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "launch"):
             ev.boot(self.root,"aarch64")
 
+    def interrupted(self):
+        previous = dict(arch="aarch64", commit="a"*40, workload="glenda", layer="b"*64)
+        launch = dict(arch="aarch64", uefi="BOOTAA64.EFI", image="1"*64, manifest="2"*64,
+                      layer=previous["layer"], command=[
+                          "qemu-system-aarch64", "-drive", "if=pflash,readonly=on", "-m", "2048",
+                          "-drive", "if=none,format=raw,id=root,file=/test.ext4",
+                          "-netdev", "user,id=n,hostfwd=tcp:127.0.0.1:1234-:22"])
+        self.write("builder/launch.json", launch)
+        indexes = [f"/opt/apk/{repo}/aarch64/APKINDEX.tar.gz" for repo in ("main", "community")]
+        raw = b"GLENDA:FLUSH status=0\n"
+        inputs = []
+        for cmd, output in (("apk verify "+" ".join(indexes), [p+": OK" for p in indexes]),
+                            (ev.rebuild.APK, ["OK: installed"])):
+            tag = f"G_{len(inputs):010x}"
+            inputs.append(dict(offset=len(raw), data=cmd + r"; printf '\n%s=%s\n' " + tag + ' "$?"\n'))
+            raw += ("\n".join(output+[tag+"=0"])+"\n").encode()
+        self.write("builder/input.json", inputs)
+        result = dict(returncode=-9, layer="c"*64, serial=self.write("builder/serial.log", raw))
+        self.write("builder/result.json", result)
+        report = dict(arch="aarch64", commit=previous["commit"], workload="glenda", resume=True,
+                      remote=ev.rebuild.REMOTE, status="failed", build_exit=255,
+                      git_log_sha256=self.write("git.log", b"a"*40+b"\n"),
+                      build_log_sha256=self.write("build.log", b"building\n"),
+                      memory_mib=2048, build_seconds=12)
+        self.write("report.json", report)
+        self.write("stopped.sha256", b"c"*64+b"  /test.ext4\n")
+        check = (b"e2fsck 1.47.0 (5-Feb-2023)\nPass 1: Checking inodes, blocks, and sizes\n"
+                 b"Pass 2: Checking directory structure\nPass 3: Checking directory connectivity\n"
+                 b"Pass 4: Checking reference counts\nPass 5: Checking group summary information\n"
+                 b"test: 1/2 files (0.0% non-contiguous), 3/4 blocks\n")
+        self.write("before.fsck", check)
+        self.write("stopped.fsck", check)
+        return previous, launch, result, report, raw
+
+    def test_interrupted_history(self):
+        prev, launch, result, report, raw = self.interrupted()
+        row = ev.history(self.root, prev, False)
+        self.assertIs(row["interrupted"], True)
+        self.assertEqual(row["returncode"], -9)
+        self.assertEqual(row["stopped_fsck"], ev.digest(self.root/"stopped.fsck"))
+        self.assertEqual(row["layer"], result["layer"])
+        with self.assertRaisesRegex(RuntimeError, "replaced"):
+            ev.history(self.root, prev | dict(layer="9"*64), False)
+        with self.assertRaisesRegex(RuntimeError, "replaced"):
+            ev.history(self.root, row, False)
+        with self.assertRaises(RuntimeError):
+            ev.boot(self.root/"builder", "aarch64")
+        self.write("report.json", report | dict(status="pass", build_exit=0))
+        with self.assertRaisesRegex(RuntimeError, "guest exit"):
+            ev.history(self.root, prev, True)
+        self.write("report.json", report | dict(build_exit=4))
+        with self.assertRaisesRegex(RuntimeError, "guest exit"):
+            ev.history(self.root, prev, False)
+        self.write("builder/result.json", result | dict(returncode=0, serial=self.write(
+            "builder/serial.log", raw+b"GLENDA:ENVIRONMENT_REAPED\n")))
+        clean = ev.history(self.root, prev, False)
+        self.assertFalse({"interrupted", "returncode", "stopped_fsck"} & clean.keys())
+
+    def test_interrupted_rejections(self):
+        prev, _, result, report, raw = self.interrupted()
+        for name, value in (("stopped.fsck", None), ("stopped.sha256", None),
+                            ("stopped.sha256", b"d"*64+b"  /test.ext4\n"),
+                            ("stopped.sha256", b"c"*64+b"  /wrong.ext4\n"),
+                            ("stopped.sha256", (b"c"*64+b"  /test.ext4\n")*2),
+                            ("stopped.fsck", (self.root/"stopped.fsck").read_bytes()+b"error\n"),
+                            ("git.log", b"bad"), ("build.log", b""), ("builder/input.json", []),
+                            ("builder/serial.log", raw+b"changed"),
+                            ("builder/result.json", result | dict(returncode=-15)),
+                            ("builder/result.json", result | dict(returncode=-9.0)),
+                            ("report.json", report | dict(status="pass"))):
+            with self.subTest(name=name):
+                self.interrupted()
+                if value is None:
+                    (self.root/name).unlink()
+                else:
+                    self.write(name, value)
+                with self.assertRaises(RuntimeError):
+                    ev.history(self.root, prev, False)
+        self.interrupted()
+        for bad in (raw+b"GLENDA:FAIL", raw+b"GLENDA:ENVIRONMENT_REAPED",
+                    raw+b"GLENDA:FLUSH status=1", raw.replace(b"OK:", b"ERROR:")):
+            self.write("builder/result.json", result | dict(serial=self.write("builder/serial.log", bad)))
+            with self.assertRaises(RuntimeError):
+                ev.history(self.root, prev, False)
+
     def test_checkout_rejects_failed_status_without_output(self):
         (self.root/"src/.git").mkdir(parents=True)
         commit = "a"*40
