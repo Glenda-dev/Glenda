@@ -72,6 +72,7 @@ func (t *task) sendRight(p *page, socket *description, count, flags, fd uint64) 
 	q.id = id
 	q.items[q.count] = streamRight{start, start + sent, index}
 	q.count++
+	socket.notifyReader(p)
 	return sent
 }
 

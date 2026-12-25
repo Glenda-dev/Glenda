@@ -30,3 +30,17 @@ func TestGrant(t *testing.T) {
 		t.Fatal("generation rollover")
 	}
 }
+
+func TestAsyncRoles(t *testing.T) {
+	for consumer := uint64(1); consumer <= 24; consumer++ {
+		if (policy(8, consumer)&(1<<20) != 0) != (consumer == 9) {
+			t.Fatal("SIGIO notification authority", consumer)
+		}
+		if (policy(9, consumer)&(1<<58) != 0) != (consumer == 16) {
+			t.Fatal("stream send authority", consumer)
+		}
+	}
+	if policy(8, 9)&(1<<11) != 0 || policy(9, 16)&(1<<59) != 0 {
+		t.Fatal("extra method")
+	}
+}

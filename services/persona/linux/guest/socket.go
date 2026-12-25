@@ -364,6 +364,8 @@ func (p *page) transfer(t *task, fd, id, domain, kind, ptr, count, flags, name, 
 				return -22
 			}
 			r = p.files(44, fd, size, flags, control.fd)
+		} else if domain == 1 && kind == 1 && dest == 0 {
+			r = p.files(58, fd, size, flags, 0)
 		} else {
 			r = p.sock(5, id, size, uint64(dest), flags)
 		}

@@ -192,6 +192,16 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 		}
 		s.procs[a] = process{}
 		return 0
+	case 20: // UnixFiles-only SIGIO with credentials saved by F_SETOWN.
+		owner := s.find(a)
+		if owner == nil || owner.state == zombie {
+			return -3
+		}
+		if c != 0 && b != owner.uid && c != owner.uid && c != owner.euid {
+			return -1
+		}
+		s.post(owner, 29, 0)
+		return 0
 	case 19: // Only the leader may reap a sibling without wait4.
 		if a < 2 || a >= uint64(len(s.procs)) || s.procs[a].leader != slot {
 			return -3

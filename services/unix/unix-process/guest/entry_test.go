@@ -73,3 +73,28 @@ func TestSchedulerChildProbe(t *testing.T) {
 		t.Fatal("incorrect child status")
 	}
 }
+
+func TestAsyncOwnerPermissions(t *testing.T) {
+	var ns namespace
+	var p [512]uint64
+	ns.procs[1] = process{pid: 1, state: live}
+	owner := &ns.procs[2]
+	*owner = process{pid: 42, state: live, uid: 200, euid: 200}
+	p[21], p[4], p[5], p[6] = 1, 42, 100, 100
+	if ns.dispatch(20, &p) != -1 || owner.pending != 0 {
+		t.Fatal("stale owner credentials")
+	}
+	p[6] = 200
+	if ns.dispatch(20, &p) != 0 || owner.pending != 1<<28 || owner.senders[29] != 0 {
+		t.Fatal("missing kernel SIGIO")
+	}
+	owner.state = zombie
+	if ns.dispatch(20, &p) != -3 {
+		t.Fatal("notified dead owner")
+	}
+	owner.pid = 43
+	owner.state = live
+	if ns.dispatch(20, &p) != -3 {
+		t.Fatal("recycled slot")
+	}
+}

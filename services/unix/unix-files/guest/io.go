@@ -91,7 +91,7 @@ func (o *description) transfer(p *page, op, count, position, appendFlags uint64)
 			flags = 0x40
 		}
 		if writing {
-			return p.socket(5, o.inode, count, 0, flags)
+			return o.sendStream(p, count, flags)
 		}
 		if count > p[3]-8 {
 			count = p[3] - 8
@@ -228,6 +228,12 @@ func (o *description) ioctl(p *page, request, size uint64) uint64 {
 	}
 	if size > p[3] {
 		return fault
+	}
+	if request == 0x5452 {
+		if size < 4 {
+			return fault
+		}
+		return o.asyncControl(p, 4, p.data().load64(0)&0xffffffff)
 	}
 	if request == 0x5421 {
 		if size < 4 {

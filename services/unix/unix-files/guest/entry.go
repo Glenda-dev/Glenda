@@ -224,6 +224,9 @@ func (o *description) release(p *page) uint64 {
 				return rc
 			}
 			rc = p.socket(2, o.inode, 0, 0, 0)
+			if rc == 0 {
+				o.releaseAsync(p)
+			}
 		} else if o.kind == pipe {
 			rc = p.ipc(4, o.inode, o.flags&1, 0)
 		} else {
@@ -295,6 +298,8 @@ func (t *task) control(p *page, num, cmd, arg uint64) uint64 {
 	switch cmd {
 	case 0:
 		return t.dup(p, num, arg, 0, 0)
+	case 8, 9:
+		return o.asyncControl(p, cmd, arg)
 	case 1030:
 		return t.dup(p, num, arg, closeExec, 0)
 	case 1:
@@ -310,6 +315,11 @@ func (t *task) control(p *page, num, cmd, arg uint64) uint64 {
 	case 4:
 		if o.flags&pathOnly != 0 {
 			return badFD
+		}
+		if (o.flags^arg)&asyncFlag != 0 {
+			if rc := o.asyncControl(p, 4, arg&asyncFlag); rc != 0 {
+				return rc
+			}
 		}
 		const mask = appendMode | nonblock
 		o.flags = o.flags&^mask | arg&mask
@@ -565,10 +575,15 @@ func Entry(op, arg uint64) uint64 {
 			return ^uint64(87)
 		}
 		rc := p.socket(10, o.inode, b, 0, 0)
+		if rc == 0 && b != 0 {
+			o.notifyReader(p)
+		}
 		if rc == 0 && b != 1 {
 			return o.discardRights(p)
 		}
 		return rc
+	case 58:
+		return o.sendStream(p, b, c)
 	case 44:
 		return t.sendRight(p, o, b, c, d)
 	case 45:
