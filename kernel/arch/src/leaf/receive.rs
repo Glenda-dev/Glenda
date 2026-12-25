@@ -737,3 +737,68 @@ pub(super) fn native(
     require(pool == [[0; 4]; 4]);
     Ok(())
 }
+
+/// Only the first boot CPU reaches this fixed adapter. Each activated
+/// instance has a separate stack, module data, TLS, heap and frame pool.
+pub(crate) fn direct_receive(image: &Image, sender: bool, sp: u64, tls: u64) {
+    use crate::carrier::direct;
+    let generation = if sender { u64::MAX - 2 } else { u64::MAX - 3 };
+    let base = if sender {
+        CODE
+    } else {
+        CODE + glenda_module::MAX_IMAGE / 2
+    };
+    let mut span = [[0; 2]; 4];
+    let mut pool = [[0; 4]; 4];
+    let mut heap = Heap::new(&mut span, generation).unwrap();
+    let root = heap.allocate(NODE).unwrap();
+    let child = heap.allocate(NODE).unwrap();
+    heap.link(root, 0, Some(child)).unwrap();
+    heap.scalar(root, 1, 11).unwrap();
+    let parameter = heap.address(root).unwrap() + 8;
+    let mut state = carrier(&mut heap, child, parameter, sp);
+    state.hardware_tls = tls;
+    require(crate::carrier::tls() == tls);
+    // SAFETY: As in ReceiveJob, the current thread alone owns this page.
+    // No TLS reference crosses to the peer's service or temporary root.
+    let c = unsafe {
+        let p = (tls + 64) as *mut Carrier;
+        p.write(state);
+        &mut *p
+    };
+    let entry = image.entry;
+    let resume = c.invoke(entry, 0);
+    require(
+        c.registered
+            && image.segments.iter().any(|s| {
+                s.flags == 5 && (base + s.offset..base + s.offset + s.bytes).contains(&resume)
+            }),
+    );
+    let mut e = Executor::<2>::new(&mut pool, generation, resume).unwrap();
+    e.bind_channel(deliver as *const () as u64).unwrap();
+    if sender {
+        let (task, Delivery::Waiting(wait)) = c.start(&mut e, entry, false) else {
+            fail("dispatch sender")
+        };
+        require(e.roots(&mut [0]).unwrap() == [parameter]);
+        c.suspended = 0;
+        let reply = direct::request(31);
+        require(
+            reply == 42
+                && e.signal(wait, reply) == Ok(true)
+                && e.signal(wait, 99) == Err(Error::Stale),
+        );
+        require(c.resume(&mut e, entry, task, true) == Delivery::Complete(53));
+        e.exit(task).unwrap();
+    } else {
+        let input = direct::receive();
+        require(input == 31);
+        c.channel = input;
+        let (task, result) = c.start(&mut e, entry, true);
+        require(result == Delivery::Complete(42));
+        e.exit(task).unwrap();
+        direct::reply(c.output);
+    }
+    require(e.retire() == Ok(()) && c.invoke(entry, 3) == 0 && c.invoke(entry, 4) == 0);
+    require(c.heap.sweep(&[]) == Ok(2) && c.heap.live_count() == 0);
+}

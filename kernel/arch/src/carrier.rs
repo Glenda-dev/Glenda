@@ -1,6 +1,7 @@
 //! Boot-only native carrier backend for the signed Receive diagnostic.
 //! One physical CPU, one active binding, one immutable CoreImage entry.
 //! No service code may access these scheduler and admission records.
+pub(super) mod direct;
 mod handoff;
 mod host;
 use crate::{
@@ -49,6 +50,8 @@ const USER_CONTEXT: [u64; 5] = [0x520, 0x529, 0x52b, 0x52c, 0x52d];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
+    Sender,
+    Receiver,
     Exit,
     Revoke,
     Expire,
@@ -210,7 +213,10 @@ impl Worker {
             0x526 if req.handle == id.thread_h && req.args == [0; 4] => {
                 // Only the owner of the current Thread can exit it. The
                 // decision is taken from the protected running record.
-                require(self.mode == Mode::Exit && self.observed);
+                require(
+                    matches!(self.mode, Mode::Exit | Mode::Sender | Mode::Receiver)
+                        && self.observed,
+                );
                 let local = h.local.take().unwrap();
                 let caller = Caller {
                     space: &local,
@@ -383,6 +389,12 @@ extern "C" fn glenda_native_body(thread: u64, space: u64, tx: u64, rx: u64, sp: 
             && word(rx, 1072) == seq,
     );
     match mode {
+        Mode::Sender | Mode::Receiver => {
+            let image = direct::image();
+            crate::leaf::direct_receive(&image, mode == Mode::Sender, sp, tls());
+            let _ = call(thread, 0x526);
+            fail("native dispatch returned")
+        }
         Mode::Exit => {
             let job = RECEIVE.swap(core::ptr::null_mut(), Ordering::AcqRel);
             if !job.is_null() {
@@ -417,12 +429,34 @@ fn exercise(
     ordinal: u64,
     job: Option<&mut crate::leaf::ReceiveJob<'_>>,
 ) -> Result<Option<u64>, i64> {
+    install(
+        boot,
+        pool,
+        low,
+        ram,
+        mode,
+        ordinal,
+        job.as_deref().map(|j| j.image()),
+    )?;
+    launch(job)
+}
+
+fn install(
+    boot: &'static BootInfo<'static>,
+    pool: Memory,
+    low: u64,
+    ram: (u64, u64, u64),
+    mode: Mode,
+    ordinal: u64,
+    image: Option<glenda_module::Image>,
+) -> Result<(), i64> {
     let reservation = Reservation::new(boot, pool, low, ram, ordinal)?;
     let h = reservation.handles[0];
     let thread = Carrier::new(reservation.views[0])?;
     let control = reservation.config();
     let gateway = reservation.id.invoke_va;
-    let host = Backend::new(reservation, job.as_deref().map(|j| j.image()));
+    let mut host = Backend::new(reservation, image);
+    host.peer_image = mode == Mode::Receiver;
     let allowance_ns = host.allowance_ns();
     *THREAD.lock() = Some(Worker {
         thread,
@@ -472,7 +506,7 @@ fn exercise(
     }
     require(call(h, 0x521, [0; 4]) == Reply(0, 1, next));
     require(call(h, 0x522, [next, 0, 0, 0]) == Reply(0, next + 1, 0));
-    launch(job)
+    Ok(())
 }
 
 fn launch(job: Option<&mut crate::leaf::ReceiveJob<'_>>) -> Result<Option<u64>, i64> {
@@ -579,6 +613,7 @@ pub(super) fn run(
             Mode::Exit => "EXIT",
             Mode::Revoke => "REVOKE",
             Mode::Expire => "EXPIRE",
+            Mode::Sender | Mode::Receiver => unreachable!(),
         };
         log(format_args!("GLENDA:NATIVE_{event} tls=1 drained=1"));
     }

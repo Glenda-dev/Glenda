@@ -7,6 +7,8 @@ use crate::{
     invoke::{ADMIN, DENIED, INVALID, RANGE, SPACE, WRONG_TYPE},
 };
 
+pub mod dispatch;
+
 const Q: u64 = 1;
 const CTL: u64 = 16;
 const RW: u64 = CTL | 32 | 64 | 256;

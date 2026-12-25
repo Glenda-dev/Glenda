@@ -13,7 +13,7 @@ use glenda_core::{
 type Result<T> = core::result::Result<T, i64>;
 const RW: u64 = 1 | 16 | 32 | 64 | 256;
 pub(crate) const STACK_BYTES: u64 = 64 << 10;
-const BINDINGS: u64 = 7;
+const BINDINGS: u64 = 9;
 const BASE: u64 = crate::platform::BASE + 0x4000_0000;
 const STRIDE: u64 = 8 << 20;
 const GRANTS: [(u16, u64); 5] = [
@@ -234,7 +234,8 @@ impl Reservation {
 
 pub(super) struct Backend {
     pub r: Reservation,
-    image: Option<glenda_module::Image>,
+    pub(super) image: Option<glenda_module::Image>,
+    pub(super) peer_image: bool,
     pub local: Option<Space<4>>,
     pub entry: Option<Entry>,
     pub roots: (u64, u64),
@@ -253,6 +254,7 @@ impl Backend {
         Self {
             r,
             image,
+            peer_image: false,
             local: None,
             entry: None,
             roots: (0, 0),
@@ -322,7 +324,7 @@ impl Backend {
                 .map_err(|_| NO_RESOURCE)?;
         }
         if let Some(image) = &self.image {
-            crate::leaf::map_receive(&mut t, image).map_err(|_| DENIED)?;
+            crate::leaf::map_receive(&mut t, image, self.peer_image).map_err(|_| DENIED)?;
         }
         // The peer's reply record remains on its stopped stack. Walk
         // every other reservation, including both service windows, before

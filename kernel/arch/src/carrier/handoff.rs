@@ -6,7 +6,8 @@ use glenda_core::invoke::SELF;
 // Written by the pause trampoline while IRQs are masked, consumed as soon
 // as the boot stack is active again. Never visible through the wire ABI.
 static mut SAVED: u64 = 0;
-static PARKED: Mutex<Option<Worker>> = Mutex::new(None);
+pub(super) static SENDER: Mutex<Option<Worker>> = Mutex::new(None);
+pub(super) static PARKED: Mutex<Option<Worker>> = Mutex::new(None);
 
 #[derive(Default)]
 pub(super) struct Stop {
@@ -168,12 +169,23 @@ pub(super) fn stop() -> u64 {
     let mut w = THREAD.lock().take().unwrap();
     INSTALLED.store(false, Ordering::Release);
     let message = w.stop.message.take().unwrap();
-    require(PARKED.lock().replace(w).is_none());
+    let slot = if w.mode == Mode::Sender {
+        &SENDER
+    } else {
+        &PARKED
+    };
+    require(slot.lock().replace(w).is_none());
     message
 }
 
 pub(super) fn resume(value: u64) -> Result<(), i64> {
-    let mut w = PARKED.lock().take().unwrap();
+    restore(&PARKED, value)
+}
+pub(super) fn resume_sender() -> Result<(), i64> {
+    restore(&SENDER, 0)
+}
+fn restore(slot: &Mutex<Option<Worker>>, value: u64) -> Result<(), i64> {
+    let mut w = slot.lock().take().unwrap();
     let seq = w.thread.instance().seq;
     let h = w.host.r.handles[0];
     let gateway = w.host.r.id.invoke_va;

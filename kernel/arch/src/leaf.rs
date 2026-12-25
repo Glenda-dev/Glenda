@@ -4,16 +4,22 @@
 
 mod chain;
 mod receive;
-pub(super) use receive::{ReceiveJob, settle};
+pub(super) use receive::{ReceiveJob, direct_receive, settle};
 
-pub(super) fn map_receive(tables: &mut Tables, image: &Image) -> Result<(), &'static str> {
+pub(super) fn map_receive(
+    tables: &mut Tables,
+    image: &Image,
+    peer: bool,
+) -> Result<(), &'static str> {
     if image.name != glenda_module::GO_DIAGNOSTIC {
         return Err("native role");
     }
+    let half = MAX_IMAGE / 2;
+    let offset = if peer { half } else { 0 };
     ARENA
         .get()
         .ok_or("native arena")?
-        .map_code(tables, image, 0, MAX_IMAGE)
+        .map_code(tables, image, offset, half)
 }
 
 use crate::{
@@ -409,6 +415,38 @@ pub fn run(boot: &'static BootInfo<'static>, ram: (u64, u64, u64)) -> Result<(),
                 if image.name == glenda_module::GO_DIAGNOSTIC && retired.is_none() {
                     receive::native(boot, arena, ram, &image, false)?;
                     receive::native(boot, arena, ram, &image, true)?;
+                    // The two services have independent copies of all
+                    // segments, including the module-global root table.
+                    let half = MAX_IMAGE / 2;
+                    let stage = arena.region.va + TABLE_BYTES + STACK_BYTES + half;
+                    // SAFETY: map_receive checked the first instance fits
+                    // the lower half. Both earlier thread roots are retired.
+                    let dest =
+                        unsafe { core::slice::from_raw_parts_mut(stage as *mut u8, half as usize) };
+                    let peer = manifest.load(
+                        module.id,
+                        file(boot, module)?,
+                        boot.machine(),
+                        CODE + half,
+                        dest,
+                    )?;
+                    let sender = Image {
+                        entry: image.entry,
+                        name: image.name,
+                        segments: image.segments.clone(),
+                    };
+                    crate::carrier::direct::run(
+                        boot,
+                        Memory {
+                            bytes: TABLE_BYTES,
+                            ..arena.region
+                        },
+                        arena.low,
+                        ram,
+                        sender,
+                        peer,
+                    )
+                    .map_err(|_| "native dispatch")?;
                 }
                 arena.execute(boot, image, &mut retired)
             });

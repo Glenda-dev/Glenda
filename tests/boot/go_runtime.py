@@ -20,7 +20,7 @@ LEGACY = (
 )
 
 
-VERSION = 7
+VERSION = 8
 SCHEMA = f"glenda-go-runtime-v{VERSION}"
 RETIRE = re.compile(r"GLENDA:GO_RETIRE generation=([0-9]+) tables=([0-9]+) scrubbed=([0-9]+)")
 TRANSFER = "GLENDA:GO_TRANSFER tasks=2 stacks=2 guards=3 tls=2 replies=1 ack=1"
@@ -64,9 +64,13 @@ OWNER = ("GLENDA:NATIVE_STOP saved=1 ticket=1 roots=1",
 SLICE = re.compile(r"(GLENDA:NATIVE_SLICE principal=([0-9]+) seq=([0-9]+)) run_ns=([0-9]+) wall_ns=([0-9]+)")
 SLICES = tuple(f"GLENDA:NATIVE_SLICE principal={principal} seq={seq}" for principal, seq in
                ((16387, 5), (16388, 5), (16389, 5), (16390, 5), (16389, 9)))
-MARKERS = V4[:3] + NATIVE + (SLICES[0], HANDOFF[0], SLICES[1], HANDOFF[1], SLICES[2],
+V7 = V4[:3] + NATIVE + (SLICES[0], HANDOFF[0], SLICES[1], HANDOFF[1], SLICES[2],
                             OWNER[0], SLICES[3], SLICES[4], OWNER[1]) + V4[3:]
-EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: MARKERS}
+DISPATCH = tuple(f"GLENDA:NATIVE_SLICE principal={principal} seq={seq}"
+                 for seq in (5, 9) for principal in (16392, 16391)) + (
+    "GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=1 reply=1 collect=1 result=53",)
+MARKERS = V7[:V7.index(OWNER[1])+1] + DISPATCH + V4[3:]
+EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: MARKERS}
 
 
 def digest(data):
