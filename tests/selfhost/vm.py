@@ -16,19 +16,23 @@ from console import Guest, IMAGE, TARGET, copy_layer, require  # noqa: E402
 from run import command  # noqa: E402
 
 
-def probe(arch, image, disk, output, memory_mib, shared=False, bench=False):
-    output.mkdir(parents=True, mode=0o700, exist_ok=False)
+def build(arch, source, executable):
     root = TARGET / "alpine" / arch / "probe-sysroot"
     lib = root / "usr/lib"
-    source = "shared.c" if shared else "map.c" if bench else "vm.c"
     sp.run([
         "clang", f"--target={arch}-linux-musl", f"--sysroot={root}", "-fuse-ld=lld",
         "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIE", "-pie",
         "-nostartfiles", "-nodefaultlibs", "-Wl,-z,now,-z,relro,-z,noexecstack",
         f"-Wl,--dynamic-linker=/lib/ld-musl-{arch}.so.1", lib / "Scrt1.o",
         lib / "crti.o", HERE / source, lib / "libc.so", lib / "crtn.o",
-        "-o", output / "vmprobe",
+        "-o", executable,
     ], check=True)
+
+
+def probe(arch, image, disk, output, memory_mib, shared=False, bench=False):
+    output.mkdir(parents=True, mode=0o700, exist_ok=False)
+    source = "shared.c" if shared else "map.c" if bench else "vm.c"
+    build(arch, source, output / "vmprobe")
     with tempfile.TemporaryDirectory(dir=output) as td:
         layer = Path(td) / "vm.ext4"
         copy_layer(disk, layer)
