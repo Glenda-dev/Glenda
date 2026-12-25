@@ -44,11 +44,16 @@ func (p *page) text(off uint64, s string) {
 	}
 }
 func (p *page) path(user uint64) int64 {
-	// Do not access the page after a valid string's NUL.
-	for i := uint64(0); i < 4096; {
-		n := 4096 - (user+i)&4095
-		if n > 4096-i {
-			n = 4096 - i
+	return p.cstring(user, 4096, -36)
+}
+
+// The byte limit includes the NUL. Stop before the next page on a match,
+// even if a later page in the allowed range has no accessible mapping.
+func (p *page) cstring(user, limit uint64, tooLong int64) int64 {
+	for i := uint64(0); i < limit; {
+		n := elfPage - ((user + i) & (elfPage - 1))
+		if n > limit-i {
+			n = limit - i
 		}
 		if p.copyin(user+i, i, n) < 0 {
 			return -14
@@ -59,7 +64,7 @@ func (p *page) path(user uint64) int64 {
 			}
 		}
 	}
-	return -36
+	return tooLong
 }
 
 const (

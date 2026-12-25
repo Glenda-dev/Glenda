@@ -112,12 +112,11 @@ func (p *page) execveat(t *task, dir, pathname, argv, envp, flags uint64) int64 
 			if src == 0 {
 				break
 			}
-			size := p.path(src)
+			// Linux bounds each argument and environment string separately
+			// from pathnames. A single Kbuild sh -c command can exceed 4 KiB.
+			size := p.cstring(src, min(32*elfPage, argArea-total), -7)
 			if size < 0 {
 				return size
-			}
-			if total+uint64(size)+1 > argArea {
-				return -7
 			}
 			for i := uint64(0); i <= uint64(size); i++ {
 				arguments[total+i] = p.get(i)
