@@ -51,6 +51,21 @@ python3 -B tools/selfhost/rebuild.py aarch64 --memory-mib 20480 \
 
 请保留私有目录用于复核。整卷含测试登录材料和新签名种子，不能作为发布附件。导出的 `media/` 不包含密钥、检出目录或原始工作卷。
 
+## 关机后复核
+
+使用同次构建的初始启动盘、完整 ELF 目录、依赖树和已关机工作卷。初始盘如需重建，先保留旧文件及 `bin/glenda-<arch>-alpine/release/<arch>` 中的原始 ELF。下面的命令假定默认构建目录仍保留原件。
+
+```sh
+python3 -B tools/selfhost/evidence.py "$BUILD/first" \
+    --bootstrap target/image/glenda-alpine/release/universal \
+    --disk "$BUILD/root.ext4" --inputs "$INPUTS" --output "$BUILD/summary.json"
+sha256sum "$BUILD/summary.json"
+```
+
+[复核工具](evidence.py)重新核对源码来源、apk 安装回执和数据库、SSH 构建日志、卷摘要、文件系统检查、镜像与三个新系统的启动记录。首次 ARM64 构建另外通过 SSH 安装了 `util-linux-dev`，该次的 `apk-util-linux-dev.log` 单独计入摘要。新版准备流程已把它列入离线包集合。较早的构建程序未在开始时逐文件核验外部依赖，事后核对仅能证明保留的依赖树与工作卷中的清单一致。
+
+若编译失败后使用过 `--resume`，把成功的目录作为第一个参数，按时间顺序为每次失败添加 `--previous 目录`。前次退出与后次启动的工作卷摘要必须一致。Linux 编译使用同样的命令，省去 `--inputs`，将 `--disk` 换成 Linux 工作卷。可用 `--sha256` 提供另存的最终 `report.json` 摘要。公开摘要是本机记录的复核结果，不能提供远程证明。请勿公开原始工作卷、凭据或私有日志。
+
 ## 在 Glenda 中挑战编译 Linux
 
 独立准备 Linux 6.12 官方源码和第二份工作卷。下例构建 ARM64 的 tinyconfig Image，AMD64 可使用 `x86_64` 构建 bzImage。配置和所有中间文件都留在该工作卷。
