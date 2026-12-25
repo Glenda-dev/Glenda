@@ -1,0 +1,387 @@
+{
+  "base": "54a164109338492aacc97c70a28ff3bec5aabdc7",
+  "qemu": "11.2.0",
+  "host_cpu": 28,
+  "guest_cpu": 1,
+  "guest_mib": 2048,
+  "disk_mib": 256,
+  "median": {
+    "aarch64": {
+      "1": {
+        "median_read_ms": 1498.277,
+        "median_shell_ms": 4989.304
+      },
+      "4": {
+        "median_read_ms": 1050.255,
+        "median_shell_ms": 5532.844
+      },
+      "8": {
+        "median_read_ms": 2175.704,
+        "median_shell_ms": 5678.144
+      }
+    },
+    "riscv64": {
+      "1": {
+        "median_read_ms": 1466.5,
+        "median_shell_ms": 10271.656
+      },
+      "4": {
+        "median_read_ms": 1549.422,
+        "median_shell_ms": 10304.079
+      },
+      "8": {
+        "median_read_ms": 1289.739,
+        "median_shell_ms": 10010.938
+      }
+    },
+    "x86_64": {
+      "1": {
+        "median_read_ms": 1473.788,
+        "median_shell_ms": 5752.404
+      },
+      "4": {
+        "median_read_ms": 1950.398,
+        "median_shell_ms": 7132.795
+      },
+      "8": {
+        "median_read_ms": 1306.237,
+        "median_shell_ms": 6066.537
+      }
+    }
+  },
+  "samples": [
+    {
+      "arch": "aarch64",
+      "width": 1,
+      "round": 1,
+      "shell_ns": 4989303555,
+      "read_ns": 1130350720,
+      "layer": "1a1b9e6c8b491af2bcb6b6ee430621bd3e6ac96e82deee1fb53db421873ece74",
+      "fsck": 0,
+      "image": "5ecf43eca711b32b423a87973a54c020b0a748c9e48de3e4a0c7c13a75c2413c"
+    },
+    {
+      "arch": "aarch64",
+      "width": 4,
+      "round": 1,
+      "shell_ns": 5705504077,
+      "read_ns": 1429997104,
+      "layer": "1a1b9e6c8b491af2bcb6b6ee430621bd3e6ac96e82deee1fb53db421873ece74",
+      "fsck": 0,
+      "image": "01e8bd592b187abb1f0c676a8260b4d10a465ff144911544a1fb796e50d7c744"
+    },
+    {
+      "arch": "aarch64",
+      "width": 8,
+      "round": 1,
+      "shell_ns": 6545789858,
+      "read_ns": 2335097632,
+      "layer": "1a1b9e6c8b491af2bcb6b6ee430621bd3e6ac96e82deee1fb53db421873ece74",
+      "fsck": 0,
+      "image": "217fdd57a9a9f7e58922fbf9aaa9ef95613be01a9bc32dd2b8c651b90033a8ed"
+    },
+    {
+      "arch": "aarch64",
+      "width": 4,
+      "round": 2,
+      "shell_ns": 5532843514,
+      "read_ns": 1050254960,
+      "layer": "1a1b9e6c8b491af2bcb6b6ee430621bd3e6ac96e82deee1fb53db421873ece74",
+      "fsck": 0,
+      "image": "01e8bd592b187abb1f0c676a8260b4d10a465ff144911544a1fb796e50d7c744"
+    },
+    {
+      "arch": "aarch64",
+      "width": 8,
+      "round": 2,
+      "shell_ns": 5678143742,
+      "read_ns": 2175703504,
+      "layer": "1a1b9e6c8b491af2bcb6b6ee430621bd3e6ac96e82deee1fb53db421873ece74",
+      "fsck": 0,
+      "image": "217fdd57a9a9f7e58922fbf9aaa9ef95613be01a9bc32dd2b8c651b90033a8ed"
+    },
+    {
+      "arch": "aarch64",
+      "width": 1,
+      "round": 2,
+      "shell_ns": 4797544603,
+      "read_ns": 1498276752,
+      "layer": "1a1b9e6c8b491af2bcb6b6ee430621bd3e6ac96e82deee1fb53db421873ece74",
+      "fsck": 0,
+      "image": "5ecf43eca711b32b423a87973a54c020b0a748c9e48de3e4a0c7c13a75c2413c"
+    },
+    {
+      "arch": "aarch64",
+      "width": 8,
+      "round": 3,
+      "shell_ns": 4913305676,
+      "read_ns": 1819685536,
+      "layer": "1a1b9e6c8b491af2bcb6b6ee430621bd3e6ac96e82deee1fb53db421873ece74",
+      "fsck": 0,
+      "image": "217fdd57a9a9f7e58922fbf9aaa9ef95613be01a9bc32dd2b8c651b90033a8ed"
+    },
+    {
+      "arch": "aarch64",
+      "width": 1,
+      "round": 3,
+      "shell_ns": 5189531820,
+      "read_ns": 1591283856,
+      "layer": "1a1b9e6c8b491af2bcb6b6ee430621bd3e6ac96e82deee1fb53db421873ece74",
+      "fsck": 0,
+      "image": "5ecf43eca711b32b423a87973a54c020b0a748c9e48de3e4a0c7c13a75c2413c"
+    },
+    {
+      "arch": "aarch64",
+      "width": 4,
+      "round": 3,
+      "shell_ns": 3955613759,
+      "read_ns": 1040560560,
+      "layer": "1a1b9e6c8b491af2bcb6b6ee430621bd3e6ac96e82deee1fb53db421873ece74",
+      "fsck": 0,
+      "image": "01e8bd592b187abb1f0c676a8260b4d10a465ff144911544a1fb796e50d7c744"
+    },
+    {
+      "arch": "aarch64",
+      "width": 1,
+      "round": 0,
+      "no_root": "root device unavailable",
+      "image": "5ecf43eca711b32b423a87973a54c020b0a748c9e48de3e4a0c7c13a75c2413c"
+    },
+    {
+      "arch": "aarch64",
+      "width": 4,
+      "round": 0,
+      "no_root": "root device unavailable",
+      "image": "01e8bd592b187abb1f0c676a8260b4d10a465ff144911544a1fb796e50d7c744"
+    },
+    {
+      "arch": "aarch64",
+      "width": 8,
+      "round": 0,
+      "no_root": "root device unavailable",
+      "image": "217fdd57a9a9f7e58922fbf9aaa9ef95613be01a9bc32dd2b8c651b90033a8ed"
+    },
+    {
+      "arch": "riscv64",
+      "width": 1,
+      "round": 1,
+      "shell_ns": 10538227985,
+      "read_ns": 1466499900,
+      "layer": "f6587ec859d82b539239bf37142b4bffc47aff705ce0b7917f5fb1aab31a6918",
+      "fsck": 0,
+      "image": "5ecf43eca711b32b423a87973a54c020b0a748c9e48de3e4a0c7c13a75c2413c"
+    },
+    {
+      "arch": "riscv64",
+      "width": 4,
+      "round": 1,
+      "shell_ns": 10869795249,
+      "read_ns": 1809922700,
+      "layer": "f6587ec859d82b539239bf37142b4bffc47aff705ce0b7917f5fb1aab31a6918",
+      "fsck": 0,
+      "image": "01e8bd592b187abb1f0c676a8260b4d10a465ff144911544a1fb796e50d7c744"
+    },
+    {
+      "arch": "riscv64",
+      "width": 8,
+      "round": 1,
+      "shell_ns": 9658275144,
+      "read_ns": 919336400,
+      "layer": "f6587ec859d82b539239bf37142b4bffc47aff705ce0b7917f5fb1aab31a6918",
+      "fsck": 0,
+      "image": "217fdd57a9a9f7e58922fbf9aaa9ef95613be01a9bc32dd2b8c651b90033a8ed"
+    },
+    {
+      "arch": "riscv64",
+      "width": 4,
+      "round": 2,
+      "shell_ns": 10304078572,
+      "read_ns": 1034919100,
+      "layer": "f6587ec859d82b539239bf37142b4bffc47aff705ce0b7917f5fb1aab31a6918",
+      "fsck": 0,
+      "image": "01e8bd592b187abb1f0c676a8260b4d10a465ff144911544a1fb796e50d7c744"
+    },
+    {
+      "arch": "riscv64",
+      "width": 8,
+      "round": 2,
+      "shell_ns": 10010937828,
+      "read_ns": 1289739300,
+      "layer": "f6587ec859d82b539239bf37142b4bffc47aff705ce0b7917f5fb1aab31a6918",
+      "fsck": 0,
+      "image": "217fdd57a9a9f7e58922fbf9aaa9ef95613be01a9bc32dd2b8c651b90033a8ed"
+    },
+    {
+      "arch": "riscv64",
+      "width": 1,
+      "round": 2,
+      "shell_ns": 9983912458,
+      "read_ns": 1264939800,
+      "layer": "f6587ec859d82b539239bf37142b4bffc47aff705ce0b7917f5fb1aab31a6918",
+      "fsck": 0,
+      "image": "5ecf43eca711b32b423a87973a54c020b0a748c9e48de3e4a0c7c13a75c2413c"
+    },
+    {
+      "arch": "riscv64",
+      "width": 8,
+      "round": 3,
+      "shell_ns": 10419897450,
+      "read_ns": 1674781000,
+      "layer": "f6587ec859d82b539239bf37142b4bffc47aff705ce0b7917f5fb1aab31a6918",
+      "fsck": 0,
+      "image": "217fdd57a9a9f7e58922fbf9aaa9ef95613be01a9bc32dd2b8c651b90033a8ed"
+    },
+    {
+      "arch": "riscv64",
+      "width": 1,
+      "round": 3,
+      "shell_ns": 10271656299,
+      "read_ns": 1611598900,
+      "layer": "f6587ec859d82b539239bf37142b4bffc47aff705ce0b7917f5fb1aab31a6918",
+      "fsck": 0,
+      "image": "5ecf43eca711b32b423a87973a54c020b0a748c9e48de3e4a0c7c13a75c2413c"
+    },
+    {
+      "arch": "riscv64",
+      "width": 4,
+      "round": 3,
+      "shell_ns": 10243476312,
+      "read_ns": 1549421800,
+      "layer": "f6587ec859d82b539239bf37142b4bffc47aff705ce0b7917f5fb1aab31a6918",
+      "fsck": 0,
+      "image": "01e8bd592b187abb1f0c676a8260b4d10a465ff144911544a1fb796e50d7c744"
+    },
+    {
+      "arch": "riscv64",
+      "width": 1,
+      "round": 0,
+      "no_root": "root device unavailable",
+      "image": "5ecf43eca711b32b423a87973a54c020b0a748c9e48de3e4a0c7c13a75c2413c"
+    },
+    {
+      "arch": "riscv64",
+      "width": 4,
+      "round": 0,
+      "no_root": "root device unavailable",
+      "image": "01e8bd592b187abb1f0c676a8260b4d10a465ff144911544a1fb796e50d7c744"
+    },
+    {
+      "arch": "riscv64",
+      "width": 8,
+      "round": 0,
+      "no_root": "root device unavailable",
+      "image": "217fdd57a9a9f7e58922fbf9aaa9ef95613be01a9bc32dd2b8c651b90033a8ed"
+    },
+    {
+      "arch": "x86_64",
+      "width": 1,
+      "round": 1,
+      "shell_ns": 6410937229,
+      "read_ns": 1508202516,
+      "layer": "7c2c2cd053a2bd925290eafe044289b14795dc8d9117fbac56b83a1db8dd7849",
+      "fsck": 0,
+      "image": "5ecf43eca711b32b423a87973a54c020b0a748c9e48de3e4a0c7c13a75c2413c"
+    },
+    {
+      "arch": "x86_64",
+      "width": 4,
+      "round": 1,
+      "shell_ns": 7132795104,
+      "read_ns": 1950397565,
+      "layer": "7c2c2cd053a2bd925290eafe044289b14795dc8d9117fbac56b83a1db8dd7849",
+      "fsck": 0,
+      "image": "01e8bd592b187abb1f0c676a8260b4d10a465ff144911544a1fb796e50d7c744"
+    },
+    {
+      "arch": "x86_64",
+      "width": 8,
+      "round": 1,
+      "shell_ns": 6673170434,
+      "read_ns": 1306236521,
+      "layer": "7c2c2cd053a2bd925290eafe044289b14795dc8d9117fbac56b83a1db8dd7849",
+      "fsck": 0,
+      "image": "217fdd57a9a9f7e58922fbf9aaa9ef95613be01a9bc32dd2b8c651b90033a8ed"
+    },
+    {
+      "arch": "x86_64",
+      "width": 4,
+      "round": 2,
+      "shell_ns": 5490024461,
+      "read_ns": 769741677,
+      "layer": "7c2c2cd053a2bd925290eafe044289b14795dc8d9117fbac56b83a1db8dd7849",
+      "fsck": 0,
+      "image": "01e8bd592b187abb1f0c676a8260b4d10a465ff144911544a1fb796e50d7c744"
+    },
+    {
+      "arch": "x86_64",
+      "width": 8,
+      "round": 2,
+      "shell_ns": 5520975820,
+      "read_ns": 995780104,
+      "layer": "7c2c2cd053a2bd925290eafe044289b14795dc8d9117fbac56b83a1db8dd7849",
+      "fsck": 0,
+      "image": "217fdd57a9a9f7e58922fbf9aaa9ef95613be01a9bc32dd2b8c651b90033a8ed"
+    },
+    {
+      "arch": "x86_64",
+      "width": 1,
+      "round": 2,
+      "shell_ns": 5546143131,
+      "read_ns": 1228696650,
+      "layer": "7c2c2cd053a2bd925290eafe044289b14795dc8d9117fbac56b83a1db8dd7849",
+      "fsck": 0,
+      "image": "5ecf43eca711b32b423a87973a54c020b0a748c9e48de3e4a0c7c13a75c2413c"
+    },
+    {
+      "arch": "x86_64",
+      "width": 8,
+      "round": 3,
+      "shell_ns": 6066536870,
+      "read_ns": 1490860957,
+      "layer": "7c2c2cd053a2bd925290eafe044289b14795dc8d9117fbac56b83a1db8dd7849",
+      "fsck": 0,
+      "image": "217fdd57a9a9f7e58922fbf9aaa9ef95613be01a9bc32dd2b8c651b90033a8ed"
+    },
+    {
+      "arch": "x86_64",
+      "width": 1,
+      "round": 3,
+      "shell_ns": 5752403719,
+      "read_ns": 1473787926,
+      "layer": "7c2c2cd053a2bd925290eafe044289b14795dc8d9117fbac56b83a1db8dd7849",
+      "fsck": 0,
+      "image": "5ecf43eca711b32b423a87973a54c020b0a748c9e48de3e4a0c7c13a75c2413c"
+    },
+    {
+      "arch": "x86_64",
+      "width": 4,
+      "round": 3,
+      "shell_ns": 8749833506,
+      "read_ns": 2539432674,
+      "layer": "7c2c2cd053a2bd925290eafe044289b14795dc8d9117fbac56b83a1db8dd7849",
+      "fsck": 0,
+      "image": "01e8bd592b187abb1f0c676a8260b4d10a465ff144911544a1fb796e50d7c744"
+    },
+    {
+      "arch": "x86_64",
+      "width": 1,
+      "round": 0,
+      "no_root": "root device unavailable",
+      "image": "5ecf43eca711b32b423a87973a54c020b0a748c9e48de3e4a0c7c13a75c2413c"
+    },
+    {
+      "arch": "x86_64",
+      "width": 4,
+      "round": 0,
+      "no_root": "root device unavailable",
+      "image": "01e8bd592b187abb1f0c676a8260b4d10a465ff144911544a1fb796e50d7c744"
+    },
+    {
+      "arch": "x86_64",
+      "width": 8,
+      "round": 0,
+      "no_root": "root device unavailable",
+      "image": "217fdd57a9a9f7e58922fbf9aaa9ef95613be01a9bc32dd2b8c651b90033a8ed"
+    }
+  ]
+}

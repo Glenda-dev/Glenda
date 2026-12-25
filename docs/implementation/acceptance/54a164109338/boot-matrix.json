@@ -1,0 +1,119 @@
+{
+  "debug": [
+    {
+      "isa": "x86_64",
+      "cpus": 4,
+      "result": "boot-passed",
+      "esp_sha256": "defe5642addc6abba2345f77e0b13dbe392e8260d41f4c37d0e2d31dd87447a2",
+      "serial_sha256": "46dce49abdc247ab9dfbb7ae7740c3875a9b31f3e1658d201625aaa8f0baac74",
+      "attached_alpine_base": "7ea18572b73cefd6881e100f148e6b8477856e82bc2e98ac3bbb8447c682a29e",
+      "verified_block_sha256": "b081a2d1e7af35c5feb9ae602d62cf67f2b6971ebdb731bf818f9de27b14bb45",
+      "additional_boots": {
+        "cpus-1": "c8a20e5bfd93ca85747a5c43bb65139d0d2b6d7fef00cc38ffb430a63586eca8",
+        "cpus-4": "59dfbc84d851c12e3fa6f05e01dd824c3350aa698f6465a0d0b6348cdfac4134",
+        "cpus-8": "a7c941b7f3372b254eca52e78cf401f571c7780683a5dc72dfea8bfc8abe91cf",
+        "reject-digest": "76aaf3a8da6e46be2c8210ddac40ecd816f99719ad008a0bbcf9d12f931a1f32",
+        "reject-approval": "d8d0127d1db1b61d1bed36f9dfeb6e2d712a2c5ee028c2d9ca3b18ea7df81cda",
+        "debug": {
+          "esp_sha256": "6f3b8ac836e3fffccd367b7624aaaa0526cdf7b4bb7f48f4b5d6e94afde12369",
+          "serial_sha256": "61644547ac4ada78c5c156bef40f5ba23ac5dbc748abf308da0155c0898c7eaa",
+          "gdb_sha256": "c905663692fe702589adf6eb16b61b7dd11f14bad4c30fa4258ed42d0d35bedd",
+          "entry": "0xffffffff80000000",
+          "registers": [
+            "0x7c6a5000",
+            "0x7c6ac000"
+          ]
+        }
+      }
+    },
+    {
+      "isa": "aarch64",
+      "cpus": 4,
+      "result": "boot-passed",
+      "esp_sha256": "defe5642addc6abba2345f77e0b13dbe392e8260d41f4c37d0e2d31dd87447a2",
+      "serial_sha256": "e01c34d03456f8ac235557089d8e66685cf68d0a188bfc912bb9303fdc267662",
+      "attached_alpine_base": "75cf15ffe47a372f3304d045d1f9844dbd296b4b60b513fb5bd9375f7a1977bf",
+      "verified_block_sha256": "00c1d6fefa504327dda53aea6016cc5a85ee7110995c8b54549c761df5c34277",
+      "additional_boots": {
+        "cpus-1": "e57a85ee19850a422f57bfd63b79d12cce88eb6f38794f9f243c385150b65c6a",
+        "cpus-8": "8163f9782a33c9bed46ed5e6d4f3360aca7b9aab6282a18894bfe75417b9e1f7",
+        "reject-digest": "fc4781bb6d92b2380eff12336539d67de9ee067893b40eb309f9fc82c8c0db77",
+        "reject-approval": "a906cf004904371b805dc584634d77371172bb2d5bfeeb98ee49873270a531ad",
+        "debug": {
+          "esp_sha256": "c2e59dc12d4ea8f17bdcb2b94d5af2ba62932e80ce3dd65b0a68cfb075f3e22e",
+          "serial_sha256": "bcbc5914d9678a38155374be80ba6cf23210b42071f23655d9498938812d5fba",
+          "gdb_sha256": "a067cdc199bbefc7f811b6dcdf69bbff156d2744c53065c0aa63f5c1c7ebb6c6",
+          "entry": "0xffffffff80000000",
+          "registers": [
+            "0x2000042d7e000",
+            "0x3000042d85000"
+          ]
+        }
+      }
+    },
+    {
+      "isa": "riscv64",
+      "cpus": 4,
+      "result": "boot-passed",
+      "esp_sha256": "defe5642addc6abba2345f77e0b13dbe392e8260d41f4c37d0e2d31dd87447a2",
+      "serial_sha256": "8b5cf034368adc7ad0ccb0157ac17ab3ab46319cae258beb97cca4381fe4b1d4",
+      "attached_alpine_base": "a526f48bdc25f4275e3dccdc2dc720e0b4209ba344a5b45b6039b66dc53d19d7",
+      "verified_block_sha256": "5b3b56dca583da958de7ce3846923e316819286fd6fbd4f8583f4be09492e471",
+      "additional_boots": {
+        "cpus-1": "041dd9df2cc898742703ed8c1e66198faa3701b068732934c4b16be95a8fb5ca",
+        "cpus-8": "5b403c9cdd2e90f9f1de76ae91244ff14c525aed326198967a60fb25343d9d50",
+        "reject-digest": "6ee6a9aa7dc1ab823963f99e7c8008f024d5c5d157d0fb7f0ad37337bfe91d3d",
+        "reject-approval": "dbe49c6390b6269ad8722de8f3ccec323f887f7b84bf5eb047243386268585d7",
+        "debug": {
+          "esp_sha256": "754a33dbf69b77bffff2e2921505952239d529026282c922898c08c4d77d58a5",
+          "serial_sha256": "e868aadc02a1a673f2dc3f3cfa9e064c89547c07a74a5cb146d5ed29a87f8a9d",
+          "gdb_sha256": "192a68c91677082f9e3a56e8ad993021a3288cef716b437a1837c9901b846b0d",
+          "entry": "0xffffffff80000000",
+          "registers": [
+            "0x80002000000fcaec",
+            "0x80003000000fcaf2"
+          ]
+        },
+        "asid-fallback": {
+          "esp_sha256": "754a33dbf69b77bffff2e2921505952239d529026282c922898c08c4d77d58a5",
+          "serial_sha256": "9943e687c79bcedba321635fedc0bd743fc4fb9670e84b93d632ec0dacec97b6",
+          "gdb_sha256": "7d832b8eae7b3a84211b57bd2b3e0c680eac1c188d17bcc31f0e644f7913faa0",
+          "entry": "0xffffffff80000000",
+          "registers": [
+            "0x80000000000fcc0c",
+            "0x80000000000fcc12"
+          ]
+        }
+      }
+    }
+  ],
+  "release": [
+    {
+      "isa": "x86_64",
+      "cpus": 4,
+      "result": "boot-passed",
+      "esp_sha256": "0f2c6d4a8485498a615e38c3ca38ab57c1fb6c4f370687ff4d22088fa7849851",
+      "serial_sha256": "1ab721c44fd8d3540333a4505e284b3d6e1ddef0829128dd92d499da5b1dd3a9",
+      "attached_alpine_base": "7ea18572b73cefd6881e100f148e6b8477856e82bc2e98ac3bbb8447c682a29e",
+      "verified_block_sha256": "b081a2d1e7af35c5feb9ae602d62cf67f2b6971ebdb731bf818f9de27b14bb45"
+    },
+    {
+      "isa": "aarch64",
+      "cpus": 4,
+      "result": "boot-passed",
+      "esp_sha256": "0f2c6d4a8485498a615e38c3ca38ab57c1fb6c4f370687ff4d22088fa7849851",
+      "serial_sha256": "dc049ac2f716741dffe56d98c051d9b829ad91f8e11e2bfcf73ccd4977c1a500",
+      "attached_alpine_base": "75cf15ffe47a372f3304d045d1f9844dbd296b4b60b513fb5bd9375f7a1977bf",
+      "verified_block_sha256": "00c1d6fefa504327dda53aea6016cc5a85ee7110995c8b54549c761df5c34277"
+    },
+    {
+      "isa": "riscv64",
+      "cpus": 4,
+      "result": "boot-passed",
+      "esp_sha256": "0f2c6d4a8485498a615e38c3ca38ab57c1fb6c4f370687ff4d22088fa7849851",
+      "serial_sha256": "fda205fdcb6208aa7a6e241c887957469c3cadc6b0a44e0bf652bee22b7c09eb",
+      "attached_alpine_base": "a526f48bdc25f4275e3dccdc2dc720e0b4209ba344a5b45b6039b66dc53d19d7",
+      "verified_block_sha256": "5b3b56dca583da958de7ce3846923e316819286fd6fbd4f8583f4be09492e471"
+    }
+  ]
+}

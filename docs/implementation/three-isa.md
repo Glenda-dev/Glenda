@@ -45,6 +45,11 @@
 | [0c688a7](https://github.com/Glenda-dev/Glenda/commit/0c688a71fc1ae12a5e2dd9df61edd73cac670752) | [63/63](acceptance/0c688a71fc1a/main-public.json) | [30/30](acceptance/0c688a71fc1a/supplement-public.json) | 812,741 | `37fec06b70fa` |
 | [7ea7bda](https://github.com/Glenda-dev/Glenda/commit/7ea7bda89f2df74f81cf3f597bb295e0feb431a6) | [63/63](acceptance/7ea7bda89f2d/main-public.json) | [30/30](acceptance/7ea7bda89f2d/supplement-public.json) | 812,490 | `c1ee02e7f2a4` |
 | [cd8c809](https://github.com/Glenda-dev/Glenda/commit/cd8c809f1435f819f1f25625206b38439da5aa9c) | [63/63](acceptance/cd8c809f1435/main-public.json) | [30/30](acceptance/cd8c809f1435/supplement-public.json) | 813,504 | `cf84aac86dee` |
+| [54a1641](https://github.com/Glenda-dev/Glenda/commit/54a164109338492aacc97c70a28ff3bec5aabdc7) | [63/63](acceptance/54a164109338/main-public.json) | [30/30](acceptance/54a164109338/supplement-public.json) | 812,853 | `4e52e4ba0659` |
+
+提交 `54a1641` 另有一套独立的[固件与启动记录](acceptance/54a164109338/boot-matrix.json)。使用 `1aa353e` 的离线复核器重新读取 23 次原始启动中的 ELF、介质和串口记录，覆盖三架构调试与发布构建、1/4/8 核拓扑、篡改拒绝及 GDB 寄存器检查。矩阵 SHA-256 为 `c81b20968cf8efabfb5acc8a56832e5c381836a738037740c356e0b678b39b1a`。这些启动独立于上表的 Alpine 数据。
+
+另以同一提交为基线，比较启动时串行、4 路及 8 路读取 256 MiB 根卷的[36 次对照结果](acceptance/54a164109338/boot-read-results.json)。三架构分别执行三轮带盘轮换和三次缺盘拒绝。27 次带盘均通过重放、挂载、写入、同步、关机、e2fsck 与离线读回。单核 TCG 和 tmpfs 下，4 路相对串行到达 shell 的中位耗时在 ARM64、RV64、AMD64 分别增加 10.9%、0.3%、24.0%。8 路分别变化 +13.8%、−2.5%、+5.5%。因此保留串行读取。每种配置仅三个带盘样本，未测大卷、KVM 或物理磁盘。[本机实验包](../../target/reports/boot-read/boot-batch.tar.gz)包含两份互斥补丁和重放脚本，SHA-256 为 `d492a8e9fb2c0bc94d4ca78d1c665aee50cc344b69b5a4054716257aca343462`。
 
 `f2ab93d` 的同一映像另有 [18 次应用启动记录](../../tests/apps/integration-results.json)，覆盖 60 个 HTTP 响应和 12 次 OpenSSH 登录。三架构 [本机试用包](../../target/bundles/glenda-alpine-3.25.1-c93b8b57f03b.tar.zst) 的 SHA-256 为 `7f089df1df6a928723f6164c170b862066910c67086f35d1387145fdc24c8a94`。从归档重新解压后分别启动，核验 Alpine 版本、架构、PID 1、同步写入和读回。破坏启动盘内容后，启动器拒绝运行。该归档沿用上面的本机私有分发限制。
 
