@@ -22,7 +22,8 @@ The earlier dual-ISA run includes [42 main boots](docs/implementation/alpine-res
 [20 supplemental boots](docs/implementation/alpine-supplement.json) and a
 [breakdown of syscall returns](docs/implementation/alpine-syscalls.md).
 The [guest benchmarks](docs/implementation/guest-bench.md) measure the
-accepted image under QEMU TCG.
+accepted image under QEMU TCG. Separate tests exercise [native Short and Call](docs/implementation/call.md)
+and the [multi-CPU startup protocol](docs/implementation/alpine-smp.md).
 
 ## Interact over SSH
 
@@ -44,22 +45,26 @@ The optional Linux build uses a separate work volume.
 
 ## Run the verified local bundle
 
-This workspace includes a private [test archive](target/bundles/glenda-alpine-3.25.1-26d3b018c277.tar.zst),
-its [checksum](target/bundles/glenda-alpine-3.25.1-26d3b018c277.tar.zst.sha256) and
-the [extracted files](target/bundles/glenda-alpine-3.25.1-26d3b018c277/README.md).
+This workspace includes a private [test archive](target/bundles/glenda-alpine-3.25.1-c1ee02e7f2a4.tar.zst),
+its [checksum](target/bundles/glenda-alpine-3.25.1-c1ee02e7f2a4.tar.zst.sha256) and
+the [extracted files](target/bundles/glenda-alpine-3.25.1-c1ee02e7f2a4/README.md).
 These generated files live under the ignored `target/` directory. A new
 checkout can use the build commands below. The local launcher needs Linux,
 Python 3.11+, QEMU system emulation, OpenSBI and the EDK II files listed
 under [host setup](#host-setup).
 
 ```sh
-cd target/bundles/glenda-alpine-3.25.1-26d3b018c277
+cd target/bundles/glenda-alpine-3.25.1-c1ee02e7f2a4
 sha256sum -c SHA256SUMS
-python3 run.py aarch64
-python3 run.py riscv64
+python3 run.py aarch64 --ssh
+python3 run.py riscv64 --ssh-command 'uname -m'
 python3 run.py x86_64
 ```
 
+The SSH modes require an OpenSSH client, ssh-keygen, debugfs and e2fsck.
+The guest uses apk to install the bundled Dropbear packages offline. The
+launcher forwards one random loopback port, pins the server key and removes
+the session keys on exit. Omit both SSH options for the serial console.
 Run one command at a time. Each uses the verified universal disk and a
 temporary copy of the corresponding initial root volume. Type `exit 0`
 at each shell to shut down. Changes to that copy disappear on exit.
@@ -68,8 +73,10 @@ with outbound access. The volumes contain test account password hashes.
 Keep the bundle private. It excludes plaintext credentials, development
 signing keys, captures and raw acceptance logs. For an unpacked AMD64
 QEMU installation, point `GLENDA_X86_HOST` at its `usr` directory. To produce
-a private archive from a complete local batch, run
-`python3 -B tools/alpine/bundle.py "$BATCH"` before rebuilding the media.
+a private SSH archive from a complete local batch and prepared
+[apk mirror](tools/selfhost/README.md), run
+`python3 -B tools/alpine/bundle.py "$BATCH" --ssh-mirror target/selfhost-apk`
+before rebuilding the media. Omit the mirror for a serial-only archive.
 
 ## Build a universal disk and open a shell
 
@@ -157,8 +164,9 @@ rustup target add riscv64imac-unknown-none-elf aarch64-unknown-none-softfloat aa
 | x86_64 | `x64/OVMF_CODE.4m.fd` | `x64/OVMF_VARS.4m.fd` |
 
 For AMD64, `GLENDA_OVMF_CODE` and `GLENDA_OVMF_VARS` select matching firmware
-files. Q35 boots via UEFI with modern-only PCI virtio devices and one bootstrap
-CPU. TCG is the default. On an AMD64 Linux host with accessible `/dev/kvm`,
+files. Q35 boots via UEFI with modern-only PCI virtio devices. The boot tests
+exercise 1, 4 and 8 vCPUs. After the startup handshake only the bootstrap
+CPU schedules resident services and Alpine processes. TCG is the default. On an AMD64 Linux host with accessible `/dev/kvm`,
 use `GLENDA_X86_ACCEL=kvm cargo xtask --config x86_64-alpine run --alpine`.
 KVM requests host CPU features. The published timing samples use TCG.
 
