@@ -1,8 +1,11 @@
 //! Single-executor Rust state for a pinned code instance. This is a narrow
 //! adapter for the Receive layout checked by tools/llgo/check_frame.py.
 //! The owner serializes events and supplies fresh instance generations.
-//! No LLGo TLS, generated resume entry or foreign stack is accessed here.
+//! The native adapter lends pool slots to a trusted generated entry. Its
+//! caller owns the ABI boundary, shadow stack and per-carrier TLS.
+mod receive;
 use super::{Error, Function, Layout};
+pub use receive::Delivery;
 
 const RECEIVE: Layout<'static> = Layout {
     bytes: 32,
@@ -37,6 +40,8 @@ struct Record {
     serial: u64,
     phase: Phase,
     root: u64,
+    // Trusted copy prevents substitution of a sibling task’s child or parameter.
+    receive: Option<(u64, u64)>,
     wait: u64,
     result: Option<u64>,
 }
@@ -46,12 +51,14 @@ struct Record {
 /// parameters are managed pointers. Wake results are scalar values only.
 pub struct Executor<'a, const TASKS: usize> {
     function: Function<'static>,
+    channel: Option<u64>,
     pool: &'a mut [[u64; 4]],
     tasks: [Option<Record>; TASKS],
     current: Option<Task>,
     staged: u64,
     serial: u64,
     draining: bool,
+    faulted: bool,
 }
 
 impl<'a, const TASKS: usize> Executor<'a, TASKS> {
@@ -69,12 +76,14 @@ impl<'a, const TASKS: usize> Executor<'a, TASKS> {
                 states: &[1],
                 layout: RECEIVE,
             },
+            channel: None,
             pool,
             tasks: [None; TASKS],
             current: None,
             staged: 0,
             serial: 0,
             draining: false,
+            faulted: false,
         })
     }
 
@@ -84,6 +93,9 @@ impl<'a, const TASKS: usize> Executor<'a, TASKS> {
     }
 
     fn record(&self, task: Task) -> Result<&Record, Error> {
+        if self.faulted {
+            return Err(Error::State);
+        }
         self.tasks
             .get(task.index)
             .and_then(Option::as_ref)
@@ -98,7 +110,7 @@ impl<'a, const TASKS: usize> Executor<'a, TASKS> {
 
     /// Admit a new task unless draining or at capacity.
     pub fn spawn(&mut self) -> Result<Task, Error> {
-        if self.draining {
+        if self.draining || self.faulted {
             return Err(Error::State);
         }
         let index = self
@@ -111,6 +123,7 @@ impl<'a, const TASKS: usize> Executor<'a, TASKS> {
             serial,
             phase: Phase::Runnable,
             root: 0,
+            receive: None,
             wait: 0,
             result: None,
         });
@@ -141,6 +154,12 @@ impl<'a, const TASKS: usize> Executor<'a, TASKS> {
             }
             let index = self.index(address)?;
             let words = &self.pool[index];
+            if Some(words[1]) == self.channel {
+                if *words != [0, words[1], (1 << 32) | 1, 0] {
+                    return Err(Error::State);
+                }
+                return Ok(Some(index));
+            }
             let mut child = words[0] != 0;
             self.function
                 .trace_checked(self.function.generation, words, 1, |ptr| {
@@ -162,6 +181,13 @@ impl<'a, const TASKS: usize> Executor<'a, TASKS> {
 
     /// Enter one task and consume its completion once. None means first entry.
     pub fn enter(&mut self, task: Task) -> Result<Option<u64>, Error> {
+        if self.record(task)?.receive.is_some() {
+            return Err(Error::State);
+        }
+        self.enter_checked(task)
+    }
+
+    fn enter_checked(&mut self, task: Task) -> Result<Option<u64>, Error> {
         let mut record = *self.record(task)?;
         if self.current.is_some() || !matches!(record.phase, Phase::Runnable | Phase::Ready) {
             return Err(Error::State);
@@ -256,6 +282,9 @@ impl<'a, const TASKS: usize> Executor<'a, TASKS> {
     /// Discard the entire output on failure. The caller adds shadow stacks,
     /// globals and other external roots before invoking the collector.
     pub fn roots<'b>(&self, output: &'b mut [u64]) -> Result<&'b [u64], Error> {
+        if self.faulted {
+            return Err(Error::State);
+        }
         let mut count = 0;
         let mut push = |ptr| {
             if let Some(slot) = output.get_mut(count) {
@@ -265,6 +294,9 @@ impl<'a, const TASKS: usize> Executor<'a, TASKS> {
         };
         self.walk(self.staged, &mut push)?;
         for record in self.tasks.iter().flatten() {
+            if record.receive.is_some() {
+                self.receive_pair(record)?;
+            }
             self.walk(record.root, &mut push)?;
         }
         output.get(..count).ok_or(Error::Capacity)
@@ -323,7 +355,8 @@ impl<'a, const TASKS: usize> Executor<'a, TASKS> {
     /// separately retire callbacks, metadata readers and external leases.
     pub fn drain(&mut self) -> bool {
         self.draining = true;
-        self.tasks.iter().all(Option::is_none)
+        !self.faulted
+            && self.tasks.iter().all(Option::is_none)
             && self.current.is_none()
             && self.staged == 0
             && self.pool.iter().all(|slot| *slot == [0; 4])

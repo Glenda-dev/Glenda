@@ -15,7 +15,7 @@ for arch in "${arches[@]}"; do
     tools/llgo/build.sh "$arch" "$dir/execution.elf" --offline
     "$host/llgo.$rev" ir -cache-dir "$host/cache/$rev/$arch" -O2 -gc precise -coro stackless \
         -triple "$arch-unknown-none-elf" -o "$dir/probe.ll" ./tools/llgo/testdata
-    python3 tools/llgo/check_frame.py "$dir/probe.ll"
+    tools/llgo/receive.sh "$arch" "$dir"
     (
         cd "$dir"
         # This harness relocates the exact leaf machine code from the linked

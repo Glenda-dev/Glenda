@@ -1,0 +1,207 @@
+//! Single-sender scalar receive adapter for the checked NewGen ABI.
+//! The caller must use a pinned, verified entry and never retain the lent
+//! slots after a call. A malformed return is fatal to the instance.
+use super::{Error, Executor, Phase, Record, Task, Wait};
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Delivery {
+    Complete(u64),
+    Waiting(Wait),
+}
+
+const STATE: u64 = (1 << 32) | 1;
+
+impl<const N: usize> Executor<'_, N> {
+    /// Register the trusted runtime's terminal channel continuation separately
+    /// from the module's Receive$resume. Both must be pinned for this instance.
+    pub fn bind_channel(&mut self, resume: u64) -> Result<(), Error> {
+        if resume == 0
+            || resume == self.function.resume
+            || self.channel.is_some()
+            || self.serial != 0
+            || self.draining
+        {
+            return Err(Error::State);
+        }
+        self.channel = Some(resume);
+        Ok(())
+    }
+
+    /// Enter Receive with two reserved cframe slots. The channel helper uses
+    /// the terminal slot only on suspension. An immediate result leaves both
+    /// slots empty. The entry returns None only when TLS publishes the parent.
+    pub fn receive(
+        &mut self,
+        task: Task,
+        parameter: u64,
+        call: impl FnOnce(&mut [u64; 4], &mut [u64; 4]) -> Option<u64>,
+    ) -> Result<Delivery, Error> {
+        let channel = self.channel.ok_or(Error::State)?;
+        if self.active(task, Phase::Running)?.root != 0 || parameter == 0 {
+            return Err(Error::State);
+        }
+        let mut free = self
+            .pool
+            .iter()
+            .enumerate()
+            .filter(|(_, slot)| **slot == [0; 4]);
+        let (first, _) = free.next().ok_or(Error::Capacity)?;
+        let (second, _) = free.next().ok_or(Error::Capacity)?;
+        let wait = self.prepare(task)?;
+        let [parent, child] = self
+            .pool
+            .get_disjoint_mut([first, second])
+            .map_err(|_| Error::Capacity)?;
+        let expected = [
+            child.as_ptr().addr() as u64,
+            self.function.resume,
+            STATE,
+            parameter,
+        ];
+        let result = call(parent, child);
+        if let Some(value) = result {
+            if *parent != [0; 4] || *child != [0; 4] {
+                self.faulted = true;
+                return Err(Error::State);
+            }
+            self.abort(task)?;
+            return Ok(Delivery::Complete(value));
+        }
+        if *parent != expected || *child != [0, channel, STATE, 0] {
+            self.faulted = true;
+            return Err(Error::Layout);
+        }
+        self.staged = parent.as_ptr().addr() as u64;
+        self.tasks[task.index].as_mut().ok_or(Error::Stale)?.receive =
+            Some((expected[0], parameter));
+        self.park(task)?;
+        Ok(Delivery::Waiting(wait))
+    }
+
+    pub(super) fn receive_pair(&self, record: &Record) -> Result<(usize, usize), Error> {
+        let (child, parameter) = record.receive.ok_or(Error::State)?;
+        let first = self.index(record.root)?;
+        let second = self.index(child)?;
+        let channel = self.channel.ok_or(Error::State)?;
+        if self.pool[first] != [child, self.function.resume, STATE, parameter]
+            || self.pool[second] != [0, channel, STATE, 0]
+        {
+            return Err(Error::Layout);
+        }
+        Ok((first, second))
+    }
+
+    /// Recheck the entire pair before indirect dispatch. A repeated suspend
+    /// retains both slots. Completion requires the generated parent to unlink
+    /// its child before the runtime can clear either slot.
+    pub fn resume_receive(
+        &mut self,
+        task: Task,
+        call: impl FnOnce(&mut [u64; 4], &mut [u64; 4], u64) -> Option<u64>,
+    ) -> Result<Delivery, Error> {
+        let channel = self.channel.ok_or(Error::State)?;
+        let record = self.record(task)?;
+        if record.phase != Phase::Ready {
+            return Err(Error::State);
+        }
+        let (first, second) = self.receive_pair(record)?;
+        let mut expected = self.pool[first];
+        let terminal = [0, channel, STATE, 0];
+        let result = self.enter_checked(task)?.ok_or(Error::State)?;
+        let [parent, child] = self
+            .pool
+            .get_disjoint_mut([first, second])
+            .map_err(|_| Error::State)?;
+        let value = call(parent, child, result);
+        if value.is_some() {
+            expected[0] = 0;
+        }
+        if *parent != expected || *child != terminal {
+            self.faulted = true;
+            return Err(Error::State);
+        }
+        if let Some(value) = value {
+            *child = [0; 4];
+            self.tasks[task.index].as_mut().ok_or(Error::Stale)?.receive = None;
+            self.complete(task)?;
+            Ok(Delivery::Complete(value))
+        } else {
+            let wait = self.prepare(task)?;
+            self.park(task)?;
+            Ok(Delivery::Waiting(wait))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn suspend(e: &mut Executor<'_, 2>, parameter: u64) -> (Task, Wait) {
+        let task = e.spawn().unwrap();
+        e.enter(task).unwrap();
+        let Delivery::Waiting(wait) = e
+            .receive(task, parameter, |parent, child| {
+                *child = [0, 2, STATE, 0];
+                *parent = [child.as_ptr().addr() as u64, 1, STATE, parameter];
+                None
+            })
+            .unwrap()
+        else {
+            panic!()
+        };
+        (task, wait)
+    }
+
+    #[test]
+    fn pair_ownership_root_integrity_and_generation() {
+        let mut pool = [[0; 4]; 4];
+        let mut e = Executor::<2>::new(&mut pool, 11, 1).unwrap();
+        e.bind_channel(2).unwrap();
+        let (a, wa) = suspend(&mut e, 32);
+        let (b, wb) = suspend(&mut e, 40);
+        assert!(!e.drain());
+        assert!(e.signal(wa, 3).unwrap());
+        assert!(e.signal(wb, 4).unwrap());
+        assert_eq!(e.enter(a), Err(Error::State));
+        let original = e.pool[0];
+        for slot in 0..4 {
+            e.pool[0][slot] = if slot == 0 || slot == 3 {
+                e.pool[2][slot]
+            } else {
+                original[slot] ^ 1
+            };
+            assert_eq!(e.roots(&mut [0; 2]), Err(Error::Layout));
+            assert_eq!(e.resume_receive(a, |_, _, _| panic!()), Err(Error::Layout));
+            e.pool[0] = original;
+        }
+        assert_eq!(e.roots(&mut [0; 2]).unwrap(), &[32, 40]);
+        for (task, value) in [(b, 4), (a, 3)] {
+            let result = e.resume_receive(task, |parent, _, message| {
+                parent[0] = 0;
+                Some(message)
+            });
+            assert_eq!(result, Ok(Delivery::Complete(value)));
+            e.exit(task).unwrap();
+        }
+        assert!(e.drain());
+        let mut new = Executor::<2>::new(&mut pool, 12, 1).unwrap();
+        new.bind_channel(2).unwrap();
+        let _ = suspend(&mut new, 32);
+        assert_eq!(new.signal(wa, 9), Err(Error::Stale));
+        assert_eq!(new.resume_receive(a, |_, _, _| panic!()), Err(Error::Stale));
+    }
+
+    #[test]
+    fn incorrect_foreign_completion_keeps_instance_pinned() {
+        let mut pool = [[0; 4]; 2];
+        let mut e = Executor::<2>::new(&mut pool, 1, 1).unwrap();
+        e.bind_channel(2).unwrap();
+        let (task, wait) = suspend(&mut e, 32);
+        e.signal(wait, 7).unwrap();
+        assert_eq!(e.resume_receive(task, |_, _, _| Some(7)), Err(Error::State));
+        assert_eq!(e.roots(&mut [0]), Err(Error::State));
+        assert_eq!(e.spawn(), Err(Error::State));
+        assert!(!e.drain());
+    }
+}
