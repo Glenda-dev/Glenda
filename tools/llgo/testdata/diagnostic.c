@@ -56,15 +56,23 @@ Word glenda_entry(Word op, struct Carrier *carrier) {
         register_roots();
         return (Word)resume;
     }
-    if (!current || current != carrier) return ~0UL;
+    if (!current || !carrier) return ~0UL;
+    // Dispatch only the registered continuation on a lent second TLS.
+    // Keep the global channel registration and restore the original TLS.
+    if (op == 2 && input == &current->channel && !current->shadow && !current->suspended) {
+        struct Carrier *owner = current;
+        current = carrier;
+        Word status = resume(tls(), current->parent, &current->output);
+        current = owner;
+        return status;
+    }
+    if (current != carrier) return ~0UL;
     if (op == 1) {
         Word value = receive(current->parameter);
         if (current->suspended) return 1;
         current->output = value;
         return 0;
     }
-    if (op == 2)
-        return resume(tls(), current->parent, &current->output);
     if (op == 3 && !current->shadow && !current->suspended) {
         input = 0;
         current = 0;

@@ -193,6 +193,32 @@ mod tests {
     }
 
     #[test]
+    fn exhausted_pair_does_not_enter_or_consume_another_wait() {
+        let mut pool = [[0; 4]; 3];
+        let mut e = Executor::<2>::new(&mut pool, 11, 1).unwrap();
+        e.bind_channel(2).unwrap();
+        let (a, wait) = suspend(&mut e, 32);
+        let b = e.spawn().unwrap();
+        e.enter(b).unwrap();
+        assert_eq!(e.receive(b, 40, |_, _| panic!()), Err(Error::Capacity));
+        assert_eq!(e.roots(&mut [0]).unwrap(), &[32]);
+        assert_eq!(e.signal(wait, 31), Ok(true));
+        assert_eq!(e.signal(wait, 99), Err(Error::Stale));
+        assert_eq!(e.resume_receive(a, |_, _, _| panic!()), Err(Error::State));
+        e.exit(b).unwrap();
+        assert_eq!(
+            e.resume_receive(a, |parent, _, value| {
+                parent[0] = 0;
+                Some(value + 11)
+            }),
+            Ok(Delivery::Complete(42))
+        );
+        assert_eq!(e.signal(wait, 99), Err(Error::Stale));
+        e.exit(a).unwrap();
+        assert!(e.drain());
+    }
+
+    #[test]
     fn incorrect_foreign_completion_keeps_instance_pinned() {
         let mut pool = [[0; 4]; 2];
         let mut e = Executor::<2>::new(&mut pool, 1, 1).unwrap();

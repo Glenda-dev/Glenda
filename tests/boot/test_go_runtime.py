@@ -1,7 +1,7 @@
 """Host-only checks for the versioned boot diagnostic transcript."""
 import unittest
 
-from go_runtime import LEGACY, MARKERS, verify
+from go_runtime import LEGACY, MARKERS, V2, verify
 
 INDEX = "1" * 64
 TIMING = " n=1000 ticks=1000 p50=1 p99=1 p999=1 max=1"
@@ -24,6 +24,11 @@ class DiagnosticTranscript(unittest.TestCase):
         self.assertEqual([m["kind"] for m in metrics], ["immediate", "suspend", "gc"] * 2)
 
     def test_legacy_is_explicit(self):
+        verify(self.serial(V2), "aarch64", INDEX, v2=True)
+        with self.assertRaises(RuntimeError):
+            verify(self.serial(V2), "aarch64", INDEX)
+        with self.assertRaises(RuntimeError):
+            verify(self.serial(MARKERS), "aarch64", INDEX, v2=True)
         verify(self.serial(LEGACY), "aarch64", INDEX, legacy=True)
         with self.assertRaises(RuntimeError):
             verify(self.serial(LEGACY), "aarch64", INDEX)
@@ -35,6 +40,7 @@ class DiagnosticTranscript(unittest.TestCase):
         for before, after in [(b"machine=183", b"machine=62"), (INDEX.encode(), b"2"*64),
                               (b"n=1000", b"n=999"), (b"ticks=1000", b"ticks=500"),
                               (b"p999=1", b"p999=2"), (b"p50=1", b"p50=0"),
+                              (b"replies=1", b"replies=2"), (b"guards=3", b"guards=2"),
                               (b"shadow=2", b"shadow=1"), (b"resume=1", b"resume=0")]:
             with self.subTest(before=before), self.assertRaises(RuntimeError):
                 verify(serial.replace(before, after, 1), "aarch64", INDEX)

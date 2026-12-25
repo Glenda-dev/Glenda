@@ -189,7 +189,17 @@ impl Arena {
         // and sample buffer below the inner, unmapped stack guard.
         let reserved = if heap {
             tables.map(tables.root, STACK, stack_pa, receive::DATA, 3, 0)?;
-            receive::DATA + PAGE
+            let start = receive::DATA + PAGE;
+            let gap = receive::GAP;
+            let low = gap.checked_sub(start).ok_or("Go carrier capacity")?;
+            let high = STACK_BYTES
+                .checked_sub(gap + PAGE)
+                .ok_or("Go carrier capacity")?;
+            if low < 48 << 10 || high < 48 << 10 {
+                return Err("Go carrier capacity");
+            }
+            tables.map(tables.root, STACK + start, stack_pa + start, low, 3, 0)?;
+            gap + PAGE
         } else {
             0
         };
@@ -201,6 +211,22 @@ impl Arena {
             3,
             0,
         )?;
+        if heap {
+            for guard in [
+                STACK + receive::DATA,
+                STACK + receive::GAP,
+                STACK + STACK_BYTES,
+            ] {
+                if tables
+                    .lookup(tables.root, guard)
+                    .map_err(|_| "Go guard lookup")?
+                    .0
+                    != 0
+                {
+                    return Err("Go stack guard");
+                }
+            }
+        }
         Ok(tables)
     }
 

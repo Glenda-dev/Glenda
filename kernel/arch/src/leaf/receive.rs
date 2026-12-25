@@ -11,6 +11,7 @@ use glenda_go_runtime::{
 
 type Frame = [u64; 4];
 
+pub(super) const GAP: u64 = 18 * PAGE;
 pub(super) const DATA: u64 = PAGE * 3;
 const NODE: Layout<'static> = Layout {
     bytes: 16,
@@ -26,7 +27,7 @@ pub(super) struct Retired {
 }
 
 #[repr(C)]
-struct Carrier<'a> {
+struct Carrier<'h, 'a> {
     gate: extern "C" fn(&mut Carrier, u64, u64, u64, u64) -> u64,
     parameter: u64,
     channel: u64,
@@ -40,27 +41,34 @@ struct Carrier<'a> {
     allocated: bool,
     published: bool,
     released: bool,
-    heap: Heap<'a, 4, 2>,
+    top: u64,
+    heap: &'h mut Heap<'a, 4, 2>,
     live_child: Allocation,
     garbage: Option<Allocation>,
 }
 
+#[track_caller]
 fn require(ok: bool) {
     if !ok {
+        log(format_args!(
+            "GLENDA:GO_INVARIANT line={}",
+            core::panic::Location::caller().line()
+        ));
         fail("Go diagnostic ABI")
     }
 }
 
-fn stack(address: u64, words: u64) -> *mut u64 {
-    require(
-        address.is_multiple_of(8)
-            && address >= STACK + DATA + PAGE
-            && address <= STACK + STACK_BYTES - words * 8,
-    );
-    address as *mut u64
-}
+impl Carrier<'_, '_> {
+    fn stack(&self, address: u64, words: u64) -> *mut u64 {
+        let lower = if self.top == STACK + GAP {
+            STACK + DATA + PAGE
+        } else {
+            STACK + GAP + PAGE
+        };
+        require(address.is_multiple_of(8) && address >= lower && address <= self.top - words * 8);
+        address as *mut u64
+    }
 
-impl Carrier<'_> {
     fn tls(&self) -> u64 {
         (&raw const self.shadow).addr() as u64
     }
@@ -68,15 +76,14 @@ impl Carrier<'_> {
     fn shadow_slot(&self, index: usize) -> u64 {
         // SAFETY: Only the trusted ABI can publish this aligned stack record.
         // The current callback runs before the publishing function returns.
-        unsafe { *stack(self.shadow, index as u64 + 1).add(index) }
+        unsafe { *self.stack(self.shadow, index as u64 + 1).add(index) }
     }
 
     fn invoke(&mut self, entry: u64, op: u64) -> u64 {
         require(self.shadow == 0 && self.suspended == 0);
         // SAFETY: The signed leaf has an RX entry and an exclusive guarded
         // stack. It borrows this boot CPU's carrier for synchronous callbacks.
-        let status =
-            unsafe { glenda_leaf_call(entry, STACK + STACK_BYTES, op, self as *mut Self as u64) };
+        let status = unsafe { glenda_leaf_call(entry, self.top, op, self as *mut Self as u64) };
         require(self.shadow == 0);
         status
     }
@@ -86,7 +93,7 @@ impl Carrier<'_> {
         self.child = child.as_mut_ptr() as u64;
     }
 
-    fn start(&mut self, e: &mut Executor<'_, 1>, entry: u64, immediate: bool) -> (Task, Delivery) {
+    fn start(&mut self, e: &mut Executor<'_, 2>, entry: u64, immediate: bool) -> (Task, Delivery) {
         let task = e.spawn().unwrap();
         require(e.enter(task).unwrap().is_none());
         self.available = immediate;
@@ -107,7 +114,7 @@ impl Carrier<'_> {
         (task, start)
     }
 
-    fn resume(&mut self, e: &mut Executor<'_, 1>, entry: u64, task: Task, ready: bool) -> Delivery {
+    fn resume(&mut self, e: &mut Executor<'_, 2>, entry: u64, task: Task, ready: bool) -> Delivery {
         e.resume_receive(task, |parent, child, value| {
             self.lend(parent, child);
             self.available = ready;
@@ -121,7 +128,7 @@ impl Carrier<'_> {
         .unwrap()
     }
 
-    fn measure(&mut self, e: &mut Executor<'_, 1>, entry: u64) {
+    fn measure(&mut self, e: &mut Executor<'_, 2>, entry: u64) {
         for immediate in [true, false] {
             sample(if immediate { "immediate" } else { "suspend" }, || {
                 let before = machine::ticks();
@@ -156,7 +163,7 @@ extern "C" fn gate(c: &mut Carrier, op: u64, a: u64, b: u64, n: u64) -> u64 {
         }
         2 => {
             require(c.registered && a == c.tls() && c.shadow == 0 && matches!(n, 2 | 3));
-            let s = stack(b, n + 2);
+            let s = c.stack(b, n + 2);
             // SAFETY: The active LLGo function lent a checked shadow frame.
             unsafe {
                 for i in 2..n + 2 {
@@ -182,7 +189,7 @@ extern "C" fn gate(c: &mut Carrier, op: u64, a: u64, b: u64, n: u64) -> u64 {
             // SAFETY: The signed compiler supplied the receive result slot
             // on the guarded stack and the executor lent an exclusive child.
             unsafe {
-                *stack(b, 1) = if c.available { c.channel } else { 0 };
+                *c.stack(b, 1) = if c.available { c.channel } else { 0 };
                 if !c.available {
                     *(c.child as *mut Frame) = [0, deliver as *const () as u64, (1 << 32) | 1, 0];
                     c.suspended = c.child;
@@ -246,7 +253,7 @@ extern "C" fn deliver(tls: u64, child: u64, result: u64) -> i32 {
     if !c.available {
         return 1;
     }
-    let out = stack(result, 2);
+    let out = c.stack(result, 2);
     // SAFETY: The generated resume's local result buffer contains u64, bool.
     unsafe {
         *out = c.channel;
@@ -273,6 +280,33 @@ fn sample(kind: &str, mut work: impl FnMut() -> u64) {
     ));
 }
 
+fn carrier<'h, 'a>(
+    heap: &'h mut Heap<'a, 4, 2>,
+    live_child: Allocation,
+    parameter: u64,
+    top: u64,
+) -> Carrier<'h, 'a> {
+    Carrier {
+        top,
+        gate,
+        heap,
+        live_child,
+        garbage: None,
+        parameter,
+        channel: 31,
+        parent: 0,
+        output: 0,
+        shadow: 0,
+        suspended: 0,
+        child: 0,
+        registered: false,
+        available: true,
+        allocated: false,
+        published: false,
+        released: false,
+    }
+}
+
 pub(super) fn run(image: &Image, old: Option<&Retired>) -> Retired {
     let generation = if old.is_some() { 2 } else { 1 };
     log(format_args!("GLENDA:GO_GENERATION {generation}"));
@@ -293,24 +327,7 @@ pub(super) fn run(image: &Image, old: Option<&Retired>) -> Retired {
     heap.link(other, 0, Some(dead)).unwrap();
     let parameter = heap.address(root).unwrap() + 8;
     let mut retired = None;
-    let mut c = Carrier {
-        gate,
-        heap,
-        live_child,
-        garbage: None,
-        parameter,
-        channel: 31,
-        parent: 0,
-        output: 0,
-        shadow: 0,
-        suspended: 0,
-        child: 0,
-        registered: false,
-        available: true,
-        allocated: false,
-        published: false,
-        released: false,
-    };
+    let mut c = carrier(&mut heap, live_child, parameter, STACK + STACK_BYTES);
     let resume = c.invoke(image.entry, 0);
     require(
         c.registered
@@ -318,8 +335,8 @@ pub(super) fn run(image: &Image, old: Option<&Retired>) -> Retired {
                 s.flags == 5 && (CODE + s.offset..CODE + s.offset + s.bytes).contains(&resume)
             }),
     );
-    let mut pool = [[0; 4]; 2];
-    let mut e = Executor::<1>::new(&mut pool, generation, resume).unwrap();
+    let mut pool = [[0; 4]; 4];
+    let mut e = Executor::<2>::new(&mut pool, generation, resume).unwrap();
     e.bind_channel(deliver as *const () as u64).unwrap();
     c.measure(&mut e, image.entry);
     c.garbage = Some(dead);
@@ -347,9 +364,15 @@ pub(super) fn run(image: &Image, old: Option<&Retired>) -> Retired {
                 require(c.heap.read(old.allocation) == Err(Error::Stale));
                 log(format_args!("GLENDA:GO_STALE wait=1 resume=1 heap=1"));
             }
+            // The suspended task owns one pair. Another G must be able
+            // to run while its roots and both frames remain published.
+            let (other, result) = c.start(&mut e, image.entry, true);
+            require(result == Delivery::Complete(42) && e.spawn() == Err(Error::Capacity));
+            e.exit(other).unwrap();
+            require(e.roots(&mut [0]).unwrap() == [parameter]);
             require(!e.drain());
             log(format_args!("GLENDA:GO_SUSPEND frames=2 unload=busy"));
-            for (ready, message) in [(false, 0), (true, 31)] {
+            for ready in [false, true] {
                 c.check_roots(e.roots(&mut [0]).unwrap(), usize::from(!ready));
                 if !ready {
                     sample("gc", || {
@@ -362,8 +385,34 @@ pub(super) fn run(image: &Image, old: Option<&Retired>) -> Retired {
                         machine::ticks().wrapping_sub(before)
                     });
                 }
-                require(e.signal(wait, message).unwrap() && e.signal(wait, 99).is_err());
-                let result = c.resume(&mut e, image.entry, task, ready);
+                let result = if ready {
+                    let owner = c.tls();
+                    let mut peer = carrier(c.heap, live_child, parameter, STACK + GAP);
+                    // The channel is a registered module global. The second
+                    // TLS borrows its registration only for this resume.
+                    peer.registered = c.registered;
+                    require(peer.tls() != owner);
+                    let value = settle(|message| {
+                        require(
+                            e.signal(wait, message) == Ok(true)
+                                && e.signal(wait, 99) == Err(Error::Stale),
+                        );
+                        let result = peer.resume(&mut e, image.entry, task, true);
+                        require(
+                            result == Delivery::Complete(42) && peer.released && peer.shadow == 0,
+                        );
+                        peer.output
+                    });
+                    require(!c.released && c.tls() == owner && c.shadow == 0);
+                    c.output = value;
+                    log(format_args!(
+                        "GLENDA:GO_TRANSFER tasks=2 stacks=2 guards=3 tls=2 replies=1 ack=1"
+                    ));
+                    Delivery::Complete(value)
+                } else {
+                    require(e.signal(wait, 0).unwrap() && e.signal(wait, 99).is_err());
+                    c.resume(&mut e, image.entry, task, false)
+                };
                 require(e.signal(wait, 99).is_err());
                 match (ready, result) {
                     (false, Delivery::Waiting(next)) => {
@@ -392,4 +441,72 @@ pub(super) fn run(image: &Image, old: Option<&Retired>) -> Retired {
     ));
     log(format_args!("GLENDA:GO_DRAIN"));
     retired.unwrap()
+}
+
+// The original receiver owns the reply ID, which never crosses the
+// continuation boundary. Only scalar payload and result cross carriers.
+fn settle(run: impl FnOnce(u64) -> u64) -> u64 {
+    use glenda_core::{
+        cspace::{STALE, Space},
+        invoke::{DENIED, Reply},
+        ipc::{Channel, Receiver},
+    };
+    let mut sender = Space::<2>::new(1);
+    let mut receiver = Space::<2>::new(1);
+    sender.install(1, 7, 6, 1 << 10, false).unwrap();
+    receiver.install(1, 7, 6, 1 << 11, false).unwrap();
+    let mut ids = 0;
+    let mut q = Channel::<8, 2>::new(&mut sender, 5, 7, 1, &mut ids, 1, 8).unwrap();
+    let owner = Receiver {
+        space: &receiver,
+        h: 1,
+        principal: 6,
+        instance: 1,
+    };
+    let mut sq = [0; 128];
+    sq[0] = 1;
+    sq[8] = 1;
+    sq[44] = 8;
+    sq[64] = 31;
+    require(q.submit(1, 0, 1, 0, |_| sq) == Reply(0, 1, 1));
+    let mut out = [0; 1024];
+    require(q.take(owner, 1, 0, &mut out) == Ok(Reply(0, 1, 0)));
+    let id = u64::from_le_bytes(out[32..40].try_into().unwrap());
+    let message = u64::from_le_bytes(out[96..104].try_into().unwrap());
+    let result = run(message);
+    require(
+        q.reply(
+            Receiver {
+                principal: 9,
+                ..owner
+            },
+            id,
+            0,
+            result,
+            0,
+            None,
+        ) == Err(DENIED),
+    );
+    require(
+        q.reply(
+            Receiver {
+                instance: 2,
+                ..owner
+            },
+            id,
+            0,
+            result,
+            0,
+            None,
+        ) == Err(STALE),
+    );
+    q.reply(owner, id, 0, result, 0, None).unwrap();
+    require(q.reply(owner, id, 0, 99, 0, None) == Err(STALE));
+    let cq = q.completion(0).unwrap();
+    require(
+        cq[..8] == 1u64.to_le_bytes() && cq[8..24] == [0; 16] && cq[24..32] == result.to_le_bytes(),
+    );
+    q.ack(1, 1).unwrap();
+    require(q.completion(0).is_none() && q.completion(1).is_none() && q.cursors() == (1, 1, 1, 2));
+    result
 }
