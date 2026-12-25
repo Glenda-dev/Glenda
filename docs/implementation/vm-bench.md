@@ -111,3 +111,84 @@ taskset -c 37 python3 -B tests/bench/compare.py --before "$BEFORE" --after "$AFT
     --output "$OUT" --repetitions 3 aarch64 riscv64 x86_64
 python3 -B tests/bench/replay.py "$OUT" --before "$BEFORE" --after "$AFTER"
 ```
+
+## 中等长度 ELF 段的权限批处理
+
+一次 [BusyBox 启动](../../tests/bench/workload.c)包括 fork、装入动态链接的 `/bin/busybox true`、运行和 wait。在这三份 Alpine 夹具中，BusyBox 和 musl 的可执行段约为 353 至 842 KiB。装载器写入文件内容后会设置最终权限。原先这些段低于 2 MiB 的批处理门槛，每次改变内核别名权限都要逐页使地址转换缓存失效。
+
+本次只把 [edit_aliases](../../kernel/arch/src/vm.rs) 的门槛降至 128 KiB。对至少 32 页的权限变更和清除操作，内核可以在分离用户页表后批量处理别名，返回前统一刷新。即使中途失败也刷新已修改的部分。小映射继续逐页处理，避免对普通匿名映射支付整表刷新的开销。2 MiB 的保留区粒度和按需分配策略、写时复制和执行权限检查保持原样。
+
+### 门槛筛选
+
+以 [ext4 连续块分配试验](ext4-bench.md)的试验版为本节对照，同一路径构建三个候选版本。每版的 24 个服务模块、三份 EFI 和绑定表与对照逐字节一致。固定宿主 CPU 30，QEMU 11.2.0 TCG 单核，2 GiB 内存和 tmpfs 上的独立 256 MiB Alpine 卷。每架构每版启动一次，每项测五轮，表中为每次操作耗时的中位数。按表列顺序编号 1 至 4，ARM64、RV64、AMD64 的启动顺序分别是 1234、4321、3142。
+
+| 架构和负载 | 2 MiB | 64 KiB | 128 KiB | 512 KiB |
+| --- | ---: | ---: | ---: | ---: |
+| ARM64 启动，ms | 29.85 | 27.11 | 26.02 | 26.17 |
+| RV64 启动，ms | 28.00 | 26.19 | 26.14 | 25.38 |
+| AMD64 启动，ms | 28.47 | 25.52 | 26.23 | 29.66 |
+| ARM64 匿名映射，µs | 194.12 | 214.31 | 204.25 | 184.39 |
+| RV64 匿名映射，µs | 234.89 | 263.33 | 237.21 | 240.93 |
+| AMD64 匿名映射，µs | 199.63 | 205.13 | 198.70 | 205.28 |
+
+64 KiB 门槛使 ARM64 和 RV64 的 64 KiB 匿名映射、逐页写入和解除映射慢了 10.4% 和 12.1%。同组 ARM64 pwrite 和 RV64 fdatasync 分别慢了 8.4% 和 18.0%。512 KiB 门槛未覆盖 AMD64 的 musl 可执行段，启动慢了 4.2%。128 KiB 组的三个启动耗时均下降，仍保留 64 KiB 映射的原有路径，但 ARM64 匿名映射耗时也增加了 5.2%。单次启动中的波动无法分离，故另做独立配对复测。
+
+### 128 KiB 配对复测
+
+每架构按 AB、BA、AB 顺序启动六次，共 18 次。A 为上表 2 MiB 对照，B 为 128 KiB 版。每次启动各测 13 项，每项五轮，启动负载每轮执行八次。各次启动取五轮中位数，再分别比较 A、B 的三个中位数。最后一列为 13 项对照耗时与试验耗时之比的几何平均。
+
+| 架构 | A 启动，ms | B 启动，ms | 启动耗时变化 | 64 KiB 匿名映射耗时变化 | 13 项加速比 |
+| --- | --- | --- | ---: | ---: | ---: |
+| ARM64 | 30.583 / 29.820 / 29.920 | 27.274 / 27.942 / 32.085 | -6.6% | -0.8% | 1.0166× |
+| RV64 | 38.776 / 27.781 / 28.908 | 25.336 / 31.666 / 24.431 | -12.4% | -1.1% | 1.0228× |
+| AMD64 | 35.069 / 29.181 / 32.953 | 29.603 / 26.946 / 29.460 | -10.6% | +1.7% | 1.0222× |
+
+保留了 ARM64 第三轮和 RV64 第二轮的启动退化，以及 RV64、AMD64 第一轮偏慢的对照。常规服务整体收益小于启动收益。其余负载中，各架构耗时增幅最大的是 ARM64 fork 并写入 CoW 页（+0.8%）、RV64 pread（+2.0%）和 AMD64 fdatasync（+4.7%）。宿主还有其他任务，三轮样本不能证明这些小幅变化的原因，也不能外推到 KVM、裸机或完整编译。
+
+[逐项耗时、检查点、空闲 CPU 和摘要](vm-threshold-results.json)来自独立回放，核验了 18 次启动的 1170 个原始样本、来宾命令、串口摘要、镜像与系统卷。另在 128 KiB 版上逐架构通过了 [VM 完整性检查](../../tests/selfhost/vm.c)。这组试验只衡量门槛变化，未合并同期的其他系统服务变更。
+
+### 复现门槛比较
+
+先按上文准备 Alpine 夹具及构建输入。以下脚本在同一目录重建四版，逐一比较模块、EFI 和绑定表。测试镜像只变更条件表达式，生产提交 `1371b9605a87d1c8ba705f3b2f421b4cf14b091d` 另加了两行注释。本次宿主 /tmp 为 tmpfs。
+
+```bash
+set -euo pipefail
+D=$(mktemp -d "$PWD/target/vm-threshold.XXXXXX")
+T=$(mktemp -d /tmp/vm-threshold.XXXXXX)
+base=038017659ffa5406121b6ab4e8a37c7eaf8d5183
+fs=ba79937b50fdfb5e0cf8f61a23de75d34dccc54e
+mkdir "$D/src"
+git archive "$base" | tar -x -C "$D/src"
+git archive "$fs" services/fs/ext4/guest/{alloc,write}.go | tar -x -C "$D/src"
+mkdir -p "$D/src/target/host"
+for f in keys llgo tools; do ln -s "$PWD/target/host/$f" "$D/src/target/host/$f"; done
+export CARGO_NET_OFFLINE=true GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local
+export GLENDA_LLGO_REV=$(cat target/host/llgo/revision)
+export GLENDA_BUILD_JOBS=3 CARGO_BUILD_JOBS=3 GOMAXPROCS=4
+for k in 2048 128 64 512; do
+    if (( k != 2048 )); then
+        git show "$base:kernel/arch/src/vm.rs" |
+            sed "s/if bytes < BIG {/if bytes < $k * 1024 {/" >"$D/src/kernel/arch/src/vm.rs"
+    fi
+    (cd "$D/src" && taskset -c 24-26 cargo xtask --offline media riscv64-alpine aarch64-alpine x86_64-alpine)
+    cp -a "$D/src/target/image/glenda-alpine/release/universal" "$D/$k"
+    for f in "$D/2048"/{BOOT*.EFI,m*.fat,bindings.json}; do cmp "$f" "$D/$k/${f##*/}"; done
+done
+for a in aarch64 riscv64 x86_64; do
+    case $a in
+        aarch64) order="2048 64 128 512" ;;
+        riscv64) order="512 128 64 2048" ;;
+        x86_64) order="128 2048 512 64" ;;
+    esac
+    for k in $order; do
+        taskset -c 30 python3 -B tests/bench/guest.py --image "$D/$k" --output "$T/$a-$k" "$a"
+    done
+done
+taskset -c 30 python3 -B tests/bench/compare.py --before "$D/2048" --after "$D/128" \
+    --output "$T/pairs" --repetitions 3 aarch64 riscv64 x86_64
+python3 -B tests/bench/replay.py "$T/pairs" --before "$D/2048" --after "$D/128"
+for a in aarch64 riscv64 x86_64; do
+    taskset -c 30 python3 -B tests/selfhost/vm.py "$a" --memory-mib 2048 \
+        --disk "target/alpine/$a/system.ext4" --image "$D/128" --output "$T/$a-vm"
+done
+```
