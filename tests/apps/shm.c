@@ -57,6 +57,33 @@ static int shared_wait(int *p, int *alias, int requeue) {
     return 0;
 }
 static int *mapped;
+static volatile sig_atomic_t cancelled=-1;
+static void interrupt(int sig) {
+    (void)sig;
+    // First syscall after cancellation. The interrupted wait used offset
+    // zero and must no longer match a wake on the same page.
+    cancelled=futex(mapped,1,1,0,NULL,0);
+}
+static int interrupt_probe(void) {
+    struct sigaction action={.sa_handler=interrupt};
+    sigemptyset(&action.sa_mask);
+    CHECK(!sigaction(SIGUSR1,&action,NULL));
+    for(int attempt=0;attempt<3;attempt++) {
+        pid_t parent=getpid(), child=fork();
+        CHECK(child>=0);
+        if (!child) {
+            usleep(30000);
+            _exit(kill(parent,SIGUSR1)!=0);
+        }
+        cancelled=-1;
+        struct timespec timeout={.tv_sec=2};
+        FAILS(futex(mapped,0,0,(long)&timeout,NULL,0),EINTR);
+        CHECK(cancelled==0);
+        CHECK(waited(child));
+    }
+    puts("cancelled futex passed");
+    return 0;
+}
 static int notified[2];
 static void *expire(void *ignored) {
     (void)ignored;
@@ -79,6 +106,7 @@ static int futex_probe(void) {
     FAILS(futex(alias,1,1,0,NULL,0),EFAULT);
     mapped=mmap(NULL,4096,PROT_READ|PROT_WRITE,MAP_SHARED|MAP_ANONYMOUS,-1,0);
     CHECK(mapped!=MAP_FAILED && !shared_wait(mapped,mapped,0));
+    CHECK(!interrupt_probe());
     pthread_t thread;
     CHECK(!pipe(notified) && !pthread_create(&thread,NULL,expire,NULL));
     char ch;
