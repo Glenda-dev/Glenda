@@ -56,6 +56,7 @@ Word glenda_entry(Word op, struct Carrier *carrier) {
         register_roots();
         return (Word)resume;
     }
+    if (op == 4) return current || input ? ~0UL : 0;
     if (!current || !carrier) return ~0UL;
     // Dispatch only the registered continuation on a lent second TLS.
     // Keep the global channel registration and restore the original TLS.

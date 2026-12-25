@@ -146,6 +146,21 @@ pub(super) fn file<'a>(boot: &'a BootInfo<'_>, module: Module) -> Result<&'a [u8
 }
 
 impl Arena {
+    fn verify_clear(&self) -> Result<(), &'static str> {
+        // SAFETY: As in clear(), only the boot CPU owns this extent and
+        // its former code and stack mappings have been retired.
+        let pages = unsafe {
+            core::slice::from_raw_parts(
+                self.region.va as *const [u8; PAGE as usize],
+                (self.region.bytes / PAGE) as usize,
+            )
+        };
+        if pages.iter().any(|page| page != &[0; PAGE as usize]) {
+            return Err("Go retired RAM");
+        }
+        Ok(())
+    }
+
     fn clear(&self) {
         // SAFETY: The host root is active, all temporary translations have
         // retired and the boot CPU exclusively owns this RW/NX suffix.
@@ -302,7 +317,7 @@ impl Arena {
                 Err("leaf result")
             }
         } else {
-            *retired = Some(receive::run(&image, retired.as_ref()));
+            *retired = Some(receive::run(&image, tables.bytes_used(), retired.as_ref()));
             Ok(None)
         };
         let active = machine::root();
@@ -365,7 +380,7 @@ pub fn run(boot: &BootInfo<'_>, ram: (u64, u64, u64)) -> Result<(), &'static str
                 machine::MACHINE,
                 Sha256::digest(file(boot, index)?)
             ));
-            2
+            16
         } else {
             1
         };
@@ -376,6 +391,13 @@ pub fn run(boot: &BootInfo<'_>, ram: (u64, u64, u64)) -> Result<(), &'static str
             // Both failure and success release the staged image, stack and tables.
             arena.clear();
             let name = result?;
+            if let Some(last) = retired.as_ref() {
+                arena.verify_clear()?;
+                log(format_args!(
+                    "GLENDA:GO_RETIRE generation={} tables={} scrubbed={}",
+                    last.generation, last.table_bytes, arena.region.bytes
+                ));
+            }
             log(format_args!("GLENDA:UNLOAD {name}"));
         }
     }

@@ -28,6 +28,11 @@ pub struct Tables {
 }
 
 impl Tables {
+    /// High-water mark in this table arena, including any recycled pages.
+    pub(crate) fn bytes_used(&self) -> u64 {
+        self.used
+    }
+
     fn blank(pool: Memory) -> Result<Self, &'static str> {
         let mut tables = Self {
             pool,

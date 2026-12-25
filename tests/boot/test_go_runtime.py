@@ -1,7 +1,7 @@
 """Host-only checks for the versioned boot diagnostic transcript."""
 import unittest
 
-from go_runtime import LEGACY, MARKERS, V2, verify
+from go_runtime import EVENTS, MARKERS, verify
 
 INDEX = "1" * 64
 TIMING = " n=1000 ticks=1000 p50=1 p99=1 p999=1 max=1"
@@ -16,6 +16,8 @@ class DiagnosticTranscript(unittest.TestCase):
                 event += " machine=183 index=" + INDEX
             if event.startswith("GLENDA:GO_METRIC "):
                 event += TIMING
+            if event.startswith("GLENDA:GO_RETIRE "):
+                event += " tables=65536 scrubbed=3276800"
             lines.append(event)
         return ("Glenda boot cpus=1\r\n" + "\r\n".join(lines) + "\r\n").encode()
 
@@ -24,16 +26,21 @@ class DiagnosticTranscript(unittest.TestCase):
         self.assertEqual([m["kind"] for m in metrics], ["immediate", "suspend", "gc"] * 2)
 
     def test_legacy_is_explicit(self):
-        verify(self.serial(V2), "aarch64", INDEX, v2=True)
-        with self.assertRaises(RuntimeError):
-            verify(self.serial(V2), "aarch64", INDEX)
-        with self.assertRaises(RuntimeError):
-            verify(self.serial(MARKERS), "aarch64", INDEX, v2=True)
-        verify(self.serial(LEGACY), "aarch64", INDEX, legacy=True)
-        with self.assertRaises(RuntimeError):
-            verify(self.serial(LEGACY), "aarch64", INDEX)
-        with self.assertRaises(RuntimeError):
-            verify(self.serial(MARKERS), "aarch64", INDEX, legacy=True)
+        for version, events in EVENTS.items():
+            verify(self.serial(events), "aarch64", INDEX, version=version)
+            for other in EVENTS:
+                if version != other:
+                    with self.assertRaises(RuntimeError):
+                        verify(self.serial(events), "aarch64", INDEX, version=other)
+
+    def test_retirement_footprint(self):
+        serial = self.serial(MARKERS)
+        for before, after in [(b"tables=65536", b"tables=69632"),
+                              (b"tables=65536", b"tables=65535"),
+                              (b"scrubbed=3276800", b"scrubbed=0"),
+                              (b"generation=16", b"generation=15")]:
+            with self.assertRaises(RuntimeError):
+                verify(serial.replace(before, after, 1), "aarch64", INDEX)
 
     def test_changed_identity_or_timing(self):
         serial = self.serial(MARKERS)

@@ -21,6 +21,8 @@ const NODE: Layout<'static> = Layout {
 
 /// No address into the retired image, heap, task pool or stack may escape.
 pub(super) struct Retired {
+    pub(super) generation: u64,
+    pub(super) table_bytes: u64,
     task: Task,
     wait: Wait,
     allocation: Allocation,
@@ -307,8 +309,12 @@ fn carrier<'h, 'a>(
     }
 }
 
-pub(super) fn run(image: &Image, old: Option<&Retired>) -> Retired {
-    let generation = if old.is_some() { 2 } else { 1 };
+pub(super) fn run(image: &Image, table_bytes: u64, old: Option<&Retired>) -> Retired {
+    let generation = old.map_or(1, |prev| {
+        require(table_bytes == prev.table_bytes);
+        prev.generation.checked_add(1).unwrap()
+    });
+    let measure = generation <= 2;
     log(format_args!("GLENDA:GO_GENERATION {generation}"));
     // SAFETY: The temporary diagnostic root maps three private RW pages
     // below the stack guard. The first page belongs to this stopped heap.
@@ -338,7 +344,9 @@ pub(super) fn run(image: &Image, old: Option<&Retired>) -> Retired {
     let mut pool = [[0; 4]; 4];
     let mut e = Executor::<2>::new(&mut pool, generation, resume).unwrap();
     e.bind_channel(deliver as *const () as u64).unwrap();
-    c.measure(&mut e, image.entry);
+    if measure {
+        c.measure(&mut e, image.entry);
+    }
     c.garbage = Some(dead);
     for immediate in [true, false] {
         let (task, start) = c.start(&mut e, image.entry, immediate);
@@ -351,6 +359,8 @@ pub(super) fn run(image: &Image, old: Option<&Retired>) -> Retired {
             };
             c.suspended = 0;
             retired = Some(Retired {
+                generation,
+                table_bytes,
                 task,
                 wait,
                 allocation: root,
@@ -370,11 +380,11 @@ pub(super) fn run(image: &Image, old: Option<&Retired>) -> Retired {
             require(result == Delivery::Complete(42) && e.spawn() == Err(Error::Capacity));
             e.exit(other).unwrap();
             require(e.roots(&mut [0]).unwrap() == [parameter]);
-            require(!e.drain());
+            require(e.retire() == Err(Error::State));
             log(format_args!("GLENDA:GO_SUSPEND frames=2 unload=busy"));
             for ready in [false, true] {
                 c.check_roots(e.roots(&mut [0]).unwrap(), usize::from(!ready));
-                if !ready {
+                if !ready && measure {
                     sample("gc", || {
                         let a = c.heap.allocate(NODE).unwrap();
                         let b = c.heap.allocate(NODE).unwrap();
@@ -429,7 +439,9 @@ pub(super) fn run(image: &Image, old: Option<&Retired>) -> Retired {
         }
         e.exit(task).unwrap();
     }
-    require(e.drain() && c.invoke(image.entry, 3) == 0);
+    require(e.retire() == Ok(()) && e.retire() == Err(Error::Stale));
+    require(c.invoke(image.entry, 3) == 0 && c.invoke(image.entry, 4) == 0);
+    c.registered = false;
     c.parameter = 0;
     require(
         e.roots(&mut [0]).unwrap().is_empty()

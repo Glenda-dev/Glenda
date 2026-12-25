@@ -219,6 +219,33 @@ mod tests {
     }
 
     #[test]
+    fn retirement_pins_both_entries_until_last_exit() {
+        let mut pool = [[0; 4]; 2];
+        let mut e = Executor::<2>::new(&mut pool, 1, 1).unwrap();
+        e.bind_channel(2).unwrap();
+        let (task, wait) = suspend(&mut e, 32);
+        assert_eq!(e.retire(), Err(Error::State));
+        assert_eq!(e.spawn(), Err(Error::State));
+        assert_eq!((e.function.resume, e.channel), (1, Some(2)));
+        assert_eq!(e.signal(wait, 7), Ok(true));
+        assert_eq!(e.retire(), Err(Error::State));
+        assert_eq!(
+            e.resume_receive(task, |parent, _, v| {
+                parent[0] = 0;
+                Some(v)
+            }),
+            Ok(Delivery::Complete(7))
+        );
+        assert_eq!(e.retire(), Err(Error::State));
+        e.exit(task).unwrap();
+        assert_eq!(e.retire(), Ok(()));
+        assert_eq!((e.function.resume, e.channel), (0, None));
+        assert_eq!(e.retire(), Err(Error::Stale));
+        assert_eq!(e.bind_channel(2), Err(Error::State));
+        assert_eq!(e.signal(wait, 8), Err(Error::Stale));
+    }
+
+    #[test]
     fn incorrect_foreign_completion_keeps_instance_pinned() {
         let mut pool = [[0; 4]; 2];
         let mut e = Executor::<2>::new(&mut pool, 1, 1).unwrap();

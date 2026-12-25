@@ -361,6 +361,21 @@ impl<'a, const TASKS: usize> Executor<'a, TASKS> {
             && self.staged == 0
             && self.pool.iter().all(|slot| *slot == [0; 4])
     }
+
+    /// Close admission and detach both dispatch entries only after every
+    /// task, staged frame and pending continuation has left the pool.
+    /// A busy instance retains its entries so existing work can finish.
+    pub fn retire(&mut self) -> Result<(), Error> {
+        if self.function.resume == 0 {
+            return Err(Error::Stale);
+        }
+        if !self.drain() {
+            return Err(Error::State);
+        }
+        self.channel = None;
+        self.function.resume = 0;
+        Ok(())
+    }
 }
 
 /// Boot check for the Rust executor and reference collector. Code and heap

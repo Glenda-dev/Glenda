@@ -20,24 +20,41 @@ LEGACY = (
 )
 
 
-SCHEMA = "glenda-go-runtime-v3"
+VERSION = 4
+SCHEMA = f"glenda-go-runtime-v{VERSION}"
+RETIRE = re.compile(r"GLENDA:GO_RETIRE generation=([0-9]+) tables=([0-9]+) scrubbed=([0-9]+)")
 TRANSFER = "GLENDA:GO_TRANSFER tasks=2 stacks=2 guards=3 tls=2 replies=1 ack=1"
 METRIC = re.compile(r"GLENDA:GO_METRIC (immediate|suspend|gc) n=1000 ticks=([0-9]+)"
                     r" p50=([0-9]+) p99=([0-9]+) p999=([0-9]+) max=([0-9]+)")
 
 
 def generation(number):
-    stale = ("GLENDA:GO_STALE wait=1 resume=1 heap=1",) if number == 2 else ()
+    stale = ("GLENDA:GO_STALE wait=1 resume=1 heap=1",) if number > 1 else ()
     return ((f"GLENDA:GO_GENERATION {number}", "GLENDA:GO_METRIC immediate",
              "GLENDA:GO_METRIC suspend", LEGACY[2]) + stale +
             (LEGACY[3], "GLENDA:GO_METRIC gc", LEGACY[4], TRANSFER, LEGACY[5],
              "GLENDA:GO_GC shadow=2 parked=1 resuspended=0 drained=2 reuse=1") + LEGACY[6:9])
 
 
-MARKERS = LEGACY[:2] + ("GLENDA:GO_ID",) + generation(1) + generation(2) + LEGACY[9:]
+V3 = LEGACY[:2] + ("GLENDA:GO_ID",) + generation(1) + generation(2) + LEGACY[9:]
 
 
-V2 = tuple(line for line in MARKERS if line != TRANSFER)
+V2 = tuple(line for line in V3 if line != TRANSFER)
+
+
+def reload_events():
+    yield from V3[:3]
+    for number in range(1, 17):
+        for line in generation(number):
+            if line == LEGACY[8]:
+                yield f"GLENDA:GO_RETIRE generation={number}"
+            if number <= 2 or not line.startswith("GLENDA:GO_METRIC"):
+                yield line
+    yield from LEGACY[9:]
+
+
+MARKERS = tuple(reload_events())
+EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: MARKERS}
 
 
 def digest(data):
@@ -86,12 +103,13 @@ def inspect(target):
                       module_sha256=digest(fat), slices=slices)
 
 
-def verify(serial, arch, index, *, legacy=False, v2=False):
+def verify(serial, arch, index, *, version=VERSION):
     lines = serial.decode(errors="replace").splitlines()
     check(not any(line.startswith(("GLENDA:FAIL", "GLENDA:FAULT", "GLENDA:EXCEPTION",
                                    "GLENDA:RESIDENT")) for line in lines), "diagnostic fault")
     check(sum(line.endswith(" cpus=1") for line in lines) == 1, "wrong CPU count")
     seen, metrics = [], []
+    high_water = None
     for line in lines:
         if line.startswith("GLENDA:GO_METRIC "):
             match = METRIC.fullmatch(line)
@@ -105,29 +123,37 @@ def verify(serial, arch, index, *, legacy=False, v2=False):
             metrics.append(dict(kind=kind, n=1000, ticks=total, p50=median, p99=p99,
                                 p999=p999, max=maximum))
             seen.append("GLENDA:GO_METRIC " + kind)
+        elif line.startswith("GLENDA:GO_RETIRE"):
+            match = RETIRE.fullmatch(line)
+            check(match is not None, "invalid retirement")
+            number, used, cleared = map(int, match.groups())
+            check(0 < used <= 1 << 20 and used % 4096 == 0 and cleared == 3 * (1 << 20) + (128 << 10)
+                  and high_water in (None, used), "changed retirement footprint")
+            high_water = used
+            seen.append(f"GLENDA:GO_RETIRE generation={number}")
         elif line.startswith("GLENDA:GO_ID"):
             check(line == f"GLENDA:GO_ID machine={PLATFORMS[arch][0]} index={index}",
                   "different machine or signed catalog")
             seen.append("GLENDA:GO_ID")
         elif line in LEGACY or line.startswith(("GLENDA:GO_", "GLENDA:MODULE ", "GLENDA:UNLOAD ")):
             seen.append(line)
-    check(tuple(seen) == (LEGACY if legacy else V2 if v2 else MARKERS),
+    check(tuple(seen) == EVENTS[version],
           "missing, duplicate or out-of-order runtime evidence")
     return metrics
 
 
-def review(directory, evidence, *, legacy=False, v2=False):
+def review(directory, evidence, *, version=VERSION):
     report = json.loads((directory / "diagnostic.json").read_bytes())
-    expected = dict(evidence) if legacy else dict(evidence, schema="glenda-go-runtime-v2" if v2 else SCHEMA)
+    expected = dict(evidence) if version == 1 else dict(evidence, schema=f"glenda-go-runtime-v{version}")
     check(set(report) == set(expected) | {"boots", "markers"} and
           all(report[k] == v for k, v in expected.items()), "different diagnostic image or version")
-    check(tuple(report["markers"]) == (LEGACY if legacy else V2 if v2 else MARKERS)
+    check(tuple(report["markers"]) == EVENTS[version]
           and set(report["boots"]) == set(PLATFORMS), "incomplete diagnostic matrix")
     for arch, result in report["boots"].items():
         serial = (directory / f"{arch}.log").read_bytes()
         check(result["serial_sha256"] == digest(serial) and result["cpus"] == 1
               and result["memory_mib"] == 2048, f"changed diagnostic evidence for {arch}")
-        metrics = verify(serial, arch, evidence["index_sha256"], legacy=legacy, v2=v2)
+        metrics = verify(serial, arch, evidence["index_sha256"], version=version)
         check(result.get("metrics", []) == metrics, "changed runtime measurements")
     print("Verified three diagnostic transcripts against the build and ESP")
 
@@ -158,15 +184,16 @@ def main():
     action.add_argument("--output", type=Path, help="run and create a new evidence directory")
     action.add_argument("--review", type=Path, help="verify an existing evidence directory offline")
     versions = parser.add_mutually_exclusive_group()
-    versions.add_argument("--legacy-v2", action="store_true", help="review single-carrier GC logs only")
-    versions.add_argument("--legacy-v1", action="store_true", help="review pre-GC single-load logs only")
+    for version in range(1, VERSION):
+        versions.add_argument(f"--legacy-v{version}", dest="version", action="store_const",
+                              const=version, default=VERSION, help=f"review v{version} evidence only")
     args = parser.parse_args()
-    if (args.legacy_v1 or args.legacy_v2) and not args.review:
+    if args.version != VERSION and not args.review:
         parser.error("legacy versions require --review")
     disk, evidence = inspect(args.target.resolve())
     print("Inspected three diagnostic slices", evidence["esp_sha256"], flush=True)
     if args.review:
-        review(args.review, evidence, legacy=args.legacy_v1, v2=args.legacy_v2)
+        review(args.review, evidence, version=args.version)
         return
     if not args.output:
         return
