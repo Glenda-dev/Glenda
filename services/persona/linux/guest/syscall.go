@@ -192,6 +192,8 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		return 0
 	case 32:
 		return p.lock(t, a, b, 0, true)
+	case 285:
+		return p.copyRange(p.groupSlot(t), a, b, c, d, e, f)
 	case 71:
 		return p.sendfile(a, b, c, d)
 	case 102:

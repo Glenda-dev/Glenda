@@ -391,6 +391,9 @@ func Entry(op, arg uint64) uint64 {
 		}
 	}
 	a, b, c, d := p[4], p[5], p[6], p[7]
+	if op == 62 {
+		return t.copyRange(p, a, b, c, d)
+	}
 	if op == 60 {
 		return p.volumeStat(a)
 	}

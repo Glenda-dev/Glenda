@@ -177,7 +177,7 @@ func TestPublishedEdges(t *testing.T) {
 	}
 	// Only UnixFiles can dispatch SIGIO (20) and check signalfd (21).
 	// The Linux persona controls the signalfd description through op 59.
-	const filesFromLinux = 1<<62 - 2
+	const filesFromLinux = 1<<63 - 2
 	const processFromFiles = 1<<17 | 1<<18 | 1<<20 | 1<<21
 	if cache[16][13] != (1<<21-2|1<<23) || cache[16][9] != filesFromLinux || cache[9][8] != processFromFiles || cache[16][8] != (1<<20-2|1<<22) {
 		t.Fatalf("file and process permissions: linux/files=%#x files/process=%#x linux/process=%#x",

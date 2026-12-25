@@ -45,11 +45,14 @@ func TestAsyncRoles(t *testing.T) {
 		if (policy(9, consumer)&(1<<61) != 0) != (consumer == 16) || (policy(13, consumer)&(1<<23) != 0) != (consumer == 16) {
 			t.Fatal("pathname or peer credential authority", consumer)
 		}
+		if (policy(9, consumer)&(1<<62) != 0) != (consumer == 16) {
+			t.Fatal("copy_range authority", consumer)
+		}
 		if (policy(9, consumer)&(1<<58) != 0) != (consumer == 16) {
 			t.Fatal("stream send authority", consumer)
 		}
 	}
-	if policy(8, 9)&(1<<11) != 0 || policy(9, 16)&(1<<62) != 0 || policy(8, 9)&(1<<12) != 0 {
+	if policy(8, 9)&(1<<11) != 0 || policy(9, 16)&(1<<63) != 0 || policy(8, 9)&(1<<12) != 0 {
 		t.Fatal("extra method")
 	}
 }
