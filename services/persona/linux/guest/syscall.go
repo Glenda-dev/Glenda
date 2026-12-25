@@ -267,6 +267,10 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 			return r
 		}
 		return p.core(19, 0, 0, 0, 0)
+	case 90:
+		return p.capget(a, b)
+	case 121:
+		return p.schedParam(int32(a), b)
 	case 95:
 		return p.waitid(t, a, b, c, d, e)
 	case 153:
