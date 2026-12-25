@@ -233,7 +233,7 @@ func (d region) validDirectoryBlock(num, i, pos, base uint64) bool {
 
 // Serialized service, one mounted disk. Retain only copies and integer
 // identities. Every hit compares the entire block, including its tail.
-var leaves [2]struct {
+var leaves [8]struct {
 	disk uintptr
 	pos  uint64
 	seed uint32
@@ -267,6 +267,6 @@ func (d region) validLeaf(seed uint32, pos uint64) bool {
 	s := &leaves[slot]
 	s.disk, s.pos, s.seed = uintptr(d.base), pos, seed
 	copy(s.data[:], src[:])
-	nextLeaf = 1 - slot
+	nextLeaf = (slot + 1) % len(leaves)
 	return true
 }

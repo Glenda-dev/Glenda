@@ -62,7 +62,7 @@ go test ./tests/guestfiles -run '^$' -bench 'BenchmarkServices/.*/.*Admission' -
 
 ## 热目录的完整性检查
 
-未启用硬件 CRC32C 时，早期宿主 CPU 采样显示跟随 `/bin/sh` 时约八成时间花在软件 CRC 上。一个路径在很短的时间内会反复访问同一批目录块。[ext4 服务](../../services/fs/ext4/guest/read.go)现在保留两个已验证的普通目录叶块副本，合计 8,248 字节静态状态。每次都检查目录尾部格式和种子。只有卷映射、块位置、种子及 **全部 4096 字节** 相等时才能复用上一次验证。其余情况完整计算 CRC，验证成功才批量复制。重新挂载时清空副本。索引目录、只有 4 字节对齐的窗口和硬件 CRC 路径不使用该优化。这个实现依赖单实例、串行的卷访问。
+未启用硬件 CRC32C 时，早期宿主 CPU 采样显示跟随 `/bin/sh` 时约八成时间花在软件 CRC 上。一个路径在很短的时间内会反复访问同一批目录块。[ext4 服务](../../services/fs/ext4/guest/read.go)在初版保留两个已验证的普通目录叶块副本，合计 8,248 字节静态状态。每次都检查目录尾部格式和种子。只有卷映射、块位置、种子及 **全部 4096 字节** 相等时才能复用上一次验证。其余情况完整计算 CRC，验证成功才批量复制。重新挂载时清空副本。索引目录、只有 4 字节对齐的窗口和硬件 CRC 路径不使用该优化。这个实现依赖单实例、串行的卷访问。
 
 [回归测试](../../services/fs/ext4/guest/leaf_test.go)分别翻转每个字节再修复，改变 inode generation、修改并重新封存目录、切换内存映射，并检查 HTree 与对齐回退。用 [DirectoryCRC 微基准](../../services/fs/ext4/guest/leaf_bench_test.go) 单独检查无复用场景，宿主 CPU 47，每组五轮、每轮 250 ms。以下为单块验证的中位数，单位 ns。不包含目录遍历。
 
@@ -85,3 +85,53 @@ taskset -c 37 python3 -B tests/bench/compare.py \
 ```
 
 第二条命令依赖本机保留的两个独立镜像。原始记录在 `target/bench/fs-bulk/`。带硬件加速的 ARM64 不从该快照路径获益。两种架构的当前结果见[宿主汇总](host-bench.md)和[整机对照](guest-bench.md)。
+
+## 多级目录查找
+
+将上述两个快照扩为八个，轮转覆盖。每次命中仍逐字比对完整块，沿用卷、物理块位置和校验种子的检查。目录内容改变时重新计算 CRC。只缓存校验过的块内容，仍逐次查找名称、查询 inode 和检查调用者权限。ext4 服务的静态状态由 8,248 增至 32,968 字节，增加 24,720 字节。三架构 ext4 模块文件从 195,992 增至 196,304 字节。目录查询不引入新写事务。
+
+宿主 CPU 26 上，沿用上文的 DirectoryCRC 参数，各五轮。两槽和八槽每次校验的中位耗时分别为单块 386.4 和 385.0 ns，双块 386.2 和 386.7 ns，三块 3476 和 389.5 ns，顺序 128 块 3378 和 3437 ns。三块轮转可以复用快照，长序列慢了 1.7%。各组每次堆分配都是零。单测还验证了超过容量后按轮转次序替换槽位、逐槽损坏和修复、挂载清空。
+
+### 路径复测
+
+以 [128 KiB 版内核](vm-bench.md) 的隔离镜像为 A，在同一目录仅替换 [read.go](../../services/fs/ext4/guest/read.go) 构建 B。内核、三份 EFI、绑定表与其他 23 个模块逐字节一致。固定宿主 CPU 30，QEMU 11.2.0 TCG 单核，2 GiB 内存，tmpfs 上的独立 256 MiB Alpine 卷。每架构先 A 后 B，再 B 后 A，串行共 12 次启动。每次启动每项先预热一次，再测五轮，每轮 120 次。共 36,000 次计时操作。下表每格为两轮各自的每操作中位微秒，箭头从 A 指向 B。
+
+[来宾探针](../../tests/selfhost/path.c)检查跟随 /bin/sh 的 stat、对 /usr/lib/libapk.so.3.0.0 的 stat 和 openat 加 close、在 /usr/lib 和 /usr/lib/engines-3 下查找缺失文件并检查 ENOENT。计时结束后先创建仅属主可进入的目录并预热查找，子进程降权为 UID 1234 后必须在 stat 和 open 得到 EACCES。父进程再删除并重建同名文件，核对不存在时的错误和新大小、权限。每次正常关机后运行 e2fsck -fn。
+
+| 架构与轮次 | stat /bin/sh | stat 库 | 缺失 | openat 加 close | 深层缺失 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| RV64 AB | 189.62 → 201.43 | 178.43 → 147.98 | 143.64 → 109.61 | 194.85 → 173.84 | 170.33 → 124.77 |
+| RV64 BA | 201.20 → 192.16 | 184.31 → 140.96 | 150.66 → 106.56 | 202.10 → 157.44 | 177.40 → 121.64 |
+| AMD64 AB | 233.47 → 236.90 | 242.78 → 204.17 | 199.49 → 157.94 | 296.31 → 257.04 | 226.87 → 173.24 |
+| AMD64 BA | 256.12 → 237.93 | 259.25 → 209.08 | 212.24 → 162.35 | 313.18 → 262.31 | 240.94 → 176.00 |
+| ARM64 AB | 270.48 → 280.00 | 219.25 → 222.00 | 185.46 → 187.54 | 283.25 → 288.00 | 213.57 → 213.07 |
+| ARM64 BA | 275.47 → 271.16 | 226.02 → 221.21 | 188.64 → 187.20 | 291.38 → 284.85 | 214.33 → 213.27 |
+
+RV64 和 AMD64 在两轮的库 stat、openat 加 close 以及两个缺失文件查找中均有收益。AMD64 浅路径首轮慢了 1.5%，第二轮快了 7.1%。RV64 浅路径也从慢 6.2% 变为快 4.5%。ARM64 使用硬件 CRC 时绕过快照，这组各项变化在 −2.2% 至 +3.5% 之间。
+
+[各轮累计纳秒、程序、镜像与串口摘要](directory-results.json)中，final 和 paired 依次表示 AB 和 BA，每轮按 A、B 列出。初筛使用没有权限和重建检查的开发探针，另测两轮。AMD64 浅路径从 238.82 到 257.01 µs、239.02 到 241.98 µs，分别慢 7.6% 和 1.2%。这些数据与正式复测分开，旧程序在正式回放中会因二进制不匹配被拒绝。小样本受宿主并行任务影响，不能据此推断完整编译耗时。
+
+### 复现
+
+按 [门槛比较](vm-bench.md) 的脚本构建 128 KiB 版后，在原构建目录恢复该版 vm.rs，替换 read.go 并重建。D 指该脚本的目录，工作树的 read.go 需为八槽版。串口回放使用相同的编译器和 Alpine sysroot 重建探针，核对二进制、架构、镜像、串口摘要、命令退出标记、完整样本与回收状态。回放不重新执行 e2fsck。
+
+```bash
+set -euo pipefail
+git show 0380176:kernel/arch/src/vm.rs |
+    sed 's/if bytes < BIG {/if bytes < 128 * 1024 {/' >"$D/src/kernel/arch/src/vm.rs"
+cp services/fs/ext4/guest/read.go "$D/src/services/fs/ext4/guest/"
+(cd "$D/src" && taskset -c 24-26 cargo xtask --offline media riscv64-alpine aarch64-alpine x86_64-alpine)
+cp -a "$D/src/target/image/glenda-alpine/release/universal" "$D/eight"
+T=$(mktemp -d /tmp/glenda-dir.XXXXXX)
+for round in final paired; do
+    order="128 eight"
+    if [[ $round == paired ]]; then order="eight 128"; fi
+    for a in riscv64 x86_64 aarch64; do
+        for v in $order; do
+            args=("$a" --image "$D/$v" --output "$T/$round/$a-$v")
+            taskset -c 30 python3 -B tests/selfhost/path.py "${args[@]}"
+            python3 -B tests/selfhost/path.py "${args[@]}" --replay
+        done
+    done
+done
+```

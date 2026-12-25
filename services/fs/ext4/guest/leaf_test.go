@@ -11,7 +11,12 @@ func TestLeafSnapshot(t *testing.T) {
 	d := region{base: unsafe.Pointer(&a[0])}
 	reset := func() {
 		dispatch(1, nil, d, 0, region{}, 0)
-		if leaves[0].disk != 0 || leaves[1].disk != 0 || nextLeaf != 0 {
+		for slot := range leaves {
+			if leaves[slot].disk != 0 {
+				t.Fatal("mount retained a snapshot")
+			}
+		}
+		if nextLeaf != 0 {
 			t.Fatal("mount did not invalidate snapshots")
 		}
 	}
@@ -61,5 +66,39 @@ func TestLeafSnapshot(t *testing.T) {
 	d.base = d.ptr(4)
 	if !valid() || leaves[0].disk != 0 {
 		t.Fatal("four-byte alignment")
+	}
+}
+
+func TestLeafWindow(t *testing.T) {
+	const i = 256
+	var backing [(len(leaves) + 2) * block / 8]uint64
+	d := region{base: unsafe.Pointer(&backing[0])}
+	reset := func() { dispatch(1, nil, d, 0, region{}, 0) }
+	reset()
+	defer reset()
+	for k := 0; k < len(leaves)+1; k++ {
+		pos := uint64(k+1) * block
+		d.initDirBlock(pos)
+		d.set32(pos+block-4, uint64(d.crc(d.inodeSeed(2, i), pos, block-12)))
+		if !d.validDirectoryBlock(2, i, pos, pos-block) || leaves[k%len(leaves)].pos != pos {
+			t.Fatalf("snapshot eviction at %d", k)
+		}
+	}
+	for k := range leaves {
+		pos := leaves[k].pos
+		d.put(pos+8, 1)
+		if d.validDirectoryBlock(2, i, pos, pos-block) {
+			t.Fatalf("corrupt slot %d", k)
+		}
+		d.put(pos+8, 0)
+		if !d.validDirectoryBlock(2, i, pos, pos-block) {
+			t.Fatalf("repair in slot %d", k)
+		}
+	}
+	reset()
+	for k := range leaves {
+		if leaves[k].disk != 0 {
+			t.Fatalf("snapshot %d survived mount", k)
+		}
 	}
 }
