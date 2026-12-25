@@ -1,0 +1,14 @@
+[product]
+name = "glenda-aarch64-uefi-base"
+targets = ["aarch64"]
+kind = "system"
+profile = "debug"
+
+[modules]
+
+[bindings]
+
+[qemu]
+machine = "virt"
+cpus = 4
+memory-mib = 2048

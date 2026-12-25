@@ -1,0 +1,15 @@
+[package]
+name = "views"
+version = "0.1.0"
+
+[service]
+language = "go"
+targets = ["aarch64", "riscv64", "x86_64"]
+modes = ["kernel"]
+
+[provides]
+resident = "glenda.resident.Views@1.0.0"
+
+[requires]
+unix-process = { interface = "glenda.resident.UnixProcess@1.0.0", rights = "views" }
+unix-socket = { interface = "glenda.resident.UnixSocket@1.0.0", rights = "views" }

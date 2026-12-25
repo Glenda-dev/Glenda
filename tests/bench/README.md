@@ -1,0 +1,104 @@
+# Glenda guest A/B benchmarks
+
+Use a Linux host with the Alpine test fixtures, both probe sysroots, Clang/LLD,
+LLVM readelf, e2fsprogs and the firmware/QEMU setup used by tests/alpine.
+Each input directory must contain a universal `glenda.img` and its `boot.index`.
+Choose a new output directory. Run from the repository root on a quiet host.
+
+```sh
+python3 tests/bench/compare.py \
+  --before target/bench/baseline-image \
+  --after target/image/glenda-alpine/release/universal \
+  --output target/bench/comparison --repetitions 3 aarch64 riscv64
+```
+
+The runner compiles one musl PIE per ISA and boots serially in AB, BA, AB order
+(A = before). Each boot gets fresh firmware variables and an independent copy
+of the same Alpine fixture. The runner checks the QEMU version and launch
+arguments, PIE, fixture and image hashes, and replays the measurements from
+the serial log. Keep the output tree together. In `comparison.json`, each
+`arches.<isa>.boots` entry points to a directory relative to the report and
+lists file hashes relative to that directory. Each `bench.json` records five
+samples per workload as [trial, operations, bytes per operation, elapsed ns].
+
+For each workload, `ns_per_op` summarizes per-boot medians with their median,
+minimum, maximum and ordered values. Payload rates (`mib_s`) use the same
+summary over per-boot rates. Latency speedup divides before by after.
+Throughput ratio divides after by before. Values above one mean improvement.
+`geomean_speedup` weights the 13 latency ratios equally within each ISA.
+`sleep_3_host_core_percent` separately measures QEMU process CPU time during
+guest `sleep 3`, including shell overhead and emulator threads. It may exceed
+100% of one host core. Results describe this QEMU TCG setup.
+
+Each boot also reports the `enosys` counts recovered from its raw trace.
+Older images may depend on libc fallbacks. A candidate that returns ENOSYS
+fails the comparison even if its libc managed to complete the workload.
+The optional `checkpoints` record covers all 33 explicit syncs including
+setup and final shutdown. `flush_ns` measures only the time in the block
+driver's flush calls. The ratio `flush_percent` divides this by the total
+time in storage checkpoints. These counters include the driver and device,
+and cover a wider interval than the timed `fdatasync_4k` samples.
+Archived builds without the timers report a null value.
+
+## Buffer alignment
+
+The optional [offset workload](offsets.c) isolates 64 KiB reads and
+overwrites at file offset zero. It tests all eight buffer addresses modulo
+eight. The buffer starts 32 to 39 bytes after a page boundary so each
+operation touches exactly 17 user pages. The file is allocated and synced
+before the first trial. Each direction and address gets five timed batches
+of 64 operations. The program verifies all bytes and both 32-byte guards
+outside the timed region. Both images must report two checkpoints, one
+after allocation and one on shutdown.
+
+```sh
+python3 -B tests/bench/compare.py --offsets \
+  --before target/bench/protected-original \
+  --after target/image/glenda-alpine/release/universal \
+  --output target/bench/offsets-repeat --repetitions 3 aarch64 riscv64
+```
+
+For a single image, add `--offsets` to the `guest.py` invocation below.
+The report reader selects the suite from its workload names and rejects
+mixed runs. The 16 ratios have equal weight within this separate suite.
+Use the per-offset results to evaluate the corresponding copy paths.
+These operations use a hot file range and exclude synchronization.
+
+## Replay and publish results
+
+Use a trusted `main-public.json` from the live Alpine dual-ISA audit. The
+candidate must match the accepted shared disk and both initial root volumes.
+Pin the hash of the public JSON separately from the hash of acceptance.json.
+The replay checks the interleaved run order, every workload binary and raw
+measurement, idle samples and candidate checkpoint counters. It omits host
+paths and commands. The optional output file must be new and outside the
+comparison directory.
+
+```sh
+python3 -B tests/bench/report.py target/bench/comparison "$batch/main-public.json" \
+  --sha256 "$public_sha256" --output target/bench/guest-results.json
+```
+
+The published report ties the measurements to the supplied audit. The host
+and the original measurements must still be trusted. The raw comparison
+directory is needed for a second replay.
+
+## Other measurements
+
+For a single current image, run the same 13 workloads without the baseline.
+
+```sh
+python3 tests/bench/guest.py --output target/bench/one-run aarch64 riscv64
+```
+
+Review two existing single-boot output trees produced by guest.py and run
+the offline tests with these commands.
+
+```sh
+PYTHONPATH=tests/bench python3 -B - <<'PY'
+from compare import analyze
+for arch, report in analyze("target/bench/before", "target/bench/one-run").items():
+    print(arch, report["geomean_speedup"])
+PY
+python3 -B -m unittest discover -s tests/bench
+```

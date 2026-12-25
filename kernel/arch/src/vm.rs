@@ -1,0 +1,662 @@
+//! Private user address spaces for the masked boot CPU. Supervisor mode
+//! cannot access user VAs. Detach and retire before editing or switching.
+//! A supervisor-only window provides checked access to resident frames.
+
+mod regions;
+
+use crate::{
+    machine,
+    pages::Pages,
+    paging::{BIG, PAGE, RESERVED, Tables, USER},
+};
+
+use crate::pages::layout::{Layout, SMALL};
+
+const FIRST: u64 = 0x10000;
+const LIMIT: u64 = 1 << 38;
+const WRITE: u64 = 2;
+const EXEC: u64 = 4;
+const X86: bool = machine::MACHINE == 62;
+const RISCV: bool = machine::MACHINE == 243;
+// Software-defined bits in Sv39 and AArch64 stage-1 descriptors.
+const COW: u64 = if RISCV {
+    1 << 8
+} else if X86 {
+    1 << 9
+} else {
+    1 << 55
+};
+
+struct Metadata<'a> {
+    refs: &'a mut [u16],
+    lease: &'a mut [u64],
+    roots: &'a mut [u64; 256],
+}
+
+pub struct Vm {
+    tables: Tables,
+    pool: u64,
+    window: u64,
+    metadata: u64,
+    count: usize,
+    index_bits: u32,
+    current: u64,
+    user_live: bool,
+    available: usize,
+    source: Pages,
+}
+
+#[derive(Clone, Copy)]
+struct Frame {
+    index: usize,
+    perm: u64,
+    cow: bool,
+}
+
+fn range(va: u64, bytes: u64) -> Result<u64, i64> {
+    if va < FIRST || bytes == 0 || (va | bytes) & (PAGE - 1) != 0 {
+        return Err(-22);
+    }
+    va.checked_add(bytes).filter(|&end| end <= LIMIT).ok_or(-22)
+}
+
+fn permissions(perm: u64) -> Result<u64, i64> {
+    if perm > 7 || perm & (WRITE | EXEC) == WRITE | EXEC {
+        return Err(-22);
+    }
+    // Both targets support a common set of R, RW and RX mappings.
+    Ok(if perm == 0 { 0 } else { perm | 1 })
+}
+
+impl Vm {
+    /// The host already mapped the service windows and the tables. The
+    /// metadata prefix is never lent out. Keep each frame's alias on its
+    /// own 4 KiB leaf for independent W^X and copy-on-write transitions.
+    pub fn new(mut tables: Tables, layout: Layout, source: Pages) -> Result<Self, &'static str> {
+        let prefix = layout.frames - layout.metadata;
+        let count = (layout.user() / PAGE) as usize;
+        let index_bits = if layout.volume == SMALL { 16 } else { 21 };
+        if count > 1 << index_bits
+            || count * 10 + 2048 > prefix as usize
+            || !prefix.is_multiple_of(BIG)
+            || !layout.metadata.is_multiple_of(BIG)
+        {
+            return Err("user pool geometry");
+        }
+        tables.map(tables.root, layout.window, layout.metadata, prefix, 3, 0)?;
+        let window = layout.window + prefix;
+        for offset in (0..layout.user()).step_by(PAGE as usize) {
+            tables.map(
+                tables.root,
+                window + offset,
+                layout.frames + offset,
+                PAGE,
+                3,
+                0,
+            )?;
+        }
+        let current = tables.private_root()?;
+        machine::activate(tables.root, tables.low);
+        let mut vm = Self {
+            tables,
+            pool: layout.frames,
+            window,
+            metadata: layout.window,
+            count,
+            index_bits,
+            current,
+            user_live: false,
+            available: count,
+            source,
+        };
+        // SAFETY: The checked metadata prefix is exclusively supervisor-owned.
+        unsafe { (layout.window as *mut u8).write_bytes(0, count * 10 + 2048) };
+        vm.metadata_mut().roots[0] = current;
+        Ok(vm)
+    }
+
+    fn alias(&self, frame: Frame) -> u64 {
+        self.window + frame.index as u64 * PAGE
+    }
+
+    pub fn total_bytes(&self) -> u64 {
+        self.count as u64 * PAGE
+    }
+
+    pub fn claim(&mut self, epoch: u64) -> Result<(), &'static str> {
+        self.source.start(self.pool, self.count, epoch)?;
+        // Frame zero is permanently pinned and immutable. An untouched
+        // stack can share it at every VA in every private root. The first
+        // write uses exactly the same checked copy path as fork.
+        let zero = self.allocate().map_err(|_| "zero frame")?;
+        if zero.index != 0 {
+            return Err("zero frame index");
+        }
+        // SAFETY: No user mapping has been published for this frame.
+        unsafe { (self.alias(zero) as *mut u8).write_bytes(0, PAGE as usize) };
+        self.alias_perm(zero, false)
+            .map_err(|_| "zero frame alias")?;
+        self.metadata_mut().refs[0] = u16::MAX;
+        Ok(())
+    }
+
+    pub fn finish(&mut self) -> Result<(), &'static str> {
+        self.retire_user();
+        let root = self.current;
+        self.current = 0;
+        self.destroy(root).map_err(|_| "final user root")?;
+        let meta = self.metadata_mut();
+        if meta.roots.iter().any(|&r| r != 0)
+            || meta.refs[1..].iter().any(|&r| r != 0)
+            || meta.lease[1..].iter().any(|&r| r != 0)
+        {
+            return Err("unreleased mappings");
+        }
+        let lease = meta.lease[0];
+        meta.lease[0] = 0;
+        meta.refs[0] = 0;
+        if self.available + 1 != self.count {
+            return Err("memory accounting");
+        }
+        self.source.give(lease);
+        self.source.finish(self.count)?;
+        self.available = self.count;
+        Ok(())
+    }
+
+    fn metadata_mut(&mut self) -> Metadata<'_> {
+        // SAFETY: The initialized prefix has room for all three disjoint
+        // arrays. Roots and leases precede the narrower reference counts.
+        unsafe {
+            let roots = self.metadata as *mut [u64; 256];
+            let lease = roots.add(1).cast::<u64>();
+            let refs = lease.add(self.count).cast::<u16>();
+            Metadata {
+                roots: &mut *roots,
+                lease: core::slice::from_raw_parts_mut(lease, self.count),
+                refs: core::slice::from_raw_parts_mut(refs, self.count),
+            }
+        }
+    }
+
+    fn refs(&self, index: usize) -> u16 {
+        // SAFETY: Same layout as metadata_mut, with a shared borrow.
+        unsafe {
+            let lease = (self.metadata as *const [u64; 256]).add(1).cast::<u64>();
+            core::slice::from_raw_parts(lease.add(self.count).cast::<u16>(), self.count)[index]
+        }
+    }
+
+    pub fn free_bytes(&self) -> u64 {
+        self.available as u64 * PAGE
+    }
+
+    pub fn root(&self) -> u64 {
+        self.current
+    }
+
+    /// Called immediately before tasks::run. Only the current private root
+    /// may have cached translations. A batch of edits needs one publication.
+    pub fn resume_root(&mut self) -> u64 {
+        if !self.user_live {
+            machine::publish_user(self.current);
+            self.user_live = true;
+        }
+        self.current
+    }
+
+    /// Detach the low mappings and invalidate before
+    /// modifying any reachable descriptor or recycling a table or frame.
+    fn retire_user(&mut self) {
+        if self.user_live {
+            machine::retire_user(self.tables.root, self.tables.low);
+            self.user_live = false;
+        }
+    }
+
+    fn pa(&self, frame: Frame) -> u64 {
+        self.pool + frame.index as u64 * PAGE
+    }
+
+    fn decode(&self, value: u64) -> Result<Frame, i64> {
+        // Invalid, nonzero entries hold the PA of a resident inaccessible page.
+        let (pa, mut perm) = if value == RESERVED {
+            (self.pool, 0)
+        } else if value & 1 == 0 {
+            (value, 0)
+        } else if RISCV {
+            ((value >> 10) << 12, (value >> 1) & 7)
+        } else if X86 {
+            let exec = if value >> 63 == 0 { EXEC } else { 0 };
+            (value & 0x000f_ffff_ffff_f000, 1 | (value & WRITE) | exec)
+        } else {
+            let write = if value & (1 << 7) == 0 { WRITE } else { 0 };
+            let exec = if value & (1 << 54) == 0 { EXEC } else { 0 };
+            (value & 0x0000_ffff_ffff_f000, 1 | write | exec)
+        };
+        let cow = value & COW != 0;
+        if cow {
+            perm |= WRITE;
+        }
+        let index = (pa.checked_sub(self.pool).ok_or(-14)? / PAGE) as usize;
+        if index >= self.count || self.refs(index) == 0 {
+            return Err(-14);
+        }
+        Ok(Frame { index, perm, cow })
+    }
+
+    fn frame(&self, va: u64) -> Result<Frame, i64> {
+        if !(FIRST..LIMIT).contains(&va) {
+            return Err(-14);
+        }
+        self.decode(self.tables.lookup(self.current, va)?.0)
+    }
+
+    pub fn protection(&self, va: u64) -> Result<u64, i64> {
+        Ok(self.frame(va)?.perm)
+    }
+
+    fn install(&mut self, root: u64, va: u64, frame: Frame) -> Result<(), i64> {
+        let pa = self.pa(frame);
+        let value = if frame.perm == 0 {
+            pa
+        } else if frame.cow {
+            machine::leaf(pa, USER | 1, 0, false) | COW
+        } else {
+            machine::leaf(pa, USER | frame.perm as u32, 0, false)
+        };
+        self.tables.set_leaf(root, va, value)
+    }
+
+    fn alias_perm(&mut self, frame: Frame, writable: bool) -> Result<(), i64> {
+        let flags = if writable { 3 } else { 1 };
+        let value = machine::leaf(self.pa(frame), flags, 0, false);
+        // Only access permissions change. Flush the supervisor translation
+        // before any subsequent access or return to an executable user page.
+        // Hardware on x86 sets Accessed and Dirty independently of permissions.
+        let ignored = if X86 { (1 << 5) | (1 << 6) } else { 0 };
+        if self.tables.lookup(self.tables.root, self.alias(frame))?.0 & !ignored != value {
+            self.tables
+                .set_leaf(self.tables.root, self.alias(frame), value)?;
+            machine::invalidate_alias(self.alias(frame));
+        }
+        Ok(())
+    }
+
+    fn allocate(&mut self) -> Result<Frame, i64> {
+        let slot = self.available.checked_sub(1).ok_or(-12)?;
+        let key = self.source.take(self.available);
+        self.available = slot;
+        let bits = self.index_bits;
+        let index = (key & ((1 << bits) - 1)) as usize;
+        let meta = self.metadata_mut();
+        if index >= meta.lease.len()
+            || key >> bits & 1 == 0
+            || meta.lease[index] != 0
+            || meta.refs[index] != 0
+        {
+            crate::platform::fail("out of grant or duplicate frame");
+        }
+        meta.lease[index] = key;
+        meta.refs[index] = 1;
+        let frame = Frame {
+            index,
+            perm: 3,
+            cow: false,
+        };
+        self.alias_perm(frame, true)?;
+        Ok(frame)
+    }
+
+    fn release(&mut self, frame: Frame) {
+        if frame.index == 0 {
+            return;
+        }
+        let meta = self.metadata_mut();
+        meta.refs[frame.index] -= 1;
+        if meta.refs[frame.index] == 0 {
+            let key = core::mem::take(&mut meta.lease[frame.index]);
+            self.source.give(key);
+            self.available += 1;
+        }
+    }
+
+    fn change(&mut self, va: u64, mut frame: Frame, perm: u64) -> Result<(), i64> {
+        frame.perm = perm;
+        frame.cow = perm & WRITE != 0 && self.refs(frame.index) > 1;
+        self.alias_perm(frame, perm & WRITE != 0 && !frame.cow)?;
+        if perm & EXEC != 0 {
+            machine::publish_code(self.alias(frame), PAGE);
+        }
+        self.install(self.current, va, frame)
+    }
+
+    // lookup skips holes and whole guard blocks. Guard blocks have no
+    // physical frames to credit when calculating replacement capacity.
+    fn map_capacity(&self, mut va: u64, end: u64, replace: bool) -> Result<u64, i64> {
+        let mut capacity = self.available as u64;
+        while va < end {
+            let (value, next) = self.tables.lookup(self.current, va)?;
+            if value != 0 {
+                let frame = self.decode(value)?;
+                if !replace {
+                    return Err(-17);
+                }
+                capacity += u64::from(self.refs(frame.index) == 1);
+            }
+            va = next;
+        }
+        Ok(capacity)
+    }
+
+    pub fn reserve_zero(&mut self, va: u64, bytes: u64) -> Result<(), i64> {
+        self.map_inner(va, bytes, 3, false, true)
+    }
+
+    pub fn map(&mut self, va: u64, bytes: u64, perm: u64, replace: bool) -> Result<(), i64> {
+        // Large RW areas start as read-only aliases of the pinned zero
+        // frame. Both user writes and file population via copy-out take
+        // the normal checked CoW path. Keep small mappings eager.
+        self.map_inner(va, bytes, perm, replace, bytes >= BIG)
+    }
+
+    fn map_inner(
+        &mut self,
+        va: u64,
+        bytes: u64,
+        perm: u64,
+        replace: bool,
+        lazy: bool,
+    ) -> Result<(), i64> {
+        let end = range(va, bytes)?;
+        let perm = permissions(perm)?;
+        let zero = perm == 0 || (perm == 3 && lazy);
+        let capacity = self.map_capacity(va, end, replace)?;
+        if !zero && bytes / PAGE > capacity {
+            return Err(-12);
+        }
+        self.retire_user();
+        // Allocate all required table paths before clearing MAP_FIXED's
+        // previous contents. A split retains the guard on every page.
+        for addr in regions::leaf_starts(va, end) {
+            let block = perm == 0 && addr.is_multiple_of(BIG) && end - addr >= BIG;
+            if let Err(e) = self.tables.prepare(self.current, addr, block, self.pool) {
+                self.tables.prune(self.current, machine::TOP, va, end)?;
+                return Err(e);
+            }
+        }
+        if replace {
+            self.clear(self.current, va, end)?;
+        }
+        let mut addr = va;
+        while addr < end {
+            if perm == 0 && addr.is_multiple_of(BIG) && end - addr >= BIG {
+                self.tables.guard(self.current, addr, true)?;
+                addr += BIG;
+                continue;
+            }
+            if zero {
+                self.install(
+                    self.current,
+                    addr,
+                    Frame {
+                        index: 0,
+                        perm,
+                        cow: perm == 3,
+                    },
+                )?;
+            } else {
+                let frame = self.allocate()?;
+                // SAFETY: No remaining owners or translations except this
+                // writable kernel alias. Clear before publishing the page.
+                unsafe { (self.alias(frame) as *mut u8).write_bytes(0, PAGE as usize) };
+                self.change(addr, frame, perm)?;
+            }
+            addr += PAGE;
+        }
+        Ok(())
+    }
+
+    fn clear(&mut self, root: u64, mut va: u64, end: u64) -> Result<(), i64> {
+        while va < end {
+            let (value, next) = self.tables.lookup(root, va)?;
+            if value == RESERVED {
+                if next > end {
+                    return Err(-14);
+                }
+                self.tables.guard(root, va, false)?;
+            } else if value != 0 {
+                let frame = self.decode(value)?;
+                self.tables.set_leaf(root, va, 0)?;
+                self.release(frame);
+            }
+            va = next;
+        }
+        Ok(())
+    }
+
+    pub fn unmap(&mut self, va: u64, bytes: u64) -> Result<(), i64> {
+        let end = range(va, bytes)?;
+        self.retire_user();
+        // At most two guard blocks straddle the range. Resolve them
+        // before releasing frames so allocation failure is non-destructive.
+        for edge in [va, end] {
+            if !edge.is_multiple_of(BIG) && self.tables.lookup(self.current, edge)?.0 == RESERVED {
+                self.tables.prepare(self.current, edge, false, self.pool)?;
+            }
+        }
+        self.clear(self.current, va, end)?;
+        self.tables.prune(self.current, machine::TOP, va, end)
+    }
+
+    pub fn protect(&mut self, va: u64, bytes: u64, perm: u64) -> Result<(), i64> {
+        let end = range(va, bytes)?;
+        let perm = permissions(perm)?;
+        self.retire_user();
+        let mut addr = va;
+        while addr < end {
+            let (value, next) = self.tables.lookup(self.current, addr)?;
+            if value == 0 {
+                return Err(-12);
+            }
+            self.decode(value)?;
+            if value == RESERVED && perm != 0 {
+                self.tables.prepare(self.current, addr, false, self.pool)?;
+            }
+            addr = next;
+        }
+        addr = va;
+        while addr < end {
+            let (value, next) = self.tables.lookup(self.current, addr)?;
+            if value != RESERVED {
+                let frame = self.decode(value)?;
+                self.tables.set_leaf(self.current, addr, 0)?;
+                self.change(addr, frame, perm)?;
+            }
+            addr = next;
+        }
+        Ok(())
+    }
+
+    pub fn gap(&self, start: u64, bytes: u64, limit: u64) -> Result<u64, i64> {
+        let mut va = start.max(FIRST).checked_next_multiple_of(PAGE).ok_or(-12)?;
+        let mut candidate = va;
+        let limit = limit.min(LIMIT);
+        if bytes == 0 {
+            return Err(-22);
+        }
+        let size = bytes.checked_next_multiple_of(PAGE).ok_or(-12)?;
+        while candidate <= limit && size <= limit - candidate {
+            if va >= candidate + size {
+                return Ok(candidate);
+            }
+            let (value, next) = self.tables.lookup(self.current, va)?;
+            if value != 0 {
+                candidate = next;
+            }
+            va = next;
+        }
+        Err(-12)
+    }
+
+    pub fn write(&mut self, mut va: u64, mut src: &[u8]) -> Result<(), i64> {
+        while !src.is_empty() {
+            let mut frame = self.frame(va)?;
+            if frame.perm & WRITE == 0 {
+                return Err(-14);
+            }
+            if frame.cow {
+                frame = self.resolve_cow(va & !(PAGE - 1), frame)?;
+            }
+            let offset = va % PAGE;
+            let n = src.len().min((PAGE - offset) as usize);
+            // SAFETY: A private RW frame, bounded by the checked page edge.
+            // The input slice is kernel storage outside the VM's pool.
+            unsafe {
+                crate::usercopy::fragment(src.as_ptr(), (self.alias(frame) + offset) as *mut u8, n)
+            };
+            va += n as u64;
+            src = &src[n..];
+        }
+        Ok(())
+    }
+
+    pub fn read(&self, mut va: u64, mut dst: &mut [u8]) -> Result<(), i64> {
+        while !dst.is_empty() {
+            let frame = self.frame(va)?;
+            if frame.perm & 1 == 0 {
+                return Err(-14);
+            }
+            let offset = va % PAGE;
+            let n = dst.len().min((PAGE - offset) as usize);
+            // SAFETY: Read only initialized resident bytes. The caller's
+            // exclusive kernel slice cannot overlap the private pool.
+            unsafe {
+                crate::usercopy::fragment(
+                    (self.alias(frame) + offset) as *const u8,
+                    dst.as_mut_ptr(),
+                    n,
+                )
+            };
+            va += n as u64;
+            dst = &mut dst[n..];
+        }
+        Ok(())
+    }
+
+    pub fn empty(&mut self) -> Result<u64, i64> {
+        let slot = self
+            .metadata_mut()
+            .roots
+            .iter()
+            .position(|&r| r == 0)
+            .ok_or(-12)?;
+        let root = self.tables.private_root().map_err(|_| -12)?;
+        self.metadata_mut().roots[slot] = root;
+        Ok(root)
+    }
+
+    fn root_slot(&mut self, root: u64) -> Result<usize, i64> {
+        self.metadata_mut()
+            .roots
+            .iter()
+            .position(|&r| r != 0 && r == root)
+            .ok_or(-22)
+    }
+
+    pub fn select(&mut self, root: u64) -> Result<(), i64> {
+        self.root_slot(root)?;
+        if self.current != root {
+            self.retire_user();
+            self.current = root;
+        }
+        Ok(())
+    }
+
+    pub fn destroy(&mut self, root: u64) -> Result<(), i64> {
+        if root == self.current {
+            return Err(-22);
+        }
+        let slot = self.root_slot(root)?;
+        self.clear(root, FIRST, LIMIT)?;
+        self.tables.prune(root, machine::TOP, FIRST, LIMIT)?;
+        self.tables.recycle_root(root)?;
+        self.metadata_mut().roots[slot] = 0;
+        Ok(())
+    }
+
+    pub fn fork(&mut self) -> Result<u64, i64> {
+        let child = self.empty()?;
+        self.retire_user();
+        let result = self.share(child);
+        // Neither process nor the kernel accesses the shared data during
+        // this walk. Retire all writable aliases with one invalidation,
+        // including the downgraded prefix if table allocation failed.
+        machine::activate(self.tables.root, self.tables.low);
+        if let Err(e) = result {
+            // Parent mappings already downgraded stay copy-on-write. Their
+            // next write can promote in place once the child is discarded.
+            self.destroy(child)?;
+            return Err(e);
+        }
+        Ok(child)
+    }
+
+    fn share(&mut self, child: u64) -> Result<(), i64> {
+        let mut va = FIRST;
+        while va < LIMIT {
+            let (value, next) = self.tables.lookup(self.current, va)?;
+            if value == RESERVED {
+                self.tables.guard(child, va, true)?;
+            } else if value != 0 {
+                let mut frame = self.decode(value)?;
+                if frame.perm & WRITE != 0 && !frame.cow {
+                    frame.cow = true;
+                    self.install(self.current, va, frame)?;
+                    let readonly = machine::leaf(self.pa(frame), 1, 0, false);
+                    self.tables
+                        .set_leaf(self.tables.root, self.alias(frame), readonly)?;
+                }
+                self.install(child, va, frame)?;
+                // At most one mapping per frame per root, and 256 roots.
+                if frame.index != 0 {
+                    self.metadata_mut().refs[frame.index] += 1;
+                }
+            }
+            va = next;
+        }
+        Ok(())
+    }
+
+    /// Resolve only a write fault on a logically writable, shared page.
+    pub fn cow(&mut self, va: u64) -> Result<(), i64> {
+        let frame = self.frame(va)?;
+        self.resolve_cow(va, frame).map(|_| ())
+    }
+
+    // Both callers hold the exclusive VM borrow from frame lookup through
+    // installation. Return the installed frame for the kernel write path.
+    fn resolve_cow(&mut self, va: u64, frame: Frame) -> Result<Frame, i64> {
+        if !frame.cow {
+            return Err(-14);
+        }
+        self.retire_user();
+        if self.refs(frame.index) == 1 {
+            self.change(va, frame, frame.perm)?;
+            return Ok(Frame {
+                cow: false,
+                ..frame
+            });
+        }
+        let private = self.allocate()?;
+        // SAFETY: The shared frame is pinned read-only. The freshly allocated
+        // frame is distinct and exclusively writable through its kernel alias.
+        unsafe {
+            (self.alias(frame) as *const u8)
+                .copy_to_nonoverlapping(self.alias(private) as *mut u8, PAGE as usize)
+        };
+        self.install(self.current, va, private)?;
+        self.release(frame);
+        Ok(private)
+    }
+}

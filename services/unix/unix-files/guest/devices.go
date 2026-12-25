@@ -1,0 +1,102 @@
+package guest
+
+func (t *task) openDevice(p *page, fd, node, flags uint64) uint64 {
+	kind := uint64(other)
+	var rc uint64
+	switch baseNode(node) {
+	case devConsole, devTTY, devSerial, devTTYOne:
+		kind = console
+		rc = call(p[0], 10, 14, (flags>>8)&1, 0, 0, 0)
+	case devPtmx:
+		rc = call(p[0], 10, 6, 0, 0, 0, 0)
+		if rc < 16 {
+			node = ptsMaster | rc<<24
+			permissions[16+rc] = deviceOwner{mode: 0020620, uid: p[28], gid: 5}
+			kind = console
+		}
+	case ptsSlave:
+		rc = call(p[0], 10, 8, number(node), (flags>>8)&1, 0, 0)
+		kind = console
+	case devVda:
+		if flags&3 != 0 {
+			return readOnly
+		}
+	case devNull, devZero, devRandom, devURandom, devKmsg:
+	default:
+		return ^uint64(18)
+	}
+	if int64(rc) < 0 {
+		return rc
+	}
+	return t.install(fd, kind, node, flags, p[21])
+}
+func (o *description) pty() bool {
+	return o.kind == console && (baseNode(o.inode) == ptsMaster || baseNode(o.inode) == ptsSlave)
+}
+func (o *description) side() uint64 {
+	if baseNode(o.inode) == ptsSlave {
+		return 1
+	}
+	return 0
+}
+
+// Device node permissions belong to the guest namespace. The character or
+// socket endpoint retains responsibility for its own state and transport.
+type deviceOwner struct {
+	mode, uid, gid uint64
+}
+
+var permissions [32]deviceOwner
+var logHandle uint64
+
+func deviceMeta(id uint64) *deviceOwner {
+	if id >= devNull && id <= devPtmx {
+		return &permissions[id-devNull]
+	}
+	if id == devLog {
+		return &permissions[15]
+	}
+	if baseNode(id) == ptsSlave && number(id) < 16 {
+		return &permissions[16+number(id)]
+	}
+	return nil
+}
+
+func (p *page) updateDevice(id, mask uint64) uint64 {
+	meta := deviceMeta(id)
+	if meta == nil || mask&^7 != 0 {
+		return readOnly
+	}
+	if meta.mode == 0 {
+		_, _, meta.mode, _ = spec(baseNode(id))
+		if baseNode(id) == ptsSlave {
+			meta.mode = 0020620
+		}
+	}
+	if mask&1 != 0 {
+		meta.mode = meta.mode&0170000 | p[9]&07777
+	}
+	if mask&2 != 0 {
+		meta.uid = p[11]
+	}
+	if mask&4 != 0 {
+		meta.gid = p[12]
+	}
+	return 0
+}
+func (p *page) syslogEndpoint(release uint64) uint64 {
+	p.data().text(0, "/dev/log")
+	handle := p.socket(21, 8, release, 0, 0)
+	if int64(handle) < 0 {
+		return handle
+	}
+	if release != 0 {
+		logHandle = 0
+		return 0
+	}
+	if logHandle != handle {
+		logHandle = handle
+		permissions[15] = deviceOwner{mode: 0140666}
+	}
+	return devLog
+}

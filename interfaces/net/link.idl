@@ -1,0 +1,13 @@
+library glenda.net@1.0.0
+
+struct LinkState { mtu u32, mac bytes[6], up bool, generation u64 }
+error LinkError { Down = 1, Range = 2, Busy = 3, Device = 4 }
+
+protocol Link {
+    1 info() -> LinkState ! LinkError
+    2 send(count u32, frame in bytes[count]) -> u32 ! LinkError
+    3 receive(count u32, frame out bytes[count]) -> u32 ! LinkError
+    4 observe(seen u64) -> LinkState ! LinkError
+}
+
+rights Link.data = { info, send, receive, observe }

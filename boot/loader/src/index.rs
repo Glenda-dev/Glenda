@@ -1,0 +1,121 @@
+//! Bounded boot manifest. The digest binds the complete FatELF to the index.
+//! This is an integrity check, not a firmware signature or execution grant.
+
+use crate::{Result, image};
+use arrayvec::{ArrayString, ArrayVec};
+use core::fmt::Write;
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+
+pub const MAX_ITEMS: usize = 128;
+pub const INDEX_LIMIT: u64 = 1 << 20;
+pub const INDEX_FILE: &str = "boot.index";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Index<'a> {
+    version: u32,
+    abi: u32,
+    revision: u32,
+    pub kernel: &'a str,
+    // The first subject verifies authorization using its built-in public key.
+    #[serde(rename = "approval")]
+    _approval: Option<&'a str>,
+    // Only the kernel authenticates and installs this bounded payload.
+    #[serde(rename = "bindings", borrow)]
+    _bindings: Option<Bindings<'a>>,
+    sha256: &'a str,
+    #[serde(borrow)]
+    pub modules: ArrayVec<Module<'a>, { MAX_ITEMS - 1 }>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Bindings<'a> {
+    #[serde(rename = "catalog")]
+    _catalog: &'a str,
+    #[serde(rename = "routes")]
+    _routes: [[u64; 3]; 27],
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Module<'a> {
+    pub id: u32,
+    pub name: &'a str,
+    mode: &'a str,
+    pub file: &'a str,
+    sha256: &'a str,
+}
+
+fn check_digest(bytes: &[u8], expected: &str) -> Result<()> {
+    let mut digest = [0u8; 32];
+    if expected.len() != 64
+        || expected.bytes().any(|b| b.is_ascii_uppercase())
+        || hex::decode_to_slice(expected, &mut digest).is_err()
+    {
+        return Err("invalid SHA-256 field");
+    }
+    if digest != <[u8; 32]>::from(Sha256::digest(bytes)) {
+        return Err("boot payload SHA-256 mismatch");
+    }
+    Ok(())
+}
+
+fn valid_name(name: &str) -> bool {
+    name.len() <= 255
+        && name.split('.').all(|part| {
+            let mut chars = part.bytes();
+            chars.next().is_some_and(|b| b.is_ascii_lowercase())
+                && chars.all(|b| {
+                    b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_')
+                })
+        })
+}
+
+impl<'a> Index<'a> {
+    pub fn parse(bytes: &'a [u8]) -> Result<Self> {
+        if bytes.is_empty() || bytes.len() as u64 > INDEX_LIMIT {
+            return Err("invalid boot.index length");
+        }
+        let (index, used) =
+            serde_json_core::from_slice::<Self>(bytes).map_err(|_| "invalid boot.index JSON")?;
+        if used != bytes.len()
+            || index.version != 1
+            || index.abi != 1
+            || index.revision != 7
+            || index.kernel != "kernel.fatelf"
+        {
+            return Err("unsupported boot.index");
+        }
+        for (i, item) in index.modules.iter().enumerate() {
+            let expected = i as u32 + 2;
+            let mut name = ArrayString::<12>::new();
+            write!(name, "m{expected:07}.fat").map_err(|_| "invalid module ID")?;
+            if item.id != expected
+                || item.file != name.as_str()
+                || item.name == INDEX_FILE
+                || !valid_name(item.name)
+                || !matches!(item.mode, "kernel" | "user")
+                || index.modules[..i].iter().any(|prev| prev.name == item.name)
+            {
+                return Err("invalid or duplicate boot module");
+            }
+        }
+        Ok(index)
+    }
+
+    pub fn check_kernel(&self, bytes: &[u8]) -> Result<()> {
+        check_digest(bytes, self.sha256)
+    }
+}
+
+impl Module<'_> {
+    /// Check container identity only. The privileged module manager must still
+    /// validate imports and relocations, then obtain separate execution rights.
+    pub fn check(&self, bytes: &[u8], machine: u16) -> Result<()> {
+        check_digest(bytes, self.sha256)?;
+        image::select(bytes, machine, elf::abi::ET_DYN)?;
+        Ok(())
+    }
+}

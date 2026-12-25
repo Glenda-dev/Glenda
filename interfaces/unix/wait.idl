@@ -1,0 +1,45 @@
+library glenda.unix@1.0.0
+
+protocol Wait {
+    1 pipe(pair u64, flags u32) -> () ! UnixError
+    2 poll(fds u64, n u64, timeout u64, mask u64, size u64, form u32) -> i32 ! UnixError
+    3 select(n i32, reads u64, writes u64, except u64, timeout u64, mask u64, form u32) -> i32 ! UnixError
+    4 epoll_new(flags u32, size i32, form u32) -> i32 ! UnixError
+    5 epoll_update(set i32, op i32, fd i32, event u64) -> () ! UnixError
+    6 epoll_wait(set i32, events u64, n i32, timeout u64, mask u64, size u64, form u32) -> i32 ! UnixError
+    7 futex(addr u64, op u32, value u32, timeout u64, addr2 u64, value3 u32) -> i64 ! UnixError
+    8 robust_set(head u64, size u64) -> () ! UnixError
+    9 robust_get(tid i32, head u64, size u64) -> () ! UnixError
+    10 event_fd(initial u32, flags u32) -> i32 ! UnixError
+    11 signal_fd(fd i32, mask u64, size u64, flags u32) -> i32 ! UnixError
+    12 watch_new(flags u32) -> i32 ! UnixError
+    13 watch_add(fd i32, path u64, mask u32) -> i32 ! UnixError
+    14 watch_remove(fd i32, watch i32) -> () ! UnixError
+    15 shm_open(key i32, size u64, flags u32) -> i32 ! UnixError
+    16 shm_attach(id i32, addr u64, flags u32) -> u64 ! UnixError
+    17 shm_detach(addr u64) -> () ! UnixError
+    18 shm_control(id i32, cmd i32, buf u64) -> i64 ! UnixError
+    19 sem_open(key i32, n i32, flags u32) -> i32 ! UnixError
+    20 sem_apply(id i32, ops u64, n u64, timeout u64) -> () ! UnixError
+    21 sem_control(id i32, index i32, cmd i32, arg u64) -> i64 ! UnixError
+    22 msg_open(key i32, flags u32) -> i32 ! UnixError
+    23 msg_send(id i32, data u64, size u64, flags u32) -> () ! UnixError
+    24 msg_recv(id i32, data u64, size u64, kind i64, flags u32) -> i64 ! UnixError
+    25 msg_control(id i32, cmd i32, buf u64) -> i64 ! UnixError
+    26 mq_open(name u64, flags u32, mode u32, attr u64) -> i32 ! UnixError
+    27 mq_unlink(name u64) -> () ! UnixError
+    28 aio_setup(n u32, ctx u64) -> () ! UnixError
+    29 aio_destroy(ctx u64) -> () ! UnixError
+    30 aio_get(ctx u64, min i64, max i64, events u64, timeout u64) -> i64 ! UnixError
+    31 aio_submit(ctx u64, n i64, vec u64) -> i64 ! UnixError
+    32 aio_cancel(ctx u64, op u64, result u64) -> () ! UnixError
+}
+
+rights Wait.all = {
+    pipe, poll, select, epoll_new, epoll_update, epoll_wait,
+    futex, robust_set, robust_get, event_fd, signal_fd, watch_new,
+    watch_add, watch_remove, shm_open, shm_attach, shm_detach, shm_control,
+    sem_open, sem_apply, sem_control, msg_open, msg_send, msg_recv,
+    msg_control, mq_open, mq_unlink, aio_setup, aio_destroy, aio_get,
+    aio_submit, aio_cancel
+}

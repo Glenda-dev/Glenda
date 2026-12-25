@@ -1,0 +1,20 @@
+[package]
+name = "glenda-loader"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+arrayvec = { version = "0.7", default-features = false, features = ["serde"] }
+bytemuck = { version = "1", features = ["derive"] }
+elf = { version = "0.8", default-features = false }
+fdt = "0.1.5"
+hex = { version = "0.4", default-features = false }
+r-efi = "7.2"
+serde = { version = "1", default-features = false, features = ["derive"] }
+serde-json-core = { version = "0.7", default-features = false }
+sha2 = { version = "0.10", default-features = false }
+
+[[bin]]
+name = "glenda-loader"
+path = "src/main.rs"

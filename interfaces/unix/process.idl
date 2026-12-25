@@ -1,0 +1,61 @@
+library glenda.unix@1.0.0
+
+protocol Process {
+    1 identity(which u32) -> i64 ! UnixError
+    2 fork(mode u32) -> i64 ! UnixError
+    3 spawn(flags u64, stack u64, ptid u64, ctid u64, tls u64, args u64, size u64) -> i64 ! UnixError
+    4 exec(dir i32, path u64, argv u64, env u64, flags u32) -> () ! UnixError
+    5 terminate(code i32, scope u32) -> () ! UnixError
+    6 wait(selector i32, id i32, options u32, status u64, usage u64) -> i64 ! UnixError
+    7 group(pid i32) -> i32 ! UnixError
+    8 set_group(pid i32, group i32) -> () ! UnixError
+    9 session(pid i32) -> i32 ! UnixError
+    10 new_session() -> i32 ! UnixError
+    11 credential(which u32) -> u32 ! UnixError
+    12 credentials(which u32, real u64, effective u64, saved u64) -> () ! UnixError
+    13 set_ids(which u32, real u32, effective u32, saved u32) -> () ! UnixError
+    14 set_fs_id(which u32, number u32) -> u32 ! UnixError
+    15 groups(action u32, count i32, list u64) -> i32 ! UnixError
+    16 capabilities(action u32, header u64, data u64) -> () ! UnixError
+    17 limit(pid i32, resource u32, new_value u64, old u64) -> () ! UnixError
+    18 accounting(who i32, usage u64) -> () ! UnixError
+    19 times(result_addr u64) -> i64 ! UnixError
+    20 priority(which i32, who i32) -> i32 ! UnixError
+    21 set_priority(which i32, who i32, priority i32) -> () ! UnixError
+    22 yield() -> () ! UnixError
+    23 sched_policy(pid i32) -> i32 ! UnixError
+    24 sched_param(pid i32, param u64) -> () ! UnixError
+    25 set_sched(pid i32, policy i32, param u64) -> i32 ! UnixError
+    26 sched_bound(policy i32, which u32) -> i32 ! UnixError
+    reserved 27
+    28 affinity(action u32, pid i32, size u64, set u64) -> i64 ! UnixError
+    29 sched_attr(action u32, pid i32, attr u64, size u32, flags u32) -> () ! UnixError
+    30 io_priority(action u32, which i32, who i32, priority i32) -> i32 ! UnixError
+    31 signal(target i32, tid i32, sig i32, scope u32, info u64, flags u32) -> () ! UnixError
+    32 signal_action(sig i32, action u64, old u64, size u64) -> () ! UnixError
+    33 signal_mask(how i32, set u64, old u64, size u64) -> () ! UnixError
+    34 signal_pending(set u64, size u64) -> () ! UnixError
+    35 signal_wait(set u64, info u64, timeout u64, size u64) -> i32 ! UnixError
+    36 suspend(mask u64, size u64) -> () ! UnixError
+    37 altstack(new_value u64, old u64) -> () ! UnixError
+    38 tid_exit(address u64) -> i32 ! UnixError
+    39 pid_handle(pid i32, flags u32) -> i32 ! UnixError
+    40 personality(value u64) -> i32 ! UnixError
+    41 proc_control(option u32, arg1 u64, arg2 u64, arg3 u64, arg4 u64) -> i64 ! UnixError
+    42 trace(operation u64, pid i32, address u64, data u64) -> i64 ! UnixError
+    43 environment(action u32, flags u64, descriptor i32) -> () ! UnixError
+    44 host_info(result_addr u64) -> () ! UnixError
+    45 set_host_name(which u32, buf u64, len u64) -> () ! UnixError
+    46 system_info(result_addr u64) -> () ! UnixError
+}
+
+rights Process.all = {
+    identity, fork, spawn, exec, terminate, wait,
+    group, set_group, session, new_session, credential, credentials,
+    set_ids, set_fs_id, groups, capabilities, limit, accounting,
+    times, priority, set_priority, yield, sched_policy, sched_param,
+    set_sched, sched_bound, affinity, sched_attr, io_priority, signal,
+    signal_action, signal_mask, signal_pending, signal_wait, suspend, altstack,
+    tid_exit, pid_handle, personality, proc_control, trace, environment,
+    host_info, set_host_name, system_info
+}

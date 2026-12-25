@@ -1,0 +1,28 @@
+[package]
+name = "glenda-build"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "glenda"
+path = "src/main.rs"
+
+[dependencies]
+glenda-idl = { path = "../idl" }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+elf = "0.8"
+semver = { version = "1", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+toml = "1"
+ctrlc = { version = "3", features = ["termination"] }
+glenda-module = { path = "../../runtime/module" }
+ed25519-dalek = { version = "2.2", default-features = false, features = ["fast"] }
+hex = "0.4"
+heck = "0.5"
+getrandom = "0.4"
+rustix = { version = "1", features = ["fs"] }

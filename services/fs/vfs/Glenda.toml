@@ -1,0 +1,14 @@
+[package]
+name = "vfs"
+version = "0.1.0"
+
+[service]
+language = "go"
+targets = ["aarch64", "riscv64", "x86_64"]
+modes = ["kernel"]
+
+[provides]
+resident = "glenda.resident.Vfs@1.0.0"
+
+[requires]
+ext4 = { interface = "glenda.resident.Ext4@1.0.0", rights = "vfs" }

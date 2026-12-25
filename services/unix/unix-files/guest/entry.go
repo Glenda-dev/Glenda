@@ -1,0 +1,522 @@
+// Package guest owns per-task file descriptors and shared open descriptions.
+// The resident dispatcher serializes entries, including each append operation.
+package guest
+
+import "unsafe"
+
+const (
+	vfs        = 4
+	terminal   = 10
+	console    = 1
+	regular    = 2
+	directory  = 3
+	pipe       = 4
+	other      = 5
+	limit      = 128
+	closeExec  = 0x80000
+	pathOnly   = 0x200000
+	create     = 0x40
+	exclusive  = 0x80
+	truncate   = 0x200
+	appendMode = 0x400
+	nonblock   = 0x800
+	atCWD      = ^uint64(99)
+
+	noEntry        = ^uint64(1)
+	ioError        = ^uint64(4)
+	badFD          = ^uint64(8)
+	fault          = ^uint64(13)
+	busy           = ^uint64(15)
+	exists         = ^uint64(16)
+	notDir         = ^uint64(19)
+	isDir          = ^uint64(20)
+	invalid        = ^uint64(21)
+	tableFull      = ^uint64(22)
+	tooMany        = ^uint64(23)
+	illegalSeek    = ^uint64(28)
+	readOnly       = ^uint64(29)
+	tooSmall       = ^uint64(33)
+	tooLong        = ^uint64(35)
+	notImplemented = ^uint64(37)
+	loop           = ^uint64(39)
+)
+
+type page [512]uint64
+type buffer [4 << 20]byte
+type fd struct {
+	index   uint16
+	cloexec bool
+}
+type description struct{ generation, refs, kind, inode, offset, flags, owner, parent, lock uint64 }
+type task struct {
+	cwd       uint64
+	files     [limit]fd
+	exe       [4096]byte
+	exeLen    uint64
+	argv      [4096]byte
+	argcBytes uint64
+	env       [4096]byte
+	envBytes  uint64
+}
+
+var tasks [65]task
+
+// Index zero is reserved for empty descriptors.
+var objects [1 + 64*limit]description
+
+func address(a uint64) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer(&a)) }
+func (p *page) data() *buffer         { return (*buffer)(address(p[2])) }
+func (p *page) fs(op, a, b, c, d uint64) uint64 {
+	if (op >= 6 && op <= 14 || op == 17) && p.volumeFlags(a)&1 != 0 {
+		return readOnly
+	}
+	if op == 10 || op == 11 {
+		if (a >= ramBase) != (b >= ramBase) || isBound(a) != isBound(b) {
+			return crossDevice
+		}
+	}
+	if a >= ramBase {
+		if op == 2 {
+			op = 23
+		}
+		return p.ram().operate(p, op, a, b, c, d)
+	}
+	if a >= devNull {
+		switch op {
+		case 13:
+			return p.updateDevice(a, b)
+		case 9:
+			if a == devRoot && b == 0 && p.data().matches(0, c, "log") {
+				if p[28] != 0 {
+					return ^uint64(12)
+				}
+				return p.syslogEndpoint(1)
+			}
+		case 4:
+			p.synthetic(a)
+			return 0
+		case 5:
+			return p.virtualEntry(a, b)
+		case 3:
+			return p.virtualLink(a, c)
+		case 21, 22:
+			return 0
+		}
+		return readOnly
+	}
+	alias := isBound(a)
+	if alias {
+		a &^= bound
+		if op == 10 || op == 11 {
+			b &^= bound
+		}
+	}
+	if linkMount.target != 0 && (op == 9 || op == 11) {
+		if a == linkMount.parent && call(p[0], vfs, 23, a, 0, c, 0) == linkMount.target {
+			return busy
+		}
+		if op == 11 && b == linkMount.parent && c <= 255 && d <= 255 {
+			buf := p.data()
+			for j := uint64(0); j < c+d; j++ {
+				saved[j] = buf[j]
+			}
+			for j := uint64(0); j < d; j++ {
+				buf[j] = saved[c+j]
+			}
+			dest := call(p[0], vfs, 23, b, 0, d, 0)
+			for j := uint64(0); j < c+d; j++ {
+				buf[j] = saved[j]
+			}
+			if dest == linkMount.target {
+				return busy
+			}
+		}
+	}
+	rc := call(p[0], vfs, op, a, b, c, d)
+	if alias && (op == 7 || op == 23) && int64(rc) > 0 {
+		rc |= bound
+	}
+	return rc
+}
+
+func (t *task) free(min uint64) uint64 {
+	for i := min; i < limit; i++ {
+		if t.files[i].index == 0 {
+			return i
+		}
+	}
+	return tooMany
+}
+func (t *task) install(num, kind, inode, flags, owner uint64) uint64 {
+	for i := 1; i < len(objects); i++ {
+		o := &objects[i]
+		if o.refs == 0 && o.generation < (1<<48)-1 {
+			edgeSets[i] = 0
+			o.generation++
+			o.refs = 1
+			o.kind = kind
+			o.inode = inode
+			o.offset = 0
+			o.flags = flags &^ (closeExec | create | exclusive | truncate | 0x100)
+			o.owner = owner
+			o.parent = 0
+			o.lock = 0
+			t.files[num].index = uint16(i)
+			t.files[num].cloexec = flags&closeExec != 0
+			return num
+		}
+	}
+	return tableFull
+}
+
+// One backend hold per description regardless of duplication or fork.
+// Each working directory needs its own hold because it can change separately.
+func (p *page) reference(op, inode uint64) uint64 {
+	if inode <= 2 || inode == (bound|2) || inode >= devNull && inode < ramBase {
+		return 0
+	}
+	return p.fs(op, inode, 0, 0, 0)
+}
+
+func (t *task) move(p *page, node uint64) uint64 {
+	if node == t.cwd {
+		return 0
+	}
+	if rc := p.reference(21, node); int64(rc) < 0 {
+		return rc
+	}
+	if rc := p.reference(22, t.cwd); int64(rc) < 0 {
+		p.reference(22, node)
+		return rc
+	}
+	t.cwd = node
+	return 0
+}
+
+func (t *task) close(p *page, num uint64) uint64 {
+	f := &t.files[num]
+	if f.index == 0 {
+		return 0
+	}
+	o := &objects[f.index]
+	if o.refs == 1 {
+		var rc uint64
+		if o.kind == pidKind {
+			// No VFS reference; the PID remains a stable identity after reap.
+		} else if o.kind == epollKind {
+			pollSets[o.inode].active = false
+		} else if o.pty() {
+			rc = call(p[0], 10, 7, number(o.inode), o.side(), 0, 0)
+		} else if o.kind == socketKind {
+			rc = p.socket(2, o.inode, 0, 0, 0)
+		} else if o.kind == pipe {
+			rc = p.ipc(4, o.inode, o.flags&1, 0)
+		} else {
+			rc = p.reference(22, o.inode)
+		}
+		if int64(rc) < 0 {
+			return rc
+		}
+	}
+	if o.kind == regular {
+		dropLocks(p[21], o.inode)
+	}
+	o.refs--
+	f.index = 0
+	f.cloexec = false
+	return 0
+}
+
+func (t *task) dup(p *page, src, dest, flags, exact uint64) uint64 {
+	if flags&^closeExec != 0 || exact > 1 {
+		return invalid
+	}
+	if exact == 0 {
+		if dest >= limit {
+			return invalid
+		}
+		dest = t.free(dest)
+		if dest == tooMany {
+			return tooMany
+		}
+	} else {
+		if dest >= limit {
+			return badFD
+		}
+		if src == dest {
+			return invalid
+		}
+		if rc := t.close(p, dest); int64(rc) < 0 {
+			return rc
+		}
+	}
+	index := t.files[src].index
+	objects[index].refs++
+	t.files[dest].index = index
+	t.files[dest].cloexec = flags != 0
+	return dest
+}
+func (t *task) fork(p *page, child uint64) uint64 {
+	if child == 0 || child >= uint64(len(tasks)) {
+		return invalid
+	}
+	dst := &tasks[child]
+	if dst.cwd != 0 {
+		return busy
+	}
+	if rc := p.reference(21, t.cwd); int64(rc) < 0 {
+		return rc
+	}
+	*dst = *t
+	for i := 0; i < limit; i++ {
+		if index := dst.files[i].index; index != 0 {
+			objects[index].refs++
+		}
+	}
+	return 0
+}
+func (t *task) control(p *page, num, cmd, arg uint64) uint64 {
+	f := &t.files[num]
+	o := &objects[f.index]
+	switch cmd {
+	case 0:
+		return t.dup(p, num, arg, 0, 0)
+	case 1030:
+		return t.dup(p, num, arg, closeExec, 0)
+	case 1:
+		if f.cloexec {
+			return 1
+		}
+		return 0
+	case 2:
+		f.cloexec = arg&1 != 0
+		return 0
+	case 3:
+		return o.flags
+	case 4:
+		if o.flags&pathOnly != 0 {
+			return badFD
+		}
+		const mask = appendMode | nonblock
+		o.flags = o.flags&^mask | arg&mask
+		return 0
+	}
+	return invalid
+}
+
+// Entry consumes words 4..7 as arguments. The dispatcher supplies the task
+// slot in word 21. All descriptor operations share the same exclusive loan.
+//
+// Threads borrow exactly one table, including cwd and open file state.
+// Only the group leader drops the table and its inode references.
+var tableOwner [65]uint64
+
+//export glenda_entry
+func Entry(op, arg uint64) uint64 {
+	if arg == 0 || arg&7 != 0 || arg > ^uint64(0)-4095 {
+		return fault
+	}
+	p := (*page)(address(arg))
+	if p[0] == 0 || p[2] == 0 || p[3] < 8192 || p[3] > 4<<20 || p[2] > ^uint64(0)-p[3] {
+		return fault
+	}
+	slot := p[21]
+	if slot == 0 || slot >= uint64(len(tasks)) {
+		return invalid
+	}
+	// A scheduler recheck may run after the current slot has exited.
+	// Never recreate either descriptor table on a cross-slot probe.
+	recheck := op == 21 && p[6] != 0
+	if recheck {
+		slot = p[6]
+		if slot >= uint64(len(tasks)) || p[7] == 0 {
+			return invalid
+		}
+	}
+	if owner := tableOwner[slot]; owner != 0 {
+		if op == 16 {
+			tableOwner[slot] = 0
+			return 0
+		}
+		slot = owner
+		if !recheck {
+			p[21] = owner
+		}
+	}
+	if op == 38 {
+		target := p[4]
+		if target < 2 || target >= uint64(len(tasks)) || target == slot || tasks[target].cwd != 0 || tableOwner[target] != 0 {
+			return invalid
+		}
+		tableOwner[target] = slot
+		return 0
+	}
+	t := &tasks[slot]
+	if t.cwd == 0 && !recheck {
+		t.cwd = 2
+		for i := uint64(0); i < 3; i++ {
+			t.install(i, console, devConsole, 2, slot)
+		}
+	}
+	a, b, c, d := p[4], p[5], p[6], p[7]
+	if op == 60 {
+		return p.volumeStat(a)
+	}
+	if op >= 46 && op <= 57 || op == 42 {
+		return p.fs(op-40, a, b, c, d)
+	}
+	if op == 27 {
+		return p.mount(a, b, c, d)
+	}
+	switch op {
+	case 39:
+		return t.pidfd(p, a, b)
+	case 34:
+		return t.eventfd(a, b, slot)
+	case 35:
+		return t.epollCreate(a, slot)
+	case 26:
+		return p.label(a, b, c)
+	case 30:
+		return t.attachSocket(p, a, b)
+	case 1, 8, 9:
+		return t.path(p, op, a, b, c, d)
+	case 23:
+		return t.path(p, op, a, 0, b, 0)
+	case 20:
+		return t.pipe2(p, a)
+	case 21:
+		// The suspended task may share a descriptor table. A recheck
+		// must still match the same description and allocation generation.
+		var key uint64
+		if a < limit && t.files[a].index != 0 {
+			i := t.files[a].index
+			key = objects[i].generation<<16 | uint64(i)
+		}
+		if recheck && key != d {
+			return 0x20
+		}
+		result := t.poll(p, a, b, slot)
+		p[8] = key
+		return result
+	case 12:
+		return t.path(p, op, atCWD, 0, a, 0)
+	case 13:
+		return t.getcwd(p, a)
+	case 14:
+		return t.fork(p, a)
+	case 15, 16:
+		if op == 15 && a != 0 {
+			if a >= 4096 {
+				return tooLong
+			}
+			if b > p[3]-a || c > p[3]-a-b {
+				return fault
+			}
+			t.exeLen = a
+			if c > 4096 {
+				c = 4096
+			}
+			t.envBytes = c
+			for j := uint64(0); j < c; j++ {
+				t.env[j] = p.data()[a+b+j]
+			}
+			if b > 4096 {
+				b = 4096
+			}
+			t.argcBytes = b
+			for i := uint64(0); i < b; i++ {
+				t.argv[i] = p.data()[a+i]
+			}
+
+			for i := uint64(0); i < a; i++ {
+				t.exe[i] = p.data()[i]
+			}
+		}
+		for i := uint64(0); i < limit; i++ {
+			if op == 16 || t.files[i].cloexec {
+				if rc := t.close(p, i); int64(rc) < 0 {
+					return rc
+				}
+			}
+		}
+		if op == 16 {
+			if rc := t.move(p, 0); int64(rc) < 0 {
+				return rc
+			}
+			t.exeLen = 0
+			t.argcBytes = 0
+			t.envBytes = 0
+		}
+		return 0
+	}
+	if a >= limit || t.files[a].index == 0 {
+		return badFD
+	}
+	o := &objects[t.files[a].index]
+	switch op {
+	case 2:
+		return t.close(p, a)
+	case 3, 4, 18, 19:
+		rc := o.transfer(p, op, b, c, d)
+		if (rc == wouldBlock || int64(rc) > 0) && edgeSets[t.files[a].index] != 0 {
+			o.rearm(p, slot, t.files[a].index)
+		}
+		return rc
+	case 5:
+		return o.seek(p, b, c)
+	case 6:
+		return o.dents(p, b)
+	case 7:
+		return o.stat(p)
+	case 10:
+		return t.dup(p, a, b, c, d)
+	case 11:
+		return t.control(p, a, b, c)
+	case 22:
+		return o.ioctl(p, b, c)
+	case 24:
+		if o.kind != directory {
+			return notDir
+		}
+		if err := o.stat(p); int64(err) < 0 {
+			return err
+		}
+		if !p.allowed(1) {
+			return ^uint64(12)
+		}
+		return t.move(p, o.inode)
+	case 25:
+		if o.flags&pathOnly != 0 {
+			return badFD
+		}
+		if o.kind != regular || o.flags&3 == 0 {
+			return invalid
+		}
+		return o.stat(p)
+	case 40:
+		if o.kind != pidKind {
+			return badFD
+		}
+		return o.inode
+	case 36:
+		return t.epollCtl(p, o, b, c)
+	case 37:
+		if o.kind != epollKind || b == 0 {
+			return invalid
+		}
+		return pollSets[o.inode].scan(p, slot, b)
+	case 32:
+		return o.flock(b)
+	case 33:
+		return o.recordLock(p, b)
+	case 31:
+		if o.kind != socketKind {
+			return ^uint64(87)
+		}
+		return o.inode
+	case 17:
+		return o.kind
+	}
+	return notImplemented
+}

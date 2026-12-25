@@ -1,0 +1,15 @@
+library glenda.storage@1.2.0
+
+struct Geometry { capacity u64, block_size u32 }
+error BlockError { Range = 1, Device = 2, ReadOnly = 3 }
+
+protocol Block {
+    1 info() -> Geometry ! BlockError [idempotent]
+    2 read(offset u64, count u32, dst out bytes[count]) -> u32 ! BlockError
+    3 write(offset u64, count u32, src in bytes[count]) -> u32 ! BlockError
+    4 flush() -> () ! BlockError
+    5 discard(offset u64, count u32) -> () ! BlockError
+}
+
+rights Block.read-only = { info, read }
+rights Block.read-write = { info, read, write, flush, discard }

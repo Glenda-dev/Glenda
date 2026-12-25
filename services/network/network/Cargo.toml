@@ -1,0 +1,24 @@
+[workspace]
+
+[package]
+name = "glenda-ip"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+smoltcp = { version = "=0.14.0", default-features = false, features = [
+    "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-udp",
+    "socket-tcp-reno", "auto-icmp-echo-reply", "iface-max-addr-count-2",
+    "proto-ipv4-fragmentation", "fragmentation-buffer-size-4096",
+    "reassembly-buffer-size-4096", "reassembly-buffer-count-4",
+] }
+
+[profile.release]
+panic = "abort"
+lto = true
+codegen-units = 1
+opt-level = 2

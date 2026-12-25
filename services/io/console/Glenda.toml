@@ -1,0 +1,11 @@
+[package]
+name = "console"
+version = "0.1.0"
+
+[service]
+language = "go"
+targets = ["aarch64", "riscv64", "x86_64"]
+modes = ["kernel"]
+
+[provides]
+resident = "glenda.resident.Console@1.0.0"

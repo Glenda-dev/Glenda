@@ -1,0 +1,23 @@
+library glenda.unix@1.0.0
+
+protocol Socket {
+    1 socket(family i32, kind u32, proto i32) -> i32 ! UnixError
+    2 pair(family i32, kind u32, proto i32, result_addr u64) -> () ! UnixError
+    3 bind(fd i32, addr u64, len u32) -> () ! UnixError
+    4 connect(fd i32, addr u64, len u32) -> () ! UnixError
+    5 listen(fd i32, backlog i32) -> () ! UnixError
+    6 accept(fd i32, addr u64, lenptr u64, flags u32) -> i32 ! UnixError
+    7 address(fd i32, addr u64, lenptr u64, which u32) -> () ! UnixError
+    8 option(fd i32, level i32, name i32, value u64, length u64, action u32) -> () ! UnixError
+    9 send(fd i32, buf u64, size u64, flags u32, dest u64, len u32) -> u64 ! UnixError
+    10 receive(fd i32, buf u64, size u64, flags u32, source u64, lenptr u64) -> u64 ! UnixError
+    11 message(fd i32, message u64, flags u32, action u32) -> i64 ! UnixError
+    12 many(fd i32, messages u64, n u32, flags u32, timeout u64, action u32) -> i32 ! UnixError
+    13 shutdown(fd i32, direction i32) -> () ! UnixError
+}
+
+rights Socket.all = {
+    socket, pair, bind, connect, listen, accept,
+    address, option, send, receive, message, many,
+    shutdown
+}

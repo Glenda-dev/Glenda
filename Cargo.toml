@@ -1,0 +1,18 @@
+[workspace]
+resolver = "3"
+members = ["boot/loader", "kernel/arch", "kernel/core", "kernel/entry", "runtime/module", "runtime/go", "tools/idl", "tools/xtask"]
+default-members = ["kernel/core", "runtime/module", "runtime/go", "tools/idl", "tools/xtask"]
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+debug = "line-tables-only"
+
+# Stream disk and module digests at native speed during debug acceptance.
+[profile.dev.package.sha2]
+opt-level = 2
+
+[profile.dev.package.curve25519-dalek]
+opt-level = 2

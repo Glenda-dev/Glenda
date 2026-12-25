@@ -1,0 +1,21 @@
+library glenda.unix@1.0.0
+
+protocol Memory {
+    1 map(addr u64, len u64, prot u32, flags u32, fd i32, offset u64) -> u64 ! UnixError
+    2 protect(addr u64, len u64, prot u32) -> () ! UnixError
+    3 unmap(addr u64, len u64) -> () ! UnixError
+    4 heap(end u64) -> u64 ! UnixError
+    5 remap(addr u64, old_size u64, new_size u64, flags u32, dst u64) -> u64 ! UnixError
+    6 sync(addr u64, len u64, flags u32) -> () ! UnixError
+    7 resident(addr u64, len u64, result_addr u64) -> () ! UnixError
+    8 advise(addr u64, len u64, advice i32) -> () ! UnixError
+    9 lock(addr u64, len u64, flags u32, action u32) -> () ! UnixError
+    10 locality(action u32, addr u64, len u64, mode u64, nodes u64, max u64, flags u32) -> () ! UnixError
+    11 transfer(pid i32, local u64, nlocal u64, remote u64, nremote u64, flags u64, action u32) -> i64 ! UnixError
+    12 barrier(command i32, flags u32, cpu i32) -> i32 ! UnixError
+}
+
+rights Memory.all = {
+    map, protect, unmap, heap, remap, sync,
+    resident, advise, lock, locality, transfer, barrier
+}

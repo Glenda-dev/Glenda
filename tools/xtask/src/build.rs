@@ -1,0 +1,367 @@
+use crate::config::{Isa, Kind, Mode, Plan};
+use crate::{archive, atomic, digest, exec, stage};
+use anyhow::{Context, Result, bail, ensure};
+use std::collections::BTreeMap;
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+pub struct Platform {
+    pub kernel: &'static str,
+    pub loader: &'static str,
+    pub efi: &'static str,
+    pub firmware: &'static str,
+    pub vars: &'static str,
+}
+
+impl Isa {
+    pub fn platform(self) -> Result<Platform> {
+        Ok(match self {
+            Self::X86_64 => Platform {
+                kernel: "x86_64-unknown-none",
+                loader: "x86_64-unknown-uefi",
+                efi: "BOOTX64.EFI",
+                firmware: "x64/OVMF_CODE.4m.fd",
+                vars: "x64/OVMF_VARS.4m.fd",
+            },
+            Self::Aarch64 => Platform {
+                kernel: "aarch64-unknown-none-softfloat",
+                loader: "aarch64-unknown-uefi",
+                efi: "BOOTAA64.EFI",
+                firmware: "aarch64/QEMU_EFI.fd",
+                vars: "aarch64/QEMU_VARS.fd",
+            },
+            Self::Riscv64 => Platform {
+                kernel: "riscv64imac-unknown-none-elf",
+                loader: "riscv64imac-unknown-none-elf",
+                efi: "BOOTRISCV64.EFI",
+                firmware: "riscv64/RISCV_VIRT_CODE.fd",
+                vars: "riscv64/RISCV_VIRT_VARS.fd",
+            },
+            other => bail!("no Glenda boot backend for {}", other.name()),
+        })
+    }
+}
+
+fn tool(name: &str) -> Result<()> {
+    ensure!(
+        env::split_paths(&env::var_os("PATH").unwrap_or_default())
+            .any(|dir| dir.join(name).is_file()),
+        "missing host tool {name}"
+    );
+    Ok(())
+}
+
+fn adapter(name: &str) -> Result<(&'static str, &'static str)> {
+    Ok(match name {
+        "execution" => ("services/executive/execution", "go"),
+        "ext4" => ("services/fs/ext4", "go"),
+        "views" => ("services/fs/views", "go"),
+        "vfs" => ("services/fs/vfs", "go"),
+        "linux-persona" => ("services/persona/linux", "go"),
+        "communication" => ("services/unix/communication", "go"),
+        "storage" => ("services/storage/storage", "go"),
+        "event" => ("services/executive/event", "go"),
+        "time" => ("services/executive/time", "go"),
+        "memory" => ("services/executive/memory", "go"),
+        "system" => ("services/management/system", "go"),
+        "device" => ("services/management/device", "go"),
+        "domain" => ("services/executive/domain", "go"),
+        "partition" => ("services/executive/partition", "go"),
+        "resource" => ("services/executive/resource", "go"),
+        "console" => ("services/io/console", "go"),
+        "unix-process" => ("services/unix/unix-process", "go"),
+        "unix-files" => ("services/unix/unix-files", "go"),
+        "unix-wait" => ("services/unix/unix-wait", "go"),
+        "unix-socket" => ("services/unix/unix-socket", "go"),
+        "unix-terminal" => ("services/unix/unix-terminal", "go"),
+        "network" => ("services/network/network", "go"),
+        "virtio-net" => ("drivers/net/virtio-net", "cpp"),
+        "virtio-blk" => ("drivers/storage/virtio-blk", "cpp"),
+        _ => bail!("unsupported module {name}"),
+    })
+}
+
+pub fn check(plan: &Plan) -> Result<()> {
+    plan.resident_bindings(&digest(&serde_json::to_vec_pretty(&plan.connections)?))?;
+    let platform = plan.isa().platform()?;
+    for (name, mode) in &plan.config.modules {
+        ensure!(
+            glenda_module::NAMES.contains(&name.as_str()) && *mode == Mode::Kernel,
+            "unavailable module adapter for {name}/{mode:?}"
+        );
+        let native = &plan.native[name];
+        let (path, language) = adapter(name)?;
+        ensure!(
+            native.path == plan.root.join(path) && native.language == language,
+            "unsupported implementation of {name}"
+        );
+        for tool_name in ["clang", "ld.lld", "llvm-readelf", "llvm-nm", "sha256sum"] {
+            tool(tool_name)?;
+        }
+        if language == "go" {
+            tool("go")?;
+        } else {
+            tool("cmake")?;
+        }
+    }
+    for name in ["cargo", "rustc", "ninja"] {
+        tool(name)?;
+    }
+    for triple in [platform.kernel, platform.loader] {
+        let out = Command::new("rustc")
+            .args(["--print", "target-libdir", "--target", triple])
+            .output()?;
+        ensure!(
+            out.status.success() && Path::new(String::from_utf8(out.stdout)?.trim()).is_dir(),
+            "missing target. Run rustup target add {triple}"
+        );
+    }
+    if plan.isa() == Isa::Riscv64 && !genfw(plan).is_file() {
+        for name in ["sh", "tar", "make", "gcc", "sha256sum", "flock"] {
+            tool(name)?;
+        }
+        ensure!(
+            plan.root.join("tools/prepare-genfw.sh").is_file(),
+            "missing GenFw source preparation"
+        );
+    }
+    ensure!(
+        plan.dependencies.is_empty(),
+        "no SDK sources configured for {}",
+        plan.dependencies.join(", ")
+    );
+    for file in [
+        "boot/loader/Cargo.toml",
+        "kernel/entry/Cargo.toml",
+        "kernel/entry/kernel.ld",
+    ] {
+        ensure!(plan.root.join(file).is_file(), "missing build input {file}");
+    }
+    Ok(())
+}
+
+fn genfw(plan: &Plan) -> PathBuf {
+    env::var_os("GLENDA_GENFW")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            plan.root
+                .join("target/host/tools/edk2/BaseTools/Source/C/bin/GenFw")
+        })
+}
+
+pub struct Artifacts {
+    pub modules: BTreeMap<String, Vec<u8>>,
+    pub system: Option<Binaries>,
+}
+
+pub struct Binaries {
+    pub kernel: Vec<u8>,
+    pub loader: Vec<u8>,
+    pub kernel_path: PathBuf,
+}
+
+pub fn graph(plan: &Plan, offline: bool) -> Result<String> {
+    let isa = plan.isa();
+    let platform = isa.platform()?;
+    let dir = plan
+        .output("cargo")
+        .strip_prefix(&plan.root)?
+        .to_str()
+        .context("output path")?
+        .to_owned();
+    let builddir = plan
+        .output("plan")
+        .strip_prefix(&plan.root)?
+        .to_str()
+        .context("build path")?
+        .to_owned();
+    let mut graph = format!(
+        "# Generated by glenda. Cargo owns fine-grained dependency tracking.\nbuilddir = {builddir}\nbuild always: phony\n"
+    );
+    let net = if offline { "--offline" } else { "" };
+    for name in plan.config.modules.keys() {
+        let (source, lang) = adapter(name)?;
+        let tool = match name.as_str() {
+            "network" => "services/network/network/build.sh",
+            "virtio-net" => "tools/cpp/net.sh",
+            _ if lang == "go" => "tools/llgo/build.sh",
+            _ => "tools/cpp/build.sh",
+        };
+        let service = if lang == "go" && name != "execution" && name != "network" {
+            format!(" {source}/guest")
+        } else {
+            String::new()
+        };
+        let out = format!("{dir}/modules/{name}.elf");
+        graph.push_str(&format!("rule {name}\n  command = {tool} {} $out{service}\n  description = {name} {}\n  restat = 1\nbuild {out}: {name} always\n",isa.name(),isa.name()));
+    }
+    if plan.config.product.kind == Kind::Modules {
+        return Ok(graph);
+    }
+    for (rule, target, package, bin, profile) in [
+        (
+            "kernel",
+            platform.kernel,
+            "glenda-entry",
+            "glenda-kernel",
+            plan.profile(),
+        ),
+        (
+            "loader",
+            platform.loader,
+            "glenda-loader",
+            if isa != Isa::Riscv64 {
+                "glenda-loader.efi"
+            } else {
+                "glenda-loader"
+            },
+            "release",
+        ),
+    ] {
+        let flags = match (rule, isa) {
+            ("kernel", Isa::Riscv64) => "-Ccode-model=medium -Crelocation-model=static",
+            ("kernel", Isa::X86_64) => {
+                // Bare-metal x86_64 disables SIMD registers for kernel entry.
+                r#"-Ccode-model=kernel -Crelocation-model=static -Cno-redzone=yes --cfg curve25519_dalek_backend="serial""#
+            }
+            _ => "",
+        };
+        let opt = if profile == "release" {
+            "--release"
+        } else {
+            ""
+        };
+        // All shell substitutions below are drawn from validated names or constants.
+        graph.push_str(&format!("rule {rule}\n  command = env -u CARGO_ENCODED_RUSTFLAGS RUSTFLAGS='{flags}' cargo build {net} {opt} --target-dir {dir}/{rule} --package {package} --target {target}\n  description = {rule} {target} {profile}\n  restat = 1\nbuild {dir}/{rule}/{target}/{profile}/{bin}: {rule} always\n"));
+    }
+    Ok(graph)
+}
+
+pub fn compile(plan: &Plan, offline: bool, revision: Option<&str>) -> Result<Artifacts> {
+    let isa = plan.isa();
+    let platform = isa.platform()?;
+
+    let ninja = plan.output("plan").join("build.ninja");
+    atomic(&ninja, graph(plan, offline)?.as_bytes())?;
+    let generated = plan.output("gen").join("kernel/interfaces");
+    plan.catalog.generate(&generated)?;
+    if plan.config.product.kind == Kind::System && isa == Isa::Riscv64 && !genfw(plan).is_file() {
+        let mut prepare = Command::new("sh");
+        prepare.arg(plan.root.join("tools/prepare-genfw.sh"));
+        if offline {
+            prepare.arg("--offline");
+        }
+        stage(3, exec(&mut prepare))?;
+    }
+    let mut job = Command::new("ninja");
+    job.current_dir(&plan.root).arg("-f").arg(&ninja);
+    if let Some(rev) = revision {
+        job.env("GLENDA_LLGO_REV", rev);
+    }
+    let public = hex::encode(crate::approval::key(&plan.root)?.verifying_key().as_bytes());
+    job.env("GLENDA_MODULE_PUBLIC", &public);
+    exec(&mut job)?;
+    let mut modules = BTreeMap::new();
+    for name in plan.config.modules.keys() {
+        let bytes = fs::read(
+            plan.output("cargo")
+                .join("modules")
+                .join(format!("{name}.elf")),
+        )?;
+        let mut pages = vec![0; glenda_module::MAX_IMAGE as usize];
+        glenda_module::materialize(&bytes, isa.machine(), 0x10000000, &mut pages)
+            .map_err(anyhow::Error::msg)
+            .with_context(|| format!("invalid {name} slice"))?;
+        atomic(
+            &plan
+                .output("bin")
+                .join("kernel")
+                .join(name)
+                .join("module.elf"),
+            &bytes,
+        )?;
+        modules.insert(name.clone(), bytes);
+    }
+    if plan.config.product.kind == Kind::Modules {
+        return Ok(Artifacts {
+            modules,
+            system: None,
+        });
+    }
+    let target = plan.output("cargo");
+    let binary = target
+        .join("kernel")
+        .join(platform.kernel)
+        .join(plan.profile())
+        .join("glenda-kernel");
+    let kernel = fs::read(&binary).with_context(|| binary.display().to_string())?;
+    let entry = stage(5, archive::kernel(&kernel, isa))?;
+    let loader_dir = target.join("loader").join(platform.loader).join("release");
+    let loader = if isa != Isa::Riscv64 {
+        fs::read(loader_dir.join("glenda-loader.efi"))?
+    } else {
+        let temp = tempfile::tempdir_in(&loader_dir)?;
+        let output = temp.path().join(platform.efi);
+        exec(
+            Command::new(genfw(plan))
+                .args(["-e", "UEFI_APPLICATION", "-o"])
+                .arg(&output)
+                .arg(loader_dir.join("glenda-loader")),
+        )?;
+        fs::read(output)?
+    };
+    stage(5, archive::firmware(&loader, isa))?;
+    let dest = plan.output("bin").join("system");
+    let kernel_path = dest.join("kernel.elf");
+    atomic(&kernel_path, &kernel)?;
+    atomic(&dest.join(platform.efi), &loader)?;
+    let metadata = serde_json::json!({"isa":isa,"entry":format!("{entry:#018x}"),"kernel_sha256":digest(&kernel),"efi_sha256":digest(&loader),"modules":plan.config.modules,"llgo":revision,"module_public":public});
+    atomic(
+        &dest.join("checked.json"),
+        &serde_json::to_vec_pretty(&metadata)?,
+    )?;
+    println!(
+        "{} checked {} at {entry:#018x}",
+        isa.name(),
+        kernel_path.display()
+    );
+    Ok(Artifacts {
+        modules,
+        system: Some(Binaries {
+            kernel,
+            loader,
+            kernel_path,
+        }),
+    })
+}
+
+/// Resolve NewGen once before dispatching any target jobs.
+pub fn resolve(plan: &Plan, offline: bool) -> Result<Option<String>> {
+    if plan.config.modules.contains_key("network") && !offline {
+        crate::exec(Command::new("cargo").current_dir(&plan.root).args([
+            "fetch",
+            "--locked",
+            "--manifest-path",
+            "services/network/network/Cargo.toml",
+        ]))?;
+    }
+    if !plan.native.values().any(|m| m.language == "go") {
+        return Ok(None);
+    }
+    let result = Command::new(plan.root.join("tools/llgo/resolve.sh"))
+        .current_dir(&plan.root)
+        .arg(if offline { "--offline" } else { "--online" })
+        .stderr(std::process::Stdio::inherit())
+        .output()?;
+    ensure!(result.status.success(), "LLGo dev resolution failed");
+    let revision = String::from_utf8(result.stdout)?.trim().to_owned();
+    ensure!(
+        revision.len() == 40 && revision.bytes().all(|b| b.is_ascii_hexdigit()),
+        "invalid LLGo revision"
+    );
+    println!("LLGo NewGen dev {revision}");
+    Ok(Some(revision))
+}

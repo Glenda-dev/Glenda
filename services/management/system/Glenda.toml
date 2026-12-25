@@ -1,0 +1,14 @@
+[package]
+name = "system"
+version = "0.1.0"
+
+[service]
+language = "go"
+targets = ["aarch64", "riscv64", "x86_64"]
+modes = ["kernel"]
+
+[requires]
+device = { interface = "glenda.resident.Device@1.0.0", rights = "system" }
+domain = { interface = "glenda.resident.Domain@1.0.0", rights = "system" }
+partition = { interface = "glenda.resident.Partition@1.0.0", rights = "system" }
+resource = { interface = "glenda.resident.Resource@1.0.0", rights = "system" }

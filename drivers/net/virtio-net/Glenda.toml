@@ -1,0 +1,18 @@
+[package]
+name = "virtio-net"
+version = "0.1.0"
+
+[driver]
+language = "cpp"
+modes = ["kernel"]
+targets = ["aarch64", "riscv64", "x86_64"]
+virtio-id = 1
+transports = ["mmio", "pci"]
+
+[requires]
+regs = { resource = "mmio", region = "transport", access = "rw" }
+irq = { resource = "irq", min = 1 }
+dma = { resource = "dma", access = "rw" }
+
+[provides]
+resident = "glenda.resident.VirtioNet@1.0.0"

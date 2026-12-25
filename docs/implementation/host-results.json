@@ -1,0 +1,530 @@
+{
+  "measurement": "Host Go benchmarks with preallocated service state",
+  "platform": "x86_64 Linux",
+  "cpu": "Intel Xeon E5-2696 v3",
+  "logical_cpu": 47,
+  "toolchain": "go version go1.27.5-X:nodwarf5 linux/amd64",
+  "go_test_args": [
+    "-mod=readonly",
+    "-p",
+    "1",
+    "./services/...",
+    "./tests/...",
+    "-run",
+    "^$",
+    "-bench",
+    ".",
+    "-cpu=1",
+    "-benchmem",
+    "-benchtime=250ms",
+    "-count=5"
+  ],
+  "source_manifest_sha256": "095e85ffdbb6ccf8dfc6a7353eb6091d324be5a75c31357d76a1bf9f5819c46f",
+  "log_sha256": "88b95554601644775e3fea6f461df429710fb7516da292a996890890bf710eb4",
+  "roots": {
+    "riscv64": "a526f48bdc25f4275e3dccdc2dc720e0b4209ba344a5b45b6039b66dc53d19d7",
+    "aarch64": "75cf15ffe47a372f3304d045d1f9844dbd296b4b60b513fb5bd9375f7a1977bf"
+  },
+  "measurements": {
+    "BenchmarkPageLease": {
+      "package": "glenda/services/executive/memory/guest",
+      "iterations": [
+        467527,
+        580830,
+        583958,
+        578007,
+        579825
+      ],
+      "ns_per_op": [
+        574.5,
+        516.6,
+        518.9,
+        518.3,
+        520.1
+      ],
+      "median_ns_per_op": 518.9,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkDirectoryCRC/same": {
+      "package": "glenda/services/fs/ext4/guest",
+      "iterations": [
+        723807,
+        780414,
+        782130,
+        777631,
+        769732
+      ],
+      "ns_per_op": [
+        387.6,
+        384.1,
+        382.8,
+        383.9,
+        382.8
+      ],
+      "median_ns_per_op": 383.9,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkDirectoryCRC/pair": {
+      "package": "glenda/services/fs/ext4/guest",
+      "iterations": [
+        780997,
+        778146,
+        781401,
+        783913,
+        784472
+      ],
+      "ns_per_op": [
+        383.1,
+        383.2,
+        383.3,
+        383.2,
+        383.2
+      ],
+      "median_ns_per_op": 383.2,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkDirectoryCRC/rotate": {
+      "package": "glenda/services/fs/ext4/guest",
+      "iterations": [
+        89194,
+        89528,
+        89470,
+        89604,
+        89365
+      ],
+      "ns_per_op": [
+        3352.0,
+        3346.0,
+        3353.0,
+        3348.0,
+        3350.0
+      ],
+      "median_ns_per_op": 3350.0,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkDirectoryCRC/walk": {
+      "package": "glenda/services/fs/ext4/guest",
+      "iterations": [
+        89631,
+        89576,
+        89570,
+        89421,
+        89529
+      ],
+      "ns_per_op": [
+        3350.0,
+        3348.0,
+        3349.0,
+        3357.0,
+        3349.0
+      ],
+      "median_ns_per_op": 3349.0,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkBootPolicy": {
+      "package": "glenda/services/management/system/guest",
+      "iterations": [
+        170260,
+        175245,
+        176115,
+        175928,
+        175125
+      ],
+      "ns_per_op": [
+        1708.0,
+        1705.0,
+        1706.0,
+        1710.0,
+        1706.0
+      ],
+      "median_ns_per_op": 1706.0,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkFilterSleeping": {
+      "package": "glenda/services/unix/unix-wait/guest",
+      "iterations": [
+        546156,
+        571239,
+        569721,
+        569798,
+        568767
+      ],
+      "ns_per_op": [
+        527.0,
+        526.0,
+        526.2,
+        564.5,
+        525.9
+      ],
+      "median_ns_per_op": 526.2,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkServices/riscv64/LookupSymlink": {
+      "package": "glenda/tests/guestfiles",
+      "iterations": [
+        36460,
+        36674,
+        36682,
+        36696,
+        36680
+      ],
+      "ns_per_op": [
+        8186.0,
+        8174.0,
+        8363.0,
+        8178.0,
+        8175.0
+      ],
+      "median_ns_per_op": 8178.0,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkServices/riscv64/Read64KiB": {
+      "package": "glenda/tests/guestfiles",
+      "iterations": [
+        77268,
+        77697,
+        77458,
+        77674,
+        77672
+      ],
+      "ns_per_op": [
+        3863.0,
+        3875.0,
+        3866.0,
+        3867.0,
+        3863.0
+      ],
+      "median_ns_per_op": 3866.0,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkServices/riscv64/Overwrite64KiB": {
+      "package": "glenda/tests/guestfiles",
+      "iterations": [
+        20401,
+        20380,
+        20397,
+        20403,
+        20418
+      ],
+      "ns_per_op": [
+        14754.0,
+        14702.0,
+        14704.0,
+        14694.0,
+        14698.0
+      ],
+      "median_ns_per_op": 14702.0,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkServices/riscv64/Readdir": {
+      "package": "glenda/tests/guestfiles",
+      "iterations": [
+        204394,
+        204909,
+        205339,
+        205274,
+        204810
+      ],
+      "ns_per_op": [
+        1461.0,
+        1464.0,
+        1464.0,
+        1503.0,
+        1463.0
+      ],
+      "median_ns_per_op": 1464.0,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkServices/riscv64/PipeRoundTrip4KiB": {
+      "package": "glenda/tests/guestfiles",
+      "iterations": [
+        280618,
+        281649,
+        282168,
+        281784,
+        282225
+      ],
+      "ns_per_op": [
+        1064.0,
+        1070.0,
+        1065.0,
+        1063.0,
+        1064.0
+      ],
+      "median_ns_per_op": 1064.0,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkServices/riscv64/DupSeekClose": {
+      "package": "glenda/tests/guestfiles",
+      "iterations": [
+        6351354,
+        6349250,
+        6355452,
+        6336204,
+        6356995
+      ],
+      "ns_per_op": [
+        47.22,
+        47.27,
+        47.21,
+        47.3,
+        47.2
+      ],
+      "median_ns_per_op": 47.22,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkServices/riscv64/CountedAdmission": {
+      "package": "glenda/tests/guestfiles",
+      "iterations": [
+        33261871,
+        33305356,
+        33281734,
+        33348694,
+        33277286
+      ],
+      "ns_per_op": [
+        9.016,
+        9.047,
+        9.009,
+        9.007,
+        9.007
+      ],
+      "median_ns_per_op": 9.009,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkServices/riscv64/DirtyAdmission": {
+      "package": "glenda/tests/guestfiles",
+      "iterations": [
+        260304,
+        260635,
+        260582,
+        259218,
+        260408
+      ],
+      "ns_per_op": [
+        1151.0,
+        1151.0,
+        1159.0,
+        1151.0,
+        1152.0
+      ],
+      "median_ns_per_op": 1151.0,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkServices/aarch64/LookupSymlink": {
+      "package": "glenda/tests/guestfiles",
+      "iterations": [
+        36682,
+        36751,
+        36808,
+        36793,
+        36846
+      ],
+      "ns_per_op": [
+        8168.0,
+        8151.0,
+        8142.0,
+        8180.0,
+        8140.0
+      ],
+      "median_ns_per_op": 8151.0,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkServices/aarch64/Read64KiB": {
+      "package": "glenda/tests/guestfiles",
+      "iterations": [
+        77323,
+        77416,
+        77556,
+        77396,
+        77301
+      ],
+      "ns_per_op": [
+        3876.0,
+        3873.0,
+        3866.0,
+        3879.0,
+        3883.0
+      ],
+      "median_ns_per_op": 3876.0,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkServices/aarch64/Overwrite64KiB": {
+      "package": "glenda/tests/guestfiles",
+      "iterations": [
+        20462,
+        19902,
+        20133,
+        20280,
+        20335
+      ],
+      "ns_per_op": [
+        14665.0,
+        14990.0,
+        14800.0,
+        14855.0,
+        14745.0
+      ],
+      "median_ns_per_op": 14800.0,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkServices/aarch64/Readdir": {
+      "package": "glenda/tests/guestfiles",
+      "iterations": [
+        204528,
+        204676,
+        204709,
+        204384,
+        204643
+      ],
+      "ns_per_op": [
+        1464.0,
+        1473.0,
+        1465.0,
+        1466.0,
+        1465.0
+      ],
+      "median_ns_per_op": 1465.0,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkServices/aarch64/PipeRoundTrip4KiB": {
+      "package": "glenda/tests/guestfiles",
+      "iterations": [
+        280674,
+        283330,
+        281361,
+        282998,
+        282361
+      ],
+      "ns_per_op": [
+        1062.0,
+        1072.0,
+        1071.0,
+        1099.0,
+        1061.0
+      ],
+      "median_ns_per_op": 1071.0,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkServices/aarch64/DupSeekClose": {
+      "package": "glenda/tests/guestfiles",
+      "iterations": [
+        6357885,
+        6356036,
+        6341494,
+        6357360,
+        6349591
+      ],
+      "ns_per_op": [
+        47.21,
+        47.2,
+        47.28,
+        47.25,
+        47.28
+      ],
+      "median_ns_per_op": 47.25,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkServices/aarch64/CountedAdmission": {
+      "package": "glenda/tests/guestfiles",
+      "iterations": [
+        33255872,
+        33254523,
+        33192676,
+        33259426,
+        33252942
+      ],
+      "ns_per_op": [
+        9.026,
+        9.014,
+        9.012,
+        9.014,
+        9.013
+      ],
+      "median_ns_per_op": 9.014,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkServices/aarch64/DirtyAdmission": {
+      "package": "glenda/tests/guestfiles",
+      "iterations": [
+        260598,
+        260842,
+        260389,
+        260383,
+        260198
+      ],
+      "ns_per_op": [
+        1151.0,
+        1151.0,
+        1152.0,
+        1151.0,
+        1151.0
+      ],
+      "median_ns_per_op": 1151.0,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkSync4K": {
+      "package": "glenda/tests/guestjournal",
+      "iterations": [
+        6908,
+        6867,
+        7208,
+        7104,
+        7158
+      ],
+      "ns_per_op": [
+        38730.0,
+        39540.0,
+        40091.0,
+        39969.0,
+        38998.0
+      ],
+      "median_ns_per_op": 39540.0,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    },
+    "BenchmarkMountedSync4K": {
+      "package": "glenda/tests/guestjournal",
+      "iterations": [
+        7866,
+        7560,
+        7959,
+        8128,
+        8187
+      ],
+      "ns_per_op": [
+        36058.0,
+        35445.0,
+        35316.0,
+        35980.0,
+        35050.0
+      ],
+      "median_ns_per_op": 35445.0,
+      "bytes_per_op": 0,
+      "allocations_per_op": 0
+    }
+  }
+}

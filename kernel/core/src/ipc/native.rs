@@ -1,0 +1,162 @@
+//! ABI 1 register dispatch for one pair of unprivileged subjects. The
+//! scheduler serializes both windows with the endpoint and its completion
+//! notification. No request may choose the running principal or its space.
+
+use super::{Channel, Control, RECV, Receiver, Record, SEND, WAIT, Wait, expired};
+use crate::{
+    boot::BootInfo,
+    cspace::{AGAIN, Space},
+    invoke::{
+        Context, DENIED, INVALID, INVOKE, Reply, Request, UNSUPPORTED, USER_NOTIFY, USER_SELF,
+        UserRole, WRONG_TYPE,
+    },
+};
+
+pub const SEND_HANDLE: u64 = 0x46;
+pub const RECEIVE_HANDLE: u64 = 0x47;
+const ENDPOINT: u64 = 0x3001;
+pub const CAPACITY: usize = 16;
+
+/// Input always comes from a bounded copy, after the adapter has performed
+/// acquire synchronization. The output refers only to the kernel RX alias.
+pub trait Window {
+    fn sqe(&self, slot: usize) -> Record;
+    fn input(&self) -> Control;
+    fn output(&mut self) -> &mut Control;
+}
+
+pub struct Pair<'a> {
+    channel: Channel<'a, CAPACITY, 16>,
+    receiver: Space<16>,
+}
+
+impl<'a> Pair<'a> {
+    /// Caller supplies a fresh sender space and the persistent reply counter.
+    /// All resources stay private until both grants have been installed.
+    pub fn new(sender: &'a mut Space<16>, replies: &'a mut u64) -> Result<Self, i64> {
+        let mut receiver = UserRole::Receiver.space()?;
+        let notification = sender.lookup(USER_NOTIFY)?.oid;
+        receiver.install(RECEIVE_HANDLE, ENDPOINT, 6, RECV, false)?;
+        sender.install(SEND_HANDLE, ENDPOINT, 6, SEND, false)?;
+        let channel = Channel::new(
+            sender,
+            UserRole::Sender.principal(),
+            ENDPOINT,
+            1,
+            replies,
+            CAPACITY,
+            notification,
+        )?;
+        Ok(Self { channel, receiver })
+    }
+
+    pub fn cursors(&self) -> (u64, u64, u64, u64) {
+        self.channel.cursors()
+    }
+
+    pub fn completion(&self, seq: u64) -> Option<&Record> {
+        self.channel.completion(seq)
+    }
+
+    fn space(&mut self, role: UserRole) -> &mut Space<16> {
+        match role {
+            UserRole::Sender => self.channel.sender,
+            UserRole::Receiver => &mut self.receiver,
+        }
+    }
+
+    pub fn is_self(&mut self, role: UserRole, handle: u64) -> bool {
+        handle == USER_SELF && self.space(role).lookup(handle).is_ok_and(|v| v.ty == 5)
+    }
+
+    /// Commit under exclusive ownership. The adapter publishes any new CQEs
+    /// and cursors before making either subject runnable or dropping the lock.
+    pub fn invoke(
+        &mut self,
+        boot: &BootInfo<'_>,
+        role: UserRole,
+        req: Request,
+        ticks: u64,
+        window: &mut impl Window,
+    ) -> Reply {
+        let op = req.method as u32;
+        if req.number != INVOKE || !matches!(op, 0x510..=0x512 | 0x601..=0x604 | 0x702..=0x703) {
+            return boot.invoke(
+                Context::User(self.space(role), role),
+                req,
+                ticks,
+                window.output(),
+            );
+        }
+        self.dispatch(role, req, boot.now_ns(ticks), window)
+            .unwrap_or_else(Reply::error)
+    }
+
+    fn dispatch(
+        &mut self,
+        role: UserRole,
+        req: Request,
+        now: u64,
+        window: &mut impl Window,
+    ) -> Result<Reply, i64> {
+        let h = req.handle;
+        let op = req.method as u32;
+        let v = self.space(role).lookup(h)?;
+        if u32::from(v.ty) != op >> 8 {
+            return Err(WRONG_TYPE);
+        }
+        match op >> 8 {
+            5 if h != USER_SELF => return Err(DENIED),
+            6 if v.rights & RECV == 0 || role != UserRole::Receiver => return Err(DENIED),
+            7 if v.rights & WAIT == 0 => return Err(DENIED),
+            _ => (),
+        }
+        if req.method >> 32 != 0 {
+            return Err(INVALID);
+        }
+        if role == UserRole::Receiver && op >> 8 != 6 {
+            return Err(UNSUPPORTED);
+        }
+        let [a, b, c, d] = req.args;
+        let ep = Receiver {
+            space: &self.receiver,
+            h,
+            principal: UserRole::Receiver.principal(),
+            instance: 1,
+        };
+        let ch = &mut self.channel;
+        match op {
+            0x510 if d == 0 => Ok(ch.submit(a, b, c, now, |i| window.sqe(i))),
+            0x511 if c | d == 0 => ch.ack(a, b),
+            0x512 if c | d == 0 => ch.cancel(a, b).map(|_| Reply(0, 0, 0)),
+            0x601 if c | d == 0 => {
+                let result = ch.take(ep, a, now, window.output());
+                match result {
+                    Err(AGAIN) if expired(b, now) => Err(super::TIMEOUT),
+                    Err(AGAIN) if b != 0 => Err(UNSUPPORTED),
+                    other => other,
+                }
+            }
+            0x602 => {
+                let input = (d != 0 && d <= 64).then(|| window.input());
+                ch.reply(ep, a, b, c, d, input.as_ref())
+                    .map(|_| Reply(0, 0, 0))
+            }
+            0x603 if b | c | d == 0 => ch.check(ep, a, now),
+            0x604 if c | d == 0 => ch.abort(ep, a, b).map(|_| Reply(0, 0, 0)),
+            0x702 if a | b | c | d == 0 => ch.completion.peek(ch.sender, h),
+            0x703 if d == 0 => {
+                // This adapter has no timed sleep queue. Never leave a
+                // registration live when returning to userspace.
+                match ch.completion.wait(ch.sender, h, a, b, 0, now) {
+                    Ok(Wait::Ready(r)) => Ok(r),
+                    Ok(Wait::Sleeping(_)) => unreachable!(),
+                    Err(AGAIN) if expired(c, now) => Err(super::TIMEOUT),
+                    Err(AGAIN) if c != 0 => Err(UNSUPPORTED),
+                    Err(code) => Err(code),
+                }
+            }
+            _ => Err(INVALID),
+        }
+    }
+}

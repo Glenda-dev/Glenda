@@ -1,0 +1,124 @@
+//! Periodic budget of the boot CPU's first subject. Products of clock Hz
+//! and nanoseconds are kept exact until an interrupt target is requested.
+
+const TICK: u128 = 1_000_000_000;
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub struct Window {
+    /// The CPU may resume the subject at this tick.
+    pub ready: u64,
+    /// Program the timer at this absolute tick.
+    pub expires: u64,
+}
+
+pub struct FirstBudget {
+    quantum: u128,
+    period: u128,
+    start: u128,
+    limit: u128,
+}
+
+fn tick(value: u128) -> Option<u64> {
+    value.div_ceil(TICK).try_into().ok()
+}
+
+impl FirstBudget {
+    pub fn new(start_ticks: u64, hz: u64, budget_ns: u64, period_ns: u64) -> Option<(Self, u64)> {
+        if hz == 0 || budget_ns == 0 || budget_ns > period_ns {
+            return None;
+        }
+        let quantum = u128::from(budget_ns) * u128::from(hz);
+        let period = u128::from(period_ns) * u128::from(hz);
+        let start = u128::from(start_ticks) * TICK;
+        let limit = start.checked_add(quantum)?;
+        let initial = tick(limit)?;
+        Some((
+            Self {
+                quantum,
+                period,
+                start,
+                limit,
+            },
+            initial,
+        ))
+    }
+
+    /// Charge time past the programmed limit, including delay in servicing
+    /// the interrupt. Whole quanta of excess skip entire replenishments.
+    /// A failed computation leaves the last valid window intact.
+    pub fn preempt(&mut self, now_ticks: u64) -> Option<Window> {
+        let now = u128::from(now_ticks) * TICK;
+        let overrun = now.checked_sub(self.limit)?;
+        let intervals = 1 + overrun / self.quantum;
+        let start = self
+            .start
+            .checked_add(intervals.checked_mul(self.period)?)?;
+        let remaining = self.quantum - overrun % self.quantum;
+        let ready = start.max(now);
+        let limit = ready
+            .checked_add(remaining)?
+            .min(start.checked_add(self.period)?);
+        let window = Window {
+            ready: tick(ready)?,
+            expires: tick(limit)?,
+        };
+        self.start = start;
+        self.limit = limit;
+        Some(window)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn late_preemption_charges_the_next_period() {
+        let (mut budget, expiry) = FirstBudget::new(1, 10_000_000, 1_000_000, 10_000_000).unwrap();
+        assert_eq!(expiry, 10_001);
+        assert_eq!(budget.preempt(10_000), None);
+        assert_eq!(
+            budget.preempt(12_501),
+            Some(Window {
+                ready: 100_001,
+                expires: 107_501
+            })
+        );
+        assert_eq!(
+            budget.preempt(132_501),
+            Some(Window {
+                ready: 400_001,
+                expires: 405_001
+            })
+        );
+    }
+
+    #[test]
+    fn fractional_targets_round_up_without_losing_debt() {
+        let (mut budget, expiry) = FirstBudget::new(0, 3, 500_000_000, 1_000_000_000).unwrap();
+        assert_eq!(expiry, 2);
+        assert_eq!(
+            budget.preempt(2),
+            Some(Window {
+                ready: 3,
+                expires: 4
+            })
+        );
+        assert_eq!(
+            budget.preempt(4),
+            Some(Window {
+                ready: 6,
+                expires: 8
+            })
+        );
+    }
+
+    #[test]
+    fn invalid_or_unrepresentable_periods_stop() {
+        assert!(FirstBudget::new(0, 1, 0, 1).is_none());
+        assert!(FirstBudget::new(0, 1, 2, 1).is_none());
+        assert!(FirstBudget::new(u64::MAX, 1, 1, 1).is_none());
+        let (mut budget, _) = FirstBudget::new(0, u64::MAX, 1, u64::MAX).unwrap();
+        assert!(budget.preempt(u64::MAX).is_none());
+    }
+}

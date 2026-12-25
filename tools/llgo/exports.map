@@ -1,0 +1,4 @@
+{
+    global: glenda_entry;
+    local: *;
+};

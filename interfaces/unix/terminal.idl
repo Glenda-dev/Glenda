@@ -1,0 +1,24 @@
+library glenda.unix@1.0.0
+
+protocol Terminal {
+    1 get_attributes(fd i32, result_addr u64) -> () ! UnixError
+    2 set_attributes(fd i32, when u32, attrs u64) -> () ! UnixError
+    3 window_get(fd i32, result_addr u64) -> () ! UnixError
+    4 window_set(fd i32, size u64) -> () ! UnixError
+    5 foreground(fd i32) -> i32 ! UnixError
+    6 set_foreground(fd i32, group i32) -> () ! UnixError
+    7 controlling(fd i32, action u32, flags u32) -> () ! UnixError
+    8 flush(fd i32, direction u32) -> () ! UnixError
+    9 drain(fd i32) -> () ! UnixError
+    10 pty(fd i32, cmd u32, arg u64) -> i64 ! UnixError
+    11 flow(fd i32, op u32) -> () ! UnixError
+    12 break_control(fd i32, op u32, duration u32) -> () ! UnixError
+    13 session_id(fd i32) -> i32 ! UnixError
+    14 queues(fd i32, which u32, result_addr u64) -> () ! UnixError
+}
+
+rights Terminal.all = {
+    get_attributes, set_attributes, window_get, window_set, foreground, set_foreground,
+    controlling, flush, drain, pty, flow, break_control,
+    session_id, queues
+}

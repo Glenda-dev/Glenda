@@ -1,0 +1,685 @@
+//! Shared native glenda / cargo xtask entry.
+#![forbid(unsafe_code)]
+mod approval;
+mod archive;
+mod build;
+mod config;
+mod media;
+mod pack;
+mod qemu;
+
+use anyhow::{Context, Result, ensure};
+use clap::{Args, Parser, Subcommand};
+use config::{Isa, Mode, Plan};
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    process::{Command, ExitCode},
+};
+
+#[derive(Debug)]
+struct Stage(u8);
+impl std::fmt::Display for Stage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "stage {}", self.0)
+    }
+}
+fn stage<T>(code: u8, res: Result<T>) -> Result<T> {
+    if res.as_ref().is_err_and(|e| e.is::<Stage>()) {
+        res
+    } else {
+        res.context(Stage(code))
+    }
+}
+fn digest(data: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(data))
+}
+
+fn exec(cmd: &mut Command) -> Result<()> {
+    let status = cmd.status().with_context(|| format!("launch {cmd:?}"))?;
+    ensure!(status.success(), "{cmd:?} exited with {status}");
+    Ok(())
+}
+fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    let parent = path.parent().context("no output directory")?;
+    fs::create_dir_all(parent)?;
+    if fs::read(path).is_ok_and(|existing| existing == bytes) {
+        return Ok(());
+    }
+    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    temp.write_all(bytes)?;
+    temp.persist(path)?;
+    Ok(())
+}
+
+#[derive(Parser)]
+#[command(name = "glenda", version, about = "Build and verify Glenda systems")]
+struct Cli {
+    #[arg(long, global = true)]
+    manifest_path: Option<PathBuf>,
+    #[arg(long, global = true)]
+    config: Option<String>,
+    #[arg(long, global = true)]
+    offline: bool,
+    /// Attach a private writable copy of the verified per-ISA Alpine base disk.
+    #[arg(long, global = true)]
+    alpine: bool,
+    /// Include the N2 live Alpine repository test. --offline only affects build inputs.
+    #[arg(long, global = true, requires = "alpine")]
+    live: bool,
+    #[command(subcommand)]
+    command: Action,
+}
+
+#[derive(Args)]
+struct Selection {
+    #[arg(long)]
+    package: Option<String>,
+    #[arg(long)]
+    target: Option<Isa>,
+}
+
+#[derive(Subcommand)]
+enum Action {
+    /// Validate and install a named configuration.
+    Defconfig {
+        name: Option<String>,
+        #[arg(long)]
+        force: bool,
+    },
+    /// Validate the chosen targets, interfaces and tools.
+    Check(Selection),
+    /// Show the resolved inputs and Ninja graph.
+    Plan(Selection),
+    /// Compile and check the loader and ELF slices.
+    Build(Selection),
+    /// Execute host tests and boot the selected system under QEMU.
+    Test(Selection),
+    /// Assemble a single-target GPT disk with an EFI system partition.
+    Image,
+    /// Boot the product in QEMU.
+    Run,
+    /// Pause at firmware reset and report a loopback GDB endpoint.
+    Debug {
+        #[arg(long,value_parser=clap::value_parser!(u16).range(1..))]
+        port: Option<u16>,
+    },
+    /// Assemble a shared disk from two or three independently validated presets.
+    Media {
+        #[arg(num_args=2..=3, required=true)]
+        presets: Vec<String>,
+        #[arg(long)]
+        test: bool,
+    },
+    /// Package all declared module slices.
+    Pack {
+        #[arg(long)]
+        package: Option<String>,
+        #[arg(long)]
+        mode: Option<Mode>,
+    },
+    /// Reserved for distribution of the third-party SDK.
+    Sdk,
+}
+
+fn install_config(root: &Path, name: &str, force: bool) -> Result<()> {
+    let src = config::preset(root, name)?;
+    let dest = root.join("config.toml");
+    Plan::load(root, src.clone())?;
+    let data = fs::read(&src)?;
+    if let Ok(existing) = fs::read(&dest) {
+        if existing == data {
+            return Ok(());
+        }
+        ensure!(force, "{} differs, use --force to replace", dest.display());
+    }
+    let mut temp = tempfile::NamedTempFile::new_in(root)?;
+    temp.write_all(&data)?;
+    if force {
+        temp.persist(&dest)?;
+    } else {
+        temp.persist_noclobber(&dest)?;
+    }
+    println!("{} -> {}", src.display(), dest.display());
+    Ok(())
+}
+
+fn inputs(root: &Path, preset: Option<&str>) -> Result<Plan> {
+    let source = match preset {
+        Some(name) => config::preset(root, name)?,
+        None => root.join("config.toml"),
+    };
+    let plan = Plan::load(root, source)?;
+    if root.join("interfaces").is_dir() {
+        stage(5, plan.catalog.verify_snapshots(root.join("interfaces")))?;
+    }
+    Ok(plan)
+}
+
+fn prepare_alpine(root: &Path, arches: &[&str], offline: bool) -> Result<()> {
+    let mut cmd = Command::new("python3");
+    cmd.current_dir(root).arg("tools/alpine/fixtures.py");
+    if offline {
+        cmd.arg("--offline");
+    }
+    exec(cmd.args(arches))
+}
+
+fn acceptance(root: &Path, media: &media::Media, cli: &Cli) -> Result<()> {
+    let mut cmd = Command::new("python3");
+    cmd.current_dir(root)
+        .arg("tests/alpine/accept.py")
+        .arg("--image")
+        .arg(media.disk.parent().context("media directory")?);
+    for isa in media.symbols.keys() {
+        cmd.arg("--arch").arg(isa.name());
+    }
+    if cli.offline {
+        cmd.arg("--offline");
+    }
+    if cli.live {
+        cmd.arg("--live");
+    }
+    exec(&mut cmd)
+}
+
+fn tests(
+    plan: &Plan,
+    offline: bool,
+    revision: Option<&str>,
+    alpine: bool,
+    targets: &str,
+) -> Result<()> {
+    let root = &plan.root;
+    if plan.config.modules.contains_key("linux-persona") && alpine {
+        prepare_alpine(
+            root,
+            &targets.split_whitespace().collect::<Vec<_>>(),
+            offline,
+        )?;
+    }
+    let mut cmd = Command::new("cargo");
+    cmd.current_dir(root).args(["test", "--workspace"]);
+    if offline {
+        cmd.arg("--offline");
+    }
+    exec(&mut cmd)?;
+    if let Some(rev) = revision {
+        exec(
+            Command::new(root.join("tools/llgo/test.sh"))
+                .current_dir(root)
+                .env("GLENDA_LLGO_REV", rev)
+                .env("GLENDA_TEST_ARCHES", targets),
+        )?;
+    }
+    if plan.config.modules.contains_key("virtio-blk") {
+        let dir = root.join("target/cpp/host");
+        exec(
+            Command::new("cmake")
+                .arg("-S")
+                .arg(root)
+                .arg("-B")
+                .arg(&dir)
+                .args(["-G", "Ninja"]),
+        )?;
+        exec(Command::new("cmake").arg("--build").arg(&dir))?;
+        exec(
+            Command::new("ctest")
+                .arg("--test-dir")
+                .arg(&dir)
+                .arg("--output-on-failure"),
+        )?;
+        exec(
+            Command::new("python3")
+                .current_dir(root)
+                .arg("tests/virtio/device/run.py")
+                .env("GLENDA_TEST_ARCHES", targets),
+        )?;
+    }
+    if plan.config.product.kind == config::Kind::System {
+        let mut go = Command::new("go");
+        go.current_dir(root)
+            .env("GOWORK", "off")
+            .env("CGO_ENABLED", "0")
+            .args([
+                "test",
+                "-mod=readonly",
+                "-count=1",
+                "./services/...",
+                "./tests/...",
+            ]);
+        if offline {
+            go.env("GOPROXY", "off")
+                .env("GOSUMDB", "off")
+                .env("GOTOOLCHAIN", "local");
+        }
+        if alpine {
+            go.env("GLENDA_REQUIRE_ALPINE", "1");
+        }
+        exec(&mut go)?;
+        exec(
+            Command::new("sh")
+                .arg("tests/verification/run.sh")
+                .current_dir(root),
+        )?;
+    }
+    if alpine {
+        exec(
+            Command::new("python3")
+                .arg("tests/alpine/test_host.py")
+                .current_dir(root),
+        )?;
+    }
+    Ok(())
+}
+
+fn install_host_tool(root: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let source = std::env::current_exe()?;
+    let dir = root.join("target/host").join(env!("GLENDA_BUILD_HOST"));
+    let path = dir.join("glenda");
+    if source == path {
+        return Ok(());
+    }
+    fs::create_dir_all(&dir)?;
+    let file = tempfile::NamedTempFile::new_in(dir)?;
+    fs::copy(source, file.path())?;
+    file.as_file()
+        .set_permissions(fs::Permissions::from_mode(0o755))?;
+    file.persist(path)?;
+    Ok(())
+}
+
+fn validate_media(a: &Plan, b: &Plan) -> Result<()> {
+    ensure!(a.isa() != b.isa(), "duplicate media architecture");
+    ensure!(
+        a.config.product.kind == config::Kind::System
+            && b.config.product.kind == config::Kind::System,
+        "media requires system products"
+    );
+    ensure!(
+        a.profile() == b.profile()
+            && a.config.modules == b.config.modules
+            && a.config.bindings == b.config.bindings,
+        "inconsistent multi-ISA products"
+    );
+    Ok(())
+}
+
+fn require_block_driver(plan: &Plan) -> Result<()> {
+    ensure!(
+        plan.config.product.kind == config::Kind::System
+            && plan.config.modules.get("virtio-blk") == Some(&Mode::Kernel),
+        "--alpine requires a system with a kernel virtio-blk driver"
+    );
+    Ok(())
+}
+
+fn run(cli: Cli) -> Result<()> {
+    let root = stage(2, config::locate(cli.manifest_path.as_deref()))?;
+    if !matches!(
+        cli.command,
+        Action::Defconfig { .. } | Action::Plan(_) | Action::Check(_) | Action::Sdk
+    ) {
+        install_host_tool(&root)?;
+    }
+    if cli.live
+        && !matches!(
+            cli.command,
+            Action::Test(_) | Action::Media { test: true, .. }
+        )
+    {
+        return Err(anyhow::anyhow!("--live requires an Alpine test").context(Stage(2)));
+    }
+    if cli.alpine
+        && !matches!(
+            cli.command,
+            Action::Test(_) | Action::Run | Action::Debug { .. } | Action::Media { test: true, .. }
+        )
+    {
+        return Err(anyhow::anyhow!("--alpine needs a QEMU launch").context(Stage(2)));
+    }
+    if let Action::Defconfig { name, force } = &cli.command {
+        stage(2, check_defconfig(&cli))?;
+        return stage(
+            2,
+            install_config(&root, name.as_deref().unwrap_or("default"), *force),
+        );
+    }
+    if let Action::Media { presets, test } = &cli.command {
+        if cli.config.is_some() {
+            return Err(anyhow::anyhow!("media takes named presets").context(Stage(2)));
+        }
+        let plans = presets
+            .iter()
+            .map(|name| stage(2, inputs(&root, Some(name))))
+            .collect::<Result<Vec<_>>>()?;
+        let a = &plans[0];
+        for (i, plan) in plans.iter().enumerate() {
+            for other in &plans[..i] {
+                stage(2, validate_media(plan, other))?;
+            }
+        }
+        if cli.alpine {
+            stage(2, require_block_driver(a))?;
+        }
+        let resident = a.config.modules.contains_key("linux-persona");
+        if cli.live && !resident || *test && resident && !cli.alpine {
+            return Err(anyhow::anyhow!(
+                "use an Alpine product and --alpine for the resident test"
+            )
+            .context(Stage(2)));
+        }
+        for plan in &plans {
+            stage(3, build::check(plan))?;
+        }
+        let rev = stage(3, build::resolve(a, cli.offline))?;
+        if *test {
+            let arches = plans
+                .iter()
+                .map(|p| p.isa().name())
+                .collect::<Vec<_>>()
+                .join(" ");
+            stage(
+                6,
+                tests(a, cli.offline, rev.as_deref(), cli.alpine, &arches),
+            )?;
+        }
+        let mut binaries = Vec::new();
+        for plan in &plans {
+            binaries.push((
+                plan,
+                stage(4, build::compile(plan, cli.offline, rev.as_deref()))?,
+            ));
+        }
+        let media = stage(5, media::assemble(binaries))?;
+        if *test && resident {
+            return stage(6, acceptance(&root, &media, &cli));
+        }
+        if *test {
+            qemu::handle_interrupts()?;
+            let mut failures = Vec::new();
+            for p in &plans {
+                if let Err(err) = qemu::launch(p, &media, qemu::Action::Test, cli.alpine) {
+                    failures.push(format!("{}: {err:#}", p.isa().name()));
+                }
+            }
+            if !failures.is_empty() {
+                return Err(anyhow::anyhow!(failures.join("\n")).context(Stage(6)));
+            }
+        }
+        return Ok(());
+    }
+    if matches!(cli.command, Action::Sdk) {
+        return Err(anyhow::anyhow!("third-party SDK is not available").context(Stage(3)));
+    }
+    let mut plan = stage(2, inputs(&root, cli.config.as_deref()))?;
+    match &cli.command {
+        Action::Check(s) | Action::Plan(s) | Action::Build(s) | Action::Test(s) => {
+            if s.target.is_some_and(|i| i != plan.isa())
+                || s.package
+                    .as_ref()
+                    .is_some_and(|p| !plan.config.modules.contains_key(p))
+            {
+                return Err(anyhow::anyhow!(
+                    "selection is outside product {}",
+                    plan.config.product.name
+                )
+                .context(Stage(2)));
+            }
+            if let Some(name) = &s.package {
+                stage(2, plan.select(name))?;
+            }
+        }
+        Action::Pack { package, mode } => {
+            if let Some(name) = package {
+                stage(2, plan.select(name))?;
+            }
+            if mode.is_some_and(|m| plan.native.values().any(|n| !n.modes.contains(&m)))
+                || plan.native.is_empty()
+            {
+                return Err(anyhow::anyhow!("no matching package or mode").context(Stage(2)));
+            }
+            stage(3, build::check(&plan))?;
+            return stage(5, pack::publish(plan, *mode, cli.offline));
+        }
+        _ => (),
+    }
+    if cli.alpine {
+        stage(2, require_block_driver(&plan))?;
+    }
+    let resident = plan.config.modules.contains_key("linux-persona")
+        && plan.config.product.kind == config::Kind::System;
+    if cli.live && !resident || resident && matches!(cli.command, Action::Test(_)) && !cli.alpine {
+        return Err(
+            anyhow::anyhow!("use an Alpine product and --alpine for the resident test")
+                .context(Stage(2)),
+        );
+    }
+    stage(3, build::check(&plan))?;
+    println!(
+        "{} / {} / {} from {}",
+        plan.config.product.name,
+        plan.profile(),
+        plan.isa().name(),
+        plan.source.display()
+    );
+    match &cli.command {
+        Action::Check(_) => return Ok(()),
+        Action::Plan(_) => {
+            println!(
+                "modules {}\nconnections {}\n{}",
+                serde_json::to_string_pretty(&plan.config.modules)?,
+                serde_json::to_string_pretty(&plan.connections)?,
+                build::graph(&plan, cli.offline)?
+            );
+            return Ok(());
+        }
+        _ => (),
+    }
+    let rev = stage(3, build::resolve(&plan, cli.offline))?;
+    if matches!(cli.command, Action::Test(_)) {
+        stage(
+            6,
+            tests(
+                &plan,
+                cli.offline,
+                rev.as_deref(),
+                cli.alpine,
+                plan.isa().name(),
+            ),
+        )?;
+    }
+    let binaries = stage(4, build::compile(&plan, cli.offline, rev.as_deref()))?;
+    if matches!(cli.command, Action::Build(_))
+        || (matches!(cli.command, Action::Test(_)) && binaries.system.is_none())
+    {
+        return Ok(());
+    }
+    let media = stage(5, media::assemble(vec![(&plan, binaries)]))?;
+    if resident && matches!(cli.command, Action::Test(_)) {
+        return stage(6, acceptance(&root, &media, &cli));
+    }
+    let action = match cli.command {
+        Action::Image => return Ok(()),
+        Action::Test(_) => qemu::Action::Test,
+        Action::Debug { port } => qemu::Action::Debug(port),
+        Action::Run => qemu::Action::Run,
+        _ => unreachable!(),
+    };
+    qemu::handle_interrupts()?;
+    stage(
+        if matches!(action, qemu::Action::Test) {
+            6
+        } else {
+            7
+        },
+        qemu::launch(&plan, &media, action, cli.alpine),
+    )
+}
+fn check_defconfig(cli: &Cli) -> Result<()> {
+    ensure!(
+        !cli.offline && cli.config.is_none(),
+        "defconfig only accepts a preset, --manifest-path and --force"
+    );
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    match run(Cli::parse()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("glenda: {e:#}");
+            ExitCode::from(e.downcast_ref::<Stage>().map_or(1, |s| s.0))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn workspace() -> tempfile::TempDir {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::create_dir(root.join("config")).unwrap();
+        fs::write(root.join("Glenda.toml"), "[workspace]\nmembers=[]\n").unwrap();
+        fs::write(
+            root.join("config/default.toml"),
+            include_str!("../../../config/riscv64-uefi-base.toml"),
+        )
+        .unwrap();
+        tmp
+    }
+
+    #[test]
+    fn missing_config_is_never_created_by_reading() {
+        let tmp = workspace();
+        assert!(inputs(tmp.path(), None).is_err());
+        assert!(inputs(tmp.path(), Some("default")).is_ok());
+        assert!(!tmp.path().join("config.toml").exists());
+        for bad in ["../escape", "/root", "foo.toml", "bad name", ""] {
+            assert!(inputs(tmp.path(), Some(bad)).is_err());
+        }
+    }
+
+    #[test]
+    fn failed_defconfig_retains_existing_product() {
+        let tmp = workspace();
+        let root = tmp.path();
+        install_config(root, "default", false).unwrap();
+        install_config(root, "default", false).unwrap();
+        let local = root.join("config.toml");
+        fs::write(&local, "# local development").unwrap();
+        assert!(install_config(root, "default", false).is_err());
+        fs::write(root.join("config/bad.toml"), "unknown=true").unwrap();
+        assert!(install_config(root, "bad", true).is_err());
+        assert_eq!(fs::read_to_string(&local).unwrap(), "# local development");
+        install_config(root, "default", true).unwrap();
+        assert_eq!(inputs(root, None).unwrap().isa(), Isa::Riscv64);
+    }
+
+    #[test]
+    fn malformed_products_are_rejected_before_planning() {
+        let tmp = workspace();
+        let root = tmp.path();
+        let good = fs::read_to_string(root.join("config/default.toml")).unwrap();
+        for bad in [
+            good.replace("cpus = 4", "cpus = 0"),
+            good.replace("memory-mib = 2048", "memory-mib = 0"),
+            good.replace("[modules]", "[modules]\nmissing='kernel'"),
+            good.replace("[bindings]", "[bindings]\nunused='foo/bar'"),
+            good.replace("[product]", "[product]\nextra='ignored'"),
+            good.replace("targets = [\"riscv64\"]", "targets = ['riscv64','aarch64']"),
+            good.replace("system", "modules"),
+        ] {
+            fs::write(root.join("config/bad.toml"), &bad).unwrap();
+            assert!(
+                inputs(root, Some("bad")).is_err(),
+                "unexpectedly accepted {bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn dual_media_and_alpine_require_compatible_systems() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap();
+        let a = inputs(root, Some("aarch64-uefi")).unwrap();
+        let mut r = inputs(root, Some("riscv64-uefi")).unwrap();
+        let release = inputs(root, Some("riscv64-uefi-release")).unwrap();
+        let base = inputs(root, Some("riscv64-uefi-base")).unwrap();
+        assert!(validate_media(&a, &r).is_ok());
+        assert!(validate_media(&a, &a).is_err());
+        assert!(validate_media(&a, &release).is_err());
+        assert!(validate_media(&a, &base).is_err());
+        assert!(require_block_driver(&r).is_ok());
+        assert!(require_block_driver(&base).is_err());
+        r.select("virtio-blk").unwrap();
+        assert!(require_block_driver(&r).is_err());
+        assert!(validate_media(&a, &r).is_err());
+    }
+
+    #[test]
+    fn amd64_media_and_build_targets() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap();
+        let x = inputs(root, Some("x86_64-alpine")).unwrap();
+        let a = inputs(root, Some("aarch64-alpine")).unwrap();
+        let r = inputs(root, Some("riscv64-alpine")).unwrap();
+        validate_media(&x, &a).unwrap();
+        validate_media(&x, &r).unwrap();
+        let graph = build::graph(&x, true).unwrap();
+        for needle in [
+            "x86_64-unknown-none",
+            "x86_64-unknown-uefi",
+            "-Cno-redzone=yes",
+            r#"--cfg curve25519_dalek_backend="serial""#,
+            "glenda-loader.efi",
+            "tools/llgo/build.sh x86_64",
+            "services/network/network/build.sh x86_64",
+        ] {
+            assert!(graph.contains(needle), "missing {needle}");
+        }
+        assert_eq!(x.isa().platform().unwrap().efi, "BOOTX64.EFI");
+        assert_eq!(x.config.qemu.unwrap().cpus, Some(1));
+        for args in [
+            vec!["glenda", "media", "aarch64-alpine", "riscv64-alpine"],
+            vec![
+                "glenda",
+                "media",
+                "x86_64-alpine",
+                "aarch64-alpine",
+                "riscv64-alpine",
+            ],
+        ] {
+            assert!(Cli::try_parse_from(args).is_ok());
+        }
+        assert!(Cli::try_parse_from(["glenda", "media", "only-one"]).is_err());
+    }
+
+    #[test]
+    fn module_selection_removes_unrelated_targets_and_does_not_form_an_image() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap();
+        let mut plan = inputs(root, Some("aarch64-uefi")).unwrap();
+        assert!(plan.select("not-selected").is_err());
+        plan.select("virtio-blk").unwrap();
+        let graph = build::graph(&plan, true).unwrap();
+        assert!(graph.contains("tools/cpp/build.sh aarch64"));
+        for absent in ["tools/llgo/", "glenda-entry", "glenda-loader"] {
+            assert!(!graph.contains(absent));
+        }
+    }
+}

@@ -1,0 +1,180 @@
+# Glenda
+
+Glenda boots Alpine Linux user space on its own Rust kernel on QEMU virt
+(RV64 and AArch64). A single GPT disk carries two native UEFI applications,
+one FatELF kernel and 24 FatELF modules. Each VM attaches its own writable
+ext4 data disk. Alpine's dynamic BusyBox, musl, OpenRC, login and apk run as
+guest code through the Linux persona.
+
+The [implementation matrix](docs/implementation/status.md) distinguishes
+the Alpine system from the SMP and module diagnostics. The system presets
+use one virtual CPU, 2 GiB RAM and mutually trusted resident services.
+See the [designs](docs/design/README.md), [UEFI handoff](boot/README.md),
+[in-tree module contract](docs/implementation/boot-modules.md) and
+[Alpine evidence guide](docs/implementation/alpine.md).
+
+The recorded dual-ISA run includes [42 main boots](docs/implementation/alpine-results.json),
+[20 supplemental boots](docs/implementation/alpine-supplement.json) and a
+[breakdown of syscall returns](docs/implementation/alpine-syscalls.md).
+The [guest benchmarks](docs/implementation/guest-bench.md) measure the
+accepted image under QEMU TCG.
+
+## Run the verified local bundle
+
+This workspace includes a private [test archive](target/bundles/glenda-alpine-3.25.1-baec4ef62d3b.tar.zst),
+its [checksum](target/bundles/glenda-alpine-3.25.1-baec4ef62d3b.tar.zst.sha256) and
+the [extracted files](target/bundles/glenda-alpine-3.25.1-baec4ef62d3b/README.md).
+These generated files live under the ignored `target/` directory. A new
+checkout can use the build commands below. The local launcher needs Linux,
+Python 3.11+, QEMU system emulation, OpenSBI and the EDK II files listed
+under [host setup](#host-setup).
+
+```sh
+cd target/bundles/glenda-alpine-3.25.1-baec4ef62d3b
+sha256sum -c SHA256SUMS
+python3 run.py aarch64
+python3 run.py riscv64
+```
+
+Run one command at a time. Both use the verified universal disk and a
+temporary copy of the corresponding initial root volume. Type `exit 0`
+at each shell to shut down. Changes to that copy disappear on exit.
+The guest opens a local root shell and uses QEMU user-mode networking
+with outbound access. The volumes contain test account password hashes.
+Keep the bundle private. It excludes plaintext credentials, development
+signing keys, captures and raw acceptance logs.
+
+## Build a universal disk and open a shell
+
+Run from the repository root. Named presets leave a local `config.toml`
+untouched. The first build needs network access for dependencies. The
+fixture builder authenticates the distribution and creates per-ISA roots.
+
+```sh
+cargo xtask media riscv64-alpine aarch64-alpine
+python3 tools/alpine/fixtures.py riscv64 aarch64
+cargo xtask --config riscv64-alpine run --alpine
+cargo xtask --config aarch64-alpine run --alpine
+```
+
+The media command writes
+[glenda.img](target/image/glenda-alpine/release/universal/glenda.img).
+The two `run` commands build individual images for interactive use. Each
+attaches a disposable copy of the corresponding authenticated `system.ext4`.
+Enter `uname -m`, `cat /etc/alpine-release` and `exit 0` at the serial shell.
+The automated tests below boot both architectures from the **same universal
+disk** and reuse a written layer across reboots.
+
+## Full guest acceptance
+
+```sh
+tests/alpine/verify.sh
+# With all host dependencies and signed fixtures already cached
+tests/alpine/verify.sh --offline
+```
+
+Both invocations include a live external connection from the guest to
+Alpine's official HTTPS repository. They run A1–A3, B1–B2, N1–N2, power
+loss and failed package deployments. The runner checks the image, kernel,
+drivers, signed service routes, disk continuity, syscall traces, packet
+captures and return codes, then reopens all 42 boot records for audit.
+It prints the private run directory and a separate shareable JSON summary.
+Additional boots check FP state, address translation, vector I/O, rejected
+service policies, bad root volumes and a power cut after a successful sync.
+The run retains both signed repository indexes and the OpenSSL package
+downloaded by each guest. The independent auditor verifies the downloads
+again with authenticated host apk-tools and the signed Mini keyring.
+The full script prints the batch directory under `target/reports/alpine/`.
+It contains private `main/` and `supplement/` evidence and their shareable
+`main-public.json` and `supplement-public.json` summaries. The latter pins
+the former by SHA-256. The script fails if the source changes during the run.
+
+```sh
+cargo xtask media riscv64-alpine aarch64-alpine --test --alpine --live
+```
+
+This shorter entry runs the main matrix. Omitting `--live` skips N2 and the
+report remains incomplete. `--offline` controls host dependency resolution
+independently of guest network access. For repeated offline Cargo launches
+also set `CARGO_NET_OFFLINE=true` for the launcher itself.
+
+## Host setup
+
+The test host runs x86-64 Arch Linux, Rust 1.103 nightly, LLVM/Clang and
+LLD 23, Go 1.27.5 and QEMU 11.2. Install the Rust targets on the toolchain
+that runs Cargo and rustc.
+
+```sh
+rustup target add riscv64imac-unknown-none-elf aarch64-unknown-none-softfloat aarch64-unknown-uefi
+```
+
+- Install Cargo, Bash, GNU Make, GCC, a C++20 compiler, CMake, Ninja, Clang,
+  LLD, LLVM tools, Go, Python 3.11+, curl, GNU tar, coreutils, util-linux
+  (including sfdisk, unshare and flock) and mtools with SOURCE_DATE_EPOCH
+  support (tested with 4.0.50).
+- Install system and user QEMU for both targets, OpenSBI, EDK II and GDB
+  with both target architectures. `GLENDA_EDK2` overrides `/usr/share/edk2`.
+- Root preparation uses GnuPG, e2fsprogs with tar import, bsdtar, fakeroot,
+  OpenSSL and pacman-key with the Arch keyring to verify the host apk tool.
+  Network tests require libpcap, iproute2, QEMU user networking, unprivileged
+  user/network namespaces and access to the public Alpine CDN for N2.
+  The independent Z3 checks use uv to install a pinned solver under target.
+
+| QEMU target | EDK II code | Variable template |
+| --- | --- | --- |
+| riscv64 | `riscv64/RISCV_VIRT_CODE.fd` | `riscv64/RISCV_VIRT_VARS.fd` |
+| aarch64 | `aarch64/QEMU_EFI.fd` | `aarch64/QEMU_VARS.fd` |
+
+RV64 builds prepare GenFw from a digest-checked EDK II source archive.
+Go modules use the same resolved LLGo NewGen revision for both targets.
+Generated artifacts, dependency caches, test credentials and private
+captures stay in `target/`. Keep the signing seed in `target/host/keys/`
+private. Removing it requires rebuilding both kernels and signing new
+catalogs. The firmware and kernel image are trusted inputs for these tests.
+
+## Diagnostics and other checks
+
+```sh
+cargo xtask --config riscv64-uefi check
+cargo xtask --config aarch64-uefi plan
+cargo xtask media riscv64-uefi aarch64-uefi --test --alpine
+tests/boot/verify.sh
+```
+
+The distinct `*-uefi` diagnostics run a four-vCPU boot with real user IPC
+and return after `GLENDA:PASS`. The optional data path compares a driver
+read of the first 4096 bytes against the Mini baseline. The offline script
+also verifies one and eight CPUs, two profiles, identical base kernels,
+damaged media, dynamic module unloading and GDB at the high kernel entry.
+See the [boot matrix](target/reports/boot-matrix.json).
+
+The media builder gives mtools a UTC timestamp from `SOURCE_DATE_EPOCH`,
+defaulting to 2000-01-01. The boot regression reverses the input preset
+order and checks that the rebuilt GPT disk has the same SHA-256. The check
+assumes the same binaries and local development key. Different toolchains,
+build paths and keys can still change the artifacts.
+
+| Command | Effect |
+| --- | --- |
+| `cargo xtask defconfig` | Install the RV64 diagnostic default in config.toml. Use --force to replace a different file. |
+| `cargo xtask --config aarch64-uefi-base run` | Run a single-ISA kernel without modules. |
+| `cargo xtask --config riscv64-uefi image` | Build a disk without launching it. |
+| `cargo xtask --config aarch64-uefi debug` | Pause at reset and print loopback GDB commands. |
+| `cargo xtask --config riscv64-uefi pack` | Package both module architectures in target/dist/. |
+| `cargo run -p glenda-idl -- generate --out target/bindings` | Generate Rust, C++ and Go bindings. |
+
+```sh
+cargo test --locked --workspace
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+go test -race -mod=readonly ./services/... ./tests/...
+go test -race -tags glendaguest ./tests/guestfiles
+tests/verification/run.sh
+verify/kernel/core/run.sh
+tests/bench/core.sh
+python3 tests/bench/guest.py --output target/bench/one-run aarch64 riscv64
+```
+
+See the [verification scope](verify/kernel/core/README.md),
+[guest benchmarks](tests/bench/README.md), [host Go measurements](docs/implementation/host-bench.md)
+and [nightly Rust benchmarks](docs/implementation/core-bench.md).

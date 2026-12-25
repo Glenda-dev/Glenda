@@ -1,0 +1,19 @@
+[package]
+name = "glenda-arch"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[target.'cfg(target_os = "none")'.dependencies]
+glenda-core = { path = "../core" }
+spin = { version = "0.9.9", default-features = false, features = ["once", "spin_mutex"] }
+glenda-module = { path = "../../runtime/module" }
+glenda-go-runtime = { path = "../../runtime/go" }
+sha2 = { version = "0.10", default-features = false }
+rand_chacha = { version = "0.9", default-features = false }
+
+[target.'cfg(all(target_arch = "aarch64", target_os = "none"))'.dependencies]
+arm-gic = "0.11.0"
+
+[target.'cfg(all(target_arch = "riscv64", target_os = "none"))'.dependencies]
+sbi-rt = "0.0.4"

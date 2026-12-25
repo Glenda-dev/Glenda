@@ -1,0 +1,260 @@
+//! Boot-only execution of approved native leaf routines, before SMP starts.
+//! They run with kernel privilege and must obey their C ABI. This is not a
+//! general module manager or a grant of execution authority to other files.
+
+use crate::{
+    machine,
+    paging::{PAGE, Tables},
+    platform::{BASE, log},
+};
+use glenda_core::boot::{BootInfo, MMIO, MODULE, Memory, Module};
+use glenda_module::{Image, MAX_IMAGE};
+use sha2::{Digest, Sha256};
+use spin::Once;
+
+const FILES: u64 = BASE + 0x2000_0000;
+const CODE: u64 = BASE + 0x5000_0000;
+const STACK: u64 = BASE + 0x6000_0000;
+const BLOCK: u64 = BASE + 0x6100_0000;
+const STACK_BYTES: u64 = 128 << 10;
+const TABLE_BYTES: u64 = 1 << 20;
+const PUBLIC_KEY: Option<&str> = option_env!("GLENDA_MODULE_PUBLIC");
+struct Arena {
+    root: u64,
+    low: u64,
+    region: Memory,
+    probe: Option<Probe>,
+}
+
+/// This QEMU-only path uses an untranslated coherent bus. Pin two dedicated
+/// pages until poweroff, outside the reusable module arena, even on failure.
+struct Probe {
+    mmio: u64,
+    dma: u64,
+    data: u64,
+}
+
+impl Probe {
+    fn prepare(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Option<Self>, &'static str> {
+        let Some(mmio) = boot.memory().find(|r| r.kind == MMIO && r.va == BLOCK) else {
+            return Ok(None);
+        };
+        let expected = match boot.machine() {
+            183 => 0x0a00_0000,
+            243 => 0x1000_1000,
+            _ => return Err("unexpected MMIO platform"),
+        };
+        if mmio.bytes != PAGE || mmio.flags != 3 || mmio.attr != 2 || mmio.pa != expected {
+            return Err("invalid diagnostic window");
+        }
+        let dma = tables.allocate()?;
+        let buffer = tables.allocate()?;
+        if buffer != dma + PAGE {
+            return Err("noncontiguous diagnostic RAM");
+        }
+        Ok(Some(Self {
+            mmio: mmio.pa,
+            dma,
+            data: tables.page_va(buffer)?,
+        }))
+    }
+
+    fn finish(&self, status: u64) -> Result<(), &'static str> {
+        match status {
+            0 => return Ok(()),
+            1 => (),
+            other => {
+                log(format_args!("block diagnostic error {other}"));
+                return Err("block read or reset");
+            }
+        }
+        // SAFETY: The audited driver has acquired the entire completion
+        // and confirmed reset. This coherent page is still privately pinned.
+        let page = unsafe { &*(self.data as *const [u8; PAGE as usize]) };
+        log(format_args!("GLENDA:BLOCK_READ {:x}", Sha256::digest(page)));
+        Ok(())
+    }
+}
+
+static ARENA: Once<Arena> = Once::new();
+
+pub fn prepare(boot: &BootInfo<'_>, mut tables: Tables) -> Result<(), &'static str> {
+    let count = boot.modules().filter(|m| m.kind == 1).count();
+    if count > glenda_module::NAMES.len() {
+        return Err("module count");
+    }
+    if count == 0 {
+        return Ok(());
+    }
+    // Leave both stack guards and the code window unmapped in the host.
+    if boot.memory().any(|r| {
+        let end = r.va + r.bytes;
+        r.va != 0
+            && ((r.va < CODE + MAX_IMAGE && end > CODE)
+                || (r.va < STACK + STACK_BYTES + PAGE && end > STACK - PAGE))
+    }) {
+        return Err("leaf VA collision");
+    }
+    let root = tables.root;
+    let low = tables.low;
+    let probe = Probe::prepare(boot, &mut tables)?;
+    let region = tables.take_tail(TABLE_BYTES + STACK_BYTES + MAX_IMAGE)?;
+    ARENA.call_once(|| Arena {
+        root,
+        low,
+        region,
+        probe,
+    });
+    Ok(())
+}
+
+pub(super) fn file<'a>(boot: &'a BootInfo<'_>, module: Module) -> Result<&'a [u8], &'static str> {
+    let region = boot
+        .memory()
+        .find(|r| {
+            r.kind == MODULE
+                && r.resource == module.id
+                && module.flags == 1
+                && r.flags == 33
+                && r.attr == 0
+                && r.pa == module.pa
+                && r.va >= FILES
+                && r.va + r.bytes <= CODE
+                && module.bytes <= r.bytes
+        })
+        .ok_or("module file mapping")?;
+    // SAFETY: The validated physical ranges are disjoint. The host root
+    // maps these file pages R/NX. The exact length excludes page padding.
+    Ok(unsafe { core::slice::from_raw_parts(region.va as *const u8, module.bytes as usize) })
+}
+
+impl Arena {
+    fn clear(&self) {
+        // SAFETY: The host root is active, all temporary translations have
+        // retired and the boot CPU exclusively owns this RW/NX suffix.
+        unsafe {
+            core::ptr::write_bytes(self.region.va as *mut u8, 0, self.region.bytes as usize);
+            core::arch::asm!("", options(nostack));
+        }
+    }
+
+    fn load(
+        &self,
+        boot: &BootInfo<'_>,
+        index: &glenda_module::Approval<'_>,
+        module: Module,
+    ) -> Result<Image, &'static str> {
+        let bytes = file(boot, module)?;
+        let va = self.region.va + TABLE_BYTES + STACK_BYTES;
+        // SAFETY: This exclusive staging extent is RAM in the ordinary root.
+        // The borrow ends before changing roots. No other processor runs yet.
+        let dest = unsafe { core::slice::from_raw_parts_mut(va as *mut u8, MAX_IMAGE as usize) };
+        index.load(module.id, bytes, boot.machine(), CODE, dest)
+    }
+
+    fn execute(&self, boot: &BootInfo<'_>, image: Image) -> Result<&'static str, &'static str> {
+        let (argument, expected) = match image.name {
+            "execution" => (0x28, 4),
+            "virtio-blk" => ((1 << 32) | (1 << 9) | (1 << 28), (1 << 32) | (1 << 9)),
+            _ => return Err("unknown leaf ABI"),
+        };
+        let mut tables = Tables::temporary(
+            boot,
+            Memory {
+                bytes: TABLE_BYTES,
+                ..self.region
+            },
+        )?;
+        let stack_pa = self.region.pa + TABLE_BYTES;
+        let code_pa = stack_pa + STACK_BYTES;
+        tables.map(tables.root, STACK, stack_pa, STACK_BYTES, 3, 0)?;
+        let probe = self.probe.as_ref().filter(|_| image.name == "virtio-blk");
+        if let Some(p) = probe {
+            tables.map(tables.root, BLOCK, p.mmio, PAGE, 3, 2)?;
+            tables.map(tables.root, BLOCK + PAGE, p.dma, 2 * PAGE, 3, 0)?;
+        }
+        let mut executable = false;
+        for s in &image.segments {
+            if !matches!(s.flags, 1 | 3 | 5)
+                || s.bytes == 0
+                || s.offset
+                    .checked_add(s.bytes)
+                    .is_none_or(|end| end > MAX_IMAGE)
+            {
+                return Err("leaf segment");
+            }
+            let va = CODE + s.offset;
+            tables.map(tables.root, va, code_pa + s.offset, s.bytes, s.flags, 0)?;
+            if s.flags == 5 {
+                executable |= (va..va + s.bytes).contains(&image.entry);
+                machine::publish_code(
+                    self.region.va + TABLE_BYTES + STACK_BYTES + s.offset,
+                    s.bytes,
+                );
+            }
+        }
+        if !executable {
+            return Err("leaf entry");
+        }
+        machine::activate(tables.root, tables.low);
+        // SAFETY: The module loader matched the compiled-in digest for this
+        // machine and validated the RX entry. Its C ABI uses an independent
+        // guarded stack. The host stack and return code remain pinned.
+        let (value, empty, read) = unsafe {
+            (
+                glenda_leaf_call(image.entry, STACK + STACK_BYTES, 1, argument),
+                glenda_leaf_call(image.entry, STACK + STACK_BYTES, 1, 0),
+                probe.map(|p| glenda_leaf_call(image.entry, STACK + STACK_BYTES, 2, p.dma)),
+            )
+        };
+        let active = machine::root();
+        machine::activate(self.root, self.low);
+        if machine::root() != self.root || active != tables.root {
+            return Err("leaf root");
+        }
+        if (value, empty) != (expected, 0) {
+            return Err("leaf result");
+        }
+        log(format_args!("GLENDA:MODULE {}", image.name));
+        if let (Some(p), Some(status)) = (probe, read) {
+            p.finish(status)?;
+        }
+        Ok(image.name)
+    }
+}
+
+unsafe extern "C" {
+    fn glenda_leaf_call(entry: u64, stack: u64, reason: u64, argument: u64) -> u64;
+}
+
+pub fn run(boot: &BootInfo<'_>, ram: (u64, u64, u64)) -> Result<(), &'static str> {
+    let index = boot
+        .modules()
+        .find(|m| m.kind == 2 && m.id == 1)
+        .ok_or("missing boot.index")?;
+    let count = boot.modules().filter(|m| m.kind == 1).count();
+    let manifest = glenda_module::Approval::verify(
+        file(boot, index)?,
+        count,
+        PUBLIC_KEY.ok_or("missing module authority")?,
+    )?;
+    log(format_args!("GLENDA:APPROVED"));
+    if manifest.contains("linux-persona") {
+        return crate::resident::run(boot, &manifest, ram);
+    }
+    if count == 0 {
+        return Ok(());
+    }
+    let arena = ARENA.get().ok_or("missing leaf arena")?;
+    arena.clear();
+    for module in boot.modules().filter(|m| m.kind == 1) {
+        let result = arena
+            .load(boot, &manifest, module)
+            .and_then(|image| arena.execute(boot, image));
+        // Both failure and success release the staged image, stack and tables.
+        arena.clear();
+        let name = result?;
+        log(format_args!("GLENDA:UNLOAD {name}"));
+    }
+    Ok(())
+}

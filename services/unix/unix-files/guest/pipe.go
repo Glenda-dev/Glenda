@@ -1,0 +1,91 @@
+package guest
+
+const communication = 11
+
+func (p *page) ipc(op, id, b, c uint64) uint64 {
+	return call(p[0], communication, op, id, b, c, 0)
+}
+
+func (t *task) pipe2(p *page, flags uint64) uint64 {
+	if flags&^(nonblock|closeExec) != 0 {
+		return invalid
+	}
+	reader := t.free(0)
+	if reader == tooMany {
+		return tooMany
+	}
+	writer := t.free(reader + 1)
+	if writer == tooMany {
+		return tooMany
+	}
+	id := p.ipc(1, 0, 0, 0)
+	if int64(id) < 0 {
+		return id
+	}
+	// The object table has one slot per possible descriptor. Both installs
+	// are infallible once the two free descriptors have been found.
+	t.install(reader, pipe, id, flags, p[21])
+	t.install(writer, pipe, id, flags|1, p[21])
+	return reader | writer<<32
+}
+
+func (t *task) poll(p *page, num, events, slot uint64) uint64 {
+	if int64(num) < 0 {
+		return 0
+	}
+	if num >= limit || t.files[num].index == 0 {
+		return 0x20
+	}
+	o := &objects[t.files[num].index]
+	if o.flags&pathOnly != 0 {
+		return 0x20
+	}
+	if o.kind == epollKind {
+		if events&1 == 0 {
+			return 0
+		}
+		return pollSets[o.inode].scan(p, slot, 0)
+	}
+	return o.level(p, events, slot)
+}
+
+func (o *description) level(p *page, events, slot uint64) uint64 {
+	count := events >> 16
+	events &= 65535
+	if count != 0 && o.flags&nonblock != 0 {
+		return events
+	}
+	switch o.kind {
+	case pidKind:
+		return o.pidReady(p, events)
+	case eventKind:
+		return o.counterReady() & events
+	case socketKind:
+		return p.socket(7, o.inode, events, 0, 0)
+	case pipe:
+		ready := p.ipc(5, o.inode, o.flags&1, events)
+		// A write of at most PIPE_BUF bytes cannot make partial progress.
+		if ready == 4 && count > 1 && count <= 4096 {
+			used := p.ipc(6, o.inode, 0, 0)
+			if int64(used) < 0 {
+				return used
+			}
+			if used > 8192-count {
+				return 0
+			}
+		}
+		return ready
+	case console:
+		if count != 0 && events == 1 {
+			events |= count<<16 | slot<<32
+		}
+		if o.pty() {
+			return call(p[0], 10, 11, number(o.inode), o.side(), events, 0)
+		}
+		return call(p[0], terminal, 4, events, 0, 0, 0)
+	}
+	if o.inode == devKmsg {
+		return events & 4
+	}
+	return events & 0x145
+}

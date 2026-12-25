@@ -1,0 +1,16 @@
+[product]
+name = "glenda-aarch64-uefi"
+targets = ["aarch64"]
+kind = "system"
+profile = "debug"
+
+[modules]
+execution = "kernel"
+virtio-blk = "kernel"
+
+[bindings]
+
+[qemu]
+machine = "virt"
+cpus = 4
+memory-mib = 2048

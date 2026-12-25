@@ -1,0 +1,16 @@
+[product]
+name = "glenda-x86_64-uefi"
+targets = ["x86_64"]
+kind = "system"
+profile = "release"
+
+[modules]
+execution = "kernel"
+virtio-blk = "kernel"
+
+[bindings]
+
+[qemu]
+machine = "q35"
+cpus = 1
+memory-mib = 2048

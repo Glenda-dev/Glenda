@@ -1,0 +1,409 @@
+library glenda.resident@1.0.0
+
+// Private synchronous gate only. Method numbers are op values, parameters
+// are consecutive u64 words a..d (unused trailing words are zero).
+// The result is the raw register, including two’s-complement failures.
+// Loan contents, caller identity and extra replies stay on the private
+// control pages. The block adapter moves count to its control page.
+// Only methods reachable through a service binding are listed.
+
+protocol Execution {
+    1 select_slot(runnable u64) -> u64
+}
+
+rights Execution.linux-persona = {
+    select_slot
+}
+
+protocol Ext4 {
+    1 mount() -> u64
+    2 lookup(parent u64, zero u64, name_len u64) -> u64
+    3 read(inode u64, offset u64, count u64) -> u64
+    4 stat(inode u64) -> u64
+    5 read_dir(inode u64, cookie u64) -> u64
+    6 write(inode u64, offset u64, count u64) -> u64
+    7 create(parent u64, mode u64, name_len u64) -> u64
+    8 truncate(inode u64, size u64) -> u64
+    9 unlink(parent u64, directory u64, name_len u64) -> u64
+    10 link(parent u64, inode u64, name_len u64) -> u64
+    11 rename(src_parent u64, dst_parent u64, src_len u64, dst_len u64) -> u64
+    12 symlink(parent u64, zero u64, name_len u64, target_len u64) -> u64
+    13 update(inode u64, mask u64) -> u64
+    14 set_xattr(inode u64, flags u64, name_len u64, value_len u64) -> u64
+    15 get_xattr(inode u64, zero u64, name_len u64, capacity u64) -> u64
+    16 list_xattr(inode u64, zero u64, unused u64, capacity u64) -> u64
+    17 remove_xattr(inode u64, zero u64, name_len u64) -> u64
+    18 statfs(inode u64) -> u64
+    19 acquire(inode u64) -> u64
+    20 release(inode u64) -> u64
+}
+
+rights Ext4.vfs = {
+    mount, lookup, read, stat, read_dir, write, create, truncate, unlink, link, rename,
+    symlink, update, set_xattr, get_xattr, list_xattr, remove_xattr, statfs, acquire,
+    release
+}
+
+protocol Vfs {
+    2 resolve(directory u64, flags u64, path_len u64) -> u64
+    3 read(inode u64, offset u64, count u64) -> u64
+    4 stat(inode u64) -> u64
+    5 read_dir(inode u64, cookie u64) -> u64
+    6 write(inode u64, offset u64, count u64) -> u64
+    7 create(parent u64, mode u64, name_len u64) -> u64
+    8 truncate(inode u64, size u64) -> u64
+    9 unlink(parent u64, directory u64, name_len u64) -> u64
+    10 link(parent u64, inode u64, name_len u64) -> u64
+    11 rename(src_parent u64, dst_parent u64, src_len u64, dst_len u64) -> u64
+    12 symlink(parent u64, zero u64, name_len u64, target_len u64) -> u64
+    13 update(inode u64, mask u64) -> u64
+    14 set_xattr(inode u64, flags u64, name_len u64, value_len u64) -> u64
+    15 get_xattr(inode u64, zero u64, name_len u64, capacity u64) -> u64
+    16 list_xattr(inode u64, zero u64, unused u64, capacity u64) -> u64
+    17 remove_xattr(inode u64, zero u64, name_len u64) -> u64
+    19 load_file(directory u64, zero u64, path_len u64) -> u64
+    20 statfs(inode u64) -> u64
+    21 acquire(inode u64) -> u64
+    22 release(inode u64) -> u64
+    23 lookup(parent u64, zero u64, name_len u64) -> u64
+}
+
+rights Vfs.linux-persona = {
+    read, load_file
+}
+rights Vfs.unix-files = {
+    resolve, read, stat, read_dir, write, create, truncate, unlink, link, rename,
+    symlink, update, set_xattr, get_xattr, list_xattr, remove_xattr, statfs, acquire,
+    release, lookup
+}
+
+protocol VirtioBlk {
+    4 read(offset u64, count u64) -> u64
+    5 write(offset u64, count u64) -> u64
+    6 flush() -> u64
+}
+
+rights VirtioBlk.storage = {
+    read, write, flush
+}
+
+protocol Console {
+    2 read(capacity u64) -> u64
+    3 write(offset u64, count u64) -> u64
+    4 write_inline(packed u64, count u64) -> u64
+}
+
+rights Console.unix-terminal = {
+    read, write, write_inline
+}
+
+protocol UnixProcess {
+    1 initialize(zero u64, ticks u64) -> u64
+    2 reserve_child(exit_signal u64, ticks u64, leader u64) -> u64
+    3 cancel_child(slot u64) -> u64
+    4 exit_task(status u64) -> u64
+    5 wait_child(target u64, flags u64, consume u64) -> u64
+    6 identity() -> u64
+    7 new_session() -> u64
+    8 set_group(pid u64, pgid u64) -> u64
+    9 get_group(pid u64) -> u64
+    10 get_session(pid u64) -> u64
+    11 signal(target u64, number u64, system u64) -> u64
+    12 dequeue(mask u64, peek u64) -> u64
+    13 probe(slot u64, mode u64, target u64, flags u64) -> u64
+    14 stop_task(number u64) -> u64
+    15 mark_exec() -> u64
+    16 set_credentials(uid u64, euid u64, gid u64, egid u64) -> u64
+    17 find_slot(pid u64) -> u64
+    18 snapshot(slot u64) -> u64
+    19 drop_thread(slot u64) -> u64
+}
+
+rights UnixProcess.linux-persona = {
+    initialize, reserve_child, cancel_child, exit_task, wait_child, identity,
+    new_session, set_group, get_group, get_session, signal, dequeue, probe, stop_task,
+    mark_exec, set_credentials, find_slot, snapshot, drop_thread
+}
+rights UnixProcess.unix-files = {
+    find_slot, snapshot
+}
+rights UnixProcess.views = {
+    snapshot
+}
+
+protocol UnixFiles {
+    1 open_at(dir_fd u64, flags u64, path_len u64, mode u64) -> u64
+    2 close(fd u64) -> u64
+    3 read(fd u64, count u64) -> u64
+    4 write(fd u64, count u64, zero u64, append_flags u64) -> u64
+    5 seek(fd u64, delta u64, whence u64) -> u64
+    6 read_dir(fd u64, count u64) -> u64
+    7 stat(fd u64) -> u64
+    8 stat_at(dir_fd u64, flags u64, path_len u64) -> u64
+    9 read_link(dir_fd u64, capacity u64, path_len u64) -> u64
+    10 duplicate(src u64, dst u64, flags u64, exact u64) -> u64
+    11 control(fd u64, command u64, value u64) -> u64
+    12 change_dir(path_len u64) -> u64
+    13 get_cwd(capacity u64) -> u64
+    14 fork_table(slot u64) -> u64
+    15 exec_table(path_len u64, argv_len u64, env_len u64) -> u64
+    16 drop_table() -> u64
+    17 kind(fd u64) -> u64
+    18 read_at(fd u64, count u64, offset u64) -> u64
+    19 write_at(fd u64, count u64, offset u64, append_flags u64) -> u64
+    20 pipe(flags u64) -> u64
+    21 poll(fd u64, events u64, slot u64, generation_key u64) -> u64
+    22 ioctl(fd u64, request u64, size u64) -> u64
+    23 resolve_parent(dir_fd u64, path_len u64) -> u64
+    24 change_dir_fd(fd u64) -> u64
+    25 writable_stat(fd u64) -> u64
+    26 label(selector u64, write_flag u64, length u64) -> u64
+    27 mount(action u64, target_len u64, type_len u64, flags u64) -> u64
+    30 attach_socket(handle u64, flags u64) -> u64
+    31 socket_handle(fd u64) -> u64
+    32 flock(fd u64, operation u64) -> u64
+    33 record_lock(fd u64, command u64) -> u64
+    34 event_counter(value u64, flags u64) -> u64
+    35 event_poll(flags u64) -> u64
+    36 event_control(fd u64, operation u64, target u64) -> u64
+    37 event_ready(fd u64, count u64) -> u64
+    38 share_table(slot u64) -> u64
+    39 pidfd_open(pid u64, flags u64) -> u64
+    40 pidfd_id(fd u64) -> u64
+    41 map_reference(fd u64, shared_write u64) -> u64
+    42 resolve(directory u64, flags u64, path_len u64) -> u64
+    43 map_release(inode u64) -> u64
+    46 inode_write(inode u64, offset u64, count u64) -> u64
+    47 inode_create(parent u64, mode u64, name_len u64) -> u64
+    48 inode_truncate(inode u64, size u64) -> u64
+    49 inode_unlink(parent u64, directory u64, name_len u64) -> u64
+    50 inode_link(parent u64, inode u64, name_len u64) -> u64
+    51 inode_rename(src_parent u64, dst_parent u64, src_len u64, dst_len u64) -> u64
+    52 inode_symlink(parent u64, zero u64, name_len u64, target_len u64) -> u64
+    53 inode_update(inode u64, mask u64) -> u64
+    54 inode_set_xattr(inode u64, flags u64, name_len u64, value_len u64) -> u64
+    55 inode_get_xattr(inode u64, zero u64, name_len u64, capacity u64) -> u64
+    56 inode_list_xattr(inode u64, zero u64, unused u64, capacity u64) -> u64
+    57 inode_remove_xattr(inode u64, zero u64, name_len u64) -> u64
+    60 statfs(inode u64) -> u64
+}
+
+rights UnixFiles.linux-persona = {
+    open_at, close, read, write, seek, read_dir, stat, stat_at, read_link, duplicate,
+    control, change_dir, get_cwd, fork_table, exec_table, drop_table, kind, read_at,
+    write_at, pipe, poll, ioctl, resolve_parent, change_dir_fd, writable_stat, label,
+    mount, attach_socket, socket_handle, flock, record_lock, event_counter, event_poll,
+    event_control, event_ready, share_table, pidfd_open, pidfd_id, map_reference,
+    resolve, map_release, inode_write,
+    inode_create, inode_truncate, inode_unlink, inode_link, inode_rename,
+    inode_symlink, inode_update, inode_set_xattr, inode_get_xattr, inode_list_xattr,
+    inode_remove_xattr, statfs
+}
+rights UnixFiles.unix-wait = {
+    poll
+}
+
+protocol UnixTerminal {
+    1 read(count u64, nonblock u64) -> u64
+    2 write(count u64) -> u64
+    3 ioctl(request u64, size u64) -> u64
+    4 poll(events u64) -> u64
+    5 signal_or_cancel(cancel u64) -> u64
+    6 open_master() -> u64
+    7 close_pty(id u64, side u64) -> u64
+    8 open_slave(id u64, no_ctty u64) -> u64
+    9 read_pty(id u64, side u64, count u64, nonblock u64) -> u64
+    10 write_pty(id u64, side u64, count u64) -> u64
+    11 poll_pty(id u64, side u64, events u64) -> u64
+    12 ioctl_pty(id u64, side u64, request u64, size u64) -> u64
+    13 master_live(id u64) -> u64
+    14 acquire_console(no_ctty u64) -> u64
+    15 release_session(sid u64) -> u64
+}
+
+rights UnixTerminal.linux-persona = {
+    signal_or_cancel, release_session
+}
+rights UnixTerminal.unix-files = {
+    read, write, ioctl, poll, open_master, close_pty, open_slave, read_pty, write_pty,
+    poll_pty, ioctl_pty, master_live, acquire_console
+}
+
+protocol Communication {
+    1 allocate() -> u64
+    2 read(stream u64, count u64) -> u64
+    3 write(stream u64, count u64) -> u64
+    4 close(stream u64, side u64) -> u64
+    5 poll(stream u64, side u64, events u64) -> u64
+    6 available(stream u64) -> u64
+}
+
+rights Communication.unix-files = {
+    allocate, read, write, close, poll, available
+}
+
+protocol UnixWait {
+    1 begin(deadline u64, mode u64) -> u64
+    2 arm(generation u64) -> u64
+    3 cancel(generation u64) -> u64
+    4 filter(mask u64, changed u64) -> u64
+    5 watch(generation u64, fd u64, events u64, mode u64) -> u64
+}
+
+rights UnixWait.linux-persona = {
+    begin, arm, cancel, filter, watch
+}
+
+protocol UnixSocket {
+    1 open(domain u64, kind u64) -> u64
+    2 close(handle u64) -> u64
+    3 bind(handle u64, address u64) -> u64
+    4 connect(handle u64, address u64) -> u64
+    5 send(handle u64, count u64, destination u64, flags u64) -> u64
+    6 receive(handle u64, count u64, flags u64) -> u64
+    7 poll(handle u64, events u64) -> u64
+    8 get_name(handle u64, peer u64) -> u64
+    9 take_error(handle u64) -> u64
+    10 shutdown(handle u64, how u64) -> u64
+    11 listen(handle u64, backlog u64) -> u64
+    12 accept(handle u64) -> u64
+    13 pump() -> u64
+    14 status(key u64) -> u64
+    15 configure(address u64, prefix u64, gateway u64, dns u64) -> u64
+    16 set_option(handle u64, option u64, value u64) -> u64
+    17 get_option(handle u64, option u64) -> u64
+    18 available(handle u64) -> u64
+    19 socket_pair(domain u64, kind u64) -> u64
+    20 info(handle u64) -> u64
+    21 lookup_path(length u64, unlink u64) -> u64
+}
+
+rights UnixSocket.linux-persona = {
+    open, close, bind, connect, send, receive, poll, get_name, take_error, shutdown,
+    listen, accept, pump, status, configure, set_option, get_option, available,
+    socket_pair, info
+}
+rights UnixSocket.unix-files = {
+    close, send, receive, poll, status, available, lookup_path
+}
+rights UnixSocket.views = {
+    status
+}
+
+protocol Time {
+    1 read_clock(clock u64, value u64, mode u64) -> u64
+    2 arm(slot u64, generation u64, deadline u64, period u64) -> u64
+    3 cancel(slot u64, generation u64) -> u64
+    4 expire(slot u64, generation u64) -> u64
+}
+
+rights Time.unix-wait = {
+    read_clock, arm, cancel, expire
+}
+
+protocol Network {
+    1 open(kind u64) -> u64
+    2 close(handle u64) -> u64
+    3 bind(handle u64, endpoint u64) -> u64
+    4 connect(handle u64, endpoint u64) -> u64
+    5 send(handle u64, count u64, destination u64, flags u64) -> u64
+    6 receive(handle u64, count u64, flags u64) -> u64
+    7 poll(handle u64, events u64) -> u64
+    8 get_name(handle u64, peer u64) -> u64
+    9 take_error(handle u64) -> u64
+    10 shutdown(handle u64, how u64) -> u64
+    11 listen(handle u64, backlog u64) -> u64
+    12 accept(handle u64) -> u64
+    13 pump() -> u64
+    14 status(key u64) -> u64
+    15 configure(address u64, prefix u64, gateway u64, dns u64) -> u64
+    16 set_option(handle u64, option u64, value u64) -> u64
+    17 get_option(handle u64, option u64) -> u64
+    18 available(handle u64) -> u64
+}
+
+rights Network.unix-socket = {
+    open, close, bind, connect, send, receive, poll, get_name, take_error, shutdown,
+    listen, accept, pump, status, configure, set_option, get_option, available
+}
+
+protocol Device {
+    1 register_drivers(epoch u64, roles u64) -> u64
+    2 bind(epoch u64, transport u64, signature u64, device_id u64) -> u64
+    3 reset(epoch u64) -> u64
+    4 bound(epoch u64) -> u64
+}
+
+rights Device.system = {
+    register_drivers, bind, reset, bound
+}
+
+protocol VirtioNet {
+    1 start() -> u64
+    2 receive(capacity u64) -> u64
+    3 transmit(count u64) -> u64
+    5 link_state() -> u64
+}
+
+rights VirtioNet.network = {
+    start, receive, transmit, link_state
+}
+
+protocol Domain {
+    1 install(epoch u64, capacity u64, ticks u64, objects u64) -> u64
+    2 reserve(epoch u64, size u64, ticks u64, devices_objects u64) -> u64
+    3 commit(epoch u64) -> u64
+    4 release(epoch u64) -> u64
+    5 usage(epoch u64) -> u64
+}
+
+rights Domain.system = {
+    install, reserve, commit, release, usage
+}
+
+protocol Event {
+    1 begin(slot u64, generation u64) -> u64
+    2 subscribe(slot u64, generation u64, source u64, interest u64) -> u64
+    3 query(slot u64, generation u64, index u64) -> u64
+    4 resolve(slot u64, generation u64, source u64, index u64) -> u64
+    5 close(slot u64, generation u64) -> u64
+}
+
+rights Event.unix-wait = {
+    begin, subscribe, query, resolve, close
+}
+
+protocol Partition {
+    1 attach(origin u64, owner u64) -> u64
+    2 import_session(epoch u64, origin u64, provider u64, reference u64) -> u64
+    3 visibility(epoch u64, origin u64, owner u64) -> u64
+    4 detach(epoch u64, origin u64, owner u64) -> u64
+}
+
+rights Partition.system = {
+    attach, import_session, visibility, detach
+}
+
+protocol Resource {
+    1 initialize(epoch u64, origin u64) -> u64
+    2 prepare(epoch u64, origin u64, reference u64, target u64) -> u64
+    3 install(epoch u64, origin u64, reference u64, target u64) -> u64
+    4 query(epoch u64, origin u64, reference u64, target u64) -> u64
+    5 close(epoch u64, origin u64, reference u64, target u64) -> u64
+    6 revoke(epoch u64, origin u64) -> u64
+}
+
+rights Resource.system = {
+    initialize, prepare, install, query, close, revoke
+}
+
+protocol Views {
+    1 read(node u64, offset u64, count u64, length u64) -> u64
+    2 write(node u64, length u64) -> u64
+    3 label(selector u64, write_flag u64, length u64) -> u64
+    4 mounts(node u64, offset u64, count u64, length u64) -> u64
+}
+
+rights Views.unix-files = {
+    read, write, label, mounts
+}

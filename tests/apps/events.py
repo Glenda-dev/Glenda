@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Check eventfd and epoll through a dynamic musl binary on real guest boots."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess as sp
+import sys
+
+sys.dont_write_bytecode = True
+from run import Guest, TARGET, WORK, TRACE, command, digest, prepare_layer, require
+
+
+def build(arch, root, name="events"):
+    sysroot = TARGET / "alpine" / arch / "probe-sysroot"
+    lib = sysroot / "usr/lib"
+    out = root / name
+    sp.run(["clang", f"--target={arch}-linux-musl", f"--sysroot={sysroot}", "-fuse-ld=lld",
+            "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIE", "-pie",
+            "-nostartfiles", "-nodefaultlibs", "-Wl,-z,now,-z,relro,-z,noexecstack",
+            f"-Wl,--dynamic-linker=/lib/ld-musl-{arch}.so.1", lib / "Scrt1.o", lib / "crti.o",
+            Path(__file__).with_name(name + ".c"), lib / "libc.so", lib / "crtn.o", "-o", out], check=True)
+    return out
+
+
+def check(arch, root, image):
+    root.mkdir(parents=True, exist_ok=False)
+    binary = build(arch, root)
+    accounting = build(arch, root, "accounting")
+    disk = root / "root.ext4"
+    prepare_layer(arch, disk, None, {"/events": binary, "/accounting": accounting})
+    with Guest(arch, root / "boot", disk, image=image) as g:
+        command(g, "uname -m", arch)
+        command(g, "/events", "eventfd and epoll passed", timeout=30)
+        command(g, "/accounting", "pidfd waitid accounting passed", timeout=45)
+        command(g, "sync")
+        g.expect("/ # ")
+        g.send("exit 0")
+        g.finish(60)
+    require(b"GLENDA:FLUSH status=0" in g.serial and b"GLENDA:DENIED" not in g.serial, "guest error")
+    require(not any(int(e[2]) < 1000 and int(e[5], 16) == 2**64 - 38
+                    for e in TRACE.finditer(g.serial)), "ENOSYS")
+    with (root / "fsck.log").open("wb") as out:
+        sp.run(["e2fsck", "-fn", disk], check=True, stdout=out, stderr=sp.STDOUT)
+    report = dict(arch=arch, image=digest(image / "glenda.img"), events=digest(binary), accounting=digest(accounting), status="pass")
+    (root / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("label")
+    parser.add_argument("--image", type=Path, required=True)
+    args = parser.parse_args()
+    require(args.label.isalnum(), "alphanumeric label only")
+    failures = []
+    for arch in ("aarch64", "riscv64"):
+        try:
+            check(arch, WORK / args.label / arch, args.image.resolve())
+        except Exception as error:
+            failures.append(arch)
+            print(arch, error, flush=True)
+    sys.exit(bool(failures))

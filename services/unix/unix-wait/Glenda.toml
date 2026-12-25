@@ -1,0 +1,16 @@
+[package]
+name = "unix-wait"
+version = "0.1.0"
+
+[service]
+language = "go"
+targets = ["aarch64", "riscv64", "x86_64"]
+modes = ["kernel"]
+
+[provides]
+resident = "glenda.resident.UnixWait@1.0.0"
+
+[requires]
+event = { interface = "glenda.resident.Event@1.0.0", rights = "unix-wait" }
+time = { interface = "glenda.resident.Time@1.0.0", rights = "unix-wait" }
+unix-files = { interface = "glenda.resident.UnixFiles@1.0.0", rights = "unix-wait" }

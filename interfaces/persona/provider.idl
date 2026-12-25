@@ -1,0 +1,22 @@
+library glenda.persona@1.0.0
+
+error ProviderError {
+    Invalid = 1, Denied = 2, Unsupported = 3, Stale = 4,
+    Busy = 5, NoResource = 6, Unknown = 7
+}
+
+// All identifiers refer to records in an already authorized session.
+protocol Provider {
+    1 describe() -> u64 ! ProviderError
+    2 probe(image u64, view u64) -> u32 ! ProviderError
+    3 prepare(environment u64, image u64, launch u64) -> u64 ! ProviderError
+    4 bind(prepared u64, execution u64, generation u64) -> u64 ! ProviderError
+    5 start(task u64, generation u64) -> () ! ProviderError
+    6 notify(task u64, generation u64, kind u64, record u64) -> () ! ProviderError
+    7 abort(prepared u64) -> () ! ProviderError
+    8 detach(task u64, generation u64) -> () ! ProviderError
+    9 query(task u64, generation u64) -> u32 ! ProviderError
+}
+
+rights Provider.inspect = { describe, probe, query }
+rights Provider.manage = { prepare, bind, start, notify, abort, detach, query }

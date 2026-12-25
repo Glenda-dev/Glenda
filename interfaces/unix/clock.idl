@@ -1,0 +1,25 @@
+library glenda.unix@1.0.0
+
+protocol Clock {
+    1 now(clock i32, result_addr u64, zone u64, form u32) -> i64 ! UnixError
+    2 set(clock i32, value u64) -> () ! UnixError
+    3 sleep(clock i32, flags u32, req u64, remain u64, form u32) -> () ! UnixError
+    4 interval(which i32, new_value u64, old u64, form u32) -> () ! UnixError
+    5 alarm(seconds u32) -> u32 ! UnixError
+    6 timer_new(clock i32, event u64, result_addr u64) -> () ! UnixError
+    7 timer_set(timer i32, flags u32, new_value u64, old u64) -> () ! UnixError
+    8 timer_get(timer i32, result_addr u64) -> () ! UnixError
+    9 overrun(timer i32) -> i32 ! UnixError
+    10 timer_delete(timer i32) -> () ! UnixError
+    11 timer_fd(clock i32, flags u32) -> i32 ! UnixError
+    12 timer_fd_set(fd i32, flags u32, new_value u64, old u64) -> () ! UnixError
+    13 timer_fd_get(fd i32, result_addr u64) -> () ! UnixError
+    14 cpu(cpu u64, node u64, cache u64) -> () ! UnixError
+    15 random(buf u64, size u64, flags u32) -> i64 ! UnixError
+}
+
+rights Clock.all = {
+    now, set, sleep, interval, alarm, timer_new,
+    timer_set, timer_get, overrun, timer_delete, timer_fd, timer_fd_set,
+    timer_fd_get, cpu, random
+}

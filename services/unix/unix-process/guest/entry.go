@@ -1,0 +1,358 @@
+// Package guest owns one Unix PID namespace. Slots are private references
+// shared with the execution and file services. PIDs survive independently
+// until wait consumes the corresponding exit record.
+package guest
+
+import "unsafe"
+
+const (
+	none    = 0
+	live    = 1
+	stopped = 2
+	zombie  = 3
+)
+
+type process struct {
+	gid, egid, ticks, leader         uint64
+	state, pid, ppid, pgid, sid      uint64
+	uid, euid, pending, exit, status uint64
+	senders                          [65]uint64
+	exec, changed                    bool
+}
+
+type namespace struct {
+	procs            [65]process
+	next, childEpoch uint64
+}
+
+var space namespace
+
+func (s *namespace) find(pid uint64) *process {
+	if pid != 0 {
+		for i := 1; i < len(s.procs); i++ {
+			v := &s.procs[i]
+			if v.pid == pid && v.state != none {
+				return v
+			}
+		}
+	}
+	return nil
+}
+
+func (s *namespace) post(t *process, sig, sender uint64) {
+	if t == nil || t.state == zombie || sig == 0 || sig > 64 {
+		return
+	}
+	if sig == 18 || sig == 9 {
+		t.pending &^= 15 << 18
+		if t.state == stopped {
+			t.state = live
+			s.childEpoch++
+			t.status = 65535
+			t.changed = true
+			s.post(s.find(t.ppid), 17, t.pid)
+		}
+	}
+	if sig >= 19 && sig <= 22 {
+		t.pending &^= 1 << 17
+	}
+	bit := uint64(1) << (sig - 1)
+	if t.pending&bit == 0 {
+		t.senders[sig] = sender
+	}
+	t.pending |= bit
+}
+
+func (s *namespace) send(t *process, target int64, sig uint64, system bool) int64 {
+	if sig > 64 {
+		return -22
+	}
+	r := int64(-3)
+	for i := 1; i < len(s.procs); i++ {
+		v := &s.procs[i]
+		if v.state == none {
+			continue
+		}
+		match := target > 0 && v.pid == uint64(target) || target == 0 && t.pgid == v.pgid ||
+			target < -1 && v.pgid == uint64(-target) || target == -1 && v.pid > 1 && v.pid != t.pid
+		if system {
+			match = v.pgid == uint64(target)
+		}
+		if !match {
+			continue
+		}
+		if !system && t.euid != 0 && t.euid != v.uid && t.uid != v.uid && t.euid != v.euid && !(sig == 18 && t.sid == v.sid) {
+			if r != 0 {
+				r = -1
+			}
+			continue
+		}
+		s.post(v, sig, t.pid)
+		r = 0
+	}
+	return r
+}
+
+func (s *namespace) wait(t *process, target int64, flags uint64, consume bool, p *[512]uint64) int64 {
+	// Bits above the Linux unsigned options are internal waitid filters.
+	const noExit = 1 << 32
+	const groupOne = 1 << 33
+	if flags&^(1|2|8|0xe0000000|noExit|groupOne) != 0 {
+		return -22
+	}
+	if t.leader != 0 {
+		t = &s.procs[t.leader]
+	}
+	r := int64(-10)
+	for i := 1; i < len(s.procs); i++ {
+		ch := &s.procs[i]
+		if ch.state == none || ch.leader != 0 || ch.ppid != t.pid || (target > 0 && ch.pid != uint64(target)) ||
+			target == 0 && ch.pgid != t.pgid || target < -1 && ch.pgid != uint64(-target) || flags&groupOne != 0 && ch.pgid != 1 {
+			continue
+		}
+		if flags&1 != 0 {
+			r = 0
+		} else {
+			r = -11
+		}
+		if ch.state == zombie && flags&noExit != 0 {
+			continue
+		}
+		if ch.state != zombie && !(ch.changed && (ch.state == stopped && flags&2 != 0 || ch.state == live && flags&8 != 0)) {
+			continue
+		}
+		pid := ch.pid
+		p[8], p[9], p[10], p[11] = uint64(i), ch.status, ch.uid, ch.state
+		if consume {
+			ch.changed = false
+			if ch.state == zombie {
+				*ch = process{}
+			}
+		}
+		return int64(pid)
+	}
+	return r
+}
+
+func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
+	slot := p[21]
+	if slot == 0 || slot >= uint64(len(s.procs)) {
+		return -22
+	}
+	t := &s.procs[slot]
+	a, b, c := p[4], p[5], p[6]
+	if op == 1 {
+		if slot != 1 || t.pid != 0 {
+			return -16
+		}
+		*t = process{state: live, pid: 1, pgid: 1, sid: 1}
+		s.next = 2
+		t.ticks = b
+		return 1
+	}
+	if t.state == none {
+		return -3
+	}
+	switch op {
+	case 2: // reserve child, return PID + private slot
+		owner := slot
+		if t.leader != 0 {
+			owner = t.leader
+		}
+		if c != 0 && (c != owner || a != 0) {
+			return -22
+		}
+		if a > 64 {
+			return -22
+		}
+		for i := 1; i < len(s.procs); i++ {
+			child := &s.procs[i]
+			if child.state != none {
+				continue
+			}
+			if s.next > 0x3fffffff {
+				return -11
+			}
+			*child = process{state: live, pid: s.next, ppid: s.procs[owner].pid, leader: c, pgid: t.pgid, sid: t.sid, uid: t.uid, euid: t.euid, exit: a, ticks: b, gid: t.gid, egid: t.egid}
+			if c != 0 {
+				child.ppid = s.procs[owner].ppid
+			}
+			s.next++
+			p[8] = uint64(i)
+			return int64(child.pid)
+		}
+		return -11
+	case 3: // cancel unpublished child
+		owner := slot
+		if t.leader != 0 {
+			owner = t.leader
+		}
+		if a < 2 || a >= uint64(len(s.procs)) || s.procs[a].leader != owner && (s.procs[a].leader != 0 || s.procs[a].ppid != s.procs[owner].pid) {
+			return -3
+		}
+		s.procs[a] = process{}
+		return 0
+	case 19: // Only the leader may reap a sibling without wait4.
+		if a < 2 || a >= uint64(len(s.procs)) || s.procs[a].leader != slot {
+			return -3
+		}
+		s.procs[a] = process{}
+		return 0
+	case 4:
+		if t.leader != 0 {
+			return -22
+		}
+		t.status = a
+		t.state = zombie
+		s.childEpoch++
+		s.post(s.find(t.ppid), t.exit, t.pid)
+		for i := 1; i < len(s.procs); i++ {
+			ch := &s.procs[i]
+			if ch.ppid == t.pid && ch.state != none {
+				ch.ppid = 1
+				ch.exit = 17
+				if ch.state == zombie {
+					s.post(&s.procs[1], 17, ch.pid)
+				}
+			}
+		}
+		return 0
+	case 5:
+		p[12] = s.childEpoch
+		return s.wait(t, int64(int32(a)), b, c != 0, p)
+	case 6:
+		p[8], p[9], p[10], p[11] = t.pid, t.ppid, t.pgid, t.sid
+		return int64(t.pid)
+	case 7:
+		for i := 1; i < len(s.procs); i++ {
+			if s.procs[i].pgid == t.pid {
+				return -1
+			}
+		}
+		s.childEpoch++
+		t.sid, t.pgid = t.pid, t.pid
+		return int64(t.sid)
+	case 8, 9, 10:
+		v := t
+		if a != 0 {
+			v = s.find(a)
+		}
+		if v == nil {
+			return -3
+		}
+		if op == 9 {
+			return int64(v.pgid)
+		}
+		if op == 10 {
+			return int64(v.sid)
+		}
+		if b == 0 {
+			b = v.pid
+		}
+		if b >= 1<<31 {
+			return -22
+		}
+		if t != v && v.ppid != t.pid {
+			return -3
+		}
+		if t.sid != v.sid || v.pid == v.sid {
+			return -1
+		}
+		if t != v && v.exec {
+			return -13
+		}
+		if b != v.pid {
+			found := false
+			for i := 1; i < len(s.procs); i++ {
+				if s.procs[i].sid == t.sid && s.procs[i].pgid == b {
+					found = true
+				}
+			}
+			if !found {
+				return -1
+			}
+		}
+		s.childEpoch++
+		v.pgid = b
+		return 0
+	case 11:
+		return s.send(t, int64(int32(a)), b, c != 0)
+	case 12: // dequeue first unmasked signal
+		ready := t.pending &^ a
+		p[8] = t.pending
+		for sig := uint64(1); ready != 0 && sig <= 64; sig++ {
+			bit := uint64(1) << (sig - 1)
+			if ready&bit != 0 {
+				if b == 0 {
+					t.pending &^= bit
+				}
+				p[9] = t.senders[sig]
+				return int64(sig)
+			}
+		}
+		return 0
+	case 13:
+		if a != 0 {
+			if a >= uint64(len(s.procs)) {
+				return -22
+			}
+			if b == 1 {
+				// A scheduler probe never consumes another task's exit.
+				return s.wait(&s.procs[a], int64(int32(c)), p[7], false, p)
+			}
+			p[10] = s.procs[a].pending
+			return 0
+		}
+		p[8], p[9], p[12] = 0, 0, s.childEpoch
+		for i := uint64(1); i < uint64(len(s.procs)); i++ {
+			if s.procs[i].state == live {
+				p[8] |= uint64(1) << (i - 1)
+				if s.procs[i].pending != 0 {
+					p[9] |= uint64(1) << (i - 1)
+				}
+			}
+		}
+		return 0
+	case 14:
+		t.state = stopped
+		s.childEpoch++
+		t.status = a<<8 | 127
+		t.changed = true
+		s.post(s.find(t.ppid), 17, t.pid)
+		return 0
+	case 15:
+		t.exec = true
+		return 0
+	case 16:
+		t.uid, t.euid, t.gid, t.egid = a, b, c, p[7]
+		return 0
+	case 18:
+		if a == 0 || a >= uint64(len(s.procs)) || s.procs[a].state == none {
+			return -3
+		}
+		v := &s.procs[a]
+		p[8], p[9], p[10], p[11] = v.pid, v.ppid, v.pgid, v.sid
+		p[12], p[13], p[14], p[15], p[16] = v.uid, v.gid, v.euid, v.egid, v.ticks
+		return int64(v.state)
+	case 17:
+		other := s.find(a)
+		if other == nil || (t.euid != 0 && other.uid != t.uid) {
+			return -3
+		}
+		p[8], p[9], p[10], p[11] = other.pid, other.ppid, other.pgid, other.sid
+		for i := 1; i < len(s.procs); i++ {
+			if &s.procs[i] == other {
+				return int64(i)
+			}
+		}
+	}
+	return -38
+}
+
+//export glenda_entry
+func Entry(op, arg uint64) uint64 {
+	if arg == 0 || arg&7 != 0 {
+		return ^uint64(13)
+	}
+	return uint64(space.dispatch(op, (*[512]uint64)(*(*unsafe.Pointer)(unsafe.Pointer(&arg)))))
+}

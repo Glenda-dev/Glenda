@@ -1,0 +1,32 @@
+package guest
+
+import (
+	"testing"
+	"unsafe"
+)
+
+func TestGrant(t *testing.T) {
+	p := new(page)
+	call := func(op, a, b, c, d uint64) uint64 {
+		p.header[4], p.header[5], p.header[6], p.header[7] = a, b, c, d
+		return Entry(op, uint64(uintptr(unsafe.Pointer(p))))
+	}
+	const ref = 1<<10 | 15<<5 | 19
+	if call(1, 1, 42, 0, 0) != 0 || call(3, 1, 42, ref, 15) != stale || call(2, 1, 42, ref, 16) != stale || call(2, 1, 42, ref+32, 16) != denied {
+		t.Fatal("unapproved grant")
+	}
+	if call(2, 1, 42, ref, 15) != ref || call(4, 1, 42, ref, 15) != stale {
+		t.Fatal("early publish")
+	}
+	for i := 0; i < 2; i++ {
+		if call(3, 1, 42, ref, 15) != ref || call(4, 1, 42, ref, 15) != 1<<1|1<<2|1<<3|1<<5 {
+			t.Fatal("unexpected net rights")
+		}
+	}
+	if call(6, 1, 43, 0, 0) != stale || call(5, 1, 42, ref, 15) != 0 || call(2, 1, 42, ref, 15) != stale || call(3, 1, 42, ref, 15) != stale {
+		t.Fatal("revived closed session")
+	}
+	if call(6, 1, 42, 0, 0) != 0 || call(1, 2, 42, 0, 0) != 0 || call(2, 2, 42, ref, 15) != stale || call(2, 2, 42, ref+1024, 15) != ref+1024 {
+		t.Fatal("generation rollover")
+	}
+}

@@ -1,0 +1,25 @@
+library glenda.linux@1.0.0
+using glenda.unix@1.0.0 as unix
+
+protocol LinuxExt {
+    1 signal_return() -> () ! unix.UnixError
+    2 log_control(action i32, buf u64, len i32) -> i32 ! unix.UnixError
+    3 arch_control(cmd i32, value u64) -> i64 ! unix.UnixError
+    4 reserved_test(a u64, b u64, c u64, d u64, e u64) -> i64 ! unix.UnixError
+    5 restart() -> () ! unix.UnixError
+    6 key_control(cmd i32, a u64, b u64, c u64, d u64) -> i64 ! unix.UnixError
+    7 syscall_filter(op u32, flags u32, arg u64) -> i64 ! unix.UnixError
+    8 filter_object(cmd u32, attr u64, len u32) -> i64 ! unix.UnixError
+    9 rseq(area u64, len u32, flags u32, sig u32) -> () ! unix.UnixError
+    10 ring_new(entries u32, params u64) -> i32 ! unix.UnixError
+    11 ring_enter(fd i32, submit u32, min u32, flags u32, arg u64, size u64) -> i32 ! unix.UnixError
+    12 tree(dir i32, path u64, flags u32) -> i32 ! unix.UnixError
+    13 move_mount(from i32, path1 u64, to i32, path2 u64, flags u32) -> () ! unix.UnixError
+    14 fs_context(name u64, flags u32) -> i32 ! unix.UnixError
+    15 fs_config(fd i32, cmd u32, key u64, value u64, aux i32) -> () ! unix.UnixError
+    16 fs_mount(fd i32, flags u32, attrs u32) -> i32 ! unix.UnixError
+    17 mount_attr(dir i32, path u64, flags u32, attr u64, size u64) -> () ! unix.UnixError
+    18 sandbox_new(attr u64, size u64, flags u32) -> i32 ! unix.UnixError
+    19 sandbox_add(fd i32, kind u32, attr u64, flags u32) -> () ! unix.UnixError
+    20 sandbox_apply(fd i32, flags u32) -> () ! unix.UnixError
+}

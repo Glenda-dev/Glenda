@@ -1,0 +1,14 @@
+[package]
+name = "glenda-entry"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "glenda-kernel"
+path = "src/main.rs"
+test = false
+bench = false
+
+[target.'cfg(target_os = "none")'.dependencies]
+glenda-arch = { path = "../arch" }

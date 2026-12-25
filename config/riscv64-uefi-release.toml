@@ -1,0 +1,16 @@
+[product]
+name = "glenda-riscv64-uefi"
+targets = ["riscv64"]
+kind = "system"
+profile = "release"
+
+[modules]
+execution = "kernel"
+virtio-blk = "kernel"
+
+[bindings]
+
+[qemu]
+machine = "virt"
+cpus = 4
+memory-mib = 2048

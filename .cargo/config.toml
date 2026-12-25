@@ -1,0 +1,5 @@
+[alias]
+xtask = "run --quiet --package glenda-build --bin glenda --"
+
+[build]
+target-dir = "target/cargo"

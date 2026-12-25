@@ -1,0 +1,188 @@
+//go:build glendaguest
+
+package guest
+
+func (t *task) shared() *task {
+	if t.leader != 0 {
+		return &tasks[t.leader]
+	}
+	return t
+}
+func (p *page) groupSlot(t *task) uint64 {
+	if t.leader != 0 {
+		return t.leader
+	}
+	return p[21]
+}
+func (p *page) getpid(t *task) uint64 {
+	if t.leader != 0 {
+		return t.tgid
+	}
+	return p[22]
+}
+
+// Each task keeps its own kernel register frame, TLS, mask, robust-list
+// pointer and clear-tid address. The leader owns the process-wide state.
+func (p *page) dropThread(slot uint64) bool {
+	owner := p[21]
+	if tasks[slot].leader != owner || p.core(17, slot, 0, 0, 0) < 0 {
+		return false
+	}
+	p.abandonWait(&tasks[slot])
+	rc := p.files(16, 0, 0, 0, 0)
+	if p.core(17, owner, 0, 0, 0) < 0 || rc < 0 || p.core(16, slot, 0, 0, 0) < 0 || p.proc(19, slot, 0, 0, 0) < 0 {
+		return false
+	}
+	tasks[slot] = task{}
+	return true
+}
+func (p *page) dropSiblings() bool {
+	for i := uint64(2); i <= 64; i++ {
+		if tasks[i].leader == p[21] && !p.dropThread(i) {
+			return false
+		}
+	}
+	return true
+}
+func (p *page) hasSiblings() bool {
+	for i := uint64(2); i <= 64; i++ {
+		if tasks[i].leader == p[21] {
+			return true
+		}
+	}
+	return false
+}
+func (p *page) exitOne(t *task, status uint64) uint64 {
+	if t.leader == 0 && !p.hasSiblings() {
+		return p.exit(t, status)
+	}
+	if t.clearTid != 0 {
+		p.set(0, 0)
+		if p.copyout(t.clearTid, 0, 4) == 0 {
+			p.wakeFutex(t, t.clearTid, 1, 0xffffffff, 0, 0)
+		}
+		t.clearTid = 0
+	}
+	if t.leader == 0 {
+		p.abandonWait(t)
+		t.exiting, t.exitCode = true, status
+		return p.schedule()
+	}
+	slot, owner := p[21], t.leader
+	if p.core(17, owner, 0, 0, 0) < 0 || !p.dropThread(slot) {
+		return ^uint64(4)
+	}
+	leader := &tasks[owner]
+	if leader.exiting && !p.hasSiblings() {
+		return p.exit(leader, leader.exitCode)
+	}
+	return p.schedule()
+}
+
+// Wait registration and the expected-value check run without an intervening
+// user return. Only threads sharing this VM may wake its private waiters.
+func (p *page) wakeFutex(t *task, addr, count, mask, move, dst uint64) int64 {
+	var nw, nm uint64
+	for i := uint64(1); i <= 64; i++ {
+		w := &tasks[i]
+		if !w.active || w.waitnr != 98 || w.futexAddr != addr || w.awoken || w.futexMask&mask == 0 || w.shared() != t.shared() {
+			continue
+		}
+		if nw < count {
+			w.awoken = true
+			nw++
+		} else if nm < move {
+			w.futexAddr = dst
+			nm++
+		} else {
+			break
+		}
+	}
+	return int64(nw + nm)
+}
+func (p *page) futex(t *task, addr, flags, val, timeout, addr2, val3 uint64) int64 {
+	if addr&3 != 0 {
+		return -22
+	}
+	op := flags &^ uint64(0x180)
+	mask := uint64(0xffffffff)
+	if op == 9 || op == 10 {
+		mask = uint64(uint32(val3))
+		if mask == 0 {
+			return -22
+		}
+	}
+	if flags&0x100 != 0 && op != 9 {
+		return -38
+	}
+	switch op {
+	case 1, 10:
+		return p.wakeFutex(t, addr, uint64(uint32(val)), mask, 0, 0)
+	case 3, 4:
+		if addr2&3 != 0 || addr2 == addr || int32(timeout) < 0 || int32(val) < 0 {
+			return -22
+		}
+		if op == 4 {
+			if p.copyin(addr, 0, 4) < 0 {
+				return -14
+			}
+			if uint32(p.word(0)) != uint32(val3) {
+				return -11
+			}
+		}
+		return p.wakeFutex(t, addr, val, mask, timeout, addr2)
+	case 0, 9:
+		if t.awoken {
+			t.awoken = false
+			t.futexAddr = 0
+			return 0
+		}
+		if t.futexAddr == 0 {
+			if p.copyin(addr, 0, 4) < 0 {
+				return -14
+			}
+			if uint32(p.word(0)) != uint32(val) {
+				return -11
+			}
+			if timeout != 0 {
+				n := p.duration(timeout, 1000000000)
+				if n < 0 {
+					return n
+				}
+				deadline := uint64(n)
+				if op == 0 {
+					deadline += p.now()
+				} else if flags&0x100 != 0 {
+					wall := uint64(p.core(12, 0, 0, 0, 0))
+					if deadline <= wall {
+						return -110
+					}
+					deadline = deadline - wall + p.now()
+				}
+				if deadline == 0 {
+					return -110
+				}
+				t.deadline = deadline
+			}
+			t.futexAddr, t.futexMask = addr, mask
+		}
+		if t.deadline != 0 && t.deadline <= p.now() {
+			t.futexAddr = 0
+			return -110
+		}
+		if rc := p.beginWait(t, 0); rc < 0 {
+			t.futexAddr = 0
+			return rc
+		}
+		if registrations[p[21]] == 0 {
+			t.futexAddr = 0
+			return -110
+		}
+		rc := p.finishWait(t, 0)
+		if !t.blocked {
+			t.futexAddr = 0
+		}
+		return rc
+	}
+	return -38
+}

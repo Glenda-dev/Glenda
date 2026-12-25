@@ -1,0 +1,14 @@
+[package]
+name = "unix-terminal"
+version = "0.1.0"
+
+[service]
+language = "go"
+targets = ["aarch64", "riscv64", "x86_64"]
+modes = ["kernel"]
+
+[provides]
+resident = "glenda.resident.UnixTerminal@1.0.0"
+
+[requires]
+console = { interface = "glenda.resident.Console@1.0.0", rights = "unix-terminal" }

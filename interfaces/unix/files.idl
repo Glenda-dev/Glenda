@@ -1,0 +1,63 @@
+library glenda.unix@1.0.0
+
+protocol Files {
+    1 read(fd i32, dst u64, count u64) -> u64 ! UnixError
+    2 write(fd i32, src u64, count u64) -> u64 ! UnixError
+    3 open_at(dir i32, path u64, flags u64, mode u32, resolve u64) -> i32 ! UnixError
+    4 close(fd i32) -> () ! UnixError
+    5 close_range(first u32, last u32, flags u32) -> () ! UnixError
+    6 duplicate(old i32, target i32, how u32, flags u32) -> i32 ! UnixError
+    7 duplicate_from(pidfd i32, fd i32, flags u32) -> i32 ! UnixError
+    8 seek(fd i32, offset i64, whence i32) -> i64 ! UnixError
+    9 pread(fd i32, dst u64, count u64, offset i64) -> u64 ! UnixError
+    10 pwrite(fd i32, src u64, count u64, offset i64) -> u64 ! UnixError
+    11 vector_io(fd i32, vec u64, n i32, offset i64, flags u32, form u32) -> u64 ! UnixError
+    12 transfer(src i32, in_pos u64, dst i32, out_pos u64, count u64, flags u32, form u32) -> u64 ! UnixError
+    reserved 13
+    14 control(fd i32, cmd u32, arg u64) -> i64 ! UnixError
+    15 device_control(fd i32, request u64, arg u64) -> i64 ! UnixError
+    16 lock(fd i32, op i32) -> () ! UnixError
+    17 sync_fd(fd i32, scope u32) -> () ! UnixError
+    18 sync_all() -> () ! UnixError
+    19 sync_range(fd i32, off i64, len i64, flags u32) -> () ! UnixError
+    20 truncate(dir i32, path u64, size i64, by_fd bool) -> () ! UnixError
+    21 allocate(fd i32, mode u32, off i64, len i64) -> () ! UnixError
+    22 advise(fd i32, off i64, len i64, advice i32) -> () ! UnixError
+    23 stat_at(dir i32, path u64, flags u32, mask u32, result_addr u64, form u32) -> () ! UnixError
+    24 fs_stats(dir i32, path u64, result_addr u64, form u32) -> () ! UnixError
+    25 access_at(dir i32, path u64, mode u32, flags u32) -> () ! UnixError
+    26 entries(fd i32, buf u64, len u32, form u32) -> i64 ! UnixError
+    27 cwd(dst u64, count u64) -> u64 ! UnixError
+    28 change_dir(dir i32, path u64, by_fd bool) -> () ! UnixError
+    29 change_root(path u64) -> () ! UnixError
+    30 make_dir(dir i32, path u64, mode u32) -> () ! UnixError
+    31 make_node(dir i32, path u64, mode u32, device u64) -> () ! UnixError
+    32 unlink_at(dir i32, path u64, flags u32) -> () ! UnixError
+    33 rename_at(olddir i32, oldpath u64, newdir i32, newpath u64, flags u32) -> () ! UnixError
+    34 link_at(olddir i32, oldpath u64, newdir i32, newpath u64, flags u32) -> () ! UnixError
+    35 symlink_at(text u64, dir i32, path u64) -> () ! UnixError
+    36 readlink_at(dir i32, path u64, buf u64, count u64) -> u64 ! UnixError
+    37 chmod_at(dir i32, path u64, mode u32, flags u32, form u32) -> () ! UnixError
+    38 chown_at(dir i32, path u64, uid u32, gid u32, flags u32, form u32) -> () ! UnixError
+    39 mask(value u32) -> u32 ! UnixError
+    40 times_at(dir i32, path u64, times u64, flags u32, form u32) -> () ! UnixError
+    41 xattr(dir i32, path u64, name u64, data u64, size u64, flags u32, form u32, at_flags u32) -> i64 ! UnixError
+    42 mount(source u64, path u64, fs u64, flags u64, data u64) -> () ! UnixError
+    43 unmount(path u64, flags u32) -> () ! UnixError
+    44 pivot(newroot u64, oldroot u64) -> () ! UnixError
+    reserved 45
+    reserved 46
+    47 mem_file(name u64, flags u32) -> i32 ! UnixError
+    reserved 48
+}
+
+rights Files.all = {
+    read, write, open_at, close, close_range, duplicate,
+    duplicate_from, seek, pread, pwrite, vector_io, transfer,
+    control, device_control, lock, sync_fd, sync_all, sync_range,
+    truncate, allocate, advise, stat_at, fs_stats, access_at,
+    entries, cwd, change_dir, change_root, make_dir, make_node,
+    unlink_at, rename_at, link_at, symlink_at, readlink_at, chmod_at,
+    chown_at, mask, times_at, xattr, mount, unmount,
+    pivot, mem_file
+}

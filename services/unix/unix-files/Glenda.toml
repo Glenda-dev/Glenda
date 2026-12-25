@@ -1,0 +1,19 @@
+[package]
+name = "unix-files"
+version = "0.1.0"
+
+[service]
+language = "go"
+targets = ["aarch64", "riscv64", "x86_64"]
+modes = ["kernel"]
+
+[provides]
+resident = "glenda.resident.UnixFiles@1.0.0"
+
+[requires]
+communication = { interface = "glenda.resident.Communication@1.0.0", rights = "unix-files" }
+unix-process = { interface = "glenda.resident.UnixProcess@1.0.0", rights = "unix-files" }
+unix-socket = { interface = "glenda.resident.UnixSocket@1.0.0", rights = "unix-files" }
+unix-terminal = { interface = "glenda.resident.UnixTerminal@1.0.0", rights = "unix-files" }
+vfs = { interface = "glenda.resident.Vfs@1.0.0", rights = "unix-files" }
+views = { interface = "glenda.resident.Views@1.0.0", rights = "unix-files" }

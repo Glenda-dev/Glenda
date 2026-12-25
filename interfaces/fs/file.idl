@@ -1,0 +1,15 @@
+library glenda.fs@1.0.0
+
+error FileError { NotFound = 1, Denied = 2, Io = 3 }
+
+protocol FileSystem {
+    1 open(size u32, path in bytes[size]) -> grant client<File, read-only> ! FileError
+}
+
+protocol File {
+    1 read(offset u64, count u32, dst out bytes[count]) -> u32 ! FileError
+    2 close() -> () ! FileError
+}
+
+rights FileSystem.lookup = { open }
+rights File.read-only = { read, close }

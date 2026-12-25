@@ -1,0 +1,17 @@
+[package]
+name = "linux-persona"
+version = "0.1.0"
+
+[service]
+language = "go"
+targets = ["aarch64", "riscv64", "x86_64"]
+modes = ["kernel"]
+
+[requires]
+execution = { interface = "glenda.resident.Execution@1.0.0", rights = "linux-persona" }
+unix-files = { interface = "glenda.resident.UnixFiles@1.0.0", rights = "linux-persona" }
+unix-process = { interface = "glenda.resident.UnixProcess@1.0.0", rights = "linux-persona" }
+unix-socket = { interface = "glenda.resident.UnixSocket@1.0.0", rights = "linux-persona" }
+unix-terminal = { interface = "glenda.resident.UnixTerminal@1.0.0", rights = "linux-persona" }
+unix-wait = { interface = "glenda.resident.UnixWait@1.0.0", rights = "linux-persona" }
+vfs = { interface = "glenda.resident.Vfs@1.0.0", rights = "linux-persona" }

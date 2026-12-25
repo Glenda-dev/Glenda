@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Exercise sparse reservations, CoW and full-loan RX copies on a private root."""
+
+import argparse
+from functools import partial
+from pathlib import Path
+import subprocess as sp
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+sys.path[:0] = [str(HERE.parent / "alpine"), str(HERE.parents[1] / "tools/selfhost")]
+from console import Guest, IMAGE, TARGET, copy_layer, require  # noqa: E402
+from run import command  # noqa: E402
+
+
+def probe(arch, image, disk, output, memory_mib):
+    output.mkdir(parents=True, mode=0o700, exist_ok=False)
+    root = TARGET / "alpine" / arch / "probe-sysroot"
+    lib = root / "usr/lib"
+    sp.run([
+        "clang", f"--target={arch}-linux-musl", f"--sysroot={root}", "-fuse-ld=lld",
+        "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIE", "-pie",
+        "-nostartfiles", "-nodefaultlibs", "-Wl,-z,now,-z,relro,-z,noexecstack",
+        f"-Wl,--dynamic-linker=/lib/ld-musl-{arch}.so.1", lib / "Scrt1.o",
+        lib / "crti.o", HERE / "vm.c", lib / "libc.so", lib / "crtn.o",
+        "-o", output / "vmprobe",
+    ], check=True)
+    with tempfile.TemporaryDirectory(dir=output) as td:
+        layer = Path(td) / "vm.ext4"
+        copy_layer(disk, layer)
+        data = Path(td) / "vm.data"
+        data.write_bytes(bytes((i * 73 + (i >> 12) + (i >> 20)) & 255 for i in range(4 << 20)))
+        sp.run(["debugfs", "-w", "-f", "-", layer], cwd=td, check=True,
+               input=b"write ../vmprobe /vmprobe\nset_inode_field /vmprobe mode 0100755\n"
+                     b"write vm.data /vm.data\n")
+        builder = partial(command, memory_mib=memory_mib, persist=True) if memory_mib != 2048 else None
+        with Guest(arch, output / "run", layer, image, cmd_builder=builder) as guest:
+            guest.expect("/ # ", timeout=180)
+            status, console = guest.command("/vmprobe", timeout=120, status=None)
+            require(status == 0 and "GLENDA_VM_PASS" in console.splitlines(), console)
+            guest.send("exit 0")
+            guest.finish(90)
+        sp.run(["e2fsck", "-fn", layer], check=True, stdout=sp.DEVNULL)
+    print(arch, memory_mib, "MiB VM probe passed")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("arch", choices=("aarch64", "riscv64"))
+    parser.add_argument("--image", type=Path, default=IMAGE)
+    parser.add_argument("--disk", type=Path, required=True, help="source disk, cloned before use")
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--memory-mib", type=int, default=16384)
+    args = parser.parse_args()
+    probe(args.arch, args.image.resolve(), args.disk.resolve(), args.output.resolve(), args.memory_mib)
