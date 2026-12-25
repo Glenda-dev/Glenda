@@ -1,0 +1,206 @@
+{
+  "image": "cf84aac86dee6a0cffcc95aae587c6e384a545b42673fe06797762f2fa5b508c",
+  "results": {
+    "aarch64": {
+      "shm": {
+        "probe": "f730b467c8dfc51d612652f31e447450ddb88eafdf5e9840612793cd3d4db258",
+        "fsck": 0,
+        "report": "1092b315338832eddf98d84f0ca9c070607bf12e2950109c664cfd9a0de32edd",
+        "serial": "3f610beccca387238e74f7cee2f6f26d8f9430e319987a7edb2bab7020b29187",
+        "fsck_log": "db95c1e987bb9e27826a12ce921dcacb467563e6dafb5c9b8a0a5775e039f2ce",
+        "layer": "6e72a5d23cf2f562c90a4b42b42ec376246ef26ce80596300368d8d6d6789f18"
+      },
+      "sync_range": {
+        "probe": "d1182efe5f2c28fb1dd0368822612000f81ff5ab0d16ab5e453ddfd0ed405299",
+        "fsck": 0,
+        "report": "55a7fb372e0b0120a1372474641e6190c3e62a07f0517c9be0120cc2416d1955",
+        "serial": "0e305eda0079011c63c60673a02d56d981cfb0df0d4afb75352ba103540b2ac9",
+        "fsck_log": "3a13282fb7be0b774294df7df09f917b0da6cdb839d3dcfb0e3f13c5a80a15d3",
+        "layer": "c0ea075c2cf77ac9c52a8832ffec710ab94450405b745ec7923e740387d72ae3",
+        "checkpoints": 3
+      },
+      "local": {
+        "report": "175eea5519330f740eeb349205910ae99a1718ae77ea870426f074bb90b72c2d",
+        "version": "18.7-r1",
+        "index": "1929289d35876080211d46da104843cbbf095e8bd9af84b9764e3f9e190b1da5",
+        "auth": "peer",
+        "install": {
+          "fsck": 0,
+          "tally": 3,
+          "enosys": [],
+          "serial": "4c95ed9cf590aa1276d5fcf12e46ee89122bb02e4389980178d7d2fe403664cf",
+          "fsck_log": "28ab10d06c7c3d6d498d15e30b60ee4789e236f203c642f071cdc0854d02b187",
+          "layer": "1adc0e10375f1e722dc281c040305ff59c51af370f12d1051dc79200ce1e9902",
+          "observed_wake_pairs": 1
+        },
+        "reboot": {
+          "fsck": 0,
+          "tally": 3,
+          "enosys": [],
+          "serial": "a7635d071d1abccb4e95e3d5532b02dadc74ca54fb0448a3a9b03d04617cd638",
+          "fsck_log": "bf0c9161e78d427cd0d392967f172853cbc8d5720938e1ccf864be70c20cdea3",
+          "layer": "1a84670800db48a2f7dd51fefa65cc343aecd3135596356bade034f1e0b9cf6b",
+          "observed_wake_pairs": 0
+        }
+      },
+      "tcp": {
+        "report": "ba0b6019900a3f1a63e82da309f6cfb1c03452f454af4c7f32581df852c428fb",
+        "version": "18.7-r1",
+        "index": "1929289d35876080211d46da104843cbbf095e8bd9af84b9764e3f9e190b1da5",
+        "auth": "scram",
+        "install": {
+          "fsck": 0,
+          "tally": 3,
+          "enosys": [],
+          "serial": "e45857ce8b625be424a44a0031d3213b406c6ba832685e04030d975a08919f4a",
+          "fsck_log": "e7ddb80d934eb80fe72602d333d52f4330627b18d87bbc9c45e626d442bc69d6",
+          "layer": "56076a1c5a11cb51d9c9593665a5708c05f449ea9f9542138e5ac274af6017bd",
+          "observed_wake_pairs": 0
+        },
+        "reboot": {
+          "fsck": 0,
+          "tally": 3,
+          "enosys": [],
+          "serial": "65ad1d0c82396f5beedc02b2c33f6a3825c7e08b5590cc9f32b8b3b2b978a62a",
+          "fsck_log": "eb8192596dac20cf251952cc38c295cf8ac8a4d37c9dc48e598be47ae1252b7b",
+          "layer": "a6332ed610da9a3a2c2a418a1ff3ae6fb8f73a15079464a735d881190faf825d",
+          "observed_wake_pairs": 0
+        }
+      }
+    },
+    "riscv64": {
+      "shm": {
+        "probe": "59f755523545c829834e45e254883487868a0c818f1b77a2d0e356cd1c3d61ff",
+        "fsck": 0,
+        "report": "b7b3f765483f64f7f95be14a9f939b99b74368a12c041eda6f5cc24c226bd853",
+        "serial": "f20df30d079b60b6cd2a58037dcfbfa330c6714b23299e544dd9593762fc4987",
+        "fsck_log": "af02ff3873522a2496d9b0a3005fdff3fe9d99f4375ad22226df4057cbd6da3c",
+        "layer": "427747739c0e0310d7ea99eeb158b72cf06e259351af98d5a062a0173c346d3b"
+      },
+      "sync_range": {
+        "probe": "eb53882a8ff0f84154f7e4dde98174039b669869a955ddd86cdc136ae0d0c34e",
+        "fsck": 0,
+        "report": "3d5f2b0e2444c8ec8e5e222ce6707f9fba77760f52ad1f0512fec55dff806a59",
+        "serial": "68424c33cd5e04c474596a3085bb10d07b0f547eff628cbebb15a8727671931e",
+        "fsck_log": "9e81dd6fc122c218aea09d6f4d9d060d97874070e52cdc186809a78558cca30c",
+        "layer": "d46f24e2ba04977101934338af7431e5bcbd1502e15f848fd5cbbea49ddf6f05",
+        "checkpoints": 3
+      },
+      "local": {
+        "report": "59e2969ce7f69af2dfb7e46ef038974d609c8cd776aac1bc3dec7f33b059705a",
+        "version": "18.7-r1",
+        "index": "a17170f42e2343de18605b935a3f31d1ab202bcb483b9be8b2d8643cb0a9c4f7",
+        "auth": "peer",
+        "install": {
+          "fsck": 0,
+          "tally": 3,
+          "enosys": [],
+          "serial": "d0309660d4701ab9ef041314f4298a7752856ca9b9a10cb5a667d757c5394414",
+          "fsck_log": "863665e5597ac516f633dd3b371f438b0babee19e0c2d0553f642eefc49e8872",
+          "layer": "a0bc229f9d2280164813dab9303d64ef73c8951c987b45323c208c56e7250153",
+          "observed_wake_pairs": 1
+        },
+        "reboot": {
+          "fsck": 0,
+          "tally": 3,
+          "enosys": [],
+          "serial": "1c98b59471d53a82b9eabb1e776bc414f764fd8b5528d6d19720948df3669ce9",
+          "fsck_log": "c8ef168dd286d13cdbafd9893eeca6b96f3587ee14c49fe7e23a8e0300ed933f",
+          "layer": "706f3f704f1e7387d53be1e29f2ce4c8a162b1d50606a6154f09a560e6eea449",
+          "observed_wake_pairs": 0
+        }
+      },
+      "tcp": {
+        "report": "07ff1d26c9a24ee47e52f84af0f49ac84f6a3e00b595fa07ed0fe8f710e3f77a",
+        "version": "18.7-r1",
+        "index": "a17170f42e2343de18605b935a3f31d1ab202bcb483b9be8b2d8643cb0a9c4f7",
+        "auth": "scram",
+        "install": {
+          "fsck": 0,
+          "tally": 3,
+          "enosys": [],
+          "serial": "0956772db06d97c7cc741df1a3bffb9c8a9ab38b8af062ee61d4b90d0e4137bf",
+          "fsck_log": "a2408336ddc9a3413de53ad1833597aa05fa65d3121f1b952b3dc982b721ed3c",
+          "layer": "30207bf64b58bcf80728a7e9a6d727d99c2ef123d5273cb921f0a44cb7bf5122",
+          "observed_wake_pairs": 1
+        },
+        "reboot": {
+          "fsck": 0,
+          "tally": 3,
+          "enosys": [],
+          "serial": "a370a14f894dab408b3aeb5a9a8beb6d0913779a91991623651437376b06197c",
+          "fsck_log": "7c5306ea46ccd85266447280dd3bd0417620a9f65d638f64c0be4974785cd062",
+          "layer": "fbb1ca3715cd75e8c920b64744fc35910c86dc4def6f3c5092cafd8abc269e74",
+          "observed_wake_pairs": 0
+        }
+      }
+    },
+    "x86_64": {
+      "shm": {
+        "probe": "94c992a6159e4febffdbb328c1500f739c17e2242063343357dc6d542152f8b8",
+        "fsck": 0,
+        "report": "72b00f5d25f44ada70f8ddb86f7e09f7b844cfd7422d24208a0cc53b4cd64327",
+        "serial": "9961eaf8c822a44a8ff08d38de83c7a1545cdca20ba8494359366d99acdb07b7",
+        "fsck_log": "731f4fc9849ce0be7040a8d9630ca6cd3f3bda345d8a8a2b41527e7c15fbb70a",
+        "layer": "a561d62725a2f55c99725a9e3373c8179738b5aeec9c19dff2ec00acfa13a0c8"
+      },
+      "sync_range": {
+        "probe": "6ac1ad4409e84379d888c103acf4d8aee67674c26f2854e4ce5d8bcfced7067d",
+        "fsck": 0,
+        "report": "a30d56552c7a1336a402201c5e006569aa58e99541a4bd62c0c02a811ebf37e1",
+        "serial": "0cd57e5d3dc8b0be0df7f5cf1933c378b8947a202e03f333abb8bc58b7063d5d",
+        "fsck_log": "84be35716bbc35b198314174e8f6fcfad8afbe8209b8152d7ba1ca435c6cdee1",
+        "layer": "36710961be065afaa34037c977a5d7f010e3ac1f12f0c9538431cb6c4d1bb84a",
+        "checkpoints": 3
+      },
+      "local": {
+        "report": "bad17fe7700a43faef4878f8d78629a44f956010760d5c7e657af48ea6636a1d",
+        "version": "18.7-r1",
+        "index": "08967caab1901336c6c3378bb9130cb275f2bcebe99ba616685adef7dfd469da",
+        "auth": "peer",
+        "install": {
+          "fsck": 0,
+          "tally": 3,
+          "enosys": [],
+          "serial": "f5c3939a370dfd2abd95dce7ad416e5ac74f34f1a4b71518009e0cba7c48b7f3",
+          "fsck_log": "736e776c17e29786e69eb1a4dc5785104bdb533cbacbba6cf12e6721daeae98d",
+          "layer": "011036f6e52c820ea1d9d4782ab2c4e27716fcf871b195cb5ac40bc1bff371f3",
+          "observed_wake_pairs": 0
+        },
+        "reboot": {
+          "fsck": 0,
+          "tally": 3,
+          "enosys": [],
+          "serial": "061ae2c2ca078e4d757ecd46dd7228426aa05bcae8168eac8ebdb24d3b89f4f4",
+          "fsck_log": "dbd06e8b20200a00f7d83215f097c800276a5220248470823a1dce89ff91fa49",
+          "layer": "d33c7bfa860648deb38f4e799d90d914b7447ab48f288a9842c9b7a98dc12391",
+          "observed_wake_pairs": 1
+        }
+      },
+      "tcp": {
+        "report": "d50dcea8ae1eb726828d91d94cf4a1e560a32e046a26fd64bf3f4991ca713177",
+        "version": "18.7-r1",
+        "index": "08967caab1901336c6c3378bb9130cb275f2bcebe99ba616685adef7dfd469da",
+        "auth": "scram",
+        "install": {
+          "fsck": 0,
+          "tally": 3,
+          "enosys": [],
+          "serial": "b3e6f2ef939e5e7f16e818a1f59cfd002b52a838d6cf0bd114b7d9b7c9939cd5",
+          "fsck_log": "4081440e4fe0b2e90a4f599ba4c7fb2178ef6f1a30c2f23c977d74c30791a257",
+          "layer": "59427382e83953e7921328e05e0e3de996765979390dedb9d945c8583624cf1c",
+          "observed_wake_pairs": 1
+        },
+        "reboot": {
+          "fsck": 0,
+          "tally": 3,
+          "enosys": [],
+          "serial": "82a0a878c837dfb43f9f1544b6a581f722bf929ac741dd06c9e96318f3801223",
+          "fsck_log": "e4e839cb4b73e291f66aa4e51a07b022ca32c859ea5025a72820a174a70b0bc0",
+          "layer": "a2b83d4dc75cb3434d5dc085747d409bbe09b4f48ee81c236082cf56be083ca2",
+          "observed_wake_pairs": 0
+        }
+      }
+    }
+  }
+}

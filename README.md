@@ -37,7 +37,7 @@ python3 -B tools/selfhost/ssh.py aarch64 --server openssh --shell
 
 Use `riscv64` or `x86_64` for the other targets. [SSH checks](tests/ssh/README.md)
 cover privilege separation, public-key login, binary transfers, an interactive
-PTY and cleanup. [Common applications](tests/apps/README.md) and the
+PTY and cleanup. [Application checks](tests/apps/README.md), [PostgreSQL transactions](tests/apps/postgres.md) and the
 [GitHub-based guest rebuild](tools/selfhost/README.md) have separate procedures.
 The latter builds the kernel, UEFI loaders and modules, exports the media
 after shutdown and checks a new firmware boot on each selected architecture.
@@ -45,16 +45,16 @@ The optional Linux build uses a separate work volume.
 
 ## Run the verified local bundle
 
-This workspace includes a private [test archive](target/bundles/glenda-alpine-3.25.1-c1ee02e7f2a4.tar.zst),
-its [checksum](target/bundles/glenda-alpine-3.25.1-c1ee02e7f2a4.tar.zst.sha256) and
-the [extracted files](target/bundles/glenda-alpine-3.25.1-c1ee02e7f2a4/README.md).
+This workspace includes a private [test archive](target/bundles/glenda-alpine-3.25.1-cf84aac86dee.tar.zst),
+its [checksum](target/bundles/glenda-alpine-3.25.1-cf84aac86dee.tar.zst.sha256) and
+the [extracted files](target/bundles/glenda-alpine-3.25.1-cf84aac86dee/README.md).
 These generated files live under the ignored `target/` directory. A new
 checkout can use the build commands below. The local launcher needs Linux,
 Python 3.11+, QEMU system emulation, OpenSBI and the EDK II files listed
 under [host setup](#host-setup).
 
 ```sh
-cd target/bundles/glenda-alpine-3.25.1-c1ee02e7f2a4
+cd target/bundles/glenda-alpine-3.25.1-cf84aac86dee
 sha256sum -c SHA256SUMS
 python3 run.py aarch64 --ssh
 python3 run.py riscv64 --ssh-command 'uname -m'

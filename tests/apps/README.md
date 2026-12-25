@@ -1,5 +1,7 @@
 # Alpine 应用实测
 
+[PostgreSQL 18](postgres.md) 和 [Valkey](valkey.md) 使用独立的服务端验收流程，包含安装、工作负载和同盘重启。PostgreSQL 的 18 次引导还覆盖共享内存、范围写回、Unix 对端凭据、回环 SCRAM、真实行锁等待与事务回滚。
+
 在仓库根目录运行。需要已准备好的待测架构的 `target/alpine/<arch>/system.ext4` 及其清单、动态网络探针、`target/image/glenda-alpine/release/universal/` 通用引导镜像、QEMU 和固件。宿主须能访问 Alpine 公网仓库，使用 Python 3.11 或以上、debugfs、e2fsck。将亲和性调整到可用 CPU，每次使用新的目录名。
 
 ```sh

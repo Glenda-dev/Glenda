@@ -44,10 +44,13 @@
 | [e6889a0](https://github.com/Glenda-dev/Glenda/commit/e6889a0aee0afd95ce31f3e70ed191cbcac0f2bb) | [63/63](acceptance/e6889a0aee0a/main-public.json) | [30/30](acceptance/e6889a0aee0a/supplement-public.json) | 812,604 | `131b49a2d33f` |
 | [0c688a7](https://github.com/Glenda-dev/Glenda/commit/0c688a71fc1ae12a5e2dd9df61edd73cac670752) | [63/63](acceptance/0c688a71fc1a/main-public.json) | [30/30](acceptance/0c688a71fc1a/supplement-public.json) | 812,741 | `37fec06b70fa` |
 | [7ea7bda](https://github.com/Glenda-dev/Glenda/commit/7ea7bda89f2df74f81cf3f597bb295e0feb431a6) | [63/63](acceptance/7ea7bda89f2d/main-public.json) | [30/30](acceptance/7ea7bda89f2d/supplement-public.json) | 812,490 | `c1ee02e7f2a4` |
+| [cd8c809](https://github.com/Glenda-dev/Glenda/commit/cd8c809f1435f819f1f25625206b38439da5aa9c) | [63/63](acceptance/cd8c809f1435/main-public.json) | [30/30](acceptance/cd8c809f1435/supplement-public.json) | 813,504 | `cf84aac86dee` |
 
 `f2ab93d` 的同一映像另有 [18 次应用启动记录](../../tests/apps/integration-results.json)，覆盖 60 个 HTTP 响应和 12 次 OpenSSH 登录。三架构 [本机试用包](../../target/bundles/glenda-alpine-3.25.1-c93b8b57f03b.tar.zst) 的 SHA-256 为 `7f089df1df6a928723f6164c170b862066910c67086f35d1387145fdc24c8a94`。从归档重新解压后分别启动，核验 Alpine 版本、架构、PID 1、同步写入和读回。破坏启动盘内容后，启动器拒绝运行。该归档沿用上面的本机私有分发限制。
 
 `7ea7bda` 的[本机 SSH 试用包](../../target/bundles/glenda-alpine-3.25.1-c1ee02e7f2a4.tar.zst)使用 [7f4f50a 的打包器](https://github.com/Glenda-dev/Glenda/commit/7f4f50a)，未重建已验收的启动盘和初始卷。归档 SHA-256 为 `ccdc931d57bed907d0df1616ae5a48b522e04ecbf0a83e2d3316348f2bd9ff81`。三个目标均从解压目录验证了串口、SSH 伪终端退出码 23、1,024 字节二进制传输、分离标准输出和错误输出、远程命令退出码 37 及临时密钥清理。篡改离线包后，宿主预检和来宾 apk 验签分别拒绝安装。归档沿用上述私有分发限制，未包含后续 PostgreSQL 所需的共享 futex 修复。
+
+`cd8c809` 的[本机 SSH 试用包](../../target/bundles/glenda-alpine-3.25.1-cf84aac86dee.tar.zst)的 SHA-256 为 `c5e000ebee94a52f125c2320ae3125adb0437b56679767053568635d77733594`。从重新解压的只读输入分别运行三个目标，重复了串口、SSH、二进制传输、退出码、两层坏包拒绝和清理检查。离线包供来宾安装 Dropbear，PostgreSQL 从签名的 Alpine 仓库另装。与同盘 [PostgreSQL 验收](../../tests/apps/postgres.md)的 18 次应用引导分开计数。
 
 ## 复现和独立复核
 
