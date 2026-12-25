@@ -93,3 +93,35 @@ func TestRunStopsAtNextSubtree(t *testing.T) {
 		}
 	}
 }
+
+func TestRegionCopyBoundaries(t *testing.T) {
+	lengths := []int{
+		0, 1, 7, 8, 63, 64, 127, 128, 255, 256, 257, 319, 320, 321,
+		block - 1, block, block + 1, 65535, 65536, 65537, 4<<20 + 3,
+	}
+	for _, n := range lengths {
+		gap := (n + 7) &^ 7
+		offsets := [][2]int{
+			{8, 8}, {8, 16}, {16, 8}, // Same bytes and both overlap directions.
+			{8, 8 + gap}, {8 + gap, 8}, // Disjoint, both ends word aligned.
+			{8, 9 + gap}, {9 + gap, 8}, {9, 9 + gap}, // One or both ends unaligned.
+			{8, 8 + n}, {8 + n, 8}, // Exactly adjacent, in either order.
+		}
+		original := make([]byte, n+gap+24)
+		for j := range original {
+			original[j] = byte(j*47 + j/31)
+		}
+		data, want := make([]byte, len(original)), make([]byte, len(original))
+		d := region{base: unsafe.Pointer(&data[0])}
+		for _, pair := range offsets {
+			dst, src := pair[0], pair[1]
+			copy(data, original)
+			copy(want, original)
+			copy(want[dst:dst+n], want[src:src+n])
+			d.copyFrom(uint64(dst), d, uint64(src), uint64(n))
+			if !bytes.Equal(want, data) {
+				t.Fatalf("copy %v length %d changed the wrong bytes", pair, n)
+			}
+		}
+	}
+}

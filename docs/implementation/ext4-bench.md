@@ -124,3 +124,67 @@ done
 ```
 
 `compare` 可以单独重放保存的记录。提供 `--images` 时另外验证两份介质目录及模块差异。回放时临时根盘已经被删除，使用本地保存的磁盘检查结果。复核介质本身的持久性需要重新运行 `run`。宿主 Go 微基准只涵盖分配、写入和释放，不含服务调用、JBD2 或虚拟设备开销。
+
+## 大块复制与编译器装载
+
+在 `e6889a0` 上单独替换 [region.copyFrom](../../services/fs/ext4/guest/alloc.go)。这组实验与上面的分配器比较使用不同的基线。LLGo 构建的 ARM64 服务原先在对齐路径中每轮移动一个机器字。现在，源和目标均按 8 字节对齐、互不重叠且至少有 256 字节时，每轮复制 8 个 64 位字。末尾不足 64 字节及其他请求继续使用 Go `copy`。三架构服务反汇编中该循环均使用整数寄存器。没有增加跨请求缓存或更改授权、页权限、CoW、脏位、提交和同步规则。
+
+[边界测试](../../services/fs/ext4/guest/bulk_test.go)用 21 种长度和 10 种偏移组合，将包含两端保护字节的整个缓冲区与 `copy` 对照。每次重新初始化，覆盖相邻、双向重叠、非对齐、256 字节门槛、页边界、64 KiB 以及 4 MiB 加 3 字节。宿主 `go test -race -count=1 ./services/fs/ext4/...` 通过。另运行 `go test -count=1 -skip '^TestBuildVolumes$' ./tests/guestjournal`，包括日志重放和断电测试，本轮未新建 4、6、8 GiB 几何测试卷。
+
+### 三架构读写
+
+[脱敏样本](ext4-copy-results.json)记录了介质、探针和串口摘要、每轮原始耗时与编译产物摘要。A 为对照，B 为改动。QEMU 11.2.0 TCG，单 vCPU，宿主亲和性 CPU 32。每架构 2 GiB RAM、256 MiB 根盘，按 AB、BA 各做一对无插桩引导，各对仅 ext4 服务模块不同。每次引导的 64 KiB 读、写各测 5 轮，每轮 128 次。JSON 的 `micro` 中各架构的 `boots` 数组保存读写整轮纳秒数，先取每次引导的中位数除以 128，再取同版两次引导的中位数。`median_ns_per_op_ABBA` 保存 13 项负载各次引导的每操作中位纳秒数。下表为每次操作的微秒数，箭头为 A → B。最后一列是 13 项负载的加速比几何平均。
+
+| 架构 | pread | pwrite | fork_exec_wait | fdatasync 4 KiB | 几何平均 |
+|---|---:|---:|---:|---:|---:|
+| ARM64 | 214.15 → 187.53 | 290.12 → 263.35 | 25501.99 → 26062.12 | 2648.29 → 2604.18 | 1.0171× |
+| RV64 | 108.96 → 99.59 | 176.83 → 168.56 | 25383.99 → 24443.61 | 2348.92 → 2408.35 | 1.0127× |
+| AMD64 | 161.83 → 151.94 | 235.95 → 231.77 | 26138.21 → 26210.39 | 2429.09 → 2476.04 | 1.0027× |
+
+两轮中三种架构的读写耗时都降低。其他负载存在退化，例如 ARM64 的 fork_exec_wait 增加 2.2%，RV64 的 fdatasync 增加 2.5%，AMD64 的 fstat 增加 2.8%。两对样本不足以说明小幅变化具有统计显著性。
+
+### ARM64 的大库映射与真实 clang 命令
+
+另建一对两侧均带同样计时点的 ARM64 介质。在 Linux persona 的文件 mmap 中用 `p.now()` 围住建图、每次 `files(18)` 读取、`core(4)` 复制到用户页和最终 `core(3)` 设权。映射完成后输出计时，仅记录至少 1 MiB 的文件映射。另在 exec 中记录参数、ELF、栈和提交阶段。计时有额外开销。下面的结果不能直接和无插桩引导混合。
+
+先在 2 GiB 来宾的私有小卷上截取 `libLLVM.so.23.1` 开头 64 MiB，SHA256 为 `af6ecc071f4721716c4ff0fc6e0a200bdba8b725525b66f2ec894e9c43430f6b`。每轮依次做只读、RX、RW 转 RX 三种私有映射，核对每页首尾字节的累积摘要后解除映射，循环五轮。两对引导中 RX mmap 中位耗时分别为 156.13 → 130.19 和 152.26 → 131.19 毫秒，读取段为 54.35 → 30.33 和 53.93 → 31.57 毫秒。每次引导后私有卷通过 `e2fsck -fn`。JSON 的 `llvm_rx` 保留各轮 RX 结果。
+
+随后在 10 GiB 来宾上用同一份 4 GiB 工具链根盘，四次分别以 `snapshot=on` 启动。6 和 8 GiB 配置在启动时拒绝此卷，未产生编译样本。无盘诊断显示 8 GiB 配置最大的连续授权只有 4294860800 字节。所有成功启动在 `/tmp` 写入 `int main(void){return 0;}` 加换行，按表中顺序执行，逐条核对退出码。四次产生的 `cc.o` 和 `cc` 各自 SHA256 完全相同，原盘在每次启动前后摘要不变，两对启动后均通过只读 `e2fsck -fn`。快照退出即丢弃，未检查快照内的崩溃恢复。
+
+表中每格为 **宿主相邻命令输入间隔 / 来宾读取大库累计耗时**，单位毫秒，按实际引导顺序排列。输入间隔包含串口及 shell 提示符等待。读取仅累计大于 64 MiB 的偏移零私有 RX 映射，包括编译器和链接器子进程。JSON 的 `clang` 中每个 `rows` 对应 `clang_commands`，首列为间隔毫秒，其余各列为来宾纳秒，列名见 `clang_fields`。
+
+| 命令 | A1 | B1 | B2 | A2 |
+|---|---:|---:|---:|---:|
+| clang --version 首次 | 5844 / 299 | 2523 / 218 | 2323 / 224 | 2813 / 275 |
+| clang --version 再次 | 2025 / 231 | 2039 / 137 | 2158 / 138 | 2127 / 256 |
+| ld.lld --version | 1397 / 148 | 1297 / 87 | 2738 / 88 | 1457 / 149 |
+| clang -c cc.c -o cc.o | 4001 / 230 | 2593 / 140 | 3229 / 142 | 3144 / 261 |
+| clang -fuse-ld=lld cc.c -o cc 并运行产物 | 9143 / 630 | 7701 / 378 | 7909 / 398 | 8033 / 663 |
+
+每对大库读取耗时都下降，命令总时间受其他阶段影响。A1 首次启动时，仅将两个库写入用户页就耗时 4340 毫秒，A2 为 1180 毫秒。B2 的 lld 总时间比 A2 高 88%，编译单个目标文件也高 2.7%。宿主同时运行其他任务。该实验不足以推断完整 Linux 构建、裸机或 KVM 的端到端加速。
+
+### 重做无插桩对照
+
+按上文复现章节准备离线依赖及三架构 Alpine 夹具。以下命令在新的目录中重用依赖，两侧使用同一构建路径。补齐注释和测试后，在同一目录重建试验版得到的通用镜像与受测镜像逐字节相同。原始串口与本机启动路径留在本地，公开的 JSON 可用于复算统计量，不能代替完整串口验收。
+
+```bash
+set -euo pipefail
+D=$(mktemp -d "$PWD/target/ext4-copy.XXXXXX")
+mkdir "$D/src"
+git archive e6889a0aee0afd95ce31f3e70ed191cbcac0f2bb | tar -x -C "$D/src"
+mkdir -p "$D/src/target/host"
+for f in keys llgo tools; do ln -s "$PWD/target/host/$f" "$D/src/target/host/$f"; done
+export CARGO_NET_OFFLINE=true GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local
+export GLENDA_LLGO_REV=$(cat target/host/llgo/revision)
+export GLENDA_BUILD_JOBS=3 CARGO_BUILD_JOBS=3 GOMAXPROCS=4
+for v in before after; do
+    if [[ $v == after ]]; then
+        cp services/fs/ext4/guest/alloc.go "$D/src/services/fs/ext4/guest/"
+    fi
+    (cd "$D/src" && cargo xtask --offline media riscv64-alpine aarch64-alpine x86_64-alpine)
+    cp -a "$D/src/target/image/glenda-alpine/release/universal" "$D/$v"
+done
+taskset -c 32 python3 -B tests/bench/compare.py --repetitions 2 \
+    --before "$D/before" --after "$D/after" --output "$D/pairs" aarch64 riscv64 x86_64
+python3 -B tests/bench/replay.py "$D/pairs" --before "$D/before" --after "$D/after"
+```

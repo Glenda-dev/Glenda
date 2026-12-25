@@ -28,8 +28,27 @@ func (d region) set32(pos, v uint64) { *(*uint32)(d.ptr(pos)) = uint32(v) }
 func (d region) clear(pos, n uint64) {
 	clear(unsafe.Slice((*byte)(d.ptr(pos)), n))
 }
+
+// copyFrom moves n bytes within the checked disk and transfer regions.
+// The ARM64 guest memmove loops a word at a time. Group aligned, disjoint
+// runs into 64-byte batches. Both unsigned distances must cover n so either
+// address can come first. Keep copy's overlap semantics for all other moves.
 func (d region) copyFrom(pos uint64, b region, off, n uint64) {
-	copy(unsafe.Slice((*byte)(d.ptr(pos)), n), unsafe.Slice((*byte)(b.ptr(off)), n))
+	dst, src := d.ptr(pos), b.ptr(off)
+	if n >= 256 && (uintptr(dst)|uintptr(src))&7 == 0 &&
+		uintptr(dst)-uintptr(src) >= uintptr(n) && uintptr(src)-uintptr(dst) >= uintptr(n) {
+		i := uint64(0)
+		for ; i <= n-64; i += 64 {
+			a := (*[8]uint64)(unsafe.Add(dst, i))
+			x := (*[8]uint64)(unsafe.Add(src, i))
+			*a = *x
+		}
+		if i == n {
+			return
+		}
+		dst, src, n = unsafe.Add(dst, i), unsafe.Add(src, i), n-i
+	}
+	copy(unsafe.Slice((*byte)(dst), n), unsafe.Slice((*byte)(src), n))
 }
 
 func (d region) sealInode(num, i uint64) {
