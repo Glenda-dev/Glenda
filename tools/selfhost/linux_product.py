@@ -4,7 +4,9 @@ import hashlib
 from pathlib import Path
 import struct
 
+GUEST_ARCH = {"aarch64": "arm64", "x86_64": "x86_64", "riscv64": "riscv"}
 TARGETS = {
+    "riscv": (243, "arch/riscv/boot/Image"),
     "arm64": (183, "arch/arm64/boot/Image"),
     "x86_64": (62, "arch/x86/boot/bzImage"),
 }
@@ -19,7 +21,7 @@ def artifacts(arch):
     return (".config", "vmlinux", TARGETS[arch][1])
 
 
-def elf_entry(path, machine):
+def elf_entry(path, machine, prefix=None):
     size = path.stat().st_size
     with path.open("rb") as stream:
         header = stream.read(64)
@@ -39,7 +41,15 @@ def elf_entry(path, machine):
                 check(length <= mem and start + length <= size, "truncated vmlinux segment")
                 # The 64-bit x86 kernel uses the physical entry address.
                 base = pa if machine == 62 else va
-                executable |= bool(flags & 1) and base <= entry < base + length
+                if flags & 1 and base <= entry < base + length:
+                    executable = True
+                    if prefix is not None:
+                        # RV64 Image starts at the ELF _start entry.
+                        check(entry - base + len(prefix) <= length, "short ELF entry")
+                        next_header = stream.tell()
+                        stream.seek(start + entry - base)
+                        check(stream.read(len(prefix)) == prefix, "Image differs from ELF entry")
+                        stream.seek(next_header)
         check(executable, "vmlinux entry is outside executable file data")
     return entry
 
@@ -56,15 +66,24 @@ def verify(root, arch):
     config = set((root / ".config").read_text().splitlines())
     check({f"# Linux/{arch} 6.12.0 Kernel Configuration", "CONFIG_64BIT=y",
            f"CONFIG_{arch.upper()}=y"} <= config, "wrong Linux configuration")
-    entry = elf_entry(root / "vmlinux", machine)
     with (root / image).open("rb") as stream:
         header = stream.read(1024)
         check(len(header) == 1024 and stream.read(1), "truncated kernel image")
     if arch == "arm64":
         check(header[56:60] == b"ARM\x64", "invalid arm64 Image")
+    elif arch == "riscv":
+        check({"CONFIG_ARCH_RV64I=y", "CONFIG_MMU=y", "CONFIG_RISCV_SBI=y"} <= config
+              and not {"CONFIG_RISCV_M_MODE=y", "CONFIG_32BIT=y", "CONFIG_ARCH_RV32I=y"} & config,
+              "wrong RV64 supervisor configuration")
+        # Linux 6.12 arch/riscv/kernel/head.S. The effective size includes BSS.
+        offset, size, flags, version = struct.unpack_from("<QQQI", header, 8)
+        check(offset == 0x200000 and size >= (root / image).stat().st_size
+              and flags == 0 and version == 2 and header[48:60] == b"RISCV\0\0\0RSC\x05",
+              "invalid RV64 Image")
     else:
         check(header[510:512] == b"\x55\xaa" and header[514:518] == b"HdrS"
               and header[566] & 1, "invalid 64-bit x86 boot image")
+    entry = elf_entry(root / "vmlinux", machine, header[:64] if arch == "riscv" else None)
     return dict(arch=arch, machine=machine, entry=hex(entry), sha256=sums)
 
 

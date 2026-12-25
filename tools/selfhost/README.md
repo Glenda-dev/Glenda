@@ -68,7 +68,7 @@ sha256sum "$BUILD/summary.json"
 
 ## 在 Glenda 中挑战编译 Linux
 
-独立准备 Linux 6.12 官方源码和第二份工作卷。下例构建 ARM64 的 tinyconfig Image，AMD64 可使用 `x86_64` 构建 bzImage。配置和所有中间文件都留在该工作卷。
+独立准备 Linux 6.12 官方源码和第二份工作卷。下例构建 ARM64 的 tinyconfig Image，AMD64 可使用 `x86_64` 构建 bzImage。RV64 使用 `riscv64`，构建脚本选择 Linux 的 `ARCH=riscv`、RV64I、MMU 和 SBI，输出 S 模式的 Image。更换架构时同时更换卷、来宾和下方引导检查参数。配置和所有中间文件都留在该工作卷。
 
 ```sh
 python3 -B tools/selfhost/linux.py
@@ -80,15 +80,23 @@ python3 -B tools/selfhost/rebuild.py aarch64 --memory-mib 15360 --linux \
 
 [linux-build.sh](linux-build.sh)在来宾内复核压缩包、解包、运行 tinyconfig、olddefconfig 和 LLVM 构建。最终检查 Linux 配置、ELF64 机器号、可执行入口和启动镜像头。宿主从关机后的卷导出 .config、vmlinux 与 Image 或 bzImage，逐份比对导出文件、卷内校验表和 SSH 日志中的 SHA-256。编译成功只证明产物生成和格式检查，不包含引导 Linux 的测试。
 
-### 独立检查 ARM64 Linux 的启动入口
+### 独立检查 Linux 的启动入口
 
-可在构建机正常关机、完成导出和证据复核之后，用[初始化检查](../../tests/selfhost/linux_entry.py)单独启动 Linux。输入为 `linux/` 中的 `.config`、`vmlinux`、`arch/arm64/boot/Image` 和 `SHA256SUMS`。下例从已核验的 SSH 构建日志末尾取三行校验记录，避免从待测镜像自身选取预期值。
+可在构建机正常关机、完成导出和证据复核之后，用[初始化检查](../../tests/selfhost/linux_entry.py)单独启动 Linux。输入为 `linux/` 中的 `.config`、`vmlinux`、架构对应的启动镜像和 `SHA256SUMS`。下例从已核验的 SSH 构建日志末尾取三行校验记录，避免从待测镜像自身选取预期值。
 
 ```sh
 set -eu
 RUN="$BUILD/linux-first"
 anchor=$(tail -n 3 "$RUN/build.log" | sha256sum | cut -d' ' -f1)
-python3 -B tests/selfhost/linux_entry.py "$RUN/linux" --sha256 "$anchor" --output "$RUN/entry"
+python3 -B tests/selfhost/linux_entry.py "$RUN/linux" --arch arm64 --sha256 "$anchor" --output "$RUN/entry"
 ```
 
-检查程序先复核三份文件的摘要、内核配置、ELF 及 Image 头。它用单核 ARM64 QEMU TCG 和 512 MiB 内存直接启动 Linux，未接入磁盘、网络或 initramfs。GDB 经私有 Unix 套接字依次观察 `start_kernel`、`rest_init` 和 `kernel_init`，要求三个程序计数器逐一匹配符号表。随后停止这台独立虚拟机。该检查验证固定虚拟地址的 Linux 6.12 内核已开始初始化，不涉及 Linux 用户态。Glenda 的自举重启仍单独使用 UEFI 和 FatELF。
+| Glenda 来宾 | `--arch` 取值 | Linux 镜像相对路径 | 独立启动条件 |
+| --- | --- | --- | --- |
+| aarch64 | arm64（默认） | arch/arm64/boot/Image | virt 与 Cortex-A72 |
+| riscv64 | riscv | arch/riscv/boot/Image | virt、RV64 与默认 OpenSBI |
+| x86_64 | x86_64 | arch/x86/boot/bzImage | pc 与 max，QEMU 的 SeaBIOS 和 Linux boot ROM |
+
+检查程序先复核三份文件的摘要、内核配置、ELF 及镜像头。RV64 还校验双 magic、装载偏移、映像版本及与 ELF 可执行入口一致的首 64 字节。它用单核 QEMU TCG 和 512 MiB 内存直接启动 Linux，未接入磁盘、网络或 initramfs。GDB 经私有 Unix 套接字依次观察 `start_kernel`、`rest_init` 和 `kernel_init`，要求三个程序计数器逐一匹配符号表。随后停止这台独立虚拟机。该检查验证固定虚拟地址的 Linux 6.12 内核已开始初始化，不涉及 Linux 用户态。Glenda 的自举重启仍单独使用 UEFI 和 FatELF。
+
+[宿主预检](../../docs/implementation/linux-entry-host.json)记录了三种镜像的哈希和实际观察到的入口。三者均用宿主 LLVM 编译 Linux 6.12，各自重复一次增量构建，三份校验值保持一致。其用途是核对构建配方、导出格式和入口检测方法。Glenda 来宾编译需单独提供 GitHub 检出、来宾内 apk 安装、SSH 日志、停机卷和产物复核记录。

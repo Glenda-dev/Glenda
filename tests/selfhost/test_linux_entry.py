@@ -30,6 +30,21 @@ class EntryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 entry.addresses(bad)
 
+    def test_platforms_and_alignment(self):
+        for arch, target in entry.product.GUEST_ARCH.items():
+            args = entry.command(Path("export"), target, Path("socket"))
+            self.assertEqual(Path(args[0]).name, "qemu-system-"+arch)
+            self.assertEqual(args[-1], Path("export")/entry.product.TARGETS[target][1])
+            for flag, value in (("-accel", "tcg"), ("-nic", "none"), ("-smp", "1"), ("-m", "512")):
+                self.assertEqual(args[args.index(flag)+1], value)
+            self.assertFalse({"-drive", "-initrd", "-netdev"} & set(args))
+        half = self.symbols.replace("1000", "1002")
+        odd = self.symbols.replace("1000", "1001")
+        self.assertEqual(entry.addresses(half, "riscv")["start_kernel"], 0x1002)
+        self.assertEqual(entry.addresses(odd, "x86_64")["start_kernel"], 0x1001)
+        with self.assertRaises(ValueError):
+            entry.addresses(odd, "riscv")
+
     def test_authenticate_all_artifacts_before_launch(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(entry.product, "verify") as verify:
             root = Path(tmp)
@@ -46,6 +61,12 @@ class EntryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 entry.inputs(root, anchor)
             sums.write_bytes(content)
-            (root/".config").write_text("CONFIG_RANDOMIZE_BASE=y\n")
+            (root/".config").write_text("# CONFIG_RELOCATABLE is not set\n")
+            self.assertEqual(entry.inputs(root, anchor, "x86_64"), verify.return_value)
+            with self.assertRaises(ValueError):
+                entry.inputs(root, anchor, "riscv")
+            (root/".config").write_text("# CONFIG_RELOCATABLE is not set\nCONFIG_RANDOMIZE_BASE=y\n")
+            with self.assertRaises(ValueError):
+                entry.inputs(root, anchor, "x86_64")
             with self.assertRaises(ValueError):
                 entry.inputs(root, anchor)

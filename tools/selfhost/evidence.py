@@ -160,7 +160,7 @@ def disk_digest(disk, path):
 
 
 def linux_output(directory, rec, disk=None):
-    arch = {"aarch64":"arm64", "x86_64":"x86_64"}[rec["arch"]]
+    arch = linux_product.GUEST_ARCH[rec["arch"]]
     files = directory/"linux"
     require((files/".source-sha256").read_bytes() == (linux.SHA256 + "\n").encode(),
             "wrong kernel source")

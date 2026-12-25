@@ -1,6 +1,8 @@
 """Malformed kernel output and self-hosting provenance regression tests."""
 from pathlib import Path
 import struct
+import json
+from unittest.mock import patch
 import sys
 import tempfile
 import unittest
@@ -33,6 +35,17 @@ class LinuxProduct(unittest.TestCase):
         header = bytearray(1025)
         if arch == "arm64":
             header[56:60] = b"ARM\x64"
+        elif arch == "riscv":
+            with (self.root/".config").open("a") as stream:
+                stream.write("CONFIG_ARCH_RV64I=y\nCONFIG_MMU=y\nCONFIG_RISCV_SBI=y\n")
+            struct.pack_into("<QQQI", header, 8, 0x200000, 4096, 0, 2)
+            header[48:60] = b"RISCV\0\0\0RSC\x05"
+            # Follow the executable segment with a second program header.
+            struct.pack_into("<H", elf, 56, 2)
+            struct.pack_into("<Q", elf, 72, 176)
+            struct.pack_into("<Q", elf, 96, 64)
+            elf[120:] = bytes(56) + header[:64]
+            (self.root/"vmlinux").write_bytes(elf)
         else:
             header[510:512], header[514:518], header[566] = b"\x55\xaa", b"HdrS", 1
         image.write_bytes(header)
@@ -49,6 +62,42 @@ class LinuxProduct(unittest.TestCase):
                 image.write_bytes(bytes(1025))
                 with self.assertRaisesRegex(ValueError, "invalid"):
                     product.verify(self.root, arch)
+
+    def test_riscv_header_and_config(self):
+        image = self.sample("riscv")
+        original = image.read_bytes()
+        for offset in (0, 8, 17, 24, 32, 48, 56):
+            header = bytearray(original)
+            header[offset] ^= 0x10
+            image.write_bytes(header)
+            with self.subTest(offset=offset), self.assertRaises(ValueError):
+                product.verify(self.root, "riscv")
+        image.write_bytes(original)
+        cfg = self.root/".config"
+        cfg.write_text(cfg.read_text().replace("CONFIG_MMU=y", "CONFIG_RISCV_M_MODE=y"))
+        with self.assertRaisesRegex(ValueError, "configuration"):
+            product.verify(self.root, "riscv")
+
+    def test_riscv_export_replay(self):
+        import evidence
+        self.sample("riscv")
+        sums = product.checksums(product.verify(self.root, "riscv"))
+        (self.root/"SHA256SUMS").write_bytes(sums)
+        (self.root/".source-sha256").write_text(evidence.linux.SHA256+"\n")
+        (self.root/"build.log").write_bytes((evidence.linux.ARCHIVE+": OK\n").encode()+sums)
+
+        def export(disk, folder, source, name):
+            self.assertEqual(source, "/opt/work/" + ("linux-6.12" if name == ".source-sha256"
+                                                     else "linux-out/riscv"))
+            (folder/name).parent.mkdir(parents=True, exist_ok=True)
+            (folder/name).write_bytes((self.root/name).read_bytes())
+
+        with patch.object(evidence.rebuild, "export_file", side_effect=export):
+            record = evidence.rebuild.extract_linux(None, self.root, "riscv64")
+        (self.root/"product.json").write_text(json.dumps(record))
+        replay = evidence.linux_output(self.root, dict(arch="riscv64"))
+        self.assertEqual(replay, dict(record, version="6.12"))
+        self.assertEqual(replay["machine"], 243)
 
     def test_wrong_machine_bounds_permissions_and_entry(self):
         self.sample("arm64")

@@ -152,7 +152,7 @@ def export_file(disk, folder, root, path):
 
 def extract_linux(disk, output, arch):
     """Bind the three offline files to the hashes captured over SSH."""
-    arch = {"aarch64": "arm64", "x86_64": "x86_64"}[arch]
+    arch = linux_product.GUEST_ARCH[arch]
     folder = output/"linux"
     folder.mkdir(mode=0o700)
     for name in (*linux_product.artifacts(arch), "SHA256SUMS"):
@@ -241,7 +241,7 @@ def main():
     parser.add_argument("--linux", action="store_true", help="run the Linux compilation challenge on a separate volume")
     args = parser.parse_args()
     os.umask(0o077)
-    require(not args.linux or args.arch in ("aarch64", "x86_64"), "unsupported Linux build target")
+    require(not args.linux or args.arch in linux_product.GUEST_ARCH, "unsupported Linux build target")
     args.output = args.output.absolute()
     args.disk = args.disk.resolve(strict=True)
     require(args.output.is_relative_to(TARGET) and args.output == args.output.resolve(), "unsafe output path")

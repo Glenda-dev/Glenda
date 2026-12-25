@@ -11,7 +11,8 @@ arch=${1:-arm64}
 case "$arch" in
     aarch64|arm64) arch=arm64; goal=Image; image=arch/arm64/boot/Image ;;
     x86_64) goal=bzImage; image=arch/x86/boot/bzImage ;;
-    *) echo "expected arm64 or x86_64" >&2; exit 2 ;;
+    riscv64|riscv) arch=riscv; goal=Image; image=arch/riscv/boot/Image ;;
+    *) echo "expected arm64, riscv64 or x86_64" >&2; exit 2 ;;
 esac
 cd "$work"
 sha=b1a2562be56e42afb3f8489d4c2a7ac472ac23098f1ef1c1e40da601f54625eb
@@ -39,12 +40,20 @@ if [[ ! -f $out/.tiny-configured ]]; then
     build tinyconfig
     if [[ $arch == x86_64 ]]; then
         "$src/scripts/config" --file "$out/.config" -e 64BIT
+    elif [[ $arch == riscv ]]; then
+        # ARCH_RV64I selects the hidden 64BIT symbol. MMU excludes M-mode.
+        "$src/scripts/config" --file "$out/.config" -d ARCH_RV32I -e ARCH_RV64I -e MMU
     fi
     build olddefconfig
     touch "$out/.tiny-configured"
 fi
 grep -qx 'CONFIG_64BIT=y' "$out/.config"
 grep -qx "CONFIG_${arch^^}=y" "$out/.config"
+if [[ $arch == riscv ]]; then
+    for symbol in ARCH_RV64I MMU RISCV_SBI; do
+        grep -qx "CONFIG_$symbol=y" "$out/.config"
+    done
+fi
 build "$goal"
 cd "$out"
 python3 -B "$checker" "$arch"

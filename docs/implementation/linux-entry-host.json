@@ -1,0 +1,61 @@
+{
+  "origin": "host-preflight-only",
+  "version": "6.12",
+  "archive_sha256": "b1a2562be56e42afb3f8489d4c2a7ac472ac23098f1ef1c1e40da601f54625eb",
+  "boots": {
+    "arm64": {
+      "arch": "arm64",
+      "machine": 183,
+      "entry": "0xffff800080000000",
+      "sha256": {
+        ".config": "aee0fbce4abb9a858e6113ca0779ea53599b68f9edaa0f42c2bbb726fa673007",
+        "vmlinux": "80e94c76ff6f930c968ae2f840ddb3f3149fe4c82796a4dbc56b7d0549b9ec63",
+        "arch/arm64/boot/Image": "dc2cd85872c1bf348db1b400412bbcd7cca65a3865a88ae4481901914e32c57f"
+      },
+      "stages": [
+        "LINUX_STEP start_kernel 0xffff8000801a0274",
+        "LINUX_STEP rest_init 0xffff80008015accc",
+        "LINUX_STEP kernel_init 0xffff80008015ad84"
+      ],
+      "trace_sha256": "41811ce16b98e33d3afbe7a64d64346da00149c0570b441c31900766ae156a80",
+      "checksums_sha256": "6a98407b8e1f46e25c4036f04a5c002f1f1a430199140217ca47630da76c76bc",
+      "mode": "direct-arm64-tcg-no-userspace"
+    },
+    "riscv": {
+      "arch": "riscv",
+      "machine": 243,
+      "entry": "0xffffffff80000000",
+      "sha256": {
+        ".config": "5fa1229f106f7140a95c3cc1bac017fd41e2a6487f7715481a14128d80315bda",
+        "vmlinux": "8b2b972ea85c411b95f030919509550f2a36855148edae14f7f52ff47bd755a6",
+        "arch/riscv/boot/Image": "74eeefc1dfbc9f21de3f9b04711d5fd31087ebb78aef9442ce25289b608e308b"
+      },
+      "stages": [
+        "LINUX_STEP start_kernel 0xffffffff800c10e8",
+        "LINUX_STEP rest_init 0xffffffff800beb38",
+        "LINUX_STEP kernel_init 0xffffffff800bebb0"
+      ],
+      "trace_sha256": "318cd7be48c81ad73e8dbf33571623568759ad7634e7f8a817b609ce05d311c4",
+      "checksums_sha256": "6a2d665ebc373d33ba3f2d1dccd35b942a9f0e46b976f42e4e2c9dc0285f3eb4",
+      "mode": "direct-riscv-tcg-no-userspace"
+    },
+    "x86_64": {
+      "arch": "x86_64",
+      "machine": 62,
+      "entry": "0x1000000",
+      "sha256": {
+        ".config": "09d8438d3e5ea599671cc36402a612e3735fbb4ce126bf8d82bf751f76ee7143",
+        "vmlinux": "8e5128694be33c76c5d1c539e6f857d6ef8a22507a7664b93664e0becaf250e3",
+        "arch/x86/boot/bzImage": "f79eb14cab54a4c0fb440f1af3f2e08c27fd995db78fb77e6553ef489a3cd209"
+      },
+      "stages": [
+        "LINUX_STEP start_kernel 0xffffffff81644250",
+        "LINUX_STEP rest_init 0xffffffff81113090",
+        "LINUX_STEP kernel_init 0xffffffff81113110"
+      ],
+      "trace_sha256": "70ecd6d385a4d7267d32dd46c6d7d7ea65c34733ca3c5164b9e1b1eb16860850",
+      "checksums_sha256": "7c6238e7fed9708c52dbee9def0086a14947604d1c73ba70e343525c12ba2513",
+      "mode": "direct-x86_64-tcg-no-userspace"
+    }
+  }
+}
