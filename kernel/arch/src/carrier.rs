@@ -52,6 +52,7 @@ const USER_CONTEXT: [u64; 5] = [0x520, 0x529, 0x52b, 0x52c, 0x52d];
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
     Chain,
+    Rival,
     Sender,
     Receiver,
     Exit,
@@ -223,7 +224,7 @@ impl Worker {
                 require(
                     matches!(
                         self.mode,
-                        Mode::Exit | Mode::Sender | Mode::Receiver | Mode::Chain
+                        Mode::Exit | Mode::Sender | Mode::Receiver | Mode::Chain | Mode::Rival
                     ) && self.observed,
                 );
                 let local = h.local.take().unwrap();
@@ -403,6 +404,11 @@ extern "C" fn glenda_native_body(thread: u64, space: u64, tx: u64, rx: u64, sp: 
             && word(rx, 1072) == seq,
     );
     match mode {
+        Mode::Rival => {
+            crate::leaf::chain::compete(self::call::Root::capture());
+            let _ = call(thread, 0x526);
+            fail("native rival returned")
+        }
         Mode::Chain => {
             crate::leaf::chain::execute(self::call::Root::capture());
             let _ = call(thread, 0x526);
@@ -475,8 +481,8 @@ fn install(
     let control = reservation.config();
     let gateway = reservation.id.invoke_va;
     let mut host = Backend::new(reservation, image);
-    host.peer_image = mode == Mode::Receiver;
-    host.chain = mode == Mode::Chain;
+    host.peer_image = matches!(mode, Mode::Receiver | Mode::Rival);
+    host.chain = matches!(mode, Mode::Chain | Mode::Rival);
     let allowance_ns = host.allowance_ns();
     *THREAD.lock() = Some(Worker {
         effective: host.r.id.principal,
@@ -545,6 +551,19 @@ fn launch(job: Option<&mut crate::leaf::ReceiveJob<'_>>) -> Result<Option<u64>, 
         w.thread.activate(allowed, &mut w.host)?;
         if w.mode == Mode::Chain && w.stop.saved == 0 {
             crate::leaf::chain::register(call::Root::snapshot(w), w.host.local.as_mut().unwrap());
+        }
+        if w.mode == Mode::Rival && w.stop.saved == 0 {
+            let state = handoff::PARKED.lock();
+            let first = state.as_ref().unwrap();
+            require(
+                first.mode == Mode::Chain
+                    && first.host.off_stack
+                    && first.host.roots.0 != w.host.roots.0
+                    && first.host.r.stack != w.host.r.stack
+                    && first.host.r.tls != w.host.r.tls
+                    && first.host.r.ram != w.host.r.ram,
+            );
+            crate::leaf::chain::register_contender(&w.thread, w.host.local.as_mut().unwrap());
         }
         w.host.off_stack = false;
         w.used = 0;
@@ -637,7 +656,7 @@ pub(super) fn run(
             Mode::Exit => "EXIT",
             Mode::Revoke => "REVOKE",
             Mode::Expire => "EXPIRE",
-            Mode::Sender | Mode::Receiver | Mode::Chain => unreachable!(),
+            Mode::Sender | Mode::Receiver | Mode::Chain | Mode::Rival => unreachable!(),
         };
         log(format_args!("GLENDA:NATIVE_{event} tls=1 drained=1"));
     }

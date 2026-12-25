@@ -326,7 +326,7 @@ impl Backend {
                 .map_err(|_| NO_RESOURCE)?;
         }
         if self.chain {
-            crate::leaf::chain::map(&mut t).map_err(|_| DENIED)?;
+            crate::leaf::chain::map(&mut t, self.peer_image).map_err(|_| DENIED)?;
         } else if let Some(image) = &self.image {
             crate::leaf::map_receive(&mut t, image, self.peer_image).map_err(|_| DENIED)?;
         }
@@ -489,7 +489,7 @@ impl Host for Backend {
     }
     fn drain(&mut self, old: Instance) -> Result<()> {
         self.quiesce(old)?;
-        if self.chain {
+        if self.chain && !self.peer_image {
             if self.r.ticket.is_none() {
                 return Err(DENIED);
             }

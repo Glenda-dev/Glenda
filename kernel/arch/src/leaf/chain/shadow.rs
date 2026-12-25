@@ -34,6 +34,15 @@ struct Probe<'a> {
 /// The boot stack and heap loan outlive both execution grants and the
 /// final revocation. Only the boot CPU runs the signed diagnostic.
 pub(super) fn run(f: impl FnOnce() -> Result<(), &'static str>) -> Result<(), &'static str> {
+    scoped(None, f)
+}
+
+// The paused owner remains opaque. Only the active 040A stack may lend
+// roots to this scanner and every contender call must retire all of them.
+pub(super) fn scoped(
+    rival: Option<usize>,
+    f: impl FnOnce() -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
     let mut span = [[0; 2]; SLOTS];
     let mut probe = Probe {
         heap: Heap::new(&mut span, 1).unwrap(),
@@ -44,10 +53,22 @@ pub(super) fn run(f: impl FnOnce() -> Result<(), &'static str>) -> Result<(), &'
         retired: 0,
     };
     let ptr = core::ptr::from_mut(&mut probe).cast();
-    require(OWNER.swap(ptr, Ordering::AcqRel).is_null());
+    let saved = OWNER.swap(ptr, Ordering::AcqRel);
+    require(saved.is_null() == rival.is_none());
     let result = f();
-    require(OWNER.swap(core::ptr::null_mut(), Ordering::AcqRel) == ptr);
+    require(OWNER.swap(saved, Ordering::AcqRel) == ptr);
     result?;
+    if let Some(n) = rival {
+        require(
+            probe.entered == n
+                && probe.observed == n
+                && probe.returned == n
+                && probe.retired == 0
+                && probe.heap.live_count() == 0
+                && probe.frames.iter().all(Option::is_none),
+        );
+        return Ok(());
+    }
     require(
         probe.entered == 28
             && probe.observed == 28

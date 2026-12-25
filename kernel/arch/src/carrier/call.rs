@@ -1,4 +1,4 @@
-//! The boot chain uses one real 040A carrier. Each nested hop retains
+//! The boot chain uses two separately authorized 040A carriers. Each nested hop retains
 //! the original thread, IPC windows, CPU, TLS, stack and execution grant.
 use super::*;
 use glenda_core::cspace::Space;
@@ -24,7 +24,7 @@ fn current<T>(f: impl FnOnce(&mut Worker) -> T) -> T {
         let now = machine::ticks();
         require(
             ACTIVE.load(Ordering::Acquire)
-                && w.mode == Mode::Chain
+                && matches!(w.mode, Mode::Chain | Mode::Rival)
                 && !w.host.off_stack
                 && w.host.roots.0 == machine::root()
                 && w.host.r.tls == tls()
@@ -65,7 +65,16 @@ impl Root {
     fn verify(&self, w: &Worker, principal: u64) {
         let mut current = self.thread;
         if let Some(charged) = w.stop.charge {
-            require(charged >= w.allowance && self.authorization < w.host.authorized_at);
+            require(self.authorization < w.host.authorized_at);
+            match (w.mode, w.stop.expired) {
+                (Mode::Chain, Some(prior)) => {
+                    require(prior >= w.allowance && charged < w.allowance);
+                    current.seq = current.seq.checked_add(4).unwrap();
+                }
+                (Mode::Chain, None) => require(charged >= w.allowance),
+                (Mode::Rival, None) => require(charged < w.allowance),
+                _ => fail("chain authorization history"),
+            }
             current.seq = current.seq.checked_add(4).unwrap();
         } else {
             require(self.authorization == w.host.authorized_at);
@@ -102,13 +111,43 @@ pub(crate) fn run(
     low: u64,
     ram: (u64, u64, u64),
 ) -> Result<(), &'static str> {
-    install(boot, pool, low, ram, Mode::Chain, 0, None).map_err(|_| "chain registration")?;
+    let half = pool.bytes / 2;
+    let first = Memory {
+        bytes: half,
+        ..pool
+    };
+    let second = Memory {
+        bytes: half,
+        pa: pool.pa + half,
+        va: pool.va + half,
+        ..pool
+    };
+    install(boot, first, low, ram, Mode::Chain, 0, None).map_err(|_| "chain registration")?;
     let stamp = launch(None)
         .map_err(|_| "chain activation")?
         .ok_or("missing chain expiry")?;
-    handoff::resume(stamp).map_err(|_| "chain continuation")?;
-    log(format_args!("GLENDA:CHAIN_DRAIN thread=1 bindings=0"));
+    install(boot, second, low, ram, Mode::Rival, 1, None).map_err(|_| "rival registration")?;
+    require(launch(None).map_err(|_| "rival activation")? == Some(1));
+    require(handoff::resume_chain(stamp).map_err(|_| "chain continuation")? == Some(2));
+    handoff::resume_sender().map_err(|_| "rival retry")?;
+    handoff::resume(2).map_err(|_| "chain return")?;
+    log(format_args!("GLENDA:CHAIN_DRAIN thread=2 bindings=0"));
     Ok(())
+}
+
+/// Both handoffs occur after returning from LLGo, with no live inline frame.
+pub(crate) fn yield_route(rival: bool) {
+    current(|w| {
+        require(
+            w.mode == if rival { Mode::Rival } else { Mode::Chain }
+                && w.effective == w.host.r.id.principal,
+        )
+    });
+    require(if rival {
+        handoff::pause(1) == 0
+    } else {
+        handoff::pause(2) == 2
+    });
 }
 
 /// Only the published lock-free checkpoint can suspend a budget IRQ.

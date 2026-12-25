@@ -1,7 +1,7 @@
 """Host-side rejection tests for the four-module diagnostic."""
 import unittest
 
-from go_chain import BOUND, CARRIER, LEGACY, RESUMED, REVOKED, SHADOW, SCHEMA, events, verify
+from go_chain import BOUND, CARRIER, LEGACY, RESUMED, REVOKED, SHADOW, STACK, SCHEMA, events, verify
 
 INDEX = "1" * 64
 
@@ -14,7 +14,7 @@ class ChainTranscript(unittest.TestCase):
         lines = events("riscv64", INDEX, schema=schema)
         for i, line in enumerate(lines):
             if line.startswith("GLENDA:NATIVE_SLICE"):
-                expired = schema in (RESUMED, REVOKED, SHADOW, SCHEMA) and line.endswith("seq=5")
+                expired = schema in (RESUMED, REVOKED, SHADOW, STACK, SCHEMA) and line.endswith("principal=16384 seq=5")
                 lines[i] += (" run_ns=64000010 wall_ns=100000000" if expired
                              else " run_ns=12000 wall_ns=35000")
         return lines
@@ -41,7 +41,7 @@ class ChainTranscript(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.check(old)
         for mutation in [("100000000", "1999999999"), ("64000010", "63999999"), ("seq=9", "seq=5"),
-                         ("grants=2", "grants=1"), ("frames=2", "frames=1")]:
+                         ("grants=5", "grants=4"), ("frames=2", "frames=1")]:
             with self.subTest(mutation=mutation), self.assertRaises(RuntimeError):
                 self.check("\n".join(self.lines).replace(*mutation).splitlines())
 
@@ -51,7 +51,7 @@ class ChainTranscript(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.check(old)
         for mutation in [("unknown=3", "unknown=2"), ("order=432", "order=234"),
-                         ("calls=19", "calls=16"), ("effects=1", "effects=2")]:
+                         ("calls=20", "calls=19"), ("effects=1", "effects=2")]:
             with self.subTest(mutation=mutation), self.assertRaises(RuntimeError):
                 self.check("\n".join(self.lines).replace(*mutation).splitlines())
 
@@ -75,6 +75,18 @@ class ChainTranscript(unittest.TestCase):
             with self.subTest(mutation=mutation), self.assertRaises(RuntimeError):
                 self.check("\n".join(self.lines).replace(*mutation).splitlines())
 
+    def test_distinct_contender_and_one_admitted_retry(self):
+        old = self.transcript(STACK)
+        verify(("boot cpus=1\n" + "\n".join(old)).encode(), "riscv64", INDEX, schema=STACK)
+        with self.assertRaises(RuntimeError):
+            self.check(old)
+        for change in [("peer=16385", "peer=16384"), ("result=busy", "result=denied"),
+                       ("commits=0", "commits=1"), ("commits=1", "commits=2"),
+                       ("child=denied", "child=entered"), ("samples=12", "samples=11"),
+                       ("thread=2", "thread=1"), ("seq=13", "seq=9")]:
+            with self.subTest(change=change), self.assertRaises(RuntimeError):
+                self.check("\n".join(self.lines).replace(*change).splitlines())
+
     def test_exact_chain(self):
         self.check(self.lines)
 
@@ -88,7 +100,7 @@ class ChainTranscript(unittest.TestCase):
 
     def test_reject_wrong_build_order_or_outcome(self):
         serial = "\n".join(self.lines)
-        for change in [("subject=carrier", "subject=first"), ("tls=1", "tls=0"),
+        for change in [("subject=carrier", "subject=first"), ("tls=2", "tls=1"),
                        ("run_ns=12000", "run_ns=64000000"), ("private=denied", "private=allowed"),
                        ("principal=16384", "principal=16385"), (INDEX, "2"*64), ("machine=243", "machine=62"),
                        ("trace=12343234321", "trace=1234321"),

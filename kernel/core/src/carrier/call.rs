@@ -34,12 +34,21 @@ pub struct Registration {
     pub entry: u64,
 }
 
+struct Contender {
+    thread: Instance,
+    caller: u64,
+    sender: EndpointClient,
+    last: u64,
+}
+
 pub struct Route {
+    contender: Option<Contender>,
+    contender_retired: bool,
     config: Registration,
     origin: u64,
     session: Session,
     receive: EndpointClient,
-    active: Option<u64>,
+    active: Option<(Instance, u64)>,
     unknown: Option<u64>,
     last: u64,
     open: bool,
@@ -126,6 +135,8 @@ impl Route {
             return Err(DENIED);
         };
         Ok(Self {
+            contender: None,
+            contender_retired: false,
             config,
             origin: principal,
             receive,
@@ -143,6 +154,71 @@ impl Route {
             enabled: true,
         })
     }
+    /// Boot owner only. Authenticate the independent running 040A root and
+    /// its local SEND. No bind, additional receiver, or change in capacity.
+    pub fn register_contender(
+        &mut self,
+        carrier: &Carrier,
+        local: &mut Space<4>,
+        session: Session,
+    ) -> Result<EndpointClient> {
+        let (space, id) = carrier.owner.ok_or(DENIED)?;
+        let thread = carrier.instance();
+        if self.config.role != 1
+            || self.config.caller != self.origin
+            || !self.open
+            || session != self.session
+            || self.contender.is_some()
+            || self.contender_retired
+            || !self.enabled
+            || !self
+                .active
+                .is_some_and(|(owner, _)| owner == self.config.thread)
+            || carrier.state != State::Running
+            || carrier.pending.is_some()
+            || id.partition != 1
+            || local.partition() != 1
+            || thread.cpu != self.config.thread.cpu
+            || thread.oid == self.config.thread.oid
+            || id.principal == self.origin
+            || id.principal == self.config.receiver
+            || require(local, id.thread_h, 5, Q)?.oid != thread.oid
+            || require(local, id.space_h, 4, Q)?.oid != space
+        {
+            return Err(DENIED);
+        }
+        let sender = local.endpoint_client(id.principal, 4)?;
+        let send =
+            local.admit_endpoint(id.principal, &sender, endpoint(1), EndpointAccess::Send)?;
+        let distinct = !send.originates_from(self.origin, &self.config.sender)
+            && local.identity() != self.session.instance;
+        local.complete_endpoint(&send)?;
+        if !distinct {
+            return Err(DENIED);
+        }
+        self.contender = Some(Contender {
+            thread,
+            caller: id.principal,
+            sender,
+            last: 0,
+        });
+        Ok(sender)
+    }
+
+    pub fn remove_contender(&mut self, thread: Instance) -> Result<()> {
+        if self.active.is_some()
+            || !self
+                .contender
+                .as_ref()
+                .is_some_and(|c| c.thread == thread && c.last != 0)
+        {
+            return Err(STALE);
+        }
+        self.contender_retired = true;
+        self.contender = None;
+        Ok(())
+    }
+
     pub fn session(&self) -> Session {
         self.session
     }
@@ -167,15 +243,25 @@ impl Route {
         session: Session,
         serial: u64,
     ) -> Result<(Permit, u64)> {
-        if !send.originates_from(caller, &self.config.sender)
+        let (origin, sender, last) = if thread == self.config.thread && caller == self.config.caller
+        {
+            (self.origin, &self.config.sender, &mut self.last)
+        } else if let Some(peer) = self
+            .contender
+            .as_mut()
+            .filter(|p| p.thread == thread && p.caller == caller)
+        {
+            (peer.caller, &peer.sender, &mut peer.last)
+        } else {
+            return Err(DENIED);
+        };
+        if !send.originates_from(caller, sender)
             || send.view().oid != endpoint(self.config.role)
             || send.view().rights & (1 << 10) == 0
             || !self.open
             || session != self.session
             || target.identity() != session.instance
-            || thread != self.config.thread
-            || caller != self.config.caller
-            || serial <= self.last
+            || serial <= *last
             || target.partition() != 1
         {
             return Err(DENIED);
@@ -189,14 +275,14 @@ impl Route {
             endpoint(self.config.role),
             EndpointAccess::Receive,
         )?;
-        self.active = Some(serial);
-        self.last = serial;
+        self.active = Some((thread, serial));
+        *last = serial;
         Ok((
             Permit {
                 lease,
                 session,
                 serial,
-                origin: self.origin,
+                origin,
                 caller,
                 thread,
                 tag: send.view().tag,
@@ -206,7 +292,7 @@ impl Route {
     }
     pub fn retained(&self, target: &Space<4>, permit: &Permit) -> bool {
         self.open
-            && self.active == Some(permit.serial)
+            && self.active == Some((permit.thread, permit.serial))
             && permit.session == self.session
             && target.identity() == permit.session.instance
             && permit.endpoint() == endpoint(self.config.role)
@@ -223,7 +309,7 @@ impl Route {
     /// whose effect cannot be reconstructed. Seal this single-use route
     /// before making the terminal result available to the drain worker.
     pub fn abandon(&mut self, target: &mut Space<4>, permit: Permit, old: Instance) -> Result<()> {
-        let root = self.config.thread;
+        let root = permit.thread;
         if old.oid != root.oid
             || old.generation != root.generation
             || old.cpu != root.cpu
@@ -384,6 +470,72 @@ mod tests {
         assert_eq!(entry, 42);
         assert_eq!(r.enter(&mut b, &send, 100, t, s, 2).err(), Some(BUSY));
         assert_eq!(r.withdraw(), Err(BUSY));
+        let other = Instance { oid: 12, ..t };
+        let mut peer = Space::new(1);
+        peer.install(1, other.oid, 5, Q, true).unwrap();
+        peer.install(2, 13, 4, Q, true).unwrap();
+        peer.install(4, endpoint(1), 6, 1 << 10, false).unwrap();
+        let mut carrier = Carrier::new(peer.lookup(1).unwrap()).unwrap();
+        carrier.current = other;
+        carrier.owner = Some((
+            13,
+            Identity {
+                principal: 102,
+                partition: 1,
+                thread_h: 1,
+                space_h: 2,
+                notify_h: 3,
+                invoke_va: 1,
+            },
+        ));
+        assert_eq!(
+            r.register_contender(&carrier, &mut peer, s).err(),
+            Some(DENIED)
+        );
+        carrier.state = State::Running;
+        assert_eq!(
+            r.register_contender(&carrier, &mut peer, Session { binding: 0, ..s })
+                .err(),
+            Some(DENIED)
+        );
+        let peer_client = r.register_contender(&carrier, &mut peer, s).unwrap();
+        assert_eq!(
+            r.register_contender(&carrier, &mut peer, s).err(),
+            Some(DENIED)
+        );
+        let other_send = peer
+            .admit_endpoint(102, &peer_client, endpoint(1), EndpointAccess::Send)
+            .unwrap();
+        assert_eq!(r.enter(&mut b, &send, 102, other, s, 1).err(), Some(DENIED));
+        assert_eq!(
+            r.enter(&mut b, &other_send, 102, t, s, 1).err(),
+            Some(DENIED)
+        );
+        assert_eq!(
+            r.enter(&mut b, &other_send, 102, other, s, 1).err(),
+            Some(BUSY)
+        );
+        assert!(r.retained(&b, &p));
+        r.finish(&mut b, p).unwrap();
+        let (q, _) = r.enter(&mut b, &other_send, 102, other, s, 1).unwrap();
+        assert!(q.matches(other, 102, 102, 0, 1));
+        assert_eq!(r.remove_contender(other), Err(STALE));
+        r.finish(&mut b, q).unwrap();
+        assert_eq!(
+            r.enter(&mut b, &other_send, 102, other, s, 1).err(),
+            Some(DENIED)
+        );
+        r.remove_contender(other).unwrap();
+        assert_eq!(
+            r.enter(&mut b, &other_send, 102, other, s, 2).err(),
+            Some(DENIED)
+        );
+        peer.complete_endpoint(&other_send).unwrap();
+        let (p, _) = r.enter(&mut b, &send, 100, t, s, 2).unwrap();
+        assert_eq!(
+            r.register_contender(&carrier, &mut peer, s).err(),
+            Some(DENIED)
+        );
         r.finish(&mut b, p).unwrap();
         assert_eq!(r.enter(&mut b, &send, 100, t, s, 1).err(), Some(DENIED));
         r.withdraw().unwrap();

@@ -13,6 +13,7 @@ pub(super) static PARKED: Mutex<Option<Worker>> = Mutex::new(None);
 pub(super) struct Stop {
     pub saved: u64,
     pub charge: Option<u64>,
+    pub expired: Option<u64>,
     pub message: Option<u64>,
     pub reply: Option<u64>,
     ticket: u64,
@@ -38,7 +39,13 @@ impl Worker {
             };
             // A single preallocated slot scoped to this boot owner and
             // this unique Thread. Never interchangeable with CSpace tickets.
+            // Only the chain repeats a stop. Keep the first ticket stale
+            // when the second completion is issued to the same owner.
             t.ticket = (1 << 63) | self.host.r.id.principal;
+            if t.charge.is_some() {
+                require(self.mode == Mode::Chain && t.expired.is_none());
+                t.ticket |= 1 << 62;
+            }
             self.old = Some(old);
             return Reply(-16, t.ticket, 0);
         }
@@ -79,7 +86,12 @@ pub(super) fn pause(message: u64) -> u64 {
     {
         let mut state = THREAD.lock();
         let w = state.as_mut().unwrap();
-        identity = (w.host.r.id.principal, w.thread.instance(), w.host.r.tls);
+        identity = (
+            w.host.r.id.principal,
+            w.thread.instance(),
+            w.host.r.tls,
+            w.host.deadline,
+        );
         let now = machine::ticks();
         w.charge(now);
         require(
@@ -93,7 +105,12 @@ pub(super) fn pause(message: u64) -> u64 {
     let result = {
         let mut state = THREAD.lock();
         let w = state.as_mut().unwrap();
-        let (principal, old, base) = identity;
+        let (principal, old, base, deadline) = identity;
+        if matches!(w.mode, Mode::Chain | Mode::Rival) {
+            require(machine::ticks() < deadline);
+            w.host.deadline = w.host.deadline.min(deadline);
+            w.rearm(w.start);
+        }
         let current = w.thread.instance();
         require(
             w.host.r.id.principal == principal
@@ -151,6 +168,11 @@ pub(super) fn stop() -> u64 {
     require(call(SELF, 0x501, ticket) == Reply::error(AGAIN));
     require(call(SELF, 0x502, ticket) == Reply::error(AGAIN));
     require(call(SELF, 0x501, ticket + 1) == Reply::error(STALE));
+    if ticket & (1 << 62) != 0 {
+        let previous = ticket ^ (1 << 62);
+        require(call(SELF, 0x501, previous) == Reply::error(STALE));
+        require(call(SELF, 0x502, previous) == Reply::error(STALE));
+    }
     {
         let mut state = THREAD.lock();
         let w = state.as_mut().unwrap();
@@ -158,7 +180,15 @@ pub(super) fn stop() -> u64 {
         require(w.thread.activate(old, &mut w.host) == Err(STALE));
         require(w.thread.progress(old, &mut w.host) == Err(AGAIN));
         w.host.off_stack = true;
-        require(w.used > 0 && w.stop.charge.replace(w.used).is_none());
+        require(w.used > 0);
+        if let Some(prior) = w.stop.charge.replace(w.used) {
+            require(
+                w.mode == Mode::Chain
+                    && prior >= w.allowance
+                    && w.used < w.allowance
+                    && w.stop.expired.replace(prior).is_none(),
+            );
+        }
         w.stop.done = Some(w.thread.progress(old, &mut w.host).unwrap());
         require(w.thread.progress(old, &mut w.host) == Err(STALE));
     }
@@ -172,7 +202,7 @@ pub(super) fn stop() -> u64 {
     let mut w = THREAD.lock().take().unwrap();
     INSTALLED.store(false, Ordering::Release);
     let message = w.stop.message.take().unwrap();
-    let slot = if w.mode == Mode::Sender {
+    let slot = if matches!(w.mode, Mode::Sender | Mode::Rival) {
         &SENDER
     } else {
         &PARKED
@@ -182,12 +212,15 @@ pub(super) fn stop() -> u64 {
 }
 
 pub(super) fn resume(value: u64) -> Result<(), i64> {
+    resume_chain(value).map(|m| require(m.is_none()))
+}
+pub(super) fn resume_chain(value: u64) -> Result<Option<u64>, i64> {
     restore(&PARKED, value)
 }
 pub(super) fn resume_sender() -> Result<(), i64> {
-    restore(&SENDER, 0)
+    restore(&SENDER, 0).map(|m| require(m.is_none()))
 }
-fn restore(slot: &Mutex<Option<Worker>>, value: u64) -> Result<(), i64> {
+fn restore(slot: &Mutex<Option<Worker>>, value: u64) -> Result<Option<u64>, i64> {
     let mut w = slot.lock().take().unwrap();
     let seq = w.thread.instance().seq;
     let h = w.host.r.handles[0];
@@ -198,5 +231,5 @@ fn restore(slot: &Mutex<Option<Worker>>, value: u64) -> Result<(), i64> {
     let ready = |s| machine::invoke(gateway, INVOKE, h, 0x522, [s, 0, 0, 0]);
     require(ready(seq - 1) == Reply::error(STALE));
     require(ready(seq) == Reply(0, seq + 1, 0));
-    launch(None).map(|message| require(message.is_none()))
+    launch(None)
 }

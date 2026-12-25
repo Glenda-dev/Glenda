@@ -1,5 +1,6 @@
 //! Single-CPU diagnostic only. All four leaf identities must be authenticated
 //! together, and no resident endpoint or production CSpace is reachable.
+mod rival;
 mod shadow;
 use super::{Arena, BootInfo, CODE, MAX_IMAGE, STACK_BYTES, TABLE_BYTES, file, log, machine};
 use crate::{carrier::call::Root, platform::fail};
@@ -10,6 +11,8 @@ use glenda_core::{
     invoke::DENIED,
 };
 use glenda_module::{Approval, GO_CHAIN, chain::Bound};
+use rival::{CONTESTED, PEER};
+pub(crate) use rival::{compete, register_contender};
 use spin::Mutex;
 static CURRENT: AtomicPtr<Chain> = AtomicPtr::new(core::ptr::null_mut());
 
@@ -33,16 +36,20 @@ pub(super) fn run(
     ram: (u64, u64, u64),
 ) -> Result<(), &'static str> {
     let mut images = core::array::from_fn(|_| None);
-    for (i, name) in GO_CHAIN.into_iter().enumerate() {
+    for ordinal in 0..=COUNT {
+        let i = ordinal % COUNT;
+        let name = GO_CHAIN[i];
+        let peer = ordinal == COUNT;
+        let limit = if i == 0 { SLOT / 2 } else { SLOT };
         let module = boot
             .modules()
             .find(|m| m.kind == 1 && m.id == i as u32 + 2)
             .ok_or("chain file")?;
-        let offset = i as u64 * SLOT;
+        let offset = if peer { SLOT / 2 } else { i as u64 * SLOT };
         let va = arena.region.va + TABLE_BYTES + STACK_BYTES + offset;
         // SAFETY: Each authenticated PIE owns one disjoint RW/NX subextent
         // while staging. No borrow survives the page table switch.
-        let memory = unsafe { core::slice::from_raw_parts_mut(va as *mut u8, SLOT as usize) };
+        let memory = unsafe { core::slice::from_raw_parts_mut(va as *mut u8, limit as usize) };
         let image = approval.load(
             module.id,
             file(boot, module)?,
@@ -54,6 +61,10 @@ pub(super) fn run(
             return Err("chain identity");
         }
         let bound = glenda_module::chain::admit(boot.machine(), i, CODE + offset, &image, memory)?;
+        if peer {
+            require(PEER.lock().replace(Loaded { image, bound }).is_none());
+            continue;
+        }
         images[i] = Some(Loaded { image, bound });
         log(format_args!("GLENDA:MODULE {name}"));
     }
@@ -70,19 +81,41 @@ pub(super) fn run(
         )
     });
     IMAGES.lock().take();
+    PEER.lock().take();
     result
 }
 
-pub(crate) fn map(tables: &mut crate::paging::Tables) -> Result<(), &'static str> {
+pub(crate) fn map(tables: &mut crate::paging::Tables, rival: bool) -> Result<(), &'static str> {
     let specs = IMAGES.lock();
     let images = specs.as_ref().ok_or("missing authenticated chain")?;
     let arena = super::ARENA.get().ok_or("missing arena")?;
+    let peer = PEER.lock();
+    let peer = peer.as_ref().ok_or("missing contender")?;
     for (i, loaded) in images.iter().enumerate() {
+        if rival && i > 1 {
+            break;
+        }
+        let loaded = if rival && i == 0 { peer } else { loaded };
         let image = &loaded.image;
         if image.name != GO_CHAIN[i] {
             return Err("chain order");
         }
-        arena.map_code(tables, image, i as u64 * SLOT, SLOT)?;
+        let limit = if i == 0 { SLOT / 2 } else { SLOT };
+        let offset = if rival && i == 0 {
+            SLOT / 2
+        } else {
+            i as u64 * SLOT
+        };
+        arena.map_code(tables, image, offset, limit)?;
+    }
+    let other = if rival { &images[0] } else { peer };
+    if tables
+        .lookup(tables.root, other.image.entry)
+        .map_err(|_| "peer table")?
+        .0
+        != 0
+    {
+        return Err("peer entry visible");
     }
     Ok(())
 }
@@ -211,6 +244,7 @@ enum Case {
     Exact,
     Denied,
     Revoke,
+    Contended,
 }
 
 struct Frame {
@@ -290,9 +324,15 @@ pub(crate) fn witness() -> (Root, u64) {
             && state.busy == 0
             && (state.root.lower..state.root.top).contains(&sp()),
     );
+    let shared = CONTESTED.try_lock().unwrap();
     for i in 0..2 {
         let f = state.frames[i].as_ref().unwrap();
-        let t = state.services[i + 1].target.as_ref().unwrap();
+        let t = if i == 0 {
+            shared.as_ref()
+        } else {
+            state.services[i + 1].target.as_ref()
+        }
+        .unwrap();
         require(
             f.entered
                 && f.caller == i
@@ -375,7 +415,9 @@ impl Chain {
         }
         self.root.check(principal(self.root, 2));
         if self.case == Case::Normal {
+            self.publish_b();
             exhaust(self);
+            self.recover_b();
             require(sp() == saved);
             self.root.check(principal(self.root, 2));
             log(format_args!(
@@ -476,8 +518,13 @@ impl Chain {
             session,
             next,
         );
-        if case == Case::Quota {
+        if case == Case::Quota || (from == 0 && self.case == Case::Contended) {
             require(admitted.err() == Some(BUSY));
+            if self.case == Case::Contended {
+                // Count only a rejection by the actual bound route, never
+                // an earlier stack, cycle or frame-capacity refusal.
+                self.busy += 1;
+            }
             self.services[from]
                 .with_space(self.root, |s| s.complete_endpoint(&send))
                 .unwrap();
@@ -684,6 +731,12 @@ fn exercise(entries: [u64; COUNT], root: Root) {
                 && state.frames.iter().all(Option::is_none)
                 && state.active == [false; COUNT],
         );
+        if case == Case::Normal {
+            state.publish_b();
+            crate::carrier::call::yield_route(false);
+            state.recover_b();
+            root.check(root.principal);
+        }
         if matches!(case, Case::Normal | Case::Exact) {
             require(
                 reply == 18 && state.trace == 12343234321 && state.busy == 2 && !state.rejected,
@@ -698,7 +751,7 @@ fn exercise(entries: [u64; COUNT], root: Root) {
         state.interruptions
     ));
     log(format_args!(
-        "GLENDA:CHAIN_ROOT carriers=1 tls=1 grants=2 private=denied"
+        "GLENDA:CHAIN_ROOT carriers=2 tls=2 grants=5 private=denied"
     ));
     log(format_args!(
         "GLENDA:CHAIN_CALL trace=12343234321 reply=18 busy=2"
@@ -745,7 +798,7 @@ pub(crate) fn retire(old: glenda_core::carrier::Instance, root: &mut Space<4>) -
         || state.effects != 1
         || state.serial != 19
         || state.active != [true; COUNT]
-        || old.seq != state.root.thread.seq + 4
+        || old.seq != state.root.thread.seq + 8
     {
         return Err(STALE);
     }
@@ -808,7 +861,7 @@ pub(crate) fn retire(old: glenda_core::carrier::Instance, root: &mut Space<4>) -
         "GLENDA:CHAIN_REVOKE order={order} unknown={unknown} effects=1 replay=0"
     ));
     log(format_args!(
-        "GLENDA:CHAIN_BIND routes=3 calls=19 withdrawn=3"
+        "GLENDA:CHAIN_BIND routes=3 calls=20 withdrawn=3"
     ));
     Ok(())
 }
