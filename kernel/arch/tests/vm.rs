@@ -7,6 +7,7 @@ mod pages;
 mod regions;
 
 mod paging {
+    pub const PAGE: u64 = 4096;
     pub const BIG: u64 = 2 << 20;
 }
 
@@ -79,4 +80,43 @@ fn full_and_short_batches_preserve_order_and_drain_unused_keys() {
         pages.finish(count).unwrap();
         assert_eq!(bank[101], count as u64);
     }
+}
+
+#[path = "../src/vm/publication.rs"]
+mod publication;
+
+mod machine {
+    use std::cell::RefCell;
+    thread_local! {
+        pub static EVENTS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+    }
+    pub fn publish_code(alias: u64, bytes: u64) {
+        assert_eq!(bytes, 4096);
+        EVENTS.with_borrow_mut(|events| events.push(alias));
+    }
+}
+
+#[test]
+fn publish_disjoint_aliases_before_return_including_errors() {
+    fn walk(pages: &[u64], fail_at: Option<usize>) -> Result<(), i64> {
+        let mut batch = publication::Publication::default();
+        for (i, &p) in pages.iter().enumerate() {
+            if Some(i) == fail_at {
+                return Err(-12);
+            }
+            batch.stage(p);
+        }
+        Ok(())
+    }
+    let pages = [0x3000, 0x1000, 0xa000, 0x3000];
+    for n in 0..=pages.len() {
+        let fail = (n < pages.len()).then_some(n);
+        assert_eq!(
+            walk(&pages, fail),
+            if fail.is_some() { Err(-12) } else { Ok(()) }
+        );
+        assert_eq!(machine::EVENTS.take(), &pages[..n.min(1)]);
+    }
+    walk(&[], None).unwrap();
+    assert!(machine::EVENTS.take().is_empty());
 }

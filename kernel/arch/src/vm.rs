@@ -2,6 +2,8 @@
 //! cannot access user VAs. Detach and retire before editing or switching.
 //! A supervisor-only window provides checked access to resident frames.
 
+#[cfg(target_arch = "riscv64")]
+mod publication;
 mod regions;
 mod shm;
 mod smaps;
@@ -383,7 +385,17 @@ impl Vm {
         }
     }
 
-    fn change(&mut self, va: u64, mut frame: Frame, perm: u64) -> Result<(), i64> {
+    fn change(&mut self, va: u64, frame: Frame, perm: u64) -> Result<(), i64> {
+        self.change_with(va, frame, perm, |alias| machine::publish_code(alias, PAGE))
+    }
+
+    fn change_with(
+        &mut self,
+        va: u64,
+        mut frame: Frame,
+        perm: u64,
+        publish: impl FnOnce(u64),
+    ) -> Result<(), i64> {
         frame.perm = perm;
         let shared = self.shared(frame.index);
         if shared && perm & EXEC != 0 {
@@ -406,7 +418,7 @@ impl Vm {
             shared || (perm & WRITE != 0 && frame.index != 0 && state & REF_MASK == 1),
         )?;
         if perm & EXEC != 0 {
-            machine::publish_code(self.alias(frame), PAGE);
+            publish(self.alias(frame));
         }
         self.install(self.current, va, frame)
     }
@@ -629,6 +641,10 @@ impl Vm {
     }
 
     fn protect_range(&mut self, mut addr: u64, end: u64, perm: u64, file: bool) -> Result<(), i64> {
+        // Drop inside edit_aliases while the user root is still detached.
+        #[cfg(target_arch = "riscv64")]
+        let mut code =
+            (perm & EXEC != 0 && end - addr > PAGE).then(publication::Publication::default);
         while addr < end {
             let (value, next) = self.tables.lookup(self.current, addr)?;
             if value != RESERVED {
@@ -644,6 +660,12 @@ impl Vm {
                     *state |= FILE;
                 }
                 // The low root is already detached. Replace the leaf directly.
+                #[cfg(target_arch = "riscv64")]
+                if let Some(batch) = &mut code {
+                    self.change_with(addr, frame, perm, |alias| batch.stage(alias))?;
+                    addr = next;
+                    continue;
+                }
                 self.change(addr, frame, perm)?;
             }
             addr = next;
