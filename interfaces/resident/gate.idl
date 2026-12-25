@@ -159,6 +159,7 @@ protocol UnixFiles {
     25 writable_stat(fd u64) -> u64
     26 label(selector u64, write_flag u64, length u64) -> u64
     27 mount(action u64, target_len u64, type_len u64, flags u64) -> u64
+    28 shutdown_stream(fd u64, how u64) -> u64
     29 change_root(path_len u64) -> u64
     30 attach_socket(handle u64, flags u64) -> u64
     31 socket_handle(fd u64) -> u64
@@ -174,6 +175,8 @@ protocol UnixFiles {
     41 map_reference(fd u64, shared_write u64) -> u64
     42 resolve(directory u64, flags u64, path_len u64) -> u64
     43 map_release(inode u64) -> u64
+    44 send_right(socket_fd u64, count u64, flags u64, passed_fd u64) -> u64
+    45 receive_right(socket_fd u64, count u64, flags u64, options u64) -> u64
     46 inode_write(inode u64, offset u64, count u64, flags u64) -> u64
     47 inode_create(parent u64, mode u64, name_len u64) -> u64
     48 inode_truncate(inode u64, size u64) -> u64
@@ -193,9 +196,9 @@ rights UnixFiles.linux-persona = {
     open_at, close, read, write, seek, read_dir, stat, stat_at, read_link, duplicate,
     control, change_dir, get_cwd, fork_table, exec_table, drop_table, kind, read_at,
     write_at, pipe, poll, ioctl, resolve_parent, change_dir_fd, writable_stat, label,
-    mount, change_root, attach_socket, socket_handle, flock, record_lock, event_counter, event_poll,
+    mount, shutdown_stream, change_root, attach_socket, socket_handle, flock, record_lock, event_counter, event_poll,
     event_control, event_ready, share_table, pidfd_open, pidfd_id, map_reference,
-    resolve, map_release, inode_write,
+    resolve, map_release, send_right, receive_right, inode_write,
     inode_create, inode_truncate, inode_unlink, inode_link, inode_rename,
     inode_symlink, inode_update, inode_set_xattr, inode_get_xattr, inode_list_xattr,
     inode_remove_xattr, statfs
@@ -277,6 +280,7 @@ protocol UnixSocket {
     19 socket_pair(domain u64, kind u64) -> u64
     20 info(handle u64) -> u64
     21 lookup_path(length u64, unlink u64) -> u64
+    22 stream_target(handle u64) -> u64
 }
 
 rights UnixSocket.linux-persona = {
@@ -285,7 +289,7 @@ rights UnixSocket.linux-persona = {
     socket_pair, info
 }
 rights UnixSocket.unix-files = {
-    close, send, receive, poll, status, available, lookup_path
+    close, send, receive, poll, shutdown, status, available, lookup_path, stream_target
 }
 rights UnixSocket.views = {
     status

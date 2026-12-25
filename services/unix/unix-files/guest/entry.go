@@ -199,6 +199,18 @@ func (t *task) close(p *page, num uint64) uint64 {
 		return 0
 	}
 	o := &objects[f.index]
+	if rc := o.release(p); int64(rc) < 0 {
+		return rc
+	}
+	if o.kind == regular {
+		dropLocks(p[21], o.inode)
+	}
+	f.index = 0
+	f.cloexec = false
+	return 0
+}
+
+func (o *description) release(p *page) uint64 {
 	if o.refs == 1 {
 		var rc uint64
 		if o.kind == pidKind {
@@ -208,6 +220,9 @@ func (t *task) close(p *page, num uint64) uint64 {
 		} else if o.pty() {
 			rc = call(p[0], 10, 7, number(o.inode), o.side(), 0, 0)
 		} else if o.kind == socketKind {
+			if rc = o.discardRights(p); int64(rc) < 0 {
+				return rc
+			}
 			rc = p.socket(2, o.inode, 0, 0, 0)
 		} else if o.kind == pipe {
 			rc = p.ipc(4, o.inode, o.flags&1, 0)
@@ -218,12 +233,7 @@ func (t *task) close(p *page, num uint64) uint64 {
 			return rc
 		}
 	}
-	if o.kind == regular {
-		dropLocks(p[21], o.inode)
-	}
 	o.refs--
-	f.index = 0
-	f.cloexec = false
 	return 0
 }
 
@@ -550,6 +560,19 @@ func Entry(op, arg uint64) uint64 {
 		return t.dup(p, a, b, c, d)
 	case 11:
 		return t.control(p, a, b, c)
+	case 28:
+		if o.kind != socketKind {
+			return ^uint64(87)
+		}
+		rc := p.socket(10, o.inode, b, 0, 0)
+		if rc == 0 && b != 1 {
+			return o.discardRights(p)
+		}
+		return rc
+	case 44:
+		return t.sendRight(p, o, b, c, d)
+	case 45:
+		return o.receiveRight(p, t, b, c, d)
 	case 22:
 		return o.ioctl(p, b, c)
 	case 24:

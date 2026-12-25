@@ -23,7 +23,7 @@ def build(arch, root, name="events"):
     return out
 
 
-def check(arch, root, image, execveat=False, chroot=False, seccomp=False):
+def check(arch, root, image, execveat=False, chroot=False, seccomp=False, rights=False):
     root.mkdir(parents=True, exist_ok=False)
     binary = build(arch, root)
     accounting = build(arch, root, "accounting")
@@ -38,6 +38,8 @@ def check(arch, root, image, execveat=False, chroot=False, seccomp=False):
         extras["/jail/inside"] = extras["/outside"]
     if seccomp:
         extras["/filter"] = build(arch, root, "seccomp")
+    if rights:
+        extras["/rights"] = build(arch, root, "rights")
     prepare_layer(arch, disk, None, extras)
     with Guest(arch, root / "boot", disk, image=image) as g:
         command(g, "uname -m", arch)
@@ -54,6 +56,8 @@ def check(arch, root, image, execveat=False, chroot=False, seccomp=False):
             command(g, "test -x /outside && test -x /jail/inside && test ! -e /jail/imported")
         if seccomp:
             command(g, "/filter", "seccomp filter tsync exec sigsys passed")
+        if rights:
+            command(g, "/rights", "SCM_RIGHTS stream peek cleanup passed")
         command(g, "sync")
         g.expect("/ # ")
         g.send("exit 0")
@@ -72,6 +76,8 @@ def check(arch, root, image, execveat=False, chroot=False, seccomp=False):
         report["chroot"] = digest(extras["/outside"])
     if seccomp:
         report["seccomp"] = digest(extras["/filter"])
+    if rights:
+        report["rights"] = digest(extras["/rights"])
     (root / "report.json").write_text(json.dumps(report, indent=2) + "\n")
 
 
@@ -85,12 +91,13 @@ if __name__ == "__main__":
     parser.add_argument("--chroot", action="store_true")
     parser.add_argument("--seccomp", action="store_true")
     parser.add_argument("--work", type=Path, default=WORK)
+    parser.add_argument("--rights", action="store_true")
     args = parser.parse_args()
     require(args.label.isalnum(), "alphanumeric label only")
     failures = []
     for arch in args.arch:
         try:
-            check(arch, args.work / args.label / arch, args.image.resolve(), args.execveat, args.chroot, args.seccomp)
+            check(arch, args.work / args.label / arch, args.image.resolve(), args.execveat, args.chroot, args.seccomp, args.rights)
         except Exception as error:
             failures.append(arch)
             print(arch, error, flush=True)

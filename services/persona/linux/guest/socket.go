@@ -232,10 +232,13 @@ func (p *page) socket(t *task, n, a, b, c, d, e, f uint64) int64 {
 	case 204, 205:
 		return p.sockName(id, domain, n-204, b, c)
 	case 206, 207:
-		return p.transfer(t, a, id, domain, kind, b, c, d, e, f, 0, n == 206, false)
+		return p.transfer(t, a, id, domain, kind, b, c, d, e, f, 0, n == 206, false, socketControl{})
 	case 208, 209:
 		return p.sockOption(id, domain, kind, b, c, d, e, n == 208)
 	case 210:
+		if domain == 1 && kind == 1 {
+			return p.files(28, a, b, 0, 0)
+		}
 		return p.sock(10, id, b, 0, 0)
 	case 211, 212:
 		return p.message(t, a, id, domain, kind, b, c, n == 211)
@@ -274,13 +277,36 @@ func (p *page) socket(t *task, n, a, b, c, d, e, f uint64) int64 {
 	return -38
 }
 
+// Linux 64-bit msghdr uses a 16-byte cmsghdr aligned to 8 bytes.
+// This profile transfers one descriptor per Unix stream control message.
+type socketControl struct{ addr, size, fd uint64 }
+
 func (p *page) message(t *task, fd, id, domain, kind, msg, flags uint64, send bool) int64 {
 	if p.copyin(msg, 0, 56) < 0 {
 		return -14
 	}
 	name, nlen, vec, nvec := p.word(0), uint64(uint32(p.word(8))), p.word(16), p.word(24)
-	if send && p.word(40) != 0 {
-		return -95
+	control := socketControl{addr: p.word(32), size: p.word(40)}
+	if send && control.size != 0 {
+		if domain != 1 || kind != 1 || name != 0 && nlen != 0 {
+			return -95
+		}
+		if control.size < 20 {
+			return -22
+		}
+		if control.size > 24 {
+			return -95
+		}
+		if p.copyin(control.addr, 0, 20) < 0 {
+			return -14
+		}
+		if p.word(0) != 20 {
+			return -22
+		}
+		if p.word(8) != 1|1<<32 {
+			return -95
+		}
+		control.fd = uint64(uint32(p.word(16)))
 	}
 	if nvec > 1024 {
 		return -90
@@ -288,12 +314,12 @@ func (p *page) message(t *task, fd, id, domain, kind, msg, flags uint64, send bo
 	if !send {
 		nlen = msg + 8
 	}
-	return p.transfer(t, fd, id, domain, kind, vec, nvec, flags, name, nlen, msg, send, true)
+	return p.transfer(t, fd, id, domain, kind, vec, nvec, flags, name, nlen, msg, send, true, control)
 }
 
 // Gather a complete datagram before one send. On receive, reserve space
 // above the payload for the peer and for the caller's checked iovec array.
-func (p *page) transfer(t *task, fd, id, domain, kind, ptr, count, flags, name, nlen, msg uint64, send, vector bool) int64 {
+func (p *page) transfer(t *task, fd, id, domain, kind, ptr, count, flags, name, nlen, msg uint64, send, vector bool, control socketControl) int64 {
 	scratch := p[3] - 256 - count*16
 	size := count
 	if vector {
@@ -332,7 +358,15 @@ func (p *page) transfer(t *task, fd, id, domain, kind, ptr, count, flags, name, 
 				return dest
 			}
 		}
-		r := p.sock(5, id, size, uint64(dest), flags)
+		var r int64
+		if control.size != 0 {
+			if size == 0 {
+				return -22
+			}
+			r = p.files(44, fd, size, flags, control.fd)
+		} else {
+			r = p.sock(5, id, size, uint64(dest), flags)
+		}
 		if r == -32 && flags&0x4000 == 0 {
 			p.proc(11, p[22], 13, 0, 0)
 		}
@@ -345,13 +379,39 @@ func (p *page) transfer(t *task, fd, id, domain, kind, ptr, count, flags, name, 
 	if vector && kind != 1 {
 		receiveFlags |= 32
 	}
-	r := p.sock(6, id, size, receiveFlags, 0)
+	var r int64
+	var right uint64
+	if domain == 1 && kind == 1 {
+		options := uint64(0)
+		if vector && control.addr != 0 && control.size >= 20 {
+			options = 1
+		}
+		if flags&0x40000000 != 0 {
+			options |= 2
+		}
+		r = p.files(45, fd, size, receiveFlags, options)
+		if r >= 0 {
+			right = uint64(r) >> 32
+			r = int64(uint32(r))
+		}
+	} else {
+		r = p.sock(6, id, size, receiveFlags, 0)
+	}
 	if r == -11 {
 		return p.socketWait(t, fd, id, flags, 4)
 	}
 	if r < 0 {
 		return r
 	}
+	rc := p.finishMessage(domain, ptr, count, flags, name, nlen, msg, vector, control, right, size, scratch, r)
+	if rc < 0 && right != 0 && right != 129 {
+		// No installed fd may survive a failed user copyout.
+		p.files(2, right-1, 0, 0, 0)
+	}
+	return rc
+}
+
+func (p *page) finishMessage(domain, ptr, count, flags, name, nlen, msg uint64, vector bool, control socketControl, right, size, scratch uint64, r int64) int64 {
 	copied := uint64(r)
 	var resultFlags uint64
 	if copied > size {
@@ -374,8 +434,23 @@ func (p *page) transfer(t *task, fd, id, domain, kind, ptr, count, flags, name, 
 		}
 	}
 	if vector {
-		p.set(0, 0)
-		p.set(8, resultFlags)
+		var length uint64
+		if right == 129 {
+			resultFlags |= 8 // MSG_CTRUNC
+		} else if right != 0 {
+			length = control.size
+			if length > 24 {
+				length = 24
+			}
+			p.set(0, 20)
+			p.set(8, 1|1<<32)
+			p.set(16, right-1)
+			if p.copyout(control.addr, 0, length) < 0 {
+				return -14
+			}
+		}
+		p.set(0, length)
+		p.set(8, resultFlags|flags&0x40000000)
 		if p.copyout(msg+40, 0, 12) < 0 {
 			return -14
 		}

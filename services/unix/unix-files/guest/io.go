@@ -96,7 +96,11 @@ func (o *description) transfer(p *page, op, count, position, appendFlags uint64)
 		if count > p[3]-8 {
 			count = p[3] - 8
 		}
-		return p.socket(6, o.inode, count, flags, 0)
+		rc := o.receiveRight(p, nil, count, flags, 0)
+		if int64(rc) < 0 {
+			return rc
+		}
+		return uint64(uint32(rc))
 	}
 	if o.kind == pipe {
 		if writing {

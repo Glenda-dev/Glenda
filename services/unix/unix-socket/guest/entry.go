@@ -64,7 +64,7 @@ type packet struct {
 type socket struct {
 	id, domain, kind, net, peer, shutdown uint64
 	local, remote                         name
-	bound                                 bool
+	bound, awaitingAccept                 bool
 	backlog, first, total                 uint64
 	pending                               [8]uint64
 	head, used, index, count              uint64
@@ -142,6 +142,7 @@ func (s *socket) connect(n *name) int64 {
 	if child == nil {
 		return -23
 	}
+	child.awaitingAccept = true
 	child.peer = s.id
 	child.local = dst.local
 	child.remote = s.local
@@ -388,7 +389,24 @@ func (s *socket) unix(op, b, c, d uint64, buf loan, cap uint64) int64 {
 		id := s.pending[s.first]
 		s.first = (s.first + 1) % 8
 		s.total--
+		if accepted := find(id); accepted != nil {
+			accepted.awaitingAccept = false
+		}
 		return int64(id)
+	case 22:
+		// Only UnixFiles can see this handle. A pending connection has
+		// no file description yet to own and eventually release rights.
+		if s.kind != 1 {
+			return -95
+		}
+		peer := find(s.peer)
+		if peer == nil || peer.peer != s.id {
+			return -32
+		}
+		if peer.awaitingAccept {
+			return -95
+		}
+		return int64(peer.id | peer.used<<32)
 	case 18:
 		if s.count != 0 {
 			return int64(s.packets[s.index].size)
