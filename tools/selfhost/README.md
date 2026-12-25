@@ -19,6 +19,7 @@ python3 -B tools/selfhost/verify_inputs.py "$INPUTS" "$REV" --source .
 ```
 
 - [packages.py](packages.py)解析 Alpine 3.25 的 main、community 和完整工具链依赖。用 Mini 中的密钥校验各源和 APK，以带版本的列表写入本地镜像。`--offline` 只使用缓存。第一次准备完整自举时保留三套镜像，标准库依赖检查会逐个验证三个架构的 rust-src 软件包。
+- 为 RV64 生成启动程序时，EDK II 的 GenFw 通过 `-luuid` 链接。三套构建环境都包含 `util-linux-dev`，在离线安装后检查 `/usr/lib/libuuid.so`。旧工作卷如果只装有运行库 `libuuid.so.1`，需在来宾里用同版 Alpine main 源补装 `util-linux-dev`，或者使用更新后的包镜像新建卷。
 - [inputs.py](inputs.py)从指定提交取得依赖锁，使用本地缓存生成离线 Cargo 源、EDK II 的 GenFw 源码子集和固定版本 LLGo 的三个静态阶段零编译器。输入包括外部工具链。Glenda 的代码、预生成模块、内核、装载器、签名种子和启动盘均不在清单中。构建依赖需要提前填充的 Cargo 与 Go 缓存，缺包时会中止。
 - [verify_inputs.py](verify_inputs.py)检查四份锁、编译器摘要、清单本身、每个路径的类型、长度、权限和内容。构建前在宿主和来宾核对同一份清单，工作卷之外的可信摘要可以用 `--sha256` 单独指定。每个正在使用的版本保留独立输入目录。
 

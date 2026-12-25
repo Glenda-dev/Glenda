@@ -24,7 +24,7 @@ BASE = "https://dl-cdn.alpinelinux.org/alpine/v3.25/"
 REPOS = ("main", "community")
 INDEX = "APKINDEX.tar.gz"
 TOOLS = ("rust cargo rust-src llvm llvm-dev clang23 lld23 build-base go cmake ninja-is-really-ninja mtools "
-         "sfdisk flock bash tar coreutils python3 git bc bison flex perl openssl-dev "
+         "sfdisk flock util-linux-dev bash tar coreutils python3 git bc bison flex perl openssl-dev "
          "elfutils-dev libelf pahole zlib-dev xz gzip diffutils findutils make pkgconf "
          "linux-headers cpio zstd openssl dropbear dropbear-openrc").split()
 
@@ -180,6 +180,11 @@ def prepare(root, arch, host, args):
                       "--no-commit-hooks", "--no-scripts", *tools)
         (stage/"install.log").write_bytes(install)
         require(packages(trust) == {k:r["version"] for k,r in rows.items()}, "installed set mismatch")
+        # GenFw links with -luuid even when sfdisk has already pulled in
+        # libuuid.so.1. Check the actual linker name in each staged root.
+        uuid = trust/"usr/lib/libuuid.so"
+        require(uuid.resolve().is_relative_to(trust) and uuid.is_file(),
+                f"missing {arch} libuuid linker name for GenFw")
         info["tools_on_disk"] = tool_paths(trust, arch)
         info["files"] = inventory(trust, stage/"files.jsonl")
         info["files_sha256"] = sha(stage/"files.jsonl")
