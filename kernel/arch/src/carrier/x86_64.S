@@ -7,6 +7,7 @@ glenda_native_enter:
     push r13
     push r14
     push r15
+    mov r9, rcx
     mov r8, rdx
     mov ecx, 0xc0000100
     rdmsr
@@ -17,6 +18,8 @@ glenda_native_enter:
     shr rdx, 32
     mov eax, esi
     wrmsr
+    test r9, r9
+    jnz glenda_native_resume
     mov rsp, rdi
     mov rdi, [r8]
     mov rsi, [r8+8]
@@ -48,4 +51,27 @@ glenda_native_leave:
     pop r12
     pop rbx
     pop rbp
+    ret
+
+.global glenda_native_pause
+glenda_native_pause:
+    sub rsp, 8
+    push rbp
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov [rdi], rsp
+    jmp glenda_native_leave
+
+glenda_native_resume:
+    mov rsp, r9
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    pop rbp
+    add rsp, 8
     ret

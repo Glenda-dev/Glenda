@@ -14,6 +14,8 @@ class DiagnosticTranscript(unittest.TestCase):
         for event in events:
             if event == "GLENDA:GO_ID":
                 event += " machine=183 index=" + INDEX
+            if event.startswith("GLENDA:NATIVE_SLICE "):
+                event += " run_ns=1000 wall_ns=3000"
             if event.startswith("GLENDA:GO_METRIC "):
                 event += TIMING
             if event.startswith("GLENDA:GO_RETIRE "):
@@ -24,6 +26,19 @@ class DiagnosticTranscript(unittest.TestCase):
     def test_complete(self):
         metrics = verify(self.serial(MARKERS), "aarch64", INDEX)
         self.assertEqual([m["kind"] for m in metrics], ["immediate", "suspend", "gc"] * 2)
+
+    def test_native_deadlines(self):
+        serial = self.serial(MARKERS)
+        slices = []
+        verify(serial, "aarch64", INDEX, slices=slices)
+        self.assertEqual(len(slices), 5)
+        self.assertEqual(slices[2]["principal"], slices[4]["principal"])
+        for before, after in [(b"seq=9", b"seq=5"), (b"run_ns=1000", b"run_ns=0"),
+                              (b"wall_ns=3000", b"wall_ns=999"),
+                              (b"wall_ns=3000", b"wall_ns=2000000000"),
+                              (b"run_ns=1000 wall_ns=3000", b"run_ns=64000000 wall_ns=65000000")]:
+            with self.subTest(after=after), self.assertRaises(RuntimeError):
+                verify(serial.replace(before, after, 1), "aarch64", INDEX)
 
     def test_legacy_is_explicit(self):
         for version, events in EVENTS.items():
@@ -44,7 +59,9 @@ class DiagnosticTranscript(unittest.TestCase):
 
     def test_changed_identity_or_timing(self):
         serial = self.serial(MARKERS)
-        for before, after in [(b"gc=2", b"gc=0"), (b"repark=1", b"repark=0"),
+        for before, after in [(b"saved=1", b"saved=0"), (b"ticket=1", b"ticket=0"),
+                              (b"resumed=1", b"resumed=0"), (b"drained=2", b"drained=1"),
+                              (b"gc=2", b"gc=0"), (b"repark=1", b"repark=0"),
                               (b"threads=2", b"threads=1"), (b"progress=1", b"progress=0"),
                               (b"tls=2", b"tls=1"), (b"result=42", b"result=11"),
                               (b"tls=1", b"tls=0"), (b"drained=1", b"drained=0"),
@@ -66,6 +83,8 @@ class DiagnosticTranscript(unittest.TestCase):
 
     def test_bad_order_or_failure(self):
         for events in [MARKERS[::-1], MARKERS + ("GLENDA:FAIL late",),
+                       MARKERS + ("GLENDA:CARRIER_TIMEOUT principal=16387",),
+                       MARKERS + ("GLENDA:CARRIER_INVARIANT line=1",),
                        MARKERS + ("GLENDA:MODULE execution",),
                        MARKERS + ("GLENDA:GO_RETURN result=41 release=1",)]:
             with self.assertRaises(RuntimeError):

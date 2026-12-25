@@ -20,7 +20,7 @@ LEGACY = (
 )
 
 
-VERSION = 6
+VERSION = 7
 SCHEMA = f"glenda-go-runtime-v{VERSION}"
 RETIRE = re.compile(r"GLENDA:GO_RETIRE generation=([0-9]+) tables=([0-9]+) scrubbed=([0-9]+)")
 TRANSFER = "GLENDA:GO_TRANSFER tasks=2 stacks=2 guards=3 tls=2 replies=1 ack=1"
@@ -58,8 +58,15 @@ NATIVE = tuple(f"GLENDA:NATIVE_{mode} tls=1 drained=1" for mode in ("EXIT", "REV
 V5 = V4[:3] + NATIVE + V4[3:]
 HANDOFF = ("GLENDA:NATIVE_PARK frames=2 roots=1 gc=2 drained=1",
            "GLENDA:NATIVE_RESUME threads=2 tls=2 progress=1 repark=1 result=42 replies=1 ack=1")
-MARKERS = V4[:3] + NATIVE + HANDOFF + V4[3:]
-EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: MARKERS}
+V6 = V4[:3] + NATIVE + HANDOFF + V4[3:]
+OWNER = ("GLENDA:NATIVE_STOP saved=1 ticket=1 roots=1",
+         "GLENDA:NATIVE_OWNER resumed=1 tls=1 replies=1 ack=1 drained=2")
+SLICE = re.compile(r"(GLENDA:NATIVE_SLICE principal=([0-9]+) seq=([0-9]+)) run_ns=([0-9]+) wall_ns=([0-9]+)")
+SLICES = tuple(f"GLENDA:NATIVE_SLICE principal={principal} seq={seq}" for principal, seq in
+               ((16387, 5), (16388, 5), (16389, 5), (16390, 5), (16389, 9)))
+MARKERS = V4[:3] + NATIVE + (SLICES[0], HANDOFF[0], SLICES[1], HANDOFF[1], SLICES[2],
+                            OWNER[0], SLICES[3], SLICES[4], OWNER[1]) + V4[3:]
+EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: MARKERS}
 
 
 def digest(data):
@@ -108,15 +115,24 @@ def inspect(target):
                       module_sha256=digest(fat), slices=slices)
 
 
-def verify(serial, arch, index, *, version=VERSION):
+def verify(serial, arch, index, *, version=VERSION, slices=None):
     lines = serial.decode(errors="replace").splitlines()
     check(not any(line.startswith(("GLENDA:FAIL", "GLENDA:FAULT", "GLENDA:EXCEPTION",
+                                   "GLENDA:CARRIER_TIMEOUT", "GLENDA:CARRIER_INVARIANT",
                                    "GLENDA:RESIDENT")) for line in lines), "diagnostic fault")
     check(sum(line.endswith(" cpus=1") for line in lines) == 1, "wrong CPU count")
     seen, metrics = [], []
     high_water = None
     for line in lines:
-        if line.startswith("GLENDA:GO_METRIC "):
+        if line.startswith("GLENDA:NATIVE_SLICE"):
+            match = SLICE.fullmatch(line)
+            check(match is not None, "invalid native budget record")
+            principal, seq, run, wall = map(int, match.groups()[1:])
+            check(0 < run < 64_000_000 and run <= wall < 2_000_000_000, "native budget overrun")
+            if slices is not None:
+                slices.append(dict(principal=principal, seq=seq, run_ns=run, wall_ns=wall))
+            seen.append(match.group(1))
+        elif line.startswith("GLENDA:GO_METRIC "):
             match = METRIC.fullmatch(line)
             check(match is not None, "invalid timing record")
             kind, *values = match.groups()
@@ -158,7 +174,9 @@ def review(directory, evidence, *, version=VERSION):
         serial = (directory / f"{arch}.log").read_bytes()
         check(result["serial_sha256"] == digest(serial) and result["cpus"] == 1
               and result["memory_mib"] == 2048, f"changed diagnostic evidence for {arch}")
-        metrics = verify(serial, arch, evidence["index_sha256"], version=version)
+        slices = []
+        metrics = verify(serial, arch, evidence["index_sha256"], version=version, slices=slices)
+        check(result.get("native_slices", []) == slices, "changed native measurements")
         check(result.get("metrics", []) == metrics, "changed runtime measurements")
     print("Verified three diagnostic transcripts against the build and ESP")
 
@@ -206,7 +224,8 @@ def main():
     results = {}
     for arch in ("aarch64", "riscv64", "x86_64"):
         serial, results[arch] = boot(args.output, arch, disk, evidence["esp_sha256"])
-        results[arch]["metrics"] = verify(serial, arch, evidence["index_sha256"])
+        results[arch]["native_slices"] = slices = []
+        results[arch]["metrics"] = verify(serial, arch, evidence["index_sha256"], slices=slices)
         print(arch, "receive, suspend, resume, drain and unload verified", flush=True)
     report = dict(evidence, schema=SCHEMA, boots=results, markers=MARKERS)
     (args.output / "diagnostic.json").write_text(json.dumps(report, indent=2) + "\n")

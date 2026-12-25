@@ -4,7 +4,7 @@
 
 mod chain;
 mod receive;
-pub(super) use receive::ReceiveJob;
+pub(super) use receive::{ReceiveJob, settle};
 
 pub(super) fn map_receive(tables: &mut Tables, image: &Image) -> Result<(), &'static str> {
     if image.name != glenda_module::GO_DIAGNOSTIC {
@@ -407,7 +407,8 @@ pub fn run(boot: &'static BootInfo<'static>, ram: (u64, u64, u64)) -> Result<(),
         for _ in 0..rounds {
             let result = arena.load(boot, &manifest, module).and_then(|image| {
                 if image.name == glenda_module::GO_DIAGNOSTIC && retired.is_none() {
-                    receive::native(boot, arena, ram, &image)?;
+                    receive::native(boot, arena, ram, &image, false)?;
+                    receive::native(boot, arena, ram, &image, true)?;
                 }
                 arena.execute(boot, image, &mut retired)
             });

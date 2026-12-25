@@ -1,6 +1,7 @@
 //! Boot-only native carrier backend for the signed Receive diagnostic.
 //! One physical CPU, one active binding, one immutable CoreImage entry.
 //! No service code may access these scheduler and admission records.
+mod handoff;
 mod host;
 use crate::{
     machine,
@@ -16,6 +17,7 @@ use glenda_core::{
     cspace::{AGAIN, BUSY, REVOKED, STALE},
     invoke::{ADMIN, BAD_HANDLE, DENIED, INVOKE, NO_CALL, Reply, Request, SPACE, UNSUPPORTED},
 };
+pub(crate) use host::STACK_BYTES;
 use host::{Backend, Reservation};
 use spin::Mutex;
 
@@ -32,7 +34,8 @@ static mut glenda_native_saved_sp: u64 = 0;
 unsafe extern "C" {
     fn glenda_invoke();
     fn glenda_native_start();
-    fn glenda_native_enter(sp: u64, tls: u64, args: *const u64);
+    fn glenda_native_enter(sp: u64, tls: u64, args: *const u64, resume: u64);
+    fn glenda_native_pause(slot: *mut u64);
     fn glenda_native_leave() -> !;
 }
 
@@ -43,7 +46,6 @@ static INSTALLED: AtomicBool = AtomicBool::new(false);
 static RECEIVE: AtomicPtr<()> = AtomicPtr::new(core::ptr::null_mut());
 static THREAD: Mutex<Option<Worker>> = Mutex::new(None);
 const USER_CONTEXT: [u64; 5] = [0x520, 0x529, 0x52b, 0x52c, 0x52d];
-const ALLOWANCE_NS: u64 = 16_000_000;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Mode {
@@ -57,9 +59,11 @@ struct Worker {
     host: Backend,
     mode: Mode,
     observed: bool,
+    stop: handoff::Stop,
     old: Option<Instance>,
     start: u64,
     used: u64,
+    elapsed: u64,
     allowance: u64,
 }
 
@@ -109,6 +113,7 @@ impl Worker {
     }
 
     fn charge(&mut self, now: u64) {
+        self.elapsed = now.checked_sub(self.host.authorized_at).unwrap();
         self.used = self
             .used
             .checked_add(now.checked_sub(self.start).unwrap())
@@ -123,6 +128,9 @@ impl Worker {
             principal: 1,
             first_root: true,
         };
+        if matches!(req.method, 0x523 | 0x501 | 0x502) {
+            return self.stop_request(&caller, req);
+        }
         let result = match req.method {
             op if USER_CONTEXT.contains(&op) && req.handle == self.host.r.handles[0] => {
                 self.thread.allow_user_context().and(Err(UNSUPPORTED))
@@ -274,7 +282,16 @@ pub(crate) fn budget(now: u64) -> bool {
             w.rearm(resumed);
             return true;
         }
-        require(w.observed && w.mode == Mode::Expire);
+        if !w.observed || w.mode != Mode::Expire {
+            log(format_args!(
+                "GLENDA:CARRIER_TIMEOUT principal={} used={} limit={} wall={}",
+                w.host.r.id.principal,
+                w.used,
+                w.allowance,
+                resumed >= w.host.deadline
+            ));
+            fail("native time limit")
+        }
         w.revoke();
         w.fence_check();
     }
@@ -289,7 +306,8 @@ pub(crate) fn dispatch(req: Request) -> Option<Reply> {
     }
     if !ACTIVE.load(Ordering::Acquire) {
         if req.number != INVOKE
-            || !(matches!(req.method, 0x40a | 0x521 | 0x522) || USER_CONTEXT.contains(&req.method))
+            || !(matches!(req.method, 0x40a | 0x521 | 0x522 | 0x523 | 0x501 | 0x502)
+                || USER_CONTEXT.contains(&req.method))
         {
             return None;
         }
@@ -371,7 +389,11 @@ extern "C" fn glenda_native_body(thread: u64, space: u64, tx: u64, rx: u64, sp: 
                 // SAFETY: exercise lent the verified job exclusively, between
                 // launch and return on this CPU. No binding survives this call.
                 let job = unsafe { &mut *job.cast::<crate::leaf::ReceiveJob<'_>>() };
-                job.execute(identity.principal, sp, tls());
+                let owner = job.execute(identity.principal, sp, tls());
+                if owner {
+                    // No borrow of the boot job survives the checkpoint.
+                    require(crate::leaf::settle(identity.principal, handoff::pause) == 42);
+                }
             }
             let _ = call(thread, 0x526);
             fail("native exit returned")
@@ -394,22 +416,25 @@ fn exercise(
     mode: Mode,
     ordinal: u64,
     job: Option<&mut crate::leaf::ReceiveJob<'_>>,
-) -> Result<(), i64> {
+) -> Result<Option<u64>, i64> {
     let reservation = Reservation::new(boot, pool, low, ram, ordinal)?;
     let h = reservation.handles[0];
     let thread = Carrier::new(reservation.views[0])?;
     let control = reservation.config();
     let gateway = reservation.id.invoke_va;
     let host = Backend::new(reservation, job.as_deref().map(|j| j.image()));
+    let allowance_ns = host.allowance_ns();
     *THREAD.lock() = Some(Worker {
         thread,
         host,
         mode,
         observed: false,
+        stop: handoff::Stop::default(),
         old: None,
         start: 0,
         used: 0,
-        allowance: (u128::from(boot.clock_hz()) * u128::from(ALLOWANCE_NS)).div_ceil(1_000_000_000)
+        elapsed: 0,
+        allowance: (u128::from(boot.clock_hz()) * u128::from(allowance_ns)).div_ceil(1_000_000_000)
             as u64,
     });
     INSTALLED.store(true, Ordering::Release);
@@ -447,9 +472,13 @@ fn exercise(
     }
     require(call(h, 0x521, [0; 4]) == Reply(0, 1, next));
     require(call(h, 0x522, [next, 0, 0, 0]) == Reply(0, next + 1, 0));
+    launch(job)
+}
+
+fn launch(job: Option<&mut crate::leaf::ReceiveJob<'_>>) -> Result<Option<u64>, i64> {
     let previous = tls();
     machine::disable_preemption();
-    let (entry, roots) = {
+    let (entry, roots, mode, resume, seq) = {
         let mut state = THREAD.lock();
         let w = state.as_mut().unwrap();
         let ready = w.thread.instance();
@@ -460,7 +489,15 @@ fn exercise(
         let allowed = w.thread.permit(ready, &mut w.host)?;
         w.thread.activate(allowed, &mut w.host)?;
         w.host.off_stack = false;
-        (w.host.entry.unwrap(), w.host.roots)
+        w.used = 0;
+        let resume = core::mem::take(&mut w.stop.saved);
+        (
+            w.host.entry.unwrap(),
+            w.host.roots,
+            w.mode,
+            resume,
+            w.thread.instance().seq,
+        )
     };
     machine::activate(roots.0, roots.1);
     THREAD.lock().as_mut().unwrap().rearm(machine::ticks());
@@ -474,29 +511,57 @@ fn exercise(
     // All launch pages and the dormant boot stack remain resident. Only the
     // masked exit path may resume this exact invocation.
     unsafe {
-        glenda_native_enter(entry.sp, entry.tls, entry.args.as_ptr());
+        glenda_native_enter(entry.sp, entry.tls, entry.args.as_ptr(), resume);
     }
     ACTIVE.store(false, Ordering::Release);
     require(RECEIVE.load(Ordering::Acquire).is_null());
+    let (paused, timing) = {
+        let mut state = THREAD.lock();
+        let w = state.as_mut().unwrap();
+        require(w.observed && previous == tls() && machine::root() == w.host.roots.0);
+        machine::activate(w.host.r.old_root, w.host.r.old_low);
+        let paused = w.stop.message.is_some();
+        if paused {
+            handoff::capture(w);
+        }
+        let timing = w.host.image_active().then(|| {
+            let r = &w.host.r;
+            let ns = |ticks: u64| {
+                (u128::from(ticks) * 1_000_000_000 / u128::from(r.boot.clock_hz())) as u64
+            };
+            (r.id.principal, ns(w.used), ns(w.elapsed))
+        });
+        (paused, timing)
+    };
+    machine::enable_preemption();
+    if let Some((principal, used, wall)) = timing {
+        log(format_args!(
+            "GLENDA:NATIVE_SLICE principal={principal} seq={seq} run_ns={used} wall_ns={wall}"
+        ));
+    }
+    if paused {
+        return Ok(Some(handoff::stop()));
+    }
     let mut w = THREAD.lock().take().unwrap();
     INSTALLED.store(false, Ordering::Release);
-    require(w.observed && previous == tls() && machine::root() == w.host.roots.0);
     let r = &w.host.r;
-    machine::activate(r.old_root, r.old_low);
-    machine::enable_preemption();
-    let data = machine::DIRECT + r.ram + (64 << 10);
+    let data = machine::DIRECT + r.ram + STACK_BYTES;
     require(word(data, 8) == r.id.principal && word(data + 4096, 1024) == r.id.principal);
     w.host.off_stack = true;
     let old = w.old.unwrap();
     require(w.thread.progress(old, &mut w.host) == Ok((0, 0)));
     require(w.thread.progress(old, &mut w.host) == Err(STALE));
+    if resume != 0 {
+        require(w.stop.charge.is_some() && w.stop.reply.is_none());
+    }
     require(
         w.thread.allow_user_context() == Err(DENIED)
             && w.used > 0
             && w.thread.instance().cpu == u64::MAX,
     );
     require(w.host.entry.is_none() && w.host.local.is_none() && w.host.roots == (0, 0));
-    w.host.r.release()
+    w.host.r.release()?;
+    Ok(None)
 }
 
 pub(super) fn run(
@@ -527,10 +592,40 @@ pub(super) fn receive(
     ram: (u64, u64, u64),
     job: &mut crate::leaf::ReceiveJob<'_>,
 ) -> Result<(), &'static str> {
-    for ordinal in [3, 4] {
-        exercise(boot, pool, low, ram, Mode::Exit, ordinal, Some(job))
-            .map_err(|_| "native Receive")?;
-        job.retired(ordinal == 4);
+    if !job.keep_owner() {
+        for ordinal in [3, 4] {
+            require(
+                exercise(boot, pool, low, ram, Mode::Exit, ordinal, Some(job))
+                    .map_err(|_| "native Receive")?
+                    .is_none(),
+            );
+            job.retired(ordinal == 4);
+        }
+        return Ok(());
     }
+    let half = pool.bytes / 2;
+    let first = Memory {
+        bytes: half,
+        ..pool
+    };
+    let second = Memory {
+        va: pool.va + half,
+        pa: pool.pa + half,
+        bytes: half,
+        ..pool
+    };
+    let message = exercise(boot, first, low, ram, Mode::Exit, 5, Some(job))
+        .map_err(|_| "native owner")?
+        .ok_or("missing stop")?;
+    job.stopped(message);
+    require(
+        exercise(boot, second, low, ram, Mode::Exit, 6, Some(job))
+            .map_err(|_| "native peer")?
+            .is_none(),
+    );
+    handoff::resume(job.result()).map_err(|_| "native restore")?;
+    log(format_args!(
+        "GLENDA:NATIVE_OWNER resumed=1 tls=1 replies=1 ack=1 drained=2"
+    ));
     Ok(())
 }

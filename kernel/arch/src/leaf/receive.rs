@@ -64,7 +64,7 @@ fn require(ok: bool) {
 impl Carrier<'_, '_> {
     fn stack(&self, address: u64, words: u64) -> *mut u64 {
         let lower = if self.hardware_tls != 0 {
-            self.top - (64 << 10)
+            self.top - crate::carrier::STACK_BYTES
         } else if self.top == STACK + GAP {
             STACK + DATA + PAGE
         } else {
@@ -479,7 +479,7 @@ pub(super) fn run(image: &Image, table_bytes: u64, old: Option<&Retired>) -> Ret
 
 // The original receiver owns the reply ID, which never crosses the
 // continuation boundary. Only scalar payload and result cross carriers.
-fn settle(principal: u64, run: impl FnOnce(u64) -> u64) -> u64 {
+pub(crate) fn settle(principal: u64, run: impl FnOnce(u64) -> u64) -> u64 {
     use glenda_core::{
         cspace::{STALE, Space},
         invoke::{DENIED, Reply},
@@ -556,6 +556,8 @@ pub(crate) struct ReceiveJob<'a> {
     pending: Option<(Executor<'a, 2>, Task, Wait, u64)>,
     first: Option<(u64, u64, u64)>,
     result: Option<u64>,
+    keep: bool,
+    message: Option<u64>,
 }
 
 impl ReceiveJob<'_> {
@@ -567,7 +569,27 @@ impl ReceiveJob<'_> {
         }
     }
 
-    pub(crate) fn execute(&mut self, principal: u64, sp: u64, tls: u64) {
+    pub(crate) fn keep_owner(&self) -> bool {
+        self.keep
+    }
+
+    pub(crate) fn stopped(&mut self, message: u64) {
+        require(self.keep && self.message.replace(message).is_none() && message == 31);
+        self.parked_roots();
+        log(format_args!("GLENDA:NATIVE_STOP saved=1 ticket=1 roots=1"));
+    }
+
+    pub(crate) fn result(&self) -> u64 {
+        require(
+            self.keep
+                && self.pending.is_none()
+                && self.message.is_none()
+                && self.heap.live_count() == 0,
+        );
+        self.result.unwrap()
+    }
+
+    pub(crate) fn execute(&mut self, principal: u64, sp: u64, tls: u64) -> bool {
         const {
             assert!(size_of::<Carrier>() + 64 <= PAGE as usize);
         }
@@ -606,7 +628,7 @@ impl ReceiveJob<'_> {
             };
             require(executor.signal(wait, 99) == Err(Error::Stale) && c.suspended == 0);
             c.check_roots(executor.roots(&mut [0]).unwrap(), 0);
-            let value = settle(principal, |message| {
+            let mut deliver_value = |message| {
                 require(
                     executor.signal(next, message) == Ok(true)
                         && executor.signal(next, 99) == Err(Error::Stale),
@@ -616,7 +638,12 @@ impl ReceiveJob<'_> {
                     c.released && c.shadow == 0 && executor.signal(next, 99) == Err(Error::Stale),
                 );
                 c.output
-            });
+            };
+            let value = if self.keep {
+                deliver_value(self.message.take().unwrap())
+            } else {
+                settle(principal, deliver_value)
+            };
             require(value == 42);
             executor.exit(task).unwrap();
             require(executor.retire() == Ok(()) && executor.retire() == Err(Error::Stale));
@@ -624,7 +651,12 @@ impl ReceiveJob<'_> {
             self.result = Some(value);
         } else {
             require(self.first.replace((principal, sp, tls)).is_none());
-            let mut executor = Executor::new(self.pool.take().unwrap(), u64::MAX, resume).unwrap();
+            let mut executor = Executor::new(
+                self.pool.take().unwrap(),
+                u64::MAX - u64::from(self.keep),
+                resume,
+            )
+            .unwrap();
             executor.bind_channel(deliver as *const () as u64).unwrap();
             let a = c.heap.allocate(NODE).unwrap();
             let b = c.heap.allocate(NODE).unwrap();
@@ -640,8 +672,14 @@ impl ReceiveJob<'_> {
             self.pending = Some((executor, task, wait, resume));
         }
         require(c.invoke(entry, 3) == 0 && c.invoke(entry, 4) == 0 && c.shadow == 0);
+        self.keep && self.pending.is_some()
     }
 
+    fn parked_roots(&mut self) {
+        let (executor, _, _, _) = self.pending.as_ref().unwrap();
+        require(executor.roots(&mut [0]).unwrap() == [self.parameter]);
+        require(self.heap.sweep(&[self.parameter]) == Ok(1) && self.heap.live_count() == 2);
+    }
     pub(crate) fn retired(&mut self, last: bool) {
         if last {
             require(
@@ -651,9 +689,7 @@ impl ReceiveJob<'_> {
                 "GLENDA:NATIVE_RESUME threads=2 tls=2 progress=1 repark=1 result=42 replies=1 ack=1"
             ));
         } else {
-            let (executor, _, _, _) = self.pending.as_ref().unwrap();
-            require(executor.roots(&mut [0]).unwrap() == [self.parameter]);
-            require(self.heap.sweep(&[self.parameter]) == Ok(1) && self.heap.live_count() == 2);
+            self.parked_roots();
             log(format_args!(
                 "GLENDA:NATIVE_PARK frames=2 roots=1 gc=2 drained=1"
             ));
@@ -666,10 +702,11 @@ pub(super) fn native(
     arena: &super::Arena,
     ram: (u64, u64, u64),
     image: &Image,
+    keep: bool,
 ) -> Result<(), &'static str> {
     let mut span = [[0; 2]; 4];
     let mut pool = [[0; 4]; 4];
-    let mut heap = Heap::new(&mut span, u64::MAX).unwrap();
+    let mut heap = Heap::new(&mut span, u64::MAX - u64::from(keep)).unwrap();
     let root = heap.allocate(NODE).unwrap();
     let child = heap.allocate(NODE).unwrap();
     heap.link(root, 0, Some(child)).unwrap();
@@ -684,6 +721,8 @@ pub(super) fn native(
         pending: None,
         first: None,
         result: None,
+        keep,
+        message: None,
     };
     crate::carrier::receive(
         boot,

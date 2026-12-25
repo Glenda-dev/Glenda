@@ -12,7 +12,8 @@ use glenda_core::{
 
 type Result<T> = core::result::Result<T, i64>;
 const RW: u64 = 1 | 16 | 32 | 64 | 256;
-const STACK_BYTES: u64 = 64 << 10;
+pub(crate) const STACK_BYTES: u64 = 64 << 10;
+const BINDINGS: u64 = 7;
 const BASE: u64 = crate::platform::BASE + 0x4000_0000;
 const STRIDE: u64 = 8 << 20;
 const GRANTS: [(u16, u64); 5] = [
@@ -56,7 +57,7 @@ impl Reservation {
             .find(|c| c.hwid == boot.boot_cpu())
             .ok_or(DENIED)?
             .index as u64;
-        if ordinal >= 5 || boot.window_bytes() > 1 << 20 || boot.page() != PAGE {
+        if ordinal >= BINDINGS || boot.window_bytes() > 1 << 20 || boot.page() != PAGE {
             return Err(NO_RESOURCE);
         }
         let bytes = STACK_BYTES + PAGE + 2 * boot.window_bytes();
@@ -241,7 +242,9 @@ pub(super) struct Backend {
     permitted: Option<Instance>,
     running: Option<Instance>,
     fenced: Option<Instance>,
+    stopped: bool,
     pub deadline: u64,
+    pub authorized_at: u64,
     pub off_stack: bool,
 }
 
@@ -257,20 +260,41 @@ impl Backend {
             permitted: None,
             running: None,
             fenced: None,
+            stopped: false,
             deadline: 0,
+            authorized_at: 0,
             off_stack: true,
         }
     }
 
+    // Signed LLGo entry includes first-use translation, tracing, and a
+    // separate kernel Channel. The small exit/revoke/expiry probes retain
+    // their own shorter ceilings. Neither changes the owner's CPU share.
+    pub fn image_active(&self) -> bool {
+        self.image.is_some()
+    }
+    pub fn allowance_ns(&self) -> u64 {
+        if self.image.is_some() {
+            64_000_000
+        } else {
+            16_000_000
+        }
+    }
     /// A one-shot limit nested inside the first subject's existing budget.
     /// Only the signed boot driver can issue this, never a service caller.
     pub fn authorize(&mut self, ready: Instance) -> Result<()> {
         if self.ready != Some(ready) || self.deadline != 0 {
             return Err(STALE);
         }
-        self.deadline = machine::ticks()
-            .checked_add(self.r.boot.clock_hz().div_ceil(4))
-            .ok_or(RANGE)?;
+        let hz = self.r.boot.clock_hz();
+        let wall = if self.image.is_some() {
+            hz.checked_mul(2).ok_or(RANGE)?
+        } else {
+            hz.div_ceil(4)
+        };
+        let now = machine::ticks();
+        self.deadline = now.checked_add(wall).ok_or(RANGE)?;
+        self.authorized_at = now;
         Ok(())
     }
 
@@ -299,6 +323,23 @@ impl Backend {
         }
         if let Some(image) = &self.image {
             crate::leaf::map_receive(&mut t, image).map_err(|_| DENIED)?;
+        }
+        // The peer's reply record remains on its stopped stack. Walk
+        // every other reservation, including both service windows, before
+        // granting execution. An absent parent page skips its whole gap.
+        for ordinal in 0..BINDINGS {
+            let mut va = BASE + ordinal * STRIDE;
+            if va == r.tx {
+                continue;
+            }
+            let end = va + STRIDE;
+            while va < end {
+                let (pte, next) = t.lookup(t.root, va).map_err(|_| RANGE)?;
+                if pte != 0 || next <= va {
+                    return Err(BUSY);
+                }
+                va = next;
+            }
         }
         for guard in [r.stack - PAGE, r.stack + STACK_BYTES] {
             if t.lookup(t.root, guard).map_err(|_| RANGE)?.0 != 0 {
@@ -389,7 +430,7 @@ impl Host for Backend {
         if self.deadline == 0 || machine::ticks() >= self.deadline {
             return Err(DENIED);
         }
-        let ns = NonZeroU64::new(ALLOWANCE_NS).ok_or(RANGE)?;
+        let ns = NonZeroU64::new(self.allowance_ns()).ok_or(RANGE)?;
         self.ready = None;
         self.permitted = Some(Instance {
             seq: current.seq + 1,
@@ -398,7 +439,7 @@ impl Host for Backend {
         Ok(ns)
     }
     fn activate(&mut self, current: Instance, initial: bool) -> Result<()> {
-        if !initial || self.permitted != Some(current) || self.fenced.is_some() {
+        if initial == self.stopped || self.permitted != Some(current) || self.fenced.is_some() {
             return Err(STALE);
         }
         {
@@ -412,6 +453,7 @@ impl Host for Backend {
         if machine::ticks() >= self.deadline {
             return Err(STALE);
         }
+        self.stopped = false;
         self.permitted = None;
         self.running = Some(Instance {
             seq: current.seq + 1,
@@ -420,7 +462,8 @@ impl Host for Backend {
         Ok(())
     }
     fn fence(&mut self, old: Instance, exit: Option<u64>) {
-        require(exit.is_some() && self.running == Some(old));
+        require(self.running == Some(old));
+        self.stopped = exit.is_none();
         self.running = None;
         self.fenced = Some(old);
     }
@@ -431,6 +474,9 @@ impl Host for Backend {
             || machine::root() != self.r.old_root
         {
             return Err(AGAIN);
+        }
+        if self.stopped {
+            self.fenced = None;
         }
         self.deadline = 0;
         Ok(())
