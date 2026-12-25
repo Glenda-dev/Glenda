@@ -59,6 +59,10 @@ def validate(builder, product):
             and type(evidence["input_files"]) is int and evidence["input_files"] > 0,
             "image or product mismatch")
     audit.sha(evidence["input_manifest_sha256"])
+    audit.sha(evidence["guest_script_sha256"])
+    guest, stopped = evidence["guest_verified_inputs"], evidence["stopped_inputs_rechecked"]
+    require(type(guest) is bool and type(stopped) is bool and guest != stopped,
+            "missing or ambiguous dependency verification")
     boots = evidence["reboots"]
     require(set(boots) == set(product["products"]) == set(product["slices"]) == ARCHES,
             "expected all three architectures")

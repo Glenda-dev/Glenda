@@ -6,12 +6,14 @@ for reproduction and integrity checks. It is not a remote attestation.
 """
 import argparse
 import configparser
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import subprocess as sp
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 import rebuild
@@ -58,6 +60,10 @@ def extra_packages(path):
     """The first ARM builder installed the missing GenFw headers over SSH."""
     lines = path.read_text().splitlines()
     installed = package_log(lines)
+    steps = [tuple(map(int, m.groups())) for line in lines
+             if (m := re.match(r"\(\s*(\d+)/(\d+)\) Installing ", line))]
+    require(steps == [(i+1, len(installed)) for i in range(len(installed))],
+            "incomplete apk supplement")
     require("util-linux-dev" in installed and
             lines[-1] == "/usr/lib/libuuid.so is owned by util-linux-dev-" + installed["util-linux-dev"],
             "unconfirmed GenFw build dependency")
@@ -196,6 +202,55 @@ def checkout(disk, expected):
     require(head == expected.encode(), "work volume HEAD mismatch")
 
 
+# Only this published script predates guest-side inventory validation.
+LEGACY_SCRIPT = "1628e772d71ae55adb88cf227bb986ed0b8d553dec4cf6d4627232c7943c2683"
+
+
+def committed(commit, path):
+    require(re.fullmatch("[a-f0-9]{40}", commit), "invalid product commit")
+    try:
+        return sp.check_output(["git", "--no-replace-objects", "show", f"{commit}:{path}"],
+                               cwd=alpine.ROOT, stderr=sp.PIPE, env=dict(os.environ, GIT_NO_LAZY_FETCH="1"))
+    except sp.CalledProcessError:
+        raise RuntimeError(f"missing historical source {commit}:{path}. "
+                           f"Fetch the product commit before replay: git fetch {rebuild.REMOTE} {commit}") from None
+
+
+def input_proof(rec, log, disk, manifest, count):
+    commit = rec["commit"]
+    path = "tools/selfhost/guest-build.sh"
+    script = committed(commit, path)
+    require(disk_cat(disk, rebuild.SOURCE+"/"+path) == script, "checkout script differs")
+    script_sha = hashlib.sha256(script).hexdigest()
+    marker = f"Verified {count} dependency files, manifest SHA-256 {manifest}".encode()
+    if script_sha != LEGACY_SCRIPT:
+        require(rec.get("input_manifest_sha256") == manifest and rec.get("input_files") == count
+                and log.splitlines().count(marker) == 1, "missing in-guest dependency check")
+        return dict(guest_script_sha256=script_sha, guest_verified_inputs=True,
+                    stopped_inputs_rechecked=False)
+
+    require("input_manifest_sha256" not in rec and "input_files" not in rec
+            and marker not in log.splitlines(), "inconsistent legacy input record")
+    # The full stopped disk was authenticated and fsck'd by audit(). Extract
+    # only the dependency directories. Reuse the guest's exact inventory
+    # checker, with lockfiles from this product revision, not the harness.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for name in ("files.jsonl", "manifest.json"):
+            (root/name).write_bytes(disk_cat(disk, rebuild.WORK+"/"+name))
+        for name in verify_inputs.LOCKS:
+            dest = root/"locks"/name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(committed(commit, name))
+        for name in ("vendor", "bootstrap"):
+            sp.run(["debugfs", "-R", f"rdump {rebuild.WORK}/{name} .", disk],
+                   cwd=root, check=True, stdout=sp.DEVNULL, stderr=sp.PIPE)
+        require(verify_inputs.validate(root, commit, root/"locks", manifest) == (manifest, count),
+                "stopped input mismatch")
+    return dict(guest_script_sha256=script_sha, guest_verified_inputs=False,
+                stopped_inputs_rechecked=True)
+
+
 def glenda_output(directory, rec, inputs, disk):
     require(set(rec["reboot"]) == ARCHES, "full self-host needs all three ISA reboots")
     media = directory/"media"
@@ -213,15 +268,10 @@ def glenda_output(directory, rec, inputs, disk):
             "missing in-guest media checksums")
     require(inputs is not None and disk is not None, "provide the dependency tree and stopped work disk")
     manifest, count = verify_inputs.validate(inputs, rec["commit"])
-    require(manifest == rec.get("input_manifest_sha256", manifest)
-            and count == rec.get("input_files", count), "unexpected dependency manifest")
-    verified = f"Verified {count} dependency files, manifest SHA-256 {manifest}".encode()
-    guest_verified = verified in log.splitlines()
-    if "input_manifest_sha256" in rec:
-        require(guest_verified, "missing in-guest dependency check")
     require(disk_cat(disk, rebuild.WORK+"/manifest.json") == (inputs/"manifest.json").read_bytes()
             and disk_cat(disk, rebuild.WORK+"/files.jsonl") == (inputs/"files.jsonl").read_bytes(),
             "guest input records do not match")
+    proof = input_proof(rec, log, disk.absolute(), manifest, count)
     # Collect only fixed paths. Neither a checkout nor a signing key leaves the volume.
     require(disk_cat(disk, rebuild.SOURCE+"/target/selfhost/commit").strip() == rec["commit"].encode()
             and disk_cat(disk, rebuild.SOURCE+"/target/"+rebuild.UNIVERSAL+"/glenda.img")
@@ -229,7 +279,7 @@ def glenda_output(directory, rec, inputs, disk):
     reboots = {a: reboot(directory/a, a, product, rec["reboot"][a]) for a in sorted(ARCHES)}
     require(all(len(p["elfs"]) == 25 for p in product["products"].values()), "incomplete ELF set")
     return dict(image=product["image"], manifest=product["manifest"], reboots=reboots,
-                input_manifest_sha256=manifest, input_files=count, guest_verified_inputs=guest_verified,
+                input_manifest_sha256=manifest, input_files=count, **proof,
                 kernel_fatelf=product["catalog"]["sha256"],
                 modules=len(product["catalog"]["modules"]), routes=len(product["resolved"]))
 

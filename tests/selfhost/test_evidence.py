@@ -110,10 +110,31 @@ class Evidence(unittest.TestCase):
         path = self.root/"apk.log"
         self.assertEqual(ev.extra_packages(path),
                          dict(sha256=sha, installed={"libmount":"2.42.4-r3", "util-linux-dev":"2.42.4-r3"}))
-        for bad in (log[:-4], log.replace(b"OK:", b"ERROR:"), log + log):
+        for bad in (log[:-4], log.replace(b"OK:", b"ERROR:"), log + log, log.split(b"\n", 1)[1]):
             self.write("apk.log", bad)
             with self.assertRaises(RuntimeError):
                 ev.extra_packages(path)
+
+    def test_input_proof_needs_current_marker_and_host_pin(self):
+        rec = dict(commit="a"*40, input_manifest_sha256="b"*64, input_files=8)
+        marker = b"Verified 8 dependency files, manifest SHA-256 " + b"b"*64 + b"\n"
+        with patch.object(ev, "committed", return_value=b"current"), \
+             patch.object(ev, "disk_cat", return_value=b"current"):
+            proof = ev.input_proof(rec, marker, None, "b"*64, 8)
+            self.assertTrue(proof["guest_verified_inputs"])
+            self.assertFalse(proof["stopped_inputs_rechecked"])
+            for r, log in ((rec, b""), (rec, marker*2), (dict(commit="a"*40), marker),
+                           (rec | dict(input_files=7), marker)):
+                with self.assertRaisesRegex(RuntimeError, "in-guest"):
+                    ev.input_proof(r, log, None, "b"*64, 8)
+            with patch.object(ev, "disk_cat", return_value=b"different"):
+                with self.assertRaisesRegex(RuntimeError, "checkout script"):
+                    ev.input_proof(rec, marker, None, "b"*64, 8)
+
+    def test_missing_history_diagnostic(self):
+        with patch.object(ev.sp, "check_output", side_effect=ev.sp.CalledProcessError(1, "git")):
+            with self.assertRaisesRegex(RuntimeError, "git fetch"):
+                ev.committed("a"*40, "tools/selfhost/guest-build.sh")
 
     def test_linux_couples_ssh_log_export_report_and_volume(self):
         product = dict(arch="arm64", sha256={})

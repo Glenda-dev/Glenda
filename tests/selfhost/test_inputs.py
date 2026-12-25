@@ -4,6 +4,9 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+import hashlib
+import shutil
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"tools/selfhost"))
 import verify_inputs as checks
@@ -45,6 +48,35 @@ class Dependencies(unittest.TestCase):
 
     def test_valid(self):
         self.assertEqual(self.verify(), (self.expected, 4))
+
+    def test_legacy_stopped_volume(self):
+        import evidence as ev
+
+        script = b"old guest script"
+        script_hash = hashlib.sha256(script).hexdigest()
+        rec = dict(commit=self.revision)
+        disk = self.work/"dummy"
+        def source(commit, name):
+            self.assertEqual(commit, self.revision)
+            return script if name.endswith("guest-build.sh") else (self.source/name).read_bytes()
+        def read(volume, name):
+            self.assertEqual(volume, disk)
+            return script if name.endswith("guest-build.sh") else (self.work/Path(name).name).read_bytes()
+        def dump(args, cwd, **kwargs):
+            name = args[2].split()[1].split("/")[-1]
+            self.assertIn(name, ("vendor", "bootstrap"))
+            self.assertEqual(args, ["debugfs", "-R", f"rdump /opt/work/{name} .", disk])
+            shutil.copytree(self.work/name, cwd/name)
+        with patch.object(ev, "LEGACY_SCRIPT", script_hash), patch.object(ev, "committed", source), \
+             patch.object(ev, "disk_cat", read), patch.object(ev.sp, "run", dump):
+            proof = ev.input_proof(rec, b"", disk, self.expected, 4)
+            self.assertEqual(proof, dict(guest_script_sha256=script_hash, guest_verified_inputs=False,
+                                         stopped_inputs_rechecked=True))
+            with self.assertRaisesRegex(ValueError, "manifest digest mismatch"):
+                ev.input_proof(rec, b"", disk, "b"*64, 4)
+            self.file.write_bytes(b"!" + self.file.read_bytes()[1:])
+            with self.assertRaisesRegex(ValueError, "changed input"):
+                ev.input_proof(rec, b"", disk, self.expected, 4)
 
     def test_changed_files(self):
         for path in (self.file, self.manifest, self.inventory, self.source/"go.sum"):

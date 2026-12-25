@@ -62,7 +62,7 @@ python3 -B tools/selfhost/evidence.py "$BUILD/first" \
 sha256sum "$BUILD/summary.json"
 ```
 
-[复核工具](evidence.py)重新核对源码来源、apk 安装回执和数据库、SSH 构建日志、卷摘要、文件系统检查、镜像与三个新系统的启动记录。首次 ARM64 构建另外通过 SSH 安装了 `util-linux-dev`，该次的 `apk-util-linux-dev.log` 单独计入摘要。新版准备流程已把它列入离线包集合。较早的构建程序未在开始时逐文件核验外部依赖，事后核对仅能证明保留的依赖树与工作卷中的清单一致。
+[复核工具](evidence.py)重新核对源码来源、apk 安装回执和数据库、SSH 构建日志、卷摘要、文件系统检查、镜像与三个新系统的启动记录。首次 ARM64 构建另外通过 SSH 安装了 `util-linux-dev`，该次的 `apk-util-linux-dev.log` 单独计入摘要。新版准备流程已把它列入离线包集合。复核 Glenda 产物时本地 Git 仓库需要保留产品提交对象。工具以该提交的 guest-build.sh 核对停盘脚本，新版须具备来宾逐文件核验记录。早期脚本仅核验锁文件，工具对已停机并核对过摘要的工作卷单独提取 vendor 与 bootstrap，使用原提交的锁文件和保留的输入清单逐文件复核。这只能证明停机时的依赖状态。公开结果以 guest_verified_inputs 和 stopped_inputs_rechecked 区分两种核验。封存介质的独立验收只需已固定的复核摘要和产物，无需再访问构建源码仓库。
 
 若编译失败后使用过 `--resume`，把成功的目录作为第一个参数，按时间顺序为每次失败添加 `--previous 目录`。前次退出与后次启动的工作卷摘要必须一致。Linux 编译使用同样的命令，省去 `--inputs`，将 `--disk` 换成 Linux 工作卷。可用 `--sha256` 提供另存的最终 `report.json` 摘要。公开摘要是本机记录的复核结果，不能提供远程证明。请勿公开原始工作卷、凭据或私有日志。
 

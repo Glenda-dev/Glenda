@@ -32,6 +32,7 @@ class SealedTests(unittest.TestCase):
         attempt = dict(arch="aarch64", workload="glenda", commit="d"*40, build_exit=0,
                        report=H, log=H, git_log=H, serial=H, bootstrap="b"*64, before_fsck=H, after_fsck=H)
         product = dict(image=H, manifest=H, kernel_fatelf=H, modules=24, routes=27, input_files=1,
+                       guest_script_sha256=H, guest_verified_inputs=True, stopped_inputs_rechecked=False,
                        input_manifest_sha256=H, reboots={a:dict(root=H, after=H, boot=H, fsck=H,
                                                               kernel=H, loader=H) for a in ARCHES})
         self.builder = dict(format="glenda-builder-evidence-1", remote=sealed.REMOTE,
@@ -53,6 +54,9 @@ class SealedTests(unittest.TestCase):
             (("attempts", 0, "commit"), "c"*40), (("attempts", 0, "build_exit"), 0),
             (("attempts", 1, "build_exit"), 2), (("attempts", 1, "workload"), "linux"),
             (("attempts", 1, "bootstrap"), H), (("attempts", 1, "log"), "bad"),
+            (("product", "guest_verified_inputs"), False),
+            (("product", "stopped_inputs_rechecked"), True),
+            (("product", "guest_script_sha256"), "bad"),
             (("product", "reboots"), {}), (("product", "image"), "0"*64),
             (("product", "reboots", "x86_64", "kernel"), "f"*64),
             (("product", "reboots", "riscv64", "loader"), "f"*64),
