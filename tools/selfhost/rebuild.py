@@ -56,7 +56,7 @@ def checkout(commit, resume=False):
             f"{git} -C src checkout --detach {commit}; fi; cd src; "
             f'test "$(git remote get-url origin)" = "{REMOTE}"; '
             f'test "$(git rev-parse --verify HEAD)" = {commit}; '
-            'test -z "$(git status --porcelain)"; git fsck --no-dangling; git rev-parse HEAD; sync')
+            'changes=$(git status --porcelain); test -z "$changes"; git fsck --no-dangling; git rev-parse HEAD; sync')
 
 
 def install(guest, arch, resume):
@@ -85,7 +85,7 @@ def run_build(client, args, report):
     print("Toolchain installed", *report["tools"], sep="\n", flush=True)
     git = client.run(checkout(args.commit, args.resume), timeout=900)
     (args.output/"git.log").write_bytes(git.stdout + git.stderr)
-    require(git.returncode == 0 and git.stdout.splitlines()[-1].decode() == args.commit, "GitHub checkout failed")
+    require(git.returncode == 0 and git.stdout == (args.commit+"\n").encode(), "GitHub checkout failed")
     print("GitHub HEAD", args.commit, flush=True)
     report["git_log_sha256"] = digest(args.output/"git.log")
     prefix = ""
@@ -164,7 +164,7 @@ def extract_linux(disk, output, arch):
     sums = linux_product.checksums(product)
     log = (output/"build.log").read_bytes()
     require((folder/"SHA256SUMS").read_bytes() == sums and log.endswith(sums)
-            and (linux.ARCHIVE + ": OK\n").encode() in log, "Linux build evidence mismatch")
+            and log.startswith((linux.ARCHIVE + ": OK\n").encode()), "Linux build evidence mismatch")
     product.update(source=linux.ARCHIVE, source_sha256=linux.SHA256, log=digest(output/"build.log"))
     return product
 

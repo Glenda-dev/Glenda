@@ -25,6 +25,60 @@ class Evidence(unittest.TestCase):
             p.write_text(json.dumps(data))
         return ev.digest(p)
 
+    def test_stopped_sources(self):
+        # A disposable filesystem with a synthetic trusted Git object listing.
+        src = self.root/"stage/opt/work/src"
+        (src/"lib").mkdir(parents=True)
+        (src/"target").mkdir()
+        (src/".git").mkdir()
+        (src/"target/output").write_bytes(b"ignored")
+        (src/".git/index").write_bytes(b"ignored")
+        program = src/"lib/main"
+        program.write_bytes(b"good")
+        program.chmod(0o755)
+        link = src/"link"
+        link.symlink_to("lib/main")
+        image = self.root/"scratch"
+        with image.open("wb") as stream:
+            stream.truncate(16 << 20)
+        listing = b"040000 tree " + b"a"*40 + b" -\tlib\0"
+        for name, mode, data in ((b"lib/main", b"100755", b"good"), (b"link", b"120000", b"lib/main")):
+            size = str(len(data)).encode()
+            oid = ev.hashlib.sha1(b"blob "+size+b"\0"+data).hexdigest().encode()
+            listing += mode+b" blob "+oid+b" "+size+b"\t"+name+b"\0"
+        original = ev.sp.check_output
+
+        def trusted(args, **kwargs):
+            if args[0] == "git":
+                self.assertEqual(args[1], "--no-replace-objects")
+                return listing if args[2] == "ls-tree" else b"tree "+b"a"*40+b"\n"
+            return original(args, **kwargs)
+
+        def verify():
+            ev.sp.run(["mkfs.ext4", "-q", "-F", "-d", self.root/"stage", image], check=True)
+            with patch.object(ev.sp, "check_output", side_effect=trusted):
+                return ev.source_tree(image, "b"*40)
+
+        self.assertEqual(verify(), dict(source_tree="a"*40, source_files=2))
+        for change, reason in (
+            (lambda: program.chmod(0o644), "executable"),
+            (lambda: program.write_bytes(b"evil"), "content"),
+            (lambda: program.unlink(), "missing"),
+            (lambda: (src/"extra").touch(), "unexpected"),
+            (lambda: (link.unlink(), link.symlink_to("lib/evil")), "content"),
+            (lambda: (link.unlink(), link.write_bytes(b"lib/main")), "type"),
+            (lambda: (link.unlink(), link.symlink_to("/outside")), "content"),
+        ):
+            with self.subTest(reason=reason):
+                change()
+                with self.assertRaisesRegex(RuntimeError, reason):
+                    verify()
+                program.write_bytes(b"good")
+                program.chmod(0o755)
+                (src/"extra").unlink(missing_ok=True)
+                link.unlink()
+                link.symlink_to("lib/main")
+
     def test_head_origin_and_packed_refs(self):
         commit = "a"*40
         bare = ev.rebuild.SOURCE+"/.git/"
@@ -79,18 +133,34 @@ class Evidence(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "launch"):
             ev.boot(self.root,"aarch64")
 
+    def test_checkout_rejects_failed_status_without_output(self):
+        (self.root/"src/.git").mkdir(parents=True)
+        commit = "a"*40
+        stub = ('git(){ case "$1" in remote) echo '+ev.rebuild.REMOTE+';; '
+                'rev-parse) echo '+commit+';; status) return 128;; fsck) return 0;; esac; }; '
+                'sync(){ :; }; ')
+        with patch.object(ev.rebuild, "WORK", str(self.root)):
+            cmd = stub + ev.rebuild.checkout(commit, True)
+        result = ev.sp.run(["sh", "-c", cmd], capture_output=True)
+        self.assertEqual(result.returncode, 128)
+
     def test_rejects_failed_or_unlinked_attempts(self):
         record = dict(arch="aarch64", commit="a"*40, remote=ev.rebuild.REMOTE, workload="linux",
                       status="failed", build_exit=2, resume=False)
         self.write("report.json",record)
         with self.assertRaisesRegex(RuntimeError,"did not succeed"):
             ev.history(self.root,None,True)
+        self.write("report.json", record | dict(build_exit=False))
+        with self.assertRaisesRegex(RuntimeError, "recorded build exit"):
+            ev.history(self.root, None, False)
         record.update(status="pass",build_exit=0,resume=True)
         self.write("report.json",record)
         with self.assertRaisesRegex(RuntimeError,"earlier run"):
             ev.history(self.root,None,True)
         with self.assertRaisesRegex(RuntimeError,"identity"):
             ev.history(self.root,record | dict(arch="x86_64"),True)
+        with self.assertRaisesRegex(RuntimeError, "resume inputs"):
+            ev.history(self.root, record | dict(input_manifest_sha256="c"*64), True)
         with self.assertRaisesRegex(RuntimeError,"changed"):
             ev.audit(self.root,[],None,None,None,"0"*64)
 
@@ -148,14 +218,24 @@ class Evidence(unittest.TestCase):
         sha = self.write("build.log", log)
         report = dict(product, log=sha, source=source.ARCHIVE, source_sha256=source.SHA256)
         self.write("product.json", report)
-        disk = lambda _, name: (self.root/"linux"/name.removeprefix("/opt/work/linux-out/arm64/")).read_bytes()
+        rec = dict(arch="aarch64", commit="a"*40)
+        archive = "/opt/work/"+source.ARCHIVE
+        marker = "/opt/work/linux-6.12/.source-sha256"
+        script = ev.rebuild.SOURCE+"/tools/selfhost/linux-build.sh"
+        data = {marker: (source.SHA256+"\n").encode(), script: b"script"}
+        hashes = {"/opt/work/linux-out/arm64/"+name: ev.digest(self.root/"linux"/name)
+                  for name in (*product["sha256"], "SHA256SUMS")}
+        hashes[archive] = source.SHA256
         with patch.object(ev.linux_product, "verify", side_effect=lambda *_: product.copy()), \
-                patch.object(ev, "disk_cat", side_effect=disk):
-            self.assertEqual(ev.linux_output(self.root, dict(arch="aarch64"), "disk"),
-                             dict(report, version="6.12"))
-            with patch.object(ev, "disk_cat", return_value=b"replaced"):
-                with self.assertRaisesRegex(RuntimeError, "stopped work volume"):
-                    ev.linux_output(self.root, dict(arch="aarch64"), "disk")
+                patch.object(ev, "committed", return_value=b"script"), \
+                patch.object(ev, "disk_cat", side_effect=lambda _, p: data[p]), \
+                patch.object(ev, "disk_digest", side_effect=lambda _, p: hashes[p]):
+            self.assertEqual(ev.linux_output(self.root, rec, "disk"), dict(report, version="6.12"))
+            for mapping in (data, hashes):
+                for path in list(mapping):
+                    with self.subTest(path=path), patch.dict(mapping, {path: b"replaced"}):
+                        with self.assertRaisesRegex(RuntimeError, "stopped work volume"):
+                            ev.linux_output(self.root, rec, "disk")
             self.write("product.json", product)
             with self.assertRaisesRegex(RuntimeError, "output record"):
                 ev.linux_output(self.root, dict(arch="aarch64"))

@@ -33,9 +33,14 @@ def pinned(path, expected):
 
 
 def validate(builder, product):
-    require(builder["format"] == "glenda-builder-evidence-1" and builder["remote"] == REMOTE
+    require(builder["format"] == "glenda-builder-evidence-2" and builder["remote"] == REMOTE
             and builder["stopped_volume_rechecked"] is True, "unaudited builder")
+    require(isinstance(builder.get("source_tree"), str)
+            and re.fullmatch("[0-9a-f]{40}", builder["source_tree"])
+            and type(builder.get("source_files")) is int and builder["source_files"] > 0,
+            "missing stopped checkout verification")
     attempts = builder["attempts"]
+    require(isinstance(attempts, list) and attempts, "missing attempts")
     last = attempts[-1]
     require(last["arch"] in ARCHES and re.fullmatch("[a-f0-9]{40}", last["commit"]),
             "invalid product source")
@@ -45,6 +50,8 @@ def validate(builder, product):
                 and (row["build_exit"] == 0) == (i == len(attempts)-1), "wrong build attempt")
         for key in ("report", "log", "git_log", "serial", "bootstrap", "before_fsck"):
             audit.sha(row[key])
+    for key in ("report", "serial"):
+        require(len({row[key] for row in attempts}) == len(attempts), "duplicate build attempt")
     audit.sha(last["after_fsck"])
     evidence = builder["product"]
     # Both rebuild.py and accept.py serialize inspect() using accept.write.
@@ -73,7 +80,9 @@ def validate(builder, product):
         require(len(elfs) == 25 and elfs["system/kernel.elf"] == audit.sha(boot["kernel"])
                 and product["slices"][arch]["loader_sha256"] == audit.sha(boot["loader"]),
                 "guest reboot ELF or loader mismatch")
+    require(len({boot["boot"] for boot in boots.values()}) == len(ARCHES), "duplicate reboot transcript")
     return dict(product_commit=last["commit"], builder_arch=last["arch"],
+                source_tree=builder["source_tree"], source_files=builder["source_files"],
                 product_sha256=builder["product_sha256"], image=product["image"],
                 manifest=product["manifest"], platform=product["platform"])
 

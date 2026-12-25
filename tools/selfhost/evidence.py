@@ -102,6 +102,9 @@ def history(directory, previous, final, product=None):
     require(rec["resume"] is bool(previous), "missing or unexpected earlier run")
     if previous:
         require(all(previous[k] == rec[k] for k in ("arch", "commit", "workload")), "changed resume identity")
+        require(all(previous.get(k) == rec.get(k) for k in ("input_manifest_sha256", "input_files")),
+                "changed resume inputs")
+    require(type(rec.get("build_exit")) is int, "missing or invalid recorded build exit")
     if final:
         require(rec["status"] == "pass" and rec["build_exit"] == 0, "builder did not succeed")
     else:
@@ -135,6 +138,9 @@ def history(directory, previous, final, product=None):
                   packages_installed=len(installed),
                   tools={k:installed[k] for k in ("rust","cargo","git","go","clang23","rust-src",
                                                  "util-linux-dev") if k in installed})
+    for key in ("input_manifest_sha256", "input_files"):
+        if key in rec:
+            record[key] = rec[key]
     if final:
         record["after_fsck"] = fsck(directory/"after.fsck")
     supplement = directory/"apk-util-linux-dev.log"
@@ -143,6 +149,14 @@ def history(directory, previous, final, product=None):
         require(not installed.keys() & record["apk_supplement"]["installed"].keys(),
                 "duplicate apk supplement")
     return record
+
+
+def disk_digest(disk, path):
+    # Never buffer a complete vmlinux or GPT in the auditor.
+    with sp.Popen(["debugfs", "-R", f"cat {path}", disk], stdout=sp.PIPE, stderr=sp.DEVNULL) as proc:
+        result = hashlib.file_digest(proc.stdout, "sha256").hexdigest()
+        require(proc.wait() == 0, "cannot read stopped work volume")
+        return result
 
 
 def linux_output(directory, rec, disk=None):
@@ -157,8 +171,13 @@ def linux_output(directory, rec, disk=None):
             and (files/"SHA256SUMS").read_bytes() == sums
             and log.endswith(sums), "Linux checksums differ from guest output")
     if disk is not None:
-        for name in (*linux_product.artifacts(arch), "SHA256SUMS"):
-            require(disk_cat(disk, f"{rebuild.WORK}/linux-out/{arch}/{name}") == (files/name).read_bytes(),
+        script = "tools/selfhost/linux-build.sh"
+        require(disk_cat(disk, rebuild.SOURCE+"/"+script) == committed(rec["commit"], script)
+                and disk_cat(disk, f"{rebuild.WORK}/linux-6.12/.source-sha256") == (files/".source-sha256").read_bytes()
+                and disk_digest(disk, rebuild.WORK+"/"+linux.ARCHIVE) == linux.SHA256,
+                "Linux source differs from stopped work volume")
+        for name, sha in (product["sha256"] | {"SHA256SUMS": hashlib.sha256(sums).hexdigest()}).items():
+            require(disk_digest(disk, f"{rebuild.WORK}/linux-out/{arch}/{name}") == sha,
                     "Linux output differs from stopped work volume")
     product.update(source=linux.ARCHIVE, source_sha256=linux.SHA256, log=digest(directory/"build.log"))
     require(product == alpine.read(directory/"product.json"), "changed Linux output record")
@@ -184,6 +203,83 @@ def disk_cat(disk, path):
     return sp.check_output(["debugfs", "-R", f"cat {path}", disk], stderr=sp.PIPE)
 
 
+def disk_entries(disk, inode):
+    """Use only numeric inode references. Never let debugfs resolve guest links."""
+    raw = sp.check_output(["debugfs", "-R", f"ls -p <{inode}>", disk], stderr=sp.PIPE)
+    entries = {}
+    for line in raw.rstrip(b"\n").split(b"\n"):
+        item = re.fullmatch(rb"/([0-9]+)/([0-7]+)/[0-9]+/[0-9]+/([^/]+)/([0-9]*)/", line)
+        require(item is not None, "malformed source directory")
+        ino, mode, name, size = item.groups()
+        require(name not in entries and int(ino) > 0, "invalid source entry")
+        entries[name] = (int(ino), int(mode, 8), int(size or 0))
+    require(entries.pop(b".", (0,))[0] == inode and entries.pop(b"..", None),
+            "invalid source directory")
+    return entries
+
+
+def trusted_git(commit, *args):
+    require(re.fullmatch("[a-f0-9]{40}", commit), "invalid product commit")
+    try:
+        return sp.check_output(["git", "--no-replace-objects", *args], cwd=alpine.ROOT,
+                               env=dict(os.environ, GIT_NO_LAZY_FETCH="1"), stderr=sp.PIPE)
+    except sp.CalledProcessError:
+        raise RuntimeError(f"Missing source for {commit}. Run git fetch {rebuild.REMOTE} {commit} "
+                           "before replay.") from None
+
+
+def source_tree(disk, commit):
+    """Compare the stopped checkout against trusted host Git objects, never guest Git."""
+    head = trusted_git(commit, "cat-file", "commit", commit).split(b"\n", 1)[0]
+    require(re.fullmatch(rb"tree [0-9a-f]{40}", head), "invalid source tree")
+    tree = head[5:].decode()
+    expected = {}
+    listing = trusted_git(commit, "ls-tree", "-r", "-t", "-l", "-z", tree)
+    for entry in listing.split(b"\0")[:-1]:
+        meta, path = entry.split(b"\t", 1)
+        mode, _, oid, length = meta.split()
+        require(mode in (b"040000", b"100644", b"100755", b"120000"), "unsupported source type")
+        expected[path] = (int(mode, 8), oid, length)
+
+    inode = 2
+    for component in rebuild.SOURCE.strip("/").encode().split(b"/"):
+        inode, mode, _ = disk_entries(disk, inode).get(component, (0, 0, 0))
+        require(mode & 0o170000 == 0o040000, "missing or indirect checkout")
+    todo = [(inode, b"")]
+    count = 0
+    while todo:
+        inode, prefix = todo.pop()
+        for name, (ino, mode, size) in disk_entries(disk, inode).items():
+            path = prefix + name
+            if path in (b".git", b"target"):
+                require(mode & 0o170000 == 0o040000, "indirect source exclusion")
+                continue
+            require(path in expected, "unexpected source path")
+            want, oid, length = expected.pop(path)
+            require(mode & 0o170000 == want & 0o170000, "source type mismatch")
+            if want == 0o040000:
+                todo.append((ino, path + b"/"))
+                continue
+            require(size == int(length), "source length mismatch")
+            if want == 0o120000 and size < 60:
+                stat = sp.check_output(
+                    ["debugfs", "-R", f"stat <{ino}>", disk], stderr=sp.PIPE, env=dict(os.environ, LC_ALL="C"))
+                link = re.search(rb'^Fast link dest: "(.*)"$', stat, re.M)
+                require(link is not None, "invalid inline source link")
+                data = link[1]
+            else:
+                if want != 0o120000:
+                    require(mode & 0o100 == want & 0o100, "source executable bit mismatch")
+                data = disk_cat(disk, f"<{ino}>")
+            # Recompute Git's blob ID, including the exact byte count and header.
+            h = hashlib.sha1(f"blob {size}\0".encode())
+            h.update(data)
+            require(len(data) == size and h.hexdigest().encode() == oid, "source content mismatch")
+            count += 1
+    require(not expected and count > 0, "missing source files")
+    return dict(source_tree=tree, source_files=count)
+
+
 def checkout(disk, expected):
     """Accept the original next checkout or a later SHA-pinned detached checkout."""
     base = rebuild.SOURCE+"/.git/"
@@ -207,13 +303,7 @@ LEGACY_SCRIPT = "1628e772d71ae55adb88cf227bb986ed0b8d553dec4cf6d4627232c7943c268
 
 
 def committed(commit, path):
-    require(re.fullmatch("[a-f0-9]{40}", commit), "invalid product commit")
-    try:
-        return sp.check_output(["git", "--no-replace-objects", "show", f"{commit}:{path}"],
-                               cwd=alpine.ROOT, stderr=sp.PIPE, env=dict(os.environ, GIT_NO_LAZY_FETCH="1"))
-    except sp.CalledProcessError:
-        raise RuntimeError(f"missing historical source {commit}:{path}. "
-                           f"Fetch the product commit before replay: git fetch {rebuild.REMOTE} {commit}") from None
+    return trusted_git(commit, "show", f"{commit}:{path}")
 
 
 def input_proof(rec, log, disk, manifest, count):
@@ -274,8 +364,8 @@ def glenda_output(directory, rec, inputs, disk):
     proof = input_proof(rec, log, disk.absolute(), manifest, count)
     # Collect only fixed paths. Neither a checkout nor a signing key leaves the volume.
     require(disk_cat(disk, rebuild.SOURCE+"/target/selfhost/commit").strip() == rec["commit"].encode()
-            and disk_cat(disk, rebuild.SOURCE+"/target/"+rebuild.UNIVERSAL+"/glenda.img")
-            == (media/"glenda.img").read_bytes(), "unexpected guest output")
+            and disk_digest(disk, rebuild.SOURCE+"/target/"+rebuild.UNIVERSAL+"/glenda.img")
+            == product["image"], "unexpected guest output")
     reboots = {a: reboot(directory/a, a, product, rec["reboot"][a]) for a in sorted(ARCHES)}
     require(all(len(p["elfs"]) == 25 for p in product["products"].values()), "incomplete ELF set")
     return dict(image=product["image"], manifest=product["manifest"], reboots=reboots,
@@ -294,10 +384,13 @@ def audit(directory, previous, bootstrap, inputs, disk, anchor=None):
         attempts.append(history(old, attempts[-1] if attempts else None, False))
     original = alpine.inspect(bootstrap, [rec["arch"]])
     attempts.append(history(directory, attempts[-1] if attempts else None, True, original))
+    for key in ("report", "serial"):
+        require(len({row[key] for row in attempts}) == len(attempts), "duplicate build attempt")
     if disk is not None:
         require(disk.is_file() and not disk.is_symlink(), "invalid work volume")
         hashed(disk, attempts[-1]["layer"])
         sp.run(["e2fsck", "-fn", disk], check=True, stdout=sp.PIPE, stderr=sp.STDOUT)
+        sources = source_tree(disk, rec["commit"])
         checkout(disk, rec["commit"])
         installed = disk_cat(disk, "/lib/apk/db/installed")
         for attempt in attempts:
@@ -311,9 +404,11 @@ def audit(directory, previous, bootstrap, inputs, disk, anchor=None):
         product = glenda_output(directory, rec, inputs, disk)
     for row in attempts:
         del row["layer"]
-    return dict(format="glenda-builder-evidence-1", remote=rebuild.REMOTE,
+        row.pop("input_manifest_sha256", None)
+        row.pop("input_files", None)
+    return dict(format="glenda-builder-evidence-2", remote=rebuild.REMOTE,
                 attempts=attempts, product=product, product_sha256=rec["product_sha256"],
-                stopped_volume_rechecked=disk is not None)
+                stopped_volume_rechecked=disk is not None, **(sources if disk is not None else {}))
 
 
 def main():

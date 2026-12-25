@@ -33,11 +33,12 @@ class SealedTests(unittest.TestCase):
                        report=H, log=H, git_log=H, serial=H, bootstrap="b"*64, before_fsck=H, after_fsck=H)
         product = dict(image=H, manifest=H, kernel_fatelf=H, modules=24, routes=27, input_files=1,
                        guest_script_sha256=H, guest_verified_inputs=True, stopped_inputs_rechecked=False,
-                       input_manifest_sha256=H, reboots={a:dict(root=H, after=H, boot=H, fsck=H,
+                       input_manifest_sha256=H, reboots={a:dict(root=H, after=H, boot=str(ARCHES.index(a))*64, fsck=H,
                                                               kernel=H, loader=H) for a in ARCHES})
-        self.builder = dict(format="glenda-builder-evidence-1", remote=sealed.REMOTE,
+        self.builder = dict(format="glenda-builder-evidence-2", remote=sealed.REMOTE,
+                            source_tree="c"*40, source_files=485,
                             stopped_volume_rechecked=True, product_sha256=self.sha,
-                            attempts=[attempt | dict(build_exit=1), attempt], product=product)
+                            attempts=[attempt | dict(build_exit=1, report="e"*64, serial="f"*64), attempt], product=product)
         write(self.evidence, self.builder)
         self.args = [self.image, self.evidence, sealed.digest(self.evidence)]
         self.source = sealed.validate(self.builder, self.product)
@@ -50,6 +51,11 @@ class SealedTests(unittest.TestCase):
 
     def test_builder_chain_and_reboots(self):
         for path, bad in [
+            (("format",), "glenda-builder-evidence-1"),
+            (("source_tree",), "not-a-tree"), (("source_files",), True), (("source_files",), 0),
+            (("attempts",), []),
+            (("attempts", 0, "report"), H), (("attempts", 0, "serial"), H),
+            (("product", "reboots", ARCHES[1], "boot"), "0"*64),
             (("stopped_volume_rechecked",), False), (("remote",), "other"),
             (("attempts", 0, "commit"), "c"*40), (("attempts", 0, "build_exit"), 0),
             (("attempts", 1, "build_exit"), 2), (("attempts", 1, "workload"), "linux"),
@@ -108,6 +114,7 @@ class SealedTests(unittest.TestCase):
 
     def test_split_revision_and_batch(self):
         result = sealed.bind(self.source, self.main, self.extra, H, H)
+        self.assertEqual((result["source_tree"], result["source_files"]), ("c"*40, 485))
         self.assertEqual((result["product_commit"], result["harness_commit"], result["boot_count"]),
                          ("d"*40, "e"*40, 93))
         for bad in (dict(platform="other"), dict(boot_count=62), dict(live=False),
