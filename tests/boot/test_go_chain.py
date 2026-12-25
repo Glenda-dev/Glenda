@@ -1,15 +1,23 @@
 """Host-side rejection tests for the four-module diagnostic."""
 import unittest
 
-from go_chain import CARRIER, LEGACY, events, verify
+from go_chain import BOUND, CARRIER, LEGACY, SCHEMA, events, verify
 
 INDEX = "1" * 64
 
 
 class ChainTranscript(unittest.TestCase):
     def setUp(self):
-        self.lines = [line + " run_ns=12000 wall_ns=35000" if line.startswith("GLENDA:NATIVE_SLICE") else line
-                      for line in events("riscv64", INDEX)]
+        self.lines = self.transcript(SCHEMA)
+
+    def transcript(self, schema):
+        lines = events("riscv64", INDEX, schema=schema)
+        for i, line in enumerate(lines):
+            if line.startswith("GLENDA:NATIVE_SLICE"):
+                expired = schema == SCHEMA and line.endswith("seq=5")
+                lines[i] += (" run_ns=64000010 wall_ns=100000000" if expired
+                             else " run_ns=12000 wall_ns=35000")
+        return lines
 
     def check(self, lines):
         serial = ("boot cpus=1\r\n" + "\r\n".join(lines) + "\r\n").encode()
@@ -22,10 +30,20 @@ class ChainTranscript(unittest.TestCase):
             self.check(old)
 
     def test_registration_is_required(self):
-        old = [s for s in self.lines if not s.startswith("GLENDA:CHAIN_BIND")]
+        old = self.transcript(CARRIER)
         verify(("boot cpus=1\n" + "\n".join(old)).encode(), "riscv64", INDEX, schema=CARRIER)
         with self.assertRaises(RuntimeError):
             self.check(old)
+
+    def test_expiry_is_required(self):
+        old = self.transcript(BOUND)
+        verify(("boot cpus=1\n" + "\n".join(old)).encode(), "riscv64", INDEX, schema=BOUND)
+        with self.assertRaises(RuntimeError):
+            self.check(old)
+        for mutation in [("100000000", "1999999999"), ("64000010", "63999999"), ("seq=9", "seq=5"),
+                         ("grants=2", "grants=1"), ("frames=2", "frames=1")]:
+            with self.subTest(mutation=mutation), self.assertRaises(RuntimeError):
+                self.check("\n".join(self.lines).replace(*mutation).splitlines())
 
     def test_exact_chain(self):
         self.check(self.lines)

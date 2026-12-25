@@ -128,8 +128,12 @@ pub fn wait_until_timer(deadline: u64) -> Result<(), &'static str> {
     }
     stop_timer()
 }
-pub fn enable_preemption() {
+// A saved interrupt continuation restores IF only through iretq.
+pub(crate) fn resume_budget_irq() {
     BUDGET.store(true, Ordering::Relaxed);
+}
+pub fn enable_preemption() {
+    resume_budget_irq();
     // SAFETY: Timer handler and budget are installed.
     unsafe { asm!("sti") }
 }

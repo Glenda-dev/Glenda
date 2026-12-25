@@ -297,6 +297,11 @@ pub(crate) fn budget(now: u64) -> bool {
             w.rearm(resumed);
             return true;
         }
+        if w.mode == Mode::Chain && w.used >= w.allowance && resumed < w.host.deadline {
+            drop(state);
+            call::expired();
+            return true;
+        }
         if !w.observed || w.mode != Mode::Expire {
             log(format_args!(
                 "GLENDA:CARRIER_TIMEOUT principal={} used={} limit={} wall={}",
@@ -538,7 +543,7 @@ fn launch(job: Option<&mut crate::leaf::ReceiveJob<'_>>) -> Result<Option<u64>, 
         require(w.host.authorize(ready) == Err(STALE));
         let allowed = w.thread.permit(ready, &mut w.host)?;
         w.thread.activate(allowed, &mut w.host)?;
-        if w.mode == Mode::Chain {
+        if w.mode == Mode::Chain && w.stop.saved == 0 {
             crate::leaf::chain::register(call::Root::snapshot(w), w.host.local.as_mut().unwrap());
         }
         w.host.off_stack = false;

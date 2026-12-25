@@ -65,6 +65,14 @@ impl Worker {
     }
 }
 
+/// Interrupts masked. The scheduler consumes the saved SP exactly once.
+pub(super) fn park() {
+    crate::preempt::arm_nested(u64::MAX);
+    // SAFETY: Both callers have dropped all locks and saved the live
+    // continuation on the original guarded stack before switching roots.
+    unsafe { glenda_native_pause(&raw mut SAVED) };
+}
+
 pub(super) fn pause(message: u64) -> u64 {
     let identity;
     machine::disable_preemption();
@@ -81,12 +89,7 @@ pub(super) fn pause(message: u64) -> u64 {
                 && now < w.host.deadline,
         );
     }
-    crate::preempt::arm_nested(u64::MAX);
-    // SAFETY: No live lock. Only the controlled owner returns here, with
-    // its own stack, original root and TLS, after a fresh execution grant.
-    unsafe {
-        glenda_native_pause(&raw mut SAVED);
-    }
+    park();
     let result = {
         let mut state = THREAD.lock();
         let w = state.as_mut().unwrap();

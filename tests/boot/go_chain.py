@@ -7,7 +7,8 @@ from go_runtime import SLICE, boot, digest, members
 from media import PLATFORMS, TARGET, check, media_arches, read
 
 ROLES = tuple("go-chain-" + suffix for suffix in "abcd")
-SCHEMA = "glenda-go-chain-v3"
+SCHEMA = "glenda-go-chain-v4"
+BOUND = "glenda-go-chain-v3"
 CARRIER = "glenda-go-chain-v2"
 LEGACY = "glenda-go-chain-v1"
 
@@ -45,16 +46,19 @@ def inspect(target):
 
 def events(arch, index, *, schema=SCHEMA):
     legacy = schema == LEGACY
+    resumed = schema == SCHEMA
     return ["GLENDA:GO_RUNTIME_CHECK", "GLENDA:APPROVED",
             f"GLENDA:CHAIN_ID machine={PLATFORMS[arch][0]} index={index}",
             *("GLENDA:MODULE " + role for role in ROLES),
+            *(["GLENDA:NATIVE_SLICE principal=16384 seq=5",
+               "GLENDA:CHAIN_RESUME depth=3 frames=2 returned=1"] if resumed else []),
             *(['GLENDA:CHAIN_IRQ subject=first depth=3 continued=2'] if legacy else
               ["GLENDA:CHAIN_IRQ subject=carrier depth=3 continued=2",
-               "GLENDA:CHAIN_ROOT carriers=1 tls=1 grants=1 private=denied"]),
-            *(["GLENDA:CHAIN_BIND routes=3 calls=16 withdrawn=3"] if schema == SCHEMA else []),
+               f"GLENDA:CHAIN_ROOT carriers=1 tls=1 grants={2 if resumed else 1} private=denied"]),
+            *(["GLENDA:CHAIN_BIND routes=3 calls=16 withdrawn=3"] if schema in (SCHEMA, BOUND) else []),
             "GLENDA:CHAIN_CALL trace=12343234321 reply=18 busy=2",
             "GLENDA:CHAIN_DENY cycle=1 alias=1 quota=1 pool=1 short=1 foreign=1 replay=0",
-            *([] if legacy else ["GLENDA:NATIVE_SLICE principal=16384 seq=5",
+            *([] if legacy else [f"GLENDA:NATIVE_SLICE principal=16384 seq={9 if resumed else 5}",
                                  "GLENDA:CHAIN_DRAIN thread=1 bindings=0"]),
             *("GLENDA:UNLOAD " + role for role in reversed(ROLES)),
             "GLENDA:USER_REPLY", "GLENDA:USER_CANCEL", "GLENDA:USER", "GLENDA:PASS"]
@@ -63,12 +67,16 @@ def events(arch, index, *, schema=SCHEMA):
 def verify(serial, arch, index, *, schema=SCHEMA):
     lines = serial.decode(errors="replace").splitlines()
     expected = events(arch, index, schema=schema)
+    elapsed = 0
     for i, line in enumerate(lines):
         if line.startswith("GLENDA:NATIVE_SLICE"):
             match = SLICE.fullmatch(line)
             check(match is not None, "invalid chain carrier timing")
             run, wall = map(int, match.groups()[-2:])
-            check(0 < run < 64_000_000 and run <= wall < 2_000_000_000, "chain budget overrun")
+            expired = schema == SCHEMA and match.group(3) == "5"
+            elapsed += wall
+            check(run <= wall and elapsed < 2_000_000_000, "chain wall deadline")
+            check(run >= 64_000_000 if expired else 0 < run < 64_000_000, "wrong chain slice")
             lines[i] = match.group(1)
     check(sum(line.endswith(" cpus=1") for line in lines) == 1, "wrong CPU count")
     prefixes = ("GLENDA:NATIVE_", "GLENDA:CARRIER_INVARIANT", "GLENDA:CARRIER_TIMEOUT",
@@ -97,10 +105,11 @@ def main():
     action.add_argument("--output", type=Path)
     action.add_argument("--review", type=Path)
     version = parser.add_mutually_exclusive_group()
+    version.add_argument("--legacy-v3", action="store_true", help="review before carrier budget expiry")
     version.add_argument("--legacy-v2", action="store_true", help="review the carrier diagnostic before 0608")
     version.add_argument("--legacy-v1", action="store_true", help="review the original pre-040A diagnostic")
     args = parser.parse_args()
-    if (args.legacy_v1 or args.legacy_v2) and not args.review:
+    if (args.legacy_v1 or args.legacy_v2 or args.legacy_v3) and not args.review:
         parser.error("legacy schemas require --review")
     disk, evidence = inspect(args.target.resolve())
     print("Inspected chain ESP", evidence["esp_sha256"], flush=True)
@@ -108,6 +117,8 @@ def main():
         evidence["schema"] = LEGACY
     if args.legacy_v2:
         evidence["schema"] = CARRIER
+    if args.legacy_v3:
+        evidence["schema"] = BOUND
     if args.review:
         review(args.review, evidence)
     if args.output:

@@ -253,6 +253,67 @@ fn sp() -> u64 {
     value
 }
 
+// A read-only borrow is published solely while C spins at its first
+// controlled checkpoint. No core lock, CSpace operation or module entry
+// may intervene. The IRQ must clear it before the borrow ends.
+static FROZEN: AtomicPtr<Chain> = AtomicPtr::new(core::ptr::null_mut());
+
+pub(crate) fn witness() -> (Root, u64) {
+    let ptr = FROZEN.load(Ordering::Acquire);
+    require(!ptr.is_null() && ptr == CURRENT.load(Ordering::Acquire));
+    // SAFETY: The same CPU interrupted the immutable spin region below,
+    // and the original carrier stack is mapped again before resumption.
+    let state = unsafe { &*ptr };
+    require(
+        state.depth == 2
+            && state.owner() == 2
+            && state.case == Case::Normal
+            && state.active == [true, true, true, false]
+            && state.serial == 2
+            && state.trace == 123
+            && state.effects == 1
+            && state.busy == 0
+            && (state.root.lower..state.root.top).contains(&sp()),
+    );
+    for i in 0..2 {
+        let f = state.frames[i].as_ref().unwrap();
+        let t = state.services[i + 1].target.as_ref().unwrap();
+        require(
+            f.entered
+                && f.caller == i
+                && f.target == i + 1
+                && f.recv.matches(
+                    state.root.thread,
+                    state.root.principal,
+                    principal(state.root, i),
+                    f.send.view().tag,
+                    i as u64 + 1,
+                )
+                && t.route.retained(&t.space, &f.recv)
+                && state.services[i].session == Some(t.route.session())
+                && f.sp > sp()
+                && f.sp < state.root.top,
+        );
+    }
+    (state.root, principal(state.root, 2))
+}
+
+pub(crate) fn resume() {
+    witness();
+    FROZEN.store(core::ptr::null_mut(), Ordering::Release);
+}
+
+fn exhaust(state: &Chain) {
+    require(
+        FROZEN
+            .swap(core::ptr::from_ref(state).cast_mut(), Ordering::AcqRel)
+            .is_null(),
+    );
+    while !FROZEN.load(Ordering::Acquire).is_null() {
+        core::hint::spin_loop();
+    }
+}
+
 impl Chain {
     fn owner(&self) -> usize {
         self.depth
@@ -298,6 +359,14 @@ impl Chain {
             );
         }
         self.root.check(principal(self.root, 2));
+        if self.case == Case::Normal {
+            exhaust(self);
+            require(sp() == saved);
+            self.root.check(principal(self.root, 2));
+            log(format_args!(
+                "GLENDA:CHAIN_RESUME depth=3 frames=2 returned=1"
+            ));
+        }
         self.interruptions += 1;
     }
 
@@ -543,7 +612,7 @@ fn exercise(entries: [u64; COUNT], root: Root) {
     ));
     root.space(|space| space.close(4)).unwrap();
     log(format_args!(
-        "GLENDA:CHAIN_ROOT carriers=1 tls=1 grants=1 private=denied"
+        "GLENDA:CHAIN_ROOT carriers=1 tls=1 grants=2 private=denied"
     ));
     for i in (0..COUNT).rev() {
         state.unload(i).unwrap();

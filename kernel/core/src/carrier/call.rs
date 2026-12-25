@@ -202,12 +202,15 @@ impl Route {
             self.config.entry,
         ))
     }
+    pub fn retained(&self, target: &Space<4>, permit: &Permit) -> bool {
+        self.open
+            && self.active == Some(permit.serial)
+            && permit.session == self.session
+            && target.identity() == permit.session.instance
+            && permit.endpoint() == endpoint(self.config.role)
+    }
     pub fn finish(&mut self, target: &mut Space<4>, permit: Permit) -> Result<()> {
-        if self.active != Some(permit.serial)
-            || permit.session != self.session
-            || target.identity() != permit.session.instance
-            || permit.endpoint() != endpoint(self.config.role)
-        {
+        if !self.retained(target, &permit) {
             return Err(STALE);
         }
         target.complete_endpoint(&permit.lease)?;
