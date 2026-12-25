@@ -402,6 +402,7 @@ name = "glenda-arch"
 version = "0.1.0"
 dependencies = [
  "arm-gic",
+ "arm-sysregs",
  "glenda-core",
  "glenda-go-runtime",
  "glenda-module",

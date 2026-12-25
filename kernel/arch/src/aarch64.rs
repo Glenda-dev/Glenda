@@ -8,6 +8,10 @@ use arm_gic::{
         registers::{Gicd, GicrSgi},
     },
 };
+use arm_sysregs::el1::{
+    accessors::{read_cntkctl_el1, write_cntkctl_el1},
+    registers::CntkctlEl1,
+};
 use core::arch::{asm, global_asm};
 use core::ptr::NonNull;
 use glenda_core::{
@@ -448,9 +452,17 @@ pub fn setup_timer(boot: &BootInfo<'_>) -> Result<(), &'static str> {
         }
     }
     let slot = primary.ok_or("missing boot GICv3 affinity")?;
+    // Grant EL0 only virtual counter reads. Keep the physical counter
+    // and both timer controls privileged regardless of firmware defaults.
+    let controls = CntkctlEl1::EL0PCTEN | CntkctlEl1::EL0PTEN | CntkctlEl1::EL0VTEN;
+    write_cntkctl_el1((read_cntkctl_el1() - controls) | CntkctlEl1::EL0VCTEN);
     // SAFETY: Stop the firmware timer before enabling its interrupt.
     unsafe {
         asm!("msr cntp_ctl_el0, xzr", "isb", options(nostack));
+    }
+    let access = read_cntkctl_el1();
+    if access.intersects(controls) || !access.contains(CntkctlEl1::EL0VCTEN) {
+        return Err("EL0 counter access");
     }
     gic.enable_all_interrupts(false);
     gic.gicd_barrier();

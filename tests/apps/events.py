@@ -23,7 +23,7 @@ def build(arch, root, name="events"):
     return out
 
 
-def check(arch, root, image, execveat=False, chroot=False, seccomp=False, rights=False, sigio=False):
+def check(arch, root, image, execveat=False, chroot=False, seccomp=False, rights=False, sigio=False, counter=False):
     root.mkdir(parents=True, exist_ok=False)
     binary = build(arch, root)
     accounting = build(arch, root, "accounting")
@@ -42,6 +42,8 @@ def check(arch, root, image, execveat=False, chroot=False, seccomp=False, rights
         extras["/rights"] = build(arch, root, "rights")
     if sigio:
         extras["/sigio"] = build(arch, root, "sigio")
+    if counter:
+        extras["/counter"] = build(arch, root, "counter")
     prepare_layer(arch, disk, None, extras)
     with Guest(arch, root / "boot", disk, image=image) as g:
         command(g, "uname -m", arch)
@@ -62,6 +64,8 @@ def check(arch, root, image, execveat=False, chroot=False, seccomp=False, rights
             command(g, "/rights", "SCM_RIGHTS stream peek cleanup passed")
         if sigio:
             command(g, "/sigio", "Unix stream SIGIO passed")
+        if counter:
+            command(g, "/counter", "ARM64 EL0 virtual counter only")
         command(g, "sync")
         g.expect("/ # ")
         g.send("exit 0")
@@ -84,6 +88,8 @@ def check(arch, root, image, execveat=False, chroot=False, seccomp=False, rights
         report["rights"] = digest(extras["/rights"])
     if sigio:
         report["sigio"] = digest(extras["/sigio"])
+    if counter:
+        report["counter"] = digest(extras["/counter"])
     (root / "report.json").write_text(json.dumps(report, indent=2) + "\n")
 
 
@@ -99,12 +105,14 @@ if __name__ == "__main__":
     parser.add_argument("--work", type=Path, default=WORK)
     parser.add_argument("--rights", action="store_true")
     parser.add_argument("--sigio", action="store_true")
+    parser.add_argument("--counter", action="store_true")
     args = parser.parse_args()
+    require(not args.counter or args.arch == ["aarch64"], "--counter requires --arch aarch64")
     require(args.label.isalnum(), "alphanumeric label only")
     failures = []
     for arch in args.arch:
         try:
-            check(arch, args.work / args.label / arch, args.image.resolve(), args.execveat, args.chroot, args.seccomp, args.rights, args.sigio)
+            check(arch, args.work / args.label / arch, args.image.resolve(), args.execveat, args.chroot, args.seccomp, args.rights, args.sigio, args.counter)
         except Exception as error:
             failures.append(arch)
             print(arch, error, flush=True)

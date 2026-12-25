@@ -392,6 +392,9 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 	case 222:
 		return p.mmapFile(t.shared(), a, b, c, d, e, f)
 	case 226:
+		if traceAll {
+			p.trace(1016, a, b, c)
+		}
 		return p.protectViews(p.groupSlot(t), a, b, c)
 	case 223:
 		if int64(c) < 0 || d > 5 {
