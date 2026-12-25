@@ -2,10 +2,22 @@
 
 import unittest
 
-from debug import breakpoints, native_roots
+from debug import breakpoints, native_roots, native_transcript
 
 
 class NativeRoots(unittest.TestCase):
+    def test_refuse_missing_or_interleaved_breakpoints(self):
+        entry = "0xffffffff80000000"
+        _, markers = breakpoints("riscv64", entry, True)
+        samples = markers + ["NATIVE_ROOTS=0x8000000000000001,0x8000000000000002"]
+        self.assertEqual(len(native_transcript("riscv64", samples, entry, True)), 2)
+        for lines in ([], samples[:-1], samples[::-1], samples + samples,
+                      samples[:1] + ["NATIVE_QUERY=1,0,2,1"] + samples[1:]):
+            with self.subTest(lines=lines), self.assertRaises(RuntimeError):
+                native_transcript("riscv64", lines, entry, True)
+        with self.assertRaises(RuntimeError):
+            native_transcript("riscv64", samples, entry)
+
     def test_hardware_and_fallback(self):
         examples = {
             "x86_64": "0x7c6e6000,0x7c6ed000",

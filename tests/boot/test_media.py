@@ -75,5 +75,37 @@ class MediaArchitectures(unittest.TestCase):
             media.media_arches(self.image)
 
 
+class RootlessEvidence(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.log = Path(tmp.name) / "boot.log"
+
+    def test_rejections_stop_at_the_correct_stage(self):
+        for label, _, expected in media.REJECTIONS:
+            entry = b"GLENDA:ENTRY\n"
+            good = (entry if label == "approval" else b"") + expected
+            self.log.write_bytes(good)
+            media.check_rejected(self.log, label, expected)
+            for bad in (entry, good + expected, good + b"\nGLENDA:PASS",
+                        good + b"\nGLENDA:MODULE execution",
+                        expected if label == "approval" else entry + expected):
+                self.log.write_bytes(bad)
+                with self.assertRaises(RuntimeError):
+                    media.check_rejected(self.log, label, expected)
+
+    def test_fallback_has_one_root_and_no_secondary_or_data_disk(self):
+        root = "root=0xf000 direct_bytes=4096 cpus=1"
+        lines = [root, media.USER_CALL, media.USER_SHORT, "GLENDA:USER_REPLY",
+                 "GLENDA:USER_CANCEL", "GLENDA:USER", "GLENDA:PASS"]
+        self.log.write_text("\n".join(lines))
+        media.check_rootless("riscv64", 1, self.log)
+        for prefix in (root, "online=4 boot_hwid=0", "GLENDA:SMP", "GLENDA:BLOCK_READ 1",
+                       "GLENDA:CALL_REMOTE peers=1 immediate=1 deferred=1"):
+            self.log.write_text("\n".join([prefix] + lines))
+            with self.assertRaises(RuntimeError):
+                media.check_rootless("riscv64", 1, self.log)
+
+
 if __name__ == "__main__":
     unittest.main()

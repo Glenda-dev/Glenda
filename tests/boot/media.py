@@ -36,6 +36,12 @@ def media_arches(image):
               "image does not match the requested architecture set")
     arches = sorted(slices, key=lambda arch: PLATFORMS[arch][0])
     disk = image / "glenda.img"
+    check_slices(disk, slices, arches)
+    return arches
+
+
+def check_slices(disk, slices, arches):
+    check(set(arches) == slices.keys(), "wrong slice set")
     fat = read(disk, "Glenda/kernel.fatelf")
     check(struct.unpack_from("<IHBB", fat) == (0x1F0E70FA, 1, len(arches), 0),
           "kernel FatELF disagrees with slices.json")
@@ -53,7 +59,6 @@ def media_arches(image):
                                   loader_sha256=hashlib.sha256(read(disk, "EFI/BOOT/" + loader)).hexdigest()),
               f"stale slice metadata for {arch}")
     check(end == len(fat), "trailing kernel bytes")
-    return arches
 
 
 def inspect():
@@ -131,6 +136,27 @@ def check_amd64_aps(lines, cpus, log):
         ids.add(int(entry[1]))
 
 
+def check_rootless(arch, cpus, log, sparse=False):
+    lines = log.read_text(errors="replace").splitlines()
+    roots = [line for line in lines if line.startswith("root=")]
+    check(len(roots) == 1 and roots[0].endswith(f" cpus={cpus}"), f"CPU count, see {log}")
+    check(lines.count("GLENDA:SMP") == int(cpus > 1), f"SMP state, see {log}")
+    check_remote_calls(lines, cpus, log)
+    if arch == "x86_64":
+        check_amd64_aps(lines, cpus, log)
+        if sparse:
+            ids = {int(line.split(" apic=")[1].split()[0]) for line in lines
+                   if line.startswith("GLENDA:AP ")}
+            check(ids == {1, 2, 4}, f"non-contiguous APIC IDs, see {log}")
+    online = [s for s in lines if s.startswith("online=")]
+    check(len(online) == int(cpus > 1) and all(s.startswith(f"online={cpus} boot_hwid=") for s in online),
+          f"wrong CPU acknowledgements, see {log}")
+    check(not any(s.startswith(("GLENDA:FAIL", "GLENDA:BLOCK_READ")) for s in lines),
+          f"unexpected failure or data disk, see {log}")
+    check(lines[-6:] == [USER_CALL, USER_SHORT, "GLENDA:USER_REPLY", "GLENDA:USER_CANCEL",
+                         "GLENDA:USER", "GLENDA:PASS"], f"missing IPC, see {log}")
+
+
 def topology(disk, arches):
     """Boot the unmodified universal disk with no root data device."""
     with tempfile.TemporaryDirectory(dir=TARGET) as directory:
@@ -144,24 +170,15 @@ def topology(disk, arches):
                 with log.open("wb") as stream:
                     sp.run(cmd, stdin=sp.DEVNULL,
                            stdout=stream, stderr=sp.STDOUT, timeout=90, check=True)
-                lines = log.read_text(errors="replace").splitlines()
-                check(any(s.endswith(f" cpus={cpus}") for s in lines), f"CPU count, see {log}")
-                check(("GLENDA:SMP" in lines) == (cpus > 1), f"SMP state, see {log}")
-                check_remote_calls(lines, cpus, log)
-                if arch == "x86_64":
-                    check_amd64_aps(lines, cpus, log)
-                    if cpus == 4:
-                        ids = {int(line.split(" apic=")[1].split()[0]) for line in lines
-                               if line.startswith("GLENDA:AP ")}
-                        check(ids == {1, 2, 4}, f"non-contiguous APIC IDs, see {log}")
-                if cpus > 1:
-                    check(any(s.startswith(f"online={cpus} boot_hwid=") for s in lines),
-                          f"missing CPU acknowledgements, see {log}")
-                check(not any(s.startswith(("GLENDA:FAIL", "GLENDA:BLOCK_READ")) for s in lines),
-                      f"unexpected failure or data disk, see {log}")
-                check(lines[-6:] == [USER_CALL, USER_SHORT, "GLENDA:USER_REPLY", "GLENDA:USER_CANCEL",
-                                     "GLENDA:USER", "GLENDA:PASS"], f"missing IPC, see {log}")
+                check_rootless(arch, cpus, log, sparse=arch == "x86_64" and cpus == 4)
                 print(arch, cpus, "CPUs passed without a root disk", log)
+
+
+def check_rejected(log, label, expected, state="replay"):
+    output = log.read_bytes()
+    check(output.count(expected) == 1 and b"GLENDA:MODULE " not in output and b"GLENDA:PASS" not in output,
+          f"unexpected {label} rejection ({state}), see {log}")
+    check((b"GLENDA:ENTRY" in output) == (label == "approval"), f"wrong rejection stage, see {log}")
 
 
 def reject(arch, disk, tmp, label, expected):
@@ -186,21 +203,21 @@ def reject(arch, disk, tmp, label, expected):
             if proc.poll() is None:
                 proc.kill()
             proc.wait()
-    output = log.read_bytes()
-    check(expected in output and b"GLENDA:MODULE " not in output and b"GLENDA:PASS" not in output,
-          f"unexpected {label} rejection ({state}), see {log}")
-    check((b"GLENDA:ENTRY" in output) == (label == "approval"), f"wrong rejection stage, see {log}")
+    check_rejected(log, label, expected, state)
     print(arch, label, "rejected", log)
+
+
+REJECTIONS = (
+    ("digest", "m0000002.fat", b"boot payload SHA-256 mismatch"),
+    ("approval", "boot.index", b"GLENDA:FAIL unapproved module catalog"),
+)
 
 
 def negative(original, manifest, arches):
     with tempfile.TemporaryDirectory(dir=TARGET) as directory:
         tmp = Path(directory)
         disk = tmp / "changed.img"
-        for label, name, expected in [
-            ("digest", "m0000002.fat", b"boot payload SHA-256 mismatch"),
-            ("approval", "boot.index", b"GLENDA:FAIL unapproved module catalog"),
-        ]:
+        for label, name, expected in REJECTIONS:
             shutil.copyfile(original, disk)
             file = tmp / name
             data = bytearray(read(disk, "Glenda/" + name))

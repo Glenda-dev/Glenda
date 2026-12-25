@@ -37,7 +37,9 @@ python3 -B tools/selfhost/ssh.py aarch64 --server openssh --shell
 
 Use `riscv64` or `x86_64` for the other targets. [SSH checks](tests/ssh/README.md)
 cover privilege separation, public-key login, binary transfers, an interactive
-PTY and cleanup. [Application checks](tests/apps/README.md), [PostgreSQL transactions](tests/apps/postgres.md) and the
+PTY and cleanup. [Git over OpenSSH](tests/apps/git_ssh.md) also checks push, fetch,
+clone and repository integrity across a guest restart.
+[Application checks](tests/apps/README.md), [PostgreSQL transactions](tests/apps/postgres.md) and the
 [GitHub-based guest rebuild](tools/selfhost/README.md) have separate procedures.
 The latter builds the kernel, UEFI loaders and modules, exports the media
 after shutdown and checks a new firmware boot on each selected architecture.
@@ -188,14 +190,16 @@ cargo xtask --offline go-diagnostic
 ```
 
 The `*-uefi` diagnostics exercise user IPC and return after `GLENDA:PASS`.
-RV64 and ARM64 exercise [Call delivery and one-shot replies](docs/implementation/call.md)
-on the boot CPU and each secondary. AMD64 currently runs on one CPU.
+All three architectures exercise [Call delivery and one-shot replies](docs/implementation/call.md)
+on the boot CPU and each secondary. The AMD64 topology check also uses
+nonconsecutive APIC IDs.
 The independent [Go diagnostics](docs/implementation/go-runtime.md) check
 actual LLGo suspension, precise roots and module unloading. The optional data path compares a driver
 read of the first 4096 bytes against the Mini baseline. The offline script
 also verifies one and eight CPUs, two profiles, identical base kernels,
 damaged media, dynamic module unloading and GDB at the high kernel entry.
-See the [boot matrix](target/reports/boot-matrix.json).
+See the [boot matrix](target/reports/boot-matrix.json) and the
+[offline replay procedure](tests/boot/README.md).
 
 The media builder gives mtools a UTC timestamp from `SOURCE_DATE_EPOCH`,
 defaulting to 2000-01-01. The boot regression reverses the input preset

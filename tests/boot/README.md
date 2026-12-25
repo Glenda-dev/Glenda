@@ -16,6 +16,26 @@ unprivileged Query and Short Accept. Each architecture must resume to PASS
 after detaching. See [the fixed vectors](../../docs/implementation/call.md)
 and `target/reports/glenda-<arch>-uefi/debug/<arch>/gdb.log`.
 
+The second RV64 debug boot uses one hart and a fifth breakpoint to emulate
+truncation of the ASID field. It must switch between two distinct roots
+using ASID zero. The first debug boot still uses four harts.
+
+The last line of the verification script prints the SHA-256 of
+`target/reports/boot-matrix.json`. Keep that digest separately. To replay
+the recorded evidence without starting another emulator or overwriting
+the report, run
+
+```sh
+python3 -B tests/boot/reports.py --target target --sha256 "$BOOT_MATRIX_SHA256"
+```
+
+With all three ISAs selected this checks 23 boots. Six use an attached
+Alpine disk, seven test CPU topology, six reject altered boot media and
+four use GDB. Replay reads the shared and single-ISA ESPs, checks the
+debug ELF and entry point, compares register observations in order,
+and hashes the raw serial and debugger transcripts. Live checks such as
+closing the GDB listener still require the original run.
+
 For the resident Alpine matrix, run the following after preparing all
 three signed fixtures. Offline mode applies to build inputs. The live
 network gate still contacts the Alpine repository.

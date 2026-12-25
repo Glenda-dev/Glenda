@@ -33,6 +33,6 @@ cargo xtask --offline media "${reverse[@]}"
 sha256sum --check - <<<"$expected"
 python3 tests/boot/media.py --negative --topology
 cargo xtask --offline media "${release[@]}" --test --alpine
-python3 -B tests/boot/test_debug.py
+python3 -B -m unittest discover -s tests/boot -p 'test_*.py'
 python3 tests/boot/debug.py "${arches[@]}"
 python3 tests/boot/reports.py

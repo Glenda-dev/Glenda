@@ -39,6 +39,16 @@ def native_roots(arch, lines, no_asid=False):
         raise RuntimeError("unknown native platform")
     if roots[0] == roots[1] or any(r == 0 or r % 4096 for r in roots):
         raise RuntimeError("user roots must be aligned and distinct")
+    return [hex(r) for r in values]
+
+
+def native_transcript(arch, lines, entry, no_asid=False):
+    """Check both value and order, including unexpected or duplicate markers."""
+    _, markers = breakpoints(arch, entry, no_asid)
+    observed = [line for line in lines if line.startswith(("ENTRY_PC=", "NATIVE_"))]
+    if observed[:-1] != markers or not observed[-1].startswith("NATIVE_ROOTS="):
+        raise RuntimeError("unexpected native ABI breakpoint sequence")
+    return native_roots(arch, observed, no_asid)
 
 
 def breakpoints(arch, entry, no_asid=False):
@@ -136,7 +146,7 @@ def probe(arch, no_asid=False):
                 time.sleep(0.1)
 
             elf, address, entry = match.groups()
-            commands, markers = breakpoints(arch, entry, no_asid)
+            commands, _ = breakpoints(arch, entry, no_asid)
             transcript = out / "gdb.log"
             # Retain partial progress even if firmware never reaches the ELF.
             with transcript.open("w") as output:
@@ -145,9 +155,9 @@ def probe(arch, no_asid=False):
                      "-ex", "set schedule-multiple on", "-ex", f"target remote {address}", *commands],
                     cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, timeout=120)
             observed = transcript.read_text(errors="replace").splitlines()
-            if gdb.returncode or any(observed.count(m) != 1 for m in markers):
+            if gdb.returncode:
                 raise RuntimeError(f"breakpoint failed, see {transcript}")
-            native_roots(arch, observed, no_asid)
+            native_transcript(arch, observed, entry, no_asid)
             status = proc.wait(timeout=35)
             console = server.read_text(errors="replace")
             if status or "GLENDA:PASS" not in console:
