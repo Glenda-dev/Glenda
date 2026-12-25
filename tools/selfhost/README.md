@@ -45,7 +45,7 @@ python3 -B tools/selfhost/rebuild.py aarch64 --memory-mib 20480 \
 
 构建用时可能很长。主记录在 `first/git.log`、`first/build.log` 和 `first/report.json`。如果主机构建进程已结束且虚拟机关机，使用同一工作卷、同一提交及同一输入目录，加 `--resume` 和新的 `--output` 目录续建。已有源码包含修改或不是对应提交时会拒绝继续。禁止同时挂载或写入同一工作卷。
 
-若 Glenda 构建期间 QEMU 被 SIGKILL 终止，SSH 返回 255，保留整个失败报告目录及未修改的停机卷。构建器会在确认 QEMU 已停止后运行 `e2fsck -fn`，写入 `stopped.fsck` 和 `stopped.sha256`。任一检查失败时请保留现场。可以在完整副本上恢复，原始日志和卷摘要用于审计。续建时同时提供 `--resume --interrupted /path/to/failed-run`，使用新的输出目录。工具核对前次报告、构建日志、串口、工作卷和输入身份。来宾只在旧授权与上次成功写入的一次性公钥逐字节相同、文件无其他硬链接、目录不含其他文件时才删除它，随后生成新的 SSH 凭据。不会修复文件系统或接管其他授权。
+若在来宾中构建 Glenda 或 Linux 期间 QEMU 被 SIGKILL 终止，SSH 返回 255，保留整个失败报告目录及未修改的停机卷。构建器会在确认 QEMU 已停止后运行 `e2fsck -fn`，写入 `stopped.fsck` 和 `stopped.sha256`。任一检查失败时请保留现场。可以在完整副本上恢复，原始日志和卷摘要用于审计。续建时同时提供 `--resume --interrupted /path/to/failed-run`，使用新的输出目录。工具核对前次报告、构建日志、串口、工作卷和输入身份。来宾只在旧授权与上次成功写入的一次性公钥逐字节相同、文件无其他硬链接、目录不含其他文件时才删除它，随后生成新的 SSH 凭据。不会修复文件系统或接管其他授权。
 
 复核时按时间顺序对每次失败都提供 `--previous`，保留中断状态和恢复关系。仅允许上述异常出现在非最终记录。最终构建和每个产物的重新引导都必须正常关机。
 
@@ -76,11 +76,15 @@ sha256sum "$BUILD/summary.json"
 
 ```sh
 python3 -B tools/selfhost/linux.py
-python3 -B tools/selfhost/volume.py aarch64 --size 8 --extra target/linux-inputs \
+python3 -B tools/selfhost/volume.py aarch64 --linux --size 6 --extra target/linux-inputs \
     --output "$BUILD/linux.ext4"
 python3 -B tools/selfhost/rebuild.py aarch64 --memory-mib 15360 --linux \
     --disk "$BUILD/linux.ext4" --commit "$REV" --output "$BUILD/linux-first" --show-ssh
 ```
+
+这里的两个 `--linux` 选项分别选择工作卷中的软件包和要运行的构建脚本。卷工具调用 Alpine 原生 apk，按 [Linux 所需的顶层工具](packages.py)重新解析三个架构各自的依赖。它从已签名的两份原始索引、完整镜像的清单及包文件核对候选版本、摘要与签名，保留原始索引，按版本写入 `/opt/apk/packages.txt`。该选项不能与预装合用。来宾自行安装编译器、链接器、Git、Dropbear、Python 和构建工具。完整的 Glenda 工具卷也可用于 Linux 构建。
+
+以本次 Alpine 3.25.1 镜像为例，三种架构各选中 110 个包。AMD64、ARM64、RV64 的 apk 文件合计分别约为 280、264、287 MiB，索引所列安装大小约为 798、749、797 MiB。这些是解析软件包得到的体积，未计入源代码、文件系统开销和产物。来宾实际新增数量还受基础系统中已有包影响。此前的 ARM64 长构建使用完整工具卷，保留当时记录。
 
 [linux-build.sh](linux-build.sh)在来宾内复核压缩包、解包、运行 tinyconfig、olddefconfig 和 LLVM 构建。最终检查 Linux 配置、ELF64 机器号、可执行入口和启动镜像头。宿主从关机后的卷导出 .config、vmlinux 与 Image 或 bzImage，逐份比对导出文件、卷内校验表和 SSH 日志中的 SHA-256。编译成功只证明产物生成和格式检查，不包含引导 Linux 的测试。
 

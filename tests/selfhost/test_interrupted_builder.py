@@ -60,7 +60,7 @@ class InterruptedBuilder(unittest.TestCase):
         ev.rebuild.record_interruption(self.old, self.disk, self.report)
 
     def test_only_stopped_builders(self):
-        for report in (self.report | dict(workload="linux"), self.report | dict(build_exit=2), self.report):
+        for report in (self.report | dict(build_exit=2), self.report):
             write(self.boot/"result.json", self.result | dict(returncode=0 if report is self.report else -9))
             ev.rebuild.record_interruption(self.old, self.disk, report)
             self.assertFalse((self.old/"stopped.fsck").exists())
@@ -78,6 +78,15 @@ class InterruptedBuilder(unittest.TestCase):
         (self.old/"stopped.fsck").unlink()
         with self.assertRaisesRegex(RuntimeError, "stopped volume evidence"):
             recovery.prepare(self.old, self.disk, self.current)
+
+    def test_linux_interruption_is_workload_specific(self):
+        report = self.report | dict(workload="linux")
+        write(self.old/"report.json", report)
+        ev.rebuild.record_interruption(self.old, self.disk, report)
+        with self.assertRaisesRegex(RuntimeError, "identity mismatch"):
+            recovery.prepare(self.old, self.disk, self.current)
+        linux = self.current | dict(workload="linux")
+        self.assertEqual(recovery.prepare(self.old, self.disk, linux), recovery.cleanup(KEY))
 
     def test_auth_record(self):
         for commands, status in (([recovery.CREATE, AUTH, AUTH], 0), ([AUTH], 0),

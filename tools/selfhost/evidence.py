@@ -126,7 +126,7 @@ def history(directory, previous, final, product=None):
             and (previous or b"Cloning into 'src'..." in git), "missing guest GitHub checkout")
     # Cleanly stopped failed builds can have the same sidecars. Select
     # the exception only by the paired SSH and QEMU exits, then require both.
-    allow = not final and rec["workload"] == "glenda" and rec["build_exit"] == 255
+    allow = not final and rec["build_exit"] == 255
     launch, result, inputs, serial = boot(directory/"builder", arch, product, allow_interruption=allow)
     interrupted = result["returncode"] == -9
     if interrupted:
@@ -143,17 +143,16 @@ def history(directory, previous, final, product=None):
     lines = invocation(inputs, serial, "apk verify " + " ".join(indexes))
     require(all(name+": OK" in lines for name in indexes), "APK indexes not verified")
     installed = package_log(invocation(inputs, serial, rebuild.APK))
+    tools = rebuild.BUILD_TOOLS[rec["workload"]]
     if not previous:
-        require({"rust","cargo","git","clang23","go","rust-src"} <= installed.keys(),
-                "incomplete initial package installation")
+        require(set(tools) <= installed.keys(), "incomplete initial package installation")
     record = dict(arch=arch, commit=rec["commit"], workload=rec["workload"],
                   report=digest(directory/"report.json"), log=sha, bootstrap=launch["image"],
                   git_log=rec["git_log_sha256"], serial=result["serial"], layer=result["layer"],
                   memory_mib=rec["memory_mib"], build_exit=rec["build_exit"],
                   build_seconds=rec["build_seconds"], before_fsck=fsck(directory/"before.fsck"),
                   packages_installed=len(installed),
-                  tools={k:installed[k] for k in ("rust","cargo","git","go","clang23","rust-src",
-                                                 "util-linux-dev") if k in installed})
+                  tools={k:installed[k] for k in (*tools, "util-linux-dev") if k in installed})
     for key in ("input_manifest_sha256", "input_files"):
         if key in rec:
             record[key] = rec[key]

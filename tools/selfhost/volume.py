@@ -16,7 +16,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from packages import DEFAULT, TARGETS, resolve, verify, tool_paths
+from packages import DEFAULT, TARGETS, resolve, verify, tool_names, tool_paths
 from prepare_base import assemble, packages
 from rootfs import require, run, sha, sources
 
@@ -36,25 +36,28 @@ tar --numeric-owner --xattrs -cf "$output" -C "$root" .
 """
 
 
-def mirror(repo, arch, root, apk):
+def mirror(repo, arch, root, apk, *, linux=False):
     """Recompute selection with the verified host solver and Mini keys."""
-    info, _ = resolve(repo, arch, apk, True)
+    info, _ = resolve(repo, arch, apk, True, linux=linux)
     saved = json.loads((repo/arch/"manifest.json").read_bytes())
-    for key in ("arch", "tools", "indexes", "native_apk_sha256"):
+    for key in ("arch", "indexes", "native_apk_sha256"):
         require(saved[key] == info[key], "unexpected repository manifest")
+    # The retained inventory always describes the full Glenda mirror.
+    require(saved["tools"] == tool_names(arch), "unexpected tool inventory")
+    full = [name+"="+saved["packages"][name]["version"] for name in saved["tools"]]
+    require((repo/arch/"packages.txt").read_text().splitlines() == full, "tool list mismatch")
     paths = []
     for name, row in info["packages"].items():
         path = repo/row["path"]
-        require(row | {"sha256":sha(path)} == saved["packages"][name], "package digest mismatch")
+        require(row | {"sha256":sha(path)} == saved["packages"].get(name), "package digest mismatch")
         paths.append(path)
     verify(apk, paths)
     tools = [name+"="+info["packages"][name]["version"] for name in info["tools"]]
-    require((repo/arch/"packages.txt").read_text().splitlines() == tools, "tool list mismatch")
     for source in paths + [repo/name for name in info["indexes"]]:
         target = root/source.relative_to(repo)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
-    shutil.copyfile(repo/arch/"packages.txt", root/"packages.txt")
+    (root/"packages.txt").write_text("\n".join(tools)+"\n")
     return tools, info["packages"]
 
 
@@ -87,7 +90,7 @@ def build(stage, args):
     env = ["env", f"LD_LIBRARY_PATH={host}/lib"]
     verify_cmd = [*env, host/"bin/apk", "--root", trust, *policy]
     payload = stage/"payload"
-    tools, expected = mirror(args.repo.resolve(), arch, payload/"apk", verify_cmd)
+    tools, expected = mirror(args.repo.resolve(), arch, payload/"apk", verify_cmd, linux=args.linux)
     if args.extra:
         require(args.extra.is_dir() and not args.extra.is_symlink()
                 and not stage.is_relative_to(args.extra.resolve()), "invalid extra tree")
@@ -122,7 +125,9 @@ def main():
     parser.add_argument("--repo", type=Path, default=DEFAULT.parent/"selfhost-apk")
     parser.add_argument("--size", type=int, choices=(4,6,8), default=4, help="volume size in GiB")
     parser.add_argument("--extra", type=Path, help="input tree for /opt/work, preserving symlinks")
-    parser.add_argument("--preinstall", action="store_true", help="install packages offline on host")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--preinstall", action="store_true", help="install packages offline on host")
+    mode.add_argument("--linux", action="store_true", help="stage only Linux build tools for guest installation")
     args = parser.parse_args()
     output = args.output.absolute()
     credentials = output.with_name(output.name+".credentials.json")

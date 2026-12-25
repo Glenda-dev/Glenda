@@ -27,6 +27,15 @@ TOOLS = ("rust cargo rust-src llvm llvm-dev clang23 lld23 build-base go cmake ni
          "sfdisk flock util-linux-dev bash tar coreutils python3 git bc bison flex perl openssl-dev "
          "elfutils-dev libelf pahole zlib-dev xz gzip diffutils findutils make pkgconf "
          "linux-headers cpio zstd openssl dropbear dropbear-openrc").split()
+LINUX_TOOLS = ("llvm clang23 lld23 build-base bash tar coreutils python3 git bc bison flex perl "
+               "openssl-dev elfutils-dev libelf pahole zlib-dev xz gzip diffutils findutils make "
+               "pkgconf linux-headers cpio zstd openssl dropbear dropbear-openrc").split()
+
+
+def tool_names(arch, linux=False):
+    if linux:
+        return LINUX_TOOLS.copy()
+    return TOOLS + (["rust-uefi"] if arch in ("aarch64", "x86_64") else [])
 
 
 def acquire(root, path, offline, size=None):
@@ -57,7 +66,7 @@ def records(index):
         yield dict(line.split(":", 1) for line in block.splitlines())
 
 
-def resolve(root, arch, apk, offline):
+def resolve(root, arch, apk, offline, *, linux=False):
     indexes = [root/repo/arch/INDEX for repo in REPOS]
     for index in indexes:
         index.parent.mkdir(parents=True, exist_ok=True)
@@ -70,9 +79,7 @@ def resolve(root, arch, apk, offline):
             catalog[path] = row
         apk.extend(["-X", index.parent.parent])
     names = {row["P"] for row in catalog.values()}
-    tools = TOOLS.copy()
-    if arch in ("aarch64", "x86_64"):
-        tools.append("rust-uefi")
+    tools = tool_names(arch, linux)
     require(not set(tools)-names, f"missing {arch} packages: {sorted(set(tools)-names)}")
     paths = run(*apk, "fetch", "--recursive", "--url", "--simulate", *tools).decode().splitlines()
     selected = {}

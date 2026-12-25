@@ -31,6 +31,10 @@ SOURCE = WORK + "/src"
 UNIVERSAL = "image/glenda-alpine/release/universal"
 APK = ("apk --no-network --no-cache --no-progress --repositories-file /dev/null "
        "-X /opt/apk/main -X /opt/apk/community add $(cat /opt/apk/packages.txt)")
+BUILD_TOOLS = {
+    "glenda": ("git", "cargo", "rust", "rust-src", "clang23", "lld23", "go", "dropbear"),
+    "linux": ("git", "clang23", "lld23", "llvm", "make", "build-base", "python3", "dropbear"),
+}
 
 
 def image_path(arches):
@@ -46,7 +50,7 @@ def check_volume(disk, log):
 def record_interruption(output, disk, report):
     """Guest.__exit__ records result.json only after the emulator has stopped."""
     result_path = output/"builder/result.json"
-    if report["workload"] != "glenda" or report.get("build_exit") != 255 or not result_path.is_file():
+    if report.get("build_exit") != 255 or not result_path.is_file():
         return
     result = alpine.read(result_path)
     if result["returncode"] != -9:
@@ -77,27 +81,30 @@ def checkout(commit, resume=False):
             'changes=$(git status --porcelain); test -z "$changes"; git fsck --no-dangling; git rev-parse HEAD; sync')
 
 
-def install(guest, arch, resume):
+def install(guest, arch, resume, workload):
+    tools = BUILD_TOOLS[workload]
     guest.expect("/ # ", 480)
     guest.command("echo nameserver 10.0.2.3 > /etc/resolv.conf")
     guest.expect("/ # ")
     guest.command(f"apk verify /opt/apk/main/{arch}/APKINDEX.tar.gz /opt/apk/community/{arch}/APKINDEX.tar.gz", 180)
     guest.expect("/ # ")
     if not resume:
-        guest.command("test ! -e /opt/work/src && ! apk info -e cargo")
+        guest.command("test ! -e /opt/work/src && ! apk info -e git && ! apk info -e clang23")
         guest.expect("/ # ")
     _, output = guest.command(APK, 1800)
     require("OK:" in output and "ERROR:" not in output, "apk installation failed")
     if not resume:
-        require("Installing cargo " in output and "Installing git " in output, "missing in-guest tools")
+        require(all(f"Installing {tool} " in output for tool in tools), "missing in-guest tools")
     guest.expect("/ # ")
-    guest.command("apk info -e git cargo rust rust-src lld23 go dropbear && sync", 240)
+    guest.command("apk info -e " + " ".join(tools) + " && sync", 240)
 
 
 def run_build(client, args, report):
     if args.show_ssh:
         print("Temporary SSH command", shlex.join(map(os.fspath, client.args)), flush=True)
-    versions = client.run("set -e; uname -m; apk --version; git --version; rustc --version; go version; df -h /", timeout=180)
+    probe = ("clang --version; make --version; python3 --version" if args.linux
+             else "rustc --version; go version")
+    versions = client.run(f"set -e; uname -m; apk --version; git --version; {probe}; df -h /", timeout=180)
     require(versions.returncode == 0 and versions.stdout.splitlines()[0].decode() == args.arch, "wrong builder")
     report["tools"] = versions.stdout.decode().splitlines()
     print("Toolchain installed", *report["tools"], sep="\n", flush=True)
@@ -143,7 +150,7 @@ def build(args, report):
         with Guest(args.arch, args.output/"builder", disk, args.image, cmd_builder=launch) as guest:
             print("Booting builder", args.arch, flush=True)
             try:
-                install(guest, args.arch, args.resume)
+                install(guest, args.arch, args.resume, report["workload"])
                 if cleanup:
                     guest.expect("/ # ", 120)
                     guest.command(cleanup, 360)
@@ -264,8 +271,8 @@ def main():
     parser.add_argument("--interrupted", type=Path, metavar="PREVIOUS",
                         help="verify a stopped builder and remove its own stale trial key during --resume")
     args = parser.parse_args()
-    if args.interrupted and (not args.resume or args.linux):
-        parser.error("--interrupted requires a Glenda --resume build")
+    if args.interrupted and not args.resume:
+        parser.error("--interrupted requires --resume")
     os.umask(0o077)
     require(not args.linux or args.arch in linux_product.GUEST_ARCH, "unsupported Linux build target")
     args.output = args.output.absolute()
