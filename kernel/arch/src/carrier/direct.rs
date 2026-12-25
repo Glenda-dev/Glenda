@@ -113,11 +113,23 @@ pub(crate) fn request(value: u64) -> u64 {
             ..session
         };
         let now = machine::ticks();
-        require(d.send(w.party(), b.party(), stale, 1, value, 0, now) == Err(STALE));
-        require(d.send(w.party(), b.party(), session, 1, value, now, now) == Err(-12));
-        d.send(w.party(), b.party(), session, 1, value, 0, machine::ticks())
-            .unwrap();
-        require(d.send(w.party(), b.party(), session, 2, 99, 0, machine::ticks()) == Err(BUSY));
+        require(d.send(w.party(), b.party(), stale.submission(1, value, 0), now) == Err(STALE));
+        require(d.send(w.party(), b.party(), session.submission(1, value, now), now) == Err(-12));
+        d.send(
+            w.party(),
+            b.party(),
+            session.submission(1, value, 0),
+            machine::ticks(),
+        )
+        .unwrap();
+        require(
+            d.send(
+                w.party(),
+                b.party(),
+                session.submission(2, 99, 0),
+                machine::ticks(),
+            ) == Err(BUSY),
+        );
         require(d.reply(w.party(), 2, 99) == Err(STALE));
     });
     require(handoff::pause(0) == 0);

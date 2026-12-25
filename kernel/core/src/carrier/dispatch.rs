@@ -25,6 +25,25 @@ pub struct Session {
     pub service: u64,
     pub generation: u64,
 }
+/// Fixed-width service input. The adapter supplies the execution records
+/// and the admission clock separately from the caller's snapshot.
+pub struct Submission {
+    session: Session,
+    wait: u64,
+    value: u64,
+    deadline: u64,
+}
+impl Session {
+    pub fn submission(self, wait: u64, value: u64, deadline: u64) -> Submission {
+        Submission {
+            session: self,
+            wait,
+            value,
+            deadline,
+        }
+    }
+}
+
 pub const PROTOCOL: u64 = u64::from_le_bytes(*b"recv-v01");
 
 /// Verified snapshot passed to the target adapter, never an authority.
@@ -249,12 +268,15 @@ impl Dispatch {
         &mut self,
         mut a: Party<'_>,
         mut b: Party<'_>,
-        session: Session,
-        wait: u64,
-        value: u64,
-        deadline: u64,
+        request: Submission,
         now: u64,
     ) -> Result<()> {
+        let Submission {
+            session,
+            wait,
+            value,
+            deadline,
+        } = request;
         self.sender.check(&a, State::Running)?;
         self.receiver.check(&b, State::Stopped)?;
         if session != self.session || wait == 0 {
@@ -454,21 +476,31 @@ mod tests {
         d.post(b.run(), 1).unwrap();
         d.withdraw(b.run(), 1).unwrap();
         assert_eq!(d.post(b.run(), 1), Err(STALE));
-        assert_eq!(d.send(a.run(), b.stop(), session, 1, 11, 0, 1), Err(AGAIN));
+        assert_eq!(
+            d.send(a.run(), b.stop(), session.submission(1, 11, 0), 1),
+            Err(AGAIN)
+        );
         d.post(b.run(), 2).unwrap();
         let stale = Session {
             generation: session.generation + 1,
             ..session
         };
-        assert_eq!(d.send(a.run(), b.stop(), stale, 1, 11, 0, 1), Err(STALE));
         assert_eq!(
-            d.send(a.run(), b.stop(), session, 1, 11, 2, 2),
+            d.send(a.run(), b.stop(), stale.submission(1, 11, 0), 1),
+            Err(STALE)
+        );
+        assert_eq!(
+            d.send(a.run(), b.stop(), session.submission(1, 11, 2), 2),
             Err(TIMEOUT)
         );
         b.0.current.generation += 1;
-        assert_eq!(d.send(a.run(), b.stop(), session, 1, 11, 0, 1), Err(STALE));
+        assert_eq!(
+            d.send(a.run(), b.stop(), session.submission(1, 11, 0), 1),
+            Err(STALE)
+        );
         b.0.current.generation -= 1;
-        d.send(a.run(), b.stop(), session, 1, 11, 0, 1).unwrap();
+        d.send(a.run(), b.stop(), session.submission(1, 11, 0), 1)
+            .unwrap();
         assert_eq!(d.withdraw(b.run(), 2), Err(STALE));
     }
 
@@ -479,18 +511,18 @@ mod tests {
         let mut shadow = Actor::new(3);
         shadow.1.ensure_instance().unwrap();
         assert_eq!(
-            d.send(shadow.run(), b.stop(), d.session(), 1, 11, 0, 1),
+            d.send(shadow.run(), b.stop(), d.session().submission(1, 11, 0), 1),
             Err(STALE)
         );
         a.0.remaining = 0;
         assert_eq!(
-            d.send(a.run(), b.stop(), d.session(), 1, 11, 0, 1),
+            d.send(a.run(), b.stop(), d.session().submission(1, 11, 0), 1),
             Err(DENIED)
         );
         a.0.remaining = 10;
         a.1.restrict(3, LOCAL, Q).unwrap();
         assert_eq!(
-            d.send(a.run(), b.stop(), d.session(), 1, 11, 0, 1),
+            d.send(a.run(), b.stop(), d.session().submission(1, 11, 0), 1),
             Err(DENIED)
         );
         d.withdraw(b.run(), 1).unwrap();
@@ -502,7 +534,7 @@ mod tests {
         d.post(b.run(), 2).unwrap();
         let rx = b.1.restrict(4, LOCAL, Q).unwrap();
         assert_eq!(
-            d.send(a.run(), b.stop(), d.session(), 1, 11, 0, 1),
+            d.send(a.run(), b.stop(), d.session().submission(1, 11, 0), 1),
             Err(DENIED)
         );
         assert_eq!(b.1.progress(4, rx), Err(AGAIN));
@@ -517,8 +549,12 @@ mod tests {
         let (mut d, mut a, mut b) = pair();
         let s = d.session();
         d.post(b.run(), 7).unwrap();
-        d.send(a.run(), b.stop(), s, 8, 31, 0, 1).unwrap();
-        assert_eq!(d.send(a.run(), b.stop(), s, 9, 32, 0, 1), Err(BUSY));
+        d.send(a.run(), b.stop(), s.submission(8, 31, 0), 1)
+            .unwrap();
+        assert_eq!(
+            d.send(a.run(), b.stop(), s.submission(9, 32, 0), 1),
+            Err(BUSY)
+        );
         let tx = a.1.restrict(3, LOCAL, Q).unwrap();
         let rx = b.1.restrict(4, LOCAL, Q).unwrap();
         assert_eq!(a.1.progress(3, tx), Err(AGAIN));
