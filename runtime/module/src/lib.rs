@@ -191,6 +191,25 @@ pub fn message(
 /// domains remain independent of diagnostic builds.
 pub const GO_DIAGNOSTIC: &str = "go-receive";
 
+/// All four roles are mandatory and their order is part of this private ABI.
+pub const GO_CHAIN: [&str; 4] = ["go-chain-a", "go-chain-b", "go-chain-c", "go-chain-d"];
+
+pub fn chain_message(kernel: &str, modules: [&str; 4]) -> Result<[u8; 160]> {
+    let mut data = [0; 160];
+    let domain = b"Glenda/1/7/kernel/go-chain-v1";
+    data[..domain.len()].copy_from_slice(domain);
+    hex::decode_to_slice(kernel, &mut data[62..94]).map_err(|_| "kernel digest")?;
+    let mut digest = Sha256::new();
+    for (name, hash) in GO_CHAIN.into_iter().zip(modules) {
+        let mut bytes = [0; 32];
+        hex::decode_to_slice(hash, &mut bytes).map_err(|_| "chain digest")?;
+        digest.update(name.as_bytes());
+        digest.update(bytes);
+    }
+    data[94..126].copy_from_slice(&digest.finalize());
+    Ok(data)
+}
+
 pub fn diagnostic_message(kernel: &str, module: &str) -> Result<[u8; 160]> {
     let mut data = [0; 160];
     let domain = b"Glenda/1/7/kernel/go-receive-v1";
@@ -231,8 +250,23 @@ impl<'a> Approval<'a> {
         }
         let mut hashes = [None; NAMES.len()];
         let mut diagnostic = None;
+        let chain = catalog.modules.iter().any(|m| GO_CHAIN.contains(&m.name));
+        let mut chain_hashes = [""; 4];
         let mut prev = None;
         for (i, item) in catalog.modules.iter().enumerate() {
+            if chain {
+                if count != GO_CHAIN.len()
+                    || item.name != GO_CHAIN[i]
+                    || item.id != i as u32 + 2
+                    || item.mode != "kernel"
+                    || !valid_file(item.file, item.id)
+                    || catalog.bindings.is_some()
+                {
+                    return Err("chain module authority");
+                }
+                chain_hashes[i] = item.sha256;
+                continue;
+            }
             if item.name == GO_DIAGNOSTIC {
                 if count != 1
                     || item.id != 2
@@ -266,6 +300,7 @@ impl<'a> Approval<'a> {
         let key = VerifyingKey::from_bytes(&key).map_err(|_| "approval key")?;
         let signed = match diagnostic {
             Some(hash) => diagnostic_message(catalog.sha256, hash)?,
+            None if chain => chain_message(catalog.sha256, chain_hashes)?,
             None => message(catalog.sha256, hashes, catalog.bindings.as_ref())?,
         };
         key.verify_strict(&signed, &Signature::from_bytes(&sig))
@@ -301,6 +336,7 @@ impl<'a> Approval<'a> {
         let name = NAMES
             .into_iter()
             .chain([GO_DIAGNOSTIC])
+            .chain(GO_CHAIN)
             .find(|&n| n == item.name)
             .ok_or("unknown module")?;
         let image = materialize(select(fat, machine)?, machine, base, memory)?;

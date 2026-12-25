@@ -3,6 +3,7 @@
 mod approval;
 mod archive;
 mod build;
+mod chain;
 mod config;
 mod media;
 mod pack;
@@ -115,6 +116,8 @@ enum Action {
     },
     /// Build an isolated three-ISA signed Go runtime diagnostic ESP.
     GoDiagnostic,
+    /// Build four independently loaded Go leaves for nested call diagnostics.
+    GoChainDiagnostic,
     /// Package all declared module slices.
     Pack {
         #[arg(long)]
@@ -352,10 +355,13 @@ fn run(cli: Cli) -> Result<()> {
             install_config(&root, name.as_deref().unwrap_or("default"), *force),
         );
     }
-    if matches!(cli.command, Action::GoDiagnostic) {
+    if matches!(
+        cli.command,
+        Action::GoDiagnostic | Action::GoChainDiagnostic
+    ) {
         ensure!(
             cli.config.is_none(),
-            "go-diagnostic uses the UEFI base presets"
+            "Go diagnostics use the UEFI base presets"
         );
         let mut plans = ["riscv64", "aarch64", "x86_64"]
             .map(|arch| inputs(&root, Some(&format!("{arch}-uefi-base"))))
@@ -370,6 +376,15 @@ fn run(cli: Cli) -> Result<()> {
             );
             stage(3, build::check(plan))?;
             let mut artifacts = stage(4, build::compile(plan, cli.offline, None))?;
+            if matches!(cli.command, Action::GoChainDiagnostic) {
+                for (role, name) in glenda_module::GO_CHAIN.into_iter().enumerate() {
+                    let elf = stage(4, chain::build(&root, &rev, plan.isa().name(), role))?;
+                    plan.config.modules.insert(name.to_owned(), Mode::Kernel);
+                    artifacts.modules.insert(name.to_owned(), elf);
+                }
+                binaries.push((&*plan, artifacts));
+                continue;
+            }
             let out = root.join("target/go-diagnostic").join(plan.isa().name());
             stage(
                 4,

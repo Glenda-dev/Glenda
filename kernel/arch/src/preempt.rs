@@ -13,6 +13,12 @@ static PROBE: AtomicBool = AtomicBool::new(true);
 static REPLENISHMENTS: AtomicU64 = AtomicU64::new(0);
 static BUDGET: Mutex<Option<FirstBudget>> = Mutex::new(None);
 
+/// Read-only progress witness for diagnostics on the boot CPU. This is
+/// not a synchronization point or a source of permission to run.
+pub(crate) fn replenishments() -> u64 {
+    REPLENISHMENTS.load(Ordering::Relaxed)
+}
+
 /// Test a real interrupt before publishing the first subject. A counter
 /// that advances without ever delivering an interrupt is insufficient.
 pub fn begin(boot: &BootInfo<'_>) -> Result<(), &'static str> {

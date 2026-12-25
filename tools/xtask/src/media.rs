@@ -118,6 +118,8 @@ pub fn assemble(inputs: Vec<(&Plan, Artifacts)>) -> Result<Media> {
                     .contains_key(glenda_module::GO_DIAGNOSTIC)
                 {
                     "target/image/glenda-go-diagnostic"
+                } else if plan.config.modules.contains_key(glenda_module::GO_CHAIN[0]) {
+                    "target/image/glenda-go-chain-diagnostic"
                 } else if plan.config.modules.contains_key("linux-persona") {
                     "target/image/glenda-alpine"
                 } else {

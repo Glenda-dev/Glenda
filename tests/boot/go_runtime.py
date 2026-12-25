@@ -40,6 +40,21 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def members(fat, arches):
+    check(struct.unpack_from("<IHBB", fat) == (0x1F0E70FA, 1, len(arches), 0), "FatELF header")
+    members = {}
+    end = 8 + 24 * len(arches)
+    for i, arch in enumerate(arches):
+        machine, abi, version, size, order, zero, offset, length = struct.unpack_from(
+            "<HBBBBHQQ", fat, 8 + 24 * i)
+        check((machine, abi, version, size, order, zero) == (PLATFORMS[arch][0], 0, 0, 2, 1, 0)
+              and end <= offset and offset % 4096 == 0 and length > 64, "module slice")
+        end = offset + length
+        members[arch] = fat[offset:end]
+    check(end == len(fat), "module trailer")
+    return members
+
+
 def inspect(target):
     image = target / "image/glenda-go-diagnostic/debug/universal"
     disk = image / "glenda.img"
@@ -55,22 +70,14 @@ def inspect(target):
                          sha256=digest(fat)), "diagnostic identity")
     check(catalog["kernel"] == "kernel.fatelf" and
           catalog["sha256"] == digest(read(disk, "Glenda/kernel.fatelf")), "kernel identity")
-    check(struct.unpack_from("<IHBB", fat) == (0x1F0E70FA, 1, len(arches), 0), "FatELF header")
-    end = 8 + 24 * len(arches)
-    for i, arch in enumerate(arches):
-        machine, abi, version, size, order, zero, offset, length = struct.unpack_from(
-            "<HBBBBHQQ", fat, 8 + 24 * i)
-        check((machine, abi, version, size, order, zero) == (PLATFORMS[arch][0], 0, 0, 2, 1, 0)
-              and end <= offset and offset % 4096 == 0 and length > 64, "module slice")
-        end = offset + length
+    for arch, member in members(fat, arches).items():
         source = target / "go-diagnostic" / arch
         code = (source / "module.elf").read_bytes()
-        check(fat[offset:end] == code and len(code) == length, "module ELF differs from build")
+        check(member == code, "module ELF differs from build")
         kernel = target / f"bin/glenda-{arch}-uefi-base/debug/{arch}/system/kernel.elf"
         check(slices[arch]["kernel_sha256"] == digest(kernel.read_bytes()), "base kernel changed")
         slices[arch].update(module_sha256=digest(code), metadata_sha256=digest(
             (source / "module.meta").read_bytes()))
-    check(end == len(fat), "module trailer")
     return disk, dict(esp_sha256=digest(disk.read_bytes()), index_sha256=digest(raw),
                       module_sha256=digest(fat), slices=slices)
 
@@ -121,6 +128,25 @@ def review(directory, evidence, *, legacy=False):
     print("Verified three diagnostic transcripts against the build and ESP")
 
 
+def boot(directory, arch, disk, expected):
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
+        cmd = firmware(arch, disk, Path(tmp), 1)
+        while True:
+            memory = Path("/proc/meminfo").read_text().split("MemAvailable:")[1].split()
+            if memory[1] == "kB" and int(memory[0]) >= 5 * 1024 * 1024:
+                break
+            time.sleep(15)
+        log = directory / f"{arch}.log"
+        print("Booting", arch, flush=True)
+        with log.open("xb") as stream:
+            subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=stream,
+                           stderr=subprocess.STDOUT, timeout=180, check=True)
+        serial = log.read_bytes()
+        check(digest(disk.read_bytes()) == expected, "changed ESP")
+        return serial, dict(serial_sha256=digest(serial), cpus=1, memory_mib=2048,
+                            machine=cmd[cmd.index("-machine")+1], cpu=cmd[cmd.index("-cpu")+1])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", type=Path, default=TARGET, help="isolated build target directory")
@@ -141,24 +167,9 @@ def main():
     args.output.mkdir(parents=True, exist_ok=False)
     results = {}
     for arch in ("aarch64", "riscv64", "x86_64"):
-        with tempfile.TemporaryDirectory(dir=args.output) as tmp:
-            cmd = firmware(arch, disk, Path(tmp), 1)
-            while True:
-                memory = Path("/proc/meminfo").read_text().split("MemAvailable:")[1].split()
-                if memory[1] == "kB" and int(memory[0]) >= 5 * 1024 * 1024:
-                    break
-                time.sleep(15)
-            log = args.output / f"{arch}.log"
-            print("Booting", arch, flush=True)
-            with log.open("xb") as stream:
-                subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=stream,
-                               stderr=subprocess.STDOUT, timeout=180, check=True)
-            serial = log.read_bytes()
-            metrics = verify(serial, arch, evidence["index_sha256"])
-            check(digest(disk.read_bytes()) == evidence["esp_sha256"], "changed ESP")
-            results[arch] = dict(metrics=metrics, serial_sha256=digest(serial), cpus=1, memory_mib=2048,
-                                 machine=cmd[cmd.index("-machine")+1], cpu=cmd[cmd.index("-cpu")+1])
-            print(arch, "receive, suspend, resume, drain and unload verified", flush=True)
+        serial, results[arch] = boot(args.output, arch, disk, evidence["esp_sha256"])
+        results[arch]["metrics"] = verify(serial, arch, evidence["index_sha256"])
+        print(arch, "receive, suspend, resume, drain and unload verified", flush=True)
     report = dict(evidence, schema=SCHEMA, boots=results, markers=MARKERS)
     (args.output / "diagnostic.json").write_text(json.dumps(report, indent=2) + "\n")
     review(args.output, evidence)

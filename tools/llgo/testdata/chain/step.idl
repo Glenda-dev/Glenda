@@ -1,0 +1,3 @@
+library diagnostic.chain@1.0.0
+protocol Step { 1 apply(value u64) -> u64 }
+rights Step.use = { apply }

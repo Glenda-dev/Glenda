@@ -38,6 +38,30 @@ pub fn seal(
     modules: &[serde_json::Value],
     bindings: Option<&glenda_module::resident::Policy<'_>>,
 ) -> Result<String> {
+    use glenda_module::GO_CHAIN;
+    if modules
+        .iter()
+        .any(|m| GO_CHAIN.iter().any(|name| m["name"] == *name))
+    {
+        ensure!(
+            modules.len() == GO_CHAIN.len() && bindings.is_none(),
+            "invalid chain catalog"
+        );
+        let mut hashes = [""; 4];
+        for (i, (item, name)) in modules.iter().zip(GO_CHAIN).enumerate() {
+            let id = i + 2;
+            ensure!(
+                item["name"] == name
+                    && item["id"] == id
+                    && item["file"] == format!("m{id:07}.fat")
+                    && item["mode"] == "kernel",
+                "invalid chain module"
+            );
+            hashes[i] = item["sha256"].as_str().context("missing chain digest")?;
+        }
+        let message = glenda_module::chain_message(kernel, hashes).map_err(anyhow::Error::msg)?;
+        return Ok(hex::encode(key.sign(&message).to_bytes()));
+    }
     if modules
         .iter()
         .any(|m| m["name"] == glenda_module::GO_DIAGNOSTIC)
@@ -72,6 +96,33 @@ mod tests {
     use super::*;
     use glenda_module::Approval;
     use serde_json::json;
+
+    #[test]
+    fn chain_requires_an_exact_distinct_domain() {
+        let key = SigningKey::from_bytes(&[42; 32]);
+        let public = hex::encode(key.verifying_key().as_bytes());
+        let kernel = crate::digest(b"kernel");
+        let mut modules=glenda_module::GO_CHAIN.iter().enumerate().map(|(i,name)| {
+            let id=i+2;
+            json!({"id":id,"name":name,"mode":"kernel","file":format!("m{id:07}.fat"),"sha256":crate::digest(name.as_bytes())})
+        }).collect::<Vec<_>>();
+        let signature = seal(&key, &kernel, &modules, None).unwrap();
+        let valid = |items: &[_]| {
+            let catalog = json!({"version":1,"abi":1,"revision":7,"kernel":"kernel.fatelf","sha256":kernel,"approval":signature,"modules":items});
+            Approval::verify(&serde_json::to_vec(&catalog).unwrap(), items.len(), &public).is_ok()
+        };
+        assert!(valid(&modules));
+        assert!(!valid(&modules[..3]));
+        assert!(seal(&key, &kernel, &modules[..3], None).is_err());
+        for value in ["execution", "go-receive", "go-chain-a"] {
+            let mut mixed = modules.clone();
+            mixed[1]["name"] = json!(value);
+            assert!(!valid(&mixed));
+            assert!(seal(&key, &kernel, &mixed, None).is_err());
+        }
+        modules[2]["sha256"] = modules[3]["sha256"].clone();
+        assert!(!valid(&modules));
+    }
 
     #[test]
     fn receive_signature_is_exclusive() {

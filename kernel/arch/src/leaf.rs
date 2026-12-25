@@ -2,6 +2,7 @@
 //! They run with kernel privilege and must obey their C ABI. This is not a
 //! general module manager or a grant of execution authority to other files.
 
+mod chain;
 mod receive;
 
 use crate::{
@@ -168,18 +169,7 @@ impl Arena {
         index.load(module.id, bytes, boot.machine(), CODE, dest)
     }
 
-    fn execute(
-        &self,
-        boot: &BootInfo<'_>,
-        image: Image,
-        retired: &mut Option<receive::Retired>,
-    ) -> Result<&'static str, &'static str> {
-        let ordinary = match image.name {
-            glenda_module::GO_DIAGNOSTIC => None,
-            "execution" => Some((0x28, 4)),
-            "virtio-blk" => Some(((1 << 32) | (1 << 9) | (1 << 28), (1 << 32) | (1 << 9))),
-            _ => return Err("unknown leaf ABI"),
-        };
+    fn tables(&self, boot: &BootInfo<'_>, heap: bool) -> Result<Tables, &'static str> {
         let mut tables = Tables::temporary(
             boot,
             Memory {
@@ -195,10 +185,9 @@ impl Arena {
             tables.map(tables.root, r.va, r.pa, r.bytes, r.flags, r.attr)?;
         }
         let stack_pa = self.region.pa + TABLE_BYTES;
-        let code_pa = stack_pa + STACK_BYTES;
         // Only the signed diagnostic needs a small, disjoint RW/NX heap
         // and sample buffer below the inner, unmapped stack guard.
-        let reserved = if ordinary.is_none() {
+        let reserved = if heap {
             tables.map(tables.root, STACK, stack_pa, receive::DATA, 3, 0)?;
             receive::DATA + PAGE
         } else {
@@ -212,28 +201,34 @@ impl Arena {
             3,
             0,
         )?;
-        let probe = self.probe.as_ref().filter(|_| image.name == "virtio-blk");
-        if let Some(p) = probe {
-            let r = p.registers;
-            tables.map(tables.root, r.va, r.pa, r.bytes, r.flags, r.attr)?;
-            tables.map(tables.root, BLOCK + PAGE, p.dma, 2 * PAGE, 3, 0)?;
+        Ok(tables)
+    }
+
+    fn map_code(
+        &self,
+        tables: &mut Tables,
+        image: &Image,
+        offset: u64,
+        limit: u64,
+    ) -> Result<(), &'static str> {
+        if offset.checked_add(limit).is_none_or(|end| end > MAX_IMAGE) {
+            return Err("leaf extent");
         }
+        let code_pa = self.region.pa + TABLE_BYTES + STACK_BYTES + offset;
         let mut executable = false;
         for s in &image.segments {
             if !matches!(s.flags, 1 | 3 | 5)
                 || s.bytes == 0
-                || s.offset
-                    .checked_add(s.bytes)
-                    .is_none_or(|end| end > MAX_IMAGE)
+                || s.offset.checked_add(s.bytes).is_none_or(|end| end > limit)
             {
                 return Err("leaf segment");
             }
-            let va = CODE + s.offset;
+            let va = CODE + offset + s.offset;
             tables.map(tables.root, va, code_pa + s.offset, s.bytes, s.flags, 0)?;
             if s.flags == 5 {
                 executable |= (va..va + s.bytes).contains(&image.entry);
                 machine::publish_code(
-                    self.region.va + TABLE_BYTES + STACK_BYTES + s.offset,
+                    self.region.va + TABLE_BYTES + STACK_BYTES + offset + s.offset,
                     s.bytes,
                 );
             }
@@ -241,6 +236,29 @@ impl Arena {
         if !executable {
             return Err("leaf entry");
         }
+        Ok(())
+    }
+
+    fn execute(
+        &self,
+        boot: &BootInfo<'_>,
+        image: Image,
+        retired: &mut Option<receive::Retired>,
+    ) -> Result<&'static str, &'static str> {
+        let ordinary = match image.name {
+            glenda_module::GO_DIAGNOSTIC => None,
+            "execution" => Some((0x28, 4)),
+            "virtio-blk" => Some(((1 << 32) | (1 << 9) | (1 << 28), (1 << 32) | (1 << 9))),
+            _ => return Err("unknown leaf ABI"),
+        };
+        let mut tables = self.tables(boot, ordinary.is_none())?;
+        let probe = self.probe.as_ref().filter(|_| image.name == "virtio-blk");
+        if let Some(p) = probe {
+            let r = p.registers;
+            tables.map(tables.root, r.va, r.pa, r.bytes, r.flags, r.attr)?;
+            tables.map(tables.root, BLOCK + PAGE, p.dma, 2 * PAGE, 3, 0)?;
+        }
+        self.map_code(&mut tables, &image, 0, MAX_IMAGE)?;
         machine::activate(tables.root, tables.low);
         let result = if let Some((argument, expected)) = ordinary {
             // SAFETY: Signature, machine and RX entry were checked. The C ABI
@@ -299,6 +317,20 @@ pub fn run(boot: &BootInfo<'_>, ram: (u64, u64, u64)) -> Result<(), &'static str
     }
     let arena = ARENA.get().ok_or("missing leaf arena")?;
     arena.clear();
+    if manifest.contains(glenda_module::GO_CHAIN[0]) {
+        log(format_args!(
+            "GLENDA:CHAIN_ID machine={} index={:x}",
+            machine::MACHINE,
+            Sha256::digest(file(boot, index)?)
+        ));
+        let result = chain::run(arena, boot, &manifest);
+        arena.clear();
+        result?;
+        for name in glenda_module::GO_CHAIN.into_iter().rev() {
+            log(format_args!("GLENDA:UNLOAD {name}"));
+        }
+        return Ok(());
+    }
     for module in boot.modules().filter(|m| m.kind == 1) {
         let mut retired = None;
         let rounds = if manifest.contains(glenda_module::GO_DIAGNOSTIC) {
