@@ -6,6 +6,9 @@ const STRIDE: u64 = 8 << 20;
 
 impl Vm {
     pub fn segment(&mut self, action: u64, index: u64, arg: u64, perm: u64) -> Result<u64, i64> {
+        if action == 4 {
+            return self.futex_page(index, arg, perm);
+        }
         if action == 3 && perm == 0 {
             // A private mremap must never turn shared storage into a copy.
             let end = range(index, arg)?;
@@ -64,6 +67,32 @@ impl Vm {
             _ => return Err(-22),
         }
         Ok(0)
+    }
+
+    // The memory service gives each allocation a non-wrapping lease.
+    // Save it without pinning the page. An old waiter cannot match a
+    // recycled frame, and no address or lease is returned to user space.
+    // Slot zero only classifies a page. Slots 1..64 are owned by the
+    // serialized persona, which separately checks the word offset.
+    fn futex_page(&mut self, va: u64, slot: u64, compare: u64) -> Result<u64, i64> {
+        if slot > 64 || compare > 1 || (slot == 0 && compare != 0) || va & 3 != 0 {
+            return Err(-22);
+        }
+        let f = self.frame(va)?;
+        if f.perm & 1 == 0 {
+            return Err(-14);
+        }
+        if !self.shared(f.index) {
+            return Ok(0);
+        }
+        let lease = self.metadata_mut().lease[f.index];
+        if compare != 0 {
+            return Ok(u64::from(self.futex_leases[slot as usize] == lease));
+        }
+        if slot != 0 {
+            self.futex_leases[slot as usize] = lease;
+        }
+        Ok(1)
     }
 
     fn attach_page(&mut self, dst: u64, src: u64, perm: u64) -> Result<(), i64> {

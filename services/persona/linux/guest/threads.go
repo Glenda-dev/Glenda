@@ -59,7 +59,7 @@ func (p *page) exitOne(t *task, status uint64) uint64 {
 	if t.clearTid != 0 {
 		p.set(0, 0)
 		if p.copyout(t.clearTid, 0, 4) == 0 {
-			p.wakeFutex(t, t.clearTid, 1, 0xffffffff, 0, 0)
+			p.wakeFutex(t, t.clearTid, 1, 0xffffffff, 0, 0, 0)
 		}
 		t.clearTid = 0
 	}
@@ -83,18 +83,58 @@ func (p *page) exitOne(t *task, status uint64) uint64 {
 }
 
 // Wait registration and the expected-value check run without an intervening
-// user return. Only threads sharing this VM may wake its private waiters.
-func (p *page) wakeFutex(t *task, addr, count, mask, move, dst uint64) int64 {
+// user return. Private keys use (mm,VA). Shared keys use a kernel-held
+// non-reusable page lease and a word offset, including across aliases.
+func (p *page) futexPage(addr, flags, slot uint64) int64 {
+	if flags&128 != 0 {
+		return 0
+	}
+	return p.core(29, 4, addr, slot, 0)
+}
+func (p *page) wakeFutex(t *task, addr, count, mask, move, dst, flags uint64) int64 {
+	key := p.futexPage(addr, flags, 0)
+	if key < 0 {
+		return key
+	}
+	if move != 0 {
+		target := p.futexPage(dst, flags, 0)
+		if target < 0 {
+			return target
+		}
+		// A cross-mm waiter cannot be assigned a private key in another mm.
+		if target != key {
+			return -95
+		}
+		if key != 0 && (addr^dst)&4095 == 0 {
+			// The calling task is running and cannot simultaneously be waiting.
+			if p.futexPage(addr, flags, p[21]) < 0 {
+				return -14
+			}
+			if p.core(29, 4, dst, p[21], 1) > 0 {
+				return -22
+			}
+		}
+	}
 	var nw, nm uint64
 	for i := uint64(1); i <= 64; i++ {
 		w := &tasks[i]
-		if !w.active || w.waitnr != 98 || w.futexAddr != addr || w.awoken || w.futexMask&mask == 0 || w.shared() != t.shared() {
+		if !w.active || w.waitnr != 98 || w.awoken || w.futexMask&mask == 0 || w.futexShared != (key != 0) {
+			continue
+		}
+		if w.futexShared {
+			if (w.futexAddr^addr)&4095 != 0 || p.core(29, 4, addr, i, 1) != 1 {
+				continue
+			}
+		} else if w.futexAddr != addr || w.shared() != t.shared() {
 			continue
 		}
 		if nw < count {
 			w.awoken = true
 			nw++
 		} else if nm < move {
+			if w.futexShared && p.futexPage(dst, flags, i) != 1 {
+				return -14
+			}
 			w.futexAddr = dst
 			nm++
 		} else {
@@ -120,7 +160,7 @@ func (p *page) futex(t *task, addr, flags, val, timeout, addr2, val3 uint64) int
 	}
 	switch op {
 	case 1, 10:
-		return p.wakeFutex(t, addr, uint64(uint32(val)), mask, 0, 0)
+		return p.wakeFutex(t, addr, uint64(uint32(val)), mask, 0, 0, flags)
 	case 3, 4:
 		if addr2&3 != 0 || addr2 == addr || int32(timeout) < 0 || int32(val) < 0 {
 			return -22
@@ -133,7 +173,7 @@ func (p *page) futex(t *task, addr, flags, val, timeout, addr2, val3 uint64) int
 				return -11
 			}
 		}
-		return p.wakeFutex(t, addr, val, mask, timeout, addr2)
+		return p.wakeFutex(t, addr, val, mask, timeout, addr2, flags)
 	case 0, 9:
 		if t.awoken {
 			t.awoken = false
@@ -167,6 +207,11 @@ func (p *page) futex(t *task, addr, flags, val, timeout, addr2, val3 uint64) int
 				}
 				t.deadline = deadline
 			}
+			key := p.futexPage(addr, flags, p[21])
+			if key < 0 {
+				return key
+			}
+			t.futexShared = key != 0
 			t.futexAddr, t.futexMask = addr, mask
 		}
 		if t.deadline != 0 && t.deadline <= p.now() {
