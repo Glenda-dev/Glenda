@@ -291,6 +291,12 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		return p.core(19, 0, 0, 0, 0)
 	case 90:
 		return p.capget(a, b)
+	case 275:
+		return p.schedAttr(int32(a), b, uint32(c), uint32(d))
+	case 120, 127:
+		return p.schedPolicy(int32(a), n == 127, b)
+	case 125, 126:
+		return schedPriorityBound(int32(a), n == 125)
 	case 121:
 		return p.schedParam(int32(a), b)
 	case 95:

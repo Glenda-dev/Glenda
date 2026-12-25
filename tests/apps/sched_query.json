@@ -1,0 +1,76 @@
+{
+  "base_commit": "54a164109338492aacc97c70a28ff3bec5aabdc7",
+  "build": "isolated plus sched_query.go and syscall.go",
+  "linux_reference": {
+    "arch": "x86_64",
+    "release": "7.0.14",
+    "interval_ns": 2000000,
+    "cross_uid": "visible",
+    "probe": "passed"
+  },
+  "source": {
+    "services/persona/linux/guest/sched_query.go": "57ff99ed328026c519be4ad3659fc1b9ebf786e10150d6ea91b10b4d4b574911",
+    "services/persona/linux/guest/syscall.go": "a3229fad237db98bc26c59012aae2bf44f965679d434fc9b1632145fedad69b4",
+    "tests/apps/sched_query.c": "9993c7308bad21b2832eecd74f60b2a4fd30585cdf4c3527abb385f5a0105c24",
+    "tests/apps/sched_query.py": "ba18f7b44cac08ec35995f5ecb4625cce0dc85007a0f829e3d2a11202ed9048a"
+  },
+  "runs": [
+    {
+      "arch": "aarch64",
+      "base": "7a844349576bf3b0453769f85694f2a0d9eabfd8d48d96ebc4d58eafe9681ddf",
+      "binary": "a0062d5444d5b18bfe42012978d614db21cd5c8a021bc27020b4d2fdec285c18",
+      "chrt_success": {
+        "getattr": 1,
+        "maximum": 7,
+        "minimum": 7
+      },
+      "fsck": 0,
+      "image": "b8602a30b5921c68c0507efb820b7d2daed08c82932127927290e193f39751cf",
+      "index": "1929289d35876080211d46da104843cbbf095e8bd9af84b9764e3f9e190b1da5",
+      "interval_ns": 10000000,
+      "manifest": "9f5680153b4e0536e9d701ffd8be55087b878b41ae9b5f68a37632c567b65f68",
+      "probe": "passed",
+      "versions": {
+        "util-linux-misc": "2.42.4-r3"
+      }
+    },
+    {
+      "arch": "riscv64",
+      "base": "cc86e8d35ac9c9038809809166472844eda6c185c79997fd8a6b2a26e4642c17",
+      "binary": "ef9453d40a1827891ed5c9b1c8af714330562e1565d0effc45ab38d8649510c2",
+      "chrt_success": {
+        "getattr": 1,
+        "maximum": 7,
+        "minimum": 7
+      },
+      "fsck": 0,
+      "image": "b8602a30b5921c68c0507efb820b7d2daed08c82932127927290e193f39751cf",
+      "index": "a17170f42e2343de18605b935a3f31d1ab202bcb483b9be8b2d8643cb0a9c4f7",
+      "interval_ns": 10000000,
+      "manifest": "9f5680153b4e0536e9d701ffd8be55087b878b41ae9b5f68a37632c567b65f68",
+      "probe": "passed",
+      "versions": {
+        "util-linux-misc": "2.42.4-r3"
+      }
+    },
+    {
+      "arch": "x86_64",
+      "base": "d021cf6006dcdd9cc5f00dd96fa0af9e7b8d1ba1d757a397625e4923f3bd0b6c",
+      "binary": "009a6d19383c69cac21542c64f6e02413f31bf31dd330724101225f6d886c682",
+      "chrt_success": {
+        "getattr": 1,
+        "maximum": 7,
+        "minimum": 7
+      },
+      "fsck": 0,
+      "image": "b8602a30b5921c68c0507efb820b7d2daed08c82932127927290e193f39751cf",
+      "index": "08967caab1901336c6c3378bb9130cb275f2bcebe99ba616685adef7dfd469da",
+      "interval_ns": 10000000,
+      "manifest": "9f5680153b4e0536e9d701ffd8be55087b878b41ae9b5f68a37632c567b65f68",
+      "probe": "passed",
+      "versions": {
+        "util-linux-misc": "2.42.4-r3"
+      }
+    }
+  ]
+}
