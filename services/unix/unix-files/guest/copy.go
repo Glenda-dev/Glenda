@@ -1,6 +1,11 @@
 package guest
 
-// copy_range carries two 32-bit descriptor numbers, source first. All ones
+const (
+	transferMethod = 62
+	spliceBit      = uint64(1) << 63
+)
+
+// Transfer carries two nonnegative descriptor numbers, source first. All ones
 // in either position field selects that open description's current offset.
 // Both transfers use explicit positions so a short write consumes exactly
 // the committed input, even when dup/fork shares either description.

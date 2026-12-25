@@ -69,7 +69,7 @@ func policy(provider, target uint64) uint64 {
 	case 10<<8 | 9:
 		return through(14) &^ (1 << 5) // terminal
 	case 11<<8 | 9:
-		return through(6) // pipes
+		return through(8) // pipes
 	case 13<<8 | 9:
 		return 1<<2 | 1<<5 | 1<<6 | 1<<7 | 1<<10 | 1<<14 | 1<<18 | 1<<21 | 1<<22 // sockets
 	case 15<<8 | 13:

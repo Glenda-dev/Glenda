@@ -72,7 +72,7 @@ def rust(root, work, arch):
             "-L",f"/rust/{arch}/usr/lib","range.rs","-o",f"rust-{arch}"], check=True)
 
 
-def build(mirror, output):
+def build(mirror, output, splice=False):
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory() as td:
         temp = Path(td)
@@ -81,13 +81,16 @@ def build(mirror, output):
         root.mkdir()
         stage = temp/"stage"
         stage.mkdir()
-        shutil.copyfile(HERE/"range.rs", stage/"range.rs")
+        shutil.copyfile(HERE/("splice.rs" if splice else "range.rs"), stage/"range.rs")
         report = {}
         for arch in TARGETS:
             report[arch] = toolchain(mirror, temp, root, host, arch)
             rust(root, stage, arch)
             shutil.copyfile(stage/f"rust-{arch}", output/f"rust-{arch}")
             shutil.copyfile(root/arch/"usr/lib/libgcc_s.so.1", output/f"gcc-{arch}.so")
+    if splice:
+        (output/"versions.json").write_text(json.dumps(report, indent=2)+"\n")
+        return
     env = dict(os.environ, GOTOOLCHAIN="local", GOPROXY="off", GOSUMDB="off",
                CGO_ENABLED="0", GOOS="linux", GOMAXPROCS="3")
     report["go"] = sp.check_output(["go","version"], env=env, text=True).strip()
@@ -102,6 +105,7 @@ def build(mirror, output):
 if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mirror", type=Path, default=ROOT/"target/selfhost-apk")
+    parser.add_argument("--splice", action="store_true")
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    build(args.mirror.resolve(), args.output.resolve())
+    build(args.mirror.resolve(), args.output.resolve(), args.splice)

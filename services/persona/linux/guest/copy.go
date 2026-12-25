@@ -2,8 +2,16 @@
 
 package guest
 
+const (
+	transferMethod = 62
+	spliceBit      = uint64(1) << 63
+)
+
 func (p *page) copyRange(owner, in, inPtr, out, outPtr, count, flags uint64) int64 {
 	in, out = uint64(uint32(in)), uint64(uint32(out))
+	if int32(in) < 0 || int32(out) < 0 {
+		return -9
+	}
 	if inPtr|outPtr != 0 || uint32(flags) != 0 {
 		// Linux resolves both fds before fetching any offset pointers.
 		if p.files(17, in, 0, 0, 0) < 0 || p.files(17, out, 0, 0, 0) < 0 {
@@ -37,7 +45,7 @@ func (p *page) copyRange(owner, in, inPtr, out, outPtr, count, flags uint64) int
 			return rc
 		}
 	}
-	n := p.files(62, in|out<<32, inPos, outPos, count)
+	n := p.files(transferMethod, in|out<<32, inPos, outPos, count)
 	if n <= 0 {
 		return n
 	}

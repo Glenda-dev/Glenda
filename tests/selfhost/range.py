@@ -26,15 +26,16 @@ def payload(arch, programs):
             "libgcc_s.so.1": programs/f"gcc-{arch}.so"}
 
 
-def run(arch, image, programs, output, legacy, trace):
+def run(arch, image, programs, output, legacy, trace, *, source="range.c",
+        clients=payload, script=commands):
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
-    build(arch, "range.c", output/"probe")
+    build(arch, source, output/"probe")
     with tempfile.TemporaryDirectory(dir=output) as tmp:
         work = Path(tmp)
         disk = work/"root.ext4"
         copy_layer(TARGET/"alpine"/arch/"system.ext4", disk)
         setup = []
-        sources = payload(arch, programs) | {"probe": output/"probe"}
+        sources = clients(arch, programs) | {"probe": output/"probe"}
         if trace:
             (work/"all").write_bytes(b"all\n")
             sources["etc/glenda.trace"] = work/"all"
@@ -52,7 +53,7 @@ def run(arch, image, programs, output, legacy, trace):
             data = sp.check_output(["debugfs","-R","cat /"+dest,disk], stderr=sp.DEVNULL)
             require(data == sources[dest].read_bytes(), "guest program changed")
         with Guest(arch, output/"run", disk, image) as guest:
-            for cmd, marker in commands(legacy, trace):
+            for cmd, marker in script(legacy, trace):
                 guest.expect("/ # ", 180)
                 status, text = guest.command(cmd, timeout=300, status=None)
                 require(status == 0 and marker in text.splitlines(), text[-400:])
@@ -81,7 +82,7 @@ def call_evidence(raw, arch, legacy, trace, go):
                 reads_writes_32k=buffered)
 
 
-def replay(arch, image, programs, output, legacy, trace):
+def verify_boot(arch, image, programs, output, trace, source, clients):
     path = output/"run"
     launch, result, sent = [json.loads((path/f).read_bytes()) for f in
                             ("launch.json", "result.json", "input.json")]
@@ -94,10 +95,10 @@ def replay(arch, image, programs, output, legacy, trace):
     require(result["layer"] == check["layer"] and result["returncode"] == check["returncode"] == 0
             and check["fsck"] == digest(output/"fsck.log") and (output/"fsck.log").stat().st_size,
             "wrong fsck or return code")
-    inputs = {k: digest(v) for k, v in payload(arch, programs).items()}
+    inputs = {k: digest(v) for k, v in clients(arch, programs).items()}
     with tempfile.TemporaryDirectory() as tmp:
         binary = Path(tmp)/"probe"
-        build(arch, "range.c", binary)
+        build(arch, source, binary)
         inputs["probe"] = digest(binary)
         if trace:
             flag = Path(tmp)/"trace"
@@ -107,6 +108,12 @@ def replay(arch, image, programs, output, legacy, trace):
     raw = (path/"serial.log").read_bytes()
     require(digest(path/"serial.log") == result["serial"] and b"GLENDA:FAIL" not in raw and
             b"GLENDA:ENVIRONMENT_REAPED" in raw and b"GLENDA:FLUSH status=0" in raw, "bad shutdown")
+    return launch, result, sent, inputs, raw
+
+
+def replay(arch, image, programs, output, legacy, trace):
+    launch, result, sent, inputs, raw = verify_boot(
+        arch, image, programs, output, trace, "range.c", payload)
     require(len(sent) == 4 and sent[-1]["data"] == "exit 0\n", "unexpected commands")
     rows, evidence = {}, {}
     for i, (cmd, marker) in enumerate(commands(legacy, trace)):
@@ -133,7 +140,7 @@ def replay(arch, image, programs, output, legacy, trace):
         subset = raw[sent[i]["offset"]:sent[i+1]["offset"]]
         evidence[prefix] = call_evidence(subset, arch, legacy, trace, i == 1)
     return dict(arch=arch, image=launch["image"], serial=result["serial"], legacy=legacy,
-                inputs=inputs, fsck=check["fsck"], results=rows, trace=evidence)
+                inputs=inputs, fsck=digest(output/"fsck.log"), results=rows, trace=evidence)
 
 
 if __name__ == "__main__":

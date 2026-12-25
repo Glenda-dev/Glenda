@@ -36,7 +36,7 @@ var waiting, changedIO uint64
 // Only registrations already present at publication need an early probe.
 func notifyIO(n uint64) {
 	switch n {
-	case 24, 25, 29, 57, 63, 64, 65, 66, 68, 70, 71, 74, 129, 130, 131, 286, 287, 202, 203, 206, 207, 210, 211, 212, 221, 242, 243, 269:
+	case 24, 25, 29, 57, 63, 64, 65, 66, 68, 70, 71, 74, 76, 129, 130, 131, 286, 287, 202, 203, 206, 207, 210, 211, 212, 221, 242, 243, 269:
 		changedIO |= waiting
 	}
 }

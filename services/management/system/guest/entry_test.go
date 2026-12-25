@@ -169,7 +169,7 @@ func TestPublishedEdges(t *testing.T) {
 	}
 	h.invoke(3, e, 256<<20, 2, 0)
 	check(20)
-	if cache[9][24] != 0x1e || cache[24][8] != 1<<18 || cache[24][13] != 1<<14 {
+	if cache[9][11] != 0x1fe || cache[9][24] != 0x1e || cache[24][8] != 1<<18 || cache[24][13] != 1<<14 {
 		t.Fatal("view permissions")
 	}
 	if cache[12][9] != 1<<21 || cache[12][14] != 0x1e || cache[12][21] != 0x3e || cache[16][12] != 0x3e {

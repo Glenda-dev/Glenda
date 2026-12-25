@@ -46,7 +46,10 @@ func TestAsyncRoles(t *testing.T) {
 			t.Fatal("pathname or peer credential authority", consumer)
 		}
 		if (policy(9, consumer)&(1<<62) != 0) != (consumer == 16) {
-			t.Fatal("copy_range authority", consumer)
+			t.Fatal("transfer authority", consumer)
+		}
+		if got := policy(11, consumer); consumer == 9 && got != through(8) || consumer != 9 && got != 0 {
+			t.Fatal("pipe authority", consumer, got)
 		}
 		if (policy(9, consumer)&(1<<58) != 0) != (consumer == 16) {
 			t.Fatal("stream send authority", consumer)

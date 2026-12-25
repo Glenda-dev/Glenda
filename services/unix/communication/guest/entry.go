@@ -65,7 +65,7 @@ func (s *stream) transfer(b *[4 << 20]byte, pos, count uint64, write bool) {
 		done += n
 	}
 }
-func (s *stream) read(b *[4 << 20]byte, count uint64) uint64 {
+func (s *stream) peek(b *[4 << 20]byte, count uint64) uint64 {
 	if !s.reader {
 		return badFD
 	}
@@ -79,11 +79,28 @@ func (s *stream) read(b *[4 << 20]byte, count uint64) uint64 {
 		count = s.used
 	}
 	s.transfer(b, s.head, count, false)
+	return count
+}
+
+func (s *stream) consume(count uint64) uint64 {
+	if !s.reader {
+		return badFD
+	}
+	if count > s.used {
+		return invalid
+	}
 	s.head = (s.head + count) % capacity
 	s.used -= count
 	return count
 }
 
+func (s *stream) read(b *[4 << 20]byte, count uint64) uint64 {
+	got := s.peek(b, count)
+	if int64(got) <= 0 {
+		return got
+	}
+	return s.consume(got)
+}
 func (s *stream) write(b *[4 << 20]byte, count uint64) uint64 {
 	if !s.writer {
 		return badFD
@@ -148,11 +165,14 @@ func Entry(op, arg uint64) uint64 {
 		return badFD
 	}
 	switch op {
-	case 2, 3:
+	case 2, 3, 7:
 		if p[2] == 0 || p[2] > ^uint64(0)-p[3] || b > p[3] || b > 4<<20 {
 			return fault
 		}
 		data := (*[4 << 20]byte)(address(p[2]))
+		if op == 7 {
+			return s.peek(data, b)
+		}
 		if op == 2 {
 			return s.read(data, b)
 		}
@@ -172,6 +192,10 @@ func Entry(op, arg uint64) uint64 {
 		return 0
 	case 6:
 		return s.used
+	// UnixFiles is the only caller. It serializes peek and consume within
+	// one entry; neither operation retains a pointer to the loan.
+	case 8:
+		return s.consume(b)
 	}
 	return invalid
 }

@@ -196,7 +196,10 @@ protocol UnixFiles {
     59 signal_fd(fd u64, mask u64, flags u64) -> u64
     60 statfs(inode u64) -> u64
     61 socket_path(fd u64, length u64, create u64) -> u64
-    62 copy_range(descriptors u64, in_offset u64, out_offset u64, count u64) -> u64
+    // Each fd is nonnegative and occupies 31 bits in its u32 half.
+    // Bit 63 selects splice, otherwise copy_file_range. Bit 31 is reserved.
+    // An all-ones offset uses the open description's current position.
+    62 transfer(descriptors u64, in_offset u64, out_offset u64, count u64) -> u64
 }
 
 rights UnixFiles.linux-persona = {
@@ -208,7 +211,7 @@ rights UnixFiles.linux-persona = {
     resolve, map_release, send_right, receive_right, inode_write,
     inode_create, inode_truncate, inode_unlink, inode_link, inode_rename,
     inode_symlink, inode_update, inode_set_xattr, inode_get_xattr, inode_list_xattr,
-    inode_remove_xattr, send_stream, signal_fd, statfs, socket_path, copy_range
+    inode_remove_xattr, send_stream, signal_fd, statfs, socket_path, transfer
 }
 rights UnixFiles.unix-wait = {
     poll
@@ -247,10 +250,12 @@ protocol Communication {
     4 close(stream u64, side u64) -> u64
     5 poll(stream u64, side u64, events u64) -> u64
     6 available(stream u64) -> u64
+    7 peek(stream u64, count u64) -> u64
+    8 consume(stream u64, count u64) -> u64
 }
 
 rights Communication.unix-files = {
-    allocate, read, write, close, poll, available
+    allocate, read, write, close, poll, available, peek, consume
 }
 
 protocol UnixWait {
