@@ -34,6 +34,8 @@ func TestX86Arguments(t *testing.T) {
 		{158, x86Call{x86Legacy + 158, 1, 2, 3, 4, 5, 6}},
 		{232, x86Call{22, 1, 2, 3, 4, 0, 0}},
 		{281, x86Call{22, 1, 2, 3, 4, 5, 6}},
+		{282, x86Call{74, 1, 2, 3, 0, 0, 0}},
+		{289, x86Call{74, 1, 2, 3, 4, 5, 6}},
 	} {
 		if got := decodeX86(tc.n, 1, 2, 3, 4, 5, 6); got != tc.want {
 			t.Fatalf("x86 syscall %d: got %+v want %+v", tc.n, got, tc.want)

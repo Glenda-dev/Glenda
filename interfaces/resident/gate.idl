@@ -118,6 +118,7 @@ protocol UnixProcess {
     18 snapshot(slot u64) -> u64
     19 drop_thread(slot u64) -> u64
     20 async_io(owner_pid u64, real_uid u64, effective_uid u64) -> u64
+    21 fd_signal(waiter u64, mask u64, consume u64) -> u64
 }
 
 rights UnixProcess.linux-persona = {
@@ -126,7 +127,7 @@ rights UnixProcess.linux-persona = {
     mark_exec, set_credentials, find_slot, snapshot, drop_thread
 }
 rights UnixProcess.unix-files = {
-    find_slot, snapshot, async_io
+    find_slot, snapshot, async_io, fd_signal
 }
 rights UnixProcess.views = {
     snapshot
@@ -191,6 +192,7 @@ protocol UnixFiles {
     56 inode_list_xattr(inode u64, zero u64, unused u64, capacity u64) -> u64
     57 inode_remove_xattr(inode u64, zero u64, name_len u64) -> u64
     58 send_stream(socket_fd u64, count u64, flags u64) -> u64
+    59 signal_fd(fd u64, mask u64, flags u64) -> u64
     60 statfs(inode u64) -> u64
 }
 
@@ -203,7 +205,7 @@ rights UnixFiles.linux-persona = {
     resolve, map_release, send_right, receive_right, inode_write,
     inode_create, inode_truncate, inode_unlink, inode_link, inode_rename,
     inode_symlink, inode_update, inode_set_xattr, inode_get_xattr, inode_list_xattr,
-    inode_remove_xattr, send_stream, statfs
+    inode_remove_xattr, send_stream, signal_fd, statfs
 }
 rights UnixFiles.unix-wait = {
     poll

@@ -175,10 +175,10 @@ func TestPublishedEdges(t *testing.T) {
 	if cache[12][9] != 1<<21 || cache[12][14] != 0x1e || cache[12][21] != 0x3e || cache[16][12] != 0x3e {
 		t.Fatal("wait permissions")
 	}
-	// send_stream (58) belongs to the Linux persona. Only UnixFiles can
-	// ask UnixProcess to deliver SIGIO (20) to a previously checked owner.
-	const filesFromLinux = (1<<59 - 2) | 1<<60
-	const processFromFiles = 1<<17 | 1<<18 | 1<<20
+	// Only UnixFiles can dispatch SIGIO (20) and check signalfd (21).
+	// The Linux persona controls the signalfd description through op 59.
+	const filesFromLinux = 1<<61 - 2
+	const processFromFiles = 1<<17 | 1<<18 | 1<<20 | 1<<21
 	if cache[16][9] != filesFromLinux || cache[9][8] != processFromFiles || cache[16][8] != 1<<20-2 {
 		t.Fatalf("file and process permissions: linux/files=%#x files/process=%#x linux/process=%#x",
 			cache[16][9], cache[9][8], cache[16][8])

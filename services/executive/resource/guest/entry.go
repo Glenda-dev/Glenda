@@ -57,7 +57,7 @@ func policy(provider, target uint64) uint64 {
 	case 8<<8 | 16:
 		return through(19) // process
 	case 9<<8 | 16: // unix-files
-		return through(58) | 1<<60
+		return through(60)
 	case 10<<8 | 16:
 		return 1<<5 | 1<<15 // terminal
 	case 13<<8 | 16:
@@ -65,7 +65,7 @@ func policy(provider, target uint64) uint64 {
 	case 4<<8 | 9:
 		return through(17)&^through(1) | through(23)&^through(19) // VFS
 	case 8<<8 | 9:
-		return 1<<17 | 1<<18 | 1<<20 // process snapshots and SIGIO
+		return 1<<17 | 1<<18 | 1<<20 | 1<<21 // snapshots, SIGIO and signalfd
 	case 10<<8 | 9:
 		return through(14) &^ (1 << 5) // terminal
 	case 11<<8 | 9:

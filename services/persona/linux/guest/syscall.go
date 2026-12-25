@@ -259,6 +259,14 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		return p.files(5, a, b, c, 0)
 	case 63, 64, 65, 66, 67, 68, 69, 70, 286, 287:
 		return p.fileTransfer(p.groupSlot(t), n, a, b, c, d, f)
+	case 74:
+		if c != 8 || d & ^uint64(0x80800) != 0 {
+			return -22
+		}
+		if p.copyin(b, 0, 8) < 0 {
+			return -14
+		}
+		return p.files(59, uint64(int32(a)), p.word(0), d, 0)
 	case 81, 82, 83:
 		if n != 81 && p.files(17, a, 0, 0, 0) < 0 {
 			return -9

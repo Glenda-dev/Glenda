@@ -376,6 +376,8 @@ func decodeX86(raw, a, b, c, d, e, f uint64) x86Call {
 		}
 	case 232: // epoll_wait
 		return x86Call{22, a, b, c, d, 0, 0}
+	case 282: // signalfd has no flags argument
+		return x86Call{74, a, b, c, 0, 0, 0}
 	case 284: // eventfd
 		return x86Call{19, a, 0, 0, 0, 0, 0}
 	case 7, 23, 34, 37, 158, 201: // poll, select, pause, alarm, arch_prctl, time

@@ -357,6 +357,7 @@ func Entry(op, arg uint64) uint64 {
 			return invalid
 		}
 	}
+	waiter := slot
 	if owner := tableOwner[slot]; owner != 0 {
 		if op == 16 {
 			tableOwner[slot] = 0
@@ -442,6 +443,15 @@ func Entry(op, arg uint64) uint64 {
 		return p.mount(a, b, c, d)
 	}
 	switch op {
+	case 59:
+		fd := t.signalFD(a, b, c, slot)
+		if fd < limit {
+			index := t.files[fd].index
+			if edgeSets[index] != 0 {
+				objects[index].rearm(p, waiter, index)
+			}
+		}
+		return fd
 	case 39:
 		return t.pidfd(p, a, b)
 	case 34:
@@ -469,7 +479,7 @@ func Entry(op, arg uint64) uint64 {
 		if recheck && key != d {
 			return 0x20
 		}
-		result := t.poll(p, a, b, slot)
+		result := t.poll(p, a, b, waiter)
 		p[8] = key
 		return result
 	case 29:
@@ -552,7 +562,7 @@ func Entry(op, arg uint64) uint64 {
 			}
 		}
 		if (rc == wouldBlock || int64(rc) > 0) && edgeSets[t.files[a].index] != 0 {
-			o.rearm(p, slot, t.files[a].index)
+			o.rearm(p, waiter, t.files[a].index)
 		}
 		return rc
 	case 5:
@@ -645,7 +655,7 @@ func Entry(op, arg uint64) uint64 {
 		if o.kind != epollKind || b == 0 {
 			return invalid
 		}
-		return pollSets[o.inode].scan(p, slot, b)
+		return pollSets[o.inode].scan(p, waiter, b)
 	case 32:
 		return o.flock(b)
 	case 33:

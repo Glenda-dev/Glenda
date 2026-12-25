@@ -56,6 +56,11 @@ func (o *description) level(p *page, events, slot uint64) uint64 {
 		return events
 	}
 	switch o.kind {
+	case signalKind:
+		if events&1 == 0 {
+			return 0
+		}
+		return call(p[0], 8, 21, slot, o.offset, 0, 0)
 	case pidKind:
 		return o.pidReady(p, events)
 	case eventKind:

@@ -1,7 +1,7 @@
 package guest
 
 func (o *description) stat(p *page) uint64 {
-	if o.kind == eventKind || o.kind == epollKind || o.kind == pidKind {
+	if o.kind == signalKind || o.kind == eventKind || o.kind == epollKind || o.kind == pidKind {
 		p.synthetic(0)
 		p[8], p[9] = 0, 0600
 		return 0
@@ -27,7 +27,7 @@ func (o *description) seek(p *page, delta, whence uint64) uint64 {
 	if o.flags&pathOnly != 0 {
 		return badFD
 	}
-	if o.kind == console || o.kind == pipe || o.kind == socketKind || o.kind == eventKind || o.kind == epollKind || o.kind == pidKind {
+	if o.kind == console || o.kind == pipe || o.kind == socketKind || o.kind == signalKind || o.kind == eventKind || o.kind == epollKind || o.kind == pidKind {
 		return illegalSeek
 	}
 	if o.inode >= devNull && o.inode <= devURandom {
@@ -70,7 +70,7 @@ func (o *description) transfer(p *page, op, count, position, appendFlags uint64)
 	if o.kind == directory {
 		return isDir
 	}
-	if explicit && (o.kind == console || o.kind == pipe || o.kind == socketKind || o.kind == eventKind || o.kind == epollKind || o.kind == pidKind) {
+	if explicit && (o.kind == console || o.kind == pipe || o.kind == socketKind || o.kind == signalKind || o.kind == eventKind || o.kind == epollKind || o.kind == pidKind) {
 		return illegalSeek
 	}
 	if explicit && int64(position) < 0 {
@@ -78,6 +78,12 @@ func (o *description) transfer(p *page, op, count, position, appendFlags uint64)
 	}
 	if o.kind == epollKind || o.kind == pidKind {
 		return invalid
+	}
+	if o.kind == signalKind {
+		if writing {
+			return invalid
+		}
+		return o.readSignals(p, count)
 	}
 	if o.kind == eventKind {
 		return o.counterIO(p, writing, count)

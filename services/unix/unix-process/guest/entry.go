@@ -17,6 +17,7 @@ type process struct {
 	state, pid, ppid, pgid, sid      uint64
 	uid, euid, pending, exit, status uint64
 	senders                          [65]uint64
+	origin                           [65]signalOrigin
 	exec, changed                    bool
 }
 
@@ -59,6 +60,7 @@ func (s *namespace) post(t *process, sig, sender uint64) {
 	bit := uint64(1) << (sig - 1)
 	if t.pending&bit == 0 {
 		t.senders[sig] = sender
+		t.origin[sig] = s.origin(sig, sender)
 	}
 	t.pending |= bit
 }
@@ -192,6 +194,8 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 		}
 		s.procs[a] = process{}
 		return 0
+	case 21:
+		return s.fdSignal(slot, a, b, c, p)
 	case 20: // UnixFiles-only SIGIO with credentials saved by F_SETOWN.
 		owner := s.find(a)
 		if owner == nil || owner.state == zombie {

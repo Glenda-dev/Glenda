@@ -155,7 +155,7 @@ func (t *task) epollCtl(p *page, ep *description, op, fd uint64) uint64 {
 	if o.kind == epollKind {
 		return invalid // no nested poll sets
 	}
-	if o.kind != eventKind && o.kind != pidKind && o.kind != pipe && o.kind != socketKind && o.kind != console {
+	if o.kind != eventKind && o.kind != signalKind && o.kind != pidKind && o.kind != pipe && o.kind != socketKind && o.kind != console {
 		return ^uint64(0) // EPERM
 	}
 	key := o.generation<<16 | uint64(index)
