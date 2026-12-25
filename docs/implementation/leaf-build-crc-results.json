@@ -1,0 +1,215 @@
+{
+  "cpus": [
+    30
+  ],
+  "jobs": 1,
+  "llgo": "36993b18d86e4b77221249972831fdeec2773038",
+  "results": {
+    "aarch64": {
+      "elf_sha256": {
+        "communication.elf": "d4b719cf273a0c308666b730b714d91ef02fc15cf52c4e3ce6b21abc40686ee9",
+        "console.elf": "b046c5b70005eceae9ce9c40d7b60e9f6d2265c07bec0b66329ad7661129c58f",
+        "device.elf": "8849b424154cfe1dc1dc3dd274344f1ba72c67a01e95f9c984e39c5aab58d15f",
+        "domain.elf": "bbd176f72894ac0c89eb0ebc5515e9f58910439c75dc27c0859e658bdb66b636",
+        "event.elf": "414a1dc642e9812bddf9c6a2375515c01db65b081067d28aed47e6b35c9dacea",
+        "ext4.elf": "e381cbae4157f7c4bc648d75d59ae6f98852b2b4a070f678951ebc0f5bf09d54",
+        "linux-persona.elf": "c398d3380723d991ef1a6bace5ea051437b3e511c8cc120801883dfb3ecdd8dc",
+        "memory.elf": "926daf19f9aac721fa9437f7d426a75a80b09b279476a06ef9aa707992f7607d",
+        "network.elf": "e4b769a94fd85d2c4beed3af4ba9196968f0cc77baaf48442653e035aac3bee7",
+        "partition.elf": "020fb60bdfaf79b6174cf6bbee55562c921173032e8c982bb2315fbcb934a99e",
+        "resource.elf": "a668a304d6762dab56e5d9eda4248fc0117951f28e2d571c1cf1d2a9d0c70b1f",
+        "storage.elf": "3a3d85452cf415fef96ecf81c60578c5dd764de3f6a88998356f431a386c972b",
+        "system.elf": "90e5e495b3ca89be230e1710ff871524140691f4a03d683f17dc093d6d3f7b96",
+        "time.elf": "2b9a10487ff5a3c0f0407a1aa652321c9b3f3c078fb9f85bf069a01951f50ead",
+        "unix-files.elf": "6dc3840be8cee6790addddda8cfe867611a5be707f3a2b72a8aa79983c70c108",
+        "unix-process.elf": "08a9c0ad064e07e05081a516ec5594bdd5305da9c784ded2dbfb20ef60b6352f",
+        "unix-socket.elf": "f03fa09411c263e08f2661a6539c4a6e7b4ca37a6ce385090388285b79a37102",
+        "unix-terminal.elf": "ae352545833c805983ac1f3ff9ad62496f08013efd1ce4d7b6cf0653811f8794",
+        "unix-wait.elf": "b23bb169593dacb07347007de3329521d1c9bfa4bb764491b945a32364c55dba",
+        "vfs.elf": "cb318bdf91c45fcb01e21c8563a8448b4ac4c5e67330d1ba71b7492608ca31a5",
+        "views.elf": "de9227cc278868e00cabde04c2928c2a339b903fe4568d16c9714a92778fec40"
+      },
+      "median_change_percent": -6.38,
+      "pairs": [
+        {
+          "direct": {
+            "calls": 21,
+            "elapsed_ns": 13634089615
+          },
+          "shared": {
+            "calls": 2,
+            "elapsed_ns": 12759640987
+          }
+        },
+        {
+          "direct": {
+            "calls": 21,
+            "elapsed_ns": 13446363766
+          },
+          "shared": {
+            "calls": 2,
+            "elapsed_ns": 12531663199
+          }
+        },
+        {
+          "direct": {
+            "calls": 21,
+            "elapsed_ns": 13403454611
+          },
+          "shared": {
+            "calls": 2,
+            "elapsed_ns": 12553696988
+          }
+        },
+        {
+          "direct": {
+            "calls": 21,
+            "elapsed_ns": 13224527055
+          },
+          "shared": {
+            "calls": 2,
+            "elapsed_ns": 12455173172
+          }
+        }
+      ]
+    },
+    "riscv64": {
+      "elf_sha256": {
+        "communication.elf": "943669eac49a0e939a0a347346bccd952e4bd5c0549136c29da1f8a1d5cacd76",
+        "console.elf": "7cc777a17008acd434093cb84716665a561485edd9bd0f43ac069c2dca9aad73",
+        "device.elf": "59977180b544b8bd2c108288268fd9a250a22dadebd980d45f3638d746c787f1",
+        "domain.elf": "a3d59d4e5ab41a1d9e1e1b3c8df78c0e47968422cacbfd8619baf313880649e8",
+        "event.elf": "0b3e380a9d81624add8dba8e95bac457009c65b57a4930a087a95070b964310b",
+        "ext4.elf": "90afa00b8ac47bdc527f5029eab9225506ee9824097f6e6a93129aafdcc904ab",
+        "linux-persona.elf": "097ad522a130b89b48aaeaba297182e8de20fbab8b9f81f76051e317674694e6",
+        "memory.elf": "31828a997aba765b25a4fbe69fb707e227fd2b49ebc1e59cd90ca65d35d04958",
+        "network.elf": "1acdd0faa1492a2696ac03d89c254e7fe9efe2fc4fe8a8c88a1d24ab615bd4b7",
+        "partition.elf": "b3144411a3a0ea61a60f8834c5f64f27a5f9b2b9aff8bf6e8cc91dca6894e5f9",
+        "resource.elf": "288e2887274af9b1d9e919fc4e7797dea80b7bb5e9a6eea5b50ad923f73c9a6e",
+        "storage.elf": "379842a0be8c1228dd3077dd89707da68013433af2418f22956c9a04c1c6267e",
+        "system.elf": "b6cb8480aba0d8f330bf3f5eb7a2537583b3b68658de833b7c9d40306736dab4",
+        "time.elf": "3ab7a2e4c50a42b6fcb331b9ad887b7462f4bb4e3efa8d8827b770310db37440",
+        "unix-files.elf": "14e7b9872828ea4d0c76eac30347d186928d8a9f4b6312693725bb49d8373436",
+        "unix-process.elf": "8e9cf10d3447c91e66a5ab0ca9cd33619bc01eac97cad502027d837033e6d9d3",
+        "unix-socket.elf": "fdd33487b46cec6c2fbb3341134f576e88ca02678d8e77f0f30d7b685872095f",
+        "unix-terminal.elf": "c9b7452bfbc101d9fd81fdd20b140a07cce5a2a0784ad7f7b5bcaef5a19e5f9a",
+        "unix-wait.elf": "8bd09016056dd17b02130250945b57c120513e4d25dff11d9db5e36db09d5edd",
+        "vfs.elf": "27d88af15209f2bd20bba93624a2e0f386598bab09df5f0410655ce8d4361257",
+        "views.elf": "3a131e036574fedf7ebf41b109f9d3dac94104c55997f034170be57e0f1a4f10"
+      },
+      "median_change_percent": -6.2,
+      "pairs": [
+        {
+          "direct": {
+            "calls": 21,
+            "elapsed_ns": 13079106797
+          },
+          "shared": {
+            "calls": 1,
+            "elapsed_ns": 12655772154
+          }
+        },
+        {
+          "direct": {
+            "calls": 21,
+            "elapsed_ns": 13046810580
+          },
+          "shared": {
+            "calls": 1,
+            "elapsed_ns": 12254835015
+          }
+        },
+        {
+          "direct": {
+            "calls": 21,
+            "elapsed_ns": 13266976950
+          },
+          "shared": {
+            "calls": 1,
+            "elapsed_ns": 12286833377
+          }
+        },
+        {
+          "direct": {
+            "calls": 21,
+            "elapsed_ns": 13121230377
+          },
+          "shared": {
+            "calls": 1,
+            "elapsed_ns": 12291239058
+          }
+        }
+      ]
+    },
+    "x86_64": {
+      "elf_sha256": {
+        "communication.elf": "b768909e97f9598398b185013540832d6834aa63ae9368c475a3c2111ec871db",
+        "console.elf": "dd55d0822e1d9b30963ece282f82d32aef1732fa2e0950959d4c590b802b76b6",
+        "device.elf": "3a71e1e6471aa99e0c7539d90dd196dbd475da97bfa8d52ea7241f77e0810496",
+        "domain.elf": "fe9f28aba2073ebdea2f02f812b4e1565534aab762241ba374f67e3f18cc5add",
+        "event.elf": "eb55eea84cd75d6e77e52e6bdd5fedfd9a22cf2b984aece76f13865976f00764",
+        "ext4.elf": "5b279f4411d3d784e618b3c756b638cb4783435df243249e1a1b3c16325d5bc8",
+        "linux-persona.elf": "bf77c283a977eaee943a1f04e534d77cb254d77a5e3a288af635d2c87b16a4a2",
+        "memory.elf": "ceb82a027438b5270e6b7d9cb18e3a74404943a012134f9c5b26a3127ea01c83",
+        "network.elf": "49d279d247c4a4e9b3b9b6a471886fd93b1c1f6028d057344223d14f70186453",
+        "partition.elf": "ff170553996cde4e65977b32bcc26ac25d72f3e960ce4abe293d274d0032e091",
+        "resource.elf": "ecc4ffe6a591eccdde65ce37e369d7d2f84e66c14cce03ef6cb2b605a9e32779",
+        "storage.elf": "82d3de66c46c9cebfe175f368856eae44701ff3dff3b86915940fd90c8e41ad4",
+        "system.elf": "a685a58d658674def4accd937f62e7ff1a0cd439a6f914bd85a2f9e58b3b456b",
+        "time.elf": "1bb8dc05bd14f8544f030b882f2c5279774fa8c1e6a255966535bb5c4a654d3d",
+        "unix-files.elf": "65c109aca2b29fa9135137a7e0f032d880c62f073357f3715afc5bb0c67b1705",
+        "unix-process.elf": "c91e99b57674020d831b02d334bfa29c035ff20d1b68f3290291a23d9f7e21a2",
+        "unix-socket.elf": "2530fff7aef18c6f8afc328b3aad1e4006add06c4e6bbcfccadcf953ae559ccb",
+        "unix-terminal.elf": "dfb58ad82728bd5253227ac22db10df25d41d9a98f223511c7534cd135d41dd5",
+        "unix-wait.elf": "569484af2288f0dbe98cb1a9c07c978f74e92f0c0b65abf0b85925d057f27975",
+        "vfs.elf": "38a0b12eca04c2f93de6aced2adccaae25961ef84c4aac090a1aa864fe75e246",
+        "views.elf": "6bf97f4d4e398e1b30cfbde125802cf2438604772255a9c15b20422d6df1ea1a"
+      },
+      "median_change_percent": -6.51,
+      "pairs": [
+        {
+          "direct": {
+            "calls": 21,
+            "elapsed_ns": 13483011036
+          },
+          "shared": {
+            "calls": 2,
+            "elapsed_ns": 12457300396
+          }
+        },
+        {
+          "direct": {
+            "calls": 21,
+            "elapsed_ns": 13067457106
+          },
+          "shared": {
+            "calls": 2,
+            "elapsed_ns": 12654439593
+          }
+        },
+        {
+          "direct": {
+            "calls": 21,
+            "elapsed_ns": 13482050225
+          },
+          "shared": {
+            "calls": 2,
+            "elapsed_ns": 12438888143
+          }
+        },
+        {
+          "direct": {
+            "calls": 21,
+            "elapsed_ns": 13479756399
+          },
+          "shared": {
+            "calls": 2,
+            "elapsed_ns": 12750793377
+          }
+        }
+      ]
+    }
+  },
+  "rustc": "rustc 1.103.0-nightly (9431e4e32 2026-12-23)",
+  "warmup_pairs": 1
+}

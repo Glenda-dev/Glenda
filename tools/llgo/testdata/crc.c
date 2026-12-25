@@ -1,4 +1,4 @@
-// Compare the same freestanding helper linked by the ARM64 ext4 service
+// Compare the same freestanding helper linked by ext4 and storage
 // with a byte-wise Castagnoli reference, including non-word-aligned bytes.
 #include <stdint.h>
 
@@ -15,14 +15,17 @@ static uint32_t reference(uint32_t crc, const uint8_t *data, uint64_t length) {
 }
 
 int check(void) {
-  if (glenda_crc32c_available() != 1)
+  const uint64_t first = glenda_crc32c_available();
+  if (glenda_crc32c_available() != first)
+    return 5;
+  if (first != 1)
     return 3;
   _Alignas(8) uint8_t bytes[4096 + 8];
   for (unsigned i = 0; i < sizeof(bytes); i++)
     bytes[i] = (uint8_t)(31 * i + (i >> 2));
   uint32_t seed = ~0u;
   for (unsigned offset = 0; offset < 8; ++offset) {
-    for (unsigned size = 1; size <= 4096; size += size < 128 ? 1 : 128) {
+    for (unsigned size = 0; size <= 4096; size += size < 128 ? 1 : 128) {
       const uint8_t *start = bytes + offset;
       uint32_t want = reference(seed, start, size);
       if (glenda_crc32c(seed, start, size) != want)

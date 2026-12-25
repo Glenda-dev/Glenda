@@ -23,9 +23,9 @@ GLENDA_TEST_ARCHES="riscv64 aarch64 x86_64" tools/llgo/test.sh
 
 ### 复用叶运行时目标文件
 
-[构建图](../../tools/xtask/src/build.rs)在单次 Ninja 调用内给同一架构、同一编译参数的 LLGo 模块共用一个 [Rust 运行时目标文件](../../tools/llgo/leaf.sh)。ARM64 的 ext4 和 storage 另用启用 CRC32C 的版本。execution 和 C++ 驱动不依赖它。每次只为选中的变体重新编译，成功后原子替换。单独运行模块脚本时仍编译私有对象。串行构建 `GLENDA_BUILD_JOBS=1` 还会实时输出网络栈、内核和加载器的 Cargo 进度，方便从 SSH 追踪长时间的自举。
+[构建图](../../tools/xtask/src/build.rs)在单次 Ninja 调用内给同一架构、同一编译参数的 LLGo 模块共用一个 [Rust 运行时目标文件](../../tools/llgo/leaf.sh)。ARM64 和 [AMD64](crc-amd64.md) 的 ext4 与 storage 另用包含 CRC32C 支持的版本。execution 和 C++ 驱动不依赖它。每次只为选中的变体重新编译，成功后原子替换。单独运行模块脚本时仍编译私有对象。串行构建 `GLENDA_BUILD_JOBS=1` 还会实时输出网络栈、内核和加载器的 Cargo 进度，方便从 SSH 追踪长时间的自举。
 
-[宿主构建计时和 ELF 摘要](leaf-build-results.json)使用 rustc 1.103.0-nightly（9431e4e32）和固定的 LLGo 版本。每个架构对 21 个模块执行一对预热和四对交替顺序的串行构建。每轮逐一比对所有 ELF 及实际 rustc 调用次数。这 63 个 ELF 也分别与 [3bd6eca 的验收盘](three-isa.md)构建时保留的相应模块文件一致。
+引入 AMD64 CRC32C 支持前的[宿主构建计时和 ELF 摘要](leaf-build-results.json)使用 rustc 1.103.0-nightly（9431e4e32）和固定的 LLGo 版本。每个架构对 21 个模块执行一对预热和四对交替顺序的串行构建。每轮逐一比对所有 ELF 及实际 rustc 调用次数。这 63 个 ELF 也分别与 [3bd6eca 的验收盘](three-isa.md)构建时保留的相应模块文件一致。
 
 | 架构 | 单独编译次数 → 复用后 | 单独编译中位数 | 复用后中位数 | 配对耗时变化中位数 |
 | --- | ---: | ---: | ---: | ---: |
@@ -33,7 +33,15 @@ GLENDA_TEST_ARCHES="riscv64 aarch64 x86_64" tools/llgo/test.sh
 | RV64 | 21 → 1 | 13.208 s | 12.675 s | −4.64% |
 | AMD64 | 21 → 1 | 13.403 s | 12.260 s | −8.37% |
 
-配对变化逐组计算后取中位数。ARM64 有一对增加 0.28%。固定宿主 CPU 30，其他 CPU 同时执行来宾构建。样本只覆盖这些模块的热缓存构建，未计入系统库、内核、驱动、加载器、签装、引导或服务运行时间。复测时选择一个可用的宿主 CPU。
+在加入 AMD64 路径后，沿用同一台机器、CPU、工具链和配对方法[重新构建 63 个模块](leaf-build-crc-results.json)。独立构建与共享构建逐一匹配。与上次的 63 个文件逐一比较，只有 AMD64 的 ext4 和 storage 发生变化。本轮运行时目标文件编译次数合计由 63 次降为 5 次。
+
+| 架构 | 单独编译次数 → 复用后 | 单独编译中位数 | 复用后中位数 | 配对耗时变化中位数 |
+| --- | ---: | ---: | ---: | ---: |
+| ARM64 | 21 → 2 | 13.425 s | 12.543 s | −6.38% |
+| RV64 | 21 → 1 | 13.100 s | 12.289 s | −6.20% |
+| AMD64 | 21 → 2 | 13.481 s | 12.556 s | −6.51% |
+
+配对变化逐组计算后取中位数。首轮 ARM64 有一对增加 0.28%。固定宿主 CPU 30，其他 CPU 同时执行来宾构建。样本只覆盖这些模块的热缓存构建，未计入系统库、内核、驱动、加载器、签装、引导或服务运行时间。复测时选择一个可用的宿主 CPU。
 
 ```sh
 cargo build --frozen -p glenda-build --bin glenda

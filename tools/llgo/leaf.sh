@@ -24,7 +24,7 @@ compile_leaf() (
     esac
     case $variant in
         normal) ;;
-        crc32c) [[ $isa == aarch64 ]] || exit 2; features+=(--cfg glenda_crc32c) ;;
+        crc32c) [[ $isa == aarch64 || $isa == x86_64 ]] || exit 2; features+=(--cfg glenda_crc32c) ;;
         *) exit 2 ;;
     esac
     tmp=$(mktemp "$out.XXXXXXXX") || exit 1

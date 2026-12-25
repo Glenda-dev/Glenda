@@ -225,7 +225,9 @@ fn graph_for_jobs(plan: &Plan, offline: bool, jobs: Option<usize>) -> Result<Str
         // The execution bootstrap has no runtime dependency.
         let mut leaf = String::new();
         if lang == "go" && name != "execution" {
-            let variant = if isa == Isa::Aarch64 && matches!(name.as_str(), "ext4" | "storage") {
+            let variant = if matches!(isa, Isa::Aarch64 | Isa::X86_64)
+                && matches!(name.as_str(), "ext4" | "storage")
+            {
                 "crc32c"
             } else {
                 "normal"
@@ -233,7 +235,7 @@ fn graph_for_jobs(plan: &Plan, offline: bool, jobs: Option<usize>) -> Result<Str
             let object = format!("{dir}/modules/leaf-{}-{variant}.o", isa.name());
             if leaves.insert(variant) {
                 graph.push_str(&format!(
-                    "rule leaf_{variant}\n  command = bash tools/llgo/leaf.sh {} {variant} $out\n  description = leaf {variant} {}\nbuild {object}: leaf_{variant} always | tools/llgo/leaf.sh runtime/go/leaf.rs runtime/go/crc32c.rs\n",
+                    "rule leaf_{variant}\n  command = bash tools/llgo/leaf.sh {} {variant} $out\n  description = leaf {variant} {}\nbuild {object}: leaf_{variant} always | tools/llgo/leaf.sh runtime/go/leaf.rs runtime/go/crc32c.rs runtime/go/crc32c_x86.rs\n",
                     isa.name(), isa.name()
                 ));
             }
@@ -455,7 +457,14 @@ fn leaf_producers_follow_selected_consumers() {
         let plan = crate::inputs(root, Some(&preset)).unwrap();
         let all = graph(&plan, true).unwrap();
         let producers = |g: &str| g.matches("rule leaf_").count();
-        assert_eq!(producers(&all), if arch == "aarch64" { 2 } else { 1 });
+        assert_eq!(
+            producers(&all),
+            if matches!(arch, "aarch64" | "x86_64") {
+                2
+            } else {
+                1
+            }
+        );
         for name in [
             "execution",
             "virtio-blk",
@@ -472,7 +481,8 @@ fn leaf_producers_follow_selected_consumers() {
                 continue;
             }
             assert_eq!(producers(&g), 1);
-            let kind = if arch == "aarch64" && matches!(name, "ext4" | "storage") {
+            let kind = if matches!(arch, "aarch64" | "x86_64") && matches!(name, "ext4" | "storage")
+            {
                 "crc32c"
             } else {
                 "normal"

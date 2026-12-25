@@ -223,7 +223,7 @@ func (d region) validDirectoryBlock(num, i, pos, base uint64) bool {
 		if d.word(pos+block-12) != 0 || d.word(pos+block-8) != 0xde00000c {
 			return false
 		}
-		if !accelerated && uintptr(d.ptr(pos))&7 == 0 && d.word(i+32)&0x1000 == 0 {
+		if (!accelerated || cacheHardwareLeaf) && uintptr(d.ptr(pos))&7 == 0 && d.word(i+32)&0x1000 == 0 {
 			return d.validLeaf(c, pos)
 		}
 		c = d.crc(c, pos, block-12)

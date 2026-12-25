@@ -9,6 +9,8 @@ use core::arch::asm;
 
 #[cfg(all(target_arch = "aarch64", glenda_crc32c))]
 mod crc32c;
+#[cfg(all(target_arch = "x86_64", glenda_crc32c))]
+mod crc32c_x86;
 
 type Invoke = extern "C" fn(u64, u64, u64, u64, u64, u64) -> u64;
 

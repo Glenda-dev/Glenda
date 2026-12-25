@@ -1,0 +1,12 @@
+#include "textflag.h"
+TEXT ·raw(SB),NOSPLIT,$0-28
+    MOVL state+0(FP), DI
+    MOVQ src+8(FP), SI
+    MOVQ n+16(FP), DX
+    CALL glenda_crc32c(SB)
+    MOVL AX, ret+24(FP)
+    RET
+TEXT ·available(SB),NOSPLIT,$0-8
+    CALL glenda_crc32c_available(SB)
+    MOVQ AX, ret+0(FP)
+    RET

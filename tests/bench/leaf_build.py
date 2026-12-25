@@ -79,7 +79,7 @@ def measure(arch, folder, env, pairs):
             if result.returncode:
                 raise RuntimeError((folder / "ninja.log").read_text()[-2000:])
             calls = len(count.read_text().splitlines())
-            if calls != (21 if mode == "direct" else 2 if arch == "aarch64" else 1):
+            if calls != (21 if mode == "direct" else 2 if arch in ("aarch64", "x86_64") else 1):
                 raise ValueError(f"unexpected leaf count {arch} {mode} {calls}")
             digests = {Path(p).name: sha256((folder / p).read_bytes()).hexdigest() for p in paths}
             if reference is not None and digests != reference:

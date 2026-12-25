@@ -30,8 +30,9 @@ variant=normal
 if [[ ${3:---offline} != --offline ]]; then
     [[ $3 =~ ^services/[a-z0-9_-]+/[a-z0-9_-]+/guest$ ]]
     package=$3
-    if [[ $1 == aarch64 && ( $package == services/fs/ext4/guest || $package == services/storage/storage/guest ) ]]; then
+    if [[ ( $1 == aarch64 || $1 == x86_64 ) && ( $package == services/fs/ext4/guest || $package == services/storage/storage/guest ) ]]; then
         tags+=,glenda_crc32c
+        if [[ $1 == x86_64 ]]; then tags+=,glenda_crc32c_snapshots; fi
         variant=crc32c
     fi
     runtime=$(leaf_object "$1" "$variant" "$out" "${4-}")

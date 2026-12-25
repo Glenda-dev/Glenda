@@ -1,0 +1,8 @@
+package guest
+
+import "unsafe"
+
+func raw(state uint32, src unsafe.Pointer, n uint64) uint32
+func available() uint64
+func haveCRC() uint64                                                 { return available() }
+func extendCRC(state uint32, src unsafe.Pointer, count uint64) uint32 { return raw(state, src, count) }

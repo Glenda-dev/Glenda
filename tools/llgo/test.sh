@@ -28,14 +28,22 @@ for arch in "${arches[@]}"; do
         ld.lld -static -o check check.o start.o
         timeout 10 "qemu-$arch" ./check
         echo "$arch execution entry passed"
-        if [[ $arch == aarch64 ]]; then
-            rustc --edition 2024 --crate-name glenda_leaf_rt --crate-type lib --emit=obj \
-                --target aarch64-unknown-none-softfloat --cfg glenda_crc32c -Cpanic=abort \
-                -Copt-level=2 -Crelocation-model=pic -Ccode-model=small \
-                "$src/../../../runtime/go/leaf.rs" -o helpers.o
-            clang --target=aarch64-unknown-none-elf -mgeneral-regs-only -O2 -ffreestanding -c "$src/crc.c"
-            ld.lld --gc-sections -static -o check-crc crc.o start.o helpers.o
-            timeout 10 qemu-aarch64 -cpu cortex-a72 ./check-crc
+        if [[ $arch == aarch64 || $arch == x86_64 ]]; then
+            root=$(realpath "$src/../../..")
+            bash "$root/tools/llgo/leaf.sh" "$arch" crc32c "$dir/leaf-$arch-crc32c.o"
+            clang --target="$arch-unknown-none-elf" -mgeneral-regs-only -O2 -ffreestanding -c "$src/crc.c"
+            ld.lld --gc-sections -static -o check-crc crc.o start.o "leaf-$arch-crc32c.o"
+            if [[ $arch == aarch64 ]]; then
+                timeout 10 qemu-aarch64 -cpu cortex-a72 ./check-crc
+            else
+                # Simulate a CPU without the hypervisor flag for the positive vector.
+                timeout 10 qemu-x86_64 -cpu max,-hypervisor ./check-crc
+                for cpu in max max,-hypervisor,-sse4.2; do
+                    rc=0
+                    timeout 10 qemu-x86_64 -cpu "$cpu" ./check-crc || rc=$?
+                    [[ $rc == 3 ]] # Declined, not SIGILL or a failed vector.
+                done
+            fi
             echo "$arch CRC32C alignment, length and chained state checks passed"
         fi
     )

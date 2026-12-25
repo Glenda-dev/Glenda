@@ -1,0 +1,72 @@
+package guest
+
+import (
+	"hash/crc32"
+	"os"
+	"testing"
+	"unsafe"
+)
+
+func TestSelectedCRC(t *testing.T) {
+	prepareCRC()
+	mode := available()
+	t.Logf("hardware=%d", mode)
+	if mode > 1 || (mode == 1) != accelerated || available() != mode {
+		t.Fatal("unstable feature selection")
+	}
+	switch os.Getenv("EXPECT_CRC") {
+	case "off":
+		if accelerated {
+			t.Fatal("expected software")
+		}
+	case "on":
+		if !accelerated {
+			t.Fatal("expected hardware")
+		}
+	}
+	var data [4112]byte
+	for i := range data {
+		data[i] = byte(i*7 + i/11)
+	}
+	d := region{base: unsafe.Pointer(&data[0])}
+	table := crc32.MakeTable(crc32.Castagnoli)
+	seed := uint32(0)
+	for start := 0; start < 8; start++ {
+		for n := 0; n <= 4096; n++ {
+			want := ^crc32.Update(^seed, table, data[start:start+n])
+			if d.crc(seed, uint64(start), uint64(n)) != want {
+				t.Fatal(start, n)
+			}
+			seed = want
+		}
+	}
+}
+
+func BenchmarkSelection(b *testing.B) {
+	prepareCRC()
+	selected := accelerated
+	defer func() { accelerated = selected }()
+	for _, mode := range []string{"software", "selected"} {
+		b.Run(mode, func(b *testing.B) {
+			accelerated = selected && mode == "selected"
+			BenchmarkDirectoryCRC(b)
+			var a [4096]uint64
+			d := region{base: unsafe.Pointer(&a[0])}
+			b.Run("inode", func(b *testing.B) {
+				for b.Loop() {
+					_ = d.inodeChecksum(2, 8192)
+				}
+			})
+			b.Run("descriptor", func(b *testing.B) {
+				for b.Loop() {
+					_ = d.descriptorChecksum(0)
+				}
+			})
+			b.Run("bitmap", func(b *testing.B) {
+				for b.Loop() {
+					_ = d.crc(5, 8192, 4096)
+				}
+			})
+		})
+	}
+}
