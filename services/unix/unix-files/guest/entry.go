@@ -362,6 +362,52 @@ func Entry(op, arg uint64) uint64 {
 	if op == 60 {
 		return p.volumeStat(a)
 	}
+	if op == 43 {
+		return p.reference(22, a)
+	}
+	if op == 46 && d != 0 {
+		if d > 2 || c > p[3] || b > 1<<63-1-c {
+			return invalid
+		}
+		if r := p.fs(4, a, 0, 0, 0); int64(r) < 0 {
+			return r
+		}
+		size := p[10]
+		if d == 1 {
+			// Only the part below the current EOF belongs to the file.
+			if b >= size {
+				return 0
+			}
+			if c > size-b {
+				c = size - b
+			}
+		} else {
+			// Preallocate without overwriting existing data. No bytes
+			// are copied into user memory, even on write-only fds.
+			var old uint64
+			if b < size {
+				old = size - b
+				if old > c {
+					old = c
+				}
+				if r := p.fs(3, a, b, old, 0); r != old {
+					if int64(r) < 0 {
+						return r
+					}
+					return ioError
+				}
+			}
+			data := p.data()
+			for j := old; j < c; j++ {
+				data[j] = 0
+			}
+		}
+		r := p.fs(6, a, b, c, 0)
+		if int64(r) >= 0 && r != c {
+			return noSpace
+		}
+		return r
+	}
 	if op >= 46 && op <= 57 || op == 42 {
 		return p.fs(op-40, a, b, c, d)
 	}
@@ -459,6 +505,17 @@ func Entry(op, arg uint64) uint64 {
 		return t.close(p, a)
 	case 3, 4, 18, 19:
 		rc := o.transfer(p, op, b, c, d)
+		if int64(rc) > 0 && o.kind == regular && (op == 4 || op == 19) {
+			// Return the actual offset, including O_APPEND, so the
+			// persona can refresh aliases from the same write loan.
+			if op == 4 {
+				p[8] = o.offset - rc
+			} else if (d == 0x10 || d == 0 && o.flags&appendMode != 0) && o.stat(p) == 0 {
+				p[8] = p[10] - rc
+			} else {
+				p[8] = c
+			}
+		}
 		if (rc == wouldBlock || int64(rc) > 0) && edgeSets[t.files[a].index] != 0 {
 			o.rearm(p, slot, t.files[a].index)
 		}
@@ -494,6 +551,28 @@ func Entry(op, arg uint64) uint64 {
 			return invalid
 		}
 		return o.stat(p)
+	case 41:
+		if b > 1 || o.flags&pathOnly != 0 {
+			return badFD
+		}
+		if o.kind != regular || o.inode >= devNull && o.inode < ramBase {
+			return ^uint64(18)
+		}
+		if o.flags&3 == 1 || b == 1 && o.flags&3 != 2 {
+			return ^uint64(12)
+		}
+		writable := o.flags&3 == 2 && p.volumeFlags(o.inode)&1 == 0
+		if b == 1 && !writable {
+			return readOnly
+		}
+		if r := p.reference(21, o.inode); int64(r) < 0 {
+			return r
+		}
+		p[8] = 0
+		if writable {
+			p[8] = 1
+		}
+		return o.inode
 	case 40:
 		if o.kind != pidKind {
 			return badFD

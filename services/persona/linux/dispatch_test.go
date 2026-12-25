@@ -25,7 +25,7 @@ func (s *session) Invoke(_ context.Context, q Request) (uint64, uint32, error) {
 }
 
 func TestMatrix(t *testing.T) {
-	for _, machine := range []Machine{ARM64, RV64} {
+	for _, machine := range []Machine{AMD64, ARM64, RV64} {
 		table, err := NewTable(machine)
 		if err != nil {
 			t.Fatal(err)
@@ -33,7 +33,11 @@ func TestMatrix(t *testing.T) {
 		full, partial, capability, fixed, event, implemented := 0, 0, 0, 0, 0, 0
 		for nr := uint64(0); nr <= 471; nr++ {
 			r, ok := table.Lookup(nr)
-			if ok != (nr <= 243 && (nr != 38 || machine == ARM64) || machine == RV64 && (nr == 258 || nr == 259) || nr >= 260 && nr <= 294 || nr >= 424 && nr <= 469) {
+			expected := nr <= 243 && (nr != 38 || machine == ARM64) || machine == RV64 && (nr == 258 || nr == 259) || nr >= 260 && nr <= 294 || nr >= 424 && nr <= 469
+			if machine == AMD64 {
+				expected = nr <= 336 || nr >= 424 && nr <= 469
+			}
+			if ok != expected {
 				t.Fatalf("%d/%d %+v", machine, nr, r)
 			}
 			s := new(session)
@@ -54,9 +58,9 @@ func TestMatrix(t *testing.T) {
 					t.Fatal(nr)
 				}
 				continue
-			case "E/ENOSYS", "E/EACCES", "E/EOPNOTSUPP":
+			case "E/EPERM", "E/ENOSYS", "E/EACCES", "E/EOPNOTSUPP":
 				fixed++
-				if got != map[string]int64{"E/ENOSYS": -38, "E/EACCES": -13, "E/EOPNOTSUPP": -95}[r.Policy] || s.events != 0 {
+				if got != map[string]int64{"E/EPERM": -1, "E/ENOSYS": -38, "E/EACCES": -13, "E/EOPNOTSUPP": -95}[r.Policy] || s.events != 0 {
 					t.Fatal(nr)
 				}
 			case "E+EPERM", "E+ENODEV", "E+ENOSYS":
@@ -82,7 +86,11 @@ func TestMatrix(t *testing.T) {
 				t.Fatal(nr)
 			}
 		}
-		if full != 193 && machine == ARM64 || full+partial+fixed+capability+event != len(table.entries) && machine == ARM64 || fixed != 5 || capability != 18 {
+		if machine == AMD64 {
+			if full != 228 || partial != 68 || fixed != 17 || event != 48 || capability != 22 {
+				t.Fatal("AMD64 policy counts", full, partial, fixed, event, capability)
+			}
+		} else if full != 193 && machine == ARM64 || full+partial+fixed+capability+event != len(table.entries) && machine == ARM64 || fixed != 5 || capability != 18 {
 			t.Fatal("policy counts")
 		}
 		t.Logf("%d F=%d P=%d E=%d E+=%d C=%d adapters=%d", machine, full, partial, fixed, event, capability, implemented)
@@ -152,5 +160,21 @@ func TestRefuseReplayAndBadResults(t *testing.T) {
 		if got != tc.want || err != nil || s.calls != 0 {
 			t.Fatal(tc, got, err)
 		}
+	}
+}
+
+func TestAMD64Trap(t *testing.T) {
+	table, err := NewTable(AMD64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := Registers{0: 1, 7: 5, 6: 0x1000, 2: 18, 10: 33, 8: 42, 9: 51}
+	c := table.Decode(reg)
+	if c.Number != 1 || c.Args != [6]uint64{5, 0x1000, 18, 33, 42, 51} {
+		t.Fatal(c)
+	}
+	s := &session{value: 18}
+	if n, err := table.dispatch(t.Context(), c, s); err != nil || n != 18 || s.q.Method != "F2" {
+		t.Fatal(n, err, s.q)
 	}
 }

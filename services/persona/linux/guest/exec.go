@@ -85,6 +85,11 @@ func (p *page) execve(t *task, pathname, argv, envp uint64) int64 {
 			argc = 1
 		}
 	}
+	// Write back while the old root is selected. Retain the mappings until
+	// commit so a failed exec can roll back without losing any inode pins.
+	if r := p.syncViews(p[21], 0, userLimit); r < 0 {
+		return r
+	}
 	if r := p.core(14, 0, 0, 0, 0); r < 0 {
 		return r
 	}
@@ -97,7 +102,7 @@ func (p *page) execve(t *task, pathname, argv, envp uint64) int64 {
 	if p.core(15, 1, 0, 0, 0) < 0 {
 		return -5
 	}
-	if !p.dropSiblings() {
+	if p.cutViews(p[21], 0, userLimit) < 0 || !p.dropSiblings() {
 		return -5
 	}
 	p.proc(15, 0, 0, 0, 0)
@@ -172,7 +177,7 @@ func (p *page) install(elf *ELF, ino, prefix uint64) int64 {
 				left -= chunk
 			}
 		}
-		if r := p.core(3, first, size, s.Prot, 0); r < 0 {
+		if r := p.core(3, first, size, s.Prot, 1); r < 0 {
 			return r
 		}
 	}

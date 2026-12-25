@@ -253,8 +253,10 @@ def audit(arch, case, directory, evidence, image, manifest):
                 and "GLENDA:FLUSH status=0" in console and "GLENDA:ENVIRONMENT_REAPED" in console,
                 "guest mount, flush or shutdown failed")
         calls = Counter(m[2].decode() for m in TRACE.finditer((folder / "serial.log").read_bytes()))
-        require(calls["221"] and calls["63"] and calls["64"] and (name == "restart" or
-                (calls["198"] and calls["203"])), "missing syscall trace")
+        io, net = (("59", "0", "1"), ("41", "42")) if arch == "x86_64" else (
+            ("221", "63", "64"), ("198", "203"))
+        require(all(calls[n] for n in io) and (name == "restart" or all(calls[n] for n in net)),
+                "missing syscall trace")
         capture = wire(folder / "wire.pcap", case, name == "restart")
         if name == "first":
             require(capture["payload_bytes"]["tls_rx"] >=
@@ -286,7 +288,7 @@ def check(arch, directory, image=IMAGE, offline=True):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("arch", choices=("riscv64", "aarch64"))
+    parser.add_argument("arch", choices=("riscv64", "aarch64", "x86_64"))
     parser.add_argument("directory", type=Path)
     parser.add_argument("--image", type=Path, default=IMAGE)
     parser.add_argument("--offline", action="store_true")

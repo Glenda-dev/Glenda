@@ -64,8 +64,8 @@ fn payload(machines: &[u16]) -> Vec<u8> {
 
 #[test]
 fn selects_exact_architecture_and_zeroes_bss() {
-    let blob = payload(&[183, 243]);
-    for machine in [183, 243] {
+    let blob = payload(&[62, 183, 243]);
+    for machine in [62, 183, 243] {
         let image = Image::parse(&blob, machine).unwrap();
         let mut memory = [0xcc; 2 * G];
         image.load(&mut memory).unwrap();
@@ -76,7 +76,7 @@ fn selects_exact_architecture_and_zeroes_bss() {
         assert!(memory[G + 1..].iter().all(|b| *b == 0));
         assert!(image.load(&mut memory[..G]).is_err());
     }
-    assert!(Image::parse(&blob, 62).is_err());
+    assert!(Image::parse(&payload(&[183, 243]), 62).is_err());
 }
 
 #[test]
@@ -92,7 +92,7 @@ fn rejects_truncated_ambiguous_or_inconsistent_containers() {
     }
     assert!(Image::parse(&payload(&[183, 183]), 183).is_err());
     assert!(Image::parse(&payload(&[243, 183]), 183).is_err());
-    assert!(Image::parse(&payload(&[62, 183]), 183).is_err());
+    assert!(Image::parse(&payload(&[3, 183]), 183).is_err());
     let mut trailing = blob.clone();
     trailing.push(0);
     assert!(Image::parse(&trailing, 183).is_err());
@@ -217,6 +217,8 @@ fn merges_coalesced_firmware_ranges_and_preserves_handoff_ownership() {
     let blob = payload(&[243]);
     let image = Image::parse(&blob, 243).unwrap();
     let platform = Platform {
+        pci: [None; 2],
+        local_apic: None,
         isa: Isa::Riscv64,
         cpus: [13, 4].into_iter().collect(),
         clock_hz: 10_000_000,
@@ -282,6 +284,8 @@ fn hands_off_read_only_modules_with_distinct_padded_names() {
     let blob = payload(&[183]);
     let image = Image::parse(&blob, 183).unwrap();
     let platform = Platform {
+        pci: [None; 2],
+        local_apic: None,
         isa: Isa::Arm64,
         cpus: [0].into_iter().collect(),
         clock_hz: 1_000_000,
@@ -423,5 +427,21 @@ fn walks_both_architectures_and_checks_wx_and_device_attributes() {
             )
             .is_err()
         );
+    }
+}
+
+#[test]
+fn local_apic_maps_only_the_active_bsp_mmio_page() {
+    use glenda_loader::amd64::apic_window;
+    assert_eq!(apic_window(0xfee0_0900, 36), Ok(Some(0xfee0_0000)));
+    assert_eq!(apic_window(0xfee0_0d00, 48), Ok(None));
+    for invalid in [
+        0x900,
+        0xfee0_0800,
+        0xfee0_0100,
+        0xfee0_0901,
+        1 << 36 | 0x900,
+    ] {
+        assert!(apic_window(invalid, 36).is_err());
     }
 }

@@ -43,6 +43,10 @@ func (p *page) clone(t *task, flags, stack, ptid, tls, ctid uint64) int64 {
 	} else if flags&^(uint64(255)|0x100|vfork|pidfd|tidFlags) != 0 || flags&0x100 != 0 && flags&vfork == 0 {
 		return -38
 	}
+	group := p.groupSlot(t)
+	if share == 0 && viewCount[group] > 0 && int(viewCount[group]) > freeViews() {
+		return -12
+	}
 	pid := p.proc(2, flags&255, p.now()/10000000, owner, 0)
 	if pid < 0 {
 		return pid
@@ -101,6 +105,9 @@ func (p *page) clone(t *task, flags, stack, ptid, tls, ctid uint64) int64 {
 			return fd
 		}
 	}
+	if share == 0 {
+		copyViews(group, slot)
+	}
 	child := &tasks[slot]
 	*child = *t
 	child.usage = accounting{}
@@ -150,6 +157,9 @@ func (p *page) exit(t *task, status uint64) uint64 {
 	if p[22] == p[25] {
 		p.call(10, 15, p[25], 0, 0, 0)
 	}
+	if p.syncViews(p[21], 0, userLimit) < 0 || p.cutViews(p[21], 0, userLimit) < 0 {
+		return ^uint64(4)
+	}
 	p.files(16, 0, 0, 0, 0)
 	changedIO |= waiting
 	p.proc(4, status, 0, 0, 0)
@@ -166,6 +176,9 @@ func (p *page) exit(t *task, status uint64) uint64 {
 			}
 			if tasks[i].active {
 				p.abandonWait(&tasks[i])
+				if p.syncViews(i, 0, userLimit) < 0 || p.cutViews(i, 0, userLimit) < 0 {
+					return ^uint64(4)
+				}
 				p.files(16, 0, 0, 0, 0)
 			}
 			if p.core(17, 1, 0, 0, 0) < 0 || p.core(16, i, 0, 0, 0) < 0 {

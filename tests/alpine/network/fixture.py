@@ -205,7 +205,7 @@ def serve(root, command):
             scope.callback(server.shutdown)
         fixture.event("start")
         if fixture.interrupt:
-            require(Path(command[0]).name in ("qemu-system-riscv64", "qemu-system-aarch64"),
+            require(Path(command[0]).name in ("qemu-system-riscv64", "qemu-system-aarch64", "qemu-system-x86_64"),
                     "interruption requires a QEMU child")
         with subprocess.Popen(command) as child:
             if fixture.interrupt:

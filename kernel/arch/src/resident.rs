@@ -129,14 +129,24 @@ pub fn run(
     } else {
         0x1000_1000
     };
-    for (va, pa) in [
+    let mut present = [true; 2];
+    for (slot, (va, pa)) in [
         (BLK_VA, block_pa),
         (
             NET_VA & !(PAGE - 1),
             block_pa + (NET_VA & !(PAGE - 1) != BLK_VA) as u64 * PAGE,
         ),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let bar = if va == BLK_VA { BLOCK_BAR } else { NET_BAR };
+        // PCI has no transport aperture for an empty slot. Record absence
+        // for the management service, but never accept a malformed grant.
+        if PCI && !boot.memory().any(|r| r.va == bar) {
+            present[slot] = false;
+            continue;
+        }
         if !boot.memory().any(|r| {
             r.kind == MMIO
                 && (if PCI {
@@ -158,7 +168,7 @@ pub fn run(
     // or unrecognized disk still traverses normal driver admission and
     // teardown. Never issue I/O before the negotiated size matches.
     let mut volume = SMALL;
-    if bytes >= 4 << 30 {
+    if present[0] && bytes >= 4 << 30 {
         // SAFETY: The checked MMIO grant is already present in the boot
         // root. Read the two little-endian virtio-blk capacity words only
         // on the known modern block transport.
@@ -357,13 +367,13 @@ pub fn run(
             return Err("console admission");
         }
         console = true;
-        for (role, va) in [(BLK, BLK_VA), (NET, NET_VA)] {
+        for (slot, (role, va)) in [(BLK, BLK_VA), (NET, NET_VA)].into_iter().enumerate() {
             // SAFETY: The transport aperture lies inside a checked device
             // grant. Read only its identification registers before admission.
             let (magic, version, id) = if PCI {
-                // The loader verified both PCI IDs and the fixed BAR layout.
-                // Keep the management protocol's logical slot identifiers.
-                (0x74726976, 2, if role == BLK { 2 } else { 1 })
+                // The loader verifies the ID and BAR of each present device.
+                // ID zero denies admission before any driver can use a BAR.
+                (0x74726976, 2, if present[slot] { [2, 1][slot] } else { 0 })
             } else {
                 unsafe {
                     let mmio = va as *const u32;
@@ -630,13 +640,13 @@ impl Host {
                 // scheduling decision. Retry the faulting instruction under
                 // the same timer budget, after republishing the checked root.
                 let mut vm = self.vm.lock();
-                if vm.cow(address & !(PAGE - 1)).is_err() {
+                let Ok(private) = vm.cow(address & !(PAGE - 1)) else {
                     break trap;
-                }
+                };
                 if vm.resume_root() != root {
                     return Err("CoW changed private root");
                 }
-                copied += 1;
+                copied += u64::from(private);
             };
             args = [0; 4];
             op = match trap {
@@ -823,9 +833,19 @@ impl Host {
 
     fn mechanism(&self, op: u64, [a, b, c, d]: [u64; 4]) -> Reply {
         match op {
-            1 => self.vm.lock().map(a, b, c, d != 0).map(|()| 0),
+            1 => self.vm.lock().map(a, b, c, d).map(|()| 0),
             2 => self.vm.lock().unmap(a, b).map(|()| 0),
-            3 => self.vm.lock().protect(a, b, c).map(|()| 0),
+            3 if d > 1 => {
+                if !(1..SLOTS as u64).contains(&c) {
+                    return Err(-22);
+                }
+                let src = CONTEXTS.lock()[c as usize].root;
+                if src == 0 {
+                    return Err(-22);
+                }
+                self.vm.lock().alias_shared(a, b, src, d).map(|()| 0)
+            }
+            3 => self.vm.lock().protect(a, b, c, d == 1).map(|()| 0),
             4 | 5 => {
                 if b > LIMIT || c > LIMIT - b {
                     return Err(-14);
@@ -834,11 +854,27 @@ impl Host {
                 // data mapping and ends before control returns to caller.
                 let buf =
                     unsafe { core::slice::from_raw_parts_mut((LOAN + b) as *mut u8, c as usize) };
+                // d=1 populates a new shared file view. d=1+owner
+                // propagates successful VFS writes into existing views.
+                let target = if op == 4 && d > 1 {
+                    let slot = (d - 1) as usize;
+                    let root = CONTEXTS.lock().get(slot).ok_or(-22)?.root;
+                    if root == 0 {
+                        return Err(-22);
+                    }
+                    Some(root)
+                } else {
+                    None
+                };
                 let mut vm = self.vm.lock();
                 if op == 4 {
-                    vm.write(a, buf)?;
+                    let populate = if d == 1 { Some(vm.root()) } else { target };
+                    vm.write(a, buf, populate)?;
                 } else {
-                    vm.read(a, buf)?;
+                    if d == 1 {
+                        return vm.writeback(a, buf);
+                    }
+                    vm.read(a, buf, false)?;
                 }
                 Ok(0)
             }
@@ -950,7 +986,9 @@ impl Host {
                 glenda_committed(a, b);
                 Ok(0)
             }
-            23 => self.vm.lock().protection(a),
+            23 if c == 1 => self.vm.lock().written(a, b).map(|()| 0),
+            23 if c == 4 => self.vm.lock().discard(a, b).map(|()| 0),
+            23 => self.vm.lock().protection(a, b),
             24 => self.vm.lock().reserve_zero(a, b).map(|()| 0),
             21 => {
                 if a > self.layout.volume || b > LIMIT {

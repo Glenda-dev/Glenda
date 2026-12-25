@@ -25,7 +25,7 @@ pub struct Image<'a> {
 pub(crate) fn select(bytes: &[u8], machine: u16, kind: u16) -> Result<ElfBytes<'_, LittleEndian>> {
     let header = bytes.get(..8).ok_or("short FatELF")?;
     if header[..6] != [0xfa, 0x70, 0x0e, 0x1f, 1, 0]
-        || !(1..=2).contains(&header[6])
+        || !(1..=3).contains(&header[6])
         || header[7] != 0
     {
         return Err("bad FatELF header");
@@ -42,7 +42,7 @@ pub(crate) fn select(bytes: &[u8], machine: u16, kind: u16) -> Result<ElfBytes<'
         let start = word(&rec[8..16]);
         let size = word(&rec[16..24]);
         let isa = u16::from_le_bytes([rec[0], rec[1]]);
-        if !matches!(isa, abi::EM_AARCH64 | abi::EM_RISCV)
+        if !matches!(isa, abi::EM_X86_64 | abi::EM_AARCH64 | abi::EM_RISCV)
             || isa <= previous
             || start < end
             || !start.is_multiple_of(PAGE as usize)
@@ -86,10 +86,11 @@ impl<'a> Image<'a> {
     pub fn parse(bytes: &'a [u8], machine: u16) -> Result<Self> {
         let elf = select(bytes, machine, abi::ET_EXEC)?;
         let header = elf.ehdr;
-        if !header
-            .e_entry
-            .is_multiple_of(if machine == abi::EM_RISCV { 2 } else { 4 })
-        {
+        if !header.e_entry.is_multiple_of(match machine {
+            abi::EM_X86_64 => 1,
+            abi::EM_RISCV => 2,
+            _ => 4,
+        }) {
             return Err("unexpected kernel ELF profile");
         }
         let ph = elf.segments().ok_or("no kernel segments")?;

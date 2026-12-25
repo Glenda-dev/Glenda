@@ -3,13 +3,16 @@
 package guest
 
 func (p *page) ioctl(fd, cmd, arg uint64) int64 {
+	// Linux takes an unsigned int request. musl passes a signed int,
+	// which can arrive sign-extended for read-direction tty requests.
+	cmd = uint64(uint32(cmd))
 	var in, out uint64
 	switch cmd {
 	case 0x5401:
 		out = 36
 	case 0x5402, 0x5403, 0x5404:
 		in = 36
-	case 0x80045430, 0x540f, 0x541b, 0x5429, 0x5411:
+	case 0x80045430, 0x80045439, 0x540f, 0x541b, 0x5429, 0x5411:
 		out = 4
 	case 0x40045431, 0x5410, 0x5421:
 		in = 4
@@ -117,7 +120,7 @@ func (p *page) sigmask(t *task, how, set, old, size uint64) int64 {
 
 func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 	switch n {
-	case 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 33, 34, 35, 36, 37, 38, 43, 44, 45, 46, 48, 50, 52, 53, 54, 55, 78, 79, 80, 88, 276, 291, 439, 452:
+	case 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 33, 34, 35, 36, 37, 38, 43, 44, 45, 48, 50, 52, 53, 54, 55, 78, 79, 80, 88, 276, 291, 439, 452:
 		return p.fsops(n, a, b, c, d, e, f)
 	case 17:
 		r := p.files(13, b, 0, 0, 0)
@@ -209,6 +212,13 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		return p.sysinfo(a)
 	case 39, 40:
 		return p.mount(n, a, b, c, d, e)
+	case 46:
+		if liveViews == 0 {
+			return p.fsops(n, a, b, c, d, e, f)
+		}
+		return p.resizeFile(a, b)
+	case 47:
+		return p.allocateFile(a, b, c, d)
 	case 49:
 		k := p.path(a)
 		if k < 0 {
@@ -240,14 +250,17 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 	case 62:
 		return p.files(5, a, b, c, 0)
 	case 63, 64:
-		return p.readwrite(n-60, a, b, c, 0)
+		return p.fileTransfer(p.groupSlot(t), n-60, a, b, c, 0)
 	case 65, 66, 69, 70, 286, 287:
 		return p.vector(n, a, b, c, d, f)
 	case 67, 68:
-		return p.readwrite(n-49, a, b, c, d)
+		return p.fileTransfer(p.groupSlot(t), n-49, a, b, c, d)
 	case 81, 82, 83:
 		if n != 81 && p.files(17, a, 0, 0, 0) < 0 {
 			return -9
+		}
+		if r := p.syncViews(p.groupSlot(t), 0, userLimit); r < 0 {
+			return r
 		}
 		return p.core(19, 0, 0, 0, 0)
 	case 95:
@@ -371,11 +384,55 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 	case 214:
 		return p.heap(t.shared(), a)
 	case 215:
-		return p.core(2, a, round(b), 0, 0)
+		return p.unmapViews(p.groupSlot(t), a, b)
 	case 222:
 		return p.mmapFile(t.shared(), a, b, c, d, e, f)
 	case 226:
-		return p.core(3, a, round(b), c, 0)
+		return p.protectViews(p.groupSlot(t), a, b, c)
+	case 223:
+		if int64(c) < 0 || d > 5 {
+			return -22
+		}
+		if p.files(17, a, 0, 0, 0) < 0 {
+			return -9
+		}
+		return 0
+	case 227:
+		if a&4095 != 0 || a >= userLimit || b > userLimit-a || c&^7 != 0 || c&5 == 5 {
+			return -22
+		}
+		if b == 0 {
+			return 0
+		}
+		if r := p.core(23, a, round(b), 0, 0); r < 0 {
+			return -12
+		}
+		if r := p.syncViews(p.groupSlot(t), a, a+round(b)); r < 0 {
+			return r
+		}
+		if c&4 != 0 {
+			return p.core(19, 0, 0, 0, 0)
+		}
+		return 0
+	case 233:
+		if a&4095 != 0 || a >= userLimit || b > userLimit-a {
+			return -22
+		}
+		switch c {
+		case 0, 1, 2, 3, 4, 8, 14, 15, 16, 17:
+			if b == 0 {
+				return 0
+			}
+			mode := uint64(0)
+			if c == 4 {
+				mode = 4
+			}
+			if r := p.core(23, a, round(b), mode, 0); r < 0 {
+				return -12
+			}
+			return 0
+		}
+		return -22
 	case 258, 259:
 		if p[1] != 243 {
 			return -38

@@ -16,7 +16,7 @@ import time
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests/boot"))
-from media import firmware, TARGET, PLATFORMS  # noqa: E402
+from media import devices, firmware, TARGET, PLATFORMS  # noqa: E402
 
 IMAGE = TARGET / "image/glenda-alpine/release/universal"
 TRACE = re.compile(rb"GLENDA:TRACE t=(\d+) a=(\d+) b=0x([\da-f]+) c=0x([\da-f]+) d=0x([\da-f]+)\r?\n")
@@ -31,6 +31,12 @@ def require(ok, msg):
 def digest(path):
     with Path(path).open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def products(image, arch):
+    """A guest build exports its independent ELF products next to the ESP."""
+    root = image if (image / "bin").is_dir() else TARGET
+    return root / f"bin/glenda-{arch}-alpine/release/{arch}"
 
 
 def copy_layer(source, dest):
@@ -84,7 +90,7 @@ def credentials(arch):
     return json.loads(path.read_text())
 
 
-def login_reader(data):
+def login_reader(data, arch=None):
     """Match the authentic login task's no-echo transition and blocked read.
 
     BusyBox writes its password prompt *before* applying its new termios.
@@ -96,6 +102,7 @@ def login_reader(data):
     slot, pid = int(image[1]), int(image[2])
     prompt = data.find(b"Password:", image.end())
     require(prompt >= 0, "password prompt outside login")
+    ioctl, read = (16, 0) if arch == "x86_64" else (29, 63)
     disabled = confirmed = blocked = False
     for event in TRACE.finditer(data, prompt):
         if int(event[1]) != slot:
@@ -105,13 +112,13 @@ def login_reader(data):
         if op == 1014 and a == 0:  # successful terminal setting, fd / pid / ECHO
             disabled = b == pid and c == 0
             confirmed = blocked = False
-        elif op == 29 and a == 0 and b in (0x5402, 0x5403, 0x5404):
+        elif op == ioctl and a == 0 and b in (0x5402, 0x5403, 0x5404):
             confirmed = disabled and c == 0
             disabled = blocked = False
-        elif op == 1013 and a == 63 and b == pid:
+        elif op == 1013 and a == read and b == pid:
             require(confirmed, "login waiting for input without confirmed no-echo mode")
             blocked = True
-        elif op == 63 and a == 0:
+        elif op == read and a == 0:
             blocked = False
     return pid if blocked else None
 
@@ -149,18 +156,12 @@ class Guest:
             cmd = self.cmd_builder(self.arch, self.image, self.disk, self.directory)
         else:
             cmd = firmware(self.arch, media, self.directory, 1)
-            cmd += ["-global", "virtio-mmio.force-legacy=false",
-                    "-object", "rng-random,id=entropy,filename=/dev/urandom",
-                    "-device", "virtio-rng-device,rng=entropy,bus=virtio-mmio-bus.2"]
             if self.link:
                 require(not self.fixture and not self.capture, "ambiguous network backends")
-                cmd += self.link.args
+                prefix = devices(self.arch, None, netdev=None)
+                cmd += prefix + self.link.args + devices(self.arch, self.disk, netdev=None)[len(prefix):]
             else:
-                cmd += ["-netdev", "user,id=net0",
-                    "-device", "virtio-net-device,bus=virtio-mmio-bus.1,netdev=net0,mac=52:54:00:12:34:56"]
-            if self.disk:
-                cmd += ["-drive", f"if=none,format=raw,id=root,file={self.disk}",
-                        "-device", "virtio-blk-device,bus=virtio-mmio-bus.0,drive=root,serial=glenda-root"]
+                cmd += devices(self.arch, self.disk)
         if self.capture:
             cmd += ["-object", f"filter-dump,id=dump,netdev=net0,file={self.directory/'wire.pcap'}"]
         cmd.extend(self.extra)
@@ -241,7 +242,7 @@ class Guest:
         start = self.sent[-1]["offset"]
         self.expect("Password:", 15)
         deadline = time.monotonic() + 15
-        while login_reader(self.serial[start:]) is None:
+        while login_reader(self.serial[start:], self.arch) is None:
             require(time.monotonic() < deadline and self.receive(0.25),
                     "login did not reach a protected terminal read")
         self.send(credentials(self.arch)[name], secret=True)

@@ -10,7 +10,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "tests/boot"))
-from media import PLATFORMS, firmware  # noqa: E402
+from media import PLATFORMS, devices, firmware  # noqa: E402
 
 
 def command(arch, image, disk, temporary, memory_mib=16384, persist=False, trace_events=None):
@@ -31,22 +31,14 @@ def command(arch, image, disk, temporary, memory_mib=16384, persist=False, trace
         raise ValueError("QEMU drive paths cannot contain commas")
     args = firmware(arch, media, temporary, 1)
     args[args.index("-m") + 1] = str(memory_mib)
-    args.extend(["-accel", "tcg"])
+    if "-accel" not in args:
+        args.extend(["-accel", "tcg"])
     if trace_events:
         events = trace_events.resolve(strict=True)
         if not events.is_file() or "," in str(events):
             raise ValueError("invalid QEMU trace events file")
         args.extend(["-trace", f"events={events}"])
-    overlay = "" if persist else "snapshot=on,"
-    return args + [
-        "-global", "virtio-mmio.force-legacy=false",
-        "-object", "rng-random,id=entropy,filename=/dev/urandom",
-        "-device", "virtio-rng-device,rng=entropy,bus=virtio-mmio-bus.2",
-        "-netdev", "user,id=net0",
-        "-device", "virtio-net-device,bus=virtio-mmio-bus.1,netdev=net0,mac=52:54:00:12:34:56",
-        "-drive", f"if=none,format=raw,id=root,{overlay}file={disk}",
-        "-device", "virtio-blk-device,bus=virtio-mmio-bus.0,drive=root,serial=glenda-root",
-    ]
+    return args + devices(arch, disk, snapshot=not persist)
 
 
 def main():

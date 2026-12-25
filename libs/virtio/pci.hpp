@@ -2,13 +2,12 @@
 #include <stdint.h>
 
 namespace virtio {
-// The loader checks the modern-only PCI device ID, all four capability
-// ranges in BAR4 and notify_off_multiplier=4. Translate the split-ring
-// drivers' register interface to PCI's actual field widths and offsets.
-template <uint16_t Device> class PciIo {
-  static_assert(Device == 1 || Device == 2);
+class PciBar {
   volatile uint8_t *bar;
 
+public:
+  explicit PciBar(volatile uint32_t *registers)
+      : bar(reinterpret_cast<volatile uint8_t *>(registers)) {}
   template <class T> T load(unsigned offset) const {
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
     auto value = *reinterpret_cast<volatile T *>(bar + offset);
@@ -20,10 +19,24 @@ template <uint16_t Device> class PciIo {
     *reinterpret_cast<volatile T *>(bar + offset) = value;
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
   }
+};
+
+// The loader checks the modern-only PCI device ID, all four capability
+// ranges in BAR4 and notify_off_multiplier=4. Translate the split-ring
+// drivers' register interface to PCI's actual field widths and offsets.
+template <uint16_t Device, class Bar = PciBar> class PciIo {
+  static_assert(Device == 1 || Device == 2);
+  Bar bar;
+  template <class T> T load(unsigned offset) const {
+    return bar.template load<T>(offset);
+  }
+  template <class T> void store(unsigned offset, T value) {
+    bar.template store<T>(offset, value);
+  }
 
 public:
-  explicit PciIo(volatile uint32_t *registers)
-      : bar(reinterpret_cast<volatile uint8_t *>(registers)) {}
+  explicit PciIo(volatile uint32_t *registers) : bar(registers) {}
+  explicit PciIo(Bar registers) : bar(registers) {}
   uint32_t read32(unsigned offset) const {
     switch (offset) {
     case 0:

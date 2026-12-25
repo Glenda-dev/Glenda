@@ -7,43 +7,84 @@
 #include <new>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <virtio/pci.hpp>
 
 using namespace virtio::block;
 
 struct Qtest {
   unsigned base;
-  unsigned command(const char *name, unsigned offset, unsigned value = 0) {
+
+  static unsigned command(const char *name, unsigned address,
+                          unsigned value = 0) {
     char line[128];
-    if (name[0] == 'r')
-      std::printf("readl 0x%x\n", base + offset);
+    if (name[0] == 'r' || name[0] == 'i')
+      std::printf("%s 0x%x\n", name, address);
     else
-      std::printf("writel 0x%x 0x%x\n", base + offset, value);
+      std::printf("%s 0x%x 0x%x\n", name, address, value);
     std::fflush(stdout);
     assert(std::fgets(line, sizeof line, stdin) &&
            !std::strncmp(line, "OK", 2));
     return std::strtoul(line + 2, nullptr, 0);
   }
-  unsigned read32(unsigned offset) {
+  template <class T> T load(unsigned offset) const {
     // Pace status polls against the separate QEMU process during host fsync.
-    if (offset == 0x70)
+    if ((sizeof(T) == 4 && offset == 0x70) || (sizeof(T) == 1 && offset == 20))
       usleep(500);
-    return command("readl", offset);
+    return command(sizeof(T) == 4   ? "readl"
+                   : sizeof(T) == 2 ? "readw"
+                                    : "readb",
+                   base + offset);
   }
-  void write32(unsigned offset, unsigned value) {
-    command("writel", offset, value);
+  template <class T> void store(unsigned offset, T value) {
+    command(sizeof(T) == 4   ? "writel"
+            : sizeof(T) == 2 ? "writew"
+                             : "writeb",
+            base + offset, value);
   }
+  uint32_t read32(unsigned offset) { return load<uint32_t>(offset); }
+  void write32(unsigned offset, uint32_t value) { store(offset, value); }
 };
 
-int main(int argc, char **argv) {
-  assert(argc == 4);
-  Qtest io{unsigned(std::strtoul(argv[2], nullptr, 0))};
+static void configure(Qtest bar) {
+  // Q35 slot 4, PCI function 0, with the CPU stopped before OVMF.
+  auto read = [](unsigned off) {
+    Qtest::command("outl", 0xcf8, 0x80002000 + off);
+    return Qtest::command("inl", 0xcfc);
+  };
+  auto write = [](unsigned off, unsigned value) {
+    Qtest::command("outl", 0xcf8, 0x80002000 + off);
+    Qtest::command("outl", 0xcfc, value);
+  };
+  assert(read(0) == 0x10421af4);
+  unsigned seen = 0, count = 0;
+  for (auto pos = read(0x34) & 255; pos;) {
+    assert(++count <= 48 && pos >= 0x40 && pos % 4 == 0);
+    auto cap = read(pos);
+    auto kind = cap >> 24;
+    if ((cap & 255) == 9 && kind >= 1 && kind <= 4) {
+      constexpr unsigned offsets[] = {0, 0, 0x3000, 0x1000, 0x2000};
+      assert((read(pos + 4) & 255) == 4 && read(pos + 8) == offsets[kind] &&
+             read(pos + 12) == 4096 && !(seen & (1u << kind)));
+      if (kind == 2)
+        assert(read(pos + 16) == 4);
+      seen |= 1u << kind;
+    }
+    pos = (cap >> 8) & 255;
+  }
+  assert(seen == 30);
+  write(0x20, bar.base);
+  write(0x24, 0);
+  write(4, 0x406);
+}
+
+template <class IO> void exercise(IO io, const char *path, uint64_t ram) {
   // Wait for QEMU to create the RAM backend before opening it.
   assert(io.read32(8) == 2);
   constexpr unsigned offset = 16 << 20;
-  const uint64_t base = std::strtoull(argv[3], nullptr, 0) + offset;
-  int fd = open(argv[1], O_RDWR);
+  const uint64_t base = ram + offset;
+  int fd = open(path, O_RDWR);
   assert(fd >= 0);
-  constexpr size_t span = 4096 + Resident<Qtest>::windowBytes;
+  constexpr size_t span = 4096 + Resident<IO>::windowBytes;
   void *mapping =
       mmap(nullptr, span, PROT_READ | PROT_WRITE, MAP_SHARED, fd, offset);
   assert(mapping != MAP_FAILED);
@@ -99,9 +140,9 @@ int main(int argc, char **argv) {
   assert(io.read32(0x44) == 0);
   Control control{};
   control.dma = base + 4096;
-  control.bytes = Resident<Qtest>::windowBytes;
+  control.bytes = Resident<IO>::windowBytes;
   auto call = [&](uint64_t reason, uint64_t arg) {
-    return Resident<Qtest>::invoke(io, memory, control, reason, arg);
+    return Resident<IO>::invoke(io, memory, control, reason, arg);
   };
   constexpr int64_t capacity = 256 << 20, chunk = 1 << 20;
   assert(call(3, base) == capacity);
@@ -130,7 +171,19 @@ int main(int argc, char **argv) {
   assert(call(7, 0) == 0 && !io.read32(0x44));
   munmap(mapping, span);
   std::fprintf(stderr,
-               "modern MMIO, depth %u, %lu sectors, "
+               "modern virtio, depth %u, %lu sectors, "
                "read/write/flush/256 MiB readback/reset passed\n",
                unsigned(depth), static_cast<unsigned long>(sectors));
+}
+
+int main(int argc, char **argv) {
+  assert(argc == 5);
+  Qtest io{unsigned(std::strtoul(argv[2], nullptr, 0))};
+  auto ram = std::strtoull(argv[3], nullptr, 0);
+  if (!std::strcmp(argv[4], "x86_64")) {
+    configure(io);
+    exercise(virtio::PciIo<2, Qtest>(io), argv[1], ram);
+  } else {
+    exercise(io, argv[1], ram);
+  }
 }

@@ -23,6 +23,7 @@ static mut glenda_tss: [u8; 104] = [0; 104];
 unsafe extern "C" {
     static glenda_vectors: [u64; 33];
     fn glenda_syscall();
+    fn glenda_spurious();
 }
 fn read(msr: u32) -> u64 {
     let (lo, hi): (u32, u32);
@@ -59,6 +60,8 @@ pub(super) fn init() -> bool {
             let e = entry as u128;
             IDT[i] = (e & 65535) | 0x8e0000080000 | ((e & !65535) << 32);
         }
+        let e = glenda_spurious as *const () as u128;
+        IDT[255] = (e & 65535) | 0x8e0000080000 | ((e & !65535) << 32);
         asm!("lgdt [{gdt}]","push 8","lea rax,[rip+2f]","push rax","retfq",
             "2:","mov ax,16","mov ss,ax","mov ds,ax","mov es,ax",
             "xor eax,eax","mov fs,ax","mov gs,ax","mov ax,40","ltr ax","lidt [{idt}]",
@@ -76,85 +79,6 @@ pub(super) fn init() -> bool {
     true
 }
 
-pub const TIMER_CAUSE: u64 = 32;
-static HZ: AtomicU64 = AtomicU64::new(0);
-static BUDGET: AtomicBool = AtomicBool::new(false);
-static DEADLINE: AtomicU64 = AtomicU64::new(0);
-pub fn setup_timer(boot: &BootInfo<'_>) -> Result<(), &'static str> {
-    HZ.store(boot.clock_hz(), Ordering::Relaxed);
-    // Use the BSP's legacy interrupt path. No AP startup or I/O APIC users.
-    let base = read(0x1b);
-    if base & 0x400 != 0 {
-        return Err("x2apic active");
-    }
-    write(0x1b, base & !0x800);
-    for (a, b) in [
-        (0x20, 0x11),
-        (0xa0, 0x11),
-        (0x21, 32),
-        (0xa1, 40),
-        (0x21, 4),
-        (0xa1, 2),
-        (0x21, 1),
-        (0xa1, 1),
-        (0x21, 255),
-        (0xa1, 255),
-    ] {
-        output(a, b)
-    }
-    Ok(())
-}
-pub fn arm_timer(deadline: u64) -> Result<(), &'static str> {
-    let hz = HZ.load(Ordering::Relaxed);
-    let count = (u128::from(deadline.saturating_sub(ticks())) * 1193182)
-        .div_ceil(hz.into())
-        .clamp(2, 65535) as u16;
-    DEADLINE.store(deadline, Ordering::Relaxed);
-    output(0x43, 0x30);
-    output(0x40, count as u8);
-    output(0x40, (count >> 8) as u8);
-    output(0x21, 254);
-    Ok(())
-}
-pub fn stop_timer() -> Result<(), &'static str> {
-    output(0x21, 255);
-    DEADLINE.store(0, Ordering::Relaxed);
-    Ok(())
-}
-pub fn acknowledge_timer() -> Result<(), &'static str> {
-    let deadline = DEADLINE.load(Ordering::Relaxed);
-    stop_timer()?;
-    output(0x20, 32);
-    if BUDGET.load(Ordering::Relaxed) {
-        while ticks() < deadline {
-            core::hint::spin_loop()
-        }
-    }
-    Ok(())
-}
-pub fn wait_until_timer(deadline: u64) -> Result<(), &'static str> {
-    while ticks() < deadline {
-        arm_timer(deadline)?;
-        // SAFETY: IRQ0 is the only enabled source, no lost wake between STI and HLT.
-        unsafe { asm!("sti", "hlt", "cli") }
-    }
-    stop_timer()
-}
-pub fn enable_preemption() {
-    BUDGET.store(true, Ordering::Relaxed);
-    // SAFETY: Timer handler and budget are installed.
-    unsafe { asm!("sti") }
-}
-pub fn disable_preemption() {
-    // SAFETY: Kernel callers own interrupt state.
-    unsafe { asm!("cli") }
-    BUDGET.store(false, Ordering::Relaxed)
-}
-#[unsafe(no_mangle)]
-extern "C" fn glenda_x86_irq() {
-    if BUDGET.load(Ordering::Relaxed) {
-        crate::preempt::glenda_budget_irq()
-    } else {
-        let _ = acknowledge_timer();
-    }
-}
+#[path = "apic.rs"]
+mod apic;
+pub use apic::*;

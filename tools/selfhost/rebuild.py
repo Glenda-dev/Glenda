@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""Build from GitHub inside Glenda, export verified media, then reboot each slice.
+
+A fresh volume.py disk must carry the signed tool mirror and the inputs.py
+payload for the published commit. Only the bootstrap and shutdown use the
+serial console. Send source, toolchain and build commands over SSH.
+"""
+import argparse
+import os
+from pathlib import Path
+import re
+import subprocess as sp
+import sys
+import time
+
+sys.dont_write_bytecode = True
+from run import command
+import ssh
+from console import Guest, IMAGE, TARGET, copy_layer, digest, require
+import accept as alpine
+from rootfs import VERSION
+
+REMOTE = "https://github.com/Glenda-dev/Glenda.git"
+WORK = "/opt/work"
+SOURCE = WORK + "/src"
+UNIVERSAL = "image/glenda-alpine/release/universal"
+APK = ("apk --no-network --no-cache --no-progress --repositories-file /dev/null "
+       "-X /opt/apk/main -X /opt/apk/community add $(cat /opt/apk/packages.txt)")
+
+
+def image_path(arches):
+    return UNIVERSAL if len(arches) > 1 else f"image/glenda-{arches[0]}-alpine/release/{arches[0]}"
+
+
+def check_volume(disk, log):
+    with log.open("xb") as stream:
+        sp.run(["e2fsck", "-fn", disk], stdout=stream, stderr=sp.STDOUT, check=True)
+
+
+def checkout(commit, resume=False):
+    # Do not let a branch update during the boot silently change the build.
+    fetch = "test -d src/.git" if resume else (
+        "test ! -e src && git -c pack.threads=1 -c index.threads=1 -c http.version=HTTP/1.1 "
+        f"clone --depth=1 --branch next --single-branch {REMOTE} src")
+    return (f"set -eu; cd {WORK}; {fetch}; cd src; "
+            f'test "$(git remote get-url origin)" = "{REMOTE}"; '
+            f'test "$(git rev-parse --verify HEAD)" = {commit}; '
+            'test -z "$(git status --porcelain)"; git fsck --no-dangling; git rev-parse HEAD; sync')
+
+
+def install(guest, arch, resume):
+    guest.expect("/ # ", 480)
+    guest.command("echo nameserver 10.0.2.3 > /etc/resolv.conf")
+    guest.expect("/ # ")
+    guest.command(f"apk verify /opt/apk/main/{arch}/APKINDEX.tar.gz /opt/apk/community/{arch}/APKINDEX.tar.gz", 180)
+    guest.expect("/ # ")
+    if not resume:
+        guest.command("test ! -e /opt/work/src && ! apk info -e cargo")
+        guest.expect("/ # ")
+    _, output = guest.command(APK, 1800)
+    require("OK:" in output and "ERROR:" not in output, "apk installation failed")
+    if not resume:
+        require("Installing cargo " in output and "Installing git " in output, "missing in-guest tools")
+    guest.expect("/ # ")
+    guest.command("apk info -e git cargo rust rust-src lld23 go dropbear && sync", 240)
+
+
+def run_build(client, args, report):
+    versions = client.run("set -e; uname -m; apk --version; git --version; rustc --version; go version; df -h /", timeout=180)
+    require(versions.returncode == 0 and versions.stdout.splitlines()[0].decode() == args.arch, "wrong builder")
+    report["tools"] = versions.stdout.decode().splitlines()
+    print("Toolchain installed", *report["tools"], sep="\n", flush=True)
+    git = client.run(checkout(args.commit, args.resume), timeout=900)
+    (args.output/"git.log").write_bytes(git.stdout + git.stderr)
+    require(git.returncode == 0 and git.stdout.splitlines()[-1].decode() == args.commit, "GitHub checkout failed")
+    print("GitHub HEAD", args.commit, flush=True)
+    report["git_log_sha256"] = digest(args.output/"git.log")
+    script = "guest-build.sh " + " ".join(args.targets)
+    if args.linux:
+        script = "linux-build.sh " + args.arch
+    start = time.monotonic()
+    with (args.output/"build.log").open("xb") as out:
+        result = client.run(f"cd {SOURCE} && exec bash tools/selfhost/{script}", timeout=args.timeout, log=out)
+    report["build_seconds"] = round(time.monotonic()-start, 2)
+    report["build_exit"] = result.returncode
+    report["build_log_sha256"] = digest(args.output/"build.log")
+    require(result.returncode == 0, f"guest build exited {result.returncode}, inspect build.log")
+    if args.linux:
+        return
+    directory = SOURCE + "/target/" + image_path(args.targets)
+    check = client.run(f"cd {directory} && sha256sum glenda.img && sync", timeout=480)
+    require(check.returncode == 0 and re.fullmatch(rb"[a-f0-9]{64}  glenda.img\n", check.stdout),
+            "no guest-built image digest")
+    report["image"] = check.stdout.split()[0].decode()
+
+
+def build(args, report):
+    disk = args.disk
+    check_volume(disk, args.output/"before.fsck")
+    with ssh.Forward() as channel:
+        def launch(arch, image, disk, temporary):
+            return channel.forward(command(arch, image, disk, temporary, memory_mib=args.memory_mib, persist=True))
+
+        with Guest(args.arch, args.output/"builder", disk, args.image, cmd_builder=launch) as guest:
+            print("Booting builder", args.arch, flush=True)
+            try:
+                install(guest, args.arch, args.resume)
+                with channel.connect(guest) as client:
+                    run_build(client, args, report)
+            finally:
+                if guest.proc.poll() is None:
+                    guest.expect("/ # ", 120)
+                    guest.command("sync", 360)
+                    guest.expect("/ # ")
+                    guest.send("exit 0")
+                    guest.finish(360)
+        require(b"GLENDA:FLUSH status=0" in guest.serial and b"GLENDA:FAIL" not in guest.serial,
+                "builder shutdown failure")
+    check_volume(disk, args.output/"after.fsck")
+    report["builder"] = alpine.read(args.output/"builder/result.json")
+    report["bootstrap"] = alpine.read(args.output/"builder/launch.json")["image"]
+
+
+def extract(disk, image, arches):
+    """Export a fixed list, never the checkout, credentials, keys or whole volume."""
+    image.mkdir(mode=0o700)
+    def copy(root, path):
+        dest = image / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open("xb") as output:
+            sp.run(["debugfs", "-R", f"cat {root}/{path}", disk], check=True,
+                   stdout=output, stderr=sp.PIPE)
+        require(dest.stat().st_size > 0, "missing guest artifact " + path)
+
+    media = SOURCE + "/target/" + image_path(arches)
+    for name in ("boot.index", "bindings.json", "slices.json", "glenda.img", "kernel.fatelf"):
+        copy(media, name)
+    index = alpine.read(image/"boot.index")
+    require(set(alpine.read(image/"slices.json")) == set(arches), "unexpected guest slices")
+    modules = index["modules"]
+    require(len(modules) == 24 and len({m["file"] for m in modules}) == len(modules), "module set")
+    for item in modules:
+        require(re.fullmatch("m[0-9]{7}[.]fat", item["file"])
+                and re.fullmatch("[a-z][a-z0-9-]+", item["name"]), "bad module identity")
+        copy(media, item["file"])
+    for arch in arches:
+        copy(media, alpine.media.PLATFORMS[arch][1])
+        root = f"bin/glenda-{arch}-alpine/release/{arch}"
+        copy(SOURCE+"/target", root+"/system/kernel.elf")
+        for item in modules:
+            copy(SOURCE+"/target", f"{root}/kernel/{item['name']}/module.elf")
+    return alpine.inspect(image, arches)
+
+
+def reboot(arch, image, output, product):
+    folder = output/arch
+    folder.mkdir(mode=0o700)
+    disk = folder/"trial.ext4"
+    source = TARGET/"alpine"/arch/"system.ext4"
+    copy_layer(source, disk)
+    with Guest(arch, folder/"boot", disk, image) as guest:
+        guest.expect("/ # ", 180)
+        _, output = guest.command("uname -m && cat /etc/alpine-release && apk --version")
+        require(arch in output.splitlines() and VERSION in output.splitlines()
+                and "apk-tools " in output, "guest-built image did not reach Alpine")
+        guest.expect("/ # ")
+        guest.command("echo rebooted > /var/tmp/selfhost && sync")
+        guest.expect("/ # ")
+        guest.send("exit 0")
+        guest.finish(120)
+    alpine.verify_services(bytes(guest.serial), product)
+    require(b"GLENDA:ROOT_AUTHORIZED epoch=" in guest.serial and b"GLENDA:FLUSH status=0" in guest.serial
+            and b"GLENDA:FAIL" not in guest.serial, "reboot failed")
+    check_volume(disk, folder/"reboot.fsck")
+    require(sp.check_output(["debugfs", "-R", "cat /var/tmp/selfhost", disk], stderr=sp.PIPE)
+            == b"rebooted\n", "reboot sentinel missing")
+    record = alpine.read(folder/"boot/launch.json")
+    require(record["image"] == product["image"] and record["manifest"] == product["manifest"]
+            and record["layer"] == digest(source), "wrong reboot input")
+    disk.unlink()
+    return dict(status="pass", image=record["image"], serial=digest(folder/"boot/serial.log"), fsck=0)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("arch", choices=alpine.SUPPORTED)
+    parser.add_argument("--targets", nargs="+", choices=alpine.SUPPORTED, default=list(alpine.SUPPORTED))
+    parser.add_argument("--commit", required=True, help="full published commit on next")
+    parser.add_argument("--image", type=Path, default=IMAGE)
+    parser.add_argument("--disk", type=Path, required=True, help="private writable volume.py disk")
+    parser.add_argument("--output", type=Path, required=True, help="new private report directory under target")
+    parser.add_argument("--memory-mib", type=int, default=20480)
+    parser.add_argument("--timeout", type=int, default=86400)
+    parser.add_argument("--resume", action="store_true", help="resume an interrupted in-guest build at the same revision")
+    parser.add_argument("--linux", action="store_true", help="run the Linux compilation challenge on a separate volume")
+    args = parser.parse_args()
+    os.umask(0o077)
+    require(not args.linux or args.arch in ("aarch64", "x86_64"), "unsupported Linux build target")
+    args.output = args.output.absolute()
+    args.disk = args.disk.resolve(strict=True)
+    require(args.output.is_relative_to(TARGET) and args.output == args.output.resolve(), "unsafe output path")
+    require(re.fullmatch("[a-f0-9]{40}", args.commit) and len(set(args.targets)) == len(args.targets),
+            "invalid revision or duplicate target")
+    require(args.disk.is_file() and args.disk.stat().st_mode & 0o077 == 0, "use a private disk")
+    if not args.resume:
+        remote = sp.check_output(["git", "ls-remote", "--exit-code", REMOTE, "refs/heads/next"],
+                                 text=True, timeout=90)
+        require(remote.split() == [args.commit, "refs/heads/next"], "publish the selected commit before cloning")
+    args.output.mkdir(parents=True, mode=0o700)
+    report = dict(remote=REMOTE, commit=args.commit, arch=args.arch, memory_mib=args.memory_mib,
+                  resume=args.resume, workload="linux" if args.linux else "glenda", status="failed")
+    try:
+        build(args, report)
+        if not args.linux:
+            image = args.output/"media"
+            product = extract(args.disk, image, args.targets)
+            require(report["image"] == product["image"] != report["bootstrap"], "image provenance mismatch")
+            alpine.write(args.output/"product.json", product)
+            report["product_sha256"] = digest(args.output/"product.json")
+            report["reboot"] = {}
+            for arch in args.targets:
+                report["reboot"][arch] = reboot(arch, image, args.output, product)
+                print("Rebooted guest-built Glenda", arch, flush=True)
+        report["status"] = "pass"
+    finally:
+        alpine.write(args.output/"report.json", report)
+    print(report["status"], args.output/"report.json", flush=True)
+
+
+if __name__ == "__main__":
+    main()

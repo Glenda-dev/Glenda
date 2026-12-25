@@ -28,9 +28,14 @@ def check(arch, root, image):
     binary = build(arch, root)
     accounting = build(arch, root, "accounting")
     disk = root / "root.ext4"
-    prepare_layer(arch, disk, None, {"/events": binary, "/accounting": accounting})
+    extras = {"/events": binary, "/accounting": accounting}
+    if arch == "x86_64":
+        extras["/x86"] = build(arch, root, "x86")
+    prepare_layer(arch, disk, None, extras)
     with Guest(arch, root / "boot", disk, image=image) as g:
         command(g, "uname -m", arch)
+        if arch == "x86_64":
+            command(g, "/x86", "AMD64 TLS stat signal XMM passed")
         command(g, "/events", "eventfd and epoll passed", timeout=30)
         command(g, "/accounting", "pidfd waitid accounting passed", timeout=45)
         command(g, "sync")
@@ -43,6 +48,8 @@ def check(arch, root, image):
     with (root / "fsck.log").open("wb") as out:
         sp.run(["e2fsck", "-fn", disk], check=True, stdout=out, stderr=sp.STDOUT)
     report = dict(arch=arch, image=digest(image / "glenda.img"), events=digest(binary), accounting=digest(accounting), status="pass")
+    if arch == "x86_64":
+        report["x86"] = digest(extras["/x86"])
     (root / "report.json").write_text(json.dumps(report, indent=2) + "\n")
 
 
@@ -51,10 +58,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("label")
     parser.add_argument("--image", type=Path, required=True)
+    parser.add_argument("--arch", nargs="+", choices=("aarch64", "riscv64", "x86_64"), default=["aarch64", "riscv64"])
     args = parser.parse_args()
     require(args.label.isalnum(), "alphanumeric label only")
     failures = []
-    for arch in ("aarch64", "riscv64"):
+    for arch in args.arch:
         try:
             check(arch, WORK / args.label / arch, args.image.resolve())
         except Exception as error:

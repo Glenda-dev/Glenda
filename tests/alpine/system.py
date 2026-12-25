@@ -82,6 +82,12 @@ def boot(arch, directory, program):
     entry, loader, sp = next((a,b,c) for n,a,b,c in primary if n == 1001)
     phdr, nph, base = next((a,b,c) for n,a,b,c in primary if n == 1002)
     first, pc, tls = next((a,b,c) for n,a,b,c in primary if n == 1000)
+    if arch == "x86_64":
+        # musl establishes the initial thread pointer through its first syscall.
+        num, operation, base_fs, rc = next(row for row in primary if row[0] < 1000)
+        require(first == num == 158 and operation == 0x1002 and rc == 0
+                and tls == 0 and 0 < base_fs < 1 << 47, "missing initial ARCH_SET_FS")
+        tls = base_fs
     require(all((entry,loader,sp,phdr,nph,base,pc,tls)) and sp % 16 == 0 and
             first == next(n for n,a,b,c in primary if n < 1000) and
             all(aux.get(k) == v for k,v in ((3,phdr),(4,56),(5,nph),(6,4096),(7,base),(9,entry)))
@@ -166,7 +172,7 @@ def shell(guest, token):
     # install its own disposition and actually block before signalling it.
     guest.send("sleep 30 & j=$!")
     guest.expect("path=/bin/sleep detail=", 15)
-    guest.expect("a=1013 b=0x65 ", 15)
+    guest.expect("a=1013 b=0x23 " if guest.arch == "x86_64" else "a=1013 b=0x65 ", 15)
     command(guest, 'kill -TERM "$j"; wait "$j"', status=143)
     unix = command(guest, f"{PROBE} unix {token}", rf"^GLENDA:PROBE PASS unix {token}$")
     short = int(find(r"^GLENDA:PROBE EINTR short-write=(\d+)$", unix)[1])
@@ -202,7 +208,7 @@ def session(guest, user, uid):
     return details
 
 
-def check_login_inputs(directory, sessions):
+def check_login_inputs(directory, sessions, arch=None):
     """Replay each terminal transition strictly before the redacted input."""
     inputs = read(directory/"input.json")
     data = (directory/"serial.log").read_bytes()
@@ -221,7 +227,7 @@ def check_login_inputs(directory, sessions):
         sid = sessions[key]["sid"]
         require(type(sid) is int and sid > 1 and sid not in seen, "invalid or repeated login session")
         require(type(start) is int and type(end) is int and previous <= start < end <= len(data)
-                and login_reader(data[start:end]) == sid, "login read or session mismatch")
+                and login_reader(data[start:end], arch) == sid, "login read or session mismatch")
         # The same getty must have exec'd login, even if a later user
         # reuses the task slot. Never search outside this input interval.
         getty = images(previous, start, b"/sbin/getty")
@@ -264,7 +270,7 @@ def initialize(guest, token, identity):
     guest.send("sleep 30")
     # Match an actual blocked nanosleep. Sending Ctrl-C at command echo
     # would race the shell's tcsetpgrp and could interrupt the wrong task.
-    guest.expect(b"a=1013 b=0x65 ", 15)
+    guest.expect("a=1013 b=0x23 " if guest.arch == "x86_64" else "a=1013 b=0x65 ", 15)
     guest.send(b"\x03")
     guest.expect("~$ ", 10)
     command(guest, "echo INTERRUPT-$?", r"^INTERRUPT-130$")
@@ -314,6 +320,13 @@ def missing_root(arch, directory, image):
     return "root device unavailable"
 
 
+def required_calls(arch):
+    # pipe(2), read, write, kill, rt_sigreturn, fork or clone, execve, wait4
+    if arch == "x86_64":
+        return (22, 0, 1, 62, 15, 57, 59, 61)
+    return (59, 63, 64, 129, 139, 220, 221, 260)
+
+
 def check(arch, directory, image=IMAGE, offline=True):
     del offline
     directory = directory.resolve()
@@ -331,7 +344,7 @@ def check(arch, directory, image=IMAGE, offline=True):
     if arch == "riscv64":
         require(a["syscalls"].get(258,0) >= 4 and a["syscalls"].get(259,0),
                 "missing RISC-V CPU discovery and I-cache checks")
-    require(a["cow"] > 0 and all(n in a["syscalls"] for n in (59,63,64,129,139,220,221,260)),
+    require(a["cow"] > 0 and all(n in a["syscalls"] for n in required_calls(arch)),
             "missing Unix trap, signal return or CoW")
     require(any(n == 1011 and b == 37<<8 for _,n,a1,b,c in events)
             and any(n == 1011 and b == 15 for _,n,a1,b,c in events)
@@ -355,7 +368,7 @@ def check(arch, directory, image=IMAGE, offline=True):
     console = (directory / "B/console.log").read_bytes()
     errors = re.findall(rb"^.*(?:\[\s*!!\s*\]|\bERROR\b|\bfailed\b|\bWARNING\b).*$",console,re.M)
     require(not errors, "OpenRC errors, inspect B/console.log")
-    check_login_inputs(directory/"B", b2)
+    check_login_inputs(directory/"B", b2, arch)
     snapshot = mount_snapshot(directory/"B", report["A1"]["mount_evidence"])
     require(b1["mounts"] == snapshot["mounts"], "B mount table changed in serial")
     b1.update(mount_evidence=snapshot["mount_evidence"], boot=b, runlevels={name:dict(pid=pid, status=exits[pid]) for pid,name in stages},
@@ -374,7 +387,7 @@ def check(arch, directory, image=IMAGE, offline=True):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("arch", choices=("aarch64","riscv64"))
+    parser.add_argument("arch", choices=("aarch64","riscv64","x86_64"))
     parser.add_argument("directory", type=Path)
     parser.add_argument("--image", type=Path, default=IMAGE)
     args = parser.parse_args()

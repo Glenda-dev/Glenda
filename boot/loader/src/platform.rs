@@ -6,6 +6,7 @@ use fdt::Fdt;
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum Isa {
+    X86_64,
     Riscv64,
     Arm64,
 }
@@ -13,12 +14,14 @@ pub enum Isa {
 impl Isa {
     pub const fn machine(self) -> u16 {
         match self {
+            Self::X86_64 => elf::abi::EM_X86_64,
             Self::Riscv64 => elf::abi::EM_RISCV,
             Self::Arm64 => elf::abi::EM_AARCH64,
         }
     }
     pub const fn uart(self) -> u64 {
         match self {
+            Self::X86_64 => 0, // COM1 uses port I/O.
             Self::Riscv64 => 0x1000_0000,
             Self::Arm64 => 0x0900_0000,
         }
@@ -26,7 +29,7 @@ impl Isa {
     pub const fn va_bits(self) -> u8 {
         match self {
             Self::Riscv64 => 39,
-            Self::Arm64 => 48,
+            Self::Arm64 | Self::X86_64 => 48,
         }
     }
 }
@@ -40,12 +43,15 @@ pub struct Platform {
     pub gic: Option<Gic>,
     pub diagnostic_mmio: Option<u64>,
     pub resident_rtc: Option<u64>,
+    pub pci: [Option<u64>; 2],
+    pub local_apic: Option<u64>,
 }
 
 // Only the QEMU virt boot fixture owns these slots. Do not infer a DMA
 // policy from an arbitrary compatible device, or touch translated buses.
 fn virtio_slot(fdt: &Fdt<'_>, isa: Isa, slot: u64) -> Option<u64> {
     let (machine, pa, span) = match isa {
+        Isa::X86_64 => return None,
         Isa::Riscv64 => ("riscv-virtio", 0x1000_1000, 0x1000),
         Isa::Arm64 => ("linux,dummy-virt", 0x0a00_0000, 0x200),
     };
@@ -82,6 +88,7 @@ fn resident_rtc(fdt: &Fdt<'_>, isa: Isa) -> Option<u64> {
     virtio_slot(fdt, isa, 1)?;
     virtio_slot(fdt, isa, 2)?;
     let (name, pa) = match isa {
+        Isa::X86_64 => return None,
         Isa::Riscv64 => ("google,goldfish-rtc", 0x0010_1000),
         Isa::Arm64 => ("arm,pl031", 0x0901_0000),
     };
@@ -203,6 +210,7 @@ impl Platform {
                 .property("timebase-frequency")
                 .and_then(|p| p.as_usize())
                 .ok_or("missing timebase")? as u64,
+            Isa::X86_64 => return Err("device tree unexpected on AMD64"),
             Isa::Arm64 => counter_hz,
         };
         if hz == 0 || nonce == 0 || !(32..=56).contains(&pa_bits) {
@@ -210,7 +218,7 @@ impl Platform {
         }
         let gic = match isa {
             Isa::Arm64 => Gic::discover(&fdt, cpus.len())?,
-            Isa::Riscv64 => None,
+            Isa::Riscv64 | Isa::X86_64 => None,
         };
         Ok(Self {
             isa,
@@ -221,6 +229,8 @@ impl Platform {
             gic,
             diagnostic_mmio: virtio_slot(&fdt, isa, 0),
             resident_rtc: resident_rtc(&fdt, isa),
+            pci: [None; 2],
+            local_apic: None,
         })
     }
 }

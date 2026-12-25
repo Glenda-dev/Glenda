@@ -165,6 +165,13 @@ impl Arena {
                 ..self.region
             },
         )?;
+        #[cfg(target_arch = "x86_64")]
+        for r in boot
+            .memory()
+            .filter(|r| r.kind == MMIO && r.va == machine::APIC)
+        {
+            tables.map(tables.root, r.va, r.pa, r.bytes, r.flags, r.attr)?;
+        }
         let stack_pa = self.region.pa + TABLE_BYTES;
         let code_pa = stack_pa + STACK_BYTES;
         tables.map(tables.root, STACK, stack_pa, STACK_BYTES, 3, 0)?;

@@ -30,6 +30,19 @@ class EvidenceTests(unittest.TestCase):
                            boot_count=42, tests={arch:{case:dict(status="pass") for case in accept.TESTS}
                                                  for arch in accept.ARCHES})
 
+    def test_three_isa_coverage(self):
+        self.report["tests"]["x86_64"] = {case:dict(status="pass") for case in accept.TESTS}
+        with self.assertRaises(audit.Invalid):
+            audit.coverage(self.report)
+        self.report["boot_count"] = 63
+        audit.coverage(self.report)
+        self.report["tests"]["x86_64"]["N2"]["status"] = "blocked"
+        with self.assertRaises(audit.Invalid):
+            audit.coverage(self.report)
+        self.report["tests"]["other"] = self.report["tests"].pop("aarch64")
+        with self.assertRaises(audit.Invalid):
+            audit.coverage(self.report)
+
     def test_coverage(self):
         audit.coverage(self.report)
         for changes in (dict(status="changed-source"), dict(same_revision=False), dict(status="incomplete"),

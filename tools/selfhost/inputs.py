@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Refresh target/selfhost-inputs from local, locked sources for --extra.
+"""Refresh external dependencies for a previously published Glenda commit.
 
-Glenda sources and vendored Rust dependencies stay separate from the three
-statically linked third-party LLGo compilers. Never copy target/ as a tree.
+Export no Glenda source or binary. The guest must obtain the exact commit
+independently. Include only external sources and three static LLGo compilers.
 The build host needs the project's populated Cargo and Go caches, the locked
 LLGo and EDK2 archives, and the signed mirror prepared by packages.py.
 """
 import argparse
 import hashlib
 import json
+import re
 import os
 from pathlib import Path
 import shutil
@@ -31,11 +32,6 @@ LLGO_SHA = "c9d188d858d0da3d673144287e67a9fb225ee36b66a429f87118722d6abe0a14"
 EDK_SHA = "3c1eb08dcd7e466cbd36776a40f588bcf9167ee99d77058a7125aebe03ed6d14"
 ARCHES = {"aarch64":"arm64", "riscv64":"riscv64", "x86_64":"amd64"}
 NETWORK = "services/network/network/Cargo.toml"
-SOURCES = ("Cargo.toml Cargo.lock Glenda.toml CMakeLists.txt go.mod go.sum .cargo/config.toml "
-           "boot config drivers interfaces kernel libs runtime services tools/cpp tools/idl "
-           "tools/xtask tools/llgo tools/prepare-genfw.sh tools/selfhost").split()
-EXTENSIONS = {".rs",".toml",".go",".mod",".sum",".lock",".S",".c",".cpp",".h",".hpp",
-              ".txt",".idl",".tsv",".sha256",".ld",".map",".sh",".py"}
 EXCLUDED = {".pem",".der",".key",".p12",".seed",".o",".a",".rlib",".elf",".so",".exe",".wasm",".bin"}
 CARGO_CONFIG = """
 [net]
@@ -49,29 +45,17 @@ directory = "../vendor"
 """
 
 
-def project(src):
-    files = run("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard",
-                "--", *SOURCES, cwd=ROOT).decode().split("\0")
-    hashes = {}
-    for name in sorted(set(files)-{""}):
-        path = ROOT/name
-        if not path.exists() or path.suffix not in EXTENSIONS:
-            continue
-        if path.suffix == ".txt" and path.name != "CMakeLists.txt":
-            continue
-        require(path.resolve().is_relative_to(ROOT) and path.resolve().relative_to(ROOT).as_posix() in files
-                and path.resolve().suffix in EXTENSIONS and path.is_file()
-                and "target" not in Path(name).parts, "unexpected source link or build input")
-        dst = src/name
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        if path.is_symlink():
-            require(not os.path.isabs(os.readlink(path)), "absolute source link")
-            dst.symlink_to(os.readlink(path))
-        else:
-            shutil.copyfile(path, dst)
-            dst.chmod(0o755 if path.stat().st_mode & 0o111 else 0o644)
-        hashes[name] = sha(path)
-    return hashes
+def project(stage, commit):
+    """Read the committed project only in a private dependency-resolution tree."""
+    require(re.fullmatch("[0-9a-f]{40}", commit), "expected full commit ID")
+    require(run("git", "cat-file", "-t", commit, cwd=ROOT).strip() == b"commit", "not a Git commit")
+    archive = stage/"project.tar"
+    run("git", "archive", "--format=tar", "-o", archive, commit, cwd=ROOT)
+    src = stage/"src"
+    with tarfile.open(archive) as tar:
+        tar.extractall(src, filter="data")
+    require(not (src/"target").exists(), "build directory committed")
+    return src
 
 
 def llgo(stage, out):
@@ -107,7 +91,7 @@ def llgo(stage, out):
                                       cgo_enabled=False, flags=flags, package="./cmd/llgo")
         print(arch, "LLGo bootstrap ready", flush=True)
     env["GOMODCACHE"] = str(stage/"empty-mod-cache")
-    src = out.parent/"src"
+    src = stage/"src"
     targets = ["./services/executive/execution"] + ["./"+str(p.relative_to(src))
                                                      for p in sorted(src.glob("services/*/*/guest"))]
     require(len(targets) == 22, "unexpected Go module set")
@@ -173,7 +157,7 @@ def standard_library(stage, vendor):
 
 
 def rust(stage, out):
-    src, vendor = out/"src", out/"vendor"
+    src, vendor = stage/"src", out/"vendor"
     run("cargo", "vendor", "--offline", "--locked", "--versioned-dirs", "--sync", NETWORK,
         vendor, cwd=src, stderr=subprocess.PIPE)
     packages = standard_library(stage, vendor)
@@ -204,6 +188,7 @@ def rust(stage, out):
         if changed:
             path.write_text(json.dumps(checks, sort_keys=True, separators=(",",":")))
     (out/"bootstrap/cargo-config.toml").write_text(CARGO_CONFIG)
+    (stage/"vendor").symlink_to(vendor, target_is_directory=True)
     config = src/".cargo/config.toml"
     original = config.read_bytes()
     config.write_bytes(original+CARGO_CONFIG.encode())
@@ -215,28 +200,6 @@ def rust(stage, out):
     return dict(crates=len(expected), rust_src=packages, omitted=sorted(removed))
 
 
-def bare(src, repo, index):
-    """Build a deterministic snapshot without reading or changing the user's Git index."""
-    env = dict(PATH=os.environ["PATH"], LC_ALL="C", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null",
-               GIT_INDEX_FILE=str(index), GIT_AUTHOR_NAME="Glenda snapshot", GIT_AUTHOR_EMAIL="build@localhost",
-               GIT_COMMITTER_NAME="Glenda snapshot", GIT_COMMITTER_EMAIL="build@localhost",
-               GIT_AUTHOR_DATE="2000-01-01T00:00:00+0000", GIT_COMMITTER_DATE="2000-01-01T00:00:00+0000")
-
-    def git(*args):
-        return subprocess.check_output(["git", *args], cwd=src, env=env).decode().strip()
-
-    git("init","--quiet","--template=","--bare","--initial-branch=main",repo)
-    env.update(GIT_DIR=str(repo), GIT_WORK_TREE=str(src))
-    git("add","--force","--all",".")
-    tree = git("write-tree")
-    commit = git("commit-tree",tree,"-m","Glenda self-hosting source snapshot")
-    git("update-ref","refs/heads/main",commit)
-    git("fsck","--strict")
-    (repo/"git-daemon-export-ok").touch()
-    (repo/"glenda-generated").write_text(commit+"\n")
-    return dict(commit=commit, tree=tree)
-
-
 def inventory(out):
     rows = []
     for entry in sorted(out.rglob("*")):
@@ -244,8 +207,7 @@ def inventory(out):
         require((name.parts[0] == "vendor" or "target" not in name.parts) and ".git" not in name.parts, "unexpected generated directory " + str(name))
         if entry.is_dir():
             continue
-        if entry.is_symlink():
-            require(entry.resolve().is_relative_to(out/"src"), "unexpected link")
+        require(not entry.is_symlink(), "unexpected external input link")
         require(entry.suffix.lower() not in EXCLUDED and entry.is_file(), "forbidden artifact "+str(name))
         data = entry.read_bytes()
         if data.startswith(b"\x7fELF"):
@@ -256,8 +218,6 @@ def inventory(out):
                     or b"-----END "+kind+b"PRIVATE KEY-----" not in data, "key in source tree")
         row = dict(path=name.as_posix(), sha256=hashlib.sha256(data).hexdigest(), bytes=len(data),
                    mode=oct(entry.lstat().st_mode & 0o777))
-        if entry.is_symlink():
-            row["link"] = os.readlink(entry)
         rows.append(row)
     with (out/"files.jsonl").open("w") as stream:
         for row in rows:
@@ -282,48 +242,23 @@ def publish(source, dest, marker):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--git-dir", type=Path, help="publish a separate generated bare glenda.git; omit src from payload")
+    parser.add_argument("--commit", required=True, help="published full Git commit to be cloned in the guest")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=TARGET) as tmp:
         stage = Path(tmp)
         out = stage/"payload"
-        src = out/"src"
-        original = project(src)
-        meta = dict(format="glenda-selfhost-1", source=original)
+        src = project(stage, args.commit)
+        meta = dict(format="glenda-selfhost-2", commit=args.commit,
+                    locks={name:sha(src/name) for name in ("Cargo.lock","services/network/network/Cargo.lock",
+                                                          "go.mod","go.sum")})
         meta["llgo"] = llgo(stage, out/"bootstrap")
         meta["edk2"] = edk(out/"bootstrap/edk2")
         meta["rust"] = rust(stage, out)
-        # Other developers may be editing the tree during cross compilation.
-        # Refresh after the long step, while keeping the verified lock inputs.
-        shutil.rmtree(src)
-        fresh = project(src)
-        require(all(fresh[name] == original[name] for name in original
-                    if name.endswith(("Cargo.toml","Cargo.lock","go.mod","go.sum"))), "dependency inputs changed")
-        require(all(sha(ROOT/name) == sha(src/name) == h for name,h in fresh.items()), "source changed")
-        meta["source"] = original = fresh
         meta["files_sha256"] = inventory(out)
-        if args.git_dir:
-            repo = args.git_dir.parent.resolve()/args.git_dir.name
-            require(repo.name == "glenda.git" and not repo.is_symlink() and ".git" not in repo.parts
-                    and not repo.is_relative_to(OUTPUT) and not ROOT.is_relative_to(repo)
-                    and (repo.is_relative_to(TARGET) or not repo.is_relative_to(ROOT)),
-                    "expected a separate glenda.git outside the source tree")
-            if repo.exists():
-                marker = repo/"glenda-generated"
-                require(marker.is_file() and not marker.is_symlink()
-                        and marker.read_bytes() == (repo/"refs/heads/main").read_bytes()
-                        and (repo/"HEAD").read_text().strip() == "ref: refs/heads/main",
-                        "refusing to replace an unrelated Git repository")
-            repo.parent.mkdir(parents=True, exist_ok=True)
-            with tempfile.TemporaryDirectory(dir=repo.parent) as work:
-                generated = Path(work)/"snapshot.git"
-                meta["git"] = bare(src, generated, stage/"git-index")
-                publish(generated, repo, "glenda-generated")
-            shutil.rmtree(src)
         (out/"manifest.json").write_text(json.dumps(meta, indent=2, sort_keys=True)+"\n")
         (out/".glenda-generated").touch()
         publish(out, OUTPUT, ".glenda-generated")
-        print(len(original), "sources,", meta["rust"]["crates"], "crates,",meta.get("git",{}))
+        print("commit", args.commit, meta["rust"]["crates"], "crates", "manifest", sha(OUTPUT/"manifest.json"))
 
 
 if __name__ == "__main__":

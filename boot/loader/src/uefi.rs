@@ -150,6 +150,7 @@ impl<'fw> Boot<'fw> {
     /// # Safety
     /// The table must still be live. The firmware owns the returned storage
     /// until ExitBootServices. The caller must retain a private copy.
+    #[cfg(not(target_arch = "x86_64"))]
     pub unsafe fn dtb(table: &'fw efi::SystemTable) -> Result<&'fw [u8]> {
         if table.configuration_table.is_null() || table.number_of_table_entries > 65536 {
             return Err("missing configuration tables");

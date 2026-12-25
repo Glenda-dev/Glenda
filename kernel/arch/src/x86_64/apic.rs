@@ -1,0 +1,148 @@
+//! BSP Local APIC. Prefer architectural TSC deadlines. Otherwise measure
+//! the one-shot counter against the same TSC used for scheduling.
+use super::{AtomicBool, AtomicU64, BootInfo, Ordering, asm, output, read, ticks, write};
+use glenda_core::boot::MMIO;
+
+pub const APIC: u64 = 0xffff_ffff_e1c2_0000;
+pub const TIMER_CAUSE: u64 = 32;
+const LVT: u32 = 0x320;
+const MASK: u32 = 1 << 16;
+const DEADLINE_MSR: u32 = 0x6e0;
+static X2: AtomicBool = AtomicBool::new(false);
+static TSC_DEADLINE: AtomicBool = AtomicBool::new(false);
+static COUNTS: AtomicU64 = AtomicU64::new(0);
+static INTERVAL: AtomicU64 = AtomicU64::new(0);
+static DEADLINE: AtomicU64 = AtomicU64::new(0);
+static BUDGET: AtomicBool = AtomicBool::new(false);
+
+fn set(reg: u32, value: u32) {
+    if X2.load(Ordering::Relaxed) {
+        write(0x800 + (reg >> 4), value.into())
+    } else {
+        // SAFETY: setup validates the uncached page before first use.
+        unsafe { ((APIC + reg as u64) as *mut u32).write_volatile(value) }
+    }
+}
+fn count() -> u32 {
+    if X2.load(Ordering::Relaxed) {
+        read(0x839) as u32
+    } else {
+        // SAFETY: The current count is a read-only 32-bit APIC register.
+        unsafe { ((APIC + 0x390) as *const u32).read_volatile() }
+    }
+}
+
+pub fn setup_timer(boot: &BootInfo<'_>) -> Result<(), &'static str> {
+    let base = read(0x1b);
+    if base & 0x900 != 0x900 {
+        return Err("disabled BSP APIC");
+    }
+    let x2 = base & 0x400 != 0;
+    if !x2
+        && !boot.memory().any(|r| {
+            r.kind == MMIO
+                && r.pa == base & !4095
+                && r.va == APIC
+                && r.bytes == 4096
+                && r.flags == 3
+                && r.attr == 2
+        })
+    {
+        return Err("missing local APIC window");
+    }
+    X2.store(x2, Ordering::Relaxed);
+    // Retire firmware's legacy interrupt sources before enabling IF.
+    output(0x21, 255);
+    output(0xa1, 255);
+    set(0x350, MASK);
+    set(0x360, MASK);
+    set(LVT, MASK | 32);
+    set(0x380, 0);
+    set(0x80, 0);
+    set(0xf0, 0x1ff);
+    if core::arch::x86_64::__cpuid(1).ecx & (1 << 24) != 0 {
+        TSC_DEADLINE.store(true, Ordering::Relaxed);
+        set(LVT, (2 << 17) | 32);
+        // SAFETY: Serialize the LVT MMIO store before IA32_TSC_DEADLINE.
+        unsafe { asm!("mfence", options(nostack)) }
+        write(DEADLINE_MSR, 0);
+    } else {
+        set(0x3e0, 3); // divide by 16
+        set(0x380, u32::MAX);
+        let start = ticks();
+        let first = count();
+        while ticks().wrapping_sub(start) < boot.clock_hz().div_ceil(500) {
+            core::hint::spin_loop()
+        }
+        let last = count();
+        let interval = ticks().wrapping_sub(start);
+        set(0x380, 0);
+        if first <= last || interval == 0 {
+            return Err("local APIC timer stopped");
+        }
+        COUNTS.store((first - last) as u64, Ordering::Relaxed);
+        INTERVAL.store(interval, Ordering::Relaxed);
+        set(LVT, 32);
+    }
+    Ok(())
+}
+pub fn arm_timer(deadline: u64) -> Result<(), &'static str> {
+    DEADLINE.store(deadline, Ordering::Relaxed);
+    if TSC_DEADLINE.load(Ordering::Relaxed) {
+        write(DEADLINE_MSR, deadline.max(1));
+    } else {
+        let n = (u128::from(deadline.saturating_sub(ticks()))
+            * u128::from(COUNTS.load(Ordering::Relaxed)))
+        .div_ceil(INTERVAL.load(Ordering::Relaxed).into())
+        .clamp(1, u32::MAX.into());
+        set(0x380, n as u32);
+    }
+    Ok(())
+}
+pub fn stop_timer() -> Result<(), &'static str> {
+    if TSC_DEADLINE.load(Ordering::Relaxed) {
+        write(DEADLINE_MSR, 0)
+    } else {
+        set(0x380, 0)
+    }
+    DEADLINE.store(0, Ordering::Relaxed);
+    Ok(())
+}
+pub fn acknowledge_timer() -> Result<(), &'static str> {
+    let deadline = DEADLINE.load(Ordering::Relaxed);
+    stop_timer()?;
+    set(0xb0, 0);
+    // Do not debit a short budget early due to calibration rounding.
+    if BUDGET.load(Ordering::Relaxed) {
+        while ticks() < deadline {
+            core::hint::spin_loop()
+        }
+    }
+    Ok(())
+}
+pub fn wait_until_timer(deadline: u64) -> Result<(), &'static str> {
+    while ticks() < deadline {
+        arm_timer(deadline)?;
+        // SAFETY: Only the local timer can wake this idle CPU.
+        unsafe { asm!("sti", "hlt", "cli") }
+    }
+    stop_timer()
+}
+pub fn enable_preemption() {
+    BUDGET.store(true, Ordering::Relaxed);
+    // SAFETY: Timer handler and budget are installed.
+    unsafe { asm!("sti") }
+}
+pub fn disable_preemption() {
+    // SAFETY: Kernel callers own interrupt state.
+    unsafe { asm!("cli") }
+    BUDGET.store(false, Ordering::Relaxed)
+}
+#[unsafe(no_mangle)]
+extern "C" fn glenda_x86_irq() {
+    if BUDGET.load(Ordering::Relaxed) {
+        crate::preempt::glenda_budget_irq()
+    } else {
+        let _ = acknowledge_timer();
+    }
+}

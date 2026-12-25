@@ -25,16 +25,18 @@ def syn(frame):
 class Link:
     """No host tap, route, proxy or DNS changes. Forward all but selected SYNs."""
 
-    def __init__(self, directory: Path):
+    def __init__(self, directory: Path, arch=None):
         self.guest, self.nic = socket.socketpair()
         self.nat, self.user = socket.socketpair()
         self.guest.settimeout(5)
         self.nat.settimeout(5)
         self.directory = directory
         self.fds = (self.nic.fileno(), self.user.fileno())
+        device = ("virtio-net-pci,addr=0x5,disable-legacy=on,romfile=" if arch == "x86_64" else
+                  "virtio-net-device,bus=virtio-mmio-bus.1")
         self.args = [
             "-netdev", f"socket,id=wire,fd={self.fds[0]}",
-            "-device", "virtio-net-device,bus=virtio-mmio-bus.1,netdev=wire,mac=52:54:00:12:34:56",
+            "-device", device + ",netdev=wire,mac=52:54:00:12:34:56",
             "-netdev", f"socket,id=relay,fd={self.fds[1]}",
             "-netdev", "user,id=nat",
             "-netdev", "hubport,id=uplink,hubid=0,netdev=relay",

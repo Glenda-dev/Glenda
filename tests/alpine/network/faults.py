@@ -217,7 +217,7 @@ def exercise(arch, case, directory, image, fixture, disk, layer, volume):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("arch", choices=("aarch64", "riscv64"))
+    parser.add_argument("arch", choices=("aarch64", "riscv64", "x86_64"))
     parser.add_argument("case", choices=CASES)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--image", type=Path, default=IMAGE)

@@ -24,7 +24,7 @@ type Table struct {
 }
 
 func NewTable(machine Machine) (*Table, error) {
-	if machine != ARM64 && machine != RV64 {
+	if machine != AMD64 && machine != ARM64 && machine != RV64 {
 		return nil, ErrMachine
 	}
 	t := &Table{machine: machine, entries: make(map[uint64]Route, 327)}
@@ -37,8 +37,10 @@ func NewTable(machine Machine) (*Table, error) {
 		if len(fields) != 8 {
 			return nil, ErrMatrix
 		}
-		number := fields[2]
-		if machine == RV64 {
+		number, policy := fields[2], fields[6]
+		if machine == AMD64 {
+			number, policy = fields[1], fields[5]
+		} else if machine == RV64 {
 			number = fields[3]
 		}
 		if number == "-" {
@@ -57,10 +59,9 @@ func NewTable(machine Machine) (*Table, error) {
 		if nr == 470 || nr == 471 {
 			continue
 		}
-		if nr > 469 || t.entries[nr].Name != "" || fields[0] == "" || fields[6] == "-" {
+		if nr > 469 || t.entries[nr].Name != "" || fields[0] == "" || policy == "-" {
 			return nil, ErrMatrix
 		}
-		policy := fields[6]
 		// The RV kexec_file_load contract needs a separate UAPI decision.
 		if machine == RV64 && nr == 294 {
 			policy = "unresolved"
@@ -71,7 +72,7 @@ func NewTable(machine Machine) (*Table, error) {
 		t.entries[258] = Route{"riscv_hwprobe", "architecture", ""}
 		t.entries[259] = Route{"riscv_flush_icache", "architecture", ""}
 	}
-	if len(t.entries) != 325 && machine == ARM64 || len(t.entries) != 326 && machine == RV64 {
+	if len(t.entries) != 383 && machine == AMD64 || len(t.entries) != 325 && machine == ARM64 || len(t.entries) != 326 && machine == RV64 {
 		return nil, ErrMatrix
 	}
 	return t, nil
@@ -79,7 +80,7 @@ func NewTable(machine Machine) (*Table, error) {
 
 func (t *Table) Lookup(number uint64) (Route, bool) { r, ok := t.entries[number]; return r, ok }
 
-// Registers uses architectural integer register indices (X0..X30 or x0..x31).
+// Registers uses architectural integer register indices (AMD64 hardware order, X0..X30 or x0..x31).
 // Decode only after accepting a bound 0610 trap and applying task filters.
 type Registers [32]uint64
 
@@ -90,7 +91,10 @@ type Call struct {
 
 func (t *Table) Decode(reg Registers) Call {
 	var c Call
-	if t.machine == ARM64 {
+	if t.machine == AMD64 {
+		c.Number = reg[0]
+		c.Args = [6]uint64{reg[7], reg[6], reg[2], reg[10], reg[8], reg[9]}
+	} else if t.machine == ARM64 {
 		c.Number = reg[8]
 		copy(c.Args[:], reg[:6])
 	} else {
@@ -142,6 +146,8 @@ func (t *Table) dispatch(ctx context.Context, c Call, s Session) (int64, error) 
 	}
 	r := t.entries[c.Number]
 	switch r.Policy {
+	case "E/EPERM":
+		return -1, nil
 	case "E/EACCES":
 		return -13, nil
 	case "E/EOPNOTSUPP":

@@ -28,13 +28,14 @@ impl Tables<'_> {
     fn table_descriptor(&self, index: usize) -> u64 {
         let pa = self.pa + index as u64 * 8;
         match self.isa {
-            Isa::Arm64 => pa | 3,
+            Isa::X86_64 | Isa::Arm64 => pa | 3,
             Isa::Riscv64 => (pa >> 2) | 1,
         }
     }
 
     fn table_index(&self, pte: u64) -> Result<usize> {
         let pa = match self.isa {
+            Isa::X86_64 if pte & 0x83 == 3 => pte & ARM_PA,
             Isa::Arm64 if pte & 3 == 3 => pte & ARM_PA,
             Isa::Riscv64 if pte & 15 == 1 => (pte & !0x3ff) << 2,
             _ => return Err("invalid bootstrap table type"),
@@ -48,6 +49,20 @@ impl Tables<'_> {
 
     fn leaf(&self, pa: u64, region: &Region) -> u64 {
         match self.isa {
+            Isa::X86_64 => {
+                // Long-mode 4 KiB supervisor leaf. PAT index 3 is UC.
+                let mut pte = pa | 1;
+                if region.kind == MMIO {
+                    pte |= 0x18;
+                }
+                if region.flags & EXECUTE == 0 {
+                    pte |= 1 << 63;
+                }
+                if region.flags & WRITE != 0 {
+                    pte |= 2;
+                }
+                pte
+            }
             // Sv39. Supervisor-only with A and D pre-set. The platform PMA
             // distinguishes I/O. Do not require the optional Svpbmt extension.
             Isa::Riscv64 => (pa >> 2) | (u64::from(region.flags & 7) << 1) | 0xc1,

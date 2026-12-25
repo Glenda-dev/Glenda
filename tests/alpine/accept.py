@@ -19,6 +19,7 @@ import traceback
 
 sys.dont_write_bytecode = True
 from console import ROOT, TARGET, IMAGE, TRACE, digest, require
+from console import products as binaries
 sys.path.insert(0, str(ROOT / "tools/alpine"))
 import media
 import system
@@ -28,6 +29,20 @@ from network import accept as local, faults
 from wire import accept as external
 
 ARCHES = ("aarch64", "riscv64")
+SUPPORTED = (*ARCHES, "x86_64")
+
+
+def platform_for(arches, accelerator="tcg"):
+    if "x86_64" not in arches:
+        return "QEMU TCG virt / modern virtio-mmio"
+    require(accelerator in ("tcg", "kvm"), "unknown AMD64 accelerator")
+    return f"QEMU TCG virt / modern virtio-mmio + {accelerator.upper()} q35 / modern virtio-pci"
+
+
+def machine_for(arch):
+    return "q35" if arch == "x86_64" else "virt"
+
+
 TESTS = {"system":"system.json", "recovery":"recovery.json", "N1":"n1.json", "N2":"n2.json",
          **{name:"failure.json" for name in faults.CASES}}
 BOOT_COUNT = {"system":3, "recovery":2, "N1":5, "N2":2, **dict.fromkeys(faults.CASES,3)}
@@ -128,7 +143,7 @@ def inspect(image, arches):
     require(manifest["bindings"]["catalog"] == digest(image/"bindings.json"),
             "noncanonical binding catalog")
     slices = read(image/"slices.json")
-    require(set(arches) <= set(slices) <= set(ARCHES), "missing or unknown ISA")
+    require(set(arches) <= set(slices) <= set(SUPPORTED), "missing or unknown ISA")
     products = {}
     for arch in sorted(slices):
         machine, loader, firmware, variables = media.PLATFORMS[arch]
@@ -142,14 +157,15 @@ def inspect(image, arches):
                 "wrong product bindings")
         require(sorted(cfg["modules"]) == [m["name"] for m in manifest["modules"]]
                 and all(m["mode"] == "kernel" for m in manifest["modules"])
-                and cfg["qemu"] == {"cpus":1, "machine":"virt", "memory-mib":2048},
+                and cfg["qemu"] == {"cpus":1, "machine":machine_for(arch), "memory-mib":2048},
                 "defconfig or service set mismatch")
         ident = dict(preset_sha256=digest(preset), qemu=cfg["qemu"],
                      product=cfg["product"], elfs={})
         if arch in arches:
-            ident.update(firmware=digest(media.EDK/arch/firmware),
-                         variables=digest(media.EDK/arch/variables),
-                         emulator=sp.check_output([f"qemu-system-{arch}", "--version"],
+            code, variables = media.firmware_paths(arch)
+            ident.update(firmware=digest(code),
+                         variables=digest(variables),
+                         emulator=sp.check_output([*media.qemu_command(arch), "--version"],
                                                   text=True).splitlines()[0])
         products[arch] = ident
     for item in [dict(file=manifest["kernel"],sha256=manifest["sha256"])] + manifest["modules"]:
@@ -159,7 +175,7 @@ def inspect(image, arches):
         require(hashlib.sha256(fat).hexdigest() == item["sha256"] == digest(image/name)
                 and struct.unpack_from("<IHBB",fat) == (0x1F0E70FA,1,len(slices),0), "bad FatELF")
         end = 8+24*len(slices)
-        for i,arch in enumerate(sorted(slices)):
+        for i,arch in enumerate(sorted(slices, key=lambda a: media.PLATFORMS[a][0])):
             isa = media.PLATFORMS[arch][0]
             cpu,abi,ver,width,endian,pad,start,length = struct.unpack_from("<HBBBBHQQ",fat,8+24*i)
             require((cpu,abi,ver,width,endian,pad) == (isa,0,0,2,1,0) and
@@ -167,13 +183,13 @@ def inspect(image, arches):
             end = start+length
             elf = fat[start:end]
             path = f"kernel/{item['name']}/module.elf" if "name" in item else "system/kernel.elf"
-            binary = TARGET/f"bin/glenda-{arch}-alpine/release/{arch}"/path
+            binary = binaries(image, arch)/path
             require(len(elf) == length and elf == binary.read_bytes()
                     and struct.unpack_from("<H",elf,18)[0] == isa, "mismatched ELF " + path)
             products[arch]["elfs"][path] = digest(binary)
         require(end == len(fat), "trailing FatELF data")
     return dict(image=digest(disk), manifest=digest(index), catalog=manifest, resolved=resolved, slices=slices,
-                products=products, platform="QEMU TCG virt / modern virtio-mmio")
+                products=products, platform=platform_for(slices, os.getenv("GLENDA_X86_ACCEL", "tcg")))
 
 
 def records_for(arch, folder, case, product, *, histogram=None):
@@ -218,7 +234,7 @@ def records_for(arch, folder, case, product, *, histogram=None):
             require(not calls and first is None, "user execution without a root")
         else:
             require(first is not None and first == next(iter(calls), None) and
-                    calls[63] and calls[64], "missing syscall return trace " + str(log))
+                    all(calls[n] for n in ((0, 1) if arch == "x86_64" else (63, 64))), "missing syscall return trace " + str(log))
         missing.update(errors)
         records[name] = dict(serial=result["serial"], seconds=result["seconds"],
                              end=result["returncode"], before=launch["layer"],
@@ -327,7 +343,7 @@ def exercise(arch, case, folder, image, offline, product, keep_layers):
 
 
 def run(args):
-    arches = args.arch or list(ARCHES)
+    arches = args.arch or sorted(read(args.image/"slices.json"))
     require(len(set(arches)) == len(arches), "duplicate ISA")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + secrets.token_hex(3)
     destination = (args.output or TARGET/"reports/alpine"/stamp).absolute()
@@ -391,7 +407,7 @@ def run(args):
     if result["status"] == "pass":
         result["evidence_sha256"] = evidence_digest(destination)
     write(summary,result)
-    if result["status"] == "pass" and set(arches) == set(ARCHES):
+    if result["status"] == "pass" and set(arches) == set(product["slices"]) and set(ARCHES) <= set(arches):
         # Reopen all evidence in a fresh process. Use this invocation's exact
         # directory even when another test completes in parallel.
         public = destination.with_name(destination.name + "-public.json")
@@ -402,14 +418,14 @@ def run(args):
             result["status"] = "audit-failed"
             write(summary, result)
             raise
-        print("Audited dual-ISA summary", public, flush=True)
+        print("Audited Alpine summary", public, flush=True)
     print(result["status"], result["boot_count"], "checked boots", summary,flush=True)
     return 0 if passed and result["same_revision"] else 1
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--arch", choices=ARCHES, action="append", help="default both")
+    parser.add_argument("--arch", choices=SUPPORTED, action="append", help="default all image slices")
     parser.add_argument("--image", type=Path, default=IMAGE)
     parser.add_argument("--output", type=Path, default=os.getenv("GLENDA_ALPINE_OUTPUT"),
                         help="new evidence directory under target (default GLENDA_ALPINE_OUTPUT or timestamp)")

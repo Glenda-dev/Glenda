@@ -31,7 +31,7 @@ def prepare_layer(arch, disk: Path, fixture: Path | None, extras: dict[str, Path
     digest and input identities are returned and saved beside the image.
     Never call this on reboot.
     """
-    require(arch in ("aarch64", "riscv64"), "unsupported target")
+    require(arch in ("aarch64", "riscv64", "x86_64"), "unsupported target")
     disk = disk.absolute()
     disk.parent.mkdir(parents=True, exist_ok=True)
     require(not disk.exists() and not disk.is_symlink(), f"existing layer: {disk}")

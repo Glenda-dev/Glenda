@@ -14,6 +14,12 @@ use crate::pages::layout::{Layout, SMALL};
 
 const FIRST: u64 = 0x10000;
 const LIMIT: u64 = 1 << 38;
+// The high bit belongs to the frame, not to an individual PTE. A
+// shared file page remains shared through fork, mprotect and aliasing.
+const SHARED: u16 = 1 << 15;
+const DIRTY: u16 = 1 << 14;
+const FILE: u16 = 1 << 13;
+const REF_MASK: u16 = FILE - 1;
 const WRITE: u64 = 2;
 const EXEC: u64 = 4;
 const X86: bool = machine::MACHINE == 62;
@@ -180,6 +186,14 @@ impl Vm {
     }
 
     fn refs(&self, index: usize) -> u16 {
+        self.frame_state(index) & REF_MASK
+    }
+
+    fn shared(&self, index: usize) -> bool {
+        index != 0 && self.frame_state(index) & SHARED != 0
+    }
+
+    fn frame_state(&self, index: usize) -> u16 {
         // SAFETY: Same layout as metadata_mut, with a shared borrow.
         unsafe {
             let lease = (self.metadata as *const [u64; 256]).add(1).cast::<u64>();
@@ -252,8 +266,20 @@ impl Vm {
         self.decode(self.tables.lookup(self.current, va)?.0)
     }
 
-    pub fn protection(&self, va: u64) -> Result<u64, i64> {
-        Ok(self.frame(va)?.perm)
+    pub fn protection(&self, va: u64, bytes: u64) -> Result<u64, i64> {
+        let perm = self.frame(va)?.perm;
+        if bytes != 0 {
+            let end = range(va, bytes)?;
+            let mut addr = va;
+            while addr < end {
+                let (value, next) = self.tables.lookup(self.current, addr)?;
+                if value == 0 {
+                    return Err(-12);
+                }
+                addr = next;
+            }
+        }
+        Ok(perm)
     }
 
     fn install(&mut self, root: u64, va: u64, frame: Frame) -> Result<(), i64> {
@@ -314,7 +340,8 @@ impl Vm {
         }
         let meta = self.metadata_mut();
         meta.refs[frame.index] -= 1;
-        if meta.refs[frame.index] == 0 {
+        if meta.refs[frame.index] & REF_MASK == 0 {
+            meta.refs[frame.index] = 0;
             let key = core::mem::take(&mut meta.lease[frame.index]);
             self.source.give(key);
             self.available += 1;
@@ -323,8 +350,19 @@ impl Vm {
 
     fn change(&mut self, va: u64, mut frame: Frame, perm: u64) -> Result<(), i64> {
         frame.perm = perm;
-        frame.cow = perm & WRITE != 0 && self.refs(frame.index) > 1;
-        self.alias_perm(frame, perm & WRITE != 0 && !frame.cow)?;
+        let shared = self.shared(frame.index);
+        if shared && perm & EXEC != 0 {
+            return Err(-13);
+        }
+        // A clean shared page also starts read-only. A first-write fault
+        // records dirtiness without allocating or detaching this page.
+        frame.cow = perm & WRITE != 0
+            && if shared {
+                self.frame_state(frame.index) & DIRTY == 0
+            } else {
+                self.refs(frame.index) > 1
+            };
+        self.alias_perm(frame, shared || (perm & WRITE != 0 && !frame.cow))?;
         if perm & EXEC != 0 {
             machine::publish_code(self.alias(frame), PAGE);
         }
@@ -350,14 +388,25 @@ impl Vm {
     }
 
     pub fn reserve_zero(&mut self, va: u64, bytes: u64) -> Result<(), i64> {
-        self.map_inner(va, bytes, 3, false, true)
+        self.map_inner(va, bytes, 3, false, true, false)
     }
 
-    pub fn map(&mut self, va: u64, bytes: u64, perm: u64, replace: bool) -> Result<(), i64> {
+    pub fn map(&mut self, va: u64, bytes: u64, perm: u64, flags: u64) -> Result<(), i64> {
         // Large RW areas start as read-only aliases of the pinned zero
         // frame. Both user writes and file population via copy-out take
         // the normal checked CoW path. Keep small mappings eager.
-        self.map_inner(va, bytes, perm, replace, bytes >= BIG)
+        let shared = flags & 2 != 0;
+        if flags > 3 || (shared && perm != 3) {
+            return Err(-22);
+        }
+        self.map_inner(
+            va,
+            bytes,
+            perm,
+            flags & 1 != 0,
+            bytes >= BIG && !shared,
+            shared,
+        )
     }
 
     fn map_inner(
@@ -367,6 +416,7 @@ impl Vm {
         perm: u64,
         replace: bool,
         lazy: bool,
+        shared: bool,
     ) -> Result<(), i64> {
         let end = range(va, bytes)?;
         let perm = permissions(perm)?;
@@ -407,6 +457,9 @@ impl Vm {
                 )?;
             } else {
                 let frame = self.allocate()?;
+                if shared {
+                    self.metadata_mut().refs[frame.index] |= SHARED;
+                }
                 // SAFETY: No remaining owners or translations except this
                 // writable kernel alias. Clear before publishing the page.
                 unsafe { (self.alias(frame) as *mut u8).write_bytes(0, PAGE as usize) };
@@ -449,7 +502,33 @@ impl Vm {
         self.tables.prune(self.current, machine::TOP, va, end)
     }
 
-    pub fn protect(&mut self, va: u64, bytes: u64, perm: u64) -> Result<(), i64> {
+    /// Replace freshly allocated shared pages with another non-overlapping
+    /// view of the same file. Never install private frames into another VM.
+    pub fn alias_shared(&mut self, va: u64, bytes: u64, root: u64, source: u64) -> Result<(), i64> {
+        let end = range(va, bytes)?;
+        let src_end = range(source, bytes)?;
+        self.root_slot(root)?;
+        if root == self.current && va < src_end && source < end {
+            return Err(-22);
+        }
+        self.retire_user();
+        for dst in (va..end).step_by(PAGE as usize) {
+            let old = self.frame(dst)?;
+            let frame = self.decode(self.tables.lookup(root, source + (dst - va))?.0)?;
+            if !self.shared(old.index)
+                || !self.shared(frame.index)
+                || self.refs(frame.index) >= REF_MASK
+            {
+                return Err(-22);
+            }
+            self.change(dst, frame, old.perm)?;
+            self.metadata_mut().refs[frame.index] += 1;
+            self.release(old);
+        }
+        Ok(())
+    }
+
+    pub fn protect(&mut self, va: u64, bytes: u64, perm: u64, file: bool) -> Result<(), i64> {
         let end = range(va, bytes)?;
         let perm = permissions(perm)?;
         self.retire_user();
@@ -459,7 +538,10 @@ impl Vm {
             if value == 0 {
                 return Err(-12);
             }
-            self.decode(value)?;
+            let old = self.decode(value)?;
+            if perm & EXEC != 0 && self.shared(old.index) {
+                return Err(-13);
+            }
             if value == RESERVED && perm != 0 {
                 self.tables.prepare(self.current, addr, false, self.pool)?;
             }
@@ -470,6 +552,9 @@ impl Vm {
             let (value, next) = self.tables.lookup(self.current, addr)?;
             if value != RESERVED {
                 let frame = self.decode(value)?;
+                if file && frame.index != 0 {
+                    self.metadata_mut().refs[frame.index] |= FILE;
+                }
                 self.tables.set_leaf(self.current, addr, 0)?;
                 self.change(addr, frame, perm)?;
             }
@@ -499,18 +584,33 @@ impl Vm {
         Err(-12)
     }
 
-    pub fn write(&mut self, mut va: u64, mut src: &[u8]) -> Result<(), i64> {
+    pub fn write(&mut self, mut va: u64, mut src: &[u8], populate: Option<u64>) -> Result<(), i64> {
+        if let Some(root) = populate {
+            self.root_slot(root)?;
+        }
         while !src.is_empty() {
-            let mut frame = self.frame(va)?;
-            if frame.perm & WRITE == 0 {
+            let mut frame = if let Some(root) = populate {
+                if !(FIRST..LIMIT).contains(&va) {
+                    return Err(-14);
+                }
+                self.decode(self.tables.lookup(root, va)?.0)?
+            } else {
+                self.frame(va)?
+            };
+            if populate.is_some() {
+                // File data is supplied by the VFS, never a user pointer.
+                // Refresh only shared pages, including read-only aliases.
+                if !self.shared(frame.index) {
+                    return Err(-14);
+                }
+            } else if frame.perm & WRITE == 0 {
                 return Err(-14);
-            }
-            if frame.cow {
+            } else if frame.cow {
                 frame = self.resolve_cow(va & !(PAGE - 1), frame)?;
             }
             let offset = va % PAGE;
             let n = src.len().min((PAGE - offset) as usize);
-            // SAFETY: A private RW frame, bounded by the checked page edge.
+            // SAFETY: A writable supervisor alias, bounded by the checked page edge.
             // The input slice is kernel storage outside the VM's pool.
             unsafe {
                 crate::usercopy::fragment(src.as_ptr(), (self.alias(frame) + offset) as *mut u8, n)
@@ -521,10 +621,14 @@ impl Vm {
         Ok(())
     }
 
-    pub fn read(&self, mut va: u64, mut dst: &mut [u8]) -> Result<(), i64> {
+    pub fn read(&self, mut va: u64, mut dst: &mut [u8], writeback: bool) -> Result<(), i64> {
         while !dst.is_empty() {
             let frame = self.frame(va)?;
-            if frame.perm & 1 == 0 {
+            if if writeback {
+                !self.shared(frame.index)
+            } else {
+                frame.perm & 1 == 0
+            } {
                 return Err(-14);
             }
             let offset = va % PAGE;
@@ -610,7 +714,10 @@ impl Vm {
                 self.tables.guard(child, va, true)?;
             } else if value != 0 {
                 let mut frame = self.decode(value)?;
-                if frame.perm & WRITE != 0 && !frame.cow {
+                if self.refs(frame.index) == REF_MASK && frame.index != 0 {
+                    return Err(-12);
+                }
+                if frame.perm & WRITE != 0 && !frame.cow && !self.shared(frame.index) {
                     frame.cow = true;
                     self.install(self.current, va, frame)?;
                     let readonly = machine::leaf(self.pa(frame), 1, 0, false);
@@ -618,7 +725,7 @@ impl Vm {
                         .set_leaf(self.tables.root, self.alias(frame), readonly)?;
                 }
                 self.install(child, va, frame)?;
-                // At most one mapping per frame per root, and 256 roots.
+                // The shared bit stays intact even for multiple aliases.
                 if frame.index != 0 {
                     self.metadata_mut().refs[frame.index] += 1;
                 }
@@ -629,9 +736,10 @@ impl Vm {
     }
 
     /// Resolve only a write fault on a logically writable, shared page.
-    pub fn cow(&mut self, va: u64) -> Result<(), i64> {
+    pub fn cow(&mut self, va: u64) -> Result<bool, i64> {
         let frame = self.frame(va)?;
-        self.resolve_cow(va, frame).map(|_| ())
+        self.resolve_cow(va, frame)
+            .map(|_| !self.shared(frame.index))
     }
 
     // Both callers hold the exclusive VM borrow from frame lookup through
@@ -641,7 +749,11 @@ impl Vm {
             return Err(-14);
         }
         self.retire_user();
-        if self.refs(frame.index) == 1 {
+        let shared = self.shared(frame.index);
+        if shared {
+            self.metadata_mut().refs[frame.index] |= DIRTY;
+        }
+        if shared || self.refs(frame.index) == 1 {
             self.change(va, frame, frame.perm)?;
             return Ok(Frame {
                 cow: false,
@@ -649,6 +761,9 @@ impl Vm {
             });
         }
         let private = self.allocate()?;
+        if frame.index != 0 && self.frame_state(frame.index) & FILE != 0 {
+            self.metadata_mut().refs[private.index] |= FILE;
+        }
         // SAFETY: The shared frame is pinned read-only. The freshly allocated
         // frame is distinct and exclusively writable through its kernel alias.
         unsafe {
@@ -658,5 +773,82 @@ impl Vm {
         self.install(self.current, va, private)?;
         self.release(frame);
         Ok(private)
+    }
+}
+
+impl Vm {
+    /// Return the first contiguous dirty run within one loan, encoded
+    /// as byte skip (high half) and transfer length (low half). The VM
+    /// stays stopped until the caller acknowledges successful file I/O.
+    pub fn writeback(&self, va: u64, dst: &mut [u8]) -> Result<u64, i64> {
+        let end = range(va, dst.len() as u64)?;
+        let mut lo = end;
+        let mut hi = end;
+        for addr in (va..end).step_by(PAGE as usize) {
+            let frame = self.frame(addr)?;
+            if !self.shared(frame.index) {
+                return Err(-14);
+            }
+            if self.frame_state(frame.index) & DIRTY != 0 {
+                if lo == end {
+                    lo = addr
+                }
+            } else if lo != end {
+                hi = addr;
+                break;
+            }
+        }
+        if lo == end {
+            return Ok(0);
+        }
+        let bytes = hi - lo;
+        self.read(lo, &mut dst[..bytes as usize], true)?;
+        Ok(((lo - va) << 32) | bytes)
+    }
+
+    /// Re-arm dirty faults on exclusive pages. A different alias can
+    /// still be writable, so keep multiply mapped frames dirty until
+    /// the last alias has released its reference.
+    pub fn written(&mut self, va: u64, bytes: u64) -> Result<(), i64> {
+        let end = range(va, bytes)?;
+        self.retire_user();
+        for addr in (va..end).step_by(PAGE as usize) {
+            let frame = self.frame(addr)?;
+            if !self.shared(frame.index) {
+                return Err(-14);
+            }
+            if self.refs(frame.index) == 1 {
+                self.metadata_mut().refs[frame.index] &= !DIRTY;
+                self.change(addr, frame, frame.perm)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// MADV_DONTNEED drops private anonymous data, including forked CoW
+    /// pages. File-backed mappings cannot be replaced with anonymous zeros.
+    pub fn discard(&mut self, va: u64, bytes: u64) -> Result<(), i64> {
+        self.protection(va, bytes)?;
+        let end = range(va, bytes)?;
+        self.retire_user();
+        let mut addr = va;
+        while addr < end {
+            let (value, next) = self.tables.lookup(self.current, addr)?;
+            let old = self.decode(value)?;
+            if old.index != 0 && self.frame_state(old.index) & (SHARED | FILE) == 0 {
+                self.install(
+                    self.current,
+                    addr,
+                    Frame {
+                        index: 0,
+                        perm: old.perm,
+                        cow: old.perm & WRITE != 0,
+                    },
+                )?;
+                self.release(old);
+            }
+            addr = next;
+        }
+        Ok(())
     }
 }

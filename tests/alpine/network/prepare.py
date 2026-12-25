@@ -19,6 +19,10 @@ INDEX = "APKINDEX.tar.gz"
 FILE = "file-5.48-r0.apk"
 MAGIC = "libmagic-5.48-r0.apk"
 PINS = {
+    "x86_64": {
+        FILE: "e6a970a657e0f766b0004e78a77a1b24ebb2ab04834570f88646edff96c4c807",
+        MAGIC: "314efce49ce84bb2252acae71d558321a323a241ed1c60977aade312fde0e475",
+    },
     "aarch64": {
         FILE: "799e8ec1e94511aa9ba31fe56107e25b2f08598c84c59c0d716b4bf79171380f",
         MAGIC: "263e5e6bb9f48f0d399ec1c70a57acde88b6c46767fbb25f4bcfe352a91ffbe1",

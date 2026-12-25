@@ -10,7 +10,7 @@ func (p *page) heap(t *task, addr uint64) int64 {
 	if next > old && p.core(1, old, next-old, 3, 0) < 0 {
 		return int64(t.brk)
 	}
-	if next < old && p.core(2, next, old-next, 0, 0) < 0 {
+	if next < old && p.unmapViews(p.groupSlot(&tasks[p[21]]), next, old-next) < 0 {
 		return int64(t.brk)
 	}
 	t.brk = addr
@@ -48,26 +48,64 @@ func (p *page) mmapFile(t *task, addr, n, prot, flags, fd, offset uint64) int64 
 		if offset > ^uint64(0)-size {
 			return -75
 		}
-		if flags&1 != 0 && prot&2 != 0 {
-			return -95
+		if int64(offset) < 0 || offset+size > 1<<63 {
+			return -75
 		}
 		if p.files(17, fd, 0, 0, 0) != 2 {
 			return -9
 		}
 		mode = 3
 	}
+	if addr&4095 != 0 || addr >= userLimit || size > userLimit-addr {
+		return -22
+	}
+	owner := p.groupSlot(&tasks[p[21]])
+	shared := !anon && flags&1 != 0
+	need := 0
+	var hold uint64
+	if shared {
+		if prot&4 != 0 {
+			return -13
+		}
+		need = 1
+		h := p.pinFile(fd, (prot>>1)&1)
+		if h < 0 {
+			return h
+		}
+		hold = uint64(h)
+		replace |= 2
+	}
+	if fixed || shared {
+		if r := p.beforeCut(owner, addr, addr+size, need); r < 0 {
+			p.putHold(hold)
+			return r
+		}
+	}
 	if r := p.core(1, addr, size, mode, replace); r < 0 {
+		p.putHold(hold)
 		return r
 	}
+	if fixed {
+		if r := p.cutViews(owner, addr, addr+size); r < 0 {
+			p.core(2, addr, size, 0, 0)
+			p.putHold(hold)
+			return r
+		}
+	}
 	if !anon {
+		var populate uint64
+		if shared {
+			populate = 1
+		}
 		for pos := uint64(0); pos < size; {
 			count := size - pos
 			if count > p[3] {
 				count = p[3]
 			}
 			r := p.files(18, fd, count, offset+pos, 0)
-			if r < 0 || p.copyout(addr+pos, 0, uint64(r)) < 0 {
+			if r < 0 || p.core(4, addr+pos, 0, uint64(r), populate) < 0 {
 				p.core(2, addr, size, 0, 0)
+				p.putHold(hold)
 				if r < 0 {
 					return r
 				}
@@ -78,8 +116,16 @@ func (p *page) mmapFile(t *task, addr, n, prot, flags, fd, offset uint64) int64 
 			}
 			pos += count
 		}
-		if r := p.core(3, addr, size, prot, 0); r < 0 {
+		if r := p.core(3, addr, size, prot, 1); r < 0 {
 			p.core(2, addr, size, 0, 0)
+			p.putHold(hold)
+			return r
+		}
+	}
+	if shared {
+		if r := p.attachView(fileView{owner, addr, addr + size, offset, hold, prot&2 != 0}); r < 0 {
+			p.core(2, addr, size, 0, 0)
+			p.putHold(hold)
 			return r
 		}
 	}
@@ -97,6 +143,15 @@ func (p *page) remap(t *task, old, oldSize, size, flags, dest uint64) int64 {
 		return -12
 	}
 	oldSize, size = round(oldSize), round(size)
+	owner := p.groupSlot(&tasks[p[21]])
+	if viewCount[owner] != 0 {
+		for i := range views {
+			v := &views[i]
+			if v.owner == owner && old < v.end && old+oldSize > v.start {
+				return -95
+			}
+		}
+	}
 	prot := p.core(23, old, 0, 0, 0)
 	if prot < 0 {
 		return prot

@@ -46,6 +46,11 @@ def versions(disk, arch):
 class ApplicationFailure(RuntimeError):
     """The shell returned a complete exit record but the operation failed."""
 
+    def __init__(self, message, rc=None, output=""):
+        super().__init__(message)
+        self.rc = rc
+        self.output = output
+
 
 def command(g, text, expected=None, timeout=90, status=0):
     print(g.arch, g.directory.name, text, flush=True)
@@ -54,7 +59,7 @@ def command(g, text, expected=None, timeout=90, status=0):
     with (g.directory / "commands.jsonl").open("a") as log:
         print(json.dumps(dict(command=text, exit=rc, output=out)), file=log)
     if status is not None and rc != status:
-        raise ApplicationFailure(f"{text}: status {rc}, wanted {status}: {out[-500:]}")
+        raise ApplicationFailure(f"{text}: status {rc}, wanted {status}: {out[-500:]}", rc, out)
     if expected is not None and expected not in out.splitlines():
         raise ApplicationFailure(f"missing {expected!r}: {out[-500:]}")
     return out
@@ -67,9 +72,29 @@ def checksum(g, path):
     return match[1]
 
 
+def apk_online(g, operation, report):
+    # A dropped CDN connection can leave a partially installed transaction.
+    # Retry only the same idempotent apk operation, never disable TLS or
+    # signature verification. Keep each exit and require a final clean exit.
+    installed = []
+    for attempt in range(3):
+        text = APK + operation
+        try:
+            output = command(g, text, timeout=360)
+            return "\n".join([*installed, output])
+        except ApplicationFailure as error:
+            output = error.output
+            if (attempt == 2 or "TLS: unspecified error" not in output
+                    or re.search(r"signature|certificate|permission denied|no space", output, re.I)):
+                raise
+            report.setdefault("retries", []).append(dict(command=text, exit=error.rc))
+            if operation.startswith("add "):
+                installed.extend(re.findall(r"Installing [^ ]+ \([^)]+\)", output))
+
+
 def install(g, apps, report):
     command(g, f"echo {REPO} >/root/main.repo")
-    update = command(g, APK + "update", timeout=300)
+    update = apk_online(g, "update", report)
     require(f"{REPO}/{g.arch}/APKINDEX.tar.gz" in update and "distinct packages available" in update,
             "missing official index")
     check = command(g, "apk verify /var/cache/apk/APKINDEX.*.tar.gz")
@@ -79,7 +104,7 @@ def install(g, apps, report):
     for app in apps:
         command(g, "apk info -e " + app, status=1)
         try:
-            output = command(g, APK + "add " + app, timeout=360)
+            output = apk_online(g, "add " + app, report)
             version = re.search(r"Installing " + app + r" \(([^)]+)\)", output)
             require(version and "OK:" in output and "ERROR" not in output, "installation " + app)
             report["versions"][app] = version[1]
@@ -160,7 +185,7 @@ def boot(arch, root, disk, apps, report, first):
         path = "/usr/bin/" + ("sqlite3" if app == "sqlite" else app)
         binary = inspect(disk, path)
         require(binary.startswith(b"\x7fELF\x02\x01") and
-                struct.unpack_from("<H", binary, 18)[0] == {"aarch64": 183, "riscv64": 243}[arch] and
+                struct.unpack_from("<H", binary, 18)[0] == {"aarch64": 183, "riscv64": 243, "x86_64": 62}[arch] and
                 f"/lib/ld-musl-{arch}.so.1".encode() in binary, "unexpected dynamic ELF " + path)
         hashes[path] = sha256(binary).hexdigest()
     require(report.setdefault("elf", hashes) == hashes, "installed ELF changed")
@@ -200,7 +225,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("label", type=lambda x: x if re.fullmatch("[a-z0-9-]+", x) else parser.error("label"))
     parser.add_argument("--image", type=Path, default=IMAGE)
-    parser.add_argument("--arch", nargs="+", choices=("aarch64", "riscv64"), default=["aarch64", "riscv64"])
+    parser.add_argument("--arch", nargs="+", choices=("aarch64", "riscv64", "x86_64"), default=["aarch64", "riscv64"])
     parser.add_argument("--apps", nargs="+", choices=APPS, default=APPS)
     args = parser.parse_args()
     IMAGE = args.image.resolve()

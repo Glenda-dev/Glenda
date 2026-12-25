@@ -26,7 +26,7 @@ func plan(data []byte, m linux.Machine, bias uint64, r *guest.ELF) int64 {
 }
 
 func TestAlpine(t *testing.T) {
-	for arch, m := range map[string]linux.Machine{"riscv64": linux.RV64, "aarch64": linux.ARM64} {
+	for arch, m := range map[string]linux.Machine{"riscv64": linux.RV64, "aarch64": linux.ARM64, "x86_64": linux.AMD64} {
 		t.Run(arch, func(t *testing.T) {
 			disk := filepath.Join("../../target/alpine", arch, "base.ext4")
 			if _, err := os.Stat(disk); os.IsNotExist(err) {

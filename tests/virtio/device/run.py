@@ -3,6 +3,11 @@ from pathlib import Path
 import os
 import subprocess
 import tempfile
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "boot"))
+from media import qemu_command
 
 Path("target").mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory(dir="target") as tmp:
@@ -13,10 +18,11 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
                     "drivers/storage/virtio-blk/block.cpp", "tests/virtio/device/main.cpp",
                     "-o", exe], check=True, env={**os.environ, "TMPDIR": str(work.resolve())})
     for arch, cpu, mmio, ram in [
+        ("x86_64", "max", "0xe1000000", "0"),
         ("aarch64", "cortex-a57", "0xa000000", "0x40000000"),
         ("riscv64", "rv64", "0x10001000", "0x80000000"),
     ]:
-        if arch not in os.getenv("GLENDA_TEST_ARCHES", "aarch64 riscv64").split():
+        if arch not in os.getenv("GLENDA_TEST_ARCHES", "x86_64 aarch64 riscv64").split():
             continue
         disk = work / f"{arch}.raw"
         memory = work / f"{arch}.ram"
@@ -25,18 +31,28 @@ with tempfile.TemporaryDirectory(dir="target") as tmp:
             f.seek(512)
             f.write(bytes(range(256)) * 2)
         # CPUs stay stopped. QEMU and the host driver share coherent RAM.
-        command = [f"qemu-system-{arch}", "-S", "-nodefaults", "-display", "none",
-                   "-machine", "virt,memory-backend=mem", "-cpu", cpu, *(["-bios", "none"] if arch == "riscv64" else []),
+        if arch == "x86_64":
+            model = "q35"
+            bios = work / "blank.bin"
+            bios.write_bytes(bytes(65536))
+            options = ["-bios", str(bios)]
+            device = "virtio-blk-pci,addr=0x4,drive=d,disable-legacy=on"
+        else:
+            model = "virt"
+            options = ["-global", "virtio-mmio.force-legacy=false"]
+            if arch == "riscv64":
+                options += ["-bios", "none"]
+            device = "virtio-blk-device,bus=virtio-mmio-bus.0,drive=d"
+        command = [*qemu_command(arch), "-S", "-nodefaults", "-display", "none",
+                   "-machine", f"{model},memory-backend=mem", "-cpu", cpu, *options,
                    "-m", "288M", "-object",
                    f"memory-backend-file,id=mem,size=288M,mem-path={memory},share=on",
-                   "-global", "virtio-mmio.force-legacy=false",
                    "-drive", f"file={disk},if=none,id=d,format=raw",
-                   "-device", "virtio-blk-device,bus=virtio-mmio-bus.0,drive=d",
-                   "-qtest", "stdio", "-qtest-log", "/dev/null"]
+                   "-device", device, "-qtest", "stdio", "-qtest-log", "/dev/null"]
         print(arch, flush=True)
         with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as qemu:
             try:
-                subprocess.run([exe, memory, mmio, ram], stdin=qemu.stdout,
+                subprocess.run([exe, memory, mmio, ram, arch], stdin=qemu.stdout,
                                stdout=qemu.stdin, check=True, timeout=15)
             finally:
                 qemu.terminate()

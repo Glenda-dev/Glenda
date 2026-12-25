@@ -1,9 +1,10 @@
-//! Allocation-free loader logic shared between the two UEFI targets.
+//! Allocation-free loader logic shared by the UEFI targets.
 //!
 //! These types describe the producer side of GBI1. The kernel decodes its
 //! own snapshot without linking this library.
 #![no_std]
 
+pub mod amd64;
 pub mod image;
 pub mod index;
 pub mod memory;

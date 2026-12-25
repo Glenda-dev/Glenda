@@ -15,7 +15,7 @@ from console import Guest, IMAGE, TARGET, copy_layer, require  # noqa: E402
 from run import command  # noqa: E402
 
 
-def probe(arch, image, disk, output, memory_mib):
+def probe(arch, image, disk, output, memory_mib, shared=False):
     output.mkdir(parents=True, mode=0o700, exist_ok=False)
     root = TARGET / "alpine" / arch / "probe-sysroot"
     lib = root / "usr/lib"
@@ -24,7 +24,7 @@ def probe(arch, image, disk, output, memory_mib):
         "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIE", "-pie",
         "-nostartfiles", "-nodefaultlibs", "-Wl,-z,now,-z,relro,-z,noexecstack",
         f"-Wl,--dynamic-linker=/lib/ld-musl-{arch}.so.1", lib / "Scrt1.o",
-        lib / "crti.o", HERE / "vm.c", lib / "libc.so", lib / "crtn.o",
+        lib / "crti.o", HERE / ("shared.c" if shared else "vm.c"), lib / "libc.so", lib / "crtn.o",
         "-o", output / "vmprobe",
     ], check=True)
     with tempfile.TemporaryDirectory(dir=output) as td:
@@ -39,7 +39,8 @@ def probe(arch, image, disk, output, memory_mib):
         with Guest(arch, output / "run", layer, image, cmd_builder=builder) as guest:
             guest.expect("/ # ", timeout=180)
             status, console = guest.command("/vmprobe", timeout=120, status=None)
-            require(status == 0 and "GLENDA_VM_PASS" in console.splitlines(), console)
+            marker = "GLENDA_SHARED_PASS" if shared else "GLENDA_VM_PASS"
+            require(status == 0 and marker in console.splitlines(), console)
             guest.send("exit 0")
             guest.finish(90)
         sp.run(["e2fsck", "-fn", layer], check=True, stdout=sp.DEVNULL)
@@ -48,10 +49,11 @@ def probe(arch, image, disk, output, memory_mib):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("arch", choices=("aarch64", "riscv64"))
+    parser.add_argument("arch", choices=("x86_64", "aarch64", "riscv64"))
     parser.add_argument("--image", type=Path, default=IMAGE)
     parser.add_argument("--disk", type=Path, required=True, help="source disk, cloned before use")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--memory-mib", type=int, default=16384)
+    parser.add_argument("--shared", action="store_true", help="exercise shared file mappings")
     args = parser.parse_args()
-    probe(args.arch, args.image.resolve(), args.disk.resolve(), args.output.resolve(), args.memory_mib)
+    probe(args.arch, args.image.resolve(), args.disk.resolve(), args.output.resolve(), args.memory_mib, args.shared)

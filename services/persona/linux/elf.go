@@ -12,6 +12,7 @@ import (
 type Machine uint16
 
 const (
+	AMD64         Machine = 62
 	ARM64         Machine = 183
 	RV64          Machine = 243
 	Page                  = 4096
@@ -145,7 +146,7 @@ func parse(data []byte, machine Machine, base uint64, mode parseMode, budget *ui
 	if len(data) < 64 || string(data[:7]) != "\x7fELF\x02\x01\x01" || le.Uint32(data[20:]) != 1 || le.Uint16(data[52:]) != 64 || le.Uint16(data[54:]) != 56 {
 		return im, ErrELF
 	}
-	if (machine != ARM64 && machine != RV64) || Machine(le.Uint16(data[18:])) != machine {
+	if (machine != AMD64 && machine != ARM64 && machine != RV64) || Machine(le.Uint16(data[18:])) != machine {
 		return im, ErrMachine
 	}
 	switch le.Uint16(data[16:]) {
@@ -162,7 +163,7 @@ func parse(data []byte, machine Machine, base uint64, mode parseMode, budget *ui
 		return im, ErrELF
 	}
 	entry := le.Uint64(data[24:])
-	if base >= UserLimit || base%Page != 0 || entry >= UserLimit-base || entry%2 != 0 || machine == ARM64 && entry%4 != 0 {
+	if base >= UserLimit || base%Page != 0 || entry >= UserLimit-base || machine == RV64 && entry%2 != 0 || machine == ARM64 && entry%4 != 0 {
 		return im, ErrLayout
 	}
 	im.Base, im.Entry, im.PHNum = base, base+entry, count

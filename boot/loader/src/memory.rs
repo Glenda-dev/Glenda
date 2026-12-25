@@ -245,7 +245,7 @@ impl<'a> Record<'a> {
             mem_off: 256 + cpus.len() as u32 * 64,
             cpu_off: 256,
             cpu_count: cpus.len() as u32,
-            platform: 2,
+            platform: if platform.isa == Isa::X86_64 { 1 } else { 2 },
             page_shift: 12,
             va_bits: platform.isa.va_bits(),
             pa_bits: platform.pa_bits,
@@ -258,6 +258,7 @@ impl<'a> Record<'a> {
             first_period_ns: 10_000_000,
             first_order: 4,
             clock_id: match platform.isa {
+                Isa::X86_64 => 1,
                 Isa::Riscv64 => 3,
                 Isa::Arm64 => 2,
             },
@@ -335,7 +336,26 @@ impl<'a> Record<'a> {
             READ,
         )?;
         workspace(layout.dtb_offset, pages(dtb_bytes)?, RESERVED, READ)?;
-        record.add(Region::new(platform.isa.uart(), UART, PAGE, MMIO, RW))?;
+        if platform.isa == Isa::X86_64 {
+            if let Some(pa) = platform.local_apic {
+                record.add(Region::new(pa, IMAGE + 0x61c2_0000, PAGE, MMIO, RW))?;
+            }
+            // Q35 modern VirtIO capabilities occupy four device pages per BAR.
+            // The Q35 PCI aperture is never included in the RAM grant.
+            for (index, pa) in platform.pci.iter().enumerate() {
+                if let Some(base) = pa {
+                    record.add(Region::new(
+                        *base,
+                        IMAGE + 0x61c0_0000 + (index as u64) * 0x10000,
+                        4 * PAGE,
+                        MMIO,
+                        RW,
+                    ))?;
+                }
+            }
+        } else {
+            record.add(Region::new(platform.isa.uart(), UART, PAGE, MMIO, RW))?;
+        }
         if let Some(pa) = platform.diagnostic_mmio {
             // Private QEMU transports. Exclude from
             // the general boot grant directory and from user mappings.

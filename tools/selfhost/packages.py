@@ -26,7 +26,7 @@ INDEX = "APKINDEX.tar.gz"
 TOOLS = ("rust cargo rust-src llvm llvm-dev clang23 lld23 build-base go cmake ninja-is-really-ninja mtools "
          "sfdisk flock bash tar coreutils python3 git bc bison flex perl openssl-dev "
          "elfutils-dev libelf pahole zlib-dev xz gzip diffutils findutils make pkgconf "
-         "linux-headers cpio zstd openssl").split()
+         "linux-headers cpio zstd openssl dropbear dropbear-openrc").split()
 
 
 def acquire(root, path, offline, size=None):

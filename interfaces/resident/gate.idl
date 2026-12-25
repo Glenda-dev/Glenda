@@ -173,7 +173,7 @@ protocol UnixFiles {
     41 map_reference(fd u64, shared_write u64) -> u64
     42 resolve(directory u64, flags u64, path_len u64) -> u64
     43 map_release(inode u64) -> u64
-    46 inode_write(inode u64, offset u64, count u64) -> u64
+    46 inode_write(inode u64, offset u64, count u64, flags u64) -> u64
     47 inode_create(parent u64, mode u64, name_len u64) -> u64
     48 inode_truncate(inode u64, size u64) -> u64
     49 inode_unlink(parent u64, directory u64, name_len u64) -> u64

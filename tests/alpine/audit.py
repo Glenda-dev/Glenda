@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only verification of a full dual-ISA Alpine run. Pin --sha256 from a
+"""Read-only verification of a full multi-ISA Alpine run. Pin --sha256 from a
 trusted channel to authenticate acceptance.json. Only the summary is public.
 Requires Python 3.11+ and libpcap. Retained writable disks are optional.
 """
@@ -82,12 +82,12 @@ def system(folder, data, row, records):
               and boot["tls"] and boot["auxv"] and boot["exit_status"] == 0
               and not boot["enosys"] and calls == boot["syscalls"]
               and data["token"].encode() in serial, "PID 1, sentinel or syscall evidence")
-    check(a["cow"] > 0 and all(a["syscalls"][str(n)] for n in (59,63,64,129,139,220,221,260))
+    check(a["cow"] > 0 and all(a["syscalls"][str(n)] for n in accept.system.required_calls(data["arch"]))
           and data["A2"]["wait"] == [37,143] and data["A2"]["interrupted_read"] is True
           and data["A2"]["short_write"] > 0 and data["A3"]["file"]["links"] == 2, "Unix gates")
     levels = data["B1"]["runlevels"]
     login = data["B2"]
-    accept.system.check_login_inputs(folder/"B", login)
+    accept.system.check_login_inputs(folder/"B", login, data["arch"])
     check(set(levels) == {"sysinit","boot","default","shutdown"}
           and all(level["status"] == 0 for level in levels.values()) and data["B1"]["failures"] == []
           and login["user"]["uid"] == 1000 and login["root"]["uid"] == 0
@@ -231,7 +231,7 @@ def architecture(root, arch, product, tests, serials):
     kernel = sha(binary["kernel_sha256"])
     check(binary["machine"] == cpu and binary["loader"] == accept.media.PLATFORMS[arch][1]
           and info["elfs"]["system/kernel.elf"] == kernel and info["product"]["targets"] == [arch]
-          and info["qemu"] == {"machine":"virt","cpus":1,"memory-mib":2048}, "product identity")
+          and info["qemu"] == {"machine":accept.machine_for(arch),"cpus":1,"memory-mib":2048}, "product identity")
     stages = {}
     histogram = Counter()
     for case, filename in TESTS.items():
@@ -250,8 +250,14 @@ def architecture(root, arch, product, tests, serials):
             launch = read(path/name/"launch.json")
             end = {("recovery","A"):-9, ("interruption","attempt"):137}.get((case,name), 0)
             check(record["serial"] not in serials and record["end"] == end and record["seconds"] > 0
-                  and launch["uefi"] == binary["loader"] and "qemu-system-"+arch in launch["command"],
+                  and launch["uefi"] == binary["loader"] and any(
+                      Path(arg).name == "qemu-system-"+arch for arg in launch["command"]),
                   "duplicate boot or launch mismatch")
+            if arch == "x86_64":
+                argv = launch["command"]
+                check(argv.count("-accel") == 1 and argv.index("-accel")+1 < len(argv) and
+                      product["platform"] == accept.platform_for(product["slices"], argv[argv.index("-accel")+1]),
+                      "inconsistent AMD64 accelerator")
             serials.add(record["serial"])
         if case in faults.CASES:
             layers = [read(path/"quarantine.ext4.json")]
@@ -293,9 +299,10 @@ def coverage(report):
     check(report.get("status") != "changed-source", "changed-source")
     check(report.get("same_revision") is True, "revision unconfirmed")
     check(report.get("status") == "pass" and report["live"] is True and report["physical"] == "not-run"
-          and report["boot_count"] == 42 and set(report["tests"]) == set(ARCHES)
+          and set(report["tests"]) in (set(ARCHES), set(accept.SUPPORTED))
+          and report["boot_count"] == len(report["tests"]) * sum(BOOT_COUNT.values())
           and all(set(rows) == set(TESTS) and all(row["status"] == "pass" for row in rows.values())
-                  for rows in report["tests"].values()), "full live dual-ISA pass required")
+                  for rows in report["tests"].values()), "full live multi-ISA pass required")
 
 
 def audit(root, expected=None, *, authenticate=False):
@@ -311,21 +318,23 @@ def audit(root, expected=None, *, authenticate=False):
           "revision or run identity")
     check(accept.evidence_digest(root) == report["evidence_sha256"], "evidence tree SHA-256 mismatch")
     product = read(root/"product.json")
-    platform = "QEMU TCG virt / modern virtio-mmio"
+    arches = sorted(report["tests"])
+    platform = report["platform"]
+    check(platform in {accept.platform_for(arches, accel) for accel in ("tcg", "kvm")}, "unknown platform")
     check(digest(root/"product.json") == report["product_sha256"]
           and product["platform"] == report["platform"] == platform
           and product["image"] == sha(report["image"]) and product["manifest"] == sha(report["manifest"])
-          and set(product["products"]) == set(product["slices"]) == set(ARCHES), "product digest or platform")
+          and set(product["products"]) == set(product["slices"]) == set(arches), "product digest or platform")
     accept.verify_bindings(product["catalog"], product["resolved"])
     serials = set()
-    results = {arch:architecture(root, arch, product, report["tests"][arch], serials) for arch in ARCHES}
-    check(len(serials) == len(list(root.rglob("serial.log"))) == 42, "unexpected boot count")
+    results = {arch:architecture(root, arch, product, report["tests"][arch], serials) for arch in arches}
+    check(len(serials) == len(list(root.rglob("serial.log"))) == report["boot_count"], "unexpected boot count")
     if authenticate:
         from wire.authenticate import verify
-        for arch in ARCHES:
+        for arch in arches:
             folder = root/arch/"N2"
             verify(folder, read(folder/"n2.json"), read(root/arch/"fixture.json")["official_files"])
-    return dict(status="pass", boot_count=42, platform=platform, physical="not-run", alpine=rootfs.VERSION,
+    return dict(status="pass", boot_count=report["boot_count"], platform=platform, physical="not-run", alpine=rootfs.VERSION,
                 live=report["live"], same_revision=report["same_revision"],
                 offline_signature_recheck=authenticate,
                 started=report["started"], finished=report["finished"], commit=revision["commit"],

@@ -294,7 +294,7 @@ def check(arch, directory, image=IMAGE, offline=True):
             and HOST.encode() not in read(disk, "/etc/hosts").lower(), "repository configuration")
     evidence = dict(arch=arch, suite="N2", layer=layer, clean_cache=True, repositories=REPOS)
     first = directory / "install"
-    with Guest(arch, first, disk, image, link=Link(first)) as guest:
+    with Guest(arch, first, disk, image, link=Link(first, arch)) as guest:
         command(guest, "apk info -e openssl", 1)
         command(guest, "test ! -e " + BIN)
         evidence["absent_package"] = "openssl"
@@ -312,7 +312,7 @@ def check(arch, directory, image=IMAGE, offline=True):
     wire = evidence["wire"] = observe(first)
     correlate(first, wire)
     audit_metadata(first, evidence, wire)
-    results = [int(m[5], 16) for m in TRACE.finditer(guest.serial) if m[2] == b"203"]
+    results = [int(m[5], 16) for m in TRACE.finditer(guest.serial) if m[2] == (b"42" if arch == "x86_64" else b"203")]
     require(2**64-101 in results and 2**64-110 in results, "missing connect syscall errors")
     evidence["connect"] = [r - 2**64 if r >= 2**63 else r for r in results]
     installed = evidence["installed"] = inspect(disk, first, arch, package, run, export=True)
@@ -334,7 +334,7 @@ def check(arch, directory, image=IMAGE, offline=True):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("arch", choices=["aarch64", "riscv64"])
+    parser.add_argument("arch", choices=["aarch64", "riscv64", "x86_64"])
     parser.add_argument("directory", type=Path)
     parser.add_argument("--image", type=Path, default=IMAGE)
     parser.add_argument("--offline", action="store_true")

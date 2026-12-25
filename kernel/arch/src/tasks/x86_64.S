@@ -12,6 +12,9 @@ glenda_vectors:
 .endr
 .Lmxcsr: .long 0x1f80
 .text
+.global glenda_spurious
+glenda_spurious:
+    iretq
 .global glenda_task_run
 glenda_task_run:
     push rbp
