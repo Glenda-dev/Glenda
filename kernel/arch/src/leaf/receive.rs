@@ -584,6 +584,63 @@ impl ReceiveJob<'_> {
         }
     }
 
+    // NewGen 36993b18, LLVM 23.1.7, rescue review 1. Only this
+    // isolated diagnostic admits a second, page-aligned scalar entry.
+    pub(crate) fn policy(&self) -> Image {
+        use sha2::{Digest, Sha256};
+        let mut image = self.image();
+        const OFFSET: u64 = 3 * PAGE;
+        let approved = match machine::MACHINE {
+            183 => "280ba9fe9c7c0549d58eee34e0e2b8fbe05c6b6ec40d719f6864624eb3bf733c",
+            243 => "758a0915456b7cc940a168913cb98d43fb5b1dbb51041c4604b1b167ead9194c",
+            62 => "b143879b63c9b050b0b5ce48df7fc54f906e4e5a621a68ca96c2019b6ebc5abd",
+            _ => fail("policy ISA"),
+        };
+        require(
+            image.name == glenda_module::GO_DIAGNOSTIC
+                && image
+                    .segments
+                    .iter()
+                    .any(|s| s.flags == 5 && s.offset == 2 * PAGE && s.bytes == 2 * PAGE),
+        );
+        let va = super::ARENA.get().unwrap().region.va + super::TABLE_BYTES + STACK_BYTES + OFFSET;
+        // SAFETY: The approved loader has finished relocating and zero
+        // padding this RX page. Exclusive boot ownership prevents staging
+        // writes. No borrowed slice survives activation.
+        let hash =
+            Sha256::digest(unsafe { core::slice::from_raw_parts(va as *const u8, PAGE as usize) });
+        require(
+            hash.iter()
+                .enumerate()
+                .all(|(i, b)| u8::from_str_radix(&approved[i * 2..i * 2 + 2], 16) == Ok(*b)),
+        );
+        image.segments.clear();
+        image.segments.push(glenda_module::Segment {
+            offset: OFFSET,
+            bytes: PAGE,
+            flags: 5,
+        });
+        image.entry = CODE + OFFSET;
+        image
+    }
+
+    // A collector may read only the stopped chain; it cannot invoke
+    // ordinary module code or allocate anything from the paused heap.
+    pub(crate) fn scan_stopped(&mut self) {
+        let (executor, task, _, _) = self.pending.as_ref().unwrap();
+        require(
+            !self.keep && self.result.is_none() && executor.phase(*task) == Ok(Phase::Suspended),
+        );
+        let mut storage = [0];
+        let roots = executor.roots(&mut storage).unwrap();
+        require(
+            roots == [self.parameter]
+                && self.heap.sweep(roots) == Ok(0)
+                && self.heap.live_count() == 2
+                && self.heap.read(self.child).is_ok(),
+        );
+    }
+
     pub(crate) fn keep_owner(&self) -> bool {
         self.keep
     }

@@ -105,7 +105,7 @@ pub(super) fn pause(message: u64) -> u64 {
         let (principal, old, base, deadline) = identity;
         if matches!(
             w.mode,
-            Mode::Chain | Mode::Rival | Mode::Sender | Mode::Receiver
+            Mode::Chain | Mode::Rival | Mode::Sender | Mode::Receiver | Mode::Policy
         ) {
             require(machine::ticks() < deadline);
             w.host.deadline = w.host.deadline.min(deadline);
@@ -182,7 +182,7 @@ pub(super) fn stop() -> u64 {
         w.host.off_stack = true;
         require(w.used > 0);
         if let Some(prior) = w.stop.charge.replace(w.used) {
-            if matches!(w.mode, Mode::Sender | Mode::Receiver) {
+            if matches!(w.mode, Mode::Sender | Mode::Receiver | Mode::Policy) {
                 require(prior < w.allowance && w.used < w.allowance && seq <= 21);
             } else {
                 require(

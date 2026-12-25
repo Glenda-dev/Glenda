@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -20,7 +21,7 @@ LEGACY = (
 )
 
 
-VERSION = 9
+VERSION = 10
 SCHEMA = f"glenda-go-runtime-v{VERSION}"
 RETIRE = re.compile(r"GLENDA:GO_RETIRE generation=([0-9]+) tables=([0-9]+) scrubbed=([0-9]+)")
 TRANSFER = "GLENDA:GO_TRANSFER tasks=2 stacks=2 guards=3 tls=2 replies=1 ack=1"
@@ -80,13 +81,48 @@ def dispatch_round(seq, event):
             f"GLENDA:NATIVE_SLICE principal=16391 seq={seq+4}")
 
 
-MARKERS = (V7[:V7.index(OWNER[1])+1]
+V9 = (V7[:V7.index(OWNER[1])+1]
            + dispatch_round(5, "GLENDA:NATIVE_LATE wait=2 enqueue=1 result=53")
            + dispatch_round(13, "GLENDA:NATIVE_CANCEL wait=4 ack=1 claim=0 resume=0")
            + dispatch_round(21, "GLENDA:NATIVE_EARLY wait=6 enqueue=0 reuse=2 stale=1 result=59")
            + ("GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=2 reply=2 collect=3 cancel=1 pins=0",)
            + V4[3:])
-EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: MARKERS}
+PICK = re.compile(r"GLENDA:NATIVE_PICK round=([0-4]) cursor=([0-9]{1,5}) tasks=([0-9]+),([0-9]+)"
+                  r" pages=([0-9]+),([0-9]+) task=([0-9]+) page=([0-9]+)")
+SCAN = "GLENDA:NATIVE_SLICE principal=scan seq=5"
+POLICY = tuple(f"GLENDA:NATIVE_SLICE principal=16393 seq={5+4*i}" for i in range(5))
+DECISION = tuple(f"GLENDA:NATIVE_PICK round={i}" for i in range(5))
+MARKERS = V9[:V9.index(SLICES[0])] + (
+    POLICY[0], DECISION[0], SLICES[0], HANDOFF[0],
+    "GLENDA:NATIVE_PAUSE ordinary=0 cache=0 frames=2 roots=1",
+    POLICY[1], DECISION[1], SCAN, POLICY[2], DECISION[2], SCAN,
+    POLICY[3], DECISION[3], POLICY[4], DECISION[4], SLICES[1], HANDOFF[1],
+    "GLENDA:NATIVE_RESCUE scans=2 pages=3 exhausted=2 ordinary=denied stale=denied scrubbed=3",
+) + V9[V9.index(SLICES[2]):]
+EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: MARKERS}
+
+
+def decision(line, tasks, pages):
+    match = PICK.fullmatch(line)
+    check(match is not None, "invalid policy evidence")
+    step, cursor, a, b, x, y, thread, page = map(int, match.groups())
+    check(cursor <= 65535, "invalid policy cursor")
+    # Recompute the reviewed integer tie-break from the actual candidate
+    # sets. The ordinary ready thread cannot win during the pause.
+    expected = [(16387, 0, 1, 0), (16394, 16395, 2, 3),
+                (tasks[0] or 16388, tasks[1] or 16388, *pages),
+                (16388, 0, 0, 0), (16388, 0, 0, 0)][step]
+    check((a, b, x, y) == expected, "stale policy candidates")
+    ready = (v for v in (a, b) if v and not (v == 16388 and step < 4))
+    free = (v for v in (x, y) if v)
+    def choose(offers):
+        return min(offers, key=lambda v: v ^ cursor, default=0)
+    check((thread, page) == (choose(ready), choose(free)), "wrong policy choice")
+    if step in (1, 2):
+        check(thread in tasks and page in pages, "reused policy offer")
+        tasks[tasks.index(thread)] = 0
+        pages[pages.index(page)] = 0
+    return step, thread
 
 
 def digest(data):
@@ -108,7 +144,7 @@ def members(fat, arches):
     return members
 
 
-def inspect(target):
+def inspect(target, *, version=VERSION):
     image = target / "image/glenda-go-diagnostic/debug/universal"
     disk = image / "glenda.img"
     arches = media_arches(image)
@@ -134,6 +170,11 @@ def inspect(target):
               slices[arch]["kernel_sha256"] == digest(kernels[arch]), "base kernel changed")
         slices[arch].update(module_sha256=digest(code), metadata_sha256=digest(
             (source / "module.meta").read_bytes()))
+        if version >= 10:
+            checker = Path(__file__).resolve().parents[2] / "tools/llgo/check_rescue.py"
+            subprocess.run([sys.executable, "-B", checker, source, arch, "linked"], check=True)
+            for item in ("policy.ll", "rescue.ll"):
+                slices[arch][item] = digest((source / item).read_bytes())
     return disk, dict(esp_sha256=digest(disk.read_bytes()), index_sha256=digest(raw),
                       module_sha256=digest(fat), slices=slices)
 
@@ -146,19 +187,37 @@ def verify(serial, arch, index, *, version=VERSION, slices=None):
     check(sum(line.endswith(" cpus=1") for line in lines) == 1, "wrong CPU count")
     seen, metrics = [], []
     high_water = None
-    dispatch_wall = 0
+    dispatch_wall = policy_wall = 0
+    tasks, pages = [16394, 16395], [2, 3]
+    pending = None
     for line in lines:
         if line.startswith("GLENDA:NATIVE_SLICE"):
             match = SLICE.fullmatch(line)
             check(match is not None, "invalid native budget record")
             principal, seq, run, wall = map(int, match.groups()[1:])
             check(0 < run < 64_000_000 and run <= wall < 2_000_000_000, "native budget overrun")
-            if version == 9 and principal in (16391, 16392):
+            if version >= 9 and principal in (16391, 16392):
                 dispatch_wall += wall
                 check(dispatch_wall < 2_000_000_000, "dispatch deadline")
             if slices is not None:
                 slices.append(dict(principal=principal, seq=seq, run_ns=run, wall_ns=wall))
-            seen.append(match.group(1))
+            marker = match.group(1)
+            if version >= 10:
+                if principal in (16393, 16394, 16395, 16387):
+                    policy_wall += wall
+                    check(policy_wall < 2_000_000_000, "policy wall deadline")
+                if principal in (16394, 16395):
+                    check(run < 16_000_000 and wall < 250_000_000 and seq == 5 and
+                          principal == pending, "wrong collector activation")
+                    marker = SCAN
+                    pending = None
+            seen.append(marker)
+        elif version >= 10 and line.startswith("GLENDA:NATIVE_PICK"):
+            check(pending is None, "missing collector")
+            step, thread = decision(line, tasks, pages)
+            if step in (1, 2):
+                pending = thread
+            seen.append(DECISION[step])
         elif line.startswith("GLENDA:GO_METRIC "):
             match = METRIC.fullmatch(line)
             check(match is not None, "invalid timing record")
@@ -240,7 +299,7 @@ def main():
     args = parser.parse_args()
     if args.version != VERSION and not args.review:
         parser.error("legacy versions require --review")
-    disk, evidence = inspect(args.target.resolve())
+    disk, evidence = inspect(args.target.resolve(), version=args.version)
     print("Inspected three diagnostic slices", evidence["esp_sha256"], flush=True)
     if args.review:
         review(args.review, evidence, version=args.version)

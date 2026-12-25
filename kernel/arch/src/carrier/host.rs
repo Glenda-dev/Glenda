@@ -13,7 +13,7 @@ use glenda_core::{
 type Result<T> = core::result::Result<T, i64>;
 const RW: u64 = 1 | 16 | 32 | 64 | 256;
 pub(crate) const STACK_BYTES: u64 = 64 << 10;
-const BINDINGS: u64 = 9;
+pub(super) const BINDINGS: u64 = 12;
 const BASE: u64 = crate::platform::BASE + 0x4000_0000;
 const STRIDE: u64 = 8 << 20;
 const GRANTS: [(u16, u64); 5] = [
@@ -274,6 +274,14 @@ impl Backend {
     // Signed LLGo entry includes first-use translation, tracing, and a
     // separate kernel Channel. The small exit/revoke/expiry probes retain
     // their own shorter ceilings. Neither changes the owner's CPU share.
+    pub(super) fn unpermitted(&self, current: Instance) -> bool {
+        self.ready == Some(current)
+            && self.running.is_none()
+            && self.permitted.is_none()
+            && self.deadline == 0
+            && self.fenced.is_none()
+            && self.off_stack
+    }
     pub fn image_active(&self) -> bool {
         self.image.is_some() || self.chain
     }

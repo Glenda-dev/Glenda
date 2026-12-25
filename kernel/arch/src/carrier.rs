@@ -5,6 +5,7 @@ pub(super) mod call;
 pub(super) mod direct;
 mod handoff;
 mod host;
+mod rescue;
 use crate::{
     machine,
     platform::{INITIAL, fail, log},
@@ -55,6 +56,8 @@ enum Mode {
     Rival,
     Sender,
     Receiver,
+    Policy,
+    Scan,
     Exit,
     Revoke,
     Expire,
@@ -224,7 +227,13 @@ impl Worker {
                 require(
                     matches!(
                         self.mode,
-                        Mode::Exit | Mode::Sender | Mode::Receiver | Mode::Chain | Mode::Rival
+                        Mode::Exit
+                            | Mode::Policy
+                            | Mode::Scan
+                            | Mode::Sender
+                            | Mode::Receiver
+                            | Mode::Chain
+                            | Mode::Rival
                     ) && self.observed,
                 );
                 let local = h.local.take().unwrap();
@@ -420,13 +429,25 @@ extern "C" fn glenda_native_body(thread: u64, space: u64, tx: u64, rx: u64, sp: 
             let _ = call(thread, 0x526);
             fail("native dispatch returned")
         }
-        Mode::Exit => {
+        Mode::Policy => {
+            rescue::serve();
+            let _ = call(thread, 0x526);
+            fail("policy exit")
+        }
+        Mode::Exit | Mode::Scan => {
             let job = RECEIVE.swap(core::ptr::null_mut(), Ordering::AcqRel);
             if !job.is_null() {
                 // SAFETY: exercise lent the verified job exclusively, between
                 // launch and return on this CPU. No binding survives this call.
                 let job = unsafe { &mut *job.cast::<crate::leaf::ReceiveJob<'_>>() };
-                let owner = job.execute(identity.principal, sp, tls());
+                let owner = if mode == Mode::Scan {
+                    require(rescue::paused());
+                    job.scan_stopped();
+                    false
+                } else {
+                    require(!rescue::paused());
+                    job.execute(identity.principal, sp, tls())
+                };
                 if owner {
                     // No borrow of the boot job survives the checkpoint.
                     require(crate::leaf::settle(identity.principal, handoff::pause) == 42);
@@ -536,18 +557,37 @@ fn install(
     Ok(())
 }
 
+fn authorize(w: &mut Worker) -> Result<Instance, i64> {
+    require(!rescue::paused() || matches!(w.mode, Mode::Policy | Mode::Scan));
+    let ready = w.thread.instance();
+    require(w.thread.activate(ready, &mut w.host) == Err(STALE));
+    require(w.thread.permit(ready, &mut w.host) == Err(DENIED));
+    w.host.authorize(ready)?;
+    require(w.host.authorize(ready) == Err(STALE));
+    w.thread.permit(ready, &mut w.host)
+}
+
 fn launch(job: Option<&mut crate::leaf::ReceiveJob<'_>>) -> Result<Option<u64>, i64> {
+    launch_from(job, None)
+}
+
+fn launch_from(
+    job: Option<&mut crate::leaf::ReceiveJob<'_>>,
+    queued: Option<&mut Option<Instance>>,
+) -> Result<Option<u64>, i64> {
     let previous = tls();
     machine::disable_preemption();
     let (entry, roots, mode, resume, seq) = {
         let mut state = THREAD.lock();
         let w = state.as_mut().unwrap();
-        let ready = w.thread.instance();
-        require(w.thread.activate(ready, &mut w.host) == Err(STALE));
-        require(w.thread.permit(ready, &mut w.host) == Err(DENIED));
-        w.host.authorize(ready)?;
-        require(w.host.authorize(ready) == Err(STALE));
-        let allowed = w.thread.permit(ready, &mut w.host)?;
+        require(!rescue::paused() || matches!(w.mode, Mode::Policy | Mode::Scan));
+        let allowed = match queued {
+            None => authorize(w)?,
+            Some(slot) => {
+                require(job.is_some() && matches!(w.mode, Mode::Exit | Mode::Scan));
+                slot.take().ok_or(STALE)?
+            }
+        };
         w.thread.activate(allowed, &mut w.host)?;
         if w.mode == Mode::Chain && w.stop.saved == 0 {
             crate::leaf::chain::register(call::Root::snapshot(w), w.host.local.as_mut().unwrap());
@@ -579,7 +619,7 @@ fn launch(job: Option<&mut crate::leaf::ReceiveJob<'_>>) -> Result<Option<u64>, 
     machine::activate(roots.0, roots.1);
     THREAD.lock().as_mut().unwrap().rearm(machine::ticks());
     if let Some(job) = job {
-        require(mode == Mode::Exit);
+        require(matches!(mode, Mode::Exit | Mode::Scan));
         let p = core::ptr::from_mut(job).cast();
         require(RECEIVE.swap(p, Ordering::AcqRel).is_null());
     }
@@ -601,7 +641,7 @@ fn launch(job: Option<&mut crate::leaf::ReceiveJob<'_>>) -> Result<Option<u64>, 
         if paused {
             handoff::capture(w);
         }
-        let timing = w.host.image_active().then(|| {
+        let timing = (w.host.image_active() || mode == Mode::Scan).then(|| {
             let r = &w.host.r;
             let ns = |ticks: u64| {
                 (u128::from(ticks) * 1_000_000_000 / u128::from(r.boot.clock_hz())) as u64
@@ -656,7 +696,12 @@ pub(super) fn run(
             Mode::Exit => "EXIT",
             Mode::Revoke => "REVOKE",
             Mode::Expire => "EXPIRE",
-            Mode::Sender | Mode::Receiver | Mode::Chain | Mode::Rival => unreachable!(),
+            Mode::Sender
+            | Mode::Receiver
+            | Mode::Chain
+            | Mode::Rival
+            | Mode::Policy
+            | Mode::Scan => unreachable!(),
         };
         log(format_args!("GLENDA:NATIVE_{event} tls=1 drained=1"));
     }
@@ -671,15 +716,7 @@ pub(super) fn receive(
     job: &mut crate::leaf::ReceiveJob<'_>,
 ) -> Result<(), &'static str> {
     if !job.keep_owner() {
-        for ordinal in [3, 4] {
-            require(
-                exercise(boot, pool, low, ram, Mode::Exit, ordinal, Some(job))
-                    .map_err(|_| "native Receive")?
-                    .is_none(),
-            );
-            job.retired(ordinal == 4);
-        }
-        return Ok(());
+        return rescue::run(boot, pool, low, ram, job).map_err(|_| "pause policy");
     }
     let half = pool.bytes / 2;
     let first = Memory {

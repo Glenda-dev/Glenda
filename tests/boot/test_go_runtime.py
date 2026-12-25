@@ -1,7 +1,7 @@
 """Host-only checks for the versioned boot diagnostic transcript."""
 import unittest
 
-from go_runtime import EVENTS, MARKERS, verify
+from go_runtime import EVENTS, MARKERS, SCAN, DECISION, verify
 
 INDEX = "1" * 64
 TIMING = " n=1000 ticks=1000 p50=1 p99=1 p999=1 max=1"
@@ -11,7 +11,18 @@ class DiagnosticTranscript(unittest.TestCase):
     @staticmethod
     def serial(events):
         lines = []
+        scan = 0
         for event in events:
+            if event in DECISION:
+                event += " cursor=0 " + (
+                    "tasks=16387,0 pages=1,0 task=16387 page=1",
+                    "tasks=16394,16395 pages=2,3 task=16394 page=2",
+                    "tasks=16388,16395 pages=0,3 task=16395 page=3",
+                    "tasks=16388,0 pages=0,0 task=0 page=0",
+                    "tasks=16388,0 pages=0,0 task=16388 page=0")[DECISION.index(event)]
+            if event == SCAN:
+                event = event.replace("scan", str(16394+scan))
+                scan += 1
             if event == "GLENDA:GO_ID":
                 event += " machine=183 index=" + INDEX
             if event.startswith("GLENDA:NATIVE_SLICE "):
@@ -31,8 +42,8 @@ class DiagnosticTranscript(unittest.TestCase):
         serial = self.serial(MARKERS)
         slices = []
         verify(serial, "aarch64", INDEX, slices=slices)
-        self.assertEqual(len(slices), 17)
-        self.assertEqual(slices[2]["principal"], slices[4]["principal"])
+        self.assertEqual(len(slices), 24)
+        self.assertEqual(slices[9]["principal"], slices[11]["principal"])
         for before, after in [(b"seq=9", b"seq=5"), (b"run_ns=1000", b"run_ns=0"),
                               (b"wall_ns=3000", b"wall_ns=999"),
                               (b"wall_ns=3000", b"wall_ns=2000000000"),
@@ -50,6 +61,19 @@ class DiagnosticTranscript(unittest.TestCase):
             self.assertIn(before, serial)
             with self.subTest(before=before), self.assertRaises(RuntimeError):
                 verify(serial.replace(before, after), "aarch64", INDEX)
+
+    def test_pause_policy_ordering_and_resources(self):
+        serial = self.serial(MARKERS)
+        for before, after in [(b"ordinary=0", b"ordinary=1"), (b"cache=0", b"cache=1"),
+                              (b"task=16394", b"task=16395"), (b"page=3", b"page=2"),
+                              (b"tasks=16388,16395", b"tasks=16394,16395"),
+                              (b"task=0 page=0", b"task=16388 page=0"),
+                              (b"principal=16394", b"principal=16395"),
+                              (b"round=1 cursor=0", b"round=1 cursor=1"),
+                              (b"scrubbed=3", b"scrubbed=2")]:
+            self.assertIn(before, serial)
+            with self.subTest(before=before), self.assertRaises(RuntimeError):
+                verify(serial.replace(before, after, 1), "aarch64", INDEX)
 
     def test_legacy_is_explicit(self):
         for version, events in EVENTS.items():
