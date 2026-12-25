@@ -4,6 +4,7 @@
 import argparse
 from functools import partial
 from pathlib import Path
+import re
 import subprocess as sp
 import sys
 import tempfile
@@ -15,16 +16,17 @@ from console import Guest, IMAGE, TARGET, copy_layer, require  # noqa: E402
 from run import command  # noqa: E402
 
 
-def probe(arch, image, disk, output, memory_mib, shared=False):
+def probe(arch, image, disk, output, memory_mib, shared=False, bench=False):
     output.mkdir(parents=True, mode=0o700, exist_ok=False)
     root = TARGET / "alpine" / arch / "probe-sysroot"
     lib = root / "usr/lib"
+    source = "shared.c" if shared else "map.c" if bench else "vm.c"
     sp.run([
         "clang", f"--target={arch}-linux-musl", f"--sysroot={root}", "-fuse-ld=lld",
         "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIE", "-pie",
         "-nostartfiles", "-nodefaultlibs", "-Wl,-z,now,-z,relro,-z,noexecstack",
         f"-Wl,--dynamic-linker=/lib/ld-musl-{arch}.so.1", lib / "Scrt1.o",
-        lib / "crti.o", HERE / ("shared.c" if shared else "vm.c"), lib / "libc.so", lib / "crtn.o",
+        lib / "crti.o", HERE / source, lib / "libc.so", lib / "crtn.o",
         "-o", output / "vmprobe",
     ], check=True)
     with tempfile.TemporaryDirectory(dir=output) as td:
@@ -42,12 +44,18 @@ def probe(arch, image, disk, output, memory_mib, shared=False):
             status, console = guest.command("/vmprobe", timeout=120, status=None)
             marker = "GLENDA_SHARED_PASS" if shared else "GLENDA_VM_PASS"
             require(status == 0 and marker in console.splitlines(), console)
+            if bench:
+                rows = re.findall(r"^(?: [0-9]+){7}$", console, re.M)
+                require(len(rows) == 3, "missing or repeated timing samples")
             guest.send("exit 0")
             guest.finish(90)
         sp.run(["e2fsck", "-fn", layer], check=True, stdout=sp.DEVNULL)
         if shared:
             persisted = sp.check_output(["debugfs", "-R", "cat /mapped.data", layer])
             require(persisted == b"abc", "shared exit writeback lost or extended mapped data")
+    if bench:
+        print("ms: anon pread_first pread_again protect_rx unmap_anon file_rx unmap_file")
+        print(*rows, sep="\n")
     print(arch, memory_mib, "MiB", "shared" if shared else "VM", "probe passed")
 
 
@@ -58,6 +66,8 @@ if __name__ == "__main__":
     parser.add_argument("--disk", type=Path, required=True, help="source disk, cloned before use")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--memory-mib", type=int, default=16384)
-    parser.add_argument("--shared", action="store_true", help="exercise shared file mappings")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--bench", action="store_true", help="time three rounds of 32 x 4 MiB mappings")
+    mode.add_argument("--shared", action="store_true", help="exercise shared file mappings")
     args = parser.parse_args()
-    probe(args.arch, args.image.resolve(), args.disk.resolve(), args.output.resolve(), args.memory_mib, args.shared)
+    probe(args.arch, args.image.resolve(), args.disk.resolve(), args.output.resolve(), args.memory_mib, args.shared, args.bench)
