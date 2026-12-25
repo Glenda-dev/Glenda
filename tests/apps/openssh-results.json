@@ -1,0 +1,129 @@
+{
+  "image_revision": "579367eae30652581a6973af295289b0d976ff8d",
+  "image_sha256": "a242e4413db1f625785aebbf3260b98860447df07018e4592d82ee7d82207bd5",
+  "runs": {
+    "aarch64": {
+      "openssh": "10.6_p2-r0",
+      "logins": {
+        "upload": {
+          "exit": 0,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "download": {
+          "exit": 37,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "merged-log": {
+          "exit": 12,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "pty": {
+          "exit": 23,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0,
+          "device": "/dev/pts/0",
+          "terminal_value": 42,
+          "sendmsg_one_byte": 2,
+          "recvmsg_one_byte": 2
+        }
+      },
+      "bytes": 1024,
+      "enosys": [],
+      "fsck": 0,
+      "authorization_removed": true,
+      "temporary_files_removed": true,
+      "rights": "pass",
+      "abi_report_sha256": "74b21c55da8572c9fdee08acefc536108f06c8f4663a12ecc61486beb92eb224",
+      "ssh_report_sha256": "b634767ef7d1ac744ec0a0ea8970413022b52c6f3485d0e44165a94f985eccd5"
+    },
+    "riscv64": {
+      "openssh": "10.6_p2-r0",
+      "logins": {
+        "upload": {
+          "exit": 0,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "download": {
+          "exit": 37,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "merged-log": {
+          "exit": 12,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "pty": {
+          "exit": 23,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0,
+          "device": "/dev/pts/0",
+          "terminal_value": 42,
+          "sendmsg_one_byte": 2,
+          "recvmsg_one_byte": 2
+        }
+      },
+      "bytes": 1024,
+      "enosys": [],
+      "fsck": 0,
+      "authorization_removed": true,
+      "temporary_files_removed": true,
+      "rights": "pass",
+      "abi_report_sha256": "1ecea0019f1a1149aee428a1cbb7f641cc048418607bdc539164446fc885d3b2",
+      "ssh_report_sha256": "2118c8b6b92834d471740d9f80fefa9355795f1a35c3d624f911b44aefe01aac"
+    },
+    "x86_64": {
+      "openssh": "10.6_p2-r0",
+      "logins": {
+        "upload": {
+          "exit": 0,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "download": {
+          "exit": 37,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "merged-log": {
+          "exit": 12,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "pty": {
+          "exit": 23,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0,
+          "device": "/dev/pts/0",
+          "terminal_value": 42,
+          "sendmsg_one_byte": 2,
+          "recvmsg_one_byte": 2
+        }
+      },
+      "bytes": 1024,
+      "enosys": [],
+      "fsck": 0,
+      "authorization_removed": true,
+      "temporary_files_removed": true,
+      "rights": "pass",
+      "abi_report_sha256": "d3a5378b5202bf3188c319f606a6edbd3c43434cd3f39875e611764e9e83944c",
+      "ssh_report_sha256": "2ab844a4556bd5df1f3134d313e693d8d9cf9e7e2d01f95a3f8b9e5d0e6ad7d3"
+    }
+  }
+}

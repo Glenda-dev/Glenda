@@ -73,3 +73,9 @@ python3 -B tests/apps/events.py isolation1 --image "$IMAGE" --work /tmp/glenda-a
 - `--chroot` 在私有写层创建一个 ext4 子目录并复制真实 musl 装载器。探针验证权限拒绝不修改原视图、绝对与相对链接从新根解析、目录描述符和 cwd 不能越过新根、子进程能在新根内重新执行动态程序。新根只接受主 ext4 物理目录。已有文件描述符不会自动关闭，目录路径在每次使用时检查归属。切换根后若原 cwd 在外，需要先执行 `chdir("/")`。此限制比 Linux 的传统 chroot 更严格。
 - `--seccomp` 通过 prctl 和 seccomp 两个入口安装 classic BPF。验证对齐、长度、跳转、临时存储和操作码的负例还可用 `go test ./services/persona/linux/guest -run Filter` 独立执行。来宾检查原始系统调用号、audit 架构值、64 位参数、过滤优先级、线程同步、继承、错误码和 SIGSYS。
 - 当前过滤器池最多保有 32 个不可变节点，每段最多 4096 条指令。单条调用链累计不超过 32768 条，每个已有过滤器另计四条。支持 SET_MODE_FILTER 的零标志和 TSYNC。未提供 strict 模式、跟踪器或用户通知监听器。无监听器的通知动作及无跟踪器的 TRACE 返回 ENOSYS，未知返回动作终止进程。过滤器不会改变宿主权限。
+
+## Unix 流套接字的描述符传递
+
+在上述命令后追加 `--rights` 可运行动态 musl 探针。G15 的[三架构结果](openssh-results.json)同时覆盖该探针和[原版 OpenSSH 登录](../ssh/README.md)。每次 SCM_RIGHTS 消息支持一个描述符及非空数据，每条接收流最多排队 16 个描述符。允许普通文件、管道和 PTY，拒绝目录及套接字。
+
+探针检查普通数据和辅助数据顺序、MSG_PEEK、MSG_CMSG_CLOEXEC、MSG_CTRUNC、跨进程共享文件偏移，以及普通读取、复制失败、关闭读端或关闭套接字时能否释放最后一个管道写端。宿主可另运行 `go test -race ./tests/guestfiles -run TestStreamRights` 检查队列满时返回 ENOBUFS、无效发送无副作用以及逐条消耗时的引用释放。

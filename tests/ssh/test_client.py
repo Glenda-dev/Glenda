@@ -6,8 +6,25 @@ import tempfile
 import unittest
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/selfhost"))
+
+from openssh import security_events, check_events
 import ssh
+
+
+class EvidenceTests(unittest.TestCase):
+    def test_security_events(self):
+        for arch, root, prctl in (("aarch64", 51, 167), ("riscv64", 51, 167), ("x86_64", 161, 157)):
+            raw = (f"GLENDA:TRACE t=4 a={root} b=0x10 c=0x0 d=0x0\n"
+                   f"GLENDA:TRACE t=4 a={prctl} b=0x26 c=0x1 d=0x0\n"
+                   f"GLENDA:TRACE t=4 a={prctl} b=0x16 c=0x2 d=0x0\n").encode()
+            rows = security_events(arch, raw)
+            check_events(rows, False)
+            with self.assertRaises(RuntimeError):
+                check_events(rows, True)
+            for bad in (raw.replace(b"0x16", b"0x17"), raw.replace(b"0x2 ", b"0x1 "),
+                        raw.replace(b"t=4", b"t=5", 1), raw.replace(b"d=0x0", b"d=0xffffffffffffffff", 1)):
+                with self.assertRaises(RuntimeError):
+                    check_events(security_events(arch, bad), False)
 
 
 class ClientTests(unittest.TestCase):

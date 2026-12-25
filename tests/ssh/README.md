@@ -38,6 +38,30 @@ with f.connect(guest) as client:
 
 `client.run` 的 data 参数接收字节。默认分别返回 stdout、stderr 字节串。传入 log 时合并两者至打开的二进制文件。测试过程不要打印或传输秘密。离开连接上下文后，调用方继续控制串口和关机。
 
-## OpenSSH 试验
+## 原版 OpenSSH
 
-`--server openssh` 用于独立复现原版 OpenSSH 的限制。G7 ARM64 实测 Alpine openssh-server 10.6_p2-r0 能安装、生成密钥、校验配置并监听。新连接在权限分离阶段调用 chroot("/var/empty") 返回 ENOSYS，SSH 客户端退出 255。保留该失败用例，未绕过权限分离。默认服务端选用 Alpine 原版 Dropbear。
+默认服务端仍为 Dropbear。G7 的 ARM64 来宾曾因权限分离阶段的 chroot("/var/empty") 返回 ENOSYS 而断开。G15 在 aarch64、riscv64、x86_64 都通过了原版 Alpine openssh-server 10.6_p2-r0 的四次独立连接。可用以下命令进入临时交互终端。
+
+```sh
+python3 -B tools/selfhost/ssh.py aarch64 --image "$IMAGE" --server openssh --shell
+```
+
+[脱敏结果](../apps/openssh-results.json)中每条连接的 chroot、no_new_privs 和 seccomp_filter 都记录系统调用返回值。测试在每次连接前后用串口命令划定范围，检查同一任务依次成功执行 chroot、prctl(38, 1) 和 prctl(22, 2)。跟踪只确认调用与返回，未保存 chroot 路径或过滤器内容。单独的 ABI 探针检查隔离和过滤行为。
+
+每个架构的四个退出码依次为 0、37、12、23。测试核对 1024 字节随机文件往返、uname、合并输出、标准输入输出均为终端、tty 设备名和计算结果 42。每个 PTY 会话还观测到 sendmsg 和 recvmsg 各两次返回 1。这是字节计数，辅助数据的类型、持有和释放由独立的 SCM_RIGHTS 探针验证。
+
+以下步骤使用新目录，串行复测三架构。IMAGE 指向构建目录，REVISION 由调用者提供该镜像对应的完整 Git 提交号。汇总工具计算镜像摘要，校验各次跟踪偏移与返回值，核对两套报告和登录清理结果。报告摘要每次会随运行变化。在线仓库的包版本也可能改变。
+
+```sh
+set -eu
+umask 077
+OUT=$(mktemp -d)
+for arch in aarch64 riscv64 x86_64; do
+    python3 -B tests/ssh/openssh.py "$arch" --image "$IMAGE" --output "$OUT/openssh/$arch"
+    python3 -B tests/apps/events.py abi --image "$IMAGE" --work "$OUT" \
+        --arch "$arch" --execveat --chroot --seccomp --rights
+done
+python3 -B tests/ssh/summarize.py "$OUT" --image "$IMAGE" --revision "$REVISION"
+```
+
+保留 OUT 供本地复核，勿发布私有卷或原始记录。SSH 测试退出时销毁临时卷及密钥。系统调用表仅记录偏移、任务槽、编号和返回值，登录事件额外区分两种 prctl 操作。脱敏摘要不包含密钥、临时端口、路径前缀或任务槽。
