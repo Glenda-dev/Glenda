@@ -82,6 +82,13 @@ struct Selection {
     target: Option<Isa>,
 }
 
+#[derive(Args)]
+struct GoOptions {
+    /// Use optimized base kernels with the same signed diagnostic modules.
+    #[arg(long)]
+    release: bool,
+}
+
 #[derive(Subcommand)]
 enum Action {
     /// Validate and install a named configuration.
@@ -122,9 +129,9 @@ enum Action {
         sealed: Vec<PathBuf>,
     },
     /// Build an isolated three-ISA signed Go runtime diagnostic ESP.
-    GoDiagnostic,
+    GoDiagnostic(GoOptions),
     /// Build four independently loaded Go leaves for nested call diagnostics.
-    GoChainDiagnostic,
+    GoChainDiagnostic(GoOptions),
     /// Measure unprivileged Short and Call round trips on a separate three-ISA ESP.
     IpcBench,
     /// Package all declared module slices.
@@ -388,10 +395,7 @@ fn run(cli: Cli) -> Result<()> {
         stage(5, media::assemble(binaries))?;
         return Ok(());
     }
-    if matches!(
-        cli.command,
-        Action::GoDiagnostic | Action::GoChainDiagnostic
-    ) {
+    if let Action::GoDiagnostic(opts) | Action::GoChainDiagnostic(opts) = &cli.command {
         ensure!(
             cli.config.is_none(),
             "Go diagnostics use the UEFI base presets"
@@ -407,9 +411,12 @@ fn run(cli: Cli) -> Result<()> {
                 plan.config.modules.is_empty(),
                 "diagnostic requires empty base"
             );
+            if opts.release {
+                plan.config.product.profile = config::Profile::Release;
+            }
             stage(3, build::check(plan))?;
             let mut artifacts = stage(4, build::compile(plan, cli.offline, None))?;
-            if matches!(cli.command, Action::GoChainDiagnostic) {
+            if matches!(cli.command, Action::GoChainDiagnostic(_)) {
                 for (role, name) in glenda_module::GO_CHAIN.into_iter().enumerate() {
                     let elf = stage(4, chain::build(&root, &rev, plan.isa().name(), role))?;
                     plan.config.modules.insert(name.to_owned(), Mode::Kernel);
@@ -651,6 +658,25 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn go_kernel_optimization_is_explicit() {
+        for action in ["go-diagnostic", "go-chain-diagnostic"] {
+            for release in [false, true] {
+                let mut args = vec!["glenda", action];
+                if release {
+                    args.push("--release");
+                }
+                let cli = Cli::try_parse_from(args).unwrap();
+                let (Action::GoDiagnostic(options) | Action::GoChainDiagnostic(options)) =
+                    cli.command
+                else {
+                    panic!("expected Go diagnostic");
+                };
+                assert_eq!(options.release, release);
+            }
+        }
+    }
 
     fn workspace() -> tempfile::TempDir {
         let tmp = tempfile::tempdir().unwrap();

@@ -35,8 +35,9 @@ def audit(source, code):
           (source / "disassembly.txt").read_bytes(), "different disassembly")
 
 
-def inspect(target, schema=SCHEMA):
-    image = target / "image/glenda-go-chain-diagnostic/debug/universal"
+def inspect(target, schema=SCHEMA, *, release=False):
+    profile = "release" if release else "debug"
+    image = target / "image/glenda-go-chain-diagnostic" / profile / "universal"
     disk = image / "glenda.img"
     arches = media_arches(image)
     check(set(arches) == set(PLATFORMS), "incomplete architecture matrix")
@@ -48,7 +49,7 @@ def inspect(target, schema=SCHEMA):
           "kernel identity")
     slices = json.loads((image / "slices.json").read_bytes())
     for arch, code in members(kernel, arches).items():
-        path = target / f"bin/glenda-{arch}-uefi-base/debug/{arch}/system/kernel.elf"
+        path = target / f"bin/glenda-{arch}-uefi-base/{profile}/{arch}/system/kernel.elf"
         check(path.read_bytes() == code and slices[arch]["kernel_sha256"] == digest(code),
               "different base kernel")
         slices[arch]["roles"] = {}
@@ -65,8 +66,11 @@ def inspect(target, schema=SCHEMA):
                 audit(source, code)
                 files += ("audit.elf", "review.txt", "disassembly.txt")
             slices[arch]["roles"][name] = {f: digest((source / f).read_bytes()) for f in files}
-    return disk, dict(schema=schema, esp_sha256=digest(disk.read_bytes()),
-                      index_sha256=digest(raw), slices=slices)
+    evidence = dict(schema=schema, esp_sha256=digest(disk.read_bytes()),
+                    index_sha256=digest(raw), slices=slices)
+    if release:
+        evidence["kernel_profile"] = profile
+    return disk, evidence
 
 
 def events(arch, index, *, schema=SCHEMA):
@@ -139,6 +143,7 @@ def review(directory, evidence):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", type=Path, default=TARGET)
+    parser.add_argument("--release", action="store_true", help="verify optimized base kernels")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--output", type=Path)
     action.add_argument("--review", type=Path)
@@ -149,7 +154,7 @@ def main():
     args = parser.parse_args()
     if args.legacy and not args.review:
         parser.error("legacy schemas require --review")
-    disk, evidence = inspect(args.target.resolve(), args.legacy or SCHEMA)
+    disk, evidence = inspect(args.target.resolve(), args.legacy or SCHEMA, release=args.release)
     print("Inspected chain ESP", evidence["esp_sha256"], flush=True)
     if args.review:
         review(args.review, evidence)

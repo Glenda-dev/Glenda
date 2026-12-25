@@ -1,7 +1,7 @@
 """Host-only checks for the versioned boot diagnostic transcript."""
 import unittest
 
-from go_runtime import WAKE, TICKETS, ENTRY, POLICY, EVENTS, MARKERS, SCAN, DECISION, verify
+from go_runtime import WATCH, WAKE, TICKETS, ENTRY, POLICY, EVENTS, MARKERS, SCAN, DECISION, verify
 
 INDEX = "1" * 64
 TIMING = " n=1000 ticks=1000 p50=1 p99=1 p999=1 max=1"
@@ -13,6 +13,9 @@ class DiagnosticTranscript(unittest.TestCase):
         lines = []
         scan = 0
         for event in events:
+            if event in WATCH:
+                oid = (1073742021, 1073742021, 1073742037)[WATCH.index(event)]
+                event = event.replace(" bits=", f" ticket=5 oid={oid} bits=")
             if event in WAKE:
                 args = ("principal=16396 blocked=6 ticket=5 armed=1000 until=4000 wake=4500 cutoff=10000 idle=1100 fired=4100",
                         "principal=16396 blocked=10 ticket=5 armed=5000 until=8000 wake=6000 cutoff=10000 idle=0 fired=0",
@@ -138,6 +141,18 @@ class DiagnosticTranscript(unittest.TestCase):
             self.assertIn(before, serial)
             with self.subTest(before=before), self.assertRaises(RuntimeError):
                 verify(serial.replace(before, after), "aarch64", INDEX)
+
+    def test_watch_binding_and_sequence(self):
+        serial = self.serial(MARKERS)
+        for before, after in [(b"ticket=5 oid=", b"ticket=7 oid="),
+                              (b"oid=1073742021", b"oid=1073742037"),
+                              (b"bits=4 seq=2", b"bits=2 seq=2"),
+                              (b"bits=0 seq=1", b"bits=1 seq=2"),
+                              (b"bits=0 seq=4", b"bits=0 seq=3"),
+                              (b"WATCH_EXIT principal=16397", b"WATCH_EXIT principal=16396")]:
+            self.assertIn(before, serial)
+            with self.subTest(before=before), self.assertRaises(RuntimeError):
+                verify(serial.replace(before, after, 1), "aarch64", INDEX)
 
     def test_legacy_is_explicit(self):
         for version, events in EVENTS.items():

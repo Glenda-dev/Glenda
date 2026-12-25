@@ -21,7 +21,7 @@ LEGACY = (
 )
 
 
-VERSION = 13
+VERSION = 14
 SCHEMA = f"glenda-go-runtime-v{VERSION}"
 RETIRE = re.compile(r"GLENDA:GO_RETIRE generation=([0-9]+) tables=([0-9]+) scrubbed=([0-9]+)")
 TRANSFER = "GLENDA:GO_TRANSFER tasks=2 stacks=2 guards=3 tls=2 replies=1 ack=1"
@@ -122,9 +122,18 @@ DONE = "GLENDA:PROGRESS_DONE slept=1 ready=1 revoked=1 resumed=2 stale=denied fi
 WAIT = re.compile(r"GLENDA:PROGRESS_WAIT principal=(\d+) blocked=(\d+) ticket=(\d+) armed=(\d+)"
                   r" until=(\d+) wake=(\d+) cutoff=(\d+) idle=(\d+) fired=(\d+) reason=(timeout|complete|revoked)"
                   r" ticks=(\d+) hz=(\d+)", re.ASCII)
-MARKERS = V12[:V12.index(BIND)] + (WAIT_RUN[0], WAKE[0], WAIT_RUN[1], WAKE[1], WAIT_RUN[2],
+V13 = V12[:V12.index(BIND)] + (WAIT_RUN[0], WAKE[0], WAIT_RUN[1], WAKE[1], WAIT_RUN[2],
                                     WAIT_RUN[3], WAKE[2], DONE) + V12[V12.index(BIND):]
-EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: V10, 11: V11, 12: V12, 13: MARKERS}
+WATCH = tuple(f"GLENDA:WATCH_EDGE principal={p} blocked={epoch} bits={bits} seq={seq}"
+              for p, epoch, bits, seq in ((16396,6,0,1),(16396,10,4,2),(16397,6,0,1)))
+WATCH_EXIT = ("GLENDA:WATCH_EXIT principal=16396 bits=0 seq=4",
+              "GLENDA:WATCH_EXIT principal=16397 bits=0 seq=1")
+EDGE = re.compile(r"GLENDA:WATCH_EDGE principal=(\d+) blocked=(\d+) ticket=(\d+) oid=(\d+) bits=(\d+) seq=(\d+)", re.ASCII)
+MARKERS = V13[:V13.index(WAIT_RUN[0])] + (
+    WAIT_RUN[0], WAKE[0], WATCH[0], WAIT_RUN[1], WAKE[1], WATCH[1], WATCH_EXIT[0],
+    WAIT_RUN[2], WAIT_RUN[3], WAKE[2], WATCH[2], WATCH_EXIT[1],
+) + V13[V13.index(DONE):]
+EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: V10, 11: V11, 12: V12, 13: V13, 14: MARKERS}
 
 
 def progress(line, previous, clock, owner):
@@ -217,8 +226,9 @@ def members(fat, arches):
     return members
 
 
-def inspect(target, *, version=VERSION):
-    image = target / "image/glenda-go-diagnostic/debug/universal"
+def inspect(target, *, version=VERSION, release=False):
+    profile = "release" if release else "debug"
+    image = target / "image/glenda-go-diagnostic" / profile / "universal"
     disk = image / "glenda.img"
     arches = media_arches(image)
     check(set(arches) == set(PLATFORMS), "expected three diagnostic slices")
@@ -238,7 +248,7 @@ def inspect(target, *, version=VERSION):
         source = target / "go-diagnostic" / arch
         code = (source / "module.elf").read_bytes()
         check(member == code, "module ELF differs from build")
-        kernel = target / f"bin/glenda-{arch}-uefi-base/debug/{arch}/system/kernel.elf"
+        kernel = target / f"bin/glenda-{arch}-uefi-base/{profile}/{arch}/system/kernel.elf"
         check(kernel.read_bytes() == kernels[arch] and
               slices[arch]["kernel_sha256"] == digest(kernels[arch]), "base kernel changed")
         slices[arch].update(module_sha256=digest(code), metadata_sha256=digest(
@@ -248,8 +258,11 @@ def inspect(target, *, version=VERSION):
             subprocess.run([sys.executable, "-B", checker, source, arch, "linked"], check=True)
             for item in ("policy.ll", "rescue.ll"):
                 slices[arch][item] = digest((source / item).read_bytes())
-    return disk, dict(esp_sha256=digest(disk.read_bytes()), index_sha256=digest(raw),
-                      module_sha256=digest(fat), slices=slices)
+    evidence = dict(esp_sha256=digest(disk.read_bytes()), index_sha256=digest(raw),
+                    module_sha256=digest(fat), slices=slices)
+    if release:
+        evidence["kernel_profile"] = profile
+    return disk, evidence
 
 
 def verify(serial, arch, index, *, version=VERSION, slices=None):
@@ -272,6 +285,14 @@ def verify(serial, arch, index, *, version=VERSION, slices=None):
             clock, waiter, marker = progress(line, wait_run, clock, waiter)
             seen.append(marker)
             wait_run = None
+        elif line.startswith("GLENDA:WATCH_EDGE"):
+            match = EDGE.fullmatch(line)
+            check(version >= 14 and match and waiter, "unexpected notification record")
+            principal, epoch, watched, oid, bits, seq = map(int, match.groups())
+            check((principal, watched) == waiter[:2] and
+                  oid == 0x40000000 + (principal-0x4000)*16 + 5,
+                  "different ticket, notification or subject")
+            seen.append(f"GLENDA:WATCH_EDGE principal={principal} blocked={epoch} bits={bits} seq={seq}")
         elif line.startswith(TICKETS[0]):
             match = FULL.fullmatch(line)
             check(version >= 12 and match and last is None, "invalid full ticket pool")
@@ -352,7 +373,7 @@ def verify(serial, arch, index, *, version=VERSION, slices=None):
             check(line == f"GLENDA:GO_ID machine={PLATFORMS[arch][0]} index={index}",
                   "different machine or signed catalog")
             seen.append("GLENDA:GO_ID")
-        elif line in LEGACY or line.startswith(("GLENDA:GO_", "GLENDA:PROGRESS_", "GLENDA:ENTRY_", "GLENDA:NATIVE_", "GLENDA:MODULE ", "GLENDA:UNLOAD ")):
+        elif line in LEGACY or line.startswith(("GLENDA:GO_", "GLENDA:WATCH_", "GLENDA:PROGRESS_", "GLENDA:ENTRY_", "GLENDA:NATIVE_", "GLENDA:MODULE ", "GLENDA:UNLOAD ")):
             seen.append(line)
     check(tuple(seen) == EVENTS[version],
           "missing, duplicate or out-of-order runtime evidence")
@@ -399,6 +420,7 @@ def boot(directory, arch, disk, expected):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", type=Path, default=TARGET, help="isolated build target directory")
+    parser.add_argument("--release", action="store_true", help="verify optimized base kernels")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--output", type=Path, help="run and create a new evidence directory")
     action.add_argument("--review", type=Path, help="verify an existing evidence directory offline")
@@ -409,7 +431,7 @@ def main():
     args = parser.parse_args()
     if args.version != VERSION and not args.review:
         parser.error("legacy versions require --review")
-    disk, evidence = inspect(args.target.resolve(), version=args.version)
+    disk, evidence = inspect(args.target.resolve(), version=args.version, release=args.release)
     print("Inspected three diagnostic slices", evidence["esp_sha256"], flush=True)
     if args.review:
         review(args.review, evidence, version=args.version)

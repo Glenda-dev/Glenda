@@ -11,6 +11,7 @@ pub mod call;
 pub mod dispatch;
 pub mod reserve;
 pub mod wait;
+pub mod watch;
 
 const Q: u64 = 1;
 const CTL: u64 = 16;

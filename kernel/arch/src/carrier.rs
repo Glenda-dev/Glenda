@@ -207,7 +207,7 @@ impl Worker {
         }
         if self.mode == Mode::Wait
             && req.number == INVOKE
-            && matches!(req.method, 7 | 0x407 | 0x502)
+            && matches!(req.method, 7 | 0x407 | 0x502 | 0x503 | 0x702 | 0x703)
         {
             return Some(self.wait_request(req));
         }

@@ -5,16 +5,20 @@ use glenda_core::{
     carrier::{
         Identity,
         wait::{Progress, Wait},
+        watch::Watch,
     },
     invoke::{INVALID, TIMEOUT},
 };
 
 const SIGNAL: u64 = 4096;
 const WAIT: u64 = 8192;
+// Private fourth slot. The ordinary completion notification keeps Q|WAIT.
+const HINT: u64 = 4;
 
 #[derive(Default)]
 pub(super) struct Pending {
     wait: Option<Wait>,
+    watch: Option<Watch>,
     lease: Option<u64>,
     armed: u64,
     idle: bool,
@@ -24,6 +28,35 @@ pub(super) struct Pending {
 }
 
 impl Worker {
+    /// Commit object 5 of the protected 16-OID boot reservation. Objects
+    /// 0..=4 were allocated and pinned by Reservation::new. Neither the
+    /// management root nor a SIGNAL alias of StartInfo.notify is exported.
+    fn reserve_watch(&mut self) -> Result<(), i64> {
+        let r = &self.host.r;
+        let initial = INITIAL.lock();
+        let admin = initial.lookup(r.handles[1])?;
+        let ordinal = r.id.principal.checked_sub(0x4000).ok_or(DENIED)?;
+        if self.mode != Mode::Wait
+            || !matches!(ordinal, 12 | 13)
+            || self.progress.watch.is_some()
+            || self.host.image.is_some()
+            || admin != r.views[1]
+            || admin.ty != 4
+            || admin.rights & (512 | 32768) != (512 | 32768)
+            || admin.oid != 0x4000_0000 + ordinal * 16 + 1
+        {
+            return Err(DENIED);
+        }
+        let local = self.host.local.as_mut().ok_or(STALE)?;
+        if local.lookup(r.id.space_h)?.oid != admin.oid
+            || local.partition() != r.id.partition
+            || local.lookup(r.id.notify_h)?.oid != r.views[2].oid
+        {
+            return Err(DENIED);
+        }
+        self.progress.watch = Some(Watch::create(local, r.id.principal, HINT, admin.oid + 4)?);
+        Ok(())
+    }
     /// Called only on the masked boot CPU, inside the same critical section
     /// as the 4→5 transition. No local Space reference can survive this call.
     pub(super) fn poll(&mut self, req: Request) -> Option<Reply> {
@@ -47,11 +80,11 @@ impl Worker {
                 self.progress.armed = now;
                 let seq = self.thread.instance().seq;
                 self.charge(machine::ticks());
-                require(
-                    self.used < self.allowance
-                        && machine::ticks() < self.host.deadline
-                        && self.stop.message.replace(seq).is_none(),
-                );
+                let checked = machine::ticks();
+                if self.used >= self.allowance || checked >= self.host.deadline {
+                    self.timeout(checked);
+                }
+                require(self.stop.message.replace(seq).is_none());
                 None
             }
         }
@@ -60,6 +93,15 @@ impl Worker {
         let h = &mut self.host;
         let id = h.r.id;
         let s = h.local.as_mut().unwrap();
+        if matches!(req.method, 0x503 | 0x702 | 0x703) {
+            return self
+                .progress
+                .watch
+                .as_mut()
+                .unwrap()
+                .invoke(&self.thread, s, req)
+                .unwrap_or_else(Reply::error);
+        }
         if req.args[1..] != [0; 3] {
             return Reply::error(INVALID);
         }
@@ -135,16 +177,47 @@ pub(super) fn service(id: Identity) -> ! {
     let Reply(-16, t, 0) = run(7, 1 | WAIT, 0) else {
         fail("wait restrict")
     };
+    let watch = |notify, mask| {
+        machine::invoke(
+            id.invoke_va,
+            INVOKE,
+            id.thread_h,
+            0x503,
+            [t, notify, mask, 0],
+        )
+    };
+    let peek = || call(HINT, 0x702, 0, 0);
+    let consume = |seq, mask| call(HINT, 0x703, seq, mask);
+    require(watch(HINT, 2) == Reply(0, 0, 0));
+    require(watch(HINT, 4) == Reply(0, 0, 0));
+    require(run(0x502, t, 0) == Reply::error(AGAIN));
+    let deadline = time().checked_add(40_000_000).unwrap();
+    require(run(0x501, t, deadline) == Reply::error(TIMEOUT) && time() >= deadline);
+    // The same ticket is still pending. Exercise the query and rejection
+    // paths on this permit, keeping the first one focused on registering
+    // and parking. The revoked carrier never returns from the first wait.
+    require(call(id.notify_h, 1, 0, 0) == Reply(0, 7, 1 | WAIT));
+    require(call(HINT, 1, 0, 0) == Reply(0, 7, WAIT | SIGNAL));
+    require(watch(id.notify_h, 1) == Reply::error(DENIED));
+    require(watch(HINT, 0) == Reply::error(INVALID));
+    require(peek() == Reply(0, 0, 1) && consume(1, 4) == Reply::error(AGAIN));
     require(call(id.space_h, 0x501, t, 0) == Reply::error(DENIED));
     require(run(0x501, t, 0) == Reply::error(AGAIN));
     require(run(0x501, t, 1) == Reply::error(TIMEOUT));
     require(run(0x502, t, 0) == Reply::error(AGAIN));
-    let deadline = time().checked_add(40_000_000).unwrap();
-    require(run(0x501, t, deadline) == Reply::error(TIMEOUT) && time() >= deadline);
-    require(run(0x502, t, 0) == Reply::error(AGAIN));
+    require(peek() == Reply(0, 0, 1));
     let deadline = time().checked_add(100_000_000).unwrap();
     require(run(0x501, t, deadline) == Reply(0, 1, 0));
-    require(run(0x501, t, 1) == Reply(0, 1, 0) && run(0x502, t, 0) == Reply(0, 0, 0));
+    require(peek() == Reply(0, 4, 2));
+    require(run(0x501, t, 1) == Reply(0, 1, 0) && peek() == Reply(0, 4, 2));
+    // Two post-completion subscriptions to the same bit both advance seq.
+    require(watch(HINT, 16) == Reply(0, 0, 0) && watch(HINT, 16) == Reply(0, 0, 0));
+    require(peek() == Reply(0, 20, 4));
+    require(consume(4, 4) == Reply(0, 4, 4) && peek() == Reply(0, 16, 4));
+    require(consume(3, 1) == Reply(0, 0, 4) && consume(4, 16) == Reply(0, 16, 4));
+    require(consume(4, 16) == Reply::error(AGAIN));
+    require(run(0x502, t, 0) == Reply(0, 0, 0));
+    require(watch(HINT, 1) == Reply::error(STALE) && peek() == Reply(0, 0, 4));
     require(
         run(0x501, t, deadline) == Reply::error(STALE) && run(0x502, t, 0) == Reply::error(STALE),
     );
@@ -220,10 +293,23 @@ fn drive(action: Action) -> Result<(), i64> {
     if matches!(action, Action::Revoke) {
         w.revoke();
     }
-    if !matches!(action, Action::Timeout) {
-        let pin = w.progress.lease.take().unwrap();
-        w.host.local.as_mut().unwrap().complete(pin)?;
+    let local = w.host.local.as_mut().unwrap();
+    let watch = w.progress.watch.as_mut().unwrap();
+    if matches!(action, Action::Revoke) {
+        watch.cancel(local)?;
     }
+    if !matches!(action, Action::Timeout) {
+        local.complete(w.progress.lease.take().unwrap())?;
+    }
+    let publication = watch.publish(local)?;
+    let notice = watch.peek(local)?;
+    if matches!(action, Action::Complete) {
+        require(publication == Some(2) && notice == Reply(0, 4, 2));
+    } else {
+        require(publication.is_none() && notice == Reply(0, 0, 1));
+    }
+    require(watch.publish(local)?.is_none() && watch.peek(local)? == notice);
+    let oid = local.lookup(HINT)?.oid;
     let (idle, fired) = w.progress.slept;
     let cutoff = w.progress.cutoff.unwrap();
     let stamp = machine::ticks();
@@ -257,6 +343,8 @@ fn drive(action: Action) -> Result<(), i64> {
     };
     require(w.wake(epoch, now) == Err(STALE));
     let record = Record {
+        notice,
+        oid,
         principal: w.effective,
         blocked: epoch.seq,
         ticket,
@@ -280,6 +368,8 @@ fn drive(action: Action) -> Result<(), i64> {
 // Synchronous serial output between two permits can consume much of the
 // original wall deadline. Buffer only the two bounded diagnostic records.
 struct Record {
+    notice: Reply,
+    oid: u64,
     principal: u64,
     blocked: u64,
     ticket: u64,
@@ -297,7 +387,20 @@ struct Record {
 }
 
 pub(super) fn emit() {
-    let records = core::mem::take(&mut THREAD.lock().as_mut().unwrap().progress.records);
+    let (records, principal, final_notice) = {
+        let mut state = THREAD.lock();
+        let w = state.as_mut().unwrap();
+        let s = w.host.local.as_mut().unwrap();
+        let watch = w.progress.watch.take().unwrap();
+        require(!watch.pending());
+        let final_notice = watch.peek(s).unwrap();
+        s.close(HINT).unwrap();
+        (
+            core::mem::take(&mut w.progress.records),
+            w.effective,
+            final_notice,
+        )
+    };
     for r in records.into_iter().flatten() {
         log(format_args!(
             "GLENDA:NATIVE_SLICE principal={} seq={} run_ns={} wall_ns={}",
@@ -321,7 +424,15 @@ pub(super) fn emit() {
             r.charged,
             r.hz,
         ));
+        log(format_args!(
+            "GLENDA:WATCH_EDGE principal={} blocked={} ticket={} oid={} bits={} seq={}",
+            r.principal, r.blocked, r.ticket, r.oid, r.notice.1, r.notice.2
+        ));
     }
+    log(format_args!(
+        "GLENDA:WATCH_EXIT principal={principal} bits={} seq={}",
+        final_notice.1, final_notice.2
+    ));
 }
 
 fn start(
@@ -336,6 +447,7 @@ fn start(
         let mut state = THREAD.lock();
         let w = state.as_mut().unwrap();
         let h = w.host.r.id.thread_h;
+        w.reserve_watch()?;
         w.progress.idle = ordinal == 12;
         w.progress.lease = Some(w.host.local.as_mut().unwrap().admit(h, SIGNAL)?);
     }

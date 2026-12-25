@@ -398,6 +398,11 @@ fn retry_publication(consumed: bool) {
     let permit = t.permit(t.instance(), &mut m).unwrap();
     t.activate(permit, &mut m).unwrap();
     let mut local = core::mem::replace(&mut m.local, Space::new(1));
+    let mut watch = watch::Watch::create(&mut local, 7, 4, 177).unwrap();
+    assert!(matches!(
+        watch::Watch::create(&mut local, 7, 4, 178),
+        Err(BUSY)
+    ));
     let pin = local.admit(1, SIGNAL).unwrap();
     let ticket = local.restrict(7, 1, Q | WAIT).unwrap();
     let req = Request {
@@ -406,6 +411,20 @@ fn retry_publication(consumed: bool) {
         method: 0x501,
         args: [ticket, 10, 0, 0],
     };
+    let arm = |target, mask| Request {
+        method: 0x503,
+        args: [ticket, target, mask, 0],
+        ..req
+    };
+    assert_eq!(watch.invoke(&t, &mut local, arm(4, 1)), Ok(Reply(0, 0, 0)));
+    assert_eq!(watch.invoke(&t, &mut local, arm(4, 4)), Ok(Reply(0, 0, 0)));
+    for (target, mask, code) in [(3, 1, DENIED), (4, 0, INVALID), (2, 1, WRONG_TYPE)] {
+        assert_eq!(watch.invoke(&t, &mut local, arm(target, mask)), Err(code));
+    }
+    let mut other = Space::<4>::new(1);
+    other.install(4, 177, 7, WAIT | SIGNAL, false).unwrap();
+    assert_eq!(watch.invoke(&t, &mut other, arm(4, 1)), Err(STALE));
+    assert_eq!(watch.publish(&mut local), Ok(None));
     let wait::Progress::Blocked(mut wait) = t.wait_progress(&mut local, req, 1, &mut m).unwrap()
     else {
         panic!()
@@ -435,7 +454,11 @@ fn retry_publication(consumed: bool) {
     assert_eq!(wait.wake(&mut t, &mut local, epoch, 9, &mut m), Err(AGAIN));
     m.stack_owner = Some(epoch);
     assert_eq!(wait.wake(&mut t, &mut local, epoch, 10, &mut m), Err(BUSY));
+    assert_eq!(watch.peek(&local), Ok(Reply(0, 0, 1)));
     local.complete(pin).unwrap();
+    assert_eq!(watch.publish(&mut local), Ok(Some(2)));
+    assert_eq!(watch.publish(&mut local), Ok(None));
+    assert_eq!(watch.peek(&local), Ok(Reply(0, 4, 2)));
     m.stack_owner = None;
     if consumed {
         local.progress(7, ticket).unwrap();
@@ -455,5 +478,16 @@ fn retry_publication(consumed: bool) {
         wait.deliver(&t, &mut local, ticket),
         Ok(Reply::error(TIMEOUT))
     );
+    assert_eq!(watch.invoke(&t, &mut local, arm(4, 4)), Ok(Reply(0, 0, 0)));
+    let consume = Request {
+        handle: 4,
+        method: 0x703,
+        args: [2, 4, 0, 0],
+        ..req
+    };
+    assert_eq!(watch.invoke(&t, &mut local, consume), Ok(Reply(0, 4, 3)));
+    assert_eq!(watch.peek(&local), Ok(Reply(0, 0, 3)));
     local.finish(7, ticket).unwrap();
+    assert_eq!(watch.invoke(&t, &mut local, arm(4, 1)), Err(STALE));
+    assert_eq!(watch.peek(&local), Ok(Reply(0, 0, 3)));
 }

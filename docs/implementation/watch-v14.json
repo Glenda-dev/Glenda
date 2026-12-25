@@ -1,0 +1,313 @@
+{
+  "version": 14,
+  "accelerator": "tcg",
+  "vcpu": 1,
+  "memory_mib": 2048,
+  "native_execution_ms": 16,
+  "native_wall_ms": 250,
+  "results": [
+    {
+      "profile": "debug-initial",
+      "kernel_fatelf": "884f9a3bb134f6b31ea9a8249128038a01657ff44d037dcf1803dab7ef7f9a59",
+      "media": {
+        "uefi": {
+          "image": "b37259338777249b14f2f331aa2461236be4d14fcccf0033ad7401e9335986d5",
+          "index": "875be256139ec552ad747a519513403578af53a82299291f2a5bd5d2bea33363"
+        },
+        "go-diagnostic": {
+          "image": "46bb227f4053de9b0fb24b38d6fb9e222e8ef02b81a89c264c21cdddb41e512d",
+          "index": "2dc74774d195968f2493f8442f241fdf1291dc582d318dd5ecd78052b335ee07"
+        },
+        "go-chain-diagnostic": {
+          "image": "09f5295c533f50f8d55561e90ac556d5e51af70fbb4b533251ecc716c356b3f7",
+          "index": "49e8c0df07712239c74ce4d2c53086297730d566a77b84fc3730949da7f0a3b8"
+        }
+      },
+      "fat_checks": 12,
+      "boots": [
+        {
+          "group": "native",
+          "arch": "aarch64",
+          "serial": "85afda9a6ecab28fb7dc0fd4ec9b940db7a0d7dbbd84b20b246e05574e8db5d2",
+          "status": "pass"
+        },
+        {
+          "group": "native",
+          "arch": "riscv64",
+          "serial": "55a5d3343ed968ed6570eb4fe91cf8925bc6477a2f13e8ac807f28d67fba667e",
+          "status": "failed",
+          "reason": "CARRIER_INVARIANT line=83"
+        },
+        {
+          "group": "native",
+          "arch": "x86_64",
+          "serial": "cc1c69d60e5a4513f3a9ccfdbbffbbbfaf289a56003d92338937c3e6056e7587",
+          "status": "pass"
+        },
+        {
+          "group": "chain",
+          "arch": "aarch64",
+          "serial": "d1c87c2453d592bc65c346725302f12872ba9122fcec1deaadc1b855dbc9235d",
+          "status": "pass"
+        },
+        {
+          "group": "chain",
+          "arch": "riscv64",
+          "serial": "f3a8a4e3d765e0b88476dbd58b0b37f6a3b73b8e0a9d705e832e16a9911db316",
+          "status": "pass"
+        },
+        {
+          "group": "chain",
+          "arch": "x86_64",
+          "serial": "6c3e2e5eb1dc155bbe5e482537e462b37df903df0c6dda4afd082891e230d812",
+          "status": "pass"
+        },
+        {
+          "group": "ordinary",
+          "arch": "aarch64",
+          "serial": "e2db503f8b5885e6693a75f3914463b29ba85ea05b5b624d0ba2fce0118a4974",
+          "status": "pass"
+        },
+        {
+          "group": "ordinary",
+          "arch": "riscv64",
+          "serial": "a8e8caeaee532d7effec13b839ed1e72f7fd175db24c706e67542decaa1a68b9",
+          "status": "pass"
+        },
+        {
+          "group": "ordinary",
+          "arch": "x86_64",
+          "serial": "f9301a6e67e8d7ac07ac5fe494da37db735552fbfb9ace4bbf7dba4b8171c9de",
+          "status": "pass"
+        },
+        {
+          "group": "native2",
+          "arch": "aarch64",
+          "serial": "97bf5a07e069f3d9485c17e654f0dff0cdd045979eec1d90fe4cefaa87b27e9a",
+          "status": "pass"
+        },
+        {
+          "group": "native2",
+          "arch": "riscv64",
+          "serial": "c59855153ba9ece8aa46a8f3b9a2bfa34cce97cebb530629bcf7afcde28305b6",
+          "status": "failed",
+          "reason": "CARRIER_TIMEOUT principal=16396 used=181794 limit=160000 wall=false"
+        },
+        {
+          "group": "native2",
+          "arch": "x86_64",
+          "serial": "32922cac1a24388ee2de45a22ff46b0932482e2c189805e146297297a05a526f",
+          "status": "failed",
+          "reason": "CARRIER_TIMEOUT principal=16396 used=4237951 limit=36853540 wall=true"
+        }
+      ]
+    },
+    {
+      "profile": "debug",
+      "kernel_fatelf": "aa89ed936ee88283629083f9d623e82d3304d24d08c4e2dfda1a3d2a054c6a8d",
+      "media": {
+        "uefi": {
+          "image": "a70100fb4f81980bc56a004c9ebba5b8b39dd89904b34c731acf93402ee8e210",
+          "index": "cc4a9422f4567d6b76ac4e82b4680f75c172e73c42f789a3bbddf2c941568d63"
+        },
+        "go-diagnostic": {
+          "image": "66c88b6ac09eb2d18638ae33b8260d65e9738fe464842521e95d278d5d53e7a4",
+          "index": "9a1fe2dc0cc16f0ddf80d2e0c1185ded7fdf17b0a7760040da8767e77c2294da"
+        },
+        "go-chain-diagnostic": {
+          "image": "f9040aa11886c5c98012d99e706c0fa99df68a9dd175f868d5dcb204a5ffbefb",
+          "index": "6e5cc45fb08ff78826b4eae03898a05a42130803ec906bae8abc45dd37231674"
+        }
+      },
+      "fat_checks": 12,
+      "boots": [
+        {
+          "group": "native",
+          "arch": "aarch64",
+          "serial": "e55017870008af1a2f80f7335cc18646458ab89e567a2b25f105cfcd150a1f2c",
+          "status": "pass"
+        },
+        {
+          "group": "native",
+          "arch": "riscv64",
+          "serial": "1a3867b65ace3b4b3c79dd338d43f2640a811979a1d1fa8bdc86964bd50339b5",
+          "status": "failed",
+          "reason": "CARRIER_TIMEOUT principal=16396 used=23047 limit=160000 wall=true"
+        },
+        {
+          "group": "native",
+          "arch": "x86_64",
+          "serial": "7920b46cb9ab06bb41dba32fa25df11c84a55325735e8c5c9443a4516a944f81",
+          "status": "pass"
+        },
+        {
+          "group": "chain",
+          "arch": "aarch64",
+          "serial": "42fdada07b1dd01e811451cbc2010fc56b579134bb0655e31dfa4ce1d387a64e",
+          "status": "pass"
+        },
+        {
+          "group": "chain",
+          "arch": "riscv64",
+          "serial": "c83e979746d7c33851962229a32e35257e49b43d997a389c91ac23ddbbbee04c",
+          "status": "pass"
+        },
+        {
+          "group": "chain",
+          "arch": "x86_64",
+          "serial": "68286c88eb0a0d03a56bc844d9e12a9251ad51d4e074a4fceb5b90952497d338",
+          "status": "pass"
+        },
+        {
+          "group": "ordinary",
+          "arch": "aarch64",
+          "serial": "858d6464c95c596180f30592720d58294201fcefa9421303fe0f5079d3cf6b1e",
+          "status": "pass"
+        },
+        {
+          "group": "ordinary",
+          "arch": "riscv64",
+          "serial": "7e52f44d8e25dc05cc6585f67b1626e2fa19a83a103791d867189f6008fca7af",
+          "status": "pass"
+        },
+        {
+          "group": "ordinary",
+          "arch": "x86_64",
+          "serial": "c4151665e4c3054e935c184260ef7ce7d57b3b8875aa743d4e81980c96d11884",
+          "status": "pass"
+        },
+        {
+          "group": "native2",
+          "arch": "aarch64",
+          "serial": "fde33264666e9b38661aab911e751c822f898be69652d43e59acf66b20b0c7bc",
+          "status": "failed",
+          "reason": "CARRIER_INVARIANT line=158"
+        },
+        {
+          "group": "native2",
+          "arch": "riscv64",
+          "serial": "b3b4fbb7a4d487a95244884857b732ea264908e021f33ce3adae31d1c3acb89e",
+          "status": "failed",
+          "reason": "WAIT_EXPIRED principal=16396 stamp=122798316 cutoff=122703139 idle=0 fired=0"
+        },
+        {
+          "group": "native2",
+          "arch": "x86_64",
+          "serial": "ebbd10afe690d1425c730d0362ca8ff3e85f4678935fe2f162893371f69ab7a7",
+          "status": "pass"
+        }
+      ]
+    },
+    {
+      "profile": "release",
+      "kernel_fatelf": "56b0db39f78c9eb2e0bf1aa131cc1e1e3ac4fadaf55709a9948e9ac5d07d4631",
+      "media": {
+        "uefi": {
+          "image": "cad93bf27f6ebcd72d36dd92e8b608a8415ef049ca294141c7ff9c332800c53e",
+          "index": "7903030e8738cf455c765d3eaf4f3e5660dbfde707b76924b32a036adf482cd6"
+        },
+        "go-diagnostic": {
+          "image": "75600fa7e0c5b764237b4a3884f0dc649083a36a9d14c98157cd6d006a563b4b",
+          "index": "f6efebdcc920c87064b0d8789c055753c407e9f3af8cc82e3cea884e761b1f91"
+        },
+        "go-chain-diagnostic": {
+          "image": "59fbf1f14485bca92d65c12931a59b27371b4a4a74e13b48018734e485598a09",
+          "index": "cc8172527c4b8997c78408f3c16b52d6a09cd1328f933776ef30a8e1ef44bed4"
+        }
+      },
+      "fat_checks": 15,
+      "boots": [
+        {
+          "group": "native",
+          "arch": "aarch64",
+          "serial": "ff4c87f023b3b0ca6adecf2ccfa091e99507dfa5316bf1807ebd1df0e39e2123",
+          "status": "pass"
+        },
+        {
+          "group": "native",
+          "arch": "riscv64",
+          "serial": "ccea034c50bb074c1b39d11b82b2464cd7856967a959d3b653baccd56866d1b3",
+          "status": "pass"
+        },
+        {
+          "group": "native",
+          "arch": "x86_64",
+          "serial": "55b777cb69745a6642b22988f3d2c888efb723a75e5c8a8ba15e2414fbc706be",
+          "status": "pass"
+        },
+        {
+          "group": "chain",
+          "arch": "aarch64",
+          "serial": "9262216493b2bdb4f68cd3838b37ec579b4a40d2d1bc3a0990a387f8984bb24d",
+          "status": "pass"
+        },
+        {
+          "group": "chain",
+          "arch": "riscv64",
+          "serial": "1d66938be096a1ae2065590896ad2bfea999015b8471aee95bd20a0badc99d86",
+          "status": "pass"
+        },
+        {
+          "group": "chain",
+          "arch": "x86_64",
+          "serial": "9de0b6e84a4e2f228fda5b63d75381776566864208d199c74eb24d3328d64331",
+          "status": "pass"
+        },
+        {
+          "group": "ordinary",
+          "arch": "aarch64",
+          "serial": "7db6bb851b67b0e2b93a48d33134d43a755108c7fe8ecf95d997ebf29ca4e429",
+          "status": "pass"
+        },
+        {
+          "group": "ordinary",
+          "arch": "riscv64",
+          "serial": "4a7ed1b6bc9b76537753c68d6986170724e394e561fbe9056634c4cffbb3eb07",
+          "status": "pass"
+        },
+        {
+          "group": "ordinary",
+          "arch": "x86_64",
+          "serial": "f372e86dac70226d6c1b00061a226103245a012fe52cee1fa1a778dcec4e4703",
+          "status": "pass"
+        },
+        {
+          "group": "native2",
+          "arch": "aarch64",
+          "serial": "79b0e5bb1a4f75753303de3ae723dfe06d2a3a28ce1d92b0d4930bffaf4ab548",
+          "status": "pass"
+        },
+        {
+          "group": "native2",
+          "arch": "riscv64",
+          "serial": "aeaa8535441454517bd007180b457321e7e72ddaa35318368b57ea6a662c1026",
+          "status": "pass"
+        },
+        {
+          "group": "native2",
+          "arch": "x86_64",
+          "serial": "33a7cefe2ad26f4f7560e8d937ae4671709d40b8319f78003f425976fcef9ba6",
+          "status": "pass"
+        },
+        {
+          "group": "native3",
+          "arch": "aarch64",
+          "serial": "ee5363ac2652ecd95584e0358ffe4934eb225b958de5668ad0bec614f27596dc",
+          "status": "pass"
+        },
+        {
+          "group": "native3",
+          "arch": "riscv64",
+          "serial": "1a92496fbc382a78d2d425059af544367a2bb6201252c9c6d203a25337d897be",
+          "status": "pass"
+        },
+        {
+          "group": "native3",
+          "arch": "x86_64",
+          "serial": "5d5dec84b9e24de71a41edd1b6f209e3139915aac141f7c7a0c0163334f3f8f3",
+          "status": "pass"
+        }
+      ]
+    }
+  ]
+}

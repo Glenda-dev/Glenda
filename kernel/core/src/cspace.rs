@@ -457,9 +457,17 @@ impl<const N: usize> Space<N> {
         Ok(id)
     }
 
-    /// Drive software drain. All external uses must retain their leases until
-    /// actual acknowledgement, including device and remote CPU invalidation.
-    pub fn progress(&mut self, subject: u64, id: u64) -> Result<(), i64> {
+    // Check ownership, generation and dependencies before reserving any
+    // notification capacity. Do not detach handles or settle the ticket.
+    pub(crate) fn ticket_ready(&self, subject: u64, id: u64) -> Result<bool, i64> {
+        match self.ready_slot(subject, id) {
+            Ok(_) => Ok(true),
+            Err(AGAIN) => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn ready_slot(&self, subject: u64, id: u64) -> Result<usize, i64> {
         let pos = self
             .tickets
             .iter()
@@ -467,7 +475,7 @@ impl<const N: usize> Space<N> {
             .ok_or(STALE)?;
         let t = self.tickets[pos].ok_or(STALE)?;
         if t.done {
-            return Ok(());
+            return Ok(pos);
         }
         let Drain::Rights { node, removed } = t.drain else {
             return Err(AGAIN);
@@ -481,6 +489,20 @@ impl<const N: usize> Space<N> {
         }) {
             return Err(AGAIN);
         }
+        Ok(pos)
+    }
+
+    /// Drive software drain. All external uses must retain their leases until
+    /// actual acknowledgement, including device and remote CPU invalidation.
+    pub fn progress(&mut self, subject: u64, id: u64) -> Result<(), i64> {
+        let pos = self.ready_slot(subject, id)?;
+        let t = self.tickets[pos].ok_or(STALE)?;
+        if t.done {
+            return Ok(());
+        }
+        let Drain::Rights { node, removed } = t.drain else {
+            return Err(AGAIN);
+        };
         if removed == 0 {
             for i in 0..N {
                 if self.nodes[i].is_some() && self.below(i, node) {

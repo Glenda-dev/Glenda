@@ -61,9 +61,11 @@ def check_slices(disk, slices, arches):
     check(end == len(fat), "trailing kernel bytes")
 
 
-def inspect():
-    arches = media_arches(MEDIA)
-    disk = MEDIA / "glenda.img"
+def inspect(*, release=False):
+    profile = "release" if release else "debug"
+    image = TARGET / "image/glenda-uefi/release/universal" if release else MEDIA
+    arches = media_arches(image)
+    disk = image / "glenda.img"
     table = json.loads(sp.check_output(["sfdisk", "-J", disk]))["partitiontable"]
     part, = table["partitions"]
     check(table["label"] == "gpt" and part["start"] == 2048 and
@@ -71,9 +73,9 @@ def inspect():
     manifest = json.loads(read(disk, "Glenda/boot.index"))
     for arch in arches:
         loader = PLATFORMS[arch][1]
-        check(read(disk, "EFI/BOOT/" + loader) == (MEDIA / loader).read_bytes(), loader)
+        check(read(disk, "EFI/BOOT/" + loader) == (image / loader).read_bytes(), loader)
         def kernel(suffix):
-            return (TARGET / f"bin/glenda-{arch}-uefi{suffix}/debug/{arch}/system/kernel.elf").read_bytes()
+            return (TARGET / f"bin/glenda-{arch}-uefi{suffix}/{profile}/{arch}/system/kernel.elf").read_bytes()
         check(kernel("-base") == kernel(""), f"{arch} kernel changed with the module set")
     check([m["name"] for m in manifest["modules"]] == ["execution", "virtio-blk"], "modules")
     for entry in [dict(file=manifest["kernel"], sha256=manifest["sha256"])] + manifest["modules"]:
@@ -91,7 +93,7 @@ def inspect():
             elf = data[offset:end]
             expected = ("kernel/" + entry["name"] + "/module.elf"
                         if "name" in entry else "system/kernel.elf")
-            check(elf == (TARGET / f"bin/glenda-{arch}-uefi/debug/{arch}" / expected).read_bytes(),
+            check(elf == (TARGET / f"bin/glenda-{arch}-uefi/{profile}/{arch}" / expected).read_bytes(),
                   f"{expected} ELF mismatch")
         check(end == len(data), "trailing bytes")
     print("GPT, ESP, firmware, FatELF, module identities and unchanged base kernels passed")
