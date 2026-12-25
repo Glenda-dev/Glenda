@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-[[ $# == 2 ]]
+[[ $# == 2 || ( $# == 3 && -n $3 ) ]]
 case "$1" in
     x86_64)
         rust=x86_64-unknown-none; model=small; flags=(-mno-red-zone -mgeneral-regs-only)
@@ -26,9 +26,8 @@ triple=$1-unknown-none-elf
 cargo_out="$PWD/target/cargo/network/$1"
 RUSTFLAGS="-Crelocation-model=pic -Ccode-model=$model" cargo build --frozen --release \
     --manifest-path "$dir/Cargo.toml" --target "$rust" --target-dir "$cargo_out"
-rustc --edition 2024 --crate-name glenda_leaf_rt --crate-type lib --emit=obj --target "$rust" \
-    -Cpanic=abort -Copt-level=2 -Crelocation-model=pic -Ccode-model="$model" \
-    runtime/go/leaf.rs -o "$out.rt.o"
+source tools/llgo/leaf.sh
+runtime=$(leaf_object "$1" normal "$out" "${3-}")
 "$llgo" ir -cache-dir "$host/cache/$rev/$1" -O2 -gc precise -coro stackless \
     -tags glendaguest -triple "$triple" -o "$out.ll" "./$dir/guest"
 grep -Fxq "target triple = \"$triple\"" "$out.ll"
@@ -37,7 +36,7 @@ clang --target="$triple" "${flags[@]}" -fPIC -ffreestanding -ffunction-sections 
     -fdata-sections -O2 -c "$out.ll" -o "$out.o"
 ld.lld -shared -z defs -z noexecstack -z max-page-size=4096 --gc-sections \
     --entry=glenda_entry --version-script=tools/llgo/exports.map -o "$out" \
-    "$out.o" "$out.rt.o" "$cargo_out/$rust/release/libglenda_ip.a"
+    "$out.o" "$runtime" "$cargo_out/$rust/release/libglenda_ip.a"
 llvm-readelf -hlrd "$out" > "$out.audit"
 grep -Eq 'Type: +DYN' "$out.audit"
 if grep -Eq 'NEEDED|TEXTREL|INTERP| TLS |RWE' "$out.audit"; then exit 1; fi

@@ -21,6 +21,25 @@ GLENDA_TEST_ARCHES="riscv64 aarch64 x86_64" tools/llgo/test.sh
 3. LLVM 可消除未引用的类型资料。[链接脚本](../../tools/llgo/receive.sh) 通过 `checked.ll` 增加一个指向原始位图的常量引用，并在测试专用的 `entry.o` 中公开原本私有的恢复符号。编译器生成的指令保持原样。`receive.o` 必须满足精确的未定义符号集合，最终 `check-receive` 必须具备对应目标的 ELF 头和全部规定符号。运行时再次读取最终链接的位图，要求值为 `0x09`，即 Child 与参数槽。
 4. [单载体 ABI 夹具](../../tools/llgo/testdata/receive.rs) 链接实际 Rust 运行时、LLGo 入口和内部恢复函数。它提供测试进程独占的 TLS、受控通道事件以及三个参数的子恢复回调。空指针异常和外部展开会让进程失败。这个夹具没有实现通用 Go 异常处理。
 
+### 复用叶运行时目标文件
+
+[构建图](../../tools/xtask/src/build.rs)在单次 Ninja 调用内给同一架构、同一编译参数的 LLGo 模块共用一个 [Rust 运行时目标文件](../../tools/llgo/leaf.sh)。ARM64 的 ext4 和 storage 另用启用 CRC32C 的版本。execution 和 C++ 驱动不依赖它。每次只为选中的变体重新编译，成功后原子替换。单独运行模块脚本时仍编译私有对象。串行构建 `GLENDA_BUILD_JOBS=1` 还会实时输出网络栈、内核和加载器的 Cargo 进度，方便从 SSH 追踪长时间的自举。
+
+[宿主构建计时和 ELF 摘要](leaf-build-results.json)使用 rustc 1.103.0-nightly（9431e4e32）和固定的 LLGo 版本。每个架构对 21 个模块执行一对预热和四对交替顺序的串行构建。每轮逐一比对所有 ELF 及实际 rustc 调用次数。这 63 个 ELF 也分别与 [3bd6eca 的验收盘](three-isa.md)构建时保留的相应模块文件一致。
+
+| 架构 | 单独编译次数 → 复用后 | 单独编译中位数 | 复用后中位数 | 配对耗时变化中位数 |
+| --- | ---: | ---: | ---: | ---: |
+| ARM64 | 21 → 2 | 14.122 s | 13.443 s | −7.42% |
+| RV64 | 21 → 1 | 13.208 s | 12.675 s | −4.64% |
+| AMD64 | 21 → 1 | 13.403 s | 12.260 s | −8.37% |
+
+配对变化逐组计算后取中位数。ARM64 有一对增加 0.28%。固定宿主 CPU 30，其他 CPU 同时执行来宾构建。样本只覆盖这些模块的热缓存构建，未计入系统库、内核、驱动、加载器、签装、引导或服务运行时间。复测时选择一个可用的宿主 CPU。
+
+```sh
+cargo build --frozen -p glenda-build --bin glenda
+taskset -c 30 python3 -B tests/bench/leaf_build.py target/leaf-build.json
+```
+
 ### 从挂起到释放
 
 [Executor](../../runtime/go/src/lifecycle.rs) 持有有界且地址稳定的帧池和任务表。[接收适配器](../../runtime/go/src/lifecycle/receive.rs) 为一次调用预留两个互不重叠的槽。即时成功时两个槽均保持空闲。挂起时，通道帮助函数写入终端子帧，LLGo 写入父帧，Rust 分别核对两个恢复入口、状态、标志、子帧地址和参数。任务表独立保存子帧与参数身份，防止同一实例中两个任务的有效帧互换。

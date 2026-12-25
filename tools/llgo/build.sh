@@ -2,14 +2,14 @@
 # Compile a resident, allocation-free leaf. Never resolve a branch from a target job.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-if [[ $# -lt 2 || $# -gt 3 ]]; then
-    echo 'usage: build.sh aarch64|riscv64 target/path.elf [services/.../guest|--offline]' >&2
+if [[ $# -lt 2 || $# -gt 4 ]]; then
+    echo 'usage: build.sh aarch64|riscv64|x86_64 target/path.elf [services/.../guest [leaf.o]|--offline]' >&2
     exit 2
 fi
 case $1 in
-    x86_64) model=small; rust=x86_64-unknown-none; flags=(-mno-red-zone -mgeneral-regs-only); machine="Advanced Micro Devices X86-64" ;;
-    aarch64) model=small; rust=aarch64-unknown-none-softfloat; flags=(-mgeneral-regs-only); machine=AArch64 ;;
-    riscv64) model=medium; rust=riscv64imac-unknown-none-elf; flags=(-march=rv64imac -mabi=lp64); machine=RISC-V ;;
+    x86_64) rust=x86_64-unknown-none; flags=(-mno-red-zone -mgeneral-regs-only); machine="Advanced Micro Devices X86-64" ;;
+    aarch64) rust=aarch64-unknown-none-softfloat; flags=(-mgeneral-regs-only); machine=AArch64 ;;
+    riscv64) rust=riscv64imac-unknown-none-elf; flags=(-march=rv64imac -mabi=lp64); machine=RISC-V ;;
     *) exit 2 ;;
 esac
 out=$(realpath -m "$2")
@@ -24,21 +24,20 @@ triple=$1-unknown-none-elf
 package=services/executive/execution
 extra=()
 tags=glendaguest
-features=()
-if [[ $1 == x86_64 ]]; then features+=(-Cno-redzone=yes); fi
+source tools/llgo/leaf.sh
+variant=normal
+[[ $# != 4 || ( $3 != --offline && -n $4 ) ]]
 if [[ ${3:---offline} != --offline ]]; then
     [[ $3 =~ ^services/[a-z0-9_-]+/[a-z0-9_-]+/guest$ ]]
     package=$3
     if [[ $1 == aarch64 && ( $package == services/fs/ext4/guest || $package == services/storage/storage/guest ) ]]; then
         tags+=,glenda_crc32c
-        features+=(--cfg glenda_crc32c)
+        variant=crc32c
     fi
-    rustc --edition 2024 --crate-name glenda_leaf_rt --crate-type lib --emit=obj --target "$rust" \
-        -Cpanic=abort -Copt-level=2 -Crelocation-model=pic -Ccode-model="$model" \
-        "${features[@]}" runtime/go/leaf.rs -o "$out.rt.o"
+    runtime=$(leaf_object "$1" "$variant" "$out" "${4-}")
     libs=("$(rustc --print target-libdir --target "$rust")"/libcompiler_builtins-*.rlib)
     [[ ${#libs[@]} -eq 1 && -s ${libs[0]} ]] || { echo "missing or ambiguous $rust builtins" >&2; exit 1; }
-    extra+=("$out.rt.o" "${libs[0]}" --version-script=tools/llgo/exports.map)
+    extra+=("$runtime" "${libs[0]}" --version-script=tools/llgo/exports.map)
 fi
 "$llgo" ir -cache-dir "$host/cache/$rev/$1" -O2 -gc precise -coro stackless \
     -tags "$tags" -triple "$triple" -o "$out.ll" "./$package"
