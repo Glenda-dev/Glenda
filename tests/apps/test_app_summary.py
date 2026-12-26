@@ -1,0 +1,124 @@
+"""Host-only tests using synthetic shell exchanges and no private evidence."""
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+import app_summary as audit
+from app_summary import run
+
+
+class ReplayTests(unittest.TestCase):
+    arch = "riscv64"
+
+    def setUp(self):
+        self.report = dict(versions=dict.fromkeys(run.APPS, "1.0-r0"), index="a"*64, database="b"*64)
+        self.lines = []
+
+        def record(guest, text, expected=None, timeout=90, status=0):
+            out = expected or ""
+            if text == run.APK + "update":
+                out = f"{run.REPO}/{self.arch}/APKINDEX.tar.gz\nOK: 30 distinct packages available"
+            elif text.startswith("apk verify "):
+                out = "/var/cache/apk/APKINDEX.1234.tar.gz: OK"
+            elif text.startswith("sha256sum "):
+                key = "database" if text.endswith(run.DB) else "index"
+                out = self.report[key] + "  " + text.split()[1]
+            elif text.startswith(run.APK + "add "):
+                out = f"Installing {text.split()[-1]} (1.0-r0)\nOK: 1 package"
+            elif text.startswith("apk info -e ") and status == 0:
+                out = text.split()[-1]
+            elif text.endswith(" fsck --full"):
+                out = "Checking object directories: 100% (256/256), done."
+            self.lines.append([text, status, out])
+            return out
+
+        with patch.object(run, "command", record):
+            record(self, "uname -m", self.arch)
+            record(self, "cat /etc/alpine-release", "3.25.1")
+            record(self, "/usr/local/bin/probe net", "GLENDA:PROBE PASS net")
+            run.install(self, run.APPS, dict(versions={}))
+            record(self, "cat " + run.DATA, run.PAYLOAD)
+            for name in run.APPS:
+                run.exercise(self, name, True, self.report)
+            run.checksum(self, run.DB)
+            record(self, "sync")
+
+    def capture(self):
+        raw = b"GLENDA:ENTRY\npid=1 kind=2 path=/lib/ld-musl-riscv64.so.1 detail=\n/ # "
+        inputs, rows = [], []
+        for i, (cmd, rc, out) in enumerate(self.lines):
+            tag = f"G_{i:010x}"
+            data = cmd + r"; printf '\n%s=%s\n' " + tag + ' "$?"\n'
+            inputs.append(dict(offset=len(raw), data=data))
+            output = data + out + "\n\n" + tag + "="
+            rows.append(dict(command=cmd, exit=rc, output=output))
+            raw += (output + str(rc) + "\n/ # ").encode()
+        inputs.append(dict(offset=len(raw), data="exit 0\n"))
+        raw += b"exit 0\nGLENDA:FLUSH status=0\nGLENDA:ENVIRONMENT_REAPED\n"
+        return raw, inputs, rows
+
+    def replay(self):
+        audit.Replay(self.arch, *self.capture()).replay(True, self.report)
+
+    def test_install(self):
+        self.replay()
+
+    def test_changed_command_even_with_matching_echo(self):
+        self.lines[0][0] = "echo riscv64"
+        with self.assertRaises(RuntimeError):
+            self.replay()
+
+    def test_wrong_version(self):
+        self.report["versions"]["jq"] = "1.1-r0"
+        with self.assertRaisesRegex(RuntimeError, "install evidence"):
+            self.replay()
+
+    def test_missing_or_repeated(self):
+        original = self.lines[:]
+        for lines in (original[:-1], original + [original[-1]], original[:8] + original[9:]):
+            self.lines = lines
+            with self.assertRaises(RuntimeError):
+                self.replay()
+
+    def test_retry_not_masked(self):
+        self.lines.insert(4, [run.APK + "update", 1, "TLS: unspecified error"])
+        with self.assertRaises(RuntimeError):
+            self.replay()
+
+    def test_error_with_zero_exit(self):
+        self.lines[4][2] += "\nERROR: failed"
+        with self.assertRaises(RuntimeError):
+            self.replay()
+
+    def test_wrong_sqlite_result(self):
+        row = next(row for row in self.lines if row[2] == "2|11")
+        row[2] = "2|11\n2|12"
+        with self.assertRaises(RuntimeError):
+            self.replay()
+
+    def test_serial_mismatch(self):
+        raw, inputs, rows = self.capture()
+        rows[0]["output"] += "edited"
+        with self.assertRaises(RuntimeError):
+            audit.Replay(self.arch, raw, inputs, rows).replay(True, self.report)
+
+    def test_bad_download(self):
+        row = next(r for r in self.lines if r[0] == "sha256sum /root/curl.tar.gz")
+        row[2] = row[2].replace("a"*64, "c"*64)
+        with self.assertRaises(run.ApplicationFailure):
+            self.replay()
+
+    def test_bad_shutdown_or_duplicate_tag(self):
+        raw, inputs, rows = self.capture()
+        for edited in (raw.replace(b"status=0", b"status=1"), raw.replace(b"G_0000000001", b"G_0000000000")):
+            with self.assertRaises(RuntimeError):
+                audit.Replay(self.arch, edited, inputs, rows)
+
+    def test_duplicate_json_field(self):
+        with self.assertRaises(RuntimeError):
+            audit.unique([("exit", 1), ("exit", 0)])
+
+
+if __name__ == "__main__":
+    unittest.main()

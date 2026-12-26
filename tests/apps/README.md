@@ -1,5 +1,7 @@
 # Alpine 应用实测
 
+在 [b7b50b5 的三架构复核](apps-replay.md)中，jq、Lua、bzip2、SQLite、Git、curl 和 wget 经 apk 安装并通过同盘重启。回放器逐条核验 237 条命令、21 份动态 ELF 和三个最终卷。
+
 [PostgreSQL 18](postgres.md) 和 [Valkey](valkey.md) 使用独立的服务端验收流程，包含安装、工作负载和同盘重启。PostgreSQL 的 18 次引导还覆盖共享内存、范围写回、Unix 对端凭据、回环 SCRAM、真实行锁等待与事务回滚。
 
 [pgbench 与 WAL 恢复](pg_wal.md)另用九次引导验证了固定交易负载下的提交、来宾突然停机和数据库重放。

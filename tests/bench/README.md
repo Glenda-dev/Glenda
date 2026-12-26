@@ -1,5 +1,8 @@
 # Glenda guest A/B benchmarks
 
+The [three-round baseline](rounds.md) includes an independent replay of 585 samples
+from nine boots, with host contention and per-round timings recorded separately.
+
 Use a Linux host with the Alpine test fixtures, both probe sysroots, Clang/LLD,
 LLVM readelf, e2fsprogs and the firmware/QEMU setup used by tests/alpine.
 Each input directory must contain a universal `glenda.img` and its `boot.index`.

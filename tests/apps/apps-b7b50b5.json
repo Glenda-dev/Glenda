@@ -1,0 +1,245 @@
+{
+  "status": "pass",
+  "revision": "b7b50b5aadebe64c69b9a794e846cd69b523bb31",
+  "runner_sha256": "4195f33c1ab8e6955f3dc2fc16ebbed00a1ea6e9912ca947a143125a760c25d6",
+  "image_sha256": "65c9cf30ad96a6cc3d754b90bc655d47178b87e134eb64c7c3c274ca1a5a1a85",
+  "manifest_sha256": "5679fe28f9fe4c38bccb97cc137253b65e93d58dbc621d4dcd9df58a5f254667",
+  "alpine": "3.25.1",
+  "payload_sha256": "4c489d371e28bf4ff29ca42719f9f6030de208d8d27e0e8db0d9819efdb69c5b",
+  "checks_per_boot": {
+    "jq_sum": 11,
+    "jq_max": "b",
+    "bzip2_roundtrip": true,
+    "sqlite_count_sum": [
+      2,
+      11
+    ],
+    "sqlite_integrity": "ok",
+    "curl_matches_signed_index": true,
+    "git_show_payload": true,
+    "git_fsck": 0,
+    "wget_matches_signed_index": true,
+    "lua_sum": 11
+  },
+  "results": {
+    "aarch64": {
+      "source_sha256": "f4257aef43497c02801ac85014694b5665489119eeec6d797cadd3b46aa18bf2",
+      "initial_sha256": "59a0aa0dbc5dc927db44a0aee870bf1a4eccb66b2c06e0869150db005c61c1f9",
+      "report_sha256": "ff1cdec2664941df137090bd57c387148dbb852705a975a8e523dddeed848ffd",
+      "index_sha256": "1929289d35876080211d46da104843cbbf095e8bd9af84b9764e3f9e190b1da5",
+      "preparation_sha256": "344aeec367eeef89787cd925fe5765056081f5ca1381b048281c22457c9456b8",
+      "database_sha256": "40f51f6100db8e9a8a3bb020964979bda5a178bedc35101fd59bab008504cc39",
+      "versions": {
+        "jq": "1.8.2-r0",
+        "bzip2": "1.0.8-r6",
+        "sqlite": "3.54.1-r1",
+        "curl": "8.24.0-r0",
+        "git": "2.56.1-r0",
+        "wget": "1.25.0-r3",
+        "lua5.5": "5.5.1-r0"
+      },
+      "elf_sha256": {
+        "jq": "5304eeafcbfade58c77332be2759081c292c0a730e64e4f2cd6b655ed85b9027",
+        "bzip2": "6cdf5b082138f299e30976d5f5a620795a316b57bfac925811db22b0de021625",
+        "sqlite3": "2c18762159296d611dd50b4787ad03bb2de77e3100e073c9d4bc7ce669c19b9e",
+        "curl": "ff06598a91b9668e909b2fae5e7b0be7d1fa4e7ac1b1bb6af181ca76815250be",
+        "git": "d12ed50d17584b648f8f13fa51d2d6487ab2480345427c1149bb5e30d7f1e5bd",
+        "wget": "ade4b665170f23f4f9ee80bf66733cd83a3ed68180d1cb3826238f14ca9f2c31",
+        "lua5.5": "56a4c47a5715080a0eadf645c941502b5ee17c62f2293b37da0af55e84103c20"
+      },
+      "boots": {
+        "install": {
+          "commands": 53,
+          "serial_sha256": "a8dc2a3a6bb4b1f3a14a0b62c70a0736f6e6c6f5c2ae2a8fbe5b025e8cd104d8",
+          "layer_sha256": "a406737374f2f55d96671f7be2e91b29f7a71ded6a6cedb2e5e2db5f2229de18",
+          "retries": 0,
+          "applications": [
+            "jq",
+            "bzip2",
+            "sqlite",
+            "curl",
+            "git",
+            "wget",
+            "lua5.5"
+          ],
+          "evidence_sha256": {
+            "commands.jsonl": "d0be1b74da527f93a18c1d50c50a399446dc12492077316360c80333bbdf719a",
+            "input.json": "234c12d15023fdea6ede7b63ef7d33bcb00d92d3f0cd00b5bfd3a565e1c9449b",
+            "launch.json": "b4bbde8dc18d6f799a958e2743c9fe61b78cf49cc00ca8655088496cdc898c89",
+            "result.json": "5e7c1e6e50e48f35c48ebc1fdebb81d562a355dd3c13305c406f235e926ad660",
+            "fsck.log": "228543ba2b37c03d1a5859a6474c3d65eb098b394016bd9b0add53bd5292d62a"
+          }
+        },
+        "reboot": {
+          "commands": 26,
+          "serial_sha256": "44e75f38931c7c3b210155097b7e346bbc33b77dc330f95f4320cbf876d8b0a6",
+          "layer_sha256": "d54fdafb4f6e745b62c30263fcf09c2ed61317f454581ea283c5353cf57ea756",
+          "retries": 0,
+          "applications": [
+            "jq",
+            "bzip2",
+            "sqlite",
+            "curl",
+            "git",
+            "wget",
+            "lua5.5"
+          ],
+          "evidence_sha256": {
+            "commands.jsonl": "d8ce9e42b2c1cec4938b1f57e81b7583be1775524f358ec7c51f5a181f8f3204",
+            "input.json": "84b065145bf344de8aac2756ac32b28e0b2893eeac0d89d65558712e3e1fa278",
+            "launch.json": "bd1a26810e697f95bd684cae12eee6aefca991989c0da7beb0e43044489f44ea",
+            "result.json": "daa9d1da846fba56704dc4232b285f1aaaadc8f10c1c81c2bc8cf841ad68683a",
+            "fsck.log": "228543ba2b37c03d1a5859a6474c3d65eb098b394016bd9b0add53bd5292d62a"
+          }
+        }
+      },
+      "final_fsck": 0
+    },
+    "riscv64": {
+      "source_sha256": "a8068d40918802b2c67377721a852ac2d432b86976c401b8204d7546f6b348f6",
+      "initial_sha256": "bf092c9c9dc30307b65cb15eac683176f578fd5bc6e1a02661d6d31e0320bd81",
+      "report_sha256": "50ab21fe6f5557adef73bbc4f7bd33c3b8dee1293535b27b151759db2032e719",
+      "index_sha256": "a17170f42e2343de18605b935a3f31d1ab202bcb483b9be8b2d8643cb0a9c4f7",
+      "preparation_sha256": "1e01fd60227c4fed1d701f3c368ecd96c1653eb64d09325aa81e7eb97542946d",
+      "database_sha256": "f49dba4883d438f04dd3f2f4e7cb8b89bffd7fe6ba5ae8fb45408e43b2b556f6",
+      "versions": {
+        "jq": "1.8.2-r0",
+        "bzip2": "1.0.8-r6",
+        "sqlite": "3.54.1-r1",
+        "curl": "8.24.0-r0",
+        "git": "2.56.1-r0",
+        "wget": "1.25.0-r3",
+        "lua5.5": "5.5.1-r0"
+      },
+      "elf_sha256": {
+        "jq": "c6cc5f22f8cdc7072c7205bbf1820cfccba835479a69557c43bc7b1e415394d9",
+        "bzip2": "bac007b2653881e523eff2f5ccd2ac200ba5a7057e3a11d94ee767596bbd3e5f",
+        "sqlite3": "4f1bd1e949285fd3de27c5c60eff13eae164078ef3ff53b6f7e10c03a2457e78",
+        "curl": "c69dc8e1272e4ebae6eb69d5510e922246ae1d84f4279afe9d2d73c716571b19",
+        "git": "9ceed3e767aa9ee5856cae556b27bdd044d29f425ae389164709859521d0910b",
+        "wget": "461d7b4b5e47f48a96c74ad49256dcca88b143eed5fb8e897d8d002af6e11825",
+        "lua5.5": "672d484995c3c1240bc31eac61b2a498e7761a159e1dd600dd6abcfa33fa3c43"
+      },
+      "boots": {
+        "install": {
+          "commands": 53,
+          "serial_sha256": "e98f73bbfdaabecf972225e77d5a3e64c190b3131613cbc039495c0471a8f05b",
+          "layer_sha256": "7f4ed5d84db0716101ab06cbf112e6af25847d054c54f0d06c79ae9ac4d236f1",
+          "retries": 0,
+          "applications": [
+            "jq",
+            "bzip2",
+            "sqlite",
+            "curl",
+            "git",
+            "wget",
+            "lua5.5"
+          ],
+          "evidence_sha256": {
+            "commands.jsonl": "eca925df39b47e577a119d8b784de9feaf79f031cba5e726d86049feda07863d",
+            "input.json": "c75018071fde7f30b1394763cb80ddbdcab6a599807cffcd53d90a32cb8f9ec9",
+            "launch.json": "0a01ce99f47b3cfc0c8e41190cd5a0cff6a3b5e7e0b6a736eb06b33a98ac5de5",
+            "result.json": "71c0a123a4f15399e651e1487d29ffc5428ae49b086c521e348ed4f09f0f40b0",
+            "fsck.log": "b8802d74543bc77912dbef00f0b8295b99795386220090b455176e799fe17584"
+          }
+        },
+        "reboot": {
+          "commands": 26,
+          "serial_sha256": "9657b5acf6265744d8fc7489fcb961a2f79a9a2cf7f26c8b89416e529c92187c",
+          "layer_sha256": "ad92ed33c42696ed558f5042959689df96dec84adc8b6464d9087a47dcd4aef3",
+          "retries": 0,
+          "applications": [
+            "jq",
+            "bzip2",
+            "sqlite",
+            "curl",
+            "git",
+            "wget",
+            "lua5.5"
+          ],
+          "evidence_sha256": {
+            "commands.jsonl": "0f5a5825ee43b3554ae7dfef3525bbb58a2330ae218453907f7a1f13f49307f4",
+            "input.json": "b68021d01afb88673cc75caec92eadd4740994121c42ac1bbe682179bc392d51",
+            "launch.json": "b53567f12a83e76245b21027536c5ece1667bca6acc870fb7d571b564d87c92d",
+            "result.json": "3e1229d708250f069fb619fb5144c244ad65c021986198ebcd757258a5a73eee",
+            "fsck.log": "b8802d74543bc77912dbef00f0b8295b99795386220090b455176e799fe17584"
+          }
+        }
+      },
+      "final_fsck": 0
+    },
+    "x86_64": {
+      "source_sha256": "09e9ba5ba8dc6d7cec89fb6917b5789a86d0b0d974493b941b3f3734b071ccba",
+      "initial_sha256": "a8d884821c689e85613831a11be09bfab5786c4f8701432c8944c0b51cf0b519",
+      "report_sha256": "4f4e05fe3f6e9851d7dbf67f9bbbc95a594ff20e14c2b9bc547c6d1071223655",
+      "index_sha256": "08967caab1901336c6c3378bb9130cb275f2bcebe99ba616685adef7dfd469da",
+      "preparation_sha256": "19ecf071627a032374d98f84959d5c823f874aecebf2028e20078a7005ae5d65",
+      "database_sha256": "07226ba8dbafb326c22ab19752f4faf34e090492d322be23edfb841e0623b985",
+      "versions": {
+        "jq": "1.8.2-r0",
+        "bzip2": "1.0.8-r6",
+        "sqlite": "3.54.1-r1",
+        "curl": "8.24.0-r0",
+        "git": "2.56.1-r0",
+        "wget": "1.25.0-r3",
+        "lua5.5": "5.5.1-r0"
+      },
+      "elf_sha256": {
+        "jq": "08eee682e6f041c89a61b7b95bdfcdac182d4ced3c342f57884e603ace4430ed",
+        "bzip2": "932d86bb44662621d7ddc293574e858a47af8b471a1de1e2b34d23d818d3d13b",
+        "sqlite3": "8eb9db18f59cff6eee1a8687114c3b78630250f11c9e2887fe94b736b160b420",
+        "curl": "cfba3b767510ffd85ba05d0336842c7b09de33e8338db01f4b449663ccbb805b",
+        "git": "6ddf851a9bba3f9f435e520daf7e84a6f8c85ae70f462948674e491036b7c184",
+        "wget": "6237e5dd9525adfb3ff191a6c947900f9c6d9e3aff5593aded8426c49d2c6706",
+        "lua5.5": "e6597a086752988376f1ff3d3ebebd11451880e7ee791cba55a910d09160ba09"
+      },
+      "boots": {
+        "install": {
+          "commands": 53,
+          "serial_sha256": "ec0bb5300e23475e9887f3dc47a05b1bb6c09e76d25eaf3bff2a68d3028ef28a",
+          "layer_sha256": "5db7ab75b560fbab6bc7e3432c288c055e6b31fdb35326ba5254279be1347c86",
+          "retries": 0,
+          "applications": [
+            "jq",
+            "bzip2",
+            "sqlite",
+            "curl",
+            "git",
+            "wget",
+            "lua5.5"
+          ],
+          "evidence_sha256": {
+            "commands.jsonl": "deac5cb8e89ba13e9309045bec5a3e116782466820720e22b2614cc5a76bfacb",
+            "input.json": "fe9a5894c77489edbd580b19edd1e93243549c8d3b1ee61da7bb2da066e1185c",
+            "launch.json": "b012b305a07fed41147e9ead784aa2291ffb7507805c89301a3c5259927ded2d",
+            "result.json": "b6fb51988a127888f5f9f1d3b2dda44563c9459190ca058e8e9620b76a69a596",
+            "fsck.log": "77f133fe3ce8124cfba195ac66c97dc7b79d104a662a4db01c2998db83983658"
+          }
+        },
+        "reboot": {
+          "commands": 26,
+          "serial_sha256": "9f3680b7c6a79112401abeb29413cbdf2f023bc9188116fe833ce928199c769f",
+          "layer_sha256": "163e948fc9766946b065e6ea83df768140b3a9265db9d947c32af1bbc855a256",
+          "retries": 0,
+          "applications": [
+            "jq",
+            "bzip2",
+            "sqlite",
+            "curl",
+            "git",
+            "wget",
+            "lua5.5"
+          ],
+          "evidence_sha256": {
+            "commands.jsonl": "4ed5d595a1916849788de14f787de861e43fa3fb2f8515bef2c6f34f75adff16",
+            "input.json": "38e72ab04ea655436bf028be03335b7f5a35833200b201fd4e8ed7f6191a8515",
+            "launch.json": "4cd731f897a29d932d364be28fda79f60358c14139f7133640eaf7b72d0b46e5",
+            "result.json": "8ef886e600ac50e00e7680219415c077becdbf0795071fb060e0185022de2d5c",
+            "fsck.log": "77f133fe3ce8124cfba195ac66c97dc7b79d104a662a4db01c2998db83983658"
+          }
+        }
+      },
+      "final_fsck": 0
+    }
+  }
+}
