@@ -11,7 +11,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/"tools/alpine"))
 import try_glenda
-from qemu_platform import devices, firmware
+from qemu_platform import devices, firmware, terminal_serial
 
 
 class Bundle(unittest.TestCase):
@@ -25,6 +25,15 @@ class Bundle(unittest.TestCase):
 
     def test_authentic_summaries(self):
         self.assertEqual(try_glenda.summaries(self.path)["status"], "pass")
+
+    def test_interactive_uart(self):
+        cmd = ["qemu", "-serial", "stdio", "-monitor", "none"]
+        self.assertEqual(terminal_serial(cmd),
+                         ["qemu", "-chardev", "stdio,id=glenda-console,signal=off",
+                          "-serial", "chardev:glenda-console", "-monitor", "none"])
+        self.assertEqual(cmd[2], "stdio")
+        with self.assertRaisesRegex(RuntimeError, "stdio serial"):
+            terminal_serial(["qemu", "-serial", "null"])
 
     def test_modified_summary(self):
         path = self.path/"main-public.json"

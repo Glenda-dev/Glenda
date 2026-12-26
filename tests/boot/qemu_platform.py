@@ -21,6 +21,16 @@ def check(condition, message):
         raise RuntimeError(message)
 
 
+def terminal_serial(args):
+    """Let the guest handle Ctrl-C when a terminal is attached to the UART."""
+    index = args.index("-serial")
+    check(args[index + 1] == "stdio", "expected a stdio serial console")
+    # -serial only accepts the short driver name or a named backend.
+    # signal=off belongs to the explicit stdio character backend.
+    return [*args[:index], "-chardev", "stdio,id=glenda-console,signal=off",
+            "-serial", "chardev:glenda-console", *args[index + 2:]]
+
+
 def qemu_command(arch):
     binary = "qemu-system-" + arch
     local = X86_HOST / "bin" / binary

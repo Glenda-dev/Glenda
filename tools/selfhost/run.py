@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "tests/boot"))
 sys.path.insert(0, str(ROOT / "tools/alpine"))
 import ssh_session as ssh
 from media import PLATFORMS, devices, firmware  # noqa: E402
+from qemu_platform import terminal_serial  # noqa: E402
 
 
 class ExistingAuthorization(RuntimeError):
@@ -226,7 +227,7 @@ def main(argv=None):
                     print("SSH setup, transport or shutdown failed", file=sys.stderr)
                     return 255
             if sys.stdin.isatty():
-                cmd[cmd.index("-serial") + 1] = "stdio,signal=off"
+                cmd = terminal_serial(cmd)
             return subprocess.run(cmd).returncode
         except (OSError, ValueError) as exc:
             parser.error(str(exc))

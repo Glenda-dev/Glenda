@@ -26,6 +26,15 @@ class RunTests(unittest.TestCase):
                 run.main(BASE + flags)
             cmd.assert_not_called()
 
+    def test_tty_uses_explicit_character_backend(self):
+        with patch.object(run.sys.stdin, "isatty", return_value=True), \
+                patch.object(run, "command", return_value=["qemu", "-serial", "stdio"]), \
+                patch.object(run.subprocess, "run") as launch:
+            launch.return_value.returncode = 0
+            self.assertEqual(run.main(BASE), 0)
+            launch.assert_called_once_with(["qemu", "-chardev", "stdio,id=glenda-console,signal=off",
+                                            "-serial", "chardev:glenda-console"])
+
     def test_serial_and_persistence(self):
         with patch.object(run, "command", return_value=["qemu", "-serial", "stdio"]) as cmd, \
                 patch.object(run.subprocess, "run") as launch, patch.object(run, "ssh_session") as session:

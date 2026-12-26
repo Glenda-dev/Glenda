@@ -15,7 +15,7 @@ sys.dont_write_bytecode = True
 BASE = Path(__file__).resolve().parent
 if not (BASE / "qemu_platform.py").is_file():
     sys.path.insert(0, str(BASE.parents[1] / "tests/boot"))
-from qemu_platform import PLATFORMS, check, devices, firmware, firmware_paths, qemu_command
+from qemu_platform import PLATFORMS, check, devices, firmware, firmware_paths, qemu_command, terminal_serial
 
 
 def sha(path):
@@ -77,7 +77,7 @@ def launch(arch, check_only, ssh=False, ssh_command=None):
             from ssh_session import trial
             return trial(arch, BASE/"ssh", layer, args, ssh_command)
         if sys.stdin.isatty():
-            args[args.index("-serial") + 1] = "stdio,signal=off"
+            args = terminal_serial(args)
         return sp.run(args).returncode
 
 
