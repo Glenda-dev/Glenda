@@ -22,6 +22,7 @@ const linuxBytes = 1408
 
 type personaProgram struct {
 	web                  bool
+	owner, executor      uint64
 	hold                 bool
 	mu                   sync.Mutex
 	n                    *node.Node
@@ -34,20 +35,28 @@ type personaProgram struct {
 }
 
 func (p *personaProgram) attach(n *node.Node) { p.mu.Lock(); p.n = n; p.mu.Unlock() }
-func linuxBinding() []byte {
-	b, err := (portal.Binding{Actor: portal.ID{Issuer: 1, Serial: 1}, Partition: portal.ID{Issuer: 1, Serial: 2}, Branch: portal.ID{Issuer: 1, Serial: 3}, BranchGen: 1, Object: portal.Ref{ID: portal.ID{Issuer: 2, Serial: linuxSID}}, OwnerGen: 1, Protocol: "glenda.linux.Execution@1.0.0", Methods: []uint32{1, 2}}).MarshalBinary()
+func (p *personaProgram) linuxBinding() []byte {
+	b, err := (portal.Binding{Actor: portal.ID{Issuer: p.owner, Serial: 1}, Partition: portal.ID{Issuer: p.owner, Serial: 2}, Branch: portal.ID{Issuer: p.owner, Serial: 3}, BranchGen: 1, Object: portal.Ref{ID: portal.ID{Issuer: p.executor, Serial: linuxSID}}, OwnerGen: 1, Protocol: "glenda.linux.Execution@1.0.0", Methods: []uint32{1, 2}}).MarshalBinary()
 	if err != nil {
 		panic(err)
 	}
 	return b
 }
-func linuxPart(k uint16) portal.Transfer {
-	return portal.Transfer{Purpose: k, Index: uint32(k - 1), Mode: 1, Bytes: linuxBytes, Context: portal.ID{Issuer: 2, Serial: linuxSID}}
+func (p *personaProgram) linuxPart(k uint16) portal.Transfer {
+	return portal.Transfer{Purpose: k, Index: uint32(k - 1), Mode: 1, Bytes: linuxBytes, Context: portal.ID{Issuer: p.executor, Serial: linuxSID}}
 }
 func configurePersona(cfg *node.Config, spec deployment) (*personaProgram, error) {
 
-	p := &personaProgram{web: spec.Workload == "linux-nginx", hold: spec.HoldPersona, id: spec.Self, ready: make(chan struct{}), done: make(chan error, 1)}
+	p := &personaProgram{owner: 1, executor: 2, web: spec.Workload == "linux-nginx", hold: spec.HoldPersona, id: spec.Self, ready: make(chan struct{}), done: make(chan error, 1)}
+	base := cfg.Business
+	reverse := spec.Workload == "linux-keeper-worker"
+	if reverse {
+		p.owner, p.executor = 2, 1
+	}
 	cfg.Business.Classify = func(peer portal.Peer, lane uint8, f portal.Frame) portal.Class {
+		if reverse && f.Op.Serial>>56 != linuxSID>>56 {
+			return base.Classify(peer, lane, f)
+		}
 		if f.Op.Serial>>56 != linuxSID>>56 || peer.Node+p.id != 3 || !f.Internal {
 			return portal.Deny
 		}
@@ -65,21 +74,29 @@ func configurePersona(cfg *node.Config, spec deployment) (*personaProgram, error
 		return portal.Deny
 	}
 	cfg.Business.Authorize = func(peer portal.Peer, f portal.Frame, t portal.Transfer) bool {
+		if reverse && f.Op.Serial>>56 != linuxSID>>56 {
+			return base.Authorize(peer, f, t)
+		}
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		if p.closed || p.link == nil || p.link.Peer() != peer || p.n.Association(peer.Node) != p.link || !p.n.Eligible(peer) || f.SID != linuxSID || !f.Internal {
 			return false
 		}
-		if p.id == 2 {
-			return !p.busy && f.Op.Epoch == peer.Boot && f.Op.Serial == p.serial+1 && t == linuxPart(1)
+		if p.id == p.executor {
+			return !p.busy && f.Op.Epoch == peer.Boot && f.Op.Serial == p.serial+1 && t == p.linuxPart(1)
 		}
-		return p.busy && f.Op.Epoch == p.n.Status().Boot && f.Op.Serial == p.serial && t == linuxPart(2)
+		return p.busy && f.Op.Epoch == p.n.Status().Boot && f.Op.Serial == p.serial && t == p.linuxPart(2)
 	}
-	cfg.Business.Handle = p.handle
+	cfg.Business.Handle = func(ctx context.Context, peer portal.Peer, lane uint8, f portal.Frame) ([]byte, int32) {
+		if reverse && f.Op.Serial>>56 != linuxSID>>56 {
+			return base.Handle(ctx, peer, lane, f)
+		}
+		return p.handle(ctx, peer, lane, f)
+	}
 	return p, nil
 }
 func (p *personaProgram) handle(ctx context.Context, peer portal.Peer, _ uint8, f portal.Frame) ([]byte, int32) {
-	if p.id != 2 || peer.Node != 1 || peer.Boot == 0 || f.Op.Epoch != peer.Boot || !f.Internal {
+	if p.id != p.executor || peer.Node != p.owner || peer.Boot == 0 || f.Op.Epoch != peer.Boot || !f.Internal {
 		return nil, -5
 	}
 	if f.Kind == portal.Bind {
@@ -94,12 +111,12 @@ func (p *personaProgram) handle(ctx context.Context, peer portal.Peer, _ uint8, 
 	if p.closed || p.busy || p.n == nil || !p.n.Eligible(peer) {
 		return nil, -5
 	}
-	a := p.n.Association(1)
+	a := p.n.Association(p.owner)
 	if a == nil || a.Peer() != peer {
 		return nil, portal.NoBinding
 	}
 	if f.Kind == portal.Bind {
-		if p.link != nil || f.Op.Serial != linuxSID || !bytes.Equal(f.Body, linuxBinding()) {
+		if p.link != nil || f.Op.Serial != linuxSID || !bytes.Equal(f.Body, p.linuxBinding()) {
 			return nil, -5
 		}
 		p.link = a
@@ -127,7 +144,7 @@ func (p *personaProgram) handle(ctx context.Context, peer portal.Peer, _ uint8, 
 		return nil, -5
 	}
 	t := c.Parts[0].Token
-	buf, err := a.Take(t, f, linuxPart(1))
+	buf, err := a.Take(t, f, p.linuxPart(1))
 	if err != nil {
 		return nil, -5
 	}
@@ -142,7 +159,7 @@ func (p *personaProgram) handle(ctx context.Context, peer portal.Peer, _ uint8, 
 	body, err := p.execute(ctx, a, f, &frame)
 	p.mu.Lock()
 	p.busy = false
-	p.exited = binary.LittleEndian.Uint64(frame[:]) != 0 && linuxExit(&frame)
+	p.exited = binary.LittleEndian.Uint64(frame[:]) != 0 && (p.owner == 2 || linuxExit(&frame))
 	if err != nil {
 		p.closed = true
 		p.done <- err
@@ -168,7 +185,7 @@ func (p *personaProgram) execute(ctx context.Context, a *portal.Association, f p
 				<-ctx.Done()
 				return nil, ctx.Err()
 			}
-			token, err := a.Copy(ctx, f, linuxPart(2), pkt[:])
+			token, err := a.Copy(ctx, f, p.linuxPart(2), pkt[:])
 			if err != nil {
 				return nil, err
 			}
@@ -188,14 +205,14 @@ func (p *personaProgram) invoke(ctx context.Context, pkt *platform.LinuxContext)
 	p.mu.Unlock()
 	defer func() { p.mu.Lock(); p.busy = false; p.mu.Unlock() }()
 	a := p.link
-	if p.n.Association(2) != a || !p.n.Eligible(a.Peer()) {
+	if p.n.Association(p.executor) != a || !p.n.Eligible(a.Peer()) {
 		return portal.ErrClosed
 	}
 	f := portal.Frame{Kind: portal.Invoke, SID: linuxSID, Method: 2, Internal: true, Op: portal.Op{Epoch: p.n.Status().Boot, Serial: serial}, Remaining: portal.Unlimited}
 	c := portal.Call{}
 	if pkt != nil {
 		f.Method = 1
-		token, err := a.Copy(ctx, f, linuxPart(1), pkt[:])
+		token, err := a.Copy(ctx, f, p.linuxPart(1), pkt[:])
 		if err != nil {
 			return fmt.Errorf("input: %w", err)
 		}
@@ -227,7 +244,7 @@ func (p *personaProgram) invoke(ctx context.Context, pkt *platform.LinuxContext)
 		return portal.ErrProtocol
 	}
 	t := r.Parts[0].Token
-	data, err := a.Take(t, f, linuxPart(2))
+	data, err := a.Take(t, f, p.linuxPart(2))
 	if err != nil {
 		return err
 	}
@@ -243,7 +260,7 @@ func (p *personaProgram) run(ctx context.Context, id uint64) error {
 		return fmt.Errorf("LinuxStart: %w", err)
 	}
 	close(p.ready)
-	if id == 2 {
+	if id == p.executor {
 		select {
 		case err := <-p.done:
 			return err
@@ -251,11 +268,11 @@ func (p *personaProgram) run(ctx context.Context, id uint64) error {
 			return ctx.Err()
 		}
 	}
-	a := p.n.Association(2)
+	a := p.n.Association(p.executor)
 	if a == nil || !p.n.Eligible(a.Peer()) {
 		return portal.ErrClosed
 	}
-	response, err := a.Call(ctx, portal.ControlLane, portal.Frame{Kind: portal.Bind, Internal: true, Remaining: portal.Unlimited, Op: portal.Op{Epoch: p.n.Status().Boot, Serial: linuxSID}, Body: linuxBinding()})
+	response, err := a.Call(ctx, portal.ControlLane, portal.Frame{Kind: portal.Bind, Internal: true, Remaining: portal.Unlimited, Op: portal.Op{Epoch: p.n.Status().Boot, Serial: linuxSID}, Body: p.linuxBinding()})
 	if err != nil {
 		return err
 	}
@@ -267,6 +284,9 @@ func (p *personaProgram) run(ctx context.Context, id uint64) error {
 	p.serial = linuxSID
 	p.mu.Unlock()
 	logf("GLENDA:LINUX bound peer=%d", a.Peer().Node)
+	if p.owner == 2 {
+		return nil
+	}
 	var local, remote platform.LinuxContext
 	pending := false
 	for ctx.Err() == nil {

@@ -9,8 +9,11 @@ use glenda_module::{
 };
 use remote::{Packet, Remote};
 type Check<T> = Result<T, &'static str>;
+mod relay;
 
 struct State {
+    relay: Option<relay::Relay>,
+    reverse: bool,
     root: u64,
     low: u64,
     native: u64,
@@ -47,7 +50,30 @@ pub(crate) fn reserve(
     }
     let file = FilePermit::read(src)?;
     let code = src.get(WORKER_TEXT)?;
-    let r = if code == b"GWN1" {
+    let relay = code
+        .strip_prefix(b"GKP1")
+        .map(|data| relay::Relay::new(data, &file))
+        .transpose()?;
+    // Signed GKA1/GKB1 bind A's temporary CPU to B's Linux task.
+    // A initializes the shared object before replying to Bind.
+    let worker = match file.node {
+        1 => code.strip_prefix(b"GKA1"),
+        2 => code.strip_prefix(b"GKB1"),
+        _ => None,
+    };
+    let reverse = worker.is_some();
+    let relay = match worker {
+        Some(data) if file.node == 2 => Some(relay::Relay::new(
+            data.get(..4).ok_or("keeper block")?,
+            &file,
+        )?),
+        _ => relay,
+    };
+    let r = if let Some(data) = worker {
+        Remote::controller(if file.node == 2 { &data[4..] } else { data }, &file, false)?
+    } else if relay.is_some() {
+        Remote::controller(&[0; 4096], &file, false)?
+    } else if code == b"GWN1" {
         Remote::controller(&[0; 4096], &file, true)?
     } else {
         Remote::new(code.strip_prefix(b"GRX1").ok_or("worker image")?, &file)?
@@ -75,11 +101,14 @@ pub(crate) fn reserve(
     let layout = Layout::new(base, bytes, SMALL)?;
     // SAFETY: the private grant is reserved and never in Native's page pool.
     unsafe { ptr::write_bytes((machine::DIRECT + base) as *mut u8, 0, bytes as usize) };
-    if file.node == 1 {
+    if file.node == 1 && !reverse || relay.is_some() {
         let volume = src.get(b"lib/glenda/boot.pages")?;
         let mut next = 0;
         if volume.is_empty() || volume.len() % 4100 != 0 {
             return Err("Linux root image");
+        }
+        if let Some(cache) = &relay {
+            cache.validate(volume)?;
         }
         for block in volume.chunks_exact(4100) {
             let i = u32::from_le_bytes(block[..4].try_into().unwrap()) as u64;
@@ -105,6 +134,8 @@ pub(crate) fn reserve(
     let mut alias = [0; 128];
     fabric::inherit(&mut tables, &mut alias)?;
     let state = State {
+        relay,
+        reverse,
         root: tables.root,
         low: tables.low,
         native: native.root,
@@ -232,6 +263,7 @@ extern "C" fn run(s: &mut State, op: u64, input: bool) {
 impl State {
     fn step(&mut self, h: &Host, op: u64, p: &mut Packet, input: bool) -> Check<u64> {
         let file = h.approved_file.as_ref().ok_or("Linux grant")?;
+        let executor = (file.node == 2) != self.reverse;
         let mut guard = h.remote.lock();
         let r = guard.as_mut().ok_or("remote grant")?;
         match op {
@@ -242,7 +274,10 @@ impl State {
                     }
                 }
                 h.vm.lock().claim(file.manager)?;
-                if file.node == 1 {
+                if executor && self.reverse {
+                    r.map(&mut h.vm.lock(), file)?;
+                }
+                if !executor {
                     if h.call(7, 1, [file.manager, 0, 0, 0]) != 0 {
                         return Err("embedded console");
                     }
@@ -253,8 +288,28 @@ impl State {
                 self.started = true;
                 Ok(0)
             }
+            0x231 if self.started && input && self.relay.is_some() && r.pending => {
+                if !self.reverse || self.reply.is_some() || r.seq != 1 {
+                    return Err("unexpected CPU reply");
+                }
+                let f = r.restore(p)?;
+                if f.regs[machine::NUMBER] != (if machine::MACHINE == 62 { 0 } else { 63 }) {
+                    return Err("expected Linux read");
+                }
+                self.reply = Some(*p);
+                self.owner(h, r, p)
+            }
+            0x231 if self.started && input && self.relay.is_some() => {
+                self.relay.as_mut().ok_or("no relay")?.request(h, p)
+            }
+            0x231 if self.started && !self.done && self.relay.is_some() => {
+                if r.pending || !self.relay.as_ref().is_some_and(relay::Relay::runnable) {
+                    return Err("incomplete Linux file load");
+                }
+                self.owner(h, r, p)
+            }
             0x231 if self.started && !self.done => {
-                if file.node == 2 {
+                if executor {
                     return self.executor(h, r, file, p, input);
                 }
                 if input {
@@ -266,10 +321,29 @@ impl State {
                 }
                 self.owner(h, r, p)
             }
-            0x232 if self.started && !r.pending && r.seq != 0 && (self.done || file.node == 2) => {
-                if file.node == 2 && r.web {
+            0x232
+                if self.done
+                    && (!self.reverse || r.seq == 1 && !r.pending)
+                    && self.relay.as_ref().is_some_and(relay::Relay::retired) =>
+            {
+                h.vm.lock().finish()?;
+                if h.call(7, 5, [file.manager, 0, 0, 0]) != 0 {
+                    return Err("relay console close");
+                }
+                self.closed = true;
+                log(format_args!("GLENDA:LINUX relay retired node=2"));
+                Ok(0)
+            }
+            0x232
+                if self.started
+                    && self.relay.is_none()
+                    && !r.pending
+                    && r.seq != 0
+                    && (self.done || executor) =>
+            {
+                if executor && r.web {
                     h.vm.lock().drop_replica()?;
-                } else if file.node == 2 {
+                } else if executor {
                     h.vm.lock()
                         .unmap(remote::DATA, file.bytes)
                         .map_err(|_| "Linux retire")?;
@@ -278,7 +352,7 @@ impl State {
                 if r.web {
                     h.vm.lock().close_cohort(file.node)?;
                 }
-                if file.node == 1 && h.call(7, 5, [file.manager, 0, 0, 0]) != 0 {
+                if !executor && h.call(7, 5, [file.manager, 0, 0, 0]) != 0 {
                     return Err("embedded console close");
                 }
                 self.closed = true;
@@ -304,7 +378,7 @@ impl State {
         let mut users = CONTEXTS.lock();
         let f = &mut users[1].frame;
         if input {
-            if r.pending {
+            if r.pending || self.reverse && r.seq != 0 {
                 return Err("Linux request active");
             }
             if r.web && p[0] == 0 {
@@ -316,7 +390,7 @@ impl State {
                     return Err("Linux TID");
                 }
                 r.tid = p[1];
-                if !r.web {
+                if !r.web && !self.reverse {
                     r.map(&mut vm, file)?;
                 }
                 log(format_args!(
@@ -371,7 +445,9 @@ impl State {
         if r.web && r.pending && self.reply.is_none() && self.op == 2 {
             return Ok(0);
         }
-        let result = if self.staged {
+        // The relay does not advance the owner while A has the child.
+        // Reattach its syscall to the selected slot before scheduling again.
+        let result = if self.staged || self.reverse && r.pending && self.reply.is_some() {
             0
         } else {
             h.transfer(false);
@@ -382,7 +458,7 @@ impl State {
         self.op = 3;
         match result {
             0 => (),
-            1 if !r.pending && r.seq != 0 => {
+            1 if !r.pending && (r.seq != 0 || self.relay.is_some()) => {
                 self.done = true;
                 return Ok(2);
             }
@@ -424,13 +500,23 @@ impl State {
             r.pending = true;
             return Ok(1);
         }
-        if !r.web && slot != 1 && users[slot].root == users[1].root {
+        if !r.web
+            && slot != 1
+            && users[slot].root == users[1].root
+            && (self.relay.is_none() || self.reverse && (r.seq == 0 || r.pending))
+        {
             if r.pending {
                 if let Some(packet) = self.reply.take() {
                     if r.tid != users[slot].identity[0] {
                         return Err("Linux stale thread");
                     }
                     users[slot].frame = r.restore(&packet)?;
+                    if self.reverse {
+                        log(format_args!(
+                            "GLENDA:KEEP CPU returned tid={} seq={} dispatch=read",
+                            r.tid, r.seq
+                        ));
+                    }
                     r.pending = false;
                     self.op = 2;
                 }
@@ -460,7 +546,16 @@ impl State {
             ));
         }
         match trap {
-            Trap::Syscall => self.op = 2,
+            Trap::Syscall => {
+                self.op = 2;
+                if let Some(relay) = self.relay.as_mut() {
+                    let accept = if machine::MACHINE == 62 { 43 } else { 202 };
+                    if f.regs[machine::NUMBER] == accept {
+                        relay.accepting = true;
+                        return Ok(5);
+                    }
+                }
+            }
             Trap::Timer => (),
             Trap::Fault {
                 address,

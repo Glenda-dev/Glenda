@@ -639,5 +639,248 @@
       3039,
       3006
     ]
+  },
+  {
+    "arch": "x86_64",
+    "workload": "linux-nginx",
+    "profile": 0,
+    "membership_sha256": "a41f953894825eea75f64fb3937aeca6b628d92f371d8a6f5d6f8d4d4add53d2",
+    "console_sha256": [
+      "b73372c18ea97babe48cd2c18969e1018314493ae08491508a691b87ec61c443",
+      "72677db7a41f1bbadb44b4b3c236d5b34c8f3bbe57afd5c596ab939dadcfc57d",
+      "94928dfcff1e29c60efe1effe37ba08ceb52e7cd9f9d4249fc874ea3de7a5cd6"
+    ],
+    "tid": 4,
+    "remote_syscalls": 36,
+    "syscall_counts": {
+      "1": 9,
+      "11": 1,
+      "14": 4,
+      "40": 9,
+      "60": 1,
+      "202": 12
+    },
+    "rc_business_delta": {},
+    "configured_sendfile": true,
+    "pread": 0,
+    "sendfile": 9,
+    "bytes": 524301,
+    "file_fd": 9,
+    "eventfd_writes": 9,
+    "nginx_sha256": "153b683755b8da36a17870b6cae60543dbbce6c900248ee58d17cef89e2fcb34",
+    "overlapping_dispatches": 15,
+    "validated_pages": [
+      3076,
+      3039,
+      3006
+    ]
+  },
+  {
+    "arch": "x86_64",
+    "workload": "linux-nginx",
+    "profile": 1,
+    "membership_sha256": "35155754a0aa9f02cb2511196a452ba15798b096bf952b6de4374aa97db018bc",
+    "console_sha256": [
+      "f9845b43ac7e4fb19af03063912176db35c9033de5d0de3ffbe9608e4011036f",
+      "e659c5d4028b652f4f2830d1af5df978fa44fd6ea7f84a561c9f7def6a015f64",
+      "ed9c8f2b34fdeef55310fea80d1b0dcad2a6ea41df8c96084637019dd11fdbbe"
+    ],
+    "tid": 4,
+    "remote_syscalls": 61,
+    "syscall_counts": {
+      "1": 17,
+      "11": 1,
+      "14": 4,
+      "17": 17,
+      "60": 1,
+      "202": 21
+    },
+    "rc_business_delta": {
+      "1": {
+        "send": 1093,
+        "recv": 1093
+      },
+      "2": {
+        "send": 1093,
+        "recv": 1093
+      }
+    },
+    "configured_sendfile": false,
+    "pread": 17,
+    "sendfile": 0,
+    "bytes": 524301,
+    "file_fd": 9,
+    "eventfd_writes": 17,
+    "nginx_sha256": "153b683755b8da36a17870b6cae60543dbbce6c900248ee58d17cef89e2fcb34",
+    "overlapping_dispatches": 23,
+    "validated_pages": [
+      3076,
+      3085,
+      3076,
+      3039,
+      3006
+    ]
+  },
+  {
+    "arch": "riscv64",
+    "workload": "linux-nginx",
+    "profile": 0,
+    "membership_sha256": "3736149af25fd427485ce79201cd049b9f1d7fbf33ef002d31692e0ed5929dc6",
+    "console_sha256": [
+      "e1099566f206de80810a6ab5ba3f578801293185e081175a2ed4f14af5512c2e",
+      "191402f4c5fd22112261b62a6dee65fe99d0e8c29cb6e3421e31cbc2d79968b8",
+      "0e819b6f7bc6a925b7ea984041547e197d908acdc190610e8f77fde82bfb19d6"
+    ],
+    "tid": 4,
+    "remote_syscalls": 36,
+    "syscall_counts": {
+      "64": 9,
+      "71": 9,
+      "93": 1,
+      "98": 12,
+      "135": 4,
+      "215": 1
+    },
+    "rc_business_delta": {},
+    "configured_sendfile": true,
+    "pread": 0,
+    "sendfile": 9,
+    "bytes": 524301,
+    "file_fd": 9,
+    "eventfd_writes": 9,
+    "nginx_sha256": "a43264ecdd5a9ee677d38109c30e8b08fe8a8544cdb46a39d81db56efc52d954",
+    "overlapping_dispatches": 15,
+    "validated_pages": [
+      2700,
+      2663,
+      2630
+    ]
+  },
+  {
+    "arch": "riscv64",
+    "workload": "linux-nginx",
+    "profile": 1,
+    "membership_sha256": "99279cb85c0fe614284ecf97e9430e426e3b13ff6b3eb943a8aea4056841aa6f",
+    "console_sha256": [
+      "aefee9957b3940002bf0061b52143622a9df0b34a95c1711b4a7ee803aeb29d3",
+      "58df8f3456434061e96a77551cc57ce8a562d799e457a51292ae22d435325eed",
+      "63ac84c4497dc531de70c802635c8477e04a2807ef2c89834f890f78e55fa24e"
+    ],
+    "tid": 4,
+    "remote_syscalls": 60,
+    "syscall_counts": {
+      "64": 17,
+      "67": 17,
+      "93": 1,
+      "98": 20,
+      "135": 4,
+      "215": 1
+    },
+    "rc_business_delta": {
+      "1": {
+        "send": 1009,
+        "recv": 1009
+      },
+      "2": {
+        "send": 1009,
+        "recv": 1009
+      }
+    },
+    "configured_sendfile": false,
+    "pread": 17,
+    "sendfile": 0,
+    "bytes": 524301,
+    "file_fd": 9,
+    "eventfd_writes": 17,
+    "nginx_sha256": "a43264ecdd5a9ee677d38109c30e8b08fe8a8544cdb46a39d81db56efc52d954",
+    "overlapping_dispatches": 21,
+    "validated_pages": [
+      2700,
+      2709,
+      2700,
+      2663,
+      2630
+    ]
+  },
+  {
+    "arch": "loongarch64",
+    "workload": "linux-nginx",
+    "profile": 0,
+    "membership_sha256": "b373691d04a907e03df5cb516828910091993c61150ecc2a139e350a17004428",
+    "console_sha256": [
+      "48f7619f387d3af83078660098834e6ba78126147a5c9df051fff3b525b0bc34",
+      "5fb4cde1f3392a768e2d656ac3bc2f168056eff9152b5d54fa7082e453459705",
+      "022a8b588ca07c1dd656f7824f9253afeac0efd046d0a4e7eff41a767a35cbe5"
+    ],
+    "tid": 4,
+    "remote_syscalls": 35,
+    "syscall_counts": {
+      "64": 9,
+      "71": 9,
+      "93": 1,
+      "98": 11,
+      "135": 4,
+      "215": 1
+    },
+    "rc_business_delta": {},
+    "configured_sendfile": true,
+    "pread": 0,
+    "sendfile": 9,
+    "bytes": 524301,
+    "file_fd": 9,
+    "eventfd_writes": 9,
+    "nginx_sha256": "1bc20eb573ccd079614cce23348822351e376fdec8782866e0f1d239828ac8fd",
+    "overlapping_dispatches": 13,
+    "validated_pages": [
+      2896,
+      2859,
+      2826
+    ]
+  },
+  {
+    "arch": "loongarch64",
+    "workload": "linux-nginx",
+    "profile": 1,
+    "membership_sha256": "9debb4395c0baa515eb7bd66d4f8984bcdb75359e69dcf636a4cfc622eb188d1",
+    "console_sha256": [
+      "daa51f60244b9ca5b1b6404158444a2f24e1a4cac92992da7f88325170e79e8c",
+      "d0517a52516164bdfc3afc0cb6e82c936eca4cea98fd97b15bb568a893a220a9",
+      "f555e739ca66e8932aed87c745837b125e45259fb3fe9bb1ee54c1a10aa50910"
+    ],
+    "tid": 4,
+    "remote_syscalls": 60,
+    "syscall_counts": {
+      "64": 17,
+      "67": 17,
+      "93": 1,
+      "98": 20,
+      "135": 4,
+      "215": 1
+    },
+    "rc_business_delta": {
+      "1": {
+        "send": 1051,
+        "recv": 1051
+      },
+      "2": {
+        "send": 1051,
+        "recv": 1051
+      }
+    },
+    "configured_sendfile": false,
+    "pread": 17,
+    "sendfile": 0,
+    "bytes": 524301,
+    "file_fd": 9,
+    "eventfd_writes": 17,
+    "nginx_sha256": "1bc20eb573ccd079614cce23348822351e376fdec8782866e0f1d239828ac8fd",
+    "overlapping_dispatches": 22,
+    "validated_pages": [
+      2896,
+      2905,
+      2896,
+      2859,
+      2826
+    ]
   }
 ]

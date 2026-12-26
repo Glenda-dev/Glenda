@@ -1,0 +1,232 @@
+[
+  {
+    "arch": "x86_64",
+    "workload": "persona",
+    "profile": 0,
+    "membership_sha256": "173a0a4ca6700c77301c81bc4cdbce660638f2ad6641157ad9efb33bff6f3d01",
+    "console_sha256": [
+      "cbd0409cc31d65cbf3b2da5f782c065749c9b9422b5023afa831a3c6b9bd0e60",
+      "7fff0f184dfb6050fda4a83d9af1af56b43620850792b4a83964b70a61c24a3e",
+      "e19bb13dede1a47bdeb193d86ff5f404e7bef56bbb491eb0a19b383e4785cd8f"
+    ],
+    "tid": 3,
+    "remote_syscalls": 10,
+    "syscall_counts": {
+      "0": 1,
+      "39": 1,
+      "44": 1,
+      "45": 1,
+      "60": 1,
+      "186": 1,
+      "202": 4
+    },
+    "rc_business_delta": {},
+    "reboot": {
+      "loss": {
+        "peer_boot": 5,
+        "boot": 7,
+        "op": 6124895493223874562,
+        "tid": 3,
+        "nr": 186,
+        "seq": 1,
+        "kill_to_observed_ns": 8345694541,
+        "vm_status": 0,
+        "adapter_status": 0
+      },
+      "epochs": [
+        6324633461937984885,
+        45647171766848067
+      ],
+      "failed_console_sha256": [
+        "cca805fd8a15d924fdf4977d7f4d3c4ca3bb96318401c17ea1f61e29281cfbf9",
+        "8ee19d4a2af07d7272001b2b131f9a7cc7e5b7bea8266c8e6191ed62abbc6e35",
+        "60d5202f55c6752ba243e1fcb0f4b7ef88675d609bc476c44f3b56f380741424"
+      ],
+      "boots": [
+        [
+          7,
+          5,
+          6
+        ],
+        [
+          11,
+          10,
+          9
+        ]
+      ]
+    },
+    "evidence": "REMOTE PASS atomic=2048 heap=8192 tls=2 private=1 shared=1 offset=2 process=1 tcp=duplex",
+    "shared_bytes": 2097152
+  },
+  {
+    "arch": "x86_64",
+    "workload": "linux-nginx",
+    "profile": 0,
+    "membership_sha256": "925e4dcc5057f71d4709443ee6645b1d498f2bc54131a4ac5b68c33f49e396e2",
+    "console_sha256": [
+      "cee377cd3d0c861ab4affd4bd6191c4e01fb10b6e1dd381baca3361fd0b46bae",
+      "46736a11099f0d0ffe7ec18c16d7a86dafa7f4596071ac6d0f8eb9567fc1f9ec",
+      "9c6178a7b9079a97c77ecdaa13a80825e186ebc8840ddcbd28adb6ebdac1d2dc"
+    ],
+    "tid": 4,
+    "remote_syscalls": 46,
+    "syscall_counts": {
+      "1": 12,
+      "11": 1,
+      "14": 4,
+      "40": 12,
+      "60": 1,
+      "202": 16
+    },
+    "rc_business_delta": {},
+    "reboot": {
+      "loss": {
+        "peer_boot": 6,
+        "boot": 7,
+        "op": 6124895493223874581,
+        "tid": 4,
+        "nr": 14,
+        "seq": 1,
+        "kill_to_observed_ns": 8750051998,
+        "vm_status": 0,
+        "adapter_status": 0
+      },
+      "epochs": [
+        1029106852892417874,
+        5769150205448636203
+      ],
+      "failed_console_sha256": [
+        "ed422fa616bf392cef2cbe11e92943685c19b0ebd29760fe36f1cde0509c2d52",
+        "b4fc7527cb1d8c05ebccf389de92089532f0023a933c7e3277d655c6c5660db6",
+        "818d655945656aaf48c9fabf7d2f34d4b0ec8e95a3524cae1cd4b3f7bcde635a"
+      ],
+      "boots": [
+        [
+          7,
+          6,
+          5
+        ],
+        [
+          12,
+          11,
+          10
+        ]
+      ]
+    },
+    "ranges": [
+      4097,
+      65549
+    ],
+    "accepted": [
+      3,
+      10
+    ],
+    "reused": true,
+    "configured_sendfile": true,
+    "pread": 0,
+    "sendfile": 12,
+    "bytes": 593947,
+    "file_fd": 9,
+    "eventfd_writes": 12,
+    "nginx_sha256": "153b683755b8da36a17870b6cae60543dbbce6c900248ee58d17cef89e2fcb34",
+    "overlapping_dispatches": 17,
+    "validated_pages": [
+      3076,
+      3080,
+      3076,
+      3039,
+      3006
+    ]
+  },
+  {
+    "arch": "x86_64",
+    "workload": "linux-nginx",
+    "profile": 1,
+    "membership_sha256": "ec81300fa711b138ca414ecfef0cffc0154a788d93c5843b317cbe2523a8c5ba",
+    "console_sha256": [
+      "a603d79943c6164a29b90ef90b519ca279028ab066a327f8cd194b2dd74d861c",
+      "0bfffc119246b0934e6e4a960e2166705929f61939c80373a7bd1abcdd123f9a",
+      "a5b754eddcd35f549399aaa3cb74f710a7768f705606c48fe1208dc57e213d68"
+    ],
+    "tid": 4,
+    "remote_syscalls": 75,
+    "syscall_counts": {
+      "1": 21,
+      "11": 1,
+      "14": 4,
+      "17": 21,
+      "60": 1,
+      "202": 27
+    },
+    "rc_business_delta": {
+      "1": {
+        "send": 1457,
+        "recv": 1457
+      },
+      "2": {
+        "send": 1457,
+        "recv": 1457
+      }
+    },
+    "reboot": {
+      "loss": {
+        "peer_boot": 6,
+        "boot": 7,
+        "op": 6124895493223874581,
+        "tid": 4,
+        "nr": 14,
+        "seq": 1,
+        "kill_to_observed_ns": 7597176073,
+        "vm_status": 0,
+        "adapter_status": 0
+      },
+      "epochs": [
+        5393390851723314127,
+        6418628066384843885
+      ],
+      "failed_console_sha256": [
+        "2ee9a4540c65297f393cfba6a0fc97f34fdf78c6a717871e3499f66dc130b8c2",
+        "d047cc99d461c5af76f3a1a0029e669b88af4a08f6cc9b858916b93b74017992",
+        "9a39a7f833bcef38f25378f879d965e643e478a5f589a41d7c06319f362d6800"
+      ],
+      "boots": [
+        [
+          7,
+          6,
+          5
+        ],
+        [
+          11,
+          9,
+          10
+        ]
+      ]
+    },
+    "ranges": [
+      4097,
+      65549
+    ],
+    "accepted": [
+      3,
+      9
+    ],
+    "reused": true,
+    "configured_sendfile": false,
+    "pread": 21,
+    "sendfile": 0,
+    "bytes": 593947,
+    "file_fd": 9,
+    "eventfd_writes": 21,
+    "nginx_sha256": "153b683755b8da36a17870b6cae60543dbbce6c900248ee58d17cef89e2fcb34",
+    "overlapping_dispatches": 28,
+    "validated_pages": [
+      3076,
+      3085,
+      3080,
+      3085,
+      3076,
+      3039,
+      3006
+    ]
+  }
+]

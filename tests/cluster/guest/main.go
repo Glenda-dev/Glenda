@@ -105,14 +105,18 @@ func run() error {
 	var part *partitionProbe
 	var cuts *controlCuts
 	var linux *personaProgram
+	var keeper *keeperProgram
 	var sockets *stream.Exercise
 	switch spec.Workload {
-	case "volume", "async", "handoff", "nginx", "move", "move-queued", "move-claim":
+	case "volume", "handles", "async", "handoff", "nginx", "move", "move-queued", "move-claim", "linux-keeper", "linux-keeper-worker":
 		exercise, err = remote.NewExercise(id, disk, logf)
 		if err != nil {
 			return err
 		}
-		if spec.Workload == "handoff" || spec.Workload == "nginx" {
+		if spec.Workload == "handles" {
+			exercise.EnableHandles()
+		}
+		if spec.Workload == "handoff" || spec.Workload == "nginx" || spec.Workload == "linux-keeper" || spec.Workload == "linux-keeper-worker" {
 			sockets, err = configureStream(ctx, &cfg, net, exercise)
 			if err != nil {
 				return err
@@ -120,12 +124,17 @@ func run() error {
 			defer sockets.Close()
 		}
 		cfg.Business = exercise.Configure(cfg.Business)
-		if spec.Workload == "nginx" {
+		if spec.Workload == "linux-keeper" || spec.Workload == "linux-keeper-worker" {
+			keeper, err = configureKeeper(&cfg, spec, exercise, sockets)
+			if err != nil {
+				return err
+			}
+		} else if spec.Workload == "nginx" {
 			web, err = configureNginx(ctx, &cfg, spec, exercise, sockets)
 			if err != nil {
 				return err
 			}
-		} else if spec.Workload != "volume" && spec.Workload != "handoff" {
+		} else if spec.Workload != "volume" && spec.Workload != "handles" && spec.Workload != "handoff" {
 			client, err = configureProgram(&cfg, spec, exercise, disk)
 			if err != nil {
 				return err
@@ -200,6 +209,9 @@ func run() error {
 						if err == nil && linux != nil {
 							err = linux.run(task, id)
 						}
+						if err == nil && keeper != nil {
+							err = keeper.run(task, n)
+						}
 						if err == nil && cuts != nil {
 							err = cuts.run(task)
 						}
@@ -218,7 +230,7 @@ func run() error {
 						if err == nil && client != nil {
 							err = client.run(task, id)
 						}
-						if err == nil && (spec.Workload == "volume" || spec.Workload == "handoff") {
+						if err == nil && (spec.Workload == "volume" || spec.Workload == "handles" || spec.Workload == "handoff") {
 							err = handoff(task, id, exercise, sockets)
 						}
 						done <- err

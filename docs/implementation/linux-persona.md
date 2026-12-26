@@ -67,8 +67,10 @@ result.py 会复核成员 profile、三个节点完成标记及调度证据，�
 | 负载 | 可靠传输 profile 0 | 隔离 RC profile 1 |
 | --- | --- | --- |
 | 多线程跟踪 | 四架构 | 四架构 |
-| Nginx 关闭 sendfile | 四架构 | AArch64 |
-| Nginx 开启 sendfile | AArch64 | 四架构 |
+| Nginx 关闭 sendfile | 四架构 | 四架构 |
+| Nginx 开启 sendfile | 四架构 | 四架构 |
+
+[24 轮证据](linux-persona-results.json)保留首批 18 轮并补齐 x86_64、riscv64、loongarch64 上 profile 0 开启 sendfile 和 profile 1 关闭 sendfile 的六轮。
 
 四架构分别为 AArch64、x86_64、riscv64 和 loongarch64。Nginx 由 B 执行 TID 4，A 在远端请求在途时执行同一进程的 TID 3。关闭 sendfile 的各轮观察到 17 次 pread 和 17 次 eventfd 写，开启的各轮观察到 9 次 sendfile 和 9 次 eventfd 写。另在宿主跑过 Unix Files 和 Execution 两包测试，包含 eventfd 连续未排空写入时多观察者、一次性监听与输出边缘隔离。
 
@@ -92,10 +94,36 @@ python3 -B tests/cluster/persona/result.py --cache "$cache" \
 2. 停止其他来宾，保留三块控制盘以及测试身份。控制盘头部 32 MiB 在重新启动前逐盘核对 SHA-256。恢复时不允许再次格式化，三机启动代次必须全部增加，持久记录必须前进。新应用有独立共享窗口及 Linux 执行代次。C 在两个阶段均没有应用窗口。重放检查器对失败轮另做七种证据破坏检查。
 3. 恢复轮运行一次完整的新应用。在 Nginx 试次中，未修改的 Alpine 程序保留 master、一个 worker 和一个文件线程。客户先在第一条连接读取 524301 字节，保持连接，同时另开第二条连接读取 4097 字节区间，再回到第一条连接读取 65549 字节区间。客户核对 HTTP 200、206 和所有正文。sendfile 对照还核对两次 accept 的不同 FD 及三段对应的远端实际文件发送进度。
 
+[x86_64 三组失联与重启记录](linux-persona-recovery.json)覆盖 profile 0 的普通线程探针和 Nginx sendfile，以及 profile 1 的 Nginx pread。
 这项测试验证故障后终止旧执行和重新建立干净的新执行。它不验证故障期间 HTTP 连续服务，不把 B 丢失当作计划撤空 A。按 [Native 迁移 §12](../design/NATIVE_MIGRATION_V1.md) 的范围，Linux 前端测试单列。应用执行代次和 Linux 陷入回送也不能代替原生用户线程停放、激活及退役的凭据。
+
+### C 卷、旧 TCP 和 Linux 打开文件的分步交接
+
+[单独试次](../../tests/cluster/persona/service.py) 使用前述四片控制器根和 RXE 设备。程序 [keeper.c](../../tests/cluster/persona/keeper.c) 是自编的 Linux PID 1。这一组将 Linux 权威服务放在 B，避开尚未定义的 Linux 进程表跨机装载。C 是外部 TCP 和真实 ext4 卷的提供者，A 是原卷写方。
+
+```sh
+for mode in tls rc; do
+    set --
+    if [ "$mode" = rc ]; then set -- --allow-isolated-rc; fi
+    python3 -B tests/cluster/persona/service.py x86_64 --glenda "$(command -v glenda)" \
+        --root "$root" --report "$work/keeper-$mode" --dev-slice --rxe "$RXE" "$@"
+done
+python3 -B tests/cluster/persona/keeper_evidence.py "$work/keeper-tls" "$work/keeper-rc"
+```
+
+1. Linux 在 B 的隔离环境监听回环 TCP。C 对外监听 8080。B 的[控制器](../../tests/cluster/guest/keeper.go)持有 C 的流对象，通过同一个内部 TCP 连接转发字节。控制器检查 C 的 ext4 UUID、inode、硬链接和长度。签名根指定仅一个预分配的 4096 字节缓存数据块，装入前必须整页命中哨兵。该块与共享内存文件不同。
+2. C 的 40 代只读视图关闭并向原客户返回 `aaaaaaaa` 后，B 释放已处理的 Prepare 应答。A 写入 `Glenda-A`，完成持久决定、拒绝旧 flush。B 已获写权限，等待停止 A。A 的两轮 Review 汇集三个本机服务，测试端要求三个节点各自记录交接，再停 A 和其独立 RNIC 仿真器。
+3. B、C 恢复多数派，查询原操作结果。B 使用继承的游标写 `Glenda-B`，同步并重开 C 端文件。B 更新 Linux 缓存页至 42 代，Linux 原文件描述符保留偏移 8，读取这八字节，写入 `Linux-B!` 后游标到达 24。控制器只允许修改 16…23 字节，回写 C 并读回确认后，经原 TCP 返回 `Glenda-B`。另一条外部连接触发第二次 Linux accept，原 Linux 文件描述符重新定位并返回 `Linux-B!`。关机后对 C 分区执行 `e2fsck -fn`，用 debugfs 导出文件，逐字节检查 4096 字节。
+4. x86_64 的 profile 0 与隔离 profile 1 都已通过上述三个请求。此处 Linux 使用自己的 open、read、write、lseek、accept 和 close。卷同步边界由受信控制器显式发起，测试限定于这一个仍链接的定长文件。它不提供通用远程 VFS、链路透明接管、TCP 内核现场转移，或从 A 重建 Linux 的 PID、文件描述符、等待和定时器。
+
+### Linux 子线程归还
+
+在上面两条 keeper 命令额外加 `--worker`，使用新的报告目录。此选项只对独立的 service.py 生效。[两条 x86_64 记录](linux-persona-keeper.json)均在前述交接步骤之前多做一次跨机执行。B 的 PID 1 通过受信 grant 文件映射 2 MiB 共享区，clone 出 TID 2。双方以相同的 RX 代码页运行，子线程的 TLS、栈和目标缓冲区处于共享区。B 持有 PID、地址空间和打开的文件。A 初始化共享区并运行子线程，B 保留 Linux 调度槽位。A 在 read 陷入后交回现场，清除映射、退役任务并回复。B 先在原槽位恢复同一运行代次的子线程，才允许下一次 Linux 调度。子线程确认 TLS，完成读取并退出，PID 1 检查清除的 child_tid、子线程完成字和共享游标。
+
+TLS 和隔离 RC 试次均要求 A 的映射撤销早于 COMMIT，且旧 TCP 回复和 Linux 缓存回写晚于 A 与其仿真网卡进程退出。报告记录本机套接字地址、存活端完成计数、全文件摘要、原始控制台与成员报告摘要。使用 `keeper_evidence.py` 对两个新报告目录重放即可核对。该一次性移交在 Linux 系统调用边界发生。原 Linux 权威仍驻留 B。现行卷协议转移的是原挂载和打开文件的有限记录，未定义完整 Linux PID 表、等待队列、epoll 观察者和任务组的跨机重建。
 
 ## 范围和差距
 
-- 仅验证单一指定线程和 A 持有的 Linux 权威状态。关闭 sendfile 与开启的命令分别保留，不能以 pread 替代 sendfile 的实证。运行的是 Alpine 原始 Nginx 程序，启动环境为最小依赖卷，客户是自编 Linux 小程序。使用 A 的回环 TCP 和内存根盘，未接入 C 上外部 TCP 入口或持久卷。未证明撤空 A、停止 A 后继续服务、任意进程和多线程组迁移。
+- Alpine Nginx 的组合仅验证单一指定线程和 A 持有的 Linux 权威状态。关闭 sendfile 与开启的命令分别保留，不能以 pread 替代 sendfile 的实证。运行的是 Alpine 原始 Nginx 程序，启动环境为最小依赖卷，客户是自编 Linux 小程序。使用 A 的回环 TCP 和内存根盘，未接入 C 上外部 TCP 入口或持久卷。未证明撤空 A、停止 A 后继续服务、任意进程和多线程组迁移。
 - 动态窗口限 126 MiB。每次地址空间改变都检查完整有序清单，尚未做增量压缩或热路径性能承诺。失败时关闭本执行实例，不提供中途续传、主从切换或跨重启重放。
 - 三台附加 Linux QEMU 只仿真设备。仿真结果不能说明真机一致性或 RNIC 性能。多套并发运行造成宿主严重换页时，出现过成员超时和在途结果未知。这些轮次未计通过。复跑时应限制并行套数，保存所有失败的串口及网络计数。

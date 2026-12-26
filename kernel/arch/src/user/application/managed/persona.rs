@@ -37,7 +37,7 @@ pub(super) fn command(app: &Process, op: u64, a: u64, b: u64, c: u64, d: u64) ->
         return errno(5);
     }
     match result {
-        Ok(1 | 3) if !copy_user(1, true, a, packet.as_ptr() as u64, b) => errno(14),
+        Ok(1 | 3 | 4) if !copy_user(1, true, a, packet.as_ptr() as u64, b) => errno(14),
         Ok(event) => event,
         Err(e) => {
             crate::platform::log(format_args!("GLENDA:LINUX error {e}"));
