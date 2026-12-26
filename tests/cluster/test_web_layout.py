@@ -1,0 +1,44 @@
+import unittest
+
+from web_layout import verify
+
+
+def journals():
+    records = [[], []]
+    for seq, unmap in ((2, False), (3, True)):
+        for i, lines in enumerate(records, 1):
+            for step in (["25b", "25d", "25c"] if unmap else ["25b", "25c"]):
+                lines.append(f"GLENDA:WEB layout node={i} seq={seq} stage=0x{step}")
+        action = "unmap" if unmap else "map"
+        records[0].append(f"GLENDA:WEB {action}-published tid=3 ticket={seq} va=0x6000000 bytes=4096 seq={seq}")
+    return [("\r\n".join(lines) + "\r\n").encode() for lines in records]
+
+
+class Layout(unittest.TestCase):
+    def test_allocation_then_drain(self):
+        self.assertEqual(verify(*journals(), required=True), dict(
+            allocations=1, removals=1, last_sequence=3, peak_bytes=4096, live_bytes=0, live_extents=0))
+        self.assertEqual(verify(b"", b"")["last_sequence"], 1)
+        with self.assertRaises(ValueError):
+            verify(b"", b"", required=True)
+
+    def test_missing_or_wrong_witness(self):
+        a, b = journals()
+        for i, log in enumerate([a, b]):
+            rows = log.splitlines()
+            for k in range(len(rows)):
+                trial = [a, b]
+                trial[i] = b"\n".join(rows[:k] + rows[k+1:])
+                with self.subTest(node=i, omitted=k), self.assertRaises(ValueError):
+                    verify(*trial, required=True)
+        for old, new in ((b"ticket=3", b"ticket=2"), (b"unmap-", b"map-"),
+                         (b"4096 seq=3", b"8192 seq=3"), (b"node=1", b"node=2"),
+                         (b"0x6000000", b"0x6000001"), (b"tid=3", b"tid=4")):
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                verify(a.replace(old, new), b)
+
+    def test_mutually_missing_seal(self):
+        def without_seal(log):
+            return b"\n".join(row for row in log.splitlines() if b"25d" not in row)
+        with self.assertRaises(ValueError):
+            verify(*map(without_seal, journals()))

@@ -1,0 +1,22 @@
+{
+  "aarch64": {
+    "alpine-minirootfs-3.25.1-aarch64.tar.gz": "ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964",
+    "nginx-1.30.9-r0.apk": "d063f2370ce730d37aa60f075a943ae4ba2887203a6b323d87f6b7dacd109fff",
+    "pcre2-10.49-r0.apk": "7d05ae7554ef131759c854469af8229ee9ba23ce0cd6f382f1b91a1ec1781430"
+  },
+  "loongarch64": {
+    "alpine-minirootfs-3.25.1-loongarch64.tar.gz": "b4f082b6427563d40c51a951f3125371d3d1d6b89468e88009061bcb5500a3ac",
+    "nginx-1.30.9-r0.apk": "af6ef78294185f646e33ec177d6a716fe305c29d336c077440cfce07721c6364",
+    "pcre2-10.49-r0.apk": "1391a8171b3cb2bc691149125fdef8e3ecfe970ba6ca1a33d6f5b07a9c7b59e9"
+  },
+  "riscv64": {
+    "alpine-minirootfs-3.25.1-riscv64.tar.gz": "a063c755016f21902d3fee36674737e9dffd2008b610eeefe59221512c93cd72",
+    "nginx-1.30.9-r0.apk": "a647857898bfef93c91f56d485a387df57b39620e06a3f6d8a459f9192f8b27d",
+    "pcre2-10.49-r0.apk": "b889ee8680c753f3f51ec3ae8f2aa430f15b402dffe9733e35eb3863edae62cd"
+  },
+  "x86_64": {
+    "alpine-minirootfs-3.25.1-x86_64.tar.gz": "b1382140c8e6c1b83d2aa7a1e2f1ea96d049110e9e75f79ea64af63ec0fa5a53",
+    "nginx-1.30.9-r0.apk": "a8fe23b021d932960eb351ffd9581dfedd7fb355869edf3b05b97dd8c0fb5f50",
+    "pcre2-10.49-r0.apk": "84902f21a0c62429d59e06e5a1f572619eee7da3770c07070bdb66dea395b85c"
+  }
+}

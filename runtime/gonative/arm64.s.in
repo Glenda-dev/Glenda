@@ -1,0 +1,37 @@
+// Glenda ABI 1. Capture all four bootstrap registers before entering Go.
+#include "textflag.h"
+
+TEXT _rt0_arm64_linux(SB), NOSPLIT|NOFRAME, $0
+	MOVD R0, runtime·glendaArgs+0(SB)
+	MOVD R1, runtime·glendaArgs+8(SB)
+	MOVD R2, runtime·glendaArgs+16(SB)
+	MOVD R3, runtime·glendaArgs+24(SB)
+	MOVD $0, R0
+	MOVD $runtime·glendaArgv(SB), R1
+	JMP runtime·rt0_go(SB)
+
+TEXT runtime·glendaInvoke(SB), NOSPLIT|NOFRAME, $0-72
+	MOVD h+0(FP), R0
+	MOVD method+8(FP), R1
+	MOVD a+16(FP), R2
+	MOVD b+24(FP), R3
+	MOVD c+32(FP), R4
+	MOVD d+40(FP), R5
+	MOVD $0x474c0001, R8
+	SVC $0
+	MOVD R0, status+48(FP)
+	MOVD R1, value+56(FP)
+	MOVD R2, extra+64(FP)
+	RET
+
+TEXT runtime·clone(SB), NOSPLIT|NOFRAME, $0
+	UNDEF
+
+TEXT runtime·sigreturn__sigaction(SB), NOSPLIT|NOFRAME, $0
+	UNDEF
+
+TEXT runtime·sigtramp(SB), NOSPLIT|NOFRAME, $0
+	UNDEF
+
+TEXT runtime·cgoSigtramp(SB), NOSPLIT|NOFRAME, $0
+	UNDEF

@@ -1,0 +1,497 @@
+package nginx
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"glenda/services/management/control"
+	m "glenda/services/management/control/migration"
+	w "glenda/services/management/wait"
+	"glenda/services/network/portal"
+	"sync"
+	"time"
+)
+
+const (
+	wordHandle    = 46
+	readyHandle   = 47
+	factoryHandle = 48
+	portBase      = 0x20000
+	workerEpoch   = uint64(2<<56 | 1)
+	heapBase      = 0x4000000
+)
+
+func numbered(h uint64, method uint32) bool {
+	return h == wordHandle || h == readyHandle || (h == factoryHandle || h > portBase) && method == 1
+}
+func areaOffset(tid uint64) uint64 { return (16 << 20) - (68-tid)*4096 }
+func (s *Service) waitAdapter(ctx context.Context, r Request, mem Memory) (Reply, error) {
+	denied := Reply{Business: 2}
+	if r.PID != s.cfg.Worker || r.TID < 1 || r.TID > 64 {
+		return denied, nil
+	}
+	p := r.Payload
+	q := operation{identity: identity{r.PID, r.TID, r.Handle}, method: r.Method, sender: s.cfg.Local}
+	v := &q.arg
+	n := len(p)
+	switch r.Handle {
+	case factoryHandle:
+		if r.Method != 1 || n != 28 || le.Uint32(p[24:]) != 1 {
+			return Reply{Business: 1}, nil
+		}
+		v[0], v[1], v[2] = le.Uint64(p[8:]), le.Uint64(p[16:]), 1
+	case wordHandle, readyHandle:
+		if n != 64 && n != 60 || le.Uint64(p[24:]) != portBase+r.TID || le.Uint64(p[32:]) != 7 || le.Uint64(p[40:]) != areaOffset(r.TID) {
+			return denied, nil
+		}
+		size := le.Uint32(p[48:])
+		if size < 96 || size > 4096 {
+			return denied, nil
+		}
+		area, e := get(mem, heapBase+areaOffset(r.TID), size)
+		if e != nil {
+			return denied, nil
+		}
+		protocol := w.Word
+		if r.Handle == readyHandle {
+			protocol = w.Ready
+			if r.Method != 3 {
+				return denied, nil
+			}
+		}
+		c, e := w.Decode(protocol, uint16(r.Method), p, area)
+		if e != nil || c.TimeMode > 1 || c.Operation.Epoch != workerEpoch || c.Operation.Serial >= space {
+			return Reply{Business: 1}, nil
+		}
+		v[0], v[1] = c.Operation.Epoch, c.Operation.Serial
+		v[2], v[3], v[4] = uint64(c.Options)|uint64(c.TimeMode)<<32, c.Time, uint64(c.Argument)
+		if protocol == w.Word {
+			v[5], e = mem.Key(c.Address)
+			if e == nil && c.Method == 3 {
+				v[6], e = mem.Key(c.Address2)
+				q.in = le.AppendUint32(le.AppendUint32(nil, c.Move), c.Expected)
+			}
+			if e != nil {
+				return denied, nil
+			}
+		} else {
+			v[5] = uint64(uint32(c.FD))
+		}
+	case portBase + r.TID:
+		switch {
+		case r.Method == 1 && n == 48 && le.Uint64(p[24:]) == 0 && le.Uint64(p[32:]) == 0 && le.Uint64(p[40:]) == 48:
+			v[0], v[1] = le.Uint64(p[8:]), le.Uint64(p[16:])
+			q.limit = 64
+		case r.Method == 3 && n == 16:
+			v[0] = le.Uint64(p[8:])
+		case r.Method == 6 && n == 24:
+			v[0], v[1] = le.Uint64(p[8:]), le.Uint64(p[16:])
+		case r.Method == 7 && n == 24:
+			v[0], v[1] = le.Uint64(p[8:]), le.Uint64(p[16:])
+			s.localMu.Lock()
+			for fd, mask := range s.local {
+				ready, e := mem.PollLocal(fd, mask)
+				if e != nil {
+					s.localMu.Unlock()
+					return Reply{}, e
+				}
+				if ready == 0 {
+					continue
+				}
+				q.in = le.AppendUint32(q.in, uint32(fd))
+				q.in = le.AppendUint32(q.in, ready)
+			}
+			s.localMu.Unlock()
+		default:
+			return denied, nil
+		}
+	default:
+		return denied, nil
+	}
+	var a answer
+	var e error
+	if s.cfg.Local == 2 {
+		a = s.authority.execute(ctx, q)
+	} else {
+		a, e = s.call(ctx, q)
+	}
+	if e != nil {
+		return Reply{}, e
+	}
+	if len(a.out) != 0 && (q.limit != 64 || len(a.out) != 64) {
+		return Reply{}, portal.ErrProtocol
+	}
+	if r.Method == 7 && a.value == 2 {
+		if e = delay(ctx, time.Millisecond); e != nil {
+			return Reply{}, e
+		}
+	}
+	return Reply{Business: a.code, Value: a.value, Payload: a.out}, nil
+}
+
+type waitRegistry struct {
+	mu    sync.Mutex
+	ports map[uint64]*waitPort
+	words *m.WordQueues
+	pairs map[w.Ref]*pairDriver
+	began time.Time
+}
+type waitPort struct {
+	port                 *w.Port
+	session              w.Session
+	route                w.Route
+	ticket               *w.Ticket
+	allocation, op, take w.Op
+	claim                uint64
+	acknowledged         map[w.Op]uint64
+	ackedClaims          map[uint64]w.Op
+	command              w.Command
+}
+type pairDriver struct {
+	machine *m.Machine
+	owner   m.Peer
+}
+
+func (d *pairDriver) Invoke(q m.Request, b []byte) error {
+	_, e := d.machine.Apply(d.owner, q, b)
+	return e
+}
+func (d *pairDriver) Seal(op w.Op, b []byte) (m.Block, error) {
+	return m.Block{Token: m.Token{Slot: op.Serial, Generation: op.Epoch}, Bytes: uint64(len(b)), Digest: sha256.Sum256(b)}, nil
+}
+func ref(group, id uint64) w.Ref {
+	return w.Ref{ID: control.ID{Issuer: workerEpoch, Serial: space + group}, Sub: id}
+}
+func (a *authority) waitCall(ctx context.Context, q operation) answer {
+	reg := &a.waits
+	reg.mu.Lock()
+	defer reg.mu.Unlock()
+	if q.pid != a.cfg.Worker || q.tid > 64 || a.cfg.WaitResult == nil || a.cfg.LoadWord == nil || a.cfg.Peer == nil {
+		return fail(2)
+	}
+	if reg.ports == nil {
+		reg.ports = map[uint64]*waitPort{}
+		reg.words = m.NewWordQueues(65536)
+		reg.pairs = map[w.Ref]*pairDriver{}
+		reg.began = time.Now()
+	}
+	from := w.Peer{Node: q.sender, Boot: a.cfg.Peer(q.sender)}
+	if !from.Valid() {
+		return fail(2)
+	}
+	p := reg.ports[q.tid]
+	if q.h == factoryHandle && q.method == 1 {
+		op := w.Op{Epoch: q.arg[0], Serial: q.arg[1]}
+		if op.Epoch != workerEpoch || op.Serial == 0 || op.Serial >= space || q.arg[2] != 1 {
+			return fail(1)
+		}
+		if p != nil {
+			if p.route.At == from && p.allocation == op {
+				return ok(portBase + q.tid)
+			}
+			return fail(10)
+		}
+		for _, other := range reg.ports {
+			if other.allocation == op {
+				return fail(10)
+			}
+		}
+		p = &waitPort{allocation: op, acknowledged: make(map[w.Op]uint64), ackedClaims: make(map[uint64]w.Op), session: w.Session{Ref: ref(1, q.tid), Generation: 1}, route: w.Route{At: from, Thread: ref(2, q.tid), Run: q.sender, Generation: 1}}
+		var e error
+		p.port, e = w.NewPort(ref(3, q.tid), p.session, 1)
+		if e != nil {
+			return fail(5)
+		}
+		reg.ports[q.tid] = p
+		return ok(portBase + q.tid)
+	}
+	if p == nil || p.route.At != from {
+		return fail(2)
+	}
+	now := uint64(time.Since(reg.began))
+	op := w.Op{Epoch: q.arg[0], Serial: q.arg[1]}
+	if q.h == wordHandle || q.h == readyHandle {
+		if p.ticket != nil && p.op != op {
+			return fail(7)
+		}
+		return a.submitWait(ctx, p, q, op, now)
+	}
+	if q.h != portBase+q.tid {
+		return fail(3)
+	}
+	if q.method == 7 && p.acknowledged[op] != 0 {
+		return ok(4)
+	}
+	if q.method == 3 && p.ackedClaims[q.arg[0]].Valid() {
+		return ok(0)
+	}
+	if p.ticket == nil {
+		return fail(3)
+	}
+	switch q.method {
+	case 6:
+		if op != p.op {
+			return fail(3)
+		}
+		if ev, done := p.ticket.Query(); done {
+			if ev.Outcome == -13 {
+				return ok(0)
+			}
+			return fail(11)
+		}
+		var e error
+		switch {
+		case p.command.Protocol == w.Ready:
+			e = p.ticket.ReadyStep(nil, nil, now, true)
+		case p.command.Protocol == w.Word && p.command.Method == 1:
+			e = p.ticket.WordStep(reg.words, ref(7, p.op.Serial), 1, wordMapping(a), now, m.Cancelled)
+		default:
+			return fail(4)
+		}
+		if e != nil && e != control.ErrAgain {
+			return fail(8)
+		}
+		if ev, done := p.ticket.Query(); done && ev.Outcome != -13 {
+			return fail(11)
+		}
+		return ok(0)
+	case 7:
+		if op != p.op {
+			return fail(3)
+		}
+		if e := a.progress(ctx, p, q, now); e != nil && e != control.ErrAgain {
+			return fail(8)
+		}
+		if _, done := p.ticket.Query(); done {
+			return ok(3)
+		}
+		a.observeQuery(q)
+		return ok(2)
+	case 1:
+		if op.Epoch != workerEpoch || q.limit != 64 {
+			return fail(1)
+		}
+		id, items, e := p.port.Take(p.session, op, 1)
+		if e != nil || len(items) != 1 {
+			return fail(7)
+		}
+		if _, e = p.port.Save(p.session, id, 0); e != nil {
+			return fail(3)
+		}
+		var out []byte
+		e = p.ticket.Dispatch(p.route, func(ev m.Event) error {
+			out = le.AppendUint64(le.AppendUint64(nil, id), 1)
+			var e error
+			out, e = binary.Append(out, le, ev)
+			return e
+		})
+		if e != nil {
+			return fail(3)
+		}
+		if out == nil {
+			out = le.AppendUint64(le.AppendUint64(nil, id), 1)
+			out, _ = binary.Append(out, le, items[0])
+		}
+		p.take, p.claim = op, id
+		return answer{out: out}
+	case 3:
+		if q.arg[0] != p.claim || p.port.Ack(p.session, p.take, p.claim) != nil {
+			return fail(3)
+		}
+		p.acknowledged[p.op], p.ackedClaims[p.claim] = p.claim, p.take
+		p.ticket, p.take, p.claim = nil, w.Op{}, 0
+		return ok(0)
+	}
+	return fail(1)
+}
+
+// Reconstruct the local service grant from validated identities. The wire
+// operation carries object-relative word offsets, never application VAs.
+func (a *authority) submitWait(ctx context.Context, p *waitPort, q operation, op w.Op, now uint64) answer {
+	v := q.arg
+	if op.Epoch != workerEpoch || !op.Valid() || op.Serial >= space || v[2]>>32 > 1 {
+		return fail(1)
+	}
+	request := make([]byte, 64)
+	for i, val := range []uint64{q.h, op.Epoch, op.Serial, portBase + q.tid, 7, areaOffset(q.tid)} {
+		le.PutUint64(request[8*i:], val)
+	}
+	area := make([]byte, 96)
+	le.PutUint64(area, v[2])
+	le.PutUint64(area[8:], v[3])
+	protocol := w.Word
+	if q.h == wordHandle {
+		// Only a local platform ticket can refer to a private B page.
+		limit := uint64(256 << 20)
+		if q.sender == 2 && a.cfg.Local == 2 {
+			limit *= 2
+		}
+		if v[5] >= limit || q.method == 3 && (v[6] >= limit || len(q.in) != 8) {
+			return fail(1)
+		}
+		le.PutUint64(request[52:], v[5])
+		le.PutUint32(request[60:], uint32(v[4]))
+		if q.method == 3 {
+			area = append(le.AppendUint64(area, v[6]), q.in...)
+			le.PutUint32(area[24:], 16)
+		}
+	} else {
+		if v[4] > 333 || v[4] == 0 || v[5] < FirstFD || v[5] >= FirstFD+64 || q.method != 3 {
+			return fail(1)
+		}
+		protocol = w.Ready
+		request = request[:60]
+		le.PutUint32(request[52:], uint32(v[5]))
+		le.PutUint32(request[56:], uint32(v[4]))
+		le.PutUint32(area[28:], uint32(v[4]*12))
+		area = append(area, make([]byte, 12*v[4])...)
+	}
+	le.PutUint32(request[48:], uint32(len(area)))
+	var cmd w.Command
+	g := w.Grant{Route: p.route, Area: w.Region{Object: ref(4, 0), Generation: 1, Offset: areaOffset(q.tid), Bytes: area},
+		Check: func(c w.Command) error {
+			if c.Target != q.h || c.Port != portBase+q.tid || c.Memory != 7 || c.Operation != op || c.Offset != areaOffset(q.tid) {
+				return w.Denied
+			}
+			cmd = c
+			return nil
+		},
+		Drain: func() error {
+			used := le.Uint32(area[88:])
+			if used > uint32(len(area)-96) {
+				return w.Invalid
+			}
+			if used != 0 {
+				if e := a.cfg.WaitResult(q.tid, 96, area[96:96+used]); e != nil {
+					return e
+				}
+			}
+			return a.cfg.WaitResult(q.tid, 64, area[64:96])
+		}}
+	t, fresh, e := p.port.Submit(protocol, uint16(q.method), request, g, now)
+	if e != nil {
+		if v, ok := e.(w.WaitError); ok {
+			return fail(uint64(v))
+		}
+		return fail(1)
+	}
+	if fresh {
+		p.ticket, p.op, p.command = t, op, cmd
+		a.cfg.Log("GLENDA:NGINX registered peer=%d tid=%d epoch=%d serial=%d target=%d method=%d", q.sender, q.tid, op.Epoch, op.Serial, q.h, q.method)
+		if protocol == w.Word {
+			if e = a.progress(ctx, p, q, now); e != nil && e != control.ErrAgain {
+				a.cfg.Log("GLENDA:NGINX pending tid=%d op=%v error=%v", q.tid, op, e)
+			}
+		}
+	}
+	return ok(0)
+}
+func (a *authority) progress(ctx context.Context, p *waitPort, q operation, now uint64) error {
+	if _, done := p.ticket.Query(); done {
+		return nil
+	}
+	c := p.command
+	if c.Protocol == w.Ready {
+		return a.readyStep(ctx, p, q, now)
+	}
+	x := wordMapping(a)
+	reg := &a.waits
+	if c.Method != 3 {
+		return p.ticket.WordStep(reg.words, ref(7, p.op.Serial), 1, x, now, m.Pending)
+	}
+	root := x.Mapping
+	if c.Options&w.Private == 0 {
+		root = x.Backing
+	}
+	d := reg.pairs[root]
+	if d == nil {
+		self := m.Peer{Node: 2, Boot: a.cfg.Peer(2)}
+		allow := func(caller m.Peer, r m.Request) bool { return caller == self && r.Object == root && a.cfg.Admit() }
+		machine, e := m.NewMachine(m.Options{Family: m.WaitFamily, Root: root, Self: self, Owner: self, Coordinator: self, Participants: []m.Peer{self}, Generation: 1, Hooks: m.Hooks{Authorize: allow, Admit: allow, Proof: allow, HoldPair: func(op m.Op, v m.PreparePair) error { return reg.words.HoldPair(op, v, 1) }, ApplyPair: reg.words.ApplyPair}})
+		if e != nil {
+			return e
+		}
+		d = &pairDriver{machine, self}
+		reg.pairs[root] = d
+	}
+	return p.ticket.Requeue(reg.words, m.Op{Epoch: d.owner.Boot, Serial: space*2 + p.op.Serial}, x, x, d)
+}
+
+type watchTracker struct {
+	ep     *w.Epoll
+	active map[uint32]*tracked
+}
+type tracked struct {
+	w               *watch
+	key             w.Watch
+	slot, seq, edge uint64
+	last            uint32
+}
+
+func (a *authority) readyStep(ctx context.Context, p *waitPort, q operation, now uint64) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	d := a.fds[uint32(p.command.FD)]
+	if d == nil || d.kind != epoll || len(q.in)%8 != 0 {
+		return w.Stale
+	}
+	id := ref(8, d.object)
+	if d.tracker == nil {
+		d.tracker = &watchTracker{w.NewEpoll(id), make(map[uint32]*tracked)}
+	}
+	t := d.tracker
+	for fd, x := range t.active {
+		if d.watches[fd] != x.w {
+			if e := t.ep.Remove(x.key, x.slot); e != nil {
+				return e
+			}
+			delete(t.active, fd)
+		}
+	}
+	for _, observed := range a.pollSet(ctx, d, q.in, false) {
+		fd, item, ready := observed.fd, observed.w, observed.mask
+		slot := uint64(fd) + 1
+		var edge uint64
+		if fd >= FirstFD {
+			target := observed.d
+			if target == nil {
+				return w.Stale
+			}
+			slot = space + target.object
+			edge = target.edge
+			if observed.err != nil {
+				return observed.err
+			}
+		}
+		x := t.active[fd]
+		if x == nil {
+			x = &tracked{w: item, key: w.Watch{FD: int32(fd), Opened: ref(9, slot)}, slot: slot, seq: 1, last: ready, edge: edge}
+			if e := t.ep.Arm(x.key, slot, item.mask, item.cookie, item.mask>>31 != 0, item.mask&(1<<30) != 0, x.seq, ready); e != nil {
+				return e
+			}
+			t.active[fd] = x
+		} else {
+			if x.slot != slot {
+				return w.Stale
+			}
+			if x.edge != edge || x.last != ready {
+				x.seq++
+				x.last = ready
+				x.edge = edge
+			}
+			if e := t.ep.Notify(x.key, slot, x.seq, ready); e != nil {
+				return e
+			}
+		}
+	}
+	return p.ticket.ReadyStep(func(fd int32) (w.Source, error) { return w.Source{Opened: id, SlotGen: d.object}, nil }, t.ep, now, false)
+}
+
+func wordMapping(a *authority) w.Mapping {
+	return w.Mapping{Mapping: ref(5, 0), Backing: ref(6, 0), Length: 512 << 20, Version: 1, OwnerGeneration: 1, Coherent: true, Authorized: true, Load32: func(off, version uint64) (uint32, error) {
+		if version != 1 {
+			return 0, w.Stale
+		}
+		return a.cfg.LoadWord(off)
+	}}
+}

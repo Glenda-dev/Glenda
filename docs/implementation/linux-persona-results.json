@@ -1,0 +1,643 @@
+[
+  {
+    "arch": "aarch64",
+    "workload": "persona",
+    "profile": 0,
+    "membership_sha256": "2996c17075246d8ad195f7f55ac283be4eb97b77a8d6ceef1eaf2c2cf5c2e361",
+    "console_sha256": [
+      "4d4b07b7158b79286deb15879668f1559a4c34569f02c8cd1e3598c6341adc19",
+      "2f7e71766efa1e4fa83d2c7490b10fcc427e5f1784538b3e75a8254a57888bfe",
+      "f41cc83712fc7e520e5ccc540bc3b7ba4ddbdbe1244688232b7d521e9d6d6ec9"
+    ],
+    "tid": 3,
+    "remote_syscalls": 10,
+    "syscall_counts": {
+      "63": 1,
+      "93": 1,
+      "98": 4,
+      "172": 1,
+      "178": 1,
+      "206": 1,
+      "207": 1
+    },
+    "rc_business_delta": {},
+    "evidence": "REMOTE PASS atomic=2048 heap=8192 tls=2 private=1 shared=1 offset=2 process=1 tcp=duplex",
+    "shared_bytes": 2097152
+  },
+  {
+    "arch": "aarch64",
+    "workload": "persona",
+    "profile": 1,
+    "membership_sha256": "c5e25d79aad62d636fdc0e65a83255b69a5a2c63ee374a2b6eb31a74b2f63fef",
+    "console_sha256": [
+      "aba176c2b5ac8c2336265549d748e1588f12231155c08bc67d99a8808aa7b507",
+      "1d6a5c2b4bf4e5da17f4f865cc033e4b903a1e0f3aa5e65f956ac3ff054dd447",
+      "f4cf9f9d9af88c1d5afb528d2fbff996aa41aa659d13ee58ac3041a863a89168"
+    ],
+    "tid": 3,
+    "remote_syscalls": 10,
+    "syscall_counts": {
+      "63": 1,
+      "93": 1,
+      "98": 4,
+      "172": 1,
+      "178": 1,
+      "206": 1,
+      "207": 1
+    },
+    "rc_business_delta": {
+      "1": {
+        "send": 71,
+        "recv": 71
+      },
+      "2": {
+        "send": 68,
+        "recv": 67
+      }
+    },
+    "evidence": "REMOTE PASS atomic=2048 heap=8192 tls=2 private=1 shared=1 offset=2 process=1 tcp=duplex",
+    "shared_bytes": 2097152
+  },
+  {
+    "arch": "loongarch64",
+    "workload": "persona",
+    "profile": 0,
+    "membership_sha256": "69101efcb070ff2dd366005166dba6a5585290dd0fc823921cb0a0e542299eb5",
+    "console_sha256": [
+      "b559035258f39c0338f7f379d87ae10698ae62f99734fac8b88bda496f6c190b",
+      "ee5e3aa0621b7ff2fef0f4e764c2695a348a52406ddbd88153c5f42ab689324d",
+      "fb4e44ced6430b7cb26369e9bede94373bb1777b2d7f54f6fc70daf47ef830b3"
+    ],
+    "tid": 3,
+    "remote_syscalls": 10,
+    "syscall_counts": {
+      "63": 1,
+      "93": 1,
+      "98": 4,
+      "172": 1,
+      "178": 1,
+      "206": 1,
+      "207": 1
+    },
+    "rc_business_delta": {},
+    "evidence": "REMOTE PASS atomic=2048 heap=8192 tls=2 private=1 shared=1 offset=2 process=1 tcp=duplex",
+    "shared_bytes": 2097152
+  },
+  {
+    "arch": "loongarch64",
+    "workload": "persona",
+    "profile": 1,
+    "membership_sha256": "efe6714a32a89e6e66b9dfe0ac328ee6afe98fe090ceaceea063fddad63ca098",
+    "console_sha256": [
+      "7a90b38717d94358091511a2ce589b6f003b259a17201a35e8fec0d6488dc333",
+      "909b6cccaa8989e1788601761c16209d6666fb1c8fbea8c139be919968209b7e",
+      "399c4b045bda21b9a4fb386ad1059eaf353b33f1196d66a285b58f9163c28587"
+    ],
+    "tid": 3,
+    "remote_syscalls": 10,
+    "syscall_counts": {
+      "63": 1,
+      "93": 1,
+      "98": 4,
+      "172": 1,
+      "178": 1,
+      "206": 1,
+      "207": 1
+    },
+    "rc_business_delta": {
+      "1": {
+        "send": 71,
+        "recv": 71
+      },
+      "2": {
+        "send": 57,
+        "recv": 57
+      }
+    },
+    "evidence": "REMOTE PASS atomic=2048 heap=8192 tls=2 private=1 shared=1 offset=2 process=1 tcp=duplex",
+    "shared_bytes": 2097152
+  },
+  {
+    "arch": "riscv64",
+    "workload": "persona",
+    "profile": 0,
+    "membership_sha256": "034791b0c7c7765d3a4396114ce5ef01a279a1d0f274f62af8dbc4e0a6140112",
+    "console_sha256": [
+      "e235a0a3ef3a6c9a2d9215c58579d5ff67f10c95b30a82f6a9eb2bdf9c41ed37",
+      "2d94acb8138833f1b13b370a70ebcf7f3c2efced359a6f0f54cf59d16f4b8b52",
+      "4d73c5f8a0b03cb021255c02530832d6710225c4bd42e9976885330cdb96bdc8"
+    ],
+    "tid": 3,
+    "remote_syscalls": 10,
+    "syscall_counts": {
+      "63": 1,
+      "93": 1,
+      "98": 4,
+      "172": 1,
+      "178": 1,
+      "206": 1,
+      "207": 1
+    },
+    "rc_business_delta": {},
+    "evidence": "REMOTE PASS atomic=2048 heap=8192 tls=2 private=1 shared=1 offset=2 process=1 tcp=duplex",
+    "shared_bytes": 2097152
+  },
+  {
+    "arch": "riscv64",
+    "workload": "persona",
+    "profile": 1,
+    "membership_sha256": "5e91b48f6a0e4700d7abae9674950777b817fde601226540ec58126ea7cb1e2c",
+    "console_sha256": [
+      "9dfcfd2559122f581ec96ecab51ab42cf09c5459a3d265b14f4880ed7e7b3843",
+      "8a88bd9062b5ae74f7aec5130953987f4c5948aa30fdda2c0055264847825d4f",
+      "e1f84996a3e47a36e7b2a69cd194711b54f989aa381db3924807566596d95ce5"
+    ],
+    "tid": 3,
+    "remote_syscalls": 10,
+    "syscall_counts": {
+      "63": 1,
+      "93": 1,
+      "98": 4,
+      "172": 1,
+      "178": 1,
+      "206": 1,
+      "207": 1
+    },
+    "rc_business_delta": {
+      "1": {
+        "send": 71,
+        "recv": 71
+      },
+      "2": {
+        "send": 68,
+        "recv": 67
+      }
+    },
+    "evidence": "REMOTE PASS atomic=2048 heap=8192 tls=2 private=1 shared=1 offset=2 process=1 tcp=duplex",
+    "shared_bytes": 2097152
+  },
+  {
+    "arch": "x86_64",
+    "workload": "persona",
+    "profile": 0,
+    "membership_sha256": "3d39fb374f3ef413baf7578970978df0dad0765145e63c84ac79081793b9d7c9",
+    "console_sha256": [
+      "d41e3833e987436de5064882bcb8b6a4baff7abc3627baf643ede7fcd8d05694",
+      "536114b15c853ec6b4b7e9350df62d060d90719ea4c2cbb28c8a17d0a7e33bcf",
+      "7f19d6ea7c56340be54fde414360d599e4748f5bf886693aab2bbfad1fcf3f60"
+    ],
+    "tid": 3,
+    "remote_syscalls": 10,
+    "syscall_counts": {
+      "0": 1,
+      "39": 1,
+      "44": 1,
+      "45": 1,
+      "60": 1,
+      "186": 1,
+      "202": 4
+    },
+    "rc_business_delta": {},
+    "evidence": "REMOTE PASS atomic=2048 heap=8192 tls=2 private=1 shared=1 offset=2 process=1 tcp=duplex",
+    "shared_bytes": 2097152
+  },
+  {
+    "arch": "x86_64",
+    "workload": "persona",
+    "profile": 1,
+    "membership_sha256": "03d44a8fe348a9310804f494ca308f73ce18e7d2b196b66bc8c8fc80dbbd69aa",
+    "console_sha256": [
+      "8ccca0ac7f40429b097a47a4f32b2409f15931bc51411ac6ebf0a47c3d79d335",
+      "fd06913e9186d3b98ff38a7a638e79e9ff9ee2490c46c3ccfc10f56629a04931",
+      "50f6b44035d2b0e9b84d2e6247a2eedf8de298fef84f860983dfea87c71e076c"
+    ],
+    "tid": 3,
+    "remote_syscalls": 10,
+    "syscall_counts": {
+      "0": 1,
+      "39": 1,
+      "44": 1,
+      "45": 1,
+      "60": 1,
+      "186": 1,
+      "202": 4
+    },
+    "rc_business_delta": {
+      "1": {
+        "send": 71,
+        "recv": 71
+      },
+      "2": {
+        "send": 71,
+        "recv": 71
+      }
+    },
+    "evidence": "REMOTE PASS atomic=2048 heap=8192 tls=2 private=1 shared=1 offset=2 process=1 tcp=duplex",
+    "shared_bytes": 2097152
+  },
+  {
+    "arch": "aarch64",
+    "workload": "linux-nginx",
+    "profile": 0,
+    "membership_sha256": "071718fc5fee792e92015512e53db6d855343600a3ac949ab5524ac2860914e3",
+    "console_sha256": [
+      "a786d95e3f38c1468dfcc193eb244ece58137ab94c28a16b963b7a732bbc0e6d",
+      "ef591d34218f0647a2f58ae44a041fe05914342e308141c905698677942b11e1",
+      "2ce96c8ec1b6133c1e29640b369f40fc1dbeb4a0687ff47c7ed6100ceb1ea411"
+    ],
+    "tid": 4,
+    "remote_syscalls": 61,
+    "syscall_counts": {
+      "64": 17,
+      "67": 17,
+      "93": 1,
+      "98": 21,
+      "135": 4,
+      "215": 1
+    },
+    "rc_business_delta": {},
+    "configured_sendfile": false,
+    "pread": 17,
+    "sendfile": 0,
+    "bytes": 524301,
+    "file_fd": 9,
+    "eventfd_writes": 17,
+    "nginx_sha256": "fdda3824b051fd729d531ce49dce7b4f6dc8a4a53e7cb8c4d08c346df612649f",
+    "overlapping_dispatches": 22,
+    "validated_pages": [
+      3035,
+      3044,
+      3035,
+      2998,
+      2965
+    ]
+  },
+  {
+    "arch": "aarch64",
+    "workload": "linux-nginx",
+    "profile": 0,
+    "membership_sha256": "ace48eaa5fee3d76ba8ee701d165fb71b1dd11c9b1cad5b54921a73bd7552da5",
+    "console_sha256": [
+      "d3b37793f5c05b0188bb0f2e24370d2d03f7f122b57dcafa26303b58a2a75369",
+      "ff199f19bbb9b9ac4359f73e34d34c23352578e242f94e2c155eb6bae53300c4",
+      "b135086d08329226ccb29fc8c6e0f12000f0ce3d0baffc9dc73f2c6fa0d9a1aa"
+    ],
+    "tid": 4,
+    "remote_syscalls": 36,
+    "syscall_counts": {
+      "64": 9,
+      "71": 9,
+      "93": 1,
+      "98": 12,
+      "135": 4,
+      "215": 1
+    },
+    "rc_business_delta": {},
+    "configured_sendfile": true,
+    "pread": 0,
+    "sendfile": 9,
+    "bytes": 524301,
+    "file_fd": 9,
+    "eventfd_writes": 9,
+    "nginx_sha256": "fdda3824b051fd729d531ce49dce7b4f6dc8a4a53e7cb8c4d08c346df612649f",
+    "overlapping_dispatches": 14,
+    "validated_pages": [
+      3035,
+      2998,
+      2965
+    ]
+  },
+  {
+    "arch": "aarch64",
+    "workload": "linux-nginx",
+    "profile": 1,
+    "membership_sha256": "04fcd2832708f895f73dae893228cc1ffd80b4d39e6387a362620ab124605edc",
+    "console_sha256": [
+      "ff266ae22132a272dc8455e5269d086b5042b920b2f9abef1a45e3762117ae80",
+      "3bc0ec103d8f04cc39b05755d0de95597b8593b8cad35ebec7ca3d5d108ab18f",
+      "946594177a11ffe13d97fd00e9396208c058ec5696283e4c06d862377847c279"
+    ],
+    "tid": 4,
+    "remote_syscalls": 61,
+    "syscall_counts": {
+      "64": 17,
+      "67": 17,
+      "93": 1,
+      "98": 21,
+      "135": 4,
+      "215": 1
+    },
+    "rc_business_delta": {
+      "1": {
+        "send": 1086,
+        "recv": 1086
+      },
+      "2": {
+        "send": 1086,
+        "recv": 1086
+      }
+    },
+    "configured_sendfile": false,
+    "pread": 17,
+    "sendfile": 0,
+    "bytes": 524301,
+    "file_fd": 9,
+    "eventfd_writes": 17,
+    "nginx_sha256": "fdda3824b051fd729d531ce49dce7b4f6dc8a4a53e7cb8c4d08c346df612649f",
+    "overlapping_dispatches": 22,
+    "validated_pages": [
+      3035,
+      3044,
+      3035,
+      2998,
+      2965
+    ]
+  },
+  {
+    "arch": "aarch64",
+    "workload": "linux-nginx",
+    "profile": 1,
+    "membership_sha256": "088404cdf89544df58ca65219f93949d1ebe96bd92cfe5be4433de04bc2d8178",
+    "console_sha256": [
+      "b90472c5d77ed3cbb17376fdd407e4291962b77400c536599ab38680be7470d3",
+      "b4dbaa6b140fed1d7a7954c1186c5459fc9c1ee5320e9706ad641fdf54f5cdfc",
+      "cacedfe38ba7b9d89589420bb19f6f2a5168382a6eb249b36b43ad9a57aca3c0"
+    ],
+    "tid": 4,
+    "remote_syscalls": 36,
+    "syscall_counts": {
+      "64": 9,
+      "71": 9,
+      "93": 1,
+      "98": 12,
+      "135": 4,
+      "215": 1
+    },
+    "rc_business_delta": {
+      "1": {
+        "send": 645,
+        "recv": 645
+      },
+      "2": {
+        "send": 645,
+        "recv": 645
+      }
+    },
+    "configured_sendfile": true,
+    "pread": 0,
+    "sendfile": 9,
+    "bytes": 524301,
+    "file_fd": 9,
+    "eventfd_writes": 9,
+    "nginx_sha256": "fdda3824b051fd729d531ce49dce7b4f6dc8a4a53e7cb8c4d08c346df612649f",
+    "overlapping_dispatches": 13,
+    "validated_pages": [
+      3035,
+      2998,
+      2965
+    ]
+  },
+  {
+    "arch": "loongarch64",
+    "workload": "linux-nginx",
+    "profile": 0,
+    "membership_sha256": "7219f4f724f1c12102f3055b12d1bdd550d1608b51d3fea9ddcc6ad43f79cc04",
+    "console_sha256": [
+      "1769da2fe1c46389fb925ebbfd16641e7ac6989435265b6bb937457d0f5d817b",
+      "415bfd15591dd44f4f05ed73ba68a989d616c0bb8084d84332c05caa48c18979",
+      "e05a754f37a716ec73a526818ea990aef90daac6395cd7320ccd50966f7472d1"
+    ],
+    "tid": 4,
+    "remote_syscalls": 60,
+    "syscall_counts": {
+      "64": 17,
+      "67": 17,
+      "93": 1,
+      "98": 20,
+      "135": 4,
+      "215": 1
+    },
+    "rc_business_delta": {},
+    "configured_sendfile": false,
+    "pread": 17,
+    "sendfile": 0,
+    "bytes": 524301,
+    "file_fd": 9,
+    "eventfd_writes": 17,
+    "nginx_sha256": "1bc20eb573ccd079614cce23348822351e376fdec8782866e0f1d239828ac8fd",
+    "overlapping_dispatches": 21,
+    "validated_pages": [
+      2896,
+      2905,
+      2896,
+      2859,
+      2826
+    ]
+  },
+  {
+    "arch": "loongarch64",
+    "workload": "linux-nginx",
+    "profile": 1,
+    "membership_sha256": "13145a5d20a14459ca5880e2fcd65c23679943b6ed95066235145789bbfc58a8",
+    "console_sha256": [
+      "c3a5ca7e547593bbbe7cf4cb5160dfbf47c31c4cc4bff8e2a27a7ce812c5b5da",
+      "089b2d5fa2b0dda0c5477160b99b0defcb378c973ba3a97c1e1d466780eb502b",
+      "436ca28b4e50f92ab37fefee9c32a028ee8e1fcee1a9b63aebcb258723e2936e"
+    ],
+    "tid": 4,
+    "remote_syscalls": 37,
+    "syscall_counts": {
+      "64": 9,
+      "71": 9,
+      "93": 1,
+      "98": 13,
+      "135": 4,
+      "215": 1
+    },
+    "rc_business_delta": {
+      "1": {
+        "send": 638,
+        "recv": 638
+      },
+      "2": {
+        "send": 638,
+        "recv": 638
+      }
+    },
+    "configured_sendfile": true,
+    "pread": 0,
+    "sendfile": 9,
+    "bytes": 524301,
+    "file_fd": 9,
+    "eventfd_writes": 9,
+    "nginx_sha256": "1bc20eb573ccd079614cce23348822351e376fdec8782866e0f1d239828ac8fd",
+    "overlapping_dispatches": 14,
+    "validated_pages": [
+      2896,
+      2859,
+      2826
+    ]
+  },
+  {
+    "arch": "riscv64",
+    "workload": "linux-nginx",
+    "profile": 0,
+    "membership_sha256": "6ba38ad8048c470b1c1be1ab9c504afb901cd188fc857dd1229860ba9fb6b9df",
+    "console_sha256": [
+      "dd20b19ccc107d918e84f8a21d06fa18f2515794ea664d8b9a50c8db6a064e63",
+      "d443de9e40e00f9c45726b40d3a00ce3d9bc21230eda0796871b24d4d3e0e3c2",
+      "315a7a02156450d24210c251f5822bfaa3325b93ae04b2f0559bcdf521e92869"
+    ],
+    "tid": 4,
+    "remote_syscalls": 61,
+    "syscall_counts": {
+      "64": 17,
+      "67": 17,
+      "93": 1,
+      "98": 21,
+      "135": 4,
+      "215": 1
+    },
+    "rc_business_delta": {},
+    "configured_sendfile": false,
+    "pread": 17,
+    "sendfile": 0,
+    "bytes": 524301,
+    "file_fd": 9,
+    "eventfd_writes": 17,
+    "nginx_sha256": "a43264ecdd5a9ee677d38109c30e8b08fe8a8544cdb46a39d81db56efc52d954",
+    "overlapping_dispatches": 23,
+    "validated_pages": [
+      2700,
+      2709,
+      2700,
+      2663,
+      2630
+    ]
+  },
+  {
+    "arch": "riscv64",
+    "workload": "linux-nginx",
+    "profile": 1,
+    "membership_sha256": "97de3c2aa760db7e98f5723dc004cbb2e90716a6cea7abb11dc71f97859c6bc6",
+    "console_sha256": [
+      "61eedb2528c5bbb3611702e6072d73f5ada88efccc7d8088ab871a793d1f8521",
+      "195123bb8f8a3d4e4910454ca13cd058bf5755fcfb4f68e3e35052995d2c44a6",
+      "c76b7783fd6b02d88eba43d725bd3b40f8588146ca29d369ebe7424f106d3ab4"
+    ],
+    "tid": 4,
+    "remote_syscalls": 35,
+    "syscall_counts": {
+      "64": 9,
+      "71": 9,
+      "93": 1,
+      "98": 11,
+      "135": 4,
+      "215": 1
+    },
+    "rc_business_delta": {
+      "1": {
+        "send": 596,
+        "recv": 596
+      },
+      "2": {
+        "send": 596,
+        "recv": 596
+      }
+    },
+    "configured_sendfile": true,
+    "pread": 0,
+    "sendfile": 9,
+    "bytes": 524301,
+    "file_fd": 9,
+    "eventfd_writes": 9,
+    "nginx_sha256": "a43264ecdd5a9ee677d38109c30e8b08fe8a8544cdb46a39d81db56efc52d954",
+    "overlapping_dispatches": 14,
+    "validated_pages": [
+      2700,
+      2663,
+      2630
+    ]
+  },
+  {
+    "arch": "x86_64",
+    "workload": "linux-nginx",
+    "profile": 0,
+    "membership_sha256": "f191e3f80d36658d349471209cafe110d80317446415ddb208564c1716b25d21",
+    "console_sha256": [
+      "865ce400e2d516c3959fcb64a9e0a4dcdd7e820c32a60b53191bfdf4b7a1f413",
+      "fed3f0b4cf4f64d92d734ea70a72ecb721762e7447a2aefcbe16301f5f2a33cb",
+      "944ed762567d5ef4828b8ca1231d64bd5b99ef9f8bedac844ea12e0f5ca357b2"
+    ],
+    "tid": 4,
+    "remote_syscalls": 60,
+    "syscall_counts": {
+      "1": 17,
+      "11": 1,
+      "14": 4,
+      "17": 17,
+      "60": 1,
+      "202": 20
+    },
+    "rc_business_delta": {},
+    "configured_sendfile": false,
+    "pread": 17,
+    "sendfile": 0,
+    "bytes": 524301,
+    "file_fd": 9,
+    "eventfd_writes": 17,
+    "nginx_sha256": "153b683755b8da36a17870b6cae60543dbbce6c900248ee58d17cef89e2fcb34",
+    "overlapping_dispatches": 23,
+    "validated_pages": [
+      3076,
+      3085,
+      3076,
+      3039,
+      3006
+    ]
+  },
+  {
+    "arch": "x86_64",
+    "workload": "linux-nginx",
+    "profile": 1,
+    "membership_sha256": "62b9cce53e407ae084cb6702b276ecf05ead8dd784f664a26732b267100bfad8",
+    "console_sha256": [
+      "4fc451714899d0aa4c92df6ce2c3aca09c57fc7260cb7aaca7664465b0d3af8f",
+      "d6fefa979a74103ec301a4e7784fbb374f78c728f9750a5fb1aac3d27df3fabd",
+      "82ffe9e9e2161bb0b310175e4fd8b33f93c43cbef81c2a7abf516389aa1ba03f"
+    ],
+    "tid": 4,
+    "remote_syscalls": 36,
+    "syscall_counts": {
+      "1": 9,
+      "11": 1,
+      "14": 4,
+      "40": 9,
+      "60": 1,
+      "202": 12
+    },
+    "rc_business_delta": {
+      "1": {
+        "send": 652,
+        "recv": 652
+      },
+      "2": {
+        "send": 652,
+        "recv": 652
+      }
+    },
+    "configured_sendfile": true,
+    "pread": 0,
+    "sendfile": 9,
+    "bytes": 524301,
+    "file_fd": 9,
+    "eventfd_writes": 9,
+    "nginx_sha256": "153b683755b8da36a17870b6cae60543dbbce6c900248ee58d17cef89e2fcb34",
+    "overlapping_dispatches": 16,
+    "validated_pages": [
+      3076,
+      3039,
+      3006
+    ]
+  }
+]

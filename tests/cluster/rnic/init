@@ -1,0 +1,44 @@
+#!/bin/sh
+set -eu
+export PATH=/bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mount -t tmpfs tmpfs /run
+uname -a
+ulimit -l unlimited
+n=$RNIC
+ip link set lo up
+ip link add bridge0 type bridge
+ip link set bridge0 up
+ip link add port$n type veth peer name nic$n
+for iface in eth0 port$n; do
+    ip link set "$iface" master bridge0
+    ip link set "$iface" up
+done
+ip link set nic$n address 02:87:02:00:00:0$n
+echo 1 >/proc/sys/net/ipv4/conf/all/arp_ignore
+ip link set nic$n up
+ip addr add 10.87.1.$n/24 dev nic$n
+for peer in 1 2 3; do
+    if [ "$peer" != "$n" ]; then
+        ip neigh replace 10.87.1.$peer lladdr 02:87:02:00:00:0$peer nud permanent dev nic$n
+    fi
+done
+rdma link add rxe$n type rxe netdev nic$n
+rdma link show
+ip route
+ls /sys/class/infiniband /dev/infiniband
+/bin/nic "$n" &
+while read -r action; do
+    case "$action" in
+        down|up) ip link set eth0 "$action"; echo "LINK $n $action" ;;
+        stats)
+            ip neigh show
+            for k in tx_packets rx_packets tx_bytes rx_bytes; do
+                read -r v <"/sys/class/net/eth0/statistics/$k"
+                echo "STATS $n $k $v"
+            done ;;
+    esac
+done
+wait

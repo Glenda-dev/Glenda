@@ -1,0 +1,138 @@
+// One Glenda execution context per instance. Standard Go owns its private
+// scheduler and heap. The loader provides a single immutable GNA1 and RX.
+package runtime
+
+import (
+	"internal/runtime/atomic"
+	"unsafe"
+)
+
+var glendaArgs [4]uintptr
+var glendaArgv [gnaMaxItems + 2]uintptr
+var glendaEnv [gnaMaxBytes]byte
+var glendaPlatform uintptr
+
+//go:noescape
+func glendaInvoke(h, method, a, b, c, d uintptr) (status, value, extra uintptr)
+
+//go:nosplit
+func glendaLoad(base, offset uintptr) uintptr {
+	return atomic.Loaduintptr((*uintptr)(unsafe.Pointer(base + offset)))
+}
+
+//go:nosplit
+func glendaCheck() {
+	base, n := glendaArgs[0], glendaArgs[1]
+	rx := glendaArgs[3]
+	if base == 0 || base&7 != 0 || n < 64 || n > gnaMaxBytes || base+n < base || glendaLoad(base, 0) != 0x31414e47 ||
+		glendaArgs[2] == 0 || rx == 0 || rx&4095 != 0 || glendaLoad(rx, 0) != 0x131525147 ||
+		glendaLoad(rx, 256) != 0x131545347 || glendaLoad(rx, 48) != rx || glendaLoad(rx, 24) == 0 ||
+		glendaLoad(rx, 264) == 0 || glendaLoad(rx, 272) == 0 || glendaLoad(rx, 40) == 0 ||
+		glendaLoad(rx, 16) != 4096 || glendaLoad(rx, 8) != (glendaMachine<<48 | 0x0c0400000100) ||
+		glendaLoad(rx, 296) != 0 || glendaLoad(rx, 328) != 0 || glendaLoad(rx, 376) != 0 {
+		exit(201)
+	}
+	var valid bool
+	argc, glendaPlatform, valid = gnaDecode(unsafe.Slice((*byte)(unsafe.Pointer(base)), n), &glendaArgv, &glendaEnv)
+	if !valid {
+		exit(212)
+	}
+	if glendaLoad(base, 32)&4095 != 0 || glendaLoad(base, 40) < 8<<20 ||
+		glendaLoad(base, 32)+glendaLoad(base, 40) < glendaLoad(base, 32) {
+		exit(202)
+	}
+}
+
+//go:nosplit
+func glendaNow() int64 {
+	s, t, _ := glendaInvoke(glendaLoad(glendaArgs[3], 272), 0x407, 0, 0, 0, 0)
+	if s != 0 {
+		exit(203)
+	}
+	return int64(t)
+}
+
+//go:nosplit
+func glendaExit(code int32) {
+	glendaInvoke(glendaLoad(glendaArgs[3], 264), 0x526, uintptr(code), 0, 0, 0)
+	for {
+	}
+}
+
+// GlendaCall performs a synchronous, non-retaining loan to the explicitly
+// provisioned system interface. Only one M can submit or acknowledge here.
+//
+//go:nosplit
+func GlendaCall(method, a, b, c, d uintptr) (uintptr, uintptr) {
+	rx := glendaArgs[3]
+	head := glendaLoad(rx, 64)
+	epoch := glendaLoad(rx, 24)
+	if epoch == 0 || glendaLoad(rx, 72) != head || glendaLoad(rx, 128) != head ||
+		glendaLoad(rx, 200) != 0 || head == ^uintptr(0) {
+		exit(204)
+	}
+	off := 2048 + (head&15)*128
+	record := (*[16]uintptr)(unsafe.Pointer(glendaLoad(rx, 40) + off))
+	*record = [16]uintptr{0: glendaArgs[2], 1: head + 1, 5: method | 40<<32, 8: glendaPlatform, 9: a, 10: b, 11: c, 12: d}
+	thread := glendaLoad(rx, 264)
+	s, n, h := glendaInvoke(thread, 0x510, epoch, head, 1, 0)
+	if s != 0 || n != 1 || h != head+1 || glendaLoad(rx, 128) != h || glendaLoad(rx, 24) != epoch {
+		exit(205)
+	}
+	cq := (*[16]uintptr)(unsafe.Pointer(rx + off))
+	if cq[0] != h || cq[1] != 0 || cq[4] != h || cq[5] != 0 || cq[6] != epoch || cq[7] != 0 {
+		exit(206)
+	}
+	value, business := cq[3], cq[2]
+	s, n, _ = glendaInvoke(thread, 0x511, epoch, h, 0, 0)
+	if s != 0 || n != h {
+		exit(207)
+	}
+	return value, business
+}
+
+//go:nosplit
+func glendaWrite(p unsafe.Pointer, n int32) int32 {
+	if n <= 0 {
+		return 0
+	}
+	v, e := GlendaCall(1, uintptr(p), uintptr(n), 0, 0)
+	if e != 0 {
+		return -int32(e)
+	}
+	return int32(v)
+}
+
+//go:nosplit
+func GlendaRandom(p []byte) int {
+	if len(p) == 0 {
+		return 0
+	}
+	v, e := GlendaCall(2, uintptr(unsafe.Pointer(&p[0])), uintptr(len(p)), 0, 0)
+	if e != 0 || v != uintptr(len(p)) {
+		exit(208)
+	}
+	return int(v)
+}
+
+//go:nosplit
+func glendaWall() (int64, int32) {
+	t, e := GlendaCall(3, 0, 0, 0, 0)
+	if e != 0 {
+		exit(209)
+	}
+	return int64(t / 1e9), int32(t % 1e9)
+}
+
+func sbrk(n uintptr) unsafe.Pointer {
+	p := bloc
+	n = memRound(n)
+	if p > blocMax || n > blocMax-p {
+		return nil
+	}
+	bloc += n
+	return unsafe.Pointer(p)
+}
+
+// GlendaStop terminates this single-carrier program at its own endpoint.
+func GlendaStop(code int32) { glendaExit(code) }
