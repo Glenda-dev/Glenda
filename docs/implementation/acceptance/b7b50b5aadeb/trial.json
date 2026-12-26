@@ -1,0 +1,62 @@
+{
+  "status": "pass",
+  "archive_sha256": "0cd123cf654d8375ac59178eabe3ac47ba2e5a4dd2094e732ae5cf322824420f",
+  "image_sha256": "79d2a107887e9c8feaab32fe70fb0f00336390961c94cc9920e0ea25e1fc8f37",
+  "alpine": "3.25.1",
+  "results": {
+    "aarch64": {
+      "check": true,
+      "serial": true,
+      "pid": 1,
+      "sync_read": true,
+      "binary_bytes": 65537,
+      "stderr_verified": true,
+      "command_exit": 37,
+      "pty_exit": 23,
+      "hangup_exit": 129,
+      "rejected": [
+        "gpt",
+        "apk_digest",
+        "guest_apk"
+      ],
+      "original_files_verified": true,
+      "children_and_temp_clean": true
+    },
+    "riscv64": {
+      "check": true,
+      "serial": true,
+      "pid": 1,
+      "sync_read": true,
+      "binary_bytes": 65537,
+      "stderr_verified": true,
+      "command_exit": 37,
+      "pty_exit": 23,
+      "hangup_exit": 129,
+      "rejected": [
+        "gpt",
+        "apk_digest",
+        "guest_apk"
+      ],
+      "original_files_verified": true,
+      "children_and_temp_clean": true
+    },
+    "x86_64": {
+      "check": true,
+      "serial": true,
+      "pid": 1,
+      "sync_read": true,
+      "binary_bytes": 65537,
+      "stderr_verified": true,
+      "command_exit": 37,
+      "pty_exit": 23,
+      "hangup_exit": 129,
+      "rejected": [
+        "gpt",
+        "apk_digest",
+        "guest_apk"
+      ],
+      "original_files_verified": true,
+      "children_and_temp_clean": true
+    }
+  }
+}

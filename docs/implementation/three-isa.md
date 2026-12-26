@@ -47,6 +47,13 @@
 | [cd8c809](https://github.com/Glenda-dev/Glenda/commit/cd8c809f1435f819f1f25625206b38439da5aa9c) | [63/63](acceptance/cd8c809f1435/main-public.json) | [30/30](acceptance/cd8c809f1435/supplement-public.json) | 813,504 | `cf84aac86dee` |
 | [54a1641](https://github.com/Glenda-dev/Glenda/commit/54a164109338492aacc97c70a28ff3bec5aabdc7) | [63/63](acceptance/54a164109338/main-public.json) | [30/30](acceptance/54a164109338/supplement-public.json) | 812,853 | `4e52e4ba0659` |
 | [3bd6eca](https://github.com/Glenda-dev/Glenda/commit/3bd6eca3558dbdc89593c9bd4f3ceb9123732291) | [63/63](acceptance/3bd6eca3558d/main-public.json) | [30/30](acceptance/3bd6eca3558d/supplement-public.json) | 812,605 | `345575d3da40` |
+| [b7b50b5](https://github.com/Glenda-dev/Glenda/commit/b7b50b5aadebe64c69b9a794e846cd69b523bb31) | [63/63](acceptance/b7b50b5aadeb/main-public.json) | [30/30](acceptance/b7b50b5aadeb/supplement-public.json) | 812,278 | `79d2a107887e` |
+
+`b7b50b5` 在 2026-12-26 的完整批次中，ARM64、RV64、AMD64 分别记录 270,602、269,370、272,306 次系统调用返回。主验收的原始索引摘要为 `55e6ea08798c0e7a08565a0000698474f9aa32d3203829877e721d054ea31869`。重新验签并重放后，主报告和补充报告的 SHA-256 分别为 `9c1c20b5b859c6d3dae4cddac8ae78d29482d237ae1d882799d800f5cafffb94` 和 `30d210a744efe16d4f01675d18345210ee0a4b057706e5bef3534997b7b581e9`。
+
+该提交的两个早期批次均未计入通过数。首次离线准备缺少 N1 的 file 和 libmagic，后由 [7134e93](https://github.com/Glenda-dev/Glenda/commit/7134e93) 增加预检及缓存准备。第二次只核验了 57 次启动，AMD64 依赖解包与 RV64 传输中断时出现块设备刷新超时。完整批次从 GitHub 重新克隆，原始 ext4 工作层在宿主 tmpfs 中与长时间编译盘隔离，全程保留原来的刷新、期限和重启检查。该环境可检验虚拟机断电恢复，不能推断宿主掉电后的物理存储行为。
+
+另有 [23 次固件与启动检查](acceptance/b7b50b5aadeb/boot-matrix.json)。同一提交另一次构建的镜像 `65c9cf30ad96` 用于[容量拒绝](acceptance/b7b50b5aadeb/arena.json)、[SSH 终端](acceptance/b7b50b5aadeb/ssh.json)、[应用](acceptance/b7b50b5aadeb/web.json)、[七个常用工具](../../tests/apps/apps-replay.md)和[九次性能启动](../../tests/bench/rounds.md)。两次构建的三架构内核可装载段相同，完整字节差异涉及调试路径、派生符号、RV64 EFI 的 CodeView 记录和签名索引。[路径复建测试](../../tests/boot/README.md)记录了后续修复与独立构建的比较方法。
 
 提交 `3bd6eca` 的[固件与启动记录](acceptance/3bd6eca3558d/boot-matrix.json)另计 23 次，涵盖三架构调试版和发布版、多种 vCPU 数量、篡改拒绝和调试器读回。首次 RV64 四核调试引导停留在 EDK II，60 秒未进入加载器。保留[原始串口记录](../../target/validation/boot31/target/attempt-1/reports/glenda-riscv64-uefi/debug/riscv64/boot.log)，SHA-256 为 `590b610d6aaa203c3d674b3958bcd8fc1298fae6e443b2cf651abfab91e0593e`。同一映像的整套重跑通过。该现象仍可能复现。
 

@@ -14,8 +14,8 @@ See the [designs](docs/design/README.md), [UEFI handoff](boot/README.md),
 [Alpine evidence guide](docs/implementation/alpine.md).
 
 The [three-ISA acceptance](docs/implementation/three-isa.md) covers
-[63 main boots](docs/implementation/alpine-triple-results.json) and
-[30 supplemental boots](docs/implementation/alpine-triple-supplement.json)
+[63 main boots](docs/implementation/acceptance/b7b50b5aadeb/main-public.json) and
+[30 supplemental boots](docs/implementation/acceptance/b7b50b5aadeb/supplement-public.json)
 from one GPT image. [Independent repeat runs](docs/implementation/three-isa.md#后续独立回归)
 keep the reports and image digests separate for each GitHub revision.
 The earlier dual-ISA run includes [42 main boots](docs/implementation/alpine-results.json),
@@ -64,20 +64,20 @@ The serial channel handles bootstrap, recovery diagnostics and shutdown.
 
 ## Run the verified local bundle
 
-This workspace includes a private [test archive](target/bundles/glenda-alpine-3.25.1-345575d3da40.tar.zst),
-its [checksum](target/bundles/glenda-alpine-3.25.1-345575d3da40.tar.zst.sha256) and
-the [extracted files](target/bundles/glenda-alpine-3.25.1-345575d3da40/README.md).
+This workspace includes a private [test archive](target/bundles/glenda-alpine-3.25.1-79d2a107887e.tar.zst),
+its [checksum](target/bundles/glenda-alpine-3.25.1-79d2a107887e.tar.zst.sha256) and
+the [extracted files](target/bundles/glenda-alpine-3.25.1-79d2a107887e/README.md).
 These generated files live under the ignored `target/` directory. A new
 checkout can use the build commands below. The local launcher needs Linux,
 Python 3.11+, QEMU system emulation, OpenSBI and the EDK II files listed
 under [host setup](#host-setup).
 
 ```sh
-cd target/bundles/glenda-alpine-3.25.1-345575d3da40
+cd target/bundles/glenda-alpine-3.25.1-79d2a107887e
 sha256sum -c SHA256SUMS
 python3 run.py aarch64 --ssh
 python3 run.py riscv64 --ssh-command 'uname -m'
-python3 run.py x86_64
+python3 run.py x86_64 --ssh-command 'apk --version'
 ```
 
 The SSH modes require an OpenSSH client, ssh-keygen, debugfs and e2fsck.

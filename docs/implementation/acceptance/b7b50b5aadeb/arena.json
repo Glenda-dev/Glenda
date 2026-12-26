@@ -1,0 +1,56 @@
+{
+  "revision": "b7b50b5aadebe64c69b9a794e846cd69b523bb31",
+  "memory_mib": 2048,
+  "device_bytes": 4294967296,
+  "image": "65c9cf30ad96a6cc3d754b90bc655d47178b87e134eb64c7c3c274ca1a5a1a85",
+  "results": [
+    {
+      "arch": "x86_64",
+      "case": "arena",
+      "expected": "GLENDA:FAIL resident arena capacity",
+      "events": [
+        "GLENDA:PARTITION epoch=1 roles=0x1fffffe",
+        "GLENDA:DEVICE role=6 virtio=2 version=2",
+        "GLENDA:DEVICE role=19 virtio=1 version=2",
+        "GLENDA:ROOT_DEVICE bytes=4294967296",
+        "GLENDA:BOOT_ABORTED epoch=1 bytes=132120576",
+        "GLENDA:FAIL resident arena capacity"
+      ],
+      "original_sha256": "09e9ba5ba8dc6d7cec89fb6917b5789a86d0b0d974493b941b3f3734b071ccba",
+      "modified_sha256": "42cad2201c981c8a2322f04dee21f7ae1f36457454159d9ad2c3513e4dc810ea",
+      "serial_sha256": "8dd7c4cb6721a0edef76c9dcfe0c60286732435b779b95cdf4b8a52d5395c86d"
+    },
+    {
+      "arch": "aarch64",
+      "case": "arena",
+      "expected": "GLENDA:FAIL resident arena capacity",
+      "events": [
+        "GLENDA:PARTITION epoch=1 roles=0x1fffffe",
+        "GLENDA:DEVICE role=6 virtio=2 version=2",
+        "GLENDA:DEVICE role=19 virtio=1 version=2",
+        "GLENDA:ROOT_DEVICE bytes=4294967296",
+        "GLENDA:BOOT_ABORTED epoch=1 bytes=132120576",
+        "GLENDA:FAIL resident arena capacity"
+      ],
+      "original_sha256": "f4257aef43497c02801ac85014694b5665489119eeec6d797cadd3b46aa18bf2",
+      "modified_sha256": "791a809b88ba4e1364eba6b9f80c9f07616ccd70ae0bee906232789128f4059d",
+      "serial_sha256": "1ccdf61740b536720a6ae2ae6a78007bf80b884b2b56d42ed78283c2925b8867"
+    },
+    {
+      "arch": "riscv64",
+      "case": "arena",
+      "expected": "GLENDA:FAIL resident arena capacity",
+      "events": [
+        "GLENDA:PARTITION epoch=1 roles=0x1fffffe",
+        "GLENDA:DEVICE role=6 virtio=2 version=2",
+        "GLENDA:DEVICE role=19 virtio=1 version=2",
+        "GLENDA:ROOT_DEVICE bytes=4294967296",
+        "GLENDA:BOOT_ABORTED epoch=1 bytes=132120576",
+        "GLENDA:FAIL resident arena capacity"
+      ],
+      "original_sha256": "a8068d40918802b2c67377721a852ac2d432b86976c401b8204d7546f6b348f6",
+      "modified_sha256": "ece44446c7b207094b798269a0cd0a2289d7d2a0eb3426f522d889e6a8869e4b",
+      "serial_sha256": "ac47f285cee6f59a99d66951dd738eedbf59c6fd4e5ce3b77406ee776b4960a3"
+    }
+  ]
+}
