@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay three rotating TCG rounds for a single image, without launching VMs."""
+"""Replay rotating TCG rounds for a single image, without launching VMs."""
 import argparse
 import json
 from pathlib import Path
@@ -13,9 +13,8 @@ sys.dont_write_bytecode = True
 from report import checked_file, compare, digest, require, unique_object
 from console import PLATFORMS, TARGET, TRACE, clean, clean_interval
 
-ARCHES = compare.SUPPORTED
-ROUNDS = (1, 2, 3)
-CPU = {"aarch64": "cortex-a72", "riscv64": "rv64", "x86_64": "max"}
+ARCHES = compare.THREE
+CPU = {"aarch64": "cortex-a72", "riscv64": "rv64", "x86_64": "max", "loongarch64": "la464"}
 AUX = (3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 16, 17, 23, 25, 26, 31, 0)
 
 
@@ -23,14 +22,18 @@ def load(path):
     return json.loads(path.read_bytes(), object_pairs_hook=unique_object)
 
 
-def check_serial(arch, raw, inputs):
+def check_serial(arch, raw, inputs, *, rseq=False):
+    aux = (*AUX[:-1], 27, 28, 0) if rseq else AUX
     events = list(TRACE.finditer(raw))
     require(len(events) == raw.count(b"GLENDA:TRACE") and
-            [int(e[2]) for e in events] == [1020]*len(AUX) + [1001, 1002, 1000, 1003]
-            and tuple(int(e[3], 16) for e in events[:-4]) == AUX
+            [int(e[2]) for e in events] == [1020]*len(aux) + [1001, 1002, 1000, 1003]
+            and tuple(int(e[3], 16) for e in events[:-4]) == aux
             and all(e[1] == b"1" for e in events) and events[-2].end() <= inputs[0]["offset"]
             and events[-1].start() >= inputs[-1]["offset"] and events[-1].group(3, 4) == (b"1", b"0")
             and int(events[-2][3], 16) == (158 if arch == "x86_64" else 96), "wrong PID 1 trace")
+    if rseq:
+        require([int(e[4], 16) for e in events if int(e[2]) == 1020 and int(e[3], 16) in (27, 28)]
+                == [28, 32], "wrong rseq size or alignment")
     text = clean(raw)
     require(text.count(b"GLENDA:ENTRY\n") == text.count(b"GLENDA:ENVIRONMENT_REAPED") == 1
             and not re.search(rb"GLENDA:(FAIL|DENIED|BLOCK_ERROR|FLUSH status=(?!0\n))", text),
@@ -54,7 +57,7 @@ def check_media(arch, launch, image, manifest):
             and cmd.count("-accel") <= 1 and "TCG" in compare.guest.backend(arch, cmd), "wrong CPU or backend")
 
 
-def collect(base, arch, n, image, manifest, expected):
+def collect(base, arch, n, image, manifest, expected, *, rseq=False):
     path = base / str(n) / arch
     for name in (*compare.FILES, "bench", "run/console.log"):
         file = checked_file(base, path / name)
@@ -69,7 +72,7 @@ def collect(base, arch, n, image, manifest, expected):
     check_media(arch, launch, image, manifest)
     raw = (run / "serial.log").read_bytes()
     require(clean(raw) == (run / "console.log").read_bytes(), "console mismatch")
-    traces = check_serial(arch, raw, inputs)
+    traces = check_serial(arch, raw, inputs, rseq=rseq)
     idle = data["idle"]
     require(set(idle) == {"cpu_ticks", "clk_tck", "wall_ns", "host_core_percent"}
             and all(type(idle[k]) is int for k in ("cpu_ticks", "clk_tck", "wall_ns"))
@@ -93,15 +96,15 @@ def measurements(runs):
     return result
 
 
-def round_order(log, records):
+def round_order(log, records, arches=ARCHES):
     # guest.py prints one e2fsck version line, 13 rows and an idle row per boot.
     lines = log.splitlines()
     stride = len(compare.guest.CASES) + 2
     order = []
-    require(len(lines) == len(ARCHES)*stride, "incomplete or repeated round")
+    require(len(lines) == len(arches)*stride, "incomplete or repeated round")
     for i in range(0, len(lines), stride):
         arch = lines[i+1].split()[0]
-        require(arch in ARCHES and arch not in order and lines[i].startswith("e2fsck "), "bad round order")
+        require(arch in arches and arch not in order and lines[i].startswith("e2fsck "), "bad round order")
         order.append(arch)
         for j, name in enumerate(compare.guest.CASES, 1):
             row = records[arch]["results"][name]
@@ -114,18 +117,26 @@ def round_order(log, records):
     return order
 
 
-def summary(root, image, revision, host_cpu):
+def check_orders(orders, targets):
+    require(len(orders) == len(targets) and all(len(row) == len(targets) and set(row) == set(targets)
+                                               for row in orders)
+            and all(len(set(column)) == len(targets) for column in zip(*orders)), "unbalanced launch order")
+
+
+def summary(root, image, revision, host_cpu, loongarch64=False):
+    targets = compare.SUPPORTED if loongarch64 else ARCHES
+    numbers = range(1, len(targets) + 1)
     base = root.resolve(strict=True)
     require(re.fullmatch("[a-f0-9]{40}", revision) and host_cpu >= 0, "invalid revision or CPU")
     workload = sp.check_output(["git", "show", revision + ":tests/bench/workload.c"], cwd=TARGET.parent)
     require(workload == Path(__file__).with_name("workload.c").read_bytes(), "wrong workload revision")
-    require({p.name for p in base.iterdir() if p.is_dir()} == set(map(str, ROUNDS)), "wrong rounds")
-    for n in ROUNDS:
-        require({p.name for p in (base / str(n)).iterdir() if p.is_dir()} == set(ARCHES), "wrong ISA set")
+    require({p.name for p in base.iterdir() if p.is_dir()} == set(map(str, numbers)), "wrong rounds")
+    for n in numbers:
+        require({p.name for p in (base / str(n)).iterdir() if p.is_dir()} == set(targets), "wrong ISA set")
     disk = image.resolve(strict=True) / "glenda.img"
     image_sha, manifest = digest(disk), digest(disk.parent / "boot.index")
-    arches, rounds = {}, {n: {} for n in ROUNDS}
-    for arch in ARCHES:
+    arches, rounds = {}, {n: {} for n in numbers}
+    for arch in targets:
         fixture = TARGET / "alpine" / arch
         source = digest(fixture / "system.ext4")
         require(load(fixture / "system/manifest.json")["initial_sha256"] == source, "changed fixture")
@@ -135,8 +146,8 @@ def summary(root, image, revision, host_cpu):
             expected = dict(image_sha256=image_sha, binary_sha256=digest(binary), fixture_sha256=source)
         boots = []
         identity = None
-        for n in ROUNDS:
-            data, current, evidence = collect(base, arch, n, disk, manifest, expected)
+        for n in numbers:
+            data, current, evidence = collect(base, arch, n, disk, manifest, expected, rseq=loongarch64)
             require(identity is None or identity == current, "changed benchmark identity")
             identity = current
             rounds[n][arch] = data
@@ -145,15 +156,20 @@ def summary(root, image, revision, host_cpu):
         require(re.fullmatch(r"\d+\.\d+\.\d+", version), "invalid QEMU version")
         arches[arch] = dict(cpu=CPU[arch], qemu=version, backend=identity["backend"], fixture_sha256=source,
                             binary_sha256=expected["binary_sha256"], boots=boots,
-                            workloads=measurements([rounds[n][arch] for n in ROUNDS]))
+                            workloads=measurements([rounds[n][arch] for n in numbers]))
     boots = [b for a in arches.values() for b in a["boots"]]
-    require(len({b["sha256"]["serial"] for b in boots}) == 9 and
-            len({b[k] for b in boots for k in ("initial_layer", "final_layer")}) == 18, "duplicate boot")
-    orders = [round_order(checked_file(base, base / f"{n}.log").read_text(), rounds[n]) for n in ROUNDS]
-    require(all(len(set(column)) == len(ARCHES) for column in zip(*orders)), "unbalanced launch order")
+    count = len(targets) * len(numbers)
+    require(len({b["sha256"]["serial"] for b in boots}) == count and
+            len({b[k] for b in boots for k in ("initial_layer", "final_layer")}) == 2 * count, "duplicate boot")
+    orders = [round_order(checked_file(base, base / f"{n}.log").read_text(), rounds[n], targets) for n in numbers]
+    check_orders(orders, targets)
+    context = dict(host_cpu=host_cpu)
+    if not loongarch64:
+        # The archived three-round series recorded these concurrent tasks.
+        context.update(exclusive=False, concurrent=["io", "builds"])
     return dict(revision=revision, image_sha256=image_sha, manifest_sha256=manifest,
                 workload_sha256=digest(Path(__file__).with_name("workload.c")), clock="CLOCK_MONOTONIC",
-                operator_context=dict(host_cpu=host_cpu, exclusive=False, concurrent=["io", "builds"]),
+                operator_context=context,
                 launch_orders=orders, arches=arches)
 
 
@@ -161,6 +177,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--image", type=Path, required=True)
+    parser.add_argument("--loongarch64", action="store_true", help="require four ISAs and four rotating rounds")
     parser.add_argument("--revision", required=True)
     parser.add_argument("--host-cpu", type=int, required=True, help="operator-reported affinity under concurrent load")
     print(json.dumps(summary(**vars(parser.parse_args())), indent=2, allow_nan=False))

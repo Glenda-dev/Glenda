@@ -16,3 +16,23 @@ python3 -B tests/bench/rounds.py target/reports/bench36 \
 ```
 
 [回放器](rounds.py)复用 [read_boot](compare.py)，逐次核对介质和基线卷摘要、命令、退出状态、串口样本、检查点、空闲计时及环境回收，再比对三轮日志中的顺序和打印值。每次有 21 条 PID 1 启动跟踪和一条退出跟踪，未见失败或 ENOSYS 记录。跟踪范围不覆盖全部系统调用。临时写层已删除，只能核对启动与退出记录中的摘要，不能对其重跑文件系统检查。
+
+## 四架构共盘
+
+带有 rseq 辅助向量的四架构镜像使用 `--loongarch64`。每轮顺序循环左移，确保每种架构在四个启动位置各出现一次。共 16 次启动、1040 个样本。回放检查每次启动的 24 条 PID 1 记录，包括 rseq 特性长度 28 和对齐 32。默认三架构模式保留上文归档的 22 条记录要求。
+
+```bash
+set -euo pipefail
+out=target/bench/four
+mkdir "$out"
+arches=(aarch64 riscv64 x86_64 loongarch64)
+for n in 1 2 3 4; do
+    GLENDA_X86_ACCEL=tcg taskset -c "$CPU" python3 -B tests/bench/guest.py \
+        --image "$IMAGE" --output "$out/$n" "${arches[@]}" >"$out/$n.log" 2>&1
+    arches=("${arches[@]:1}" "${arches[0]}")
+done
+python3 -B tests/bench/rounds.py "$out" --loongarch64 --image "$IMAGE" \
+    --host-cpu "$CPU" --revision "$REVISION"
+```
+
+`CPU` 指可用的单个宿主逻辑 CPU，`IMAGE` 指四架构共盘目录，`REVISION` 是对应工作负载的完整提交号。请另外记录同期宿主负载。单架构的一次运行不能替代四轮记录。

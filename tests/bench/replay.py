@@ -16,7 +16,7 @@ def replay(directory, before, after, roots, offsets=False, fragmented=False):
     expected = {"before": digest(before/"glenda.img"), "after": digest(after/"glenda.img")}
     require(type(count) is int and count > 0 and expected["before"] != expected["after"],
             "expected a pair of distinct images")
-    require(set(record["arches"]) in (set(compare.ARCHES), set(compare.SUPPORTED)), "wrong ISA set")
+    require(compare.complete_set(record["arches"]), "wrong ISA set")
     result = {}
     for arch, tests in sorted(record["arches"].items()):
         source_hash = digest(roots/arch/"system.ext4")

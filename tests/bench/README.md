@@ -9,7 +9,7 @@ compares buffer copies across 96 boots and records the RV64 UDP regression.
 The [three-round baseline](rounds.md) includes an independent replay of 585 samples
 from nine boots, with host contention and per-round timings recorded separately.
 
-Use a Linux host with the Alpine test fixtures, both probe sysroots, Clang/LLD,
+Use a Linux host with the Alpine test fixtures, the matching probe sysroots, Clang/LLD,
 LLVM readelf, e2fsprogs and the firmware/QEMU setup used by tests/alpine.
 Each input directory must contain a universal `glenda.img` and its `boot.index`.
 Choose a new output directory. Run from the repository root on a quiet host.
@@ -97,8 +97,8 @@ python3 -B tests/bench/replay.py --fragmented "$OUT" --before "$A" --after "$B"
 
 ## Replay and publish results
 
-Use a trusted `main-public.json` from the live Alpine dual-ISA audit. The
-candidate must match the accepted shared disk and both initial root volumes.
+Use a trusted `main-public.json` from the live Alpine audit. The
+candidate must match the accepted shared disk and every initial root volume.
 Pin the hash of the public JSON separately from the hash of acceptance.json.
 The replay checks the interleaved run order, every workload binary and raw
 measurement, idle samples and candidate checkpoint counters. It omits host
@@ -121,6 +121,21 @@ For a single current image, run the same 13 workloads without the baseline.
 ```sh
 python3 tests/bench/guest.py --output target/bench/one-run aarch64 riscv64
 ```
+
+For LoongArch64 alone, use a shared image that includes its UEFI loader and
+kernel slice, the Alpine loongarch64 fixture and matching probe sysroot.
+
+```sh
+python3 -B tests/bench/guest.py --image "$AFTER" --output target/bench/one-la loongarch64
+```
+
+For a four-ISA comparison, pass `aarch64 riscv64 x86_64 loongarch64` to
+`compare.py`. Both images must boot all four ISAs. The isolated `replay.py`
+and audited `report.py` accept ARM64 and RV64 with optional AMD64 and
+LoongArch64. Publication requires an exact match to the audited ISA set
+and 21 Alpine boots per ISA (84 for all four). The 13 timed workloads
+use their own musl PIE and do not establish application or toolchain coverage.
+[Single-image rounds](rounds.md) have a separate four-ISA mode.
 
 Review two existing single-boot output trees produced by guest.py and run
 the offline tests with these commands.

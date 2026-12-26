@@ -21,10 +21,16 @@ from console import Guest, TARGET, IMAGE, copy_layer, require, digest  # noqa: E
 
 from media import qemu_command  # noqa: E402
 
+ARCHES = ("aarch64", "riscv64", "x86_64", "loongarch64")
 BACKEND = "QEMU TCG virt 1 vCPU 2048 MiB"
 
 
 def backend(arch, command):
+    if arch == "loongarch64":
+        require(command.count("-cpu") == 1 and command[command.index("-cpu")+1] == "la464"
+                and command.count("-accel") <= 1 and "-enable-kvm" not in command
+                and not any("accel=" in arg for arg in command if arg.startswith("virt,")),
+                "unexpected LoongArch CPU or accelerator")
     if arch != "x86_64":
         require("-accel" not in command or command[command.index("-accel")+1] == "tcg",
                 "unexpected virt accelerator")
@@ -229,7 +235,7 @@ if __name__ == "__main__":
     parser.add_argument("--image", type=Path, default=IMAGE)
     parser.add_argument("--output", type=Path, required=True)
     suite_options(parser)
-    parser.add_argument("arches", nargs="+", choices=("aarch64", "riscv64", "x86_64"))
+    parser.add_argument("arches", nargs="+", choices=ARCHES)
     args = parser.parse_args()
     for arch in args.arches:
         run(arch, args.output / arch, args.image.resolve(), offsets=args.offsets, fragmented=args.fragmented)

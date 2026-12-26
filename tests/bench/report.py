@@ -57,7 +57,7 @@ def replay_arch(base, arch, repetitions, recorded, accepted, offsets=False, frag
     require(identity["binary_sha256"] == digest(binary), f"{arch}: wrong compiled workload")
 
     command = identity.pop("command")
-    cpu = {"riscv64":"rv64", "aarch64":"cortex-a72",
+    cpu = {"riscv64":"rv64", "aarch64":"cortex-a72", "loongarch64":"la464",
            "x86_64":"host" if "KVM" in identity["backend"] else "max"}[arch]
     require(command.count("-cpu") == 1 and command[command.index("-cpu") + 1] == cpu
             and identity["uefi"] == PLATFORMS[arch][1], f"{arch}: unexpected CPU or UEFI")
@@ -94,7 +94,7 @@ def report(base, main_public, expected=None):
     main = json.loads(source, object_pairs_hook=unique_object)
     require(main["status"] == "pass" and main["boot_count"] == 21 * len(main["results"])
             and main["offline_signature_recheck"] is True
-            and set(main["results"]) in (set(compare.ARCHES), set(compare.SUPPORTED)), "expected verified Alpine audit")
+            and compare.complete_set(main["results"]), "expected verified Alpine audit")
     for field in ("worktree_sha256", "acceptance_sha256", "image"):
         require(re.fullmatch("[0-9a-f]{64}", main[field]), f"invalid audit {field}")
 

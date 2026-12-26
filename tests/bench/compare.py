@@ -15,9 +15,15 @@ import guest  # noqa: E402
 from console import TRACE, clean, command_interval, digest, require  # noqa: E402
 
 ARCHES = ("aarch64", "riscv64")
-SUPPORTED = (*ARCHES, "x86_64")
+THREE = (*ARCHES, "x86_64")
+SUPPORTED = guest.ARCHES
 SIDES = ("before", "after")
 FILES = ("bench.json", "run/launch.json", "run/result.json", "run/serial.log", "run/input.json")
+
+
+def complete_set(arches):
+    # Match Alpine's mandatory pair and optional AMD64 and LoongArch64 slices.
+    return set(ARCHES) <= set(arches) <= set(SUPPORTED)
 
 
 def read_boot(arch, path, base, offsets=False, fragmented=False):

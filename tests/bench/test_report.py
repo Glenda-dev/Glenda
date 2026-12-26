@@ -18,7 +18,8 @@ def boot(arch, path, image, binary, offsets=False, fragmented=False):
     fake_boot(arch, path, image, binary, offsets, fragmented)
     launch = path / "run/launch.json"
     data = json.loads(launch.read_bytes())
-    data["command"] += ["-cpu", {"riscv64":"rv64","aarch64":"cortex-a72","x86_64":"max"}[arch]]
+    if arch != "loongarch64":
+        data["command"] += ["-cpu", {"riscv64":"rv64","aarch64":"cortex-a72","x86_64":"max"}[arch]]
     data["uefi"] = report.PLATFORMS[arch][1]
     write_json(launch, data)
     bench = path / "bench.json"
@@ -63,7 +64,7 @@ class ReportTests(unittest.TestCase):
 
     def test_three_isa_audit_and_machine_identity(self):
         base = self.root / "three"
-        self.measure(base, arches=compare.SUPPORTED)
+        self.measure(base, arches=compare.THREE)
         data = json.loads(self.audit.read_bytes())
         data["results"]["x86_64"] = dict(root="a" * 64)
         write_json(self.audit, data)
@@ -80,6 +81,40 @@ class ReportTests(unittest.TestCase):
         write_json(launch, row)
         with self.assertRaises(RuntimeError):
             report.report(base, self.audit)
+
+    def test_four_isa_audit_and_replay(self):
+        base = self.root / "four"
+        self.measure(base, arches=compare.SUPPORTED)
+        data = json.loads(self.audit.read_bytes())
+        data["results"].update({a: dict(root="a" * 64) for a in ("x86_64", "loongarch64")})
+        data["boot_count"] = 63
+        write_json(self.audit, data)
+        with self.assertRaises(RuntimeError):
+            report.report(base, self.audit)
+        data["boot_count"] = 84
+        write_json(self.audit, data)
+        summary = report.report(base, self.audit)
+        self.assertEqual(summary["boot_count"], 16)
+        self.assertEqual(summary["arches"]["loongarch64"]["identity"]["cpu"], "la464")
+        self.assertNotIn(str(self.root), json.dumps(summary))
+        with patch.object(replay, "digest", side_effect=lambda p: "a"*64 if p.name == "system.ext4"
+                          else compare.digest(p)):
+            result = replay.replay(base, self.root / "before", self.root / "after", self.root)
+            self.assertEqual(result["arches"], summary["arches"])
+        with self.assertRaises(RuntimeError):
+            report.report(self.base, self.audit)
+        self.assertFalse(compare.complete_set({"aarch64", "loongarch64"}))
+        self.assertFalse(compare.complete_set({*compare.SUPPORTED, "unexpected"}))
+        self.assertTrue(compare.complete_set({*compare.ARCHES, "loongarch64"}))
+
+    def test_loongarch_identity(self):
+        backend = compare.guest.backend
+        args = ["-cpu", "la464", "-machine", "virt,acpi=on"]
+        self.assertEqual(backend("loongarch64", args), compare.guest.BACKEND)
+        for bad in (["-cpu", "rv64"], args + ["-enable-kvm"], args + ["-accel", "kvm"],
+                    args[:-1] + ["virt,accel=kvm"], args + ["-cpu", "la464"]):
+            with self.assertRaises(RuntimeError):
+                backend("loongarch64", bad)
 
     def test_fragmented_replay(self):
         other = self.root / "fragmented"

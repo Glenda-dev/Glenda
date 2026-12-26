@@ -51,6 +51,8 @@ def fake_boot(arch, path, image, binary, offsets=False, fragmented=False):
                f"if=pflash,format=raw,file={path}/vars.fd",
                f"if=none,format=raw,readonly=on,id=esp,file={image}/glenda.img",
                f"if=none,format=raw,id=root,file={path}/bench.ext4"]
+    if arch == "loongarch64":
+        command += ["-cpu", "la464"]
     if arch == "x86_64":
         command[command.index("-machine")+1] = "q35"
         command += ["-accel", "tcg"]
