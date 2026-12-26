@@ -1,5 +1,25 @@
 # 用 SSH 操作 Glenda 来宾
 
+## 从构建工具直接登录
+
+准备[宿主工具和 Alpine 基线卷](../../README.md#host-setup)后，直接选择一个架构构建和启动。第一条命令通过 Alpine 公网源获取 Dropbear。后两条需要已准备的[签名软件包镜像](../../tools/selfhost/README.md#准备外部依赖)。
+
+```sh
+cargo xtask --config aarch64-alpine run --alpine --ssh
+cargo xtask --offline --config riscv64-alpine run --alpine --ssh
+cargo xtask --offline --config x86_64-alpine run --alpine --ssh
+```
+
+每次使用新建的临时卷，来宾退出后删除。保留串口用于建立首次授权和关机。通过回环端口登录后，标准终端和退出码交给前台 SSH 会话。AMD64 复用 `GLENDA_X86_ACCEL`，默认 TCG。此处三台虚拟机均实测 TCG，未实测 KVM。
+
+[三架构实测](xtask-results.json)使用当前入口分别打包单架构 GPT。每台机器通过 apk 离线安装 Dropbear 2026.95-r0，验证实际伪终端、`uname -m`、退出 23、主机终端恢复、只读基线卷摘要和临时文件清理。用下列命令复测时不要同时为相同架构启动其他临时 SSH 会话。
+
+```sh
+python3 -B tests/ssh/xtask.py --output target/reports/xtask-ssh
+```
+
+## 使用现成镜像
+
 常用入口分三种。已有[独立试用包](#独立试用包)可直接执行 `python3 run.py aarch64 --ssh`。仓库内的 [ssh.py](../../tools/selfhost/ssh.py) 用 `--shell` 直接打开交互终端，`--command` 运行一条命令，省略两者才执行四次连接自检。使用[独立的大工作卷](../../tools/selfhost/README.md#独立启动大工作卷)时由 `run.py --ssh` 登录。正在自举时使用构建器 `--show-ssh` 输出的本次登录命令，避免重复挂载。
 
 ### 工作卷与终端回归

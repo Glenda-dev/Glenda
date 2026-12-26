@@ -1,0 +1,71 @@
+[
+  {
+    "arch": "aarch64",
+    "server": "dropbear",
+    "package": "dropbear",
+    "version": "2026.95-r0",
+    "image": "bdc7e975cc8e939df27dcdbca6dbbb5c97d5df73b54c398d010581cecc366579",
+    "manifest": "6cc28d665d4183a92aec5abd08d4f386b34d15a362772311831e616990a5ae93",
+    "source": "f4257aef43497c02801ac85014694b5665489119eeec6d797cadd3b46aa18bf2",
+    "bind": "127.0.0.1",
+    "offline": true,
+    "enosys": [],
+    "status": "pass",
+    "remote_exit": 23,
+    "fsck": 0,
+    "cleanup": {
+      "guest_key_removed": true,
+      "guest_authorization_removed": true,
+      "host_key_directory_removed": true,
+      "temporary_volume_removed": true
+    },
+    "report_sha256": "1d599555587ca66976f3c2c3e54dc8bf8120470b0cedb06f881d0fc4e0bf9209",
+    "terminal_restored": true
+  },
+  {
+    "arch": "riscv64",
+    "server": "dropbear",
+    "package": "dropbear",
+    "version": "2026.95-r0",
+    "image": "46e6e86efe157885beff6ecab2254f2eb195db6d55fa5a6501632145be11d3da",
+    "manifest": "b26e5524f66a54fdcbed64291df335312d2661f9de7d1c3ff585d1dffcf957a5",
+    "source": "a8068d40918802b2c67377721a852ac2d432b86976c401b8204d7546f6b348f6",
+    "bind": "127.0.0.1",
+    "offline": true,
+    "enosys": [],
+    "status": "pass",
+    "remote_exit": 23,
+    "fsck": 0,
+    "cleanup": {
+      "guest_key_removed": true,
+      "guest_authorization_removed": true,
+      "host_key_directory_removed": true,
+      "temporary_volume_removed": true
+    },
+    "report_sha256": "6c8b2360c8f79f3294ecbb59d154a8d3f0820b03711df75c209b4340023df05b",
+    "terminal_restored": true
+  },
+  {
+    "arch": "x86_64",
+    "server": "dropbear",
+    "package": "dropbear",
+    "version": "2026.95-r0",
+    "image": "9416346b39835a3f18acd56c102f74b8a14a0a559c641e1c74195f866e809d9e",
+    "manifest": "724a880a97a2c541ac76e08f4ba48a438086e12404a5af7e12da0d84dab45c5a",
+    "source": "09e9ba5ba8dc6d7cec89fb6917b5789a86d0b0d974493b941b3f3734b071ccba",
+    "bind": "127.0.0.1",
+    "offline": true,
+    "enosys": [],
+    "status": "pass",
+    "remote_exit": 23,
+    "fsck": 0,
+    "cleanup": {
+      "guest_key_removed": true,
+      "guest_authorization_removed": true,
+      "host_key_directory_removed": true,
+      "temporary_volume_removed": true
+    },
+    "report_sha256": "c8636bf943193428707e402265a66a56ef1ce663038818f32114a4c5b4ee9756",
+    "terminal_restored": true
+  }
+]

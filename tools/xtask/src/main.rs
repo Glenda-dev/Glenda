@@ -108,7 +108,12 @@ enum Action {
     /// Assemble a single-target GPT disk with an EFI system partition.
     Image,
     /// Boot the product in QEMU.
-    Run,
+    Run {
+        /// Open an interactive Dropbear shell on the selected Alpine system.
+        /// With --offline, use the signed packages in target/selfhost-apk.
+        #[arg(long, requires = "alpine", conflicts_with = "live")]
+        ssh: bool,
+    },
     /// Pause at firmware reset and report a loopback GDB endpoint.
     Debug {
         #[arg(long,value_parser=clap::value_parser!(u16).range(1..))]
@@ -341,6 +346,35 @@ fn require_block_driver(plan: &Plan) -> Result<()> {
     Ok(())
 }
 
+fn check_ssh(plan: &Plan, accel: Option<&std::ffi::OsStr>) -> Result<()> {
+    ensure!(
+        matches!(plan.isa(), Isa::X86_64 | Isa::Aarch64 | Isa::Riscv64)
+            && ["linux-persona", "virtio-net", "network", "unix-socket"]
+                .iter()
+                .all(|name| plan.config.modules.get(*name) == Some(&Mode::Kernel)),
+        "--ssh requires an Alpine system with networking (x86_64, aarch64 or riscv64)"
+    );
+    ensure!(
+        plan.isa() != Isa::X86_64 || accel.is_none_or(|value| value == "tcg" || value == "kvm"),
+        "GLENDA_X86_ACCEL must be tcg or kvm on x86_64"
+    );
+    Ok(())
+}
+
+fn ssh_command(plan: &Plan, media: &media::Media, offline: bool) -> Result<Command> {
+    let mut cmd = Command::new("python3");
+    cmd.current_dir(&plan.root)
+        .arg("tools/selfhost/ssh.py")
+        .arg(plan.isa().name())
+        .args(["--shell", "--image"])
+        .arg(media.disk.parent().context("media directory")?);
+    if offline {
+        cmd.arg("--mirror")
+            .arg(plan.root.join("target/selfhost-apk"));
+    }
+    Ok(cmd)
+}
+
 fn run(cli: Cli) -> Result<()> {
     let root = stage(2, config::locate(cli.manifest_path.as_deref()))?;
     if !matches!(
@@ -360,7 +394,10 @@ fn run(cli: Cli) -> Result<()> {
     if cli.alpine
         && !matches!(
             cli.command,
-            Action::Test(_) | Action::Run | Action::Debug { .. } | Action::Media { test: true, .. }
+            Action::Test(_)
+                | Action::Run { .. }
+                | Action::Debug { .. }
+                | Action::Media { test: true, .. }
         )
     {
         return Err(anyhow::anyhow!("--alpine needs a QEMU launch").context(Stage(2)));
@@ -568,6 +605,12 @@ fn run(cli: Cli) -> Result<()> {
     if cli.alpine {
         stage(2, require_block_driver(&plan))?;
     }
+    if matches!(cli.command, Action::Run { ssh: true }) {
+        stage(
+            2,
+            check_ssh(&plan, std::env::var_os("GLENDA_X86_ACCEL").as_deref()),
+        )?;
+    }
     let resident = plan.config.modules.contains_key("linux-persona")
         && plan.config.product.kind == config::Kind::System;
     if cli.live && !resident || resident && matches!(cli.command, Action::Test(_)) && !cli.alpine {
@@ -624,7 +667,13 @@ fn run(cli: Cli) -> Result<()> {
         Action::Image => return Ok(()),
         Action::Test(_) => qemu::Action::Test,
         Action::Debug { port, uniprocessor } => qemu::Action::Debug { port, uniprocessor },
-        Action::Run => qemu::Action::Run,
+        Action::Run { ssh: true } => {
+            use std::os::unix::process::CommandExt;
+            // Replace xtask so the helper owns the terminal, signals and exit status.
+            let mut cmd = stage(7, ssh_command(&plan, &media, cli.offline))?;
+            return stage(7, Err(cmd.exec()).context("launch tools/selfhost/ssh.py"));
+        }
+        Action::Run { ssh: false } => qemu::Action::Run,
         _ => unreachable!(),
     };
     qemu::handle_interrupts()?;
@@ -786,6 +835,68 @@ mod tests {
             assert!(command.contains("--release --features native-bench"));
             assert!(command.contains("--package glenda-entry"));
             assert!(commands.next().is_none());
+        }
+    }
+
+    #[test]
+    fn ssh_only_runs_interactive_alpine() {
+        for args in [
+            vec!["run", "--ssh"],
+            vec!["run", "--alpine", "--ssh", "--live"],
+            vec!["debug", "--alpine", "--ssh"],
+            vec!["test", "--alpine", "--ssh"],
+            vec!["media", "a", "b", "--test", "--alpine", "--ssh"],
+        ] {
+            assert!(Cli::try_parse_from(["glenda"].into_iter().chain(args)).is_err());
+        }
+        let cli = Cli::try_parse_from(["glenda", "run", "--alpine"]).unwrap();
+        assert!(matches!(cli.command, Action::Run { ssh: false }));
+    }
+
+    #[test]
+    fn ssh_uses_the_assembled_disk_and_optional_mirror() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .unwrap();
+        let media = media::Media {
+            disk: root.join("some image/glenda.img"),
+            symbols: Default::default(),
+        };
+        for arch in ["x86_64", "aarch64", "riscv64"] {
+            let preset = format!("{arch}-alpine");
+            let cli =
+                Cli::try_parse_from(["glenda", "--config", &preset, "run", "--alpine", "--ssh"])
+                    .unwrap();
+            assert!(matches!(cli.command, Action::Run { ssh: true }));
+            let plan = inputs(&root, cli.config.as_deref()).unwrap();
+            check_ssh(&plan, None).unwrap();
+            if arch == "x86_64" {
+                check_ssh(&plan, Some("kvm".as_ref())).unwrap();
+                check_ssh(&plan, Some("tcg".as_ref())).unwrap();
+                assert!(check_ssh(&plan, Some("other".as_ref())).is_err());
+            }
+            for offline in [false, true] {
+                let cmd = ssh_command(&plan, &media, offline).unwrap();
+                let mut expected = vec![
+                    PathBuf::from("tools/selfhost/ssh.py"),
+                    arch.into(),
+                    "--shell".into(),
+                    "--image".into(),
+                    root.join("some image"),
+                ];
+                if offline {
+                    expected.extend(["--mirror".into(), root.join("target/selfhost-apk")]);
+                }
+                assert_eq!(cmd.get_current_dir(), Some(root.as_path()));
+                assert!(
+                    cmd.get_args()
+                        .eq(expected.iter().map(|arg| arg.as_os_str()))
+                );
+            }
+            let mut wrong = plan;
+            wrong.config.modules.remove("virtio-net");
+            assert!(check_ssh(&wrong, None).is_err());
         }
     }
 

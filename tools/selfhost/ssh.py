@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "tests/alpine"))
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "tools/alpine"))
 from ssh_session import Client, Forward, interactive, offline_inputs, stop_on_disconnect, storage_fault
-from console import Guest, TARGET, IMAGE, TRACE, digest, require
+from console import Guest, TARGET, IMAGE, TRACE, check_fixture_fsck, digest, require
 from media import devices, firmware
 from network.disks import prepare_layer
 from apps.run import command, apk_online, REPO
@@ -107,7 +107,9 @@ PidFile /run/trial.pid
         g.finish(90)
     require(b'GLENDA:FLUSH status=0' in g.serial and b'GLENDA:FAIL' not in g.serial
             and not storage_fault(g.serial), 'shutdown')
-    sp.run(['e2fsck', '-fn', disk], check=True, stdout=sp.DEVNULL, stderr=sp.PIPE)
+    fsck = sp.run(['e2fsck', '-fn', disk], check=True, stdout=sp.PIPE, stderr=sp.STDOUT,
+                  env=dict(os.environ, LC_ALL='C'))
+    check_fixture_fsck(fsck.stdout, arch)
     report['fsck'] = 0
 
 

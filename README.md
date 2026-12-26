@@ -27,6 +27,20 @@ and the [multi-CPU startup protocol](docs/implementation/alpine-smp.md).
 
 ## Interact over SSH
 
+With the [host tools and Alpine fixtures](#host-setup) installed, build one
+preset and open an interactive SSH terminal. Use `riscv64-alpine`,
+`aarch64-alpine` or `x86_64-alpine`.
+
+```sh
+cargo xtask --config aarch64-alpine run --alpine --ssh
+```
+
+For offline use, prepare the [signed apk mirror](tools/selfhost/README.md)
+under `target/selfhost-apk` and add `--offline`. The temporary root is
+discarded on exit. The guest's exit status is passed back to the terminal.
+For [persistent builder volumes](tools/selfhost/README.md#独立启动大工作卷),
+use `tools/selfhost/run.py` with the matching private disk.
+
 With the universal image and root fixtures prepared as below, start a private
 Alpine instance and log in from a local terminal. The guest installs the
 original server package with apk. QEMU listens on loopback only.
