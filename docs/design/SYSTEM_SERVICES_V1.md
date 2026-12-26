@@ -1,6 +1,6 @@
 # Glenda 单机系统服务 v1.0 · 修订 3
 
-> **已冻结 · 2026-12-25**　系统服务均由 Go 编写、各自打包并部署在受信内核态。首轮只交付 Linux Persona。跨服务同步调用按[核心修订 7](./RUST_VERIFIED_CORE_V1.md)、[IDL 修订 4](./IDL_V1.md)和[Go 运行时修订 3](./KERNEL_GO_RUNTIME_V1.md)实施。尚未实现或实测。
+> **已冻结 · 2026-12-25**　系统服务均由 Go 编写、各自打包并部署在受信内核态。首轮只交付 Linux Persona。跨服务同步调用按[核心 §20 受信服务调用](./RUST_VERIFIED_CORE_V1.md#L1134)、[IDL 修订 4](./IDL_V1.md)和[Go 运行时修订 3](./KERNEL_GO_RUNTIME_V1.md)实施。尚未实现或实测。
 
 ## 1 组织原则
 

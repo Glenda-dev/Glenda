@@ -4,7 +4,7 @@
 
 ## 1 插件、环境与任务
 
-依赖[系统服务总规范](./SYSTEM_SERVICES_V1.md)、[核心修订 7](./RUST_VERIFIED_CORE_V1.md#L676)、[内核态 Go 运行时](./KERNEL_GO_RUNTIME_V1.md)与[IDL](./IDL_V1.md)。一个插件对应一个独立的受信 Go 系统服务包，以受授权的注册记录和端点接入。注册不能扩充 Rust 的系统调用号空间，也不动态挂入 Go 函数指针、原始接口对象或外部内核代码。
+依赖[系统服务总规范](./SYSTEM_SERVICES_V1.md)、[核心 §10 外部 ABI](./RUST_VERIFIED_CORE_V1.md#L676)、[内核态 Go 运行时](./KERNEL_GO_RUNTIME_V1.md)与[IDL](./IDL_V1.md)。一个插件对应一个独立的受信 Go 系统服务包，以受授权的注册记录和端点接入。注册不能扩充 Rust 的系统调用号空间，也不动态挂入 Go 函数指针、原始接口对象或外部内核代码。
 
 | 记录 | 必备状态 | 持有者 |
 | --- | --- | --- |

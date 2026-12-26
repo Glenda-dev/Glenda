@@ -4,7 +4,7 @@
 
 ## 1 职责、信任和执行边界
 
-以 [Rust Verified Core v1.0 修订 7，ABI 1](./RUST_VERIFIED_CORE_V1.md)、[构建系统修订 1](./BUILD_SYSTEM_V1.md)、[IDL 修订 4](./IDL_V1.md)与[开发风格](./DEVELOPMENT_STYLE_V1.md)为准。
+以 [Rust Verified Core v1.0，ABI 1](./RUST_VERIFIED_CORE_V1.md)、[构建系统 v1.0](./BUILD_SYSTEM_V1.md)、[IDL 修订 4](./IDL_V1.md)与[开发风格](./DEVELOPMENT_STYLE_V1.md)为准。
 
 | 层 | 责任 | 不得越过的边界 |
 | --- | --- | --- |
