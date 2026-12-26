@@ -1,5 +1,8 @@
 """Reject truncated, mislabelled and duplicated native IPC measurements."""
+from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
 import native
 
@@ -39,6 +42,55 @@ class Measurement(unittest.TestCase):
         for tail in (b"GLENDA:FAIL timer\n", b"GLENDA:IPC_TICKS\n", b"GLENDA:IPC_END\n", baseline):
             with self.assertRaises(RuntimeError):
                 native.parse(baseline + tail)
+
+    def test_four_isa_rotation(self):
+        arches = native.FOUR
+        rows = list(native.order(4, False, arches))
+        self.assertEqual(len(rows), 16)
+        for pos in range(4):
+            self.assertEqual({arch for _, arch, _ in rows[pos::4]}, set(arches))
+        self.assertEqual(list(native.order(2, True, native.targets(arches, "loongarch64"))), [
+            (0, "loongarch64", "base"), (0, "loongarch64", "trial"),
+            (1, "loongarch64", "trial"), (1, "loongarch64", "base")])
+        with self.assertRaises(RuntimeError):
+            native.targets(native.ARCHES, "loongarch64")
+
+    def test_replay_scope(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            folder = root / "base"
+            folder.mkdir()
+            (folder / "glenda.img").write_bytes(b"test")
+            (folder / "slices.json").write_bytes(native.encode(dict.fromkeys(native.FOUR)))
+            log = folder / "loongarch64-0.serial"
+            log.write_bytes(sample())
+            meta = dict(boots=1, paired=False, media_arches=native.FOUR, only="loongarch64",
+                        platforms={"loongarch64": {"accelerator": "tcg"}})
+
+            def replay(arches, **changes):
+                (root / "environment.json").write_bytes(native.encode(dict(meta, **changes)))
+                with patch.object(native, "media_arches", return_value=arches):
+                    return native.replay(root)
+
+            self.assertEqual(list(replay(native.FOUR)["results"]), ["loongarch64"])
+            with self.assertRaises(RuntimeError):
+                replay(native.ARCHES)
+            for wrong in (dict(only=None), dict(only="riscv64"),
+                          dict(platforms={"loongarch64": {"accelerator": "kvm"}})):
+                with self.assertRaises(RuntimeError):
+                    replay(native.FOUR, **wrong)
+            for arch in native.ARCHES:
+                (folder / f"{arch}-0.serial").write_bytes(sample())
+            with self.assertRaises(RuntimeError):
+                replay(native.FOUR)
+            meta.update(only=None, platforms=dict.fromkeys(native.FOUR, {"accelerator": "tcg"}))
+            self.assertEqual(set(replay(native.FOUR)["results"]), set(native.FOUR))
+            # The original report contains neither scope field.
+            log.unlink()
+            del meta["media_arches"], meta["only"], meta["platforms"]["loongarch64"]
+            self.assertEqual(replay(native.ARCHES)["environment"], meta)
+            with self.assertRaises(RuntimeError):
+                replay(native.FOUR)
 
     def test_alternating_order_and_three_isa_rotation(self):
         order = list(native.order(4, True))

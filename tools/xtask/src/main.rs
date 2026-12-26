@@ -148,8 +148,12 @@ enum Action {
     GoDiagnostic(GoOptions),
     /// Build four independently loaded Go leaves for nested call diagnostics.
     GoChainDiagnostic(GoOptions),
-    /// Measure unprivileged Short and Call round trips on a separate three-ISA ESP.
-    IpcBench,
+    /// Measure unprivileged Short and Call round trips on a separate ESP.
+    IpcBench {
+        /// Include the LoongArch64 release kernel and UEFI loader.
+        #[arg(long)]
+        loongarch64: bool,
+    },
     /// Package all declared module slices.
     Pack {
         #[arg(long)]
@@ -521,11 +525,12 @@ fn run(cli: Cli) -> Result<()> {
             install_config(&root, name.as_deref().unwrap_or("default"), *force),
         );
     }
-    if matches!(cli.command, Action::IpcBench) {
-        ensure!(cli.config.is_none(), "ipc-bench uses three release presets");
+    if let Action::IpcBench { loongarch64 } = cli.command {
+        ensure!(cli.config.is_none(), "ipc-bench uses release presets");
         let mut plans = ["riscv64", "aarch64", "x86_64"]
-            .map(|arch| inputs(&root, Some(&format!("{arch}-uefi-release"))))
             .into_iter()
+            .chain(loongarch64.then_some("loongarch64"))
+            .map(|arch| inputs(&root, Some(&format!("{arch}-uefi-release"))))
             .collect::<Result<Vec<_>>>()?;
         let rev = stage(3, build::resolve_llgo(&root, cli.offline, false))?;
         let mut binaries = Vec::new();
@@ -969,7 +974,11 @@ mod tests {
         validate_media(&a, &r).unwrap();
         debug.native_bench = true;
         assert!(build::graph(&debug, true).is_err());
-        for plan in [&a, &r] {
+        let mut la = inputs(root, Some("loongarch64-uefi-release")).unwrap();
+        assert_eq!(la.config.qemu.as_ref().unwrap().cpus, Some(1));
+        la.native_bench = true;
+        validate_media(&a, &la).unwrap();
+        for plan in [&a, &r, &la] {
             let graph = build::graph(plan, true).unwrap();
             let mut commands = graph.lines().filter(|line| line.contains("native-bench"));
             let command = commands.next().unwrap();

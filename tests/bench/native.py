@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure and independently replay native user IPC inside three UEFI guests."""
+"""Measure and independently replay native user IPC inside UEFI guests."""
 
 import argparse
 import hashlib
@@ -19,8 +19,9 @@ from media import USER_CALL, USER_SHORT, media_arches
 from qemu_platform import check, firmware, firmware_paths, qemu_command
 
 IMAGE = ROOT / "target/image/glenda-ipc-bench/release/universal"
-# The native IPC workload has assembly entry points for these three ABIs.
+# Keep the original media and rotation order for existing reports.
 ARCHES = ("x86_64", "aarch64", "riscv64")
+FOUR = (*ARCHES, "loongarch64")
 MODES = ("short", "call", "call", "short")
 HEADER = re.compile(r"GLENDA:IPC_BENCH hz=([1-9][0-9]*) warmup=16 samples=128 rounds=145")
 ROW = re.compile(r"GLENDA:IPC_TICKS block=(\d+) mode=(short|call) row=(\d+) ticks=([0-9,]+)")
@@ -75,17 +76,23 @@ def parse(data):
     return dict(hz=hz, **{mode: quantiles(values) for mode, values in times.items()})
 
 
-def order(n, paired):
+def targets(arches, only):
+    check(arches in (ARCHES, FOUR), "unexpected disk ISA set")
+    check(only is None or only in arches, "requested ISA missing from disk")
+    return (only,) if only is not None else arches
+
+
+def order(n, paired, arches=ARCHES):
     """Rotate ISA order, alternating candidate-first and baseline-first boots."""
     for i in range(n):
-        for arch in ARCHES[i % len(ARCHES):] + ARCHES[:i % len(ARCHES)]:
+        for arch in arches[i % len(arches):] + arches[:i % len(arches)]:
             names = ("base", "trial") if paired else ("base",)
             for name in (names[::-1] if i % 2 else names):
                 yield i, arch, name
 
 
-def describe_image(directory):
-    check(set(media_arches(directory)) == set(ARCHES), "three-ISA disk required")
+def describe_image(directory, arches=ARCHES):
+    check(set(media_arches(directory)) == set(arches), "wrong IPC disk ISA set")
     return dict(sha256=digest(directory / "glenda.img"),
                 slices=json.loads((directory / "slices.json").read_bytes()))
 
@@ -97,7 +104,8 @@ def environment(arch):
     return dict(emulator=version, accelerator=accel, code=digest(code), variables=digest(var))
 
 
-def measure(out, images, boots, cpu):
+def measure(out, images, boots, cpu, arches=ARCHES, only=None):
+    selected = targets(arches, only)
     check(cpu in os.sched_getaffinity(0), "unavailable CPU")
     os.sched_setaffinity(0, {cpu})
     out.mkdir(parents=True, exist_ok=False)
@@ -106,14 +114,16 @@ def measure(out, images, boots, cpu):
         dest.mkdir()
         for file in ("glenda.img", "slices.json"):
             sp.run(["cp", "--sparse=always", "--reflink=auto", source / file, dest / file], check=True)
-        check(describe_image(source) == describe_image(dest), "image changed while copying")
-    platforms = {arch: environment(arch) for arch in ARCHES}
+        check(describe_image(source, arches) == describe_image(dest, arches), "image changed while copying")
+    platforms = {arch: environment(arch) for arch in selected}
     paired = len(images) == 2
     if paired:
         check(digest(out / "base/glenda.img") != digest(out / "trial/glenda.img"), "duplicate image")
     meta = dict(boots=boots, cpu=cpu, paired=paired, platforms=platforms)
+    if arches != ARCHES or only is not None:
+        meta.update(media_arches=arches, only=only)
     (out / "environment.json").write_bytes(encode(meta))
-    for i, arch, name in order(boots, paired):
+    for i, arch, name in order(boots, paired, selected):
         folder = out / name
         log = folder / f"{arch}-{i}.serial"
         with tempfile.TemporaryDirectory() as td, log.open("xb") as raw:
@@ -122,9 +132,9 @@ def measure(out, images, boots, cpu):
         check(result.returncode == 0, f"QEMU failed, see {log}")
         sample = parse(log.read_bytes())
         print(arch, i, name, "p50 ns", sample["short"]["p50"], sample["call"]["p50"], flush=True)
-    check(all(environment(arch) == platforms[arch] for arch in ARCHES), "emulator or firmware changed")
+    check(all(environment(arch) == platforms[arch] for arch in selected), "emulator or firmware changed")
     for name, source in images.items():
-        check(describe_image(source) == describe_image(out / name), "image changed during run")
+        check(describe_image(source, arches) == describe_image(out / name, arches), "image changed during run")
 
 
 def summarize(records):
@@ -136,20 +146,26 @@ def replay(out):
     meta = json.loads((out / "environment.json").read_bytes())
     n = meta["boots"]
     check(type(n) is int and 1 <= n <= 99 and type(meta["paired"]) is bool, "bad sample count")
-    check(set(meta["platforms"]) == set(ARCHES), "platform metadata")
+    # Missing scope fields denote the original full three-ISA run.
+    check(("media_arches" in meta) == ("only" in meta), "incomplete scope")
+    arches = tuple(meta.get("media_arches", ARCHES))
+    selected = targets(arches, meta.get("only"))
+    check(set(meta["platforms"]) == set(selected), "platform metadata")
+    if "loongarch64" in selected:
+        check(meta["platforms"]["loongarch64"]["accelerator"] == "tcg", "LoongArch64 requires TCG")
     groups = {}
     disks = {}
     for name in (("base", "trial") if meta["paired"] else ("base",)):
         folder = out / name
-        disks[name] = describe_image(folder)
+        disks[name] = describe_image(folder, arches)
         check({p.name for p in folder.glob("*.serial")} ==
-              {f"{a}-{i}.serial" for a in ARCHES for i in range(n)}, "unexpected log set")
+              {f"{a}-{i}.serial" for a in selected for i in range(n)}, "unexpected log set")
     if meta["paired"]:
         check(disks["base"]["sha256"] != disks["trial"]["sha256"], "duplicate image")
-        for arch in ARCHES:
+        for arch in arches:
             check(disks["base"]["slices"][arch]["loader_sha256"] ==
                   disks["trial"]["slices"][arch]["loader_sha256"], "changed loader")
-    for i, arch, name in order(n, meta["paired"]):
+    for i, arch, name in order(n, meta["paired"], selected):
         log = out / name / f"{arch}-{i}.serial"
         parsed = parse(log.read_bytes())
         groups.setdefault(arch, {}).setdefault(name, []).append(dict(**parsed, serial=digest(log)))
@@ -179,6 +195,8 @@ def main():
     run.add_argument("--boots", type=int, choices=range(1, 100), default=7, metavar="1..99")
     run.add_argument("--image", type=Path, default=IMAGE)
     run.add_argument("--compare", type=Path)
+    run.add_argument("--loongarch64", action="store_true", help="require four-ISA IPC media")
+    run.add_argument("--only", choices=FOUR, help="measure only this ISA on the selected media")
     verify = commands.add_parser("replay")
     verify.add_argument("output", type=Path)
     verify.add_argument("--sha256", required=True)
@@ -189,7 +207,7 @@ def main():
         images = {"base": args.image}
         if args.compare:
             images["trial"] = args.compare
-        measure(dest, images, args.boots, args.cpu)
+        measure(dest, images, args.boots, args.cpu, FOUR if args.loongarch64 else ARCHES, args.only)
         report.write_bytes(encode(replay(dest)))
     else:
         check(digest(report) == args.sha256, "wrong reference report")

@@ -95,7 +95,7 @@ pub fn check(plan: &Plan) -> Result<()> {
     let platform = plan.isa().platform()?;
     if plan.isa() == Isa::Loongarch64 {
         ensure!(
-            plan.config.qemu.as_ref().and_then(|q| q.cpus) == Some(1) && !plan.native_bench,
+            plan.config.qemu.as_ref().and_then(|q| q.cpus) == Some(1),
             "LoongArch64 currently supports the single-CPU UEFI configuration"
         );
     }

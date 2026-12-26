@@ -162,6 +162,24 @@ python3 -B tests/bench/native.py run target/bench/native --cpu 31 --boots 7
 python3 -B tests/bench/native.py replay target/bench/native --sha256 "$REPORT_SHA256"
 ```
 
+The default release presets and measurements cover AMD64, ARM64 and RV64.
+Add `--loongarch64` to both the build and run commands for a four-ISA disk.
+For one LoongArch64 boot on that disk, install its EDK2 firmware pair and run
+
+```sh
+cargo xtask --offline ipc-bench --loongarch64
+python3 -B tests/bench/native.py run target/bench/native-la \
+  --cpu "$CPU" --boots 1 --loongarch64 --only loongarch64
+python3 -B tests/bench/native.py replay target/bench/native-la --sha256 "$REPORT_SHA256"
+```
+
+Set `CPU` to an available logical CPU. Omit `--only loongarch64` to rotate
+through all four targets. A single-ISA report lists one measured platform
+and retains all disk slice identities. Replay reads this selection from
+the report inputs and rechecks all UEFI loaders and kernel slices. Both
+disk variants use the same output path, so retain the first image directory
+separately when building a second image.
+
 Use the digest printed by the run as `REPORT_SHA256`. For paired trials,
 pass `--image "$BEFORE"` and `--compare "$AFTER"` with separate directories
 containing `glenda.img` and `slices.json`. The runner validates the kernel
