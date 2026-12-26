@@ -45,48 +45,9 @@ func (p *page) fsStatAt(dir, path, flags uint64) int64 {
 }
 
 func (p *page) fsStatResult(user uint64, extended bool) int64 {
-	ino, mode, size, uid, gid, links, blocks, dev := p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[18]
-	length := uint64(128)
-	if extended {
-		length = 256
-	} else if p[1] == 62 {
-		length = 144
-	}
-	for i := uint64(0); i < length; i += 8 {
-		p.set(i, 0)
-	}
-	if extended {
-		p.set(0, 0x7ff|4096<<32)
-		p.set(16, links|uid<<32)
-		p.set(24, gid|mode<<32)
-		p.set(32, ino)
-		p.set(40, size)
-		p.set(48, blocks)
-		p.set(64, p[15])
-		p.set(96, p[17])
-		p.set(112, p[16])
-		p.set(128, (dev>>8)&4095|((dev&255)|((dev>>12)&0xfffff00))<<32)
-		p.set(136, 1<<32)
-	} else {
-		if ino >= 1<<40 {
-			p.set(0, 2)
-		} else {
-			p.set(0, 1)
-		}
-		if p[1] == 62 {
-			p.x86Stat(ino, mode, size, uid, gid, links, blocks, dev)
-			return p.copyout(user, 0, length)
-		}
-		p.set(8, ino)
-		p.set(16, mode|links<<32)
-		p.set(24, uid|gid<<32)
-		p.set(32, dev)
-		p.set(48, size)
-		p.set(56, 4096)
-		p.set(64, blocks)
-		p.set(72, p[15])
-		p.set(88, p[16])
-		p.set(104, p[17])
+	length := elfAt(uintptr(p[2])).packStat((*[512]uint64)(p), extended)
+	if length == 0 {
+		return -14
 	}
 	return p.copyout(user, 0, length)
 }
