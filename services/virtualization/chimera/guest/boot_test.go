@@ -9,18 +9,25 @@ import (
 	"unsafe"
 )
 
-func pointer(p []byte) uint64 { return uint64(uintptr(unsafe.Pointer(&p[0]))) }
+// Dispatch models a carrier handoff by value. Keep the backing buffer
+// outside the movable Go stack for the whole test, including callbacks.
+func pointer(t *testing.T, p []byte) uint64 {
+	var pin runtime.Pinner
+	pin.Pin(&p[0])
+	t.Cleanup(pin.Unpin)
+	return uint64(uintptr(unsafe.Pointer(&p[0])))
+}
 
 func TestLinuxEntryAndInitrdLength(t *testing.T) {
 	mem := make([]byte, ramBytes+4096)
-	ram := (pointer(mem) + 4095) &^ uint64(4095)
+	ram := (pointer(t, mem) + 4095) &^ uint64(4095)
 	img, initrd := make([]byte, 64), make([]byte, 512)
 	binary.LittleEndian.PutUint64(img[8:], 0x80000)
 	binary.LittleEndian.PutUint64(img[16:], 8192)
 	binary.LittleEndian.PutUint64(img[24:], 10)
 	copy(img[56:], "ARM\x64")
 	copy(initrd, "070701")
-	args := [16]uint64{0, ram, ramBytes, pointer(img), 64, pointer(initrd), 512, 2, 24000000, 1, 8192, 0}
+	args := [16]uint64{0, ram, ramBytes, pointer(t, img), 64, pointer(t, initrd), 512, 2, 24000000, 1, 8192, 0}
 	for _, off := range []int{8, 16, 24, 56} {
 		img[off] ^= 1
 		p := args

@@ -9,7 +9,7 @@ import (
 
 func TestPayload(t *testing.T) {
 	mem := make([]byte, ramBytes+4096)
-	ram := (pointer(mem) + 4095) &^ uint64(4095)
+	ram := (pointer(t, mem) + 4095) &^ uint64(4095)
 	roles := make([]byte, 6*32)
 	for i, k := range []uint64{1, 2, 3, 4, 6, 7} {
 		local := k
@@ -40,7 +40,7 @@ func TestPayload(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		args := [16]uint64{7, ram, ramBytes, pointer(b), uint64(len(b)), 0, mode, 1, 24000000, 1, 32768, 0, pointer(roles), 6}
+		args := [16]uint64{7, ram, ramBytes, pointer(t, b), uint64(len(b)), 0, mode, 1, 24000000, 1, 32768, 0, pointer(t, roles), 6}
 		for _, pos := range []int{0, 8, 10, 16, 24, 32, 72, 80, 88, 104, 120, 152, 175, 176} {
 			b[pos] ^= 1
 			bad := args

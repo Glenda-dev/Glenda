@@ -23,7 +23,7 @@ func reg(t *testing.T, i int, o uint64) uint32         { t.Helper(); return devi
 
 func configure(t *testing.T, index int, ram []byte) {
 	t.Helper()
-	machine = vm{ram: pointer(ram), cpus: 2, gate: 1, capacity: 32768}
+	machine = vm{ram: pointer(t, ram), cpus: 2, gate: 1, capacity: 32768}
 	if reg(t, index, 0) != 0x74726976 || reg(t, index, 4) != 2 || reg(t, index, 8) != 3-uint32(index) {
 		t.Fatal("bad MMIO identity")
 	}

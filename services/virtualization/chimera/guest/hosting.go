@@ -17,6 +17,7 @@ const (
 )
 
 type hosting struct {
+	resets                          resetLedger
 	catalog                         uint64
 	backend                         uint64
 	accepted, sealed                bool
@@ -239,7 +240,7 @@ func (m *vm) drainControl() bool {
 			return false
 		}
 	}
-	return true
+	return m.settleResets()
 }
 
 func (m *vm) control(req [64]byte, out []byte) int64 {
@@ -347,7 +348,10 @@ func (m *vm) control(req [64]byte, out []byte) int64 {
 	case 11, 15, 16, 17, 18:
 		return -1
 	case 12, 13, 14:
-		return -4
+		if b|c|d != 0 {
+			return -2
+		}
+		return k.resets.command(op, target, gen, a, out)
 	}
-	return m.deviceCommand(op, target, gen, a, b, c, d, out)
+	return m.deviceCommand(op, le64(req[8:]), target, gen, a, b, c, d, out)
 }

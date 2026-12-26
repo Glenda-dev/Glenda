@@ -87,13 +87,116 @@ static int console(uint64_t *frame, const char *msg) {
   return direct(frame, KHI_NOTIFY, 1, 1, 1, 1);
 }
 
+// Hold every reset receipt while the independent control and data queues
+// are saturated. Only the network device is reset. Device 1 and 2 retain
+// their original bindings throughout.
+struct receipt { uint64_t id, seq; };
+static struct receipt records[64];
+static unsigned filling, releasing;
+static uint64_t catalog = 1;
+static int slow_request(uint64_t *f, uint32_t op, uint64_t target,
+                        uint64_t generation, uint64_t arg) {
+  if (khi_submit(&ctx, op, target, generation, arg, 0, 0, 0))
+    return -70;
+  return direct(f, KHI_NOTIFY, 0, ctx.generation, 0, ctx.generation);
+}
+
+static int fill_records(uint64_t *f) {
+  struct khi_event event;
+  unsigned i = filling++;
+  if (i && (khi_reap(&ctx, previous) || previous[0] != ctx.published))
+    return -71;
+  if (i && i <= 64) {
+    if (previous[1] != 1 || !previous[2] ||
+        (i > 1 && previous[2] <= records[i - 2].id))
+      return -72;
+    records[i - 1] = (struct receipt){previous[2], previous[0]};
+    if (khi_event_read(&ctx, &event) || event.catalog != i + 1 ||
+        (event.pending & 80) != 80)
+      return -73;
+    catalog = event.catalog;
+  }
+  if (i <= 64)
+    return slow_request(f, KHI_DEVICE_STATE, 3, catalog, 2);
+  switch (i) {
+  case 65:
+    if ((int64_t)previous[1] != -6 || previous[2])
+      return -74;
+    return slow_request(f, KHI_DEVICE_STATE, 3, catalog, 0);
+  case 66:
+    if (previous[1] || previous[2] != 1 || previous[6] != 65)
+      return -75;
+    return slow_request(f, KHI_POLL, records[0].id, ctx.generation,
+                        records[1].seq);
+  case 67:
+    if ((int64_t)previous[1] != -4)
+      return -76;
+    return slow_request(f, KHI_CANCEL, records[0].id, ctx.generation,
+                        records[0].seq);
+  case 68:
+    if (previous[1])
+      return -77;
+    return slow_request(f, KHI_POLL, records[0].id, ctx.generation,
+                        records[0].seq);
+  case 69:
+    if (previous[1] || previous[2] != 1 || previous[6] != 2)
+      return -78;
+    return direct(f, KHI_YIELD, 0, 0, 0, 0);
+  default:
+    return -79;
+  }
+}
+
+static int free_records(uint64_t *f) {
+  unsigned i = releasing++;
+  if (i && i != 133 && (khi_reap(&ctx, previous) || previous[0] != ctx.published))
+    return -80;
+  if (i <= 128) {
+    if (i && previous[1])
+      return -81;
+    if ((i & 1) && (previous[2] != 1 || previous[3] != 1 ||
+                    previous[4] || previous[5] != 1 || previous[6] != i / 2 + 2))
+      return -82;
+    const struct receipt *r = &records[i < 128 ? i / 2 : 0];
+    return slow_request(f, i & 1 ? KHI_FORGET : KHI_POLL, r->id,
+                        ctx.generation, r->seq);
+  }
+  switch (i) {
+  case 129:
+    if ((int64_t)previous[1] != -4)
+      return -83;
+    return slow_request(f, KHI_DEVICE_STATE, 3, catalog, 2);
+  case 130:
+    if (previous[1] != 1 || previous[2] <= records[63].id)
+      return -84;
+    records[0] = (struct receipt){previous[2], previous[0]};
+    return slow_request(f, KHI_POLL, records[0].id, ctx.generation,
+                        records[0].seq);
+  case 131:
+    if (previous[1] || previous[6] != 66)
+      return -85;
+    return slow_request(f, KHI_FORGET, records[0].id, ctx.generation,
+                        records[0].seq);
+  case 132: {
+    struct khi_event event;
+    if (previous[1] || khi_event_read(&ctx, &event) || event.catalog != 66)
+      return -86;
+    return command(f, KHI_EVENT_ACK, 0, 1, event.seq, 81, ctx.reaped, 0);
+  }
+  case 133:
+    return console(f, LABEL "slow 64 Poll Forget stale checked reused=1\n");
+  default:
+    return -87;
+  }
+}
+
 // Only descriptors for the control queue are consumed. The data queues
 // and the direct entry must still make progress under full pressure.
 static int reserve_commands(unsigned count) {
   if (ctx.published != ctx.reaped || count == 0 || count > 32)
     return -50;
   for (unsigned i = 0; i < count; ++i)
-    if (khi_submit(&ctx, KHI_DEVICE_NEXT, ctx.instance, ctx.generation, 1, 0,
+    if (khi_submit(&ctx, KHI_DEVICE_NEXT, ctx.instance, ctx.generation, catalog, 0,
                    0, 0))
       return -51;
   if (count == 32 && khi_submit(&ctx, KHI_IPI, 0, 1, 1, 0, 0, 0) != -7)
@@ -149,7 +252,7 @@ static int storage(uint64_t *f) {
   case 0:
     for (unsigned i = 0; i < 4096; ++i)
       ((volatile uint8_t *)khi_view(&ctx, DISK, 4096))[i] = 0;
-    return command(f, KHI_DEVICE_NEXT, ctx.instance, ctx.generation, 1, 1, 0,
+    return command(f, KHI_DEVICE_NEXT, ctx.instance, ctx.generation, catalog, 1, 0,
                    0);
   case 1:
     if (previous[2] != 2 || previous[3] != 1 || previous[4] != 2 ||
@@ -228,7 +331,8 @@ static int full_ring(uint64_t *frame) {
       return -53;
     return direct(frame, KHI_IDLE, e.seq, 0, 0, 0);
   case 2:
-    return console(frame, LABEL "full 32 Yield Idle console progress\n");
+    return console(frame, LABEL "slow 64 NoResource Poll Cancel immutable\n" LABEL
+                   "full 32 Yield Idle console progress\n");
   case 3:
     if (khi_acquire(used + 1) != 2 || khi_reap(&ctx, previous) != -7 ||
         !(khi_visible(&ctx) & 2))
@@ -284,6 +388,14 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
       return -3;
     command_outstanding = 0;
   }
+  if (phase == 7 && filling < 70)
+    return fill_records(frame);
+#ifdef KHI_MACH
+  if (phase == 16 && releasing < 134)
+#else
+  if (phase == 14 && releasing < 134)
+#endif
+    return free_records(frame);
   if (phase == 7 && pressure < 7)
     return full_ring(frame);
 #ifdef KHI_WRAP
@@ -297,7 +409,7 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
   case 1:
     if (previous[2] != 15)
       return -4;
-    return command(frame, KHI_DEVICE_NEXT, ctx.instance, ctx.generation, 1, 0,
+    return command(frame, KHI_DEVICE_NEXT, ctx.instance, ctx.generation, catalog, 0,
                    0, 0);
   case 2:
     if (previous[2] != 1 || previous[3] != 1 || previous[4] != 3 ||
@@ -341,7 +453,7 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
   case 11:
     if (previous[2] || khi_event_read(&ctx, &event))
       return -14;
-    return command(frame, KHI_EVENT_ACK, 0, 1, event.seq, 3, ctx.reaped, 0);
+    return command(frame, KHI_EVENT_ACK, 0, 1, event.seq, 83, ctx.reaped, 0);
   case 12:
     if (khi_event_read(&ctx, &event) || event.pending)
       return -15;

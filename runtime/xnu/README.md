@@ -48,6 +48,24 @@ python3 -B tests/virtualization/khi/check.py "$out-wrap" --glenda target/cargo/d
 
 每个目录独立生成 `xnu.khp` 与 `hosted.khp`。同名前缀的 JSON 记录工作负载、后端、长度与摘要，ELF 可用于符号化。硬件入口 GPA 为 `0x40000000`，托管的预链接入口 VA 为 `0xfffffffec0000000`。XNU 的 `mach.version` 和 `mach.symbols` 分别记录上游版本与链接后符号。`mach.reachable` 列出链接入口及各引用在全局死代码删除后保留的 IR 函数，包含调度表引用，不能据此推断实际执行覆盖率。单独的 `KHI fixture` 无 Apple 代码，不参与 `XNU Mach` 通过判定。临时测试的 SHA-256 一致性校验不能代替监督者的映像批准。
 
+## 控制环和慢操作同时占满
+
+新构建的两种载荷在 JSON 中登记 `slow_records=64`。客体逐次复位虚拟网卡并保留 64 个终局，每次重查目录代次。第 65 次复位须返回 NoResource 且网卡代次不变。对首个记录使用错误 originalSeq 必须失败。终局后的 Cancel 不改写 Poll 结果。此时 64 个记录都未 Forget，客体占满控制环的 32 对描述符，直接执行 Yield、Idle 和控制台通知。Mach 路径还会在第一次任务阻塞期间再次占满控制环，独立提交两次块读并读取中断状态。最后按原序号读取并释放所有记录，旧号应失效，下次复位必须使用新号。
+
+这验证的是 64 个已终局但仍占用配额的记录。虚拟设备由单个承载者串行排空，不声称并发运行了 64 项物理设备操作。同一控制批次中对 Pending 进行 Poll、Forget 和 Cancel 的竞争由 Go 测试对两个 RAM 提供者分别验证。
+
+完整四片复验可叠加 16 位索引回绕、资源和访问探针、独立 CPU 迁移、硬件 SPI 64 专用电平。需要普通多线程 TCG。
+
+```sh
+KHI_WRAP=1 bash tools/xnu/build.sh "$out"
+python3 -B tests/virtualization/khi/check.py "$out" \
+  --glenda target/cargo/debug/glenda --offline --release --placement both \
+  --links --access-probe --resource-probe --move-probe --timeout 260 \
+  --report target/khi-mach-pressure
+```
+
+`--links` 在硬件 KHI 上只建立 kind 2 绑定。Notify 仍是 HVC 0xC6004703。报告中检查陷入与退出数相等、门铃加速命中为零、SPI 64 的上报次数为正偶数，并在退役后用旧绑定再次上报，确认收到 Stale。托管模式不选择这个硬件选项。VM1 Linux 另行覆盖 kind 1 的精确 MMIO 写门铃。
+
 ## 运行路径与移植范围
 
 * `tools/xnu/build.sh` 验证上游提交和工作树。MIG 生成内核与客户端接口。Clang 以 Apple ARM64 数据布局输出 LLVM IR。链接时保留实际入口和已启用的上游 STARTUP 记录，转成 AArch64 ELF。构建检查 VM、IPC、任务、线程、DualQ 和续执行入口，拒绝未支持的 Apple typed allocator。源码变换均在临时目录内执行。
@@ -75,8 +93,23 @@ python3 -B tests/virtualization/khi/check.py "$out-wrap" --glenda target/cargo/d
 
 同一 GMI1 产品另运行独立互操作夹具，四次均实测 32 槽占满、控制台进展和 `avail used 65535 0 1 seq=65537`。这批回绕数据只属于 KHI 夹具。要重新取得 Mach 现场结果，在上述 `check.py` 命令中使用 `"$out"`、`--placement both` 并省略 `--dev-slice`。摘要与各轮日志索引由检查器写入报告目录。
 
+### 叠加满载、跨核交接和电平绑定的四片复验
+
+后续独立重建了 `xnu-12377.121.6` 的 Mach 载荷，执行上文的 `KHI_WRAP=1` 组合命令。2026-12-26 复验使用普通 QEMU TCG 与 release，单个客体逻辑 CPU。FatELF 的四个切片经构建检查，实际开机均为 AArch64。每种管理部署在两个后端共用相同的管理包摘要。下表仅为此轮计数，宿主负载会改变交接和定时器次数。
+
+| 管理部署 | 后端 | 管理执行级 | 设备桥调用 | 0905 交接及恢复 | 托管许可 | 托管载荷内物理抢占 | 托管计费 tick |
+|---|---|---|---:|---:|---:|---:|---:|
+| kernel | 硬件 VM | EL2 | 4506 | 2383 | — | — | — |
+| kernel | 托管 | EL1 | 2486 | — | 2527 | 38 | 7653898 |
+| user | 硬件 VM | EL0 | 4511 | 2381 | — | — | — |
+| user | 托管 | EL0 | 2569 | — | 2606 | 34 | 6980850 |
+
+硬件 VM 的 Mach 内核运行在虚拟 EL1。其映像由 EL2 的 Stage 2 隔离。两次均以 0328 控制 SPI 64，经过拉高与撤线后完成解绑，退役 ID 未能再次上报。托管的 Mach 内核在受信宿主执行环境中运行，KHS1 在入口绑定受核准的能力、栈和 TLS。两个部署均观察到 22 次 execution IPC，两个外部 EL0 地址空间使用同一受控故障接收者，A 的后续 SVC 在 CPU 1 执行。外部 EL0 线程与 Mach 内部两个逻辑任务分别计数。硬件 VM 的 Stage 2 隔离性质不能推及托管内核。
+
+复验可比对本次 XNU 的 KHP1 摘要。硬件包为 `dfc3e8a4c17d19054b78be1cee11c2d53ba065d5d7205afe1bf55862b5ee6bc8`，托管包为 `80192883e0aff197545d0fe9fedc23bce58e0f6f8832307f2a797fbc546a0d49`。原始计数、管理包和日志摘要保存在 [本轮检查报告](pressure-report.json)。编译工具、版本及映像输入变化会影响产物摘要。
+
 ## 验收边界
 
-硬件模式校验 Go 交接次数非零、恢复次数相同及挂起根扫描。托管模式分别核对 EL0 故障结算和受信执行期间实际发生的物理抢占。两者均核对 KHI 事件、存储读回、任务阻塞与唤醒、时钟到期、任务退出及资源回收顺序。尚未覆盖多核迁移、Go STW 全生命周期、完整设备热撤销或 Darwin ABI。单核启动策略收到有效 Leave 后，监控器撤去 RAM 与设备回调地址，停止提供代理访问，终局和回收由监督者结算。宿主 Go 测试强制 GC 后重新投递带旧状态的计时器、设备通知、执行许可和 Leave，要求全部拒绝且监控器不变。该测试不证明客体内 Go STW。此单核引导配置没有协商慢操作及硬件通知快路径，控制环满载结果只覆盖已协商的命令。
+硬件模式校验 Go 交接次数非零、恢复次数相同及挂起根扫描。托管模式分别核对 EL0 故障结算和受信执行期间实际发生的物理抢占。两者均核对 KHI 事件、存储读回、任务阻塞与唤醒、时钟到期、任务退出及资源回收顺序。外部 EL0 程序可以跨核交接，Mach 内部任务仍限单核。硬件后端验证 Glenda 管理堆的收拢和旧回调拒绝，尚未覆盖托管 XNU 与标准 Go 收集器同时运行、真实设备热拔除或 Darwin ABI。单核启动策略收到有效 Leave 后，监控器撤去 RAM 与设备回调地址，停止提供代理访问，终局和回收由监督者结算。宿主 Go 测试强制 GC 后重新投递带旧状态的计时器、设备通知、执行许可和 Leave，要求全部拒绝且监控器不变。该测试不证明客体内 Go STW。此单核引导配置没有协商慢操作及硬件通知快路径，控制环满载结果只覆盖已协商的命令。
 
 构建还使用未裁减的上游启动、任务、线程与 IPC 源文件，结合当前机器适配模块，以 `kernel_bootstrap` 为根单独生成 `mach.bootstrap-externs`。这份清单含最终 ELF 运行库能供应的符号，未递归跟踪所有缺失模块。可用 `wc -l` 查看当前编译配置的外部依赖数量。完整路径仍需 `pmap_create_options`、`pmap_switch`、`mac_policy_init`、`workq_init` 等。本配置不运行 IOKit、BSD、平台代码签名、MACF 和 Apple 启动守护线程。诊断模块不会链接进 KHP。

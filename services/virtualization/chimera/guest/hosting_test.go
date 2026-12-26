@@ -10,11 +10,11 @@ func TestSharedBootAndControlBetweenCarriers(t *testing.T) {
 	old := HostGate
 	defer func() { HostGate = old }()
 	mem := make([]byte, ramBytes+4096)
-	ram := (pointer(mem) + 4095) &^ uint64(4095)
+	ram := (pointer(t, mem) + 4095) &^ uint64(4095)
 	payload := make([]byte, 8192)
 	payload[0] = 7
 	for _, mode := range []khi.Backend{khi.Hardware, khi.Hosted} {
-		args := [16]uint64{5, ram, ramBytes, pointer(payload), 8192, 4096, uint64(mode) - 1, 1, 24000000, 1, 32768, 0}
+		args := [16]uint64{5, ram, ramBytes, pointer(t, payload), 8192, 4096, uint64(mode) - 1, 1, 24000000, 1, 32768, 0}
 		if mode == khi.Hardware {
 			args[15] = 1
 		}
@@ -153,6 +153,7 @@ func TestSharedBootAndControlBetweenCarriers(t *testing.T) {
 		if machine.kh.seq != first+65536 || le16(page(b.Used)[2:]) != uint16(first) {
 			t.Fatal("lost absolute sequence on wrap", mode, first, machine.kh.seq)
 		}
+		checkSlowRecords(t, q, func() { direct(khi.Notify, 0, 3, 0, 3) })
 		call(khi.Timer, 0, 1, 500, 20)
 		p := [16]uint64{3, 13: 541}
 		Dispatch(p[:])

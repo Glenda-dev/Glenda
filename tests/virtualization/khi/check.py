@@ -58,7 +58,7 @@ def verify(root, stem):
     return meta
 
 
-def markers(output, mode, workload, wrap=False):
+def markers(output, mode, workload, wrap=False, slow=0):
     mach = workload == MACH
     label = b"XNU Mach: " if mach else b"KHI fixture: "
     expected = [b"GLENDA:SERVICE chimera", f"GLENDA:CHIMERA mode={mode} cpus=1".encode(),
@@ -91,6 +91,14 @@ def markers(output, mode, workload, wrap=False):
                       b"task_terminate_internal abort APC reaped A B", b"DualQ drained")]
     else:
         expected += [label + event for event in (b"task A", b"task B", b"two tasks Yield Leave")]
+    if slow:
+        if slow != 64:
+            raise RuntimeError("unexpected slow record count")
+        expected.insert(3, label + b"slow 64 NoResource Poll Cancel immutable")
+        before = expected.index(label + (b"task B wake A" if mach else b"task A"))
+        expected.insert(before, label + b"slow 64 Poll Forget stale checked reused=1")
+    elif label + b"slow 64 " in output:
+        raise RuntimeError("unaccounted slow record workload")
     if mode == "XnuHosted" and mach:
         el0 = re.search(rb"GLENDA:KHI EL0 mode=1 svc=2 resume=2,3 ext=520 decisions=(\d+) root=retired", output)
         if not el0 or int(el0[1]) < 2 or output.count(b"GLENDA:KHI EL0 mode=") != 1:
@@ -248,6 +256,9 @@ def main():
                 (root/name).write_bytes((args.images/name).read_bytes())
             images[stem] = verify(root, stem)
         workload = images["xnu"]["workload"]
+        slow = images["xnu"].get("slow_records", 0)
+        if type(slow) is not int or slow not in (0, 64) or images["hosted"].get("slow_records", 0) != slow:
+            raise ValueError("inconsistent slow record workload")
         wrap = images["xnu"].get("ring_wrap", False)
         if type(wrap) is not bool or images["hosted"].get("ring_wrap", False) is not wrap:
             raise ValueError("backends use different queue rollover profiles")
@@ -288,7 +299,7 @@ def main():
                     data = run(cmd+["-v", "--rootfs", str(root), "--boot", boot], path, args.timeout)
                     if data.count(b"VM functional clock=icount shift=1 tcg=single") != int(args.icount):
                         raise RuntimeError("incorrect functional timing configuration")
-                    calls = markers(data, mode, workload, wrap)
+                    calls = markers(data, mode, workload, wrap, slow)
                     proof = evidence(data, mode, args.dev_slice)
                     probe = b"GLENDA:RESOURCE virtual_volume=1 owners=2 versions=4 conflict=3 blocked=2 late=2 view=alive"
                     if data.count(probe)!=int(args.resource_probe):

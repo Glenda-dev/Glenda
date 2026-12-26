@@ -71,6 +71,21 @@ GLENDA:CHIMERA retired monitor_calls=105
         with self.assertRaises(RuntimeError):
             proof(data + "GLENDA:VIEW closed=1 retired=1")
 
+    def test_retained_resets(self):
+        mode = "XnuVm"
+        summary = "GLENDA:VM1 Go handoffs=245 resumes=245 suspended_scan=1"
+        full = "XNU Mach: slow 64 NoResource Poll Cancel immutable\n"
+        free = "XNU Mach: slow 64 Poll Forget stale checked reused=1\n"
+        data = "retaining EL2\n" + PRE.format(mode) + RUN + summary + "\n" + END.format(mode)
+        data = data.replace("XNU Mach: full 32 Yield",full + "XNU Mach: full 32 Yield")
+        data = data.replace("XNU Mach: task B wake",free + "XNU Mach: task B wake")
+        check.markers(data.encode(),mode,check.MACH,slow=64)
+        for bad in (data.replace(free, ""), data.replace(full, ""), data.replace(free, full)):
+            with self.assertRaises(RuntimeError):
+                check.markers(bad.encode(),mode,check.MACH,slow=64)
+        with self.assertRaises(RuntimeError):
+            check.markers(data.encode(),mode,check.MACH)
+
     def test_handoffs(self):
         mode = "XnuVm"
         summary = "GLENDA:VM1 Go handoffs=12 resumes=12 suspended_scan=1"

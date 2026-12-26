@@ -32,7 +32,7 @@ func (m *vm) deviceNext(after uint64, out []byte) int64 {
 	return 0
 }
 
-func (m *vm) deviceCommand(op uint32, id, gen, a, b, c, e uint64, out []byte) int64 {
+func (m *vm) deviceCommand(op uint32, seq, id, gen, a, b, c, e uint64, out []byte) int64 {
 	if id == 0 || id > 3 {
 		return -3
 	}
@@ -103,21 +103,7 @@ func (m *vm) deviceCommand(op uint32, id, gen, a, b, c, e uint64, out []byte) in
 			d.state = 3
 			d.status = 15
 		case 2, 3:
-			if m.kh.catalog == ^uint64(0) || d.binding == ^uint64(0) {
-				return -6
-			}
-			d.state = 4
-			// The gate is synchronous and every prior request has returned. No
-			// worker may retain staging or an in-flight queue after this point.
-			if a == 2 {
-				*d = device{binding: d.binding + 1, state: 1, irqSeq: 1}
-			} else {
-				d.state = 5
-				d.irq = 0
-				d.status = 0
-			}
-			m.kh.catalog++
-			m.publish(16, true)
+			return m.deferReset(seq, id, a, out)
 		default:
 			return -2
 		}
