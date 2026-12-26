@@ -54,6 +54,16 @@ def pack(batch, image, roots, output, ssh_mirror=None):
             (dest/target).chmod(0o400)
             check(sha(dest/target) == expected, "changed disk " + target)
         (dest/"firmware.json").write_text(json.dumps(firmware, indent=2, sort_keys=True)+"\n")
+        loong_help = ""
+        if "loongarch64" in firmware:
+            script = "prepare-loongarch64-uefi.sh"
+            shutil.copyfile(ROOT/"tools"/script, dest/script)
+            loong_help = """
+If your system lacks LoongArch64 UEFI, run `bash prepare-loongarch64-uefi.sh`
+once here after checking SHA256SUMS. It downloads and verifies the pinned
+firmware package and extracts two files under firmware/loongarch64. You may
+also pass the path of the matching .deb to prepare the pair offline.
+"""
         ssh_help = ""
         if ssh_mirror is not None:
             from ssh_session import include_packages
@@ -84,7 +94,7 @@ Use Linux with Python 3.11+, OpenSSL, e2fsprogs (debugfs, e2fsck), QEMU system e
 Set GLENDA_EDK2 to the directory containing per-platform firmware. For AMD64
 you can set GLENDA_OVMF_CODE and GLENDA_OVMF_VARS to matching 4 MiB OVMF files.
 GLENDA_X86_ACCEL defaults to tcg. Use kvm on an enabled AMD64 host.
-
+{loong_help}
 ```sh
 sha256sum -c SHA256SUMS
 {commands}

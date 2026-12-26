@@ -16,6 +16,14 @@ import trial
 
 
 class TrialTests(unittest.TestCase):
+    def test_release_platforms(self):
+        for arches in (trial.ARCHES, (*trial.ARCHES, "loongarch64")):
+            self.assertEqual(trial.architectures(dict.fromkeys(reversed(arches))), arches)
+        for bad in ([], {}, dict.fromkeys(trial.ARCHES[:2]),
+                    dict.fromkeys((*trial.ARCHES, "unknown"))):
+            with self.assertRaisesRegex(RuntimeError, "architectures"):
+                trial.architectures(bad)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

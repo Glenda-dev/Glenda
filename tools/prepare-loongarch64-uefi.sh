@@ -2,7 +2,12 @@
 # Install only the tested pflash pair. The package digest is pinned from
 # Debian's signed sid archive. No maintainer script is executed.
 set -euo pipefail
-base=$(cd "$(dirname "$0")/.." && pwd)/target/host/firmware
+here=$(cd "$(dirname "$0")" && pwd)
+if [[ -f $here/run.py && -f $here/qemu_platform.py ]]; then
+    base=$here/firmware
+else
+    base=$(cd "$here/.." && pwd)/target/host/firmware
+fi
 firmware=$base/loongarch64
 package=qemu-efi-loongarch64_2026.11+ds-1_all.deb
 digest=7fd12d2f24cd50d4aaf53c9ace88d68d75b24774acc98da7838760d64b658675

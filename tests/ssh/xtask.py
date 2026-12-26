@@ -15,13 +15,13 @@ TARGET = ROOT / "target"
 
 def run(arch, out):
     base = TARGET / "apps-work"
-    preset = arch + "-alpine"
+    preset = arch + "-linux"
     command = ["cargo", "xtask", "--offline", "--config", preset]
     # Keep compilation progress outside the PTY. The normal run command
     # must still assemble and boot the selected single-architecture disk.
     with (out / (arch + ".log")).open("xb") as log:
         subprocess.run([*command, "image"], check=True, stdout=log, stderr=subprocess.STDOUT)
-    image = TARGET / "image" / ("glenda-" + preset) / "release" / arch
+    image = TARGET / "image" / ("glenda-" + arch + "-alpine") / "release" / arch
     fixture = TARGET / "alpine" / arch / "system.ext4"
     before = digest(fixture)
     existing = set(base.glob("ssh-" + arch + "-*"))

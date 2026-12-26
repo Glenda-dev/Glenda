@@ -11,10 +11,24 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/"tools/alpine"))
 import try_glenda
-from qemu_platform import devices, firmware, kernel_args, terminal_serial
+from qemu_platform import devices, firmware, firmware_paths, kernel_args, terminal_serial
 
 
 class KernelArguments(unittest.TestCase):
+    def test_prepared_loongarch_pair_in_portable_directory(self):
+        with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {}, clear=True), \
+                patch("qemu_platform._HERE", Path(td)), patch("qemu_platform._IN_TREE", False):
+            fw = Path(td) / "firmware/loongarch64"
+            fw.mkdir(parents=True)
+            pair = fw / "QEMU_EFI.fd", fw / "QEMU_VARS.fd"
+            for path in pair:
+                path.touch()
+            self.assertEqual(firmware_paths("loongarch64"), pair)
+            with patch.dict(os.environ, {"GLENDA_EDK2": "/custom"}), \
+                    patch("qemu_platform.EDK", Path("/custom")):
+                self.assertEqual(firmware_paths("loongarch64"),
+                                 tuple(Path("/custom/loongarch64") / p.name for p in pair))
+
     def test_fw_cfg_and_init(self):
         self.assertEqual(kernel_args(), [])
         args = kernel_args("console=ttyS0,115200n8 root=/dev/vda x=1,2", verbose=True, shell=True)

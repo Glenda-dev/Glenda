@@ -7,7 +7,8 @@ EDK = Path(os.getenv("GLENDA_EDK2", "/usr/share/edk2"))
 # The source checkout may carry a local unpacked QEMU. A portable bundle
 # defaults to installed tools and never searches outside its own directory.
 _HERE = Path(__file__).resolve().parent
-_LOCAL = _HERE.parents[1] / "target/x86-host/usr" if _HERE.name == "boot" else _HERE / "x86-host/usr"
+_IN_TREE = _HERE.name == "boot" and not (_HERE / "run.py").is_file()
+_LOCAL = _HERE.parents[1] / "target/x86-host/usr" if _IN_TREE else _HERE / "x86-host/usr"
 X86_HOST = Path(os.getenv("GLENDA_X86_HOST", _LOCAL))
 PLATFORMS = {
     "loongarch64": (258, "BOOTLOONGARCH64.EFI", "QEMU_EFI.fd", "QEMU_VARS.fd"),
@@ -83,8 +84,10 @@ def firmware_paths(arch):
     fw = EDK / arch
     if arch == "loongarch64" and "GLENDA_EDK2" not in os.environ:
         choices = [fw, Path("/usr/share/qemu-efi-loongarch64")]
-        if _HERE.name == "boot":
+        if _IN_TREE:
             choices.append(_HERE.parents[1] / "target/host/firmware" / arch)
+        else:
+            choices.insert(0, _HERE / "firmware" / arch)
         fw = next((d for d in choices if (d / code).is_file() and (d / variables).is_file()), fw)
     return fw / code, fw / variables
 

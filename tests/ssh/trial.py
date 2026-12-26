@@ -26,6 +26,13 @@ ARCHES = ("aarch64", "riscv64", "x86_64")
 SIZE = 65537
 
 
+def architectures(results):
+    candidates = (*ARCHES, "loongarch64")
+    require(isinstance(results, dict) and set(results) in (set(ARCHES), set(candidates)),
+            "unexpected release architectures")
+    return tuple(a for a in candidates if a in results)
+
+
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -184,13 +191,22 @@ def negatives(root, work, args, arch):
 
 def exercise(root, work, arch, alpine):
     args = [sys.executable, "-B", root / "run.py", arch]
+    init = (root / "prepare_launch.py").is_file()
     with invocation(work, arch, "check"):
         result = run(args, "--check")
         require(result.returncode == 0 and not result.stderr and
                 result.stdout.startswith(f"{arch} verified for Alpine {alpine} with ".encode()),
                 "check failed or local firmware/emulator mismatch")
+    if init:
+        with invocation(work, arch, "init"):
+            test = Path(__file__).resolve().parents[1] / "alpine/serial_pty.py"
+            result = run([sys.executable, "-B", test, arch, "--bundle", root])
+            require(result.returncode == 0 and json.loads(result.stdout) ==
+                    dict(arch=arch, launcher="bundle", alpine=alpine, boot="init",
+                         terminal_restored=True, environment_reaped=True, status="pass"),
+                    "serial login or OpenRC check failed")
     with invocation(work, arch, "serial"):
-        serial(args, arch, alpine)
+        serial([*args, "--shell"] if init else args, arch, alpine)
     with invocation(work, arch, "binary"):
         streams(args, arch)
     with invocation(work, arch, "pty"):
@@ -200,6 +216,7 @@ def exercise(root, work, arch, alpine):
     negatives(root, work, args, arch)
     verify(root)
     return dict(check=True, serial=True, pid=1, sync_read=True, binary_bytes=SIZE,
+                **(dict(init="/sbin/init", openrc=["sysinit", "boot", "default"]) if init else {}),
                 stderr_verified=True, command_exit=37, pty_exit=23, hangup_exit=129,
                 rejected=["gpt", "apk_digest", "guest_apk"], original_files_verified=True,
                 children_and_temp_clean=True)
@@ -224,9 +241,9 @@ def main():
             main = json.loads((root / "main-public.json").read_bytes())
             alpine = main["alpine"]
             image = digest(root / "glenda.img")
-            require(re.fullmatch(r"\d+\.\d+\.\d+", alpine) and main["image"] == image
-                    and set(main["results"]) == set(ARCHES), "unexpected release")
-            results = {a: exercise(root, work, a, alpine) for a in ARCHES}
+            require(re.fullmatch(r"\d+\.\d+\.\d+", alpine) and main["image"] == image,
+                    "unexpected release")
+            results = {a: exercise(root, work, a, alpine) for a in architectures(main["results"])}
         require(digest(args.archive) == args.sha256, "source archive changed")
         report = dict(status="pass", archive_sha256=args.sha256, image_sha256=image,
                       alpine=alpine, results=results)
