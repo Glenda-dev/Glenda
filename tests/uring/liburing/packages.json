@@ -1,0 +1,22 @@
+{
+  "aarch64": {
+    "liburing-2.15-r0.apk": "d6f72b6145c3173b73512bb549356d51a98a45cef08d1ce2958d6ba048148b24",
+    "liburing-dev-2.15-r0.apk": "9b65277d1b0a0770185313064070ce1e3b4df41ee09407cf9c70e1bb6e5dc118",
+    "linux-headers-7.2.1-r0.apk": "cd00f781bfefe8d3d54c68231392e7c3d73adeb9bfa6c18a78ff6f9cb0f7f04c"
+  },
+  "loongarch64": {
+    "liburing-2.15-r0.apk": "7b77d839e2e482f7374ee178dee8f966bd49e799dca5fdf6511d14eff95e593b",
+    "liburing-dev-2.15-r0.apk": "5ee84ffb1d586dfdde4eceb2cab5f8df743ca85c92463332c4bf5fe7f48d257f",
+    "linux-headers-7.2.1-r0.apk": "3efd134acfbef25a551d8c62d1e8a51a61f664b34228be6f9d5c0b6cbca1305f"
+  },
+  "riscv64": {
+    "liburing-2.15-r0.apk": "e2b3ac728ff01a9e26877a93c5da6dabc0e3fa24770cc7d8bdb0f476465b8ce6",
+    "liburing-dev-2.15-r0.apk": "d7c78ccd6e596639ec3ed3ae337a52d4645c73593ba5f681577b24dd0592c903",
+    "linux-headers-7.2.1-r0.apk": "26236178e1f7b8f007cf47741c333b7e96a3ec1adecd36e3ea33bc1d8d9a3c53"
+  },
+  "x86_64": {
+    "liburing-2.15-r0.apk": "dddaf5f9138914c0e4208acc0032b94c98e90ab8afb399c2c2b28a5114a0b4b0",
+    "liburing-dev-2.15-r0.apk": "4f9329e4c5e47d906d6733e58c29e76ab4a06460a7a8109134102f6e9cca885f",
+    "linux-headers-7.2.1-r0.apk": "45e0d4df3e4002122c953d0af6e208f1e8369fc6c88c67138400b87f871fd54b"
+  }
+}

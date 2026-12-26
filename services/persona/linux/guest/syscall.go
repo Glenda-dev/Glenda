@@ -131,6 +131,10 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		}
 		return r
 	case 19:
+		// High flag bits are internal to the resident gate.
+		if b>>32 != 0 {
+			return -22
+		}
 		return p.files(34, a, b, 0, 0)
 	case 20:
 		return p.files(35, a, 0, 0, 0)
@@ -317,6 +321,10 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		return p.times(t, a)
 	case 165:
 		return p.rusage(t, a, b)
+	case 425:
+		return p.ringSetup(t, uint64(uint32(a)), b)
+	case 426:
+		return p.ringEnter(t, uint64(uint32(a)), uint64(uint32(b)), uint64(uint32(c)), uint64(uint32(d)), e, f)
 	case 424:
 		return p.pidfdSignal(a, b, c, d)
 	case 434:

@@ -87,7 +87,11 @@ func (p *page) mmapFile(t *task, addr, n, prot, flags, fd, offset uint64) int64 
 		if int64(offset) < 0 || offset+size > 1<<63 {
 			return -75
 		}
-		if p.files(17, fd, 0, 0, 0) != 2 {
+		kind := p.files(17, fd, 0, 0, 0)
+		if kind == ringKind {
+			return p.ringMap(addr, n, prot, flags, offset)
+		}
+		if kind != 2 {
 			return -9
 		}
 		mode = 3

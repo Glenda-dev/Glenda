@@ -206,8 +206,19 @@ func (t *task) close(p *page, num uint64) uint64 {
 	if o.kind == regular {
 		dropLocks(p[21], o.inode)
 	}
+	index := f.index
 	f.index = 0
 	f.cloexec = false
+	if o.kind == ringKind && o.owner == p[21] && o.refs != 0 {
+		// A foreign fork reference must not preserve the old owner slot
+		// when its last local alias disappears.
+		for i := range t.files {
+			if t.files[i].index == index {
+				return 0
+			}
+		}
+		o.owner, o.offset = 0, 8
+	}
 	return 0
 }
 
@@ -215,8 +226,8 @@ func release(p *page, index uint16) uint64 {
 	o := &objects[index]
 	if o.refs == 1 {
 		var rc uint64
-		if o.kind == pidKind {
-			// No VFS reference; the PID remains a stable identity after reap.
+		if o.kind == pidKind || o.kind == ringKind {
+			// Anonymous handles have no VFS reference.
 		} else if o.kind == epollKind {
 			pollSets[o.inode].active = false
 		} else if o.pty() {
@@ -485,6 +496,15 @@ func Entry(op, arg uint64) uint64 {
 	case 39:
 		return t.pidfd(p, a, b)
 	case 34:
+		if b>>62 == 1 && c == 0 && d == 0 {
+			return p.updateRing(slot, a, b&^(1<<62))
+		}
+		if a == 0 && b == 1<<63 && c == 0 && d == 0 {
+			return t.ringFD(p, slot)
+		}
+		if c != 0 || d != 0 {
+			return invalid
+		}
 		return t.eventfd(a, b, slot)
 	case 35:
 		return t.epollCreate(a, slot)
@@ -552,6 +572,13 @@ func Entry(op, arg uint64) uint64 {
 			}
 		}
 		for i := uint64(0); i < limit; i++ {
+			if op == 15 {
+				// Even a non-CLOEXEC alias loses its mapping at address-space commit.
+				o := &objects[t.files[i].index]
+				if o.kind == ringKind && o.owner == slot {
+					o.owner, o.offset = 0, 8
+				}
+			}
 			if op == 16 || t.files[i].cloexec {
 				if rc := t.close(p, i); int64(rc) < 0 {
 					return rc
@@ -698,6 +725,9 @@ func Entry(op, arg uint64) uint64 {
 		}
 		return o.inode
 	case 17:
+		if o.kind == ringKind {
+			p[8], p[9] = o.generation<<16|uint64(t.files[a].index), o.inode
+		}
 		return o.kind
 	}
 	return notImplemented

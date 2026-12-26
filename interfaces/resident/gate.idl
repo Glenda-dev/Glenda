@@ -157,6 +157,7 @@ protocol UnixFiles {
     14 fork_table(slot u64) -> u64
     15 exec_table(path_len u64, argv_len u64, env_len u64) -> u64
     16 drop_table() -> u64
+    // Ring kind 11 also returns description key and table slot in words 8..9.
     17 kind(fd u64) -> u64
     18 read_at(fd u64, count u64, offset u64) -> u64
     19 write_at(fd u64, count u64, offset u64, append_flags u64) -> u64
@@ -174,6 +175,10 @@ protocol UnixFiles {
     31 socket_handle(fd u64) -> u64
     32 flock(fd u64, operation u64) -> u64
     33 record_lock(fd u64, command u64) -> u64
+    // A flags word of 1<<63 with value zero reserves a ring fd and
+    // returns its key and slot as in kind(). User eventfd flags are u32.
+    // With flags (1<<62)|level, value is an owned ring key. Level
+    // contains POLLIN/POLLOUT or only POLLERR. No user pointers cross.
     34 event_counter(value u64, flags u64) -> u64
     35 event_poll(flags u64) -> u64
     36 event_control(fd u64, operation u64, target u64) -> u64

@@ -25,6 +25,9 @@ func (p *page) epollWait(t *task, fd, ptr, count, millis, mask, size uint64) int
 }
 
 func (p *page) scanEvents(t *task, fd, ptr, count uint64, millis int32) int64 {
+	if rc := p.refreshRings(); rc < 0 {
+		return rc
+	}
 	if millis > 0 && t.deadline == 0 {
 		t.deadline = p.now() + uint64(millis)*1000000
 	}

@@ -36,7 +36,7 @@ var waiting, changedIO uint64
 // Only registrations already present at publication need an early probe.
 func notifyIO(n uint64) {
 	switch n {
-	case 2, 24, 25, 29, 56, 57, 63, 64, 65, 66, 68, 70, 71, 74, 76, 129, 130, 131, 286, 287, 202, 203, 206, 207, 210, 211, 212, 221, 242, 243, 269:
+	case 215, 222, 226, 426, 436, 2, 24, 25, 29, 56, 57, 63, 64, 65, 66, 68, 70, 71, 74, 76, 129, 130, 131, 286, 287, 202, 203, 206, 207, 210, 211, 212, 221, 242, 243, 269:
 		changedIO |= waiting
 	}
 }
@@ -217,6 +217,9 @@ func (p *page) pollFDs(t *task, ptr, count, timeout, mask, size uint64) int64 {
 }
 
 func (p *page) scanPoll(ptr, count, generation, mode uint64) int64 {
+	if rc := p.refreshRings(); rc < 0 {
+		return rc
+	}
 	ready := int64(0)
 	for i := uint64(0); i < count; i++ {
 		dest := ptr + 8*i
@@ -276,6 +279,7 @@ func (p *page) filterWaits(mask, pending, epoch uint64) (uint64, uint64) {
 	if p.call(12, 4, candidates, changedIO, 0, 0) < 0 {
 		return mask, 0
 	}
+	changed := changedIO
 	changedIO &^= candidates
 	runnable, next, now := p[8], p[9], p[10]
 	// Only passive signal/child waits may accompany a longer sleep.
@@ -289,6 +293,10 @@ func (p *page) filterWaits(mask, pending, epoch uint64) (uint64, uint64) {
 		switch t.waitnr {
 		case 56: // A FIFO peer opened after this thread began waiting.
 			if t.fifoEpoch != fifoEpoch {
+				continue
+			}
+		case 426:
+			if changed&bit != 0 {
 				continue
 			}
 		case 4: // io_getevents: a completion or destruction wakes the waiter.

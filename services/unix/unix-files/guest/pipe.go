@@ -56,6 +56,17 @@ func (o *description) level(p *page, events, slot uint64) uint64 {
 		return events
 	}
 	switch o.kind {
+	case ringKind:
+		if o.owner == 0 {
+			return 8
+		}
+		if tableOwner[slot] != 0 {
+			slot = tableOwner[slot]
+		}
+		if slot != o.owner {
+			return ^uint64(0)
+		}
+		return o.offset & (events | 8)
 	case signalKind:
 		if events&1 == 0 {
 			return 0

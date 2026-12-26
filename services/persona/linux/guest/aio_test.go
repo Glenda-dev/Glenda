@@ -19,6 +19,9 @@ var aioHost struct {
 
 //go:linkname aioGate glenda_gate
 func aioGate(_, h, op, a, b, c, d uint64) uint64 {
+	if ringGate != nil {
+		return ringGate(h, op, a, b, c, d)
+	}
 	s := &aioHost
 	if h == 0 {
 		switch op {

@@ -125,6 +125,7 @@ func (p *page) cloneTask(t *task, flags, stack, ptid, tls, ctid uint64, resetHan
 	}
 	child.usage = accounting{}
 	child.aioWait, child.aioDone = 0, 0
+	child.ringWait, child.ringDone = 0, 0
 	child.leader, child.tgid = owner, 0
 	child.futexAddr, child.futexMask, child.awoken = 0, 0, false
 	child.exiting, child.blocked, child.waitnr = false, false, 0

@@ -191,6 +191,7 @@ func (p *page) beforeCut(owner, start, end uint64, need int) int64 {
 	return p.syncViews(owner, start, end)
 }
 func (p *page) cutViews(owner, start, end uint64) int64 {
+	p.cutRings(owner, start, end)
 	if rc := p.cutShm(owner, start, end); rc < 0 {
 		return rc
 	}
@@ -278,6 +279,12 @@ func (p *page) protectViews(owner, start, n, prot uint64) int64 {
 	}
 	if r := p.core(3, start, round(n), prot, 0); r < 0 {
 		return r
+	}
+	for i := range rings[owner] {
+		ctx := &rings[owner][i]
+		if ctx.ring != 0 && !ctx.revoked && start <= ctx.ring && ctx.ring < start+round(n) {
+			p.publishRing(ctx, ctx.level(p.ringHeader(ctx)))
+		}
 	}
 	if viewCount[owner] != 0 && prot&2 != 0 {
 		for i := range views {

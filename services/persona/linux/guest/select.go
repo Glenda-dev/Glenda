@@ -43,6 +43,9 @@ func (p *page) select6(t *task, count, read, write, except, timeout, arg uint64)
 }
 
 func (p *page) selectSets(t *task, count, read, write, except uint64) int64 {
+	if rc := p.refreshRings(); rc < 0 {
+		return rc
+	}
 	ptr := [3]uint64{read, write, except}
 	events := [3]uint64{0x19, 0xc, 2}
 	var sets [3][16]uint64
