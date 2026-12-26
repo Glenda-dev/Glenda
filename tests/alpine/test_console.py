@@ -1,0 +1,35 @@
+"""Synthetic interleavings of raw syscall traces and shell input boundaries."""
+import unittest
+
+from console import command_interval
+
+
+class CommandIntervalTests(unittest.TestCase):
+    trace = b"GLENDA:TRACE t=1 a=64 b=0xa c=0x5678 d=0x4\r\n"
+    shell = b"apk update\r\nv3.25.1 ok\r\nG_0123456789=0\r\n/ # "
+
+    def interval(self, left, right, first, last):
+        raw = b"/ # " + left + self.shell + right + b"next"
+        rows = [dict(offset=len(b"/ # ")+first,
+                     data="apk update; printf '\\n%s=%s\\n' G_0123456789 \"$?\"\n"),
+                dict(offset=len(b"/ # ")+len(left)+len(self.shell)+last, data="next")]
+        return command_interval(rows, raw, "apk update")
+
+    def test_trace_across_either_boundary(self):
+        for i in range(len(self.trace)+1):
+            with self.subTest(cut=i):
+                text, status = self.interval(self.trace, self.trace, i, len(self.trace)-i)
+                self.assertEqual(text, self.shell.replace(b"\r", b"").decode())
+                self.assertEqual(status[1], "0")
+
+    def test_do_not_strip_ordinary_or_incomplete_trace_output(self):
+        first = b"GLENDA:TRACE t=1 a=64 b=0xa c=bad d=0x4\n"
+        last = b"GLENDA:TRACE t=1 a=64"
+        text, _ = self.interval(first, last, first.index(b"d="), len(last))
+        self.assertTrue(text.startswith("d=0x4\n"))
+        self.assertTrue(text.endswith(last.decode()))
+
+    def test_exit_cannot_come_from_outside_the_interval(self):
+        self.shell = b"apk update\r\n"
+        with self.assertRaisesRegex(RuntimeError, "command exit"):
+            self.interval(self.trace, self.trace+b"G_0123456789=0\n", 0, 10)

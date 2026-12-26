@@ -60,6 +60,18 @@ def clean(data):
     return ANSI.sub(b"", TRACE.sub(b"", data)).replace(b"\r", b"")
 
 
+def spanning_trace(raw, offset):
+    """Return a complete trace only when the recorded offset cuts through it."""
+    prefix = b"GLENDA:TRACE "
+    line = raw.rfind(b"\n", 0, offset) + 1
+    start = raw.rfind(prefix, line, offset + len(prefix) - 1)
+    if start >= 0:
+        match = TRACE.match(raw, start)
+        if match and match.start() < offset < match.end():
+            return match
+    return None
+
+
 def command_interval(inputs, raw, command):
     """Locate one guest command and its tagged exit in the raw serial stream.
 
@@ -76,6 +88,13 @@ def command_interval(inputs, raw, command):
     end = inputs[i+1]["offset"] if i+1 < len(inputs) else len(raw)
     require(type(start) is int and type(end) is int and 0 <= start < end <= len(raw),
             "invalid serial interval")
+    # The sender records the receive buffer length, which can fall anywhere
+    # inside a trace. Live command output strips that trace as a single record.
+    # Never extend either boundary or discard a partial, unrecognized line.
+    if trace := spanning_trace(raw, start):
+        start = trace.end()
+    if trace := spanning_trace(raw, end):
+        end = trace.start()
     text = clean(raw[start:end]).decode(errors="replace")
     exits = list(re.finditer("^" + tag + r"=(\d+)$", text, re.M))
     require(len(exits) == 1, "missing or repeated command exit")
