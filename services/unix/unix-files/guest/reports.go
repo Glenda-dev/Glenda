@@ -17,8 +17,7 @@ func (o *description) status(p *page, off, count uint64) uint64 {
 	case procTaskInfo, procTaskMounts:
 		op = viewsMounts
 		p[17] = 0
-		for j := uint64(0); j < 8; j++ {
-
+		for j := uint64(0); j < mountCount; j++ {
 			if p.mounted(j) {
 				p[17] |= (16 | mountFlags[j]) << (j * 5)
 			}

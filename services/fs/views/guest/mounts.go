@@ -3,20 +3,24 @@ package guest
 func (p *page) mounts(info bool, length, flags uint64) uint64 {
 	b := p.data()
 	pos := uint64(0)
-	for j := uint64(0); j < 8; j++ {
+	for j := uint64(0); j < mountCount; j++ {
 		options := flags >> (5 * j) & 31
 		if options&16 == 0 {
 			continue
 		}
 		path, kind, source, _ := mountPoint(j)
 		if info {
-			pos = b.decimal(pos, j+1)
-			parent := uint64(1)
+			id, parent := j+1, uint64(1)
+			if j == lockMount {
+				// Keep mount ID 9 for the existing root bind. /run is ID 6.
+				id, parent = 10, runMount+1
+			}
+			pos = b.decimal(pos, id)
 			if j == 4 || j == 6 {
 				parent = 4
 			}
 			pos = b.decimal(b.text(pos, " "), parent)
-			pos = b.decimal(b.text(pos, " 0:"), j+1)
+			pos = b.decimal(b.text(pos, " 0:"), id)
 			pos = b.text(pos, " / ")
 		} else {
 			pos = b.text(b.text(pos, source), " ")

@@ -76,7 +76,9 @@ func Entry(op, arg uint64) uint64 {
 		}
 	}
 	if mount {
-		if length >= 4096 || flags>>40 != 0 {
+		// A nested tmpfs record requires both its own present bit and /run.
+		lock := flags >> (5 * lockMount)
+		if length >= 4096 || flags>>(5*mountCount) != 0 || lock != 0 && (lock&16 == 0 || flags&(16<<(5*runMount)) == 0) {
 			return invalid
 		}
 		n = p.mounts(base == procTaskInfo, length, flags)

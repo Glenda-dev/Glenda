@@ -3,11 +3,14 @@ package guest
 // Bootstrap mounts are live from the first namespace lookup. Mount updates
 // are restricted to the root user and the volumes provided by this service.
 var unmounted uint64
-var mountFlags [8]uint64
+var mountFlags [mountCount]uint64
 
 var tmpMounted bool
 
 func (p *page) mounted(i uint64) bool {
+	if i == lockMount {
+		return p.ram().node(lockRoot) != nil
+	}
 	return unmounted&(1<<i) == 0 && (i < 5 || p.ram() != nil) && (i != 7 || tmpMounted)
 }
 func (p *page) mount(op, targetLen, typeLen, flags uint64) uint64 {
@@ -26,7 +29,7 @@ func (p *page) mount(op, targetLen, typeLen, flags uint64) uint64 {
 		}
 		return p.bindRoot(targetLen)
 	}
-	for i := uint64(0); i < 8; i++ {
+	for i := uint64(0); i < mountCount; i++ {
 		path, kind, _, node := mountPoint(i)
 		if !b.matches(0, targetLen, path) {
 			continue
@@ -38,7 +41,7 @@ func (p *page) mount(op, targetLen, typeLen, flags uint64) uint64 {
 			if !p.mounted(i) {
 				return invalid
 			}
-			if i == 0 || i == 3 && (p.mounted(4) || p.mounted(6)) {
+			if i == 0 || i == runMount && p.mounted(lockMount) || i == 3 && (p.mounted(4) || p.mounted(6)) {
 				return busy
 			}
 			for j := 1; j < len(objects); j++ {
@@ -78,6 +81,14 @@ func (p *page) mount(op, targetLen, typeLen, flags uint64) uint64 {
 		}
 		if flags&32 == 0 && p.mounted(i) {
 			return busy
+		}
+		if i == lockMount && flags&32 == 0 {
+			if !p.mounted(runMount) {
+				return noEntry
+			}
+			if rc := p.ram().mountLock(b, p[19]); rc != 0 {
+				return rc
+			}
 		}
 		if i == 7 {
 			tmpMounted = true
@@ -119,8 +130,11 @@ func (p *page) inVolume(id, node uint64) bool {
 func (p *page) volumeFlags(id uint64) uint64 {
 	if id >= ramBase {
 		root := p.ram().volume(id)
+		if root == lockRoot {
+			return mountFlags[lockMount]
+		}
 		if root >= runRoot && root <= tmpRoot {
-			return mountFlags[5+root-runRoot]
+			return mountFlags[runMount+root-runRoot]
 		}
 	}
 	if id < devNull {

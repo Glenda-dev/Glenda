@@ -102,6 +102,11 @@ const (
 	runRoot     = ramBase + 1
 	shmRoot     = ramBase + 2
 	tmpRoot     = ramBase + 3
+	// Slot zero cannot be a named hash entry. Its full inode number is nonzero.
+	lockRoot   = ramBase
+	runMount   = 5
+	lockMount  = 8
+	mountCount = lockMount + 1
 )
 
 func mountPoint(i uint64) (string, string, string, uint64) {
@@ -116,12 +121,14 @@ func mountPoint(i uint64) (string, string, string, uint64) {
 		return "/dev", "devtmpfs", "dev", devRoot
 	case 4:
 		return "/dev/pts", "devpts", "devpts", devPts
-	case 5:
+	case runMount:
 		return "/run", "tmpfs", "tmpfs", runRoot
 	case 6:
 		return "/dev/shm", "tmpfs", "shm", shmRoot
 	case 7:
 		return "/tmp", "tmpfs", "tmpfs", tmpRoot
+	case lockMount:
+		return "/run/lock", "tmpfs", "tmpfs", lockRoot
 	}
 	return "", "", "", 0
 }

@@ -2,7 +2,7 @@ package guest
 
 import "unsafe"
 
-// /run and /dev/shm share a bounded 16 MiB volatile grant. Each file owns
+// All tmpfs mounts share a bounded 16 MiB volatile grant. Each file owns
 // a chain of zero-initialized pages. A directory entry can be a second name
 // for a node. Objects survive unlink while a descriptor or cwd holds them.
 const (
@@ -15,10 +15,11 @@ type ramNode struct {
 	name                                                                                            [255]byte
 }
 type ramFS struct {
-	ready bool
-	nodes [2048]ramNode
-	next  [3801]uint16
-	data  [3800][4096]byte
+	ready       bool
+	coveredLock uint64
+	nodes       [2048]ramNode
+	next        [3801]uint16
+	data        [3800][4096]byte
 	// Only named entries are indexed. A chain holds entry slots, never
 	// hard-link targets. Slot zero terminates each chain.
 	heads    [2048]uint16
@@ -51,7 +52,7 @@ func (p *page) ram() *ramFS {
 	return r
 }
 func (r *ramFS) node(id uint64) *ramNode {
-	if r == nil || id <= ramBase || id >= ramBase+uint64(len(r.nodes)) {
+	if r == nil || id < ramBase || id >= ramBase+uint64(len(r.nodes)) {
 		return nil
 	}
 	n := &r.nodes[id-ramBase]
@@ -67,6 +68,22 @@ func (r *ramFS) volume(id uint64) uint64 {
 	return r.node(id).volumeID
 }
 
+// Keep the covered directory and its subtree in /run. Only lookups and
+// enumeration of that single name cross the temporary mount.
+func (r *ramFS) mountLock(b *buffer, now uint64) uint64 {
+	id := r.find(runRoot, b, uint64(len("/run/")), uint64(len("lock")))
+	if id == 0 {
+		return noEntry
+	}
+	dir := r.node(r.target(id))
+	if dir == nil || dir.mode&0170000 != 0040000 {
+		return notDir
+	}
+	r.coveredLock = id
+	r.nodes[0] = ramNode{parent: runRoot, volumeID: lockRoot, mode: 0041777, links: 2, ctime: now, mtime: now, atime: now}
+	return 0
+}
+
 // An unmounted temporary filesystem is discarded only after every open
 // description and cwd has left it. Other volumes share the allocator.
 func (r *ramFS) discard(root uint64) {
@@ -78,6 +95,11 @@ func (r *ramFS) discard(root uint64) {
 		r.detach(uint16(j))
 		r.resize(n, 0)
 		*n = ramNode{}
+	}
+	if root == lockRoot {
+		r.nodes[0] = ramNode{}
+		r.coveredLock = 0
+		return
 	}
 	n := r.node(root)
 	n.links, n.uid, n.gid = 2, 0, 0
@@ -159,6 +181,9 @@ func (r *ramFS) find(parent uint64, b *buffer, start, size uint64) uint64 {
 	return 0
 }
 func (r *ramFS) target(id uint64) uint64 {
+	if id != 0 && id == r.coveredLock {
+		return lockRoot
+	}
 	if id != 0 && r.nodes[id-ramBase].target != 0 {
 		return r.nodes[id-ramBase].target
 	}
@@ -271,6 +296,9 @@ func (r *ramFS) free(n *ramNode) {
 	}
 }
 func (r *ramFS) removable(id uint64, dir bool) uint64 {
+	if id != 0 && id == r.coveredLock {
+		return busy
+	}
 	if id == 0 {
 		return noEntry
 	}
@@ -450,6 +478,9 @@ func (r *ramFS) operate(p *page, op, id, arg, count, extra uint64) uint64 {
 	case 11:
 		if entry == 0 {
 			return noEntry
+		}
+		if entry == r.coveredLock {
+			return busy
 		}
 		if extra == 0 || extra > 255 {
 			return invalid

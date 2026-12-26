@@ -369,8 +369,8 @@ func (p *page) directoryPath(cur, root, capacity uint64) uint64 {
 			}
 			break
 		}
-		if cur == procRoot || cur == devRoot || cur == sysRoot || cur == runRoot || cur == shmRoot || cur == tmpRoot {
-			for j := uint64(1); j <= 7; j++ {
+		if cur == procRoot || cur == devRoot || cur == sysRoot || cur == runRoot || cur == shmRoot || cur == tmpRoot || cur == lockRoot {
+			for j := uint64(1); j < mountCount; j++ {
 				path, _, _, node := mountPoint(j)
 				if node != cur {
 					continue
