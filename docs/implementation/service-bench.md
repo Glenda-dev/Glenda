@@ -136,6 +136,77 @@ for round in final paired; do
 done
 ```
 
+## 目录快照分组比较
+
+保留 `b7b50b5` 的逐字比较（A）。[试验补丁](../../tests/selfhost/variants/leaf-quad.patch)（C）每次取四对 64 位字，分别异或后按位或，128 组全部相等才命中。仍比较完整的 4096 字节，任何差异都回到原有 CRC 校验。测试覆盖两处相同位同时翻转、快照尾部过期和重新挂载。RV64 和 AMD64 的 LLGo 产物每组仍有四次条件比较。
+
+### 宿主与来宾
+
+宿主 AMD64 原生 Go 1.27.5 在 CPU 43 上按 A C C A 运行 DirectoryCRC，每次三轮，每轮 100 ms。各版合并六轮后取中位数，单位为 ns/次。单块 387.15 → 320.80，双块 386.75 → 324.80，三块轮转 391.80 → 328.75，九块淘汰 3432 → 3430，顺序 128 块 3425.50 → 3452。前三项快了 16.0% 至 17.1%。这项测试只计块校验。
+
+来宾沿用上文的五项路径操作和权限、重建检查。两版的 72 个服务模块中只有三个 ext4 模块改变，三份内核、三份 EFI 和绑定表相同。固定宿主 CPU 43，QEMU 11.2.0 TCG 单核、2 GiB 内存，每次使用独立的 Alpine 3.25.1 卷。依次测 RV64、AMD64、ARM64，各串行执行两组 A C C A。每次启动每项预热一次，再取五个样本，每个样本累计 120 次操作。共 24 次启动、600 个计时样本、72,000 次操作。各次关机后均通过 `e2fsck -fn` 和串口回放。
+
+每格为 A → C 的 µs/次。每次启动先取五个累计纳秒数的中位数，除以 120,000，再按架构和版本取四次启动的中位数。
+
+| 架构 | stat /bin/sh | stat 库 | 缺失 | openat 加 close | 深层缺失 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| RV64 | 185.75 → 198.31 | 135.18 → 141.61 | 99.89 → 105.68 | 148.74 → 158.05 | 114.01 → 121.26 |
+| AMD64 | 228.72 → 228.42 | 195.68 → 194.84 | 153.06 → 152.22 | 253.24 → 250.30 | 166.96 → 165.44 |
+| ARM64 | 277.51 → 271.89 | 223.25 → 219.70 | 187.20 → 187.48 | 292.56 → 290.46 | 212.96 → 214.94 |
+
+RV64 各项都有四对相邻启动中的三对变快，但按版本汇总却慢了 4.75% 至 6.76%。基线各项的极差占中位数的 25.70% 至 33.62%。AMD64 快了 0.13% 至 1.16%。作为对照，ARM64 在硬件 CRC 可用时绕过快照，各项变化仍有 −2.03% 至 +0.93%。本次测量无法确认分组比较能稳定缩短来宾路径操作耗时。
+
+[原始计时与 SHA-256](leaf-compare.json) 按启动顺序保存。宿主 `ns_per_op` 为每次操作纳秒数，来宾 `total_ns` 为每个样本的累计纳秒数。`replay_sha256` 对应下文独立回放输出的完整 JSON 字节（含末尾换行）。每次都核对初次运行的 JSON 和独立回放结果，排除 debugfs 的输出前缀。回放重建探针并检查串口记录，不重新运行文件系统检查。重新构建和启动会改变部分摘要。
+
+### 复现实验
+
+在仓库根目录执行 Bash，需有基线提交、离线工具链、签名密钥、固件和[三架构 Alpine 夹具](alpine.md)。两版介质共用构建目录，所有测试输出留在私有临时目录。
+
+```bash
+set -euo pipefail
+umask 077
+D=$(mktemp -d "$PWD/target/leaf-compare.XXXXXX")
+P="$PWD/tests/selfhost/variants/leaf-quad.patch"
+base=b7b50b5aadebe64c69b9a794e846cd69b523bb31
+for v in A C; do
+    git init -q "$D/$v"
+    git archive "$base" | tar -x -C "$D/$v"
+done
+git -C "$D/C" apply --unidiff-zero "$P"
+for v in A C; do (cd "$D/$v" && go test -count=1 ./services/fs/ext4/...); done
+for v in A C C A; do
+    (cd "$D/$v" && GOMAXPROCS=1 taskset -c 43 go test ./services/fs/ext4/guest \
+        -run '^$' -bench '^BenchmarkDirectoryCRC$' -count=3 -benchtime=100ms)
+done
+mkdir -p "$D/A/target/host"
+for f in keys llgo tools; do ln -s "$PWD/target/host/$f" "$D/A/target/host/$f"; done
+export GLENDA_X86_HOST="$PWD/target/x86-host/usr"
+ln -s "$PWD/target/x86-host" "$D/A/target/x86-host"
+cp -ar --reflink=auto target/alpine "$D/A/target/"
+export GLENDA_LLGO_REV=36993b18d86e4b77221249972831fdeec2773038
+export CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=3 GLENDA_BUILD_JOBS=2
+export GOMAXPROCS=2 GOMEMLIMIT=720MiB GOFLAGS=-p=1 GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local
+cd "$D/A"
+for v in A C; do
+    if [[ $v == C ]]; then git apply --unidiff-zero "$P"; fi
+    cargo xtask --offline media riscv64-alpine aarch64-alpine x86_64-alpine
+    cp -a target/image/glenda-alpine/release/universal "$D/media-$v"
+    cp -a target/bin "$D/media-$v/"
+done
+for a in riscv64 x86_64 aarch64; do
+    i=0
+    for v in A C C A A C C A; do
+        ((++i))
+        out="$D/$a-$i-$v"
+        args=("$a" --image "$D/media-$v" --output "$out")
+        taskset -c 43 python3 -B tests/selfhost/path.py "${args[@]}" >"$out.raw"
+        taskset -c 43 python3 -B tests/selfhost/path.py "${args[@]}" --replay >"$out.json"
+        sed -n '/^{$/,$p' "$out.raw" | cmp - "$out.json"
+        sha256sum "$out.json"
+    done
+done
+```
+
 ## tmpfs 目录项查找
 
 [UnixFiles](../../services/unix/unix-files/guest/tmpfs.go) 原先从第 4 槽起依次检查目录项。找不到名字时要读完 2044 个槽。新布局用 2048 个桶和两组前后索引组成双向链，每组 2048 个 uint16。桶索引按父目录和名字计算，每次匹配仍核对父目录、名字长度和全部字节。链保存目录项槽号，找到后再解析硬链接、读取实时元数据。没有缓存权限判断、查找失败结果或路径解析结果。

@@ -1,0 +1,48 @@
+diff --git a/services/fs/ext4/guest/leaf_test.go b/services/fs/ext4/guest/leaf_test.go
+index d9dd431..a37a41a 100644
+--- a/services/fs/ext4/guest/leaf_test.go
++++ b/services/fs/ext4/guest/leaf_test.go
+@@ -44,0 +45,29 @@ func TestLeafSnapshot(t *testing.T) {
++	// Equal bit flips in two lanes would cancel in an XOR reduction.
++	for x := 0; x < 4; x++ {
++		for y := x + 1; y < 4; y++ {
++			for _, start := range []int{block / 8, 2*block/8 - 4} {
++				a[start+x] ^= 1
++				a[start+y] ^= 1
++				if valid() {
++					t.Fatalf("accepted paired corruption at words %d and %d", start+x, start+y)
++				}
++				a[start+x] ^= 1
++				a[start+y] ^= 1
++				if !valid() {
++					t.Fatal("repaired pair")
++				}
++			}
++		}
++	}
++	// A stale snapshot tail must force revalidation even for the eight
++	// bytes outside the CRC payload and stored checksum.
++	for j := block - 12; j < block; j++ {
++		leaves[0].data[j/8] ^= 1 << (8 * (j % 8))
++		if !valid() || leaves[0].data[j/8] != a[block/8+j/8] {
++			t.Fatalf("stale snapshot tail at byte %d", j)
++		}
++	}
++	reset()
++	if !valid() || leaves[0].disk != uintptr(d.base) || nextLeaf != 1 {
++		t.Fatal("failed to repopulate after mount")
++	}
+diff --git a/services/fs/ext4/guest/read.go b/services/fs/ext4/guest/read.go
+index 8cc1c2d..b7ef932 100644
+--- a/services/fs/ext4/guest/read.go
++++ b/services/fs/ext4/guest/read.go
+@@ -255,2 +255,7 @@ func (d region) validLeaf(seed uint32, pos uint64) bool {
+-			for k < len(src) && src[k] == s.data[k] {
+-				k++
++			for k < len(src) {
++				diff := (src[k] ^ s.data[k]) | (src[k+1] ^ s.data[k+1]) |
++					(src[k+2] ^ s.data[k+2]) | (src[k+3] ^ s.data[k+3])
++				if diff != 0 {
++					break
++				}
++				k += 4
