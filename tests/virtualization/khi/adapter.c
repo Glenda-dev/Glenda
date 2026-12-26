@@ -246,6 +246,9 @@ static int read_sector(uint64_t *f, unsigned sequence) {
   return direct(f, KHI_NOTIFY, 2, 1, 0, 1);
 }
 
+#ifdef KHI_REBIND
+#include "rebind.h"
+#endif
 static int storage(uint64_t *f) {
   static unsigned step;
   switch (step++) {
@@ -387,7 +390,14 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
       return -1;
     for (unsigned i = 0; i < 8192; ++i)
       ((volatile unsigned char *)khi_view(&ctx, CONSOLE, 8192))[i] = 0;
-  } else if (frame[0] != 0 || frame[2] != 0)
+  }
+#ifdef KHI_REBIND
+  else if (rebinding == 7 || rebinding == 8) {
+    if (frame[0] || (int64_t)frame[2] != -4)
+      return -108;
+  }
+#endif
+  else if (frame[0] != 0 || frame[2] != 0)
     return -2;
   if (command_outstanding) {
     if (khi_reap(&ctx, previous) || previous[1])
@@ -402,6 +412,10 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
   if (phase == 14 && releasing < 134)
 #endif
     return free_records(frame);
+#ifdef KHI_REBIND
+  if (phase == 16 && rebinding < 13)
+    return rebind_block(frame);
+#endif
 #ifdef KHI_CHANNELS
 #ifdef KHI_MACH
   if ((phase == 16 || phase == 17) && which < 3 &&

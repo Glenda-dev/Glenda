@@ -7,6 +7,12 @@ mkdir -p "$out"
 cd "$(dirname "$0")/../../.."
 flags=(--target=aarch64-none-elf -ffreestanding -fno-stack-protector -mgeneral-regs-only -ffixed-x18
        -fno-unwind-tables -fpie -fvisibility=hidden -Os -Wall -Wextra -Werror -Iruntime/khi)
+case ${KHI_REBIND:-0} in
+    0) ;;
+    1) [[ ${KHI_MACH:-0} == 1 ]] || { echo 'KHI_REBIND requires Mach block workload' >&2; exit 1; }
+       flags+=(-DKHI_REBIND) ;;
+    *) echo 'KHI_REBIND must be 0 or 1' >&2; exit 1 ;;
+esac
 case ${KHI_PREEMPT:-0} in
     0) ;;
     1) [[ ${KHI_PRODUCERS:-0} == 1 ]] || { echo 'KHI_PREEMPT requires KHI_PRODUCERS=1' >&2; exit 1; }

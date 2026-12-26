@@ -411,6 +411,9 @@ def main():
                     data = run(cmd+["-v", "--rootfs", str(root), "--boot", boot], path, args.timeout)
                     if data.count(b"VM functional clock=icount shift=1 tcg=single") != int(args.icount):
                         raise RuntimeError("incorrect functional timing configuration")
+                    reset = b"XNU Mach: block reset gen=2 stale=2 untouched=512 used=1 duplicate=empty IRQ acknowledged"
+                    if data.count(reset) != int(images[stem].get("rebind", False)):
+                        raise RuntimeError("missing or unexpected block rebind")
                     producers = b"KHI producers staged=B release=AB used=BA notify=1 duplicate=empty"
                     if data.count(producers) != int(images[stem].get("producers", False)):
                         raise RuntimeError("control producer proof mismatch")

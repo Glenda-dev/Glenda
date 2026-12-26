@@ -40,6 +40,7 @@ prefix.with_suffix(".khp").write_bytes(blob)
 record = {
     "workload": "XNU Mach scheduler port" if os.getenv("KHI_MACH")=="1" else "KHI interoperability fixture",
     "slow_records": 64,
+    "rebind": os.getenv("KHI_REBIND") == "1",
     "preempt": os.getenv("KHI_PREEMPT") == "1",
     "producers": os.getenv("KHI_PRODUCERS") == "1",
     "disorder": os.getenv("KHI_DISORDER") == "1",
