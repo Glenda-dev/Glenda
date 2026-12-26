@@ -100,6 +100,10 @@ def checked_indexes(arch, update):
 
 
 def install(guest, arch):
+    # apk truncates its progress URL to the terminal width. Preserve the
+    # full community index URL for the existing byte-for-byte replay check.
+    if arch == "loongarch64":
+        command(guest, "stty cols 132")
     indexes = checked_indexes(arch, command(guest, "apk update", timeout=300))
     check = command(guest, "apk verify /var/cache/apk/APKINDEX.*.tar.gz")
     require(check.count(": OK") == 2, "missing verified indexes")
