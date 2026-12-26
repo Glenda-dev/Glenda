@@ -219,3 +219,7 @@ python3 -B tests/ssh/summarize.py "$OUT" --image "$IMAGE" --revision "$REVISION"
 ```
 
 保留 OUT 供本地复核，勿发布私有卷或原始记录。SSH 测试退出时销毁临时卷及密钥。系统调用表仅记录偏移、任务槽、编号和返回值，登录事件额外区分两种 prctl 操作。脱敏摘要不包含密钥、临时端口、路径前缀或任务槽。
+
+## SFTP 文件传输
+
+[OpenSSH SFTP 实测](sftp.md)覆盖外部子系统、二进制上传、改名、目录枚举和同盘重启后的下载。三架构均通过，使用 Alpine 的 `openssh-sftp-server` 软件包。测试在每次连接后移除临时授权，重启后清理传输文件。

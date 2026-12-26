@@ -1,0 +1,139 @@
+{
+  "rebuilt_revision": "891acd1e9e58e89144a39ba9208b80164d9bf02e",
+  "image": "df9223a71f15e12cb99fe27759a389a3eece527af4fbcb36419efdec31600f54",
+  "manifest": "d879943ba3caf6b21b3582d5e0b0e05cee97b7dba02b3749cc1df64712bbfe0c",
+  "platforms": {
+    "aarch64": {
+      "source": "f4257aef43497c02801ac85014694b5665489119eeec6d797cadd3b46aa18bf2",
+      "payload": "b8289991e351efb6a37438e9921ccbc912d7add88a45fd151efc58f4901ed92c",
+      "index": "1929289d35876080211d46da104843cbbf095e8bd9af84b9764e3f9e190b1da5",
+      "server_sha256": "ed404d13f54ef37391c3d45ab77db0f29a61a9df627cc97ee931d3e85593fd19",
+      "report": "e075866e75fd099e64d2f22768c05d27a9e62bb88cf49de45a45211c27d932fc",
+      "versions": {
+        "openssh-keygen": "10.6_p2-r0",
+        "openssh-server": "10.6_p2-r0",
+        "openssh-sftp-server": "10.6_p2-r0"
+      },
+      "apk_retries": 1,
+      "bytes": 65537,
+      "transfer_removed": true,
+      "temporary_files_removed": true,
+      "first": {
+        "initial_layer": "db818db09e2b7036848c1b17fd8f8da46a1e2b6a86a08d7aedcd19a5f1b321f4",
+        "final_layer": "2daef8f45e0fc7e175d0ec5f03c5a28810f1d1d8175b811145de82fc31ffe8c3",
+        "download": "b8289991e351efb6a37438e9921ccbc912d7add88a45fd151efc58f4901ed92c",
+        "disk_checked": true,
+        "external_server": true,
+        "dumpable_disabled": true,
+        "authorization_removed": true,
+        "privilege_separation": true,
+        "fsck": 0,
+        "listing": [
+          "data.bin"
+        ]
+      },
+      "reboot": {
+        "initial_layer": "2daef8f45e0fc7e175d0ec5f03c5a28810f1d1d8175b811145de82fc31ffe8c3",
+        "final_layer": "f1af672795bdf9310c166073a625b0974b9ac88eaa120ff96bec9044ef01196b",
+        "download": "b8289991e351efb6a37438e9921ccbc912d7add88a45fd151efc58f4901ed92c",
+        "disk_checked": true,
+        "external_server": true,
+        "dumpable_disabled": true,
+        "authorization_removed": true,
+        "privilege_separation": true,
+        "fsck": 0,
+        "listing": [
+          "data.bin"
+        ]
+      }
+    },
+    "riscv64": {
+      "source": "a8068d40918802b2c67377721a852ac2d432b86976c401b8204d7546f6b348f6",
+      "payload": "7063f7d96d9ba02cd09c6dc37e3a7574bf50c8ca7b776589bc900ffea50d084c",
+      "index": "a17170f42e2343de18605b935a3f31d1ab202bcb483b9be8b2d8643cb0a9c4f7",
+      "server_sha256": "4ebbd234706e18585c923be58a1cc04d34699df5fafa3c6d04288332fb60c16b",
+      "report": "620939b5ab4bd5555610e5c5ed05468a19845ef659a65f7b0e2275df4cae94f0",
+      "versions": {
+        "openssh-keygen": "10.6_p2-r0",
+        "openssh-server": "10.6_p2-r0",
+        "openssh-sftp-server": "10.6_p2-r0"
+      },
+      "apk_retries": 2,
+      "bytes": 65537,
+      "transfer_removed": true,
+      "temporary_files_removed": true,
+      "first": {
+        "initial_layer": "1add6c756406d528203ecda1d1d79b3a1be35b6f7be9262a45dad8ffd946918b",
+        "final_layer": "7bbba7301afe9f76dabb209fafe10e8caf78a4c10312b9425f77debb6969431b",
+        "download": "7063f7d96d9ba02cd09c6dc37e3a7574bf50c8ca7b776589bc900ffea50d084c",
+        "disk_checked": true,
+        "external_server": true,
+        "dumpable_disabled": true,
+        "authorization_removed": true,
+        "privilege_separation": true,
+        "fsck": 0,
+        "listing": [
+          "data.bin"
+        ]
+      },
+      "reboot": {
+        "initial_layer": "7bbba7301afe9f76dabb209fafe10e8caf78a4c10312b9425f77debb6969431b",
+        "final_layer": "f2f9b5109fd0ba7ec2faeee6a4bd17f4bb9168b5a5e9e71ed50fa2fbdbcee230",
+        "download": "7063f7d96d9ba02cd09c6dc37e3a7574bf50c8ca7b776589bc900ffea50d084c",
+        "disk_checked": true,
+        "external_server": true,
+        "dumpable_disabled": true,
+        "authorization_removed": true,
+        "privilege_separation": true,
+        "fsck": 0,
+        "listing": [
+          "data.bin"
+        ]
+      }
+    },
+    "x86_64": {
+      "source": "09e9ba5ba8dc6d7cec89fb6917b5789a86d0b0d974493b941b3f3734b071ccba",
+      "payload": "f7b582929ba3c78299a72c88acb9f0d14e983863b5ade3e4640b9d713109f10e",
+      "index": "08967caab1901336c6c3378bb9130cb275f2bcebe99ba616685adef7dfd469da",
+      "server_sha256": "9f64083b3469665f322b18c3b0a23421b540bb6478a717cc43b031c967e7be16",
+      "report": "506179219874c75246cf80398d53196036e8139683ec966aba38231363bb39ae",
+      "versions": {
+        "openssh-keygen": "10.6_p2-r0",
+        "openssh-server": "10.6_p2-r0",
+        "openssh-sftp-server": "10.6_p2-r0"
+      },
+      "apk_retries": 0,
+      "bytes": 65537,
+      "transfer_removed": true,
+      "temporary_files_removed": true,
+      "first": {
+        "initial_layer": "7f4a9edbe22b3ee78f1b58f7e402ed4ffb77bf633d2c4ea8d42574b69863bb49",
+        "final_layer": "c5b99135ecd4ac9cd35b5e9b08c6c82c79e6528b32a90d3e1a6eda4a32fe2ea0",
+        "download": "f7b582929ba3c78299a72c88acb9f0d14e983863b5ade3e4640b9d713109f10e",
+        "disk_checked": true,
+        "external_server": true,
+        "dumpable_disabled": true,
+        "authorization_removed": true,
+        "privilege_separation": true,
+        "fsck": 0,
+        "listing": [
+          "data.bin"
+        ]
+      },
+      "reboot": {
+        "initial_layer": "c5b99135ecd4ac9cd35b5e9b08c6c82c79e6528b32a90d3e1a6eda4a32fe2ea0",
+        "final_layer": "2cc6cefcff6570217af52f94d646c59c9eecffba05ed5e828c69898957b2d96c",
+        "download": "f7b582929ba3c78299a72c88acb9f0d14e983863b5ade3e4640b9d713109f10e",
+        "disk_checked": true,
+        "external_server": true,
+        "dumpable_disabled": true,
+        "authorization_removed": true,
+        "privilege_separation": true,
+        "fsck": 0,
+        "listing": [
+          "data.bin"
+        ]
+      }
+    }
+  }
+}
