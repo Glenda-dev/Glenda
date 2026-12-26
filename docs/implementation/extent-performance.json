@@ -1,0 +1,259 @@
+{
+  "scope": "Isolated ext4 leaf checksum reuse",
+  "base": "b778132d0d73b979ccc3abd3da78f2eaed6bdb73",
+  "change": "services/fs/ext4/guest/read.go",
+  "changed_sha256": "94ea3d6810af525b6754c46fe78565ba63598f03ad962cf0bda2b7c0c01b5689",
+  "cpus": 1,
+  "memory_mib": 2048,
+  "accelerator": "tcg",
+  "trials": [
+    {
+      "replay_sha256": "28c0568f2217a842251b781040e9f9167aefc7ad1e950a94fc68e0925932207f",
+      "comparison_sha256": "0789bdcce1a408c5fbbe767534a7d8af5bfa301d1eddcea30948ba069c4e9d6b",
+      "repetitions": 6,
+      "reverse": false,
+      "arches": {
+        "aarch64": {
+          "pread_contiguous_64k": {
+            "baseline_ns": [
+              162412.75,
+              163479.625,
+              162183.25,
+              161908.375,
+              168718.625,
+              167020.0
+            ],
+            "optimized_ns": [
+              161940.125,
+              161519.5,
+              165629.0,
+              164037.625,
+              159690.125,
+              169803.125
+            ],
+            "median_change_percent": 0.03,
+            "wins": 3
+          },
+          "pread_fragmented_64k": {
+            "baseline_ns": [
+              399788.5,
+              399224.5,
+              398846.25,
+              396809.0,
+              406099.875,
+              407937.375
+            ],
+            "optimized_ns": [
+              185670.875,
+              183697.375,
+              189392.25,
+              190113.75,
+              185045.125,
+              191735.0
+            ],
+            "median_change_percent": -53.06,
+            "wins": 6
+          }
+        },
+        "riscv64": {
+          "pread_contiguous_64k": {
+            "baseline_ns": [
+              95098.4375,
+              97104.6875,
+              97674.21875,
+              93882.8125,
+              97689.0625,
+              93879.6875
+            ],
+            "optimized_ns": [
+              94248.4375,
+              93548.4375,
+              98202.34375,
+              96230.46875,
+              93439.84375,
+              100201.5625
+            ],
+            "median_change_percent": -0.9,
+            "wins": 3
+          },
+          "pread_fragmented_64k": {
+            "baseline_ns": [
+              338610.15625,
+              333523.4375,
+              325186.71875,
+              318903.125,
+              333439.84375,
+              326709.375
+            ],
+            "optimized_ns": [
+              121202.34375,
+              119086.71875,
+              126642.1875,
+              124030.46875,
+              124242.1875,
+              122104.6875
+            ],
+            "median_change_percent": -62.72,
+            "wins": 6
+          }
+        },
+        "x86_64": {
+          "pread_contiguous_64k": {
+            "baseline_ns": [
+              158525.7421875,
+              159184.7578125,
+              157078.1171875,
+              156464.6796875,
+              158852.9140625,
+              158042.8359375
+            ],
+            "optimized_ns": [
+              165040.9921875,
+              159483.4140625,
+              158371.8984375,
+              160669.921875,
+              157009.671875,
+              156839.9921875
+            ],
+            "median_change_percent": 0.41,
+            "wins": 2
+          },
+          "pread_fragmented_64k": {
+            "baseline_ns": [
+              414812.3984375,
+              408509.78125,
+              412559.8515625,
+              412554.3671875,
+              414878.8671875,
+              412937.9375
+            ],
+            "optimized_ns": [
+              183466.9296875,
+              186640.046875,
+              179643.703125,
+              180523.2890625,
+              179514.7109375,
+              183588.4609375
+            ],
+            "median_change_percent": -55.91,
+            "wins": 6
+          }
+        }
+      }
+    },
+    {
+      "replay_sha256": "2e3549a388a160e947a04ae95584b111e03b2162c8ed194498f3b9a3e2b90119",
+      "comparison_sha256": "b3485977fcc25375930e1b41665b3716ca20af5c03d051b05f6deaa72d58b119",
+      "repetitions": 4,
+      "reverse": true,
+      "arches": {
+        "aarch64": {
+          "pread_contiguous_64k": {
+            "baseline_ns": [
+              164424.875,
+              164168.0,
+              166586.0,
+              166123.875
+            ],
+            "optimized_ns": [
+              165934.5,
+              163588.75,
+              159523.875,
+              158087.625
+            ],
+            "median_change_percent": -2.25,
+            "wins": 3
+          },
+          "pread_fragmented_64k": {
+            "baseline_ns": [
+              402105.625,
+              404864.625,
+              402238.0,
+              401498.625
+            ],
+            "optimized_ns": [
+              187991.875,
+              187507.25,
+              177986.5,
+              178889.5
+            ],
+            "median_change_percent": -54.45,
+            "wins": 4
+          }
+        },
+        "riscv64": {
+          "pread_contiguous_64k": {
+            "baseline_ns": [
+              95682.8125,
+              93614.0625,
+              93613.28125,
+              96617.96875
+            ],
+            "optimized_ns": [
+              94864.84375,
+              96156.25,
+              97314.0625,
+              94065.625
+            ],
+            "median_change_percent": 0.91,
+            "wins": 2
+          },
+          "pread_fragmented_64k": {
+            "baseline_ns": [
+              321125.0,
+              319003.125,
+              319679.6875,
+              326010.9375
+            ],
+            "optimized_ns": [
+              120874.21875,
+              120158.59375,
+              122204.6875,
+              119847.65625
+            ],
+            "median_change_percent": -62.39,
+            "wins": 4
+          }
+        },
+        "x86_64": {
+          "pread_contiguous_64k": {
+            "baseline_ns": [
+              155129.359375,
+              155091.546875,
+              158357.453125,
+              159209.6640625
+            ],
+            "optimized_ns": [
+              155332.5546875,
+              155845.2421875,
+              155106.5,
+              151592.5078125
+            ],
+            "median_change_percent": -0.97,
+            "wins": 2
+          },
+          "pread_fragmented_64k": {
+            "baseline_ns": [
+              410317.25,
+              400363.6171875,
+              414671.140625,
+              417014.8203125
+            ],
+            "optimized_ns": [
+              178607.96875,
+              179974.8046875,
+              178108.953125,
+              176769.3515625
+            ],
+            "median_change_percent": -56.76,
+            "wins": 4
+          }
+        }
+      }
+    }
+  ],
+  "images": {
+    "baseline": "8b6cb8fe045805da5ff2fdf9839d9216452c3c299d7c054bb94d5b472d76df1d",
+    "optimized": "458fc5bcd553cdd4555c44645ef51305761f4591b7cabb3ef813804d8bd6d0a4"
+  }
+}

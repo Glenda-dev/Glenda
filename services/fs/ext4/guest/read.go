@@ -11,6 +11,13 @@ func (d region) extent(num, i, logical uint64) uint64 {
 // (consecutive data or holes). Stop at the next key on every level, even
 // when a corrupt leaf length overlaps a sibling or a later subtree.
 func (d region) extentRun(num, i, logical uint64) (uint64, uint64) {
+	return d.walkExtent(num, i, logical, nil)
+}
+
+// One synchronous read owns a stable disk and a disjoint destination.
+// Reuse a verified leaf only within that read of this inode. Mutating
+// callers pass nil because even the same block can change between runs.
+func (d region) walkExtent(num, i, logical uint64, verified *uint64) (uint64, uint64) {
 	end := uint64(1) << 32
 	h := i + 40
 	depth := d.short(h + 6)
@@ -60,8 +67,13 @@ func (d region) extentRun(num, i, logical uint64) (uint64, uint64) {
 			return ioError, 0
 		}
 		h = child * block
-		if uint64(d.crc(d.inodeSeed(num, i), h, block-4)) != d.word(h+block-4) {
-			return ioError, 0
+		if depth != 1 || verified == nil || *verified != h {
+			if uint64(d.crc(d.inodeSeed(num, i), h, block-4)) != d.word(h+block-4) {
+				return ioError, 0
+			}
+			if depth == 1 && verified != nil {
+				*verified = h
+			}
 		}
 		limit = 340
 		depth--
@@ -89,8 +101,9 @@ func (d region) read(num, i, off uint64, b region, n uint64) uint64 {
 		}
 		return n
 	}
+	var verified uint64
 	for done := uint64(0); done < n; {
-		pos, run := d.extentRun(num, i, off/block)
+		pos, run := d.walkExtent(num, i, off/block, &verified)
 		if pos == ioError {
 			return ioError
 		}
