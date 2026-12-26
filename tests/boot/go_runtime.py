@@ -21,7 +21,7 @@ LEGACY = (
 )
 
 
-VERSION = 15
+VERSION = 16
 SCHEMA = f"glenda-go-runtime-v{VERSION}"
 RETIRE = re.compile(r"GLENDA:GO_RETIRE generation=([0-9]+) tables=([0-9]+) scrubbed=([0-9]+)")
 TRANSFER = "GLENDA:GO_TRANSFER tasks=2 stacks=2 guards=3 tls=2 replies=1 ack=1"
@@ -74,18 +74,19 @@ V8 = V7[:V7.index(OWNER[1])+1] + DISPATCH + V4[3:]
 
 
 def dispatch_round(seq, event):
-    # B publishes, A submits, B settles, A retires its own wait.
+    # B posts, A submits, B processes the request, A retires its Go wait.
     return (f"GLENDA:NATIVE_SLICE principal=16392 seq={seq}",
             f"GLENDA:NATIVE_SLICE principal=16391 seq={seq}",
             f"GLENDA:NATIVE_SLICE principal=16392 seq={seq+4}", event,
             f"GLENDA:NATIVE_SLICE principal=16391 seq={seq+4}")
 
 
+V9_SUMMARY = "GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=2 reply=2 collect=3 cancel=1 pins=0"
 V9 = (V7[:V7.index(OWNER[1])+1]
            + dispatch_round(5, "GLENDA:NATIVE_LATE wait=2 enqueue=1 result=53")
            + dispatch_round(13, "GLENDA:NATIVE_CANCEL wait=4 ack=1 claim=0 resume=0")
            + dispatch_round(21, "GLENDA:NATIVE_EARLY wait=6 enqueue=0 reuse=2 stale=1 result=59")
-           + ("GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=2 reply=2 collect=3 cancel=1 pins=0",)
+           + (V9_SUMMARY,)
            + V4[3:])
 PICK = re.compile(r"GLENDA:NATIVE_PICK round=([0-4]) cursor=([0-9]{1,5}) tasks=([0-9]+),([0-9]+)"
                   r" pages=([0-9]+),([0-9]+) task=([0-9]+) page=([0-9]+)")
@@ -143,14 +144,23 @@ NOTIFY_EDGE = (
 )
 NOTIFY_RE = re.compile(r"GLENDA:NOTIFY_EDGE principal=(\d+) blocked=(\d+) ticket=(\d+) oid=(\d+)"
                        r" bits=(\d+) seq=(\d+) status=(-?\d+) matched=(\d+) observed=(\d+)", re.ASCII)
-MARKERS = V14[:V14.index(BIND)] + (
+V15 = V14[:V14.index(BIND)] + (
     NOTIFY_RUN[0], NOTIFY_WAKE[0], NOTIFY_EDGE[0], NOTIFY_RUN[1], NOTIFY_WAKE[1], NOTIFY_EDGE[1],
     "GLENDA:NOTIFY_EXIT principal=16398 bits=0 seq=2 pins=0", NOTIFY_RUN[2],
     NOTIFY_RUN[3], NOTIFY_WAKE[2], NOTIFY_EDGE[2],
     "GLENDA:NOTIFY_EXIT principal=16399 bits=0 seq=1 pins=0",
     "GLENDA:NOTIFY_DONE slept=1 signalled=1 revoked=1 resumed=2 stale=denied finish=1",
 ) + V14[V14.index(BIND):]
-EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: V10, 11: V11, 12: V12, 13: V13, 14: V14, 15: MARKERS}
+# B pauses with the claimed input. A retires the Go wait before B replies.
+# The sender runtime consumes only the cleanup notification on its last turn.
+ABANDON = dispatch_round(29, "GLENDA:NATIVE_ABANDON wait=8 claim=1 roots=0 resume=0") + (
+    "GLENDA:NATIVE_SLICE principal=16392 seq=37",
+    "GLENDA:NATIVE_DISCARD wait=8 reply=1 collect=1 stale=1 resume=0",
+    "GLENDA:NATIVE_SLICE principal=16391 seq=37",
+    "GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=3 reply=3 collect=4 cancel=1 abandon=1 pins=0",
+)
+MARKERS = V15[:V15.index(V9_SUMMARY)] + ABANDON + V15[V15.index(V9_SUMMARY)+1:]
+EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: V10, 11: V11, 12: V12, 13: V13, 14: V14, 15: V15, 16: MARKERS}
 
 
 def progress(line, previous, clock, owner):

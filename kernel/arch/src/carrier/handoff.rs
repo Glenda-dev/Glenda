@@ -20,6 +20,13 @@ pub(super) struct Stop {
     done: Option<(u64, u64)>,
 }
 
+fn last_stop(mode: Mode) -> u64 {
+    match mode {
+        Mode::Sender | Mode::Receiver => 33,
+        _ => 21,
+    }
+}
+
 impl Worker {
     pub(super) fn stop_request(&mut self, caller: &Caller<256>, req: Request) -> Reply {
         let t = &mut self.stop;
@@ -39,9 +46,9 @@ impl Worker {
             };
             // A single preallocated slot scoped to this boot owner and
             // this unique Thread. Never interchangeable with CSpace tickets.
-            // The boot-only sequence is 5,9,...,21. Each stop has a
+            // The sequence starts at 5 and advances by 4. Each stop has a
             // distinct ticket even when it reuses the same physical slot.
-            require(old.seq <= 21 && self.host.r.id.principal <= u32::MAX as u64);
+            require(old.seq <= last_stop(self.mode) && self.host.r.id.principal <= u32::MAX as u64);
             t.ticket = (1 << 63) | (old.seq << 32) | self.host.r.id.principal;
             self.old = Some(old);
             return Reply(-16, t.ticket, 0);
@@ -183,7 +190,7 @@ pub(super) fn stop() -> u64 {
         require(w.used > 0);
         if let Some(prior) = w.stop.charge.replace(w.used) {
             if matches!(w.mode, Mode::Sender | Mode::Receiver | Mode::Policy) {
-                require(prior < w.allowance && w.used < w.allowance && seq <= 21);
+                require(prior < w.allowance && w.used < w.allowance && seq <= last_stop(w.mode));
             } else {
                 require(
                     w.mode == Mode::Chain

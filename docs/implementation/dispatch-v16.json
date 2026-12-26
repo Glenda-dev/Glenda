@@ -1,0 +1,124 @@
+{
+  "version": 16,
+  "base": "7ec2006895795126dd06db3648a41586f481b606",
+  "sources": {
+    "kernel/arch/src/carrier/direct.rs": "6aed1348a5966efdd49e00acc3989e7deacc22a24cd007248e367354572c7888",
+    "kernel/arch/src/carrier/handoff.rs": "cec0540f7142c93cef0d0ee857a4121a7c359bbb0e92d996f8880e5931070aa0",
+    "kernel/arch/src/leaf/receive.rs": "6db007aebb27b316f2e4210ccf23a16c832f1eae4a5e6c37a03f117cfc90ed32",
+    "kernel/core/src/carrier/dispatch.rs": "8f8c082ac83be6a6743fcf723ade3239af568008cb27a45c9c037e00dba859d8",
+    "runtime/go/src/lifecycle/receive.rs": "2a5096e4d20b46d60a38e2b477862f718557f7a0cba4686b08dfa262f74715ce",
+    "tests/boot/go_runtime.py": "838fe1c076e356586d007f416195d1f453515843907dbe960d1d45616a6436c8",
+    "tests/boot/test_go_chain.py": "694891a7d117ab768e407d08373b5daaffb2d213ff04d8f34388a6afeb919404",
+    "tests/boot/test_go_runtime.py": "4418bad0dcfb281faf4b560b4d07e0ba2962378728499f504731cedcd6aa8c1e"
+  },
+  "tools": {
+    "target/host/llgo/36993b18d86e4b77221249972831fdeec2773038.tar.gz": "c9d188d858d0da3d673144287e67a9fb225ee36b66a429f87118722d6abe0a14",
+    "target/host/llgo/llgo.36993b18d86e4b77221249972831fdeec2773038": "842df4bc5de33f7aa5a3b6978cfbb892eb48dfdc81b1820a4a043bca345af822",
+    "target/host/tools/edk2.tar.gz": "3c1eb08dcd7e466cbd36776a40f588bcf9167ee99d77058a7125aebe03ed6d14",
+    "target/host/tools/edk2/BaseTools/Source/C/bin/GenFw": "6828bb56ccb3a8b1e17a8f8458465b43e852eb72b0a9d40f76c16597b724bc7f"
+  },
+  "vcpu": 1,
+  "memory_mib": 2048,
+  "host_cpu": 37,
+  "accelerator": "tcg",
+  "images": {
+    "ordinary": {
+      "disk": "74d1c6002b4c1a2a2d9357a9a97a6a9a9b1025450f279d2ac06248ec2623f9a5",
+      "esp": "f18338a12c97e2501a9cd5120ef7ba9c0a7b0d3bf470f640808f7ffdaacabaf6",
+      "kernel": "8d04dea766b7714b6343c51ecd7844455bb586b4fd6bd82cbd93e8475b1b8991",
+      "index": "82fc353977ffd1db44ca58025d9793cda1348e52e328ab309d5f09e762c3fffb"
+    },
+    "go_runtime": {
+      "disk": "403b2fc6f15a31798b533766019a3496baa8034a0d7d49ae3c9fa1bf4269749e",
+      "esp": "1278c49d44cebe05332046a714601c3403d85fe81edd2d595321897130255d3d",
+      "kernel": "8d04dea766b7714b6343c51ecd7844455bb586b4fd6bd82cbd93e8475b1b8991",
+      "index": "d4fd074b22fe3b562294db96a11d743d4b16f625254e9287240b6c19c75ebe24"
+    },
+    "go_chain": {
+      "disk": "a8d6321d1789afd70b74faffa70cbe094f61348c15a22394053ce483a20b7536",
+      "esp": "88d939c290085a63fd82bd4f3bb6e9160b56efe14e2b504149c6289e3eb26dee",
+      "kernel": "8d04dea766b7714b6343c51ecd7844455bb586b4fd6bd82cbd93e8475b1b8991",
+      "index": "5f3e557ac6305b6842831fd0ab0ea084e6ed6adf9587ebaf9b11d5f618987891"
+    }
+  },
+  "boots": [
+    {
+      "group": "receive",
+      "arch": "aarch64",
+      "serial": "9bd68c00b7606264985ebf1b4a80c7517c4bc58c2a525bbd86e8d507d724c479",
+      "status": "pass",
+      "native_slices": 38,
+      "events": [
+        "GLENDA:NATIVE_ABANDON wait=8 claim=1 roots=0 resume=0",
+        "GLENDA:NATIVE_DISCARD wait=8 reply=1 collect=1 stale=1 resume=0",
+        "GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=3 reply=3 collect=4 cancel=1 abandon=1 pins=0"
+      ]
+    },
+    {
+      "group": "receive",
+      "arch": "riscv64",
+      "serial": "590a30ff7f5b1e8a3dbe78e7808036cae877592fe9746c4abf31448c1e555eff",
+      "status": "pass",
+      "native_slices": 38,
+      "events": [
+        "GLENDA:NATIVE_ABANDON wait=8 claim=1 roots=0 resume=0",
+        "GLENDA:NATIVE_DISCARD wait=8 reply=1 collect=1 stale=1 resume=0",
+        "GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=3 reply=3 collect=4 cancel=1 abandon=1 pins=0"
+      ]
+    },
+    {
+      "group": "receive",
+      "arch": "x86_64",
+      "serial": "77ab9ba0b6cac6528204dbe9fbbcaf3f80f99123d585bca70440193b6cffe320",
+      "status": "pass",
+      "native_slices": 38,
+      "events": [
+        "GLENDA:NATIVE_ABANDON wait=8 claim=1 roots=0 resume=0",
+        "GLENDA:NATIVE_DISCARD wait=8 reply=1 collect=1 stale=1 resume=0",
+        "GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=3 reply=3 collect=4 cancel=1 abandon=1 pins=0"
+      ]
+    },
+    {
+      "group": "chain",
+      "arch": "aarch64",
+      "serial": "d777c50ff650e5923d1d8b283124811132bd5102c73fe9932932cb1bc280c46d",
+      "status": "pass"
+    },
+    {
+      "group": "chain",
+      "arch": "riscv64",
+      "serial": "c18be4e8b1186360139447a91b4394fa64e2d3e4227c25ecd7e8e20d787bf379",
+      "status": "pass"
+    },
+    {
+      "group": "chain",
+      "arch": "x86_64",
+      "serial": "a22bfa1745d9da5a2513d47bc43875c199845889a6562ae0df0181b8d097fb96",
+      "status": "pass"
+    },
+    {
+      "group": "ordinary",
+      "arch": "aarch64",
+      "serial": "63277521202609c0c9d2f1829675c6a6324d51ec23cbb7ac6f83bc28ad452a48",
+      "status": "pass"
+    },
+    {
+      "group": "ordinary",
+      "arch": "riscv64",
+      "serial": "047302be37d909bca2e1627b05daf2b2d2d8dc178e97862c1eadb865cd8f0ec4",
+      "status": "pass"
+    },
+    {
+      "group": "ordinary",
+      "arch": "x86_64",
+      "serial": "b2c6b01074cf852e52796aa18c1b622031f1c6535e6d49f9a318bf27512b99ac",
+      "status": "pass"
+    }
+  ],
+  "fat_checks": 3,
+  "profile": "release",
+  "native_execution_ms": 16,
+  "native_wall_ms": 250,
+  "dispatch_execution_ms": 64,
+  "dispatch_wall_ms": 2000
+}

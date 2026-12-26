@@ -13,8 +13,8 @@ use core::sync::atomic::{AtomicBool, Ordering, fence};
 const ENDPOINT: u64 = 0x4001_0000;
 const LOCAL: u64 = 4;
 /// One pinned session, no queue. The boot experiment closes admission
-/// permanently after the late, cancelled and early submissions.
-pub const REQUESTS: u64 = 3;
+/// permanently after the late, cancelled, early and abandoned submissions.
+pub const REQUESTS: u64 = 4;
 const TIMEOUT: i64 = -12;
 static RESERVED: AtomicBool = AtomicBool::new(false);
 
@@ -130,6 +130,8 @@ enum Phase {
     Cancelling,
     Cancelled,
     Taken,
+    Abandoning,
+    Abandoned,
     Replied,
     Done,
 }
@@ -376,22 +378,46 @@ impl Dispatch {
             tag,
             epoch: 1,
             serial: self.serial,
-            input: self.input,
+            input: core::mem::take(&mut self.input),
         })
     }
+
+    /// After Take the framework assumes responsibility for completion.
+    /// B keeps its one-use reply and both leases remain live.
+    pub fn abandon(&mut self, a: Party<'_>, wait: u64) -> Result<()> {
+        self.sender.check(&a, State::Running)?;
+        if self.phase != Phase::Taken || wait != self.send_wait {
+            return Err(STALE);
+        }
+        self.phase = Phase::Abandoning;
+        Ok(())
+    }
+
     pub fn reply(&mut self, b: Party<'_>, wait: u64, value: u64) -> Result<()> {
         self.receiver.check(&b, State::Running)?;
-        if self.phase != Phase::Taken || wait != self.receive_wait {
+        if !matches!(self.phase, Phase::Taken | Phase::Abandoning) || wait != self.receive_wait {
             return Err(STALE);
         }
         b.space
             .complete_endpoint(self.receive_pin.as_ref().ok_or(STALE)?)?;
         self.receive_pin = None;
-        self.output = value;
+        let completion = if self.phase == Phase::Abandoning {
+            // Publish only the cleanup obligation, never the late value.
+            Phase::Abandoned
+        } else {
+            self.output = value;
+            Phase::Replied
+        };
         fence(Ordering::Release);
-        self.phase = Phase::Replied;
+        self.phase = completion;
         Ok(())
     }
+
+    /// Only the original sender runtime can retire the abandoned wait.
+    pub fn collect_abandoned(&mut self, a: Party<'_>, wait: u64) -> Result<()> {
+        self.settle(a, wait, Phase::Abandoned)
+    }
+
     pub fn collect(&mut self, a: Party<'_>, wait: u64) -> Result<u64> {
         self.settle(a, wait, Phase::Replied)?;
         Ok(core::mem::take(&mut self.output))
@@ -540,6 +566,10 @@ mod tests {
             d.send(a.run(), b.stop(), session.submission(1, 11, 2), 2),
             Err(TIMEOUT)
         );
+        assert_eq!(
+            d.send(a.run(), b.stop(), session.submission(1, 11, 3), 2),
+            Err(crate::invoke::UNSUPPORTED)
+        );
         b.0.current.generation += 1;
         assert_eq!(
             d.send(a.run(), b.stop(), session.submission(1, 11, 0), 1),
@@ -605,6 +635,7 @@ mod tests {
                 .unwrap();
             assert_eq!(d.cancel(b.run(), n), Err(STALE));
             assert_eq!(d.cancel(a.run(), n - 1), Err(STALE));
+            assert_eq!(d.abandon(a.run(), n), Err(STALE));
             if n == 2 {
                 d.cancel(a.run(), n).unwrap();
                 assert_eq!(d.cancel(a.run(), n), Err(STALE));
@@ -617,19 +648,78 @@ mod tests {
                 assert_eq!(d.reply(b.run(), n, 99), Err(STALE));
                 assert_eq!(d.collect(a.run(), n), Err(STALE));
                 assert_eq!(d.post(b.run(), n + 1), Err(BUSY));
+                assert_eq!(d.collect_abandoned(a.run(), n), Err(STALE));
                 d.collect_cancelled(a.run(), n).unwrap();
+            } else if n == 4 {
+                assert_eq!(d.take(b.run(), s, n).unwrap().serial, n);
+                d.abandon(a.run(), n).unwrap();
+                d.reply(b.run(), n, 42).unwrap();
+                assert_eq!(d.collect(a.run(), n), Err(STALE));
+                d.collect_abandoned(a.run(), n).unwrap();
             } else {
                 assert_eq!(d.take(b.run(), s, n).unwrap().serial, n);
                 assert_eq!(d.cancel(a.run(), n), Err(STALE));
                 assert_eq!(d.acknowledge_cancel(b.run(), s, n), Err(STALE));
                 d.reply(b.run(), n, 42).unwrap();
                 assert_eq!(d.collect_cancelled(a.run(), n), Err(STALE));
+                assert_eq!(d.abandon(a.run(), n), Err(STALE));
+                assert_eq!(d.collect_abandoned(a.run(), n), Err(STALE));
                 assert_eq!(d.collect(a.run(), n), Ok(42));
             }
             assert_eq!(d.collect_cancelled(a.run(), n), Err(STALE));
             assert!(d.drained());
         }
         assert_eq!(d.post(b.run(), REQUESTS + 1), Err(STALE));
+    }
+
+    #[test]
+    fn takeover_requires_original_live_parties_and_distinct_waits() {
+        let (mut d, mut a, mut b) = pair();
+        let s = d.session();
+        d.post(b.run(), 7).unwrap();
+        d.send(a.run(), b.stop(), s.submission(8, 31, 0), 1)
+            .unwrap();
+        assert_eq!(d.take(b.run(), s, 7).unwrap().input, 31);
+        assert_eq!(d.input, 0);
+        assert_eq!(d.abandon(b.run(), 8), Err(STALE));
+        assert_eq!(d.abandon(a.stop(), 8), Err(DENIED));
+        assert_eq!(d.abandon(a.run(), 7), Err(STALE));
+        a.0.current.generation += 1;
+        assert_eq!(d.abandon(a.run(), 8), Err(STALE));
+        a.0.current.generation -= 1;
+        d.abandon(a.run(), 8).unwrap();
+        assert_eq!(d.abandon(a.run(), 8), Err(STALE));
+        assert_eq!(d.take(b.run(), s, 7), Err(STALE));
+        assert_eq!(d.cancel(a.run(), 8), Err(STALE));
+        assert_eq!(d.acknowledge_cancel(b.run(), s, 7), Err(STALE));
+        assert_eq!(d.collect_abandoned(a.run(), 8), Err(STALE));
+        assert_eq!(d.reply(a.run(), 7, 9), Err(STALE));
+        assert_eq!(d.reply(b.run(), 8, 9), Err(STALE));
+        b.0.current.generation += 1;
+        assert_eq!(d.reply(b.run(), 7, 9), Err(STALE));
+        b.0.current.generation -= 1;
+        let tx = a.1.restrict(3, LOCAL, Q).unwrap();
+        let rx = b.1.restrict(4, LOCAL, Q).unwrap();
+        assert_eq!(a.1.progress(3, tx), Err(AGAIN));
+        assert_eq!(b.1.progress(4, rx), Err(AGAIN));
+        d.reply(b.run(), 7, u64::MAX).unwrap();
+        assert_eq!((d.input, d.output), (0, 0));
+        assert_eq!(d.reply(b.run(), 7, 42), Err(STALE));
+        assert_eq!(b.1.finish(4, rx), Ok(()));
+        assert_eq!(d.collect(a.run(), 8), Err(STALE));
+        assert_eq!(d.collect_cancelled(a.run(), 8), Err(STALE));
+        assert_eq!(d.collect_abandoned(b.run(), 8), Err(STALE));
+        assert_eq!(d.collect_abandoned(a.run(), 7), Err(STALE));
+        a.0.current.generation += 1;
+        assert_eq!(d.collect_abandoned(a.run(), 8), Err(STALE));
+        a.0.current.generation -= 1;
+        assert_eq!(d.post(b.run(), 9), Err(BUSY));
+        assert_eq!(a.1.progress(3, tx), Err(AGAIN));
+        assert!(!d.drained());
+        d.collect_abandoned(a.run(), 8).unwrap();
+        assert_eq!(d.collect_abandoned(a.run(), 8), Err(STALE));
+        assert_eq!(a.1.finish(3, tx), Ok(()));
+        assert!(d.drained());
     }
 
     #[test]

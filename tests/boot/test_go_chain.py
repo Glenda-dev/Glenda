@@ -34,6 +34,12 @@ class ChainTranscript(unittest.TestCase):
             with self.subTest(marker=marker), self.assertRaises(RuntimeError):
                 self.check(self.lines[:2] + ["GLENDA:"+marker] + self.lines[2:])
 
+    def test_reject_dispatch_takeover(self):
+        for marker in ("GLENDA:NATIVE_ABANDON wait=8 claim=1 roots=0 resume=0",
+                       "GLENDA:NATIVE_DISCARD wait=8 reply=1 collect=1 stale=1 resume=0"):
+            with self.subTest(marker=marker), self.assertRaises(RuntimeError):
+                self.check(self.lines[:2] + [marker] + self.lines[2:])
+
     def test_registration_is_required(self):
         old = self.transcript(CARRIER)
         verify(("boot cpus=1\n" + "\n".join(old)).encode(), "riscv64", INDEX, schema=CARRIER)

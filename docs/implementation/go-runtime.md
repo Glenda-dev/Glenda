@@ -121,7 +121,7 @@ v8 这一轮不使用 SQ/CQ、Short 或 Endpoint.Call 的请求位置。启动�
 
 ### 已接纳的取消与早到结果
 
-Receive v9 在同一绑定上依次执行三轮，每轮由 B、A、B、A 各自获准。两线程均经过序号 5、9、13、17、21、25，每次停驻票据绑定运行序号。每轮结束核对没有剩余租约、待交付数据或帧根，才能发布下一份名额。接收名额和发送等待各自使用递增代次。每个已接纳请求另有单调内部序号，上限为三，第四笔不能发布。重试、撤回或旧通知不会重用该序号。所有 LLGo 入口和 0523 停点均在释放核心锁后执行。
+Receive v9 在同一绑定上依次执行三轮，每轮由 B、A、B、A 各自获准。两线程均经过序号 5、9、13、17、21、25，每次停驻票据绑定运行序号。每轮结束核对没有剩余租约、待交付数据或帧根，才能发布下一份名额。接收名额和发送等待各自使用递增代次。每个已接纳请求另有单调内部序号。v9 上限为三，v16 将上限增至四。重试、撤回或旧通知不会重用该序号。所有 LLGo 入口和 0523 停点均在释放核心锁后执行。
 
 | A 的等待代次 | 实际路径 |
 | --- | --- |
@@ -130,6 +130,71 @@ Receive v9 在同一绑定上依次执行三轮，每轮由 B、A、B、A 各自
 | 6 | 复用上轮的原址帧对。[执行器](../../runtime/go/src/lifecycle/receive.rs) 在签名入口返回且帧内容核验后、逻辑挂起前提交 37。B 执行实际 LLGo 并回复 48。原 A 在 Preparing 状态收到结果，通知不请求入队。挂起检查直接转为 Ready。旧取消和迟到信号均无效，唯一一次恢复返回 59。 |
 
 这里的早到相对于 G 的逻辑挂起。等待 B 完成时，A 的原生载体已在受控点停止。该诊断没有调度其他 G 来模拟通知，也没有跨 CPU 并发。取消仅覆盖原接收者尚未领取的无副作用标量方法。B 已经领取时该接口拒绝取消，不覆盖已执行的业务回滚、通用 defer、服务异常接管或自动重试。取消清理不操作正在运行的 Go 栈。宿主测试另核对撤权时两份租约的独立保活、错代结算、无效帧不得提交和额外轮次拒绝。
+
+### 领取后放弃等待与迟到回复（v16）
+
+v16 在 v9 的三轮之后复用同一 0608 绑定，接纳上限从三笔增至四笔。第四轮由 [普通分派驱动](../../kernel/arch/src/carrier/direct.rs) 依次运行 B、A、B、A、B、A。两线程各用序号 29、33、37 三份许可。B 领取后仍须完成这笔请求，A 只放弃自己的 Go 等待。
+
+1. B 发布接收名额，A 挂起两帧并提交标量 43。B 领取后清空分派槽中的输入，释放调度锁，把标量留在原栈并停驻。
+2. A 使用等待代次 8 将[分派状态](../../kernel/core/src/carrier/dispatch.rs)从 Taken 转为 Abandoning。两份租约仍有效，B 保留一次回复权。[发送端执行器](../../kernel/arch/src/leaf/receive.rs)退役挂起帧，确认根数为零、旧任务失效且从未恢复。B 回复前，A 已复用任务槽并准备代次 10 的新等待。
+3. B 继续执行并回复一次，释放 RECV。核心丢弃返回值，仅发布 Abandoned 清理状态。原 A 运行时以代次 8 领取一次并释放 SEND。普通领取、取消领取、错代和重复领取均失败。旧等待不能向新槽写入结果。四轮合计领取输入三次、回复三次、结清四次，包含一次领取前取消和一次领取后放弃，最终无残留租约。
+
+本次只测单核、固定标量方法和两个仍然存活的受信主体。没有中止 B 的执行，也未验证外部服务、业务副作用回滚、跨核并发、原主体退出后的接管、故障重放或重装。
+
+#### v16 优化版启动实测
+
+[逐次记录](dispatch-v16.json)列出 2026 年 12 月 26 日的源码、工具、磁盘、ESP 分区、索引、内核和串口 SHA-256。三张镜像共用内核 FatELF `8d04dea766b7714b6343c51ecd7844455bb586b4fd6bd82cbd93e8475b1b8991`。三个 ESP 各通过一次 `fsck.fat -n`。宿主 CPU 37 上串行运行 TCG，每台来宾 1 vCPU、2 GiB，不挂根卷。ARM64、RV64、AMD64 的 Receive、四模块和普通 UEFI **首轮 9/9 通过**，没有重试。两个诊断报告均通过独立 `--review`。普通对照通过用户态 IPC 和诊断标记隔离检查。
+
+每份 Receive 串口含 38 次许可计量，其中同核分派 18 次。新增六次许可中依次检查 `NATIVE_ABANDON` 和 `NATIVE_DISCARD`，都要求 `resume=0`。沿用原生探针与有限等待的 16 ms 执行、250 ms 墙钟上限。分派每份许可仍限 64 ms，同一线程沿用首次许可起算的 2 s 截止时间。一次通过不能证明持续负载下的时限保证。
+
+#### 复建 v16
+
+在具备离线依赖和三架构固件的仓库根目录执行。用 `git archive` 提取基线，再从引入 [v16 清单](dispatch-v16.json) 的提交恢复其中列出的八个文件，逐一核对摘要。若清单尚未提交，脚本核对并使用当前工作区的八个文件。这样可以排除同期其他改动。工作目录单独生成签名密钥，复核时使用同一构建的产物和报告。CPU 编号沿用这次实测的宿主配置。
+
+```bash
+set -eo pipefail
+repo=$PWD
+work=$(mktemp -d "$repo/target/v16.XXXXXXXX")
+manifest=docs/implementation/dispatch-v16.json
+overlay=$(git log -1 --diff-filter=A --format=%H -- "$manifest")
+git archive 7ec2006 | tar -xf - -C "$work"
+python3 - "$manifest" "$work" "$overlay" <<'PY'
+import hashlib, json, pathlib, subprocess, sys
+data = json.loads(pathlib.Path(sys.argv[1]).read_text())
+for name, expected in data["sources"].items():
+    content = (subprocess.check_output(["git", "show", f"{sys.argv[3]}:{name}"])
+               if sys.argv[3] else pathlib.Path(name).read_bytes())
+    assert hashlib.sha256(content).hexdigest() == expected
+    (pathlib.Path(sys.argv[2]) / name).write_bytes(content)
+PY
+export GLENDA_X86_HOST="$repo/target/x86-host/usr"
+export GLENDA_LLGO_REV=36993b18d86e4b77221249972831fdeec2773038
+export CARGO_BUILD_JOBS=3 GLENDA_BUILD_JOBS=2 GOMAXPROCS=2 GOMEMLIMIT=760MiB GOFLAGS=-p=1
+cd "$work"
+mkdir -p target/host tmp go-cache
+cp -a "$repo"/target/host/{tools,llgo} target/host/
+export TMPDIR="$work/tmp" GOCACHE="$work/go-cache" CARGO_TARGET_DIR="$work/target/cargo" RUSTC_WRAPPER=
+taskset -c 34-37 cargo xtask --offline go-diagnostic --release
+taskset -c 34-37 cargo xtask --offline go-chain-diagnostic --release
+taskset -c 34-37 cargo xtask --offline media riscv64-uefi-release aarch64-uefi-release x86_64-uefi-release
+for test in go_runtime go_chain; do
+    taskset -c 37 python3 -B "tests/boot/$test.py" --release --output "$test"
+    taskset -c 37 python3 -B "tests/boot/$test.py" --release --review "$test"
+done
+taskset -c 37 env PYTHONPATH=tests/boot python3 -B - <<'PY'
+from pathlib import Path
+import re, subprocess, tempfile
+from media import inspect, firmware, check_rootless
+disk, _, arches = inspect(release=True)
+for arch in arches:
+    log = Path(f"ordinary-{arch}.log")
+    with tempfile.TemporaryDirectory() as tmp, log.open("xb") as stream:
+        subprocess.run(firmware(arch, disk, Path(tmp), 1), stdin=subprocess.DEVNULL,
+                       stdout=stream, stderr=subprocess.STDOUT, timeout=90, check=True)
+    check_rootless(arch, 1, log)
+    assert not re.search(rb"GLENDA:(WATCH|NOTIFY|PROGRESS|CHAIN|NATIVE_)", log.read_bytes())
+PY
+```
 
 ### 暂停期间由 Go 选择扫描线程和页
 
@@ -273,9 +338,9 @@ release 首轮九次全部通过。随后沿用同一套签名介质，两轮独
 
 两次超时均为主体 16384，实际执行分别为 1,823,924 和 1,197,504 ticks，上限为 1,000,000 ticks，均为 `wall=false`。原生探针和等待许可沿用 16 ms 执行上限与同线程共用的 250 ms 墙钟截止。签名 LLGo 和四模块的许可与时限也未调整。前两次宿主进程可用 CPU 34–37，第三次仅用 CPU 37。三次均使用同一张 Receive 镜像，未改 QEMU 时钟。现有记录不能确定超时原因或排除再次发生。
 
-#### 复建和复核
+#### 复建和复核 v15
 
-从含下列改动的仓库根目录运行。先备好离线 Cargo 缓存、LLGo、GenFw 和三架构 QEMU 固件。隔离目录仅共享工具，使用独立签名密钥。下列 Bash 命令按清单核验十个覆盖文件，其他源码来自 `b7b50b5`。重新签名后应以本次产物复核报告，旧摘要只标识当时的构建。
+从保留历史提交的仓库根目录运行。先备好离线 Cargo 缓存、LLGo、GenFw 和三架构 QEMU 固件。隔离目录仅共享工具，使用独立签名密钥。下列 Bash 命令用 `git show 7ec2006:路径` 取出十个历史覆盖文件并按清单核验，其他源码来自 `b7b50b5`。重新签名后应以本次产物复核报告，旧摘要只标识当时的构建。
 
 ```bash
 set -eo pipefail
@@ -284,11 +349,12 @@ work=$(mktemp -d "$repo/target/v15.XXXXXXXX")
 manifest=docs/implementation/watch-v15.json
 git archive b7b50b5 | tar -xf - -C "$work"
 python3 - "$manifest" "$work" <<'PY'
-import hashlib, json, pathlib, shutil, sys
+import hashlib, json, pathlib, subprocess, sys
 inputs = json.loads(pathlib.Path(sys.argv[1]).read_text())["inputs"]
 for name, expected in inputs["sources"].items():
-    assert hashlib.sha256(pathlib.Path(name).read_bytes()).hexdigest() == expected
-    shutil.copyfile(name, pathlib.Path(sys.argv[2]) / name)
+    content = subprocess.check_output(["git", "show", f"7ec2006:{name}"])
+    assert hashlib.sha256(content).hexdigest() == expected
+    (pathlib.Path(sys.argv[2]) / name).write_bytes(content)
 PY
 export GLENDA_X86_HOST="$repo/target/x86-host/usr"
 export GLENDA_LLGO_REV=36993b18d86e4b77221249972831fdeec2773038
@@ -333,7 +399,7 @@ python3 -B tests/boot/go_runtime.py --release --review native3
 
 前两代每项预热一次，再记录 1,000 个样本。即时路径覆盖创建任务、调用生成代码、核对结果和退出。单次挂起额外覆盖一次发布、通知、恢复和释放。两者使用预留的两个 32 字节帧槽。GC 路径在首次挂起时反复构造不可达环，仅计入任务根枚举、检查、标记、清零和存活核对，建环在计时外。计时区间内不打印日志。每组结束后按序统计第 500、990、999 和 1,000 项及总计数。ARM64 使用 CNTPCT_EL0，RV64 使用 time，AMD64 使用 TSC。结果受模拟器、调试构建和宿主调度影响。只在同一架构和配置下复测，不跨架构比较原始计数。
 
-[验收脚本](../../tests/boot/go_runtime.py) 要求每份新日志携带机器号与已签名 boot.index 的 SHA-256，并按顺序核对三条原生线程记录、两条接续记录、两条原主体停止恢复记录、三轮同核普通分派、五轮 Go 策略决策、32 次许可计量（含两次扫描、四次 0501 和四次 0703 等待场景许可）、两组各三次等待交接和状态核对、四次退出、16 代事件、六组计时、每代排空和实际卸载、最终用户态 IPC 及 `GLENDA:PASS`。报告 `diagnostic.json` 的版本为 `glenda-go-runtime-v15`，`boots.<arch>.metrics` 依次记录两轮 immediate、suspend、gc。离线复核校验摘要、计时分位顺序及总计数的可行范围。报告仅保留聚合值，不能从中还原每个样本，且报告自身无独立签名。
+[验收脚本](../../tests/boot/go_runtime.py) 要求每份新日志携带机器号与已签名 boot.index 的 SHA-256，并按顺序核对三条原生线程记录、两条接续记录、两条原主体停止恢复记录、四轮同核普通分派、五轮 Go 策略决策、38 次许可计量（含两次扫描、四次 0501 和四次 0703 等待场景许可）、两组各三次等待交接和状态核对、四次退出、16 代事件、六组计时、每代排空和实际卸载、最终用户态 IPC 及 `GLENDA:PASS`。报告 `diagnostic.json` 的版本为 `glenda-go-runtime-v16`，`boots.<arch>.metrics` 依次记录两轮 immediate、suspend、gc。离线复核校验摘要、计时分位顺序及总计数的可行范围。报告仅保留聚合值，不能从中还原每个样本，且报告自身无独立签名。
 
 v9 使用 `aea25db` 的隔离树和本次改动。Receive ESP 的 SHA-256 为 `7f01de339d496ee664c7483c0b470ac8c584c6dcfee89ffb2d061e57291a3b07`，普通 UEFI、Receive 和四模块诊断的内核 FatELF 的 SHA-256 均为 `f9381b3e73cecf700c9bbd133cb76c9960092cf9b9a482227df631d6b46269b3`。三架构每次启动均完成上述三轮、16 代装卸和用户态 IPC。保留单份许可 64 ms 执行上限，分派双方在恢复时沿用各自第一次许可的 2 s 墙钟截止时间。下表只统计本次 12 份分派许可的运行记录，所列墙钟累计不含许可之间调度器本身的时间。
 
@@ -361,7 +427,7 @@ v4 隔离树串行复验使用同一张 ESP，SHA-256 为 `bc9f474777531df7d2805
 
 早期单载体 v2 三架构串行验证使用独立开发密钥，诊断 ESP 的 SHA-256 为 `e475c2deb847be54d54f53fff7a9825df928208824025c84349f2cfa1875bff0`。同一隔离工作目录另行构建普通三架构 UEFI 媒体，各架构 kernel.elf 与基础版本逐字节相同，两份内核 FatELF 的 SHA-256 均为 `a8d0c2a0a6f819549c099e5ce74b69f8cfbd62f339dc8afe39dd89a071d5b2f8`。更换密钥或源码会改变摘要。
 
-复验没有 0703 阻塞等待的 v14 使用 `--review 目录 --legacy-v14`，优化版同时加 `--release`。复验没有 0503 订阅的 v13 使用 `--review --legacy-v13`。复验没有有限等待的 v12 使用 `--review --legacy-v12`。复验没有 0419 票据的 v11 使用 `--review --legacy-v11`。复验沿用首主体许可的 v10 使用 `--review --legacy-v10`。复验没有暂停策略的三轮分派使用 `--review --legacy-v9`。复验单笔普通分派使用 `--review --legacy-v8`。复验原主体恢复结算的 v7 报告使用 `--review --legacy-v7`。复验 M1 退出后接续的 v6 报告使用 `--review --legacy-v6`。复验仅含原生线程三条记录的 v5 报告使用 `--review --legacy-v5`。复验未含 Native Carrier 的 16 代记录使用 `--review --legacy-v4`。复验早期双载体两代报告使用 `--review` 与 `--legacy-v3`。复验上述单载体回收报告时使用 `--review` 与 `--legacy-v2`，当前双载体报告不接受该选项。原单次装载报告没有版本字段。仅在 `--review` 复验旧镜像时显式增加 `--legacy-v1`，并用 `--target` 指向当时的产物。旧版 ESP `3c7f2ec8d95e1fc2a61dc8f57980542747dd1898a93c458835b74bfe60194726` 不提供跨代失效、实际堆回收或计时证据。
+用当前脚本复验未含领取后放弃的 v15 优化版记录时，使用 `python3 tests/boot/go_runtime.py --target 旧构建目录/target --release --legacy-v15 --review 旧报告目录`。在上面的历史 v15 构建树内直接使用当时的脚本，无需兼容开关。复验没有 0703 阻塞等待的 v14 使用 `--review 目录 --legacy-v14`，优化版同时加 `--release`。复验没有 0503 订阅的 v13 使用 `--review --legacy-v13`。复验没有有限等待的 v12 使用 `--review --legacy-v12`。复验没有 0419 票据的 v11 使用 `--review --legacy-v11`。复验沿用首主体许可的 v10 使用 `--review --legacy-v10`。复验没有暂停策略的三轮分派使用 `--review --legacy-v9`。复验单笔普通分派使用 `--review --legacy-v8`。复验原主体恢复结算的 v7 报告使用 `--review --legacy-v7`。复验 M1 退出后接续的 v6 报告使用 `--review --legacy-v6`。复验仅含原生线程三条记录的 v5 报告使用 `--review --legacy-v5`。复验未含 Native Carrier 的 16 代记录使用 `--review --legacy-v4`。复验早期双载体两代报告使用 `--review` 与 `--legacy-v3`。复验上述单载体回收报告时使用 `--review` 与 `--legacy-v2`，当前双载体报告不接受该选项。原单次装载报告没有版本字段。仅在 `--review` 复验旧镜像时显式增加 `--legacy-v1`，并用 `--target` 指向当时的产物。旧版 ESP `3c7f2ec8d95e1fc2a61dc8f57980542747dd1898a93c458835b74bfe60194726` 不提供跨代失效、实际堆回收或计时证据。
 
 ## 四模块嵌套调用诊断
 
@@ -475,13 +541,13 @@ v8 以 `f984744` 为隔离基线，包含 AMD64 新 Invoke 约定和 AP 启动�
 | 设计向量 | 当前已验证范围与缺口 |
 | --- | --- |
 | G1 | 单个 Receive 的真实 IR、目标对象、最终符号及位图。尚无任意函数的模块级准入。 |
-| G2、G3 | 两层帧、再挂起、另一任务进度、双栈 TLS 接续和原主体 Channel 结算。覆盖 M1 退出后 M2 继续运行，以及 M1 在受控停点保留凭据、M2 执行后由 M1 恢复结算。已测标量等待的回复早到与领取前取消。v13 另测原生载体的 0501 票据等待、唤醒和阻塞期撤权。v14 增加 0503 订阅、0702 查询和 0703 非阻塞等待。v15 增加 0703 有限阻塞、信号消费和撤权。尚缺 defer、select、关闭竞争和接收者已领取后的取消。 |
+| G2、G3 | 两层帧、再挂起、另一任务进度、双栈 TLS 接续和原主体 Channel 结算。覆盖 M1 退出后 M2 继续运行，以及 M1 在受控停点保留凭据、M2 执行后由 M1 恢复结算。已测标量等待的回复早到与领取前取消。v13 另测原生载体的 0501 票据等待、唤醒和阻塞期撤权。v14 增加 0503 订阅、0702 查询和 0703 非阻塞等待。v15 增加 0703 有限阻塞、信号消费和撤权。v16 验证领取后退役挂起帧、任务槽复用和迟到回复丢弃。尚缺 defer、select、关闭竞争及中止接收者业务执行。 |
 | G4 | 诊断路径已在真实影子根和挂起帧上完成固定容量堆回收。尚缺复合类型、并发标记及写屏障。 |
 | G5 | 单核诊断已验证局部暂停时的 Go 选线程和页、耗尽拒绝与恢复。v11 另验证策略线程独立计费及本期拒绝，v12 验证 0419 排空与共享票据。完整窗口、全系统 STW 和生产分配器尚未验收。 |
 | G6 | 同次启动 16 轮装卸，检查页表高水位、整区清零、入口注销和旧代凭据。尚缺通用回调、并发类型读者及长期压力验证。 |
 | G7 | 已测单载体即时、单次挂起和小堆全停顿。尚缺深链、大量等待、多载体调度、吞吐及生产负载验收。 |
 | G8 | 标量端点的 Rust 授权、缓存淘汰及外部空间拒绝。尚缺跨 M、并发 GC 与完整对象类别。 |
-| G9 | 两个签名实例使用真实 040A 线程和独占 0608 绑定单核分派。已测同槽三轮、早到结果与已接纳未领取时取消。尚缺跨核、同步交接、原主体退出接管和重装对照。 |
+| G9 | 两个签名实例使用真实 040A 线程和独占 0608 绑定单核分派。已测同槽四轮，包括早到结果、领取前取消和领取后由原发送端运行时结清迟到回复。尚缺跨核、同步交接、外部服务、原主体退出接管和重装对照。 |
 | G10 | 四模块在 A 的 040A 线程上共用栈、TLS 和授权，经三个 0608 入口逐跳核对来源。已测 A 自身许可在 C 的无锁检查点耗尽后的续行。仍缺完整 G/M/P。 |
 | G11 | 已测 C 内 IRQ、A 耗尽许可后的受控续行、活跃路由 BUSY 和 D 入口撤权后三层 UNKNOWN 逆序清理。已测原链载体在 C 桥接层逐层暂停及旧根退役。尚缺通用 LLGo 栈图、多载体 STW、取消、硬件故障和重装竞争。 |
 | G12 | 已测固定 IR、去节表模块的独立审核、原链 105 次与竞争者 12 次 ABI 边界 SP 及逐角色额度界限。仍缺整条 Rust 栈上界及通用准入。 |

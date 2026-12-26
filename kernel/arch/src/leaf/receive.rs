@@ -850,7 +850,11 @@ pub(crate) fn direct_receive(image: &Image, sender: bool, sp: u64, tls: u64) {
     e.bind_channel(deliver as *const () as u64).unwrap();
     let mut cancelled = None;
     for round in 1..=glenda_core::carrier::dispatch::REQUESTS {
-        let value = if round == 3 { 37 } else { 31 };
+        let value = match round {
+            3 => 37,
+            4 => 43,
+            _ => 31,
+        };
         if sender {
             let (task, Delivery::Waiting(wait)) =
                 c.start_before_park(&mut e, entry, false, |wait| {
@@ -914,6 +918,38 @@ pub(crate) fn direct_receive(image: &Image, sender: bool, sp: u64, tls: u64) {
                     e.exit(task).unwrap();
                     log(format_args!(
                         "GLENDA:NATIVE_EARLY wait=6 enqueue=0 reuse=2 stale=1 result=59"
+                    ));
+                }
+                4 => {
+                    require(e.phase(task) == Ok(Phase::Suspended));
+                    require(direct::request(round, wait.serial(), value).is_none());
+                    e.retire_cancelled_receive(wait).unwrap();
+                    require(
+                        e.roots(&mut []).unwrap().is_empty()
+                            && e.phase(task) == Err(Error::Stale)
+                            && e.signal(wait, 99) == Err(Error::Stale)
+                            && !c.released
+                            && c.output == 0,
+                    );
+                    log(format_args!(
+                        "GLENDA:NATIVE_ABANDON wait=8 claim=1 roots=0 resume=0"
+                    ));
+                    // Reuse the vacated task slot before B finishes. The
+                    // old token must not latch a result into the new wait.
+                    let next = e.spawn().unwrap();
+                    require(e.enter(next) == Ok(None));
+                    require(e.prepare(next).unwrap().serial() == 10);
+                    direct::collect_abandoned(wait.serial());
+                    require(
+                        e.signal(wait, 54) == Err(Error::Stale)
+                            && e.retire_cancelled_receive(wait) == Err(Error::Stale)
+                            && e.abort(next) == Ok(None)
+                            && !c.released
+                            && c.output == 0,
+                    );
+                    e.exit(next).unwrap();
+                    log(format_args!(
+                        "GLENDA:NATIVE_DISCARD wait=8 reply=1 collect=1 stale=1 resume=0"
                     ));
                 }
                 _ => unreachable!(),

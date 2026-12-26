@@ -96,7 +96,9 @@ class DiagnosticTranscript(unittest.TestCase):
         serial = self.serial(MARKERS)
         slices = []
         verify(serial, "aarch64", INDEX, slices=slices)
-        self.assertEqual(len(slices), 32)
+        self.assertEqual(len(slices), 38)
+        self.assertEqual([(s["principal"], s["seq"]) for s in slices[-6:]],
+                         [(p, seq) for seq in (29, 33, 37) for p in (16392, 16391)])
         self.assertEqual(slices[17]["principal"], slices[19]["principal"])
         for before, after in [(b"seq=9", b"seq=5"), (b"run_ns=1000", b"run_ns=0"),
                               (b"wall_ns=3000", b"wall_ns=999"),
@@ -115,6 +117,33 @@ class DiagnosticTranscript(unittest.TestCase):
             self.assertIn(before, serial)
             with self.subTest(before=before), self.assertRaises(RuntimeError):
                 verify(serial.replace(before, after), "aarch64", INDEX)
+
+    def test_claim_before_abandon_and_discard_before_final_drain(self):
+        serial = self.serial(MARKERS)
+        for before, after in [
+            (b"16392 seq=33", b"16391 seq=33"),
+            (b"ABANDON wait=8", b"ABANDON wait=6"),
+            (b"claim=1 roots=0", b"claim=0 roots=0"),
+            (b"roots=0 resume=0", b"roots=1 resume=0"),
+            (b"roots=0 resume=0", b"roots=0 resume=1"),
+            (b"DISCARD wait=8", b"DISCARD wait=6"),
+            (b"reply=1 collect=1", b"reply=2 collect=1"),
+            (b"collect=1 stale=1", b"collect=0 stale=1"),
+            (b"stale=1 resume=0", b"stale=0 resume=0"),
+            (b"stale=1 resume=0", b"stale=1 resume=1"),
+            (b"16391 seq=37", b"16391 seq=33"),
+            (b"reply=3 collect=4", b"reply=2 collect=4"),
+            (b"abandon=1 pins=0", b"abandon=0 pins=0"),
+            (b"abandon=1 pins=0", b"abandon=1 pins=1"),
+        ]:
+            self.assertIn(before, serial)
+            with self.subTest(before=before, after=after), self.assertRaises(RuntimeError):
+                verify(serial.replace(before, after, 1), "aarch64", INDEX)
+        for prefix in ("GLENDA:NATIVE_ABANDON", "GLENDA:NATIVE_DISCARD"):
+            i = next(i for i, line in enumerate(MARKERS) if line.startswith(prefix))
+            early = MARKERS[:i-1] + (MARKERS[i], MARKERS[i-1]) + MARKERS[i+1:]
+            with self.subTest(prefix=prefix), self.assertRaises(RuntimeError):
+                verify(self.serial(early), "aarch64", INDEX)
 
     def test_pause_policy_ordering_and_resources(self):
         serial = self.serial(MARKERS)
@@ -203,8 +232,8 @@ class DiagnosticTranscript(unittest.TestCase):
 
     def test_changed_identity_or_timing(self):
         serial = self.serial(MARKERS)
-        for before, after in [(b"binding=1", b"binding=0"), (b"receive=2", b"receive=3"),
-                              (b"collect=3", b"collect=2"), (b"result=53", b"result=42"),
+        for before, after in [(b"binding=1", b"binding=0"), (b"receive=3", b"receive=2"),
+                              (b"collect=4", b"collect=3"), (b"result=53", b"result=42"),
                               (b"principal=16392", b"principal=16391"), (b"saved=1", b"saved=0"), (b"ticket=1", b"ticket=0"),
                               (b"resumed=1", b"resumed=0"), (b"drained=2", b"drained=1"),
                               (b"gc=2", b"gc=0"), (b"repark=1", b"repark=0"),

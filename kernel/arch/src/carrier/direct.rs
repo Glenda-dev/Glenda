@@ -76,7 +76,7 @@ pub(crate) fn receive(round: u64) -> Option<u64> {
         d.session()
     });
     require(handoff::pause(round) == 0);
-    current(Mode::Receiver, |w, d| {
+    let input = current(Mode::Receiver, |w, d| {
         require(
             d.session() == session
                 && session.protocol == glenda_core::carrier::dispatch::PROTOCOL
@@ -110,7 +110,12 @@ pub(crate) fn receive(round: u64) -> Option<u64> {
                 && input.serial == round,
         );
         Some(input.input)
-    })
+    });
+    if round == 4 {
+        // Keep the scalar on B's stack, with all scheduler locks released.
+        require(input == Some(43) && handoff::pause(round) == 0);
+    }
+    input
 }
 
 pub(crate) fn reply(round: u64, value: u64) {
@@ -158,6 +163,7 @@ pub(crate) fn request(round: u64, wait: u64, value: u64) -> Option<u64> {
         );
         require(d.reply(w.party(), round + 1, 99) == Err(STALE));
         require(d.cancel(w.party(), wait - 1) == Err(STALE));
+        require(d.abandon(w.party(), wait) == Err(STALE));
         if round == 2 {
             d.cancel(w.party(), wait).unwrap();
             require(d.cancel(w.party(), wait) == Err(STALE));
@@ -168,6 +174,16 @@ pub(crate) fn request(round: u64, wait: u64, value: u64) -> Option<u64> {
     current(Mode::Sender, |w, d| {
         require(d.collect(w.party(), wait - 1) == Err(STALE));
         require(d.cancel(w.party(), wait) == Err(STALE));
+        if round == 4 {
+            require(d.abandon(w.party(), wait - 1) == Err(STALE));
+            d.abandon(w.party(), wait).unwrap();
+            require(
+                !d.drained()
+                    && d.abandon(w.party(), wait) == Err(STALE)
+                    && d.collect_abandoned(w.party(), wait) == Err(STALE),
+            );
+            return None;
+        }
         let result = if round == 2 {
             d.collect_cancelled(w.party(), wait).unwrap();
             None
@@ -181,6 +197,21 @@ pub(crate) fn request(round: u64, wait: u64, value: u64) -> Option<u64> {
         );
         result
     })
+}
+
+/// A has retired the Go wait. Only the runtime remains to collect B's
+/// completion, which carries no value back into the task table.
+pub(crate) fn collect_abandoned(wait: u64) {
+    require(wait == 8 && handoff::pause(4) == 0);
+    current(Mode::Sender, |w, d| {
+        require(
+            d.collect(w.party(), wait) == Err(STALE)
+                && d.collect_cancelled(w.party(), wait) == Err(STALE)
+                && d.collect_abandoned(w.party(), wait - 1) == Err(STALE),
+        );
+        d.collect_abandoned(w.party(), wait).unwrap();
+        require(d.drained() && d.collect_abandoned(w.party(), wait) == Err(STALE));
+    });
 }
 
 pub(crate) fn run(
@@ -225,10 +256,12 @@ pub(crate) fn run(
         handoff::dispatch_turn(Some(0))?;
         handoff::dispatch_turn(Some(round))?;
     }
+    // B claims and pauses, then A abandons and retires its suspended wait.
+    handoff::dispatch_turn(Some(4))?;
     handoff::dispatch_turn(None)?;
     require(ROUTE.lock().take().unwrap().drained());
     log(format_args!(
-        "GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=2 reply=2 collect=3 cancel=1 pins=0"
+        "GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=3 reply=3 collect=4 cancel=1 abandon=1 pins=0"
     ));
     Ok(())
 }

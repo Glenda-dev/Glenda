@@ -105,7 +105,9 @@ impl<const N: usize> Executor<'_, N> {
     }
 
     /// Retire a stopped scalar Receive with no defers, only after the
-    /// original owner has settled a pre-claim cancellation at the endpoint.
+    /// owner settles pre-claim cancellation or the framework irrevocably
+    /// takes over late completion after claim. In the latter case the
+    /// framework must still drain the endpoint independently of this task.
     /// Never discard a running task, latched result or unrelated wait.
     pub fn retire_cancelled_receive(&mut self, wait: Wait) -> Result<(), Error> {
         let record = self.record(wait.task)?;
