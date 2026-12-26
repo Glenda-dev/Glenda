@@ -266,7 +266,7 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		}
 		return 0
 	case 61:
-		return p.readwrite(6, a, b, c, 0)
+		return p.getdents(a, b, c)
 	case 62:
 		return p.files(5, a, b, c, 0)
 	case 63, 64, 65, 66, 67, 68, 69, 70, 286, 287:

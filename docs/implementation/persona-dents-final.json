@@ -1,0 +1,867 @@
+{
+  "guest": {
+    "accelerator": "TCG",
+    "vcpus": 1,
+    "memory_mib": 2048
+  },
+  "scans_per_trial": 8,
+  "trials_per_boot": 5,
+  "images": {
+    "baseline": {
+      "glenda.img": "1fe7a1bc77bd086f918fc0df6fbfadd62ad090546c6345e8b8e45dce4a0ac965",
+      "boot.index": "21b331d8d5e05e28cd8d327449ec9d1c09bd3f14b2104c650ed9c63583274d9c",
+      "kernel.fatelf": "28960921c5534b62ef031727b815250ff16cf1869966aa469f1e5e66893efac1"
+    },
+    "candidate": {
+      "glenda.img": "73a7db6c090fe7215da5f67d3581fc2b60b5afe29ae4a6aab2beb64c4e7d6ec3",
+      "boot.index": "f66bcfec9c37f7d8ffea9d9c131487c3b272b1cac2fa0fe1728069285afe32d0",
+      "kernel.fatelf": "28960921c5534b62ef031727b815250ff16cf1869966aa469f1e5e66893efac1"
+    }
+  },
+  "source": "740896dcc4f332a5fed982a34d6a34afd0d6011d1ef0b6666a01c01a32b855b1",
+  "architectures": {
+    "aarch64": {
+      "probe": "2550dc5ea784796ccddd31bac121b370c61cfc24f044f4b9c0db9772d4625571",
+      "width": {
+        "baseline": {
+          "zero": -22,
+          "short": -22,
+          "high": 24,
+          "high_short": 24,
+          "high_exact": 24,
+          "high_fd": -9,
+          "both_high": -9,
+          "null_zero": -22,
+          "null_high_short": -14,
+          "file_zero": -20,
+          "pipe_zero": -20,
+          "path_zero": -9,
+          "invalid_zero": -9,
+          "eof_zero": 0,
+          "eof_high": 0
+        },
+        "candidate": {
+          "zero": -22,
+          "short": -22,
+          "high": -22,
+          "high_short": -22,
+          "high_exact": 24,
+          "high_fd": 24,
+          "both_high": 24,
+          "null_zero": -22,
+          "null_high_short": -22,
+          "file_zero": -20,
+          "pipe_zero": -20,
+          "path_zero": -9,
+          "invalid_zero": -9,
+          "eof_zero": 0,
+          "eof_high": 0
+        }
+      },
+      "cases": {
+        "ext4_bin": {
+          "entries_per_trial": 720,
+          "baseline": {
+            "calls_per_trial": 728,
+            "boot_medians_us_per_entry": [
+              108.47577777777778,
+              109.58153333333334,
+              114.12342222222222,
+              110.21246666666667
+            ],
+            "median_us_per_entry": 109.897,
+            "range_us_per_entry": [
+              108.47577777777778,
+              114.12342222222222
+            ]
+          },
+          "candidate": {
+            "calls_per_trial": 104,
+            "boot_medians_us_per_entry": [
+              41.25644444444445,
+              41.64426666666667,
+              40.910355555555554,
+              40.34351111111111
+            ],
+            "median_us_per_entry": 41.0834,
+            "range_us_per_entry": [
+              40.34351111111111,
+              41.64426666666667
+            ]
+          }
+        },
+        "tmpfs": {
+          "entries_per_trial": 528,
+          "baseline": {
+            "calls_per_trial": 536,
+            "boot_medians_us_per_entry": [
+              68.64645454545455,
+              70.65663636363637,
+              72.94884848484848,
+              68.90190909090909
+            ],
+            "median_us_per_entry": 69.77927272727273,
+            "range_us_per_entry": [
+              68.64645454545455,
+              72.94884848484848
+            ]
+          },
+          "candidate": {
+            "calls_per_trial": 80,
+            "boot_medians_us_per_entry": [
+              17.96787878787879,
+              17.894,
+              18.09881818181818,
+              17.867363636363635
+            ],
+            "median_us_per_entry": 17.930939393939394,
+            "range_us_per_entry": [
+              17.867363636363635,
+              18.09881818181818
+            ]
+          }
+        }
+      },
+      "boots": [
+        {
+          "pair": 1,
+          "mode": "baseline",
+          "serial": "4dbb86007467573560fa5a041e0d1590803f32dcbf6e2473b7f0d88807366606",
+          "fault_advances": 12,
+          "total_ns": {
+            "ext4_bin": [
+              76330464,
+              78057840,
+              78102560,
+              78654864,
+              81446640
+            ],
+            "tmpfs": [
+              39545552,
+              39566096,
+              36110272,
+              36245328,
+              36069808
+            ]
+          }
+        },
+        {
+          "pair": 1,
+          "mode": "candidate",
+          "serial": "cf4e81ad050257a014855d9b0aa9b162d5a9c1df44a50ccc0536ad555ae740fb",
+          "fault_advances": 0,
+          "total_ns": {
+            "ext4_bin": [
+              29704640,
+              29038704,
+              29184080,
+              30124144,
+              30140640
+            ],
+            "tmpfs": [
+              9476016,
+              9482144,
+              9491984,
+              9511680,
+              9487040
+            ]
+          }
+        },
+        {
+          "pair": 2,
+          "mode": "candidate",
+          "serial": "c2ccfec7e0f4abaae99749595acadaeb0ed22eaa5a09bf5dc2d9f4085a03e177",
+          "fault_advances": 0,
+          "total_ns": {
+            "ext4_bin": [
+              29775616,
+              29588928,
+              34610416,
+              33627200,
+              29983872
+            ],
+            "tmpfs": [
+              9455504,
+              9448032,
+              9447344,
+              9443360,
+              9460832
+            ]
+          }
+        },
+        {
+          "pair": 2,
+          "mode": "baseline",
+          "serial": "17e5283b57ae7646e78d6ce0ac9bf69747c55686b2d17e445c299e57fe7f58bd",
+          "fault_advances": 12,
+          "total_ns": {
+            "ext4_bin": [
+              77715200,
+              78357424,
+              81425152,
+              79103568,
+              78898704
+            ],
+            "tmpfs": [
+              37145280,
+              37306704,
+              37292288,
+              37613520,
+              37707584
+            ]
+          }
+        },
+        {
+          "pair": 3,
+          "mode": "baseline",
+          "serial": "300011c4fe8dbbb5d5e6f1d5854aec7eebfed7d35fb77d28db2105e6df5029c9",
+          "fault_advances": 12,
+          "total_ns": {
+            "ext4_bin": [
+              80469600,
+              80673648,
+              82168864,
+              82341424,
+              83321536
+            ],
+            "tmpfs": [
+              38541872,
+              38232752,
+              38023680,
+              38516992,
+              40909968
+            ]
+          }
+        },
+        {
+          "pair": 3,
+          "mode": "candidate",
+          "serial": "705ee70c3a7b23fc632eec3fba4ac940bd280fcd65557d35c6cea8bd9e4fe363",
+          "fault_advances": 0,
+          "total_ns": {
+            "ext4_bin": [
+              30056800,
+              29350704,
+              29433744,
+              29455456,
+              29480576
+            ],
+            "tmpfs": [
+              9528320,
+              9556176,
+              9620704,
+              9687680,
+              9542720
+            ]
+          }
+        },
+        {
+          "pair": 4,
+          "mode": "candidate",
+          "serial": "f73cc6eaef96d247944e6e910fbe16692147d2b56e867f19d410ee6be684adcd",
+          "fault_advances": 0,
+          "total_ns": {
+            "ext4_bin": [
+              29656352,
+              29009776,
+              29047328,
+              28902112,
+              29149184
+            ],
+            "tmpfs": [
+              9400240,
+              9433968,
+              9415040,
+              9455728,
+              9504288
+            ]
+          }
+        },
+        {
+          "pair": 4,
+          "mode": "baseline",
+          "serial": "3c9a971bc0098a13fa5ba767f445b621dbfdf795e24738f295c806b8969b7bb3",
+          "fault_advances": 12,
+          "total_ns": {
+            "ext4_bin": [
+              78142896,
+              79146464,
+              80582784,
+              79352976,
+              82848912
+            ],
+            "tmpfs": [
+              36425440,
+              36125904,
+              36434736,
+              36380208,
+              36073776
+            ]
+          }
+        }
+      ]
+    },
+    "riscv64": {
+      "probe": "c03aecbc4b4cacfde6cb7136424f068d5e2732f14feeac8195815fe0b411a49e",
+      "width": {
+        "baseline": {
+          "zero": -22,
+          "short": -22,
+          "high": 24,
+          "high_short": 24,
+          "high_exact": 24,
+          "high_fd": -9,
+          "both_high": -9,
+          "null_zero": -22,
+          "null_high_short": -14,
+          "file_zero": -20,
+          "pipe_zero": -20,
+          "path_zero": -9,
+          "invalid_zero": -9,
+          "eof_zero": 0,
+          "eof_high": 0
+        },
+        "candidate": {
+          "zero": -22,
+          "short": -22,
+          "high": -22,
+          "high_short": -22,
+          "high_exact": 24,
+          "high_fd": 24,
+          "both_high": 24,
+          "null_zero": -22,
+          "null_high_short": -22,
+          "file_zero": -20,
+          "pipe_zero": -20,
+          "path_zero": -9,
+          "invalid_zero": -9,
+          "eof_zero": 0,
+          "eof_high": 0
+        }
+      },
+      "cases": {
+        "ext4_bin": {
+          "entries_per_trial": 720,
+          "baseline": {
+            "calls_per_trial": 728,
+            "boot_medians_us_per_entry": [
+              44.1375,
+              45.954027777777775,
+              44.34916666666667,
+              85.67777777777778
+            ],
+            "median_us_per_entry": 45.15159722222222,
+            "range_us_per_entry": [
+              44.1375,
+              85.67777777777778
+            ]
+          },
+          "candidate": {
+            "calls_per_trial": 104,
+            "boot_medians_us_per_entry": [
+              50.2625,
+              27.8025,
+              54.44555555555556,
+              21.859444444444446
+            ],
+            "median_us_per_entry": 39.0325,
+            "range_us_per_entry": [
+              21.859444444444446,
+              54.44555555555556
+            ]
+          }
+        },
+        "tmpfs": {
+          "entries_per_trial": 528,
+          "baseline": {
+            "calls_per_trial": 536,
+            "boot_medians_us_per_entry": [
+              15.24564393939394,
+              15.73219696969697,
+              14.85246212121212,
+              16.021780303030305
+            ],
+            "median_us_per_entry": 15.488920454545454,
+            "range_us_per_entry": [
+              14.85246212121212,
+              16.021780303030305
+            ]
+          },
+          "candidate": {
+            "calls_per_trial": 80,
+            "boot_medians_us_per_entry": [
+              15.301704545454545,
+              9.328219696969697,
+              17.492613636363636,
+              6.9259469696969695
+            ],
+            "median_us_per_entry": 12.31496212121212,
+            "range_us_per_entry": [
+              6.9259469696969695,
+              17.492613636363636
+            ]
+          }
+        }
+      },
+      "boots": [
+        {
+          "pair": 1,
+          "mode": "baseline",
+          "serial": "86064f3cfcdc5a726da30b68778efdd32b84ffa36ae58552076ba000e371aa01",
+          "fault_advances": 12,
+          "total_ns": {
+            "ext4_bin": [
+              31779000,
+              31455500,
+              31611900,
+              32089600,
+              32428400
+            ],
+            "tmpfs": [
+              7860600,
+              7751300,
+              8648100,
+              8305200,
+              8049700
+            ]
+          }
+        },
+        {
+          "pair": 1,
+          "mode": "candidate",
+          "serial": "76064d85a13134f2743f5eabbc144f5ced94a61faa88fa38d4624f5e42e41db8",
+          "fault_advances": 0,
+          "total_ns": {
+            "ext4_bin": [
+              36357300,
+              36659000,
+              36189000,
+              33606500,
+              18852700
+            ],
+            "tmpfs": [
+              8240900,
+              8426500,
+              7508000,
+              8079300,
+              7622400
+            ]
+          }
+        },
+        {
+          "pair": 2,
+          "mode": "candidate",
+          "serial": "0061d289688b8d42576c18a941c152007ab59dddae9b38a88015c3027cb2ce3a",
+          "fault_advances": 0,
+          "total_ns": {
+            "ext4_bin": [
+              22852600,
+              19939700,
+              20017800,
+              21246000,
+              19691900
+            ],
+            "tmpfs": [
+              4902000,
+              4780700,
+              4925300,
+              5734600,
+              5520500
+            ]
+          }
+        },
+        {
+          "pair": 2,
+          "mode": "baseline",
+          "serial": "2ccdc0ae56eb0fd6e50303e1934f28a366ad25cb57f44eb5d1192a82c1ee5325",
+          "fault_advances": 12,
+          "total_ns": {
+            "ext4_bin": [
+              33086900,
+              33304600,
+              33550000,
+              33006600,
+              32868500
+            ],
+            "tmpfs": [
+              8790800,
+              8223000,
+              8233400,
+              8306600,
+              8699400
+            ]
+          }
+        },
+        {
+          "pair": 3,
+          "mode": "baseline",
+          "serial": "0b6952320b6148c3f78e2c4e09bdfc6e28b0b537d7782d4b8a9af0a662fda5bd",
+          "fault_advances": 12,
+          "total_ns": {
+            "ext4_bin": [
+              34251300,
+              31875700,
+              32125200,
+              31931400,
+              31498800
+            ],
+            "tmpfs": [
+              7518300,
+              7843500,
+              7842100,
+              7712900,
+              7929000
+            ]
+          }
+        },
+        {
+          "pair": 3,
+          "mode": "candidate",
+          "serial": "df66b04616575a9613eba0ca98481856f03e98129c695267239bad5422c43701",
+          "fault_advances": 0,
+          "total_ns": {
+            "ext4_bin": [
+              39687200,
+              38987400,
+              38940000,
+              39241700,
+              39200800
+            ],
+            "tmpfs": [
+              9222600,
+              9236100,
+              9313200,
+              9125300,
+              9262900
+            ]
+          }
+        },
+        {
+          "pair": 4,
+          "mode": "candidate",
+          "serial": "54ae648e82d04beb323c47c9e4cf806582c8f8bf66797099a51a2b2328bbd852",
+          "fault_advances": 0,
+          "total_ns": {
+            "ext4_bin": [
+              16628700,
+              15721700,
+              15738800,
+              15981100,
+              15732700
+            ],
+            "tmpfs": [
+              3656900,
+              3650100,
+              3871200,
+              3631600,
+              3848400
+            ]
+          }
+        },
+        {
+          "pair": 4,
+          "mode": "baseline",
+          "serial": "e9d68610286822b4dae539443b6904aa81619c33142423542633d416f52b9a00",
+          "fault_advances": 12,
+          "total_ns": {
+            "ext4_bin": [
+              61900300,
+              60904800,
+              61688000,
+              61947800,
+              61061800
+            ],
+            "tmpfs": [
+              8487000,
+              7774000,
+              8459500,
+              8904000,
+              8177800
+            ]
+          }
+        }
+      ]
+    },
+    "x86_64": {
+      "probe": "8794992e92771921b40074afe1dde62e7932fd04414ad61517fa9a0081b68762",
+      "width": {
+        "baseline": {
+          "zero": -22,
+          "short": -22,
+          "high": 24,
+          "high_short": 24,
+          "high_exact": 24,
+          "high_fd": -9,
+          "both_high": -9,
+          "null_zero": -22,
+          "null_high_short": -14,
+          "file_zero": -20,
+          "pipe_zero": -20,
+          "path_zero": -9,
+          "invalid_zero": -9,
+          "eof_zero": 0,
+          "eof_high": 0
+        },
+        "candidate": {
+          "zero": -22,
+          "short": -22,
+          "high": -22,
+          "high_short": -22,
+          "high_exact": 24,
+          "high_fd": 24,
+          "both_high": 24,
+          "null_zero": -22,
+          "null_high_short": -22,
+          "file_zero": -20,
+          "pipe_zero": -20,
+          "path_zero": -9,
+          "invalid_zero": -9,
+          "eof_zero": 0,
+          "eof_high": 0
+        }
+      },
+      "cases": {
+        "ext4_bin": {
+          "entries_per_trial": 720,
+          "baseline": {
+            "calls_per_trial": 728,
+            "boot_medians_us_per_entry": [
+              179.32458888888888,
+              96.49906805555555,
+              94.24050416666667,
+              97.49281388888889
+            ],
+            "median_us_per_entry": 96.99594097222223,
+            "range_us_per_entry": [
+              94.24050416666667,
+              179.32458888888888
+            ]
+          },
+          "candidate": {
+            "calls_per_trial": 104,
+            "boot_medians_us_per_entry": [
+              30.784970833333333,
+              28.573108333333334,
+              29.626177777777777,
+              28.609683333333333
+            ],
+            "median_us_per_entry": 29.117930555555553,
+            "range_us_per_entry": [
+              28.573108333333334,
+              30.784970833333333
+            ]
+          }
+        },
+        "tmpfs": {
+          "entries_per_trial": 528,
+          "baseline": {
+            "calls_per_trial": 536,
+            "boot_medians_us_per_entry": [
+              122.59026136363636,
+              64.03953977272727,
+              62.397666666666666,
+              64.97838446969698
+            ],
+            "median_us_per_entry": 64.50896212121212,
+            "range_us_per_entry": [
+              62.397666666666666,
+              122.59026136363636
+            ]
+          },
+          "candidate": {
+            "calls_per_trial": 80,
+            "boot_medians_us_per_entry": [
+              16.348238636363636,
+              15.242003787878788,
+              15.699287878787878,
+              15.368085227272728
+            ],
+            "median_us_per_entry": 15.533686553030304,
+            "range_us_per_entry": [
+              15.242003787878788,
+              16.348238636363636
+            ]
+          }
+        }
+      },
+      "boots": [
+        {
+          "pair": 1,
+          "mode": "baseline",
+          "serial": "36ee41ec46ab243866ee81bc473e613f939ebc1b157f6931fac7d225e8406a9d",
+          "fault_advances": 12,
+          "total_ns": {
+            "ext4_bin": [
+              73170803,
+              94016345,
+              130991883,
+              129113704,
+              129678639
+            ],
+            "tmpfs": [
+              64727658,
+              64851663,
+              66744753,
+              64639013,
+              38836979
+            ]
+          }
+        },
+        {
+          "pair": 1,
+          "mode": "candidate",
+          "serial": "0a29badf731ce46d71b3322dc238e3bb28b53ce1f4d5c27069276b9448e9b1c3",
+          "fault_advances": 0,
+          "total_ns": {
+            "ext4_bin": [
+              23380009,
+              21402875,
+              21703465,
+              22165179,
+              22549933
+            ],
+            "tmpfs": [
+              8631870,
+              9992866,
+              8123832,
+              8795199,
+              8170035
+            ]
+          }
+        },
+        {
+          "pair": 2,
+          "mode": "candidate",
+          "serial": "0901562ea48ea22ae83cb351a1ec385a5008b580d460b7ab3176ce36acbc77e1",
+          "fault_advances": 0,
+          "total_ns": {
+            "ext4_bin": [
+              21519961,
+              20572638,
+              20444353,
+              20348835,
+              20858410
+            ],
+            "tmpfs": [
+              8014696,
+              8035041,
+              8126851,
+              8081119,
+              8047778
+            ]
+          }
+        },
+        {
+          "pair": 2,
+          "mode": "baseline",
+          "serial": "0ca2f1f8933bd26a93b9b10e7c3f54891ad05884c2eace31f697fb7c407451c6",
+          "fault_advances": 12,
+          "total_ns": {
+            "ext4_bin": [
+              68972219,
+              68875011,
+              69790417,
+              69479329,
+              69539974
+            ],
+            "tmpfs": [
+              34199746,
+              33498548,
+              33993753,
+              33491615,
+              33812877
+            ]
+          }
+        },
+        {
+          "pair": 3,
+          "mode": "baseline",
+          "serial": "ee69b0ea77e3aba1d9abda9ae9d0d42122ea554555f44c1acda87bcf46d9dae4",
+          "fault_advances": 12,
+          "total_ns": {
+            "ext4_bin": [
+              68129252,
+              67353552,
+              67770418,
+              67853163,
+              67865925
+            ],
+            "tmpfs": [
+              32760360,
+              32945968,
+              32956346,
+              32906852,
+              33082222
+            ]
+          }
+        },
+        {
+          "pair": 3,
+          "mode": "candidate",
+          "serial": "2c32a1beee345bedf9a2f15e94cea0a847e217ee2907f81355a18f9adbb14a08",
+          "fault_advances": 0,
+          "total_ns": {
+            "ext4_bin": [
+              22516907,
+              21280161,
+              21255819,
+              21330848,
+              21663078
+            ],
+            "tmpfs": [
+              8324254,
+              8403921,
+              8214267,
+              8260310,
+              8289224
+            ]
+          }
+        },
+        {
+          "pair": 4,
+          "mode": "candidate",
+          "serial": "262149b91ea20db3e9b99c5f3fb1c118e8831b91badc01a4ef54a9cd9423adad",
+          "fault_advances": 0,
+          "total_ns": {
+            "ext4_bin": [
+              21022856,
+              20598972,
+              20404075,
+              20372066,
+              21221205
+            ],
+            "tmpfs": [
+              8090867,
+              8104310,
+              8178179,
+              8203402,
+              8114349
+            ]
+          }
+        },
+        {
+          "pair": 4,
+          "mode": "baseline",
+          "serial": "b4b9d6fa775b51faa4813af0fa1db89fabe6c4289fe69ee474efce2e288d90dd",
+          "fault_advances": 12,
+          "total_ns": {
+            "ext4_bin": [
+              69414996,
+              72828867,
+              69992426,
+              70194826,
+              70619374
+            ],
+            "tmpfs": [
+              33912143,
+              34535664,
+              34288729,
+              34452719,
+              34308587
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

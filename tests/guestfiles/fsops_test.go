@@ -20,6 +20,8 @@ import (
 )
 
 type harness struct {
+	failCopy                int
+	directoryResult         uint64
 	linux, files, vfs, ext4 [512]uint64
 	memory                  [65536]byte
 	marks                   [8192]byte
@@ -44,6 +46,12 @@ func gate(g, h, op, a, b, c, d uint64) uint64 {
 		}
 		switch op {
 		case 4:
+			if s.failCopy > 0 {
+				s.failCopy--
+				if s.failCopy == 0 {
+					return ^uint64(13)
+				}
+			}
 			copy(s.memory[a:a+c], s.loan[b:b+c])
 		case 5:
 			copy(s.loan[b:b+c], s.memory[a:a+c])
@@ -80,6 +88,9 @@ func gate(g, h, op, a, b, c, d uint64) uint64 {
 	switch h {
 	case 9:
 		ret = files.Entry(op, uint64(uintptr(unsafe.Pointer(dst))))
+		if op == 6 && s.directoryResult != 0 {
+			ret = s.directoryResult
+		}
 	case 4:
 		ret = vfs.Entry(op, uint64(uintptr(unsafe.Pointer(dst))))
 	case 3:
@@ -95,7 +106,7 @@ var amd64FSNumbers = map[uint64]uint64{
 	5: 188, 8: 191, 10: 193, 11: 194, 16: 199, 23: 32,
 	33: 259, 34: 258, 35: 263, 36: 266, 37: 265, 38: 264, 39: 166, 40: 165,
 	43: 137, 44: 138, 45: 76, 46: 77, 48: 269, 52: 91, 53: 268, 54: 260,
-	55: 93, 56: 257, 57: 3, 63: 0, 64: 1, 67: 17, 78: 267, 79: 262, 80: 5,
+	55: 93, 56: 257, 57: 3, 61: 217, 62: 8, 63: 0, 64: 1, 67: 17, 78: 267, 79: 262, 80: 5,
 	88: 280, 147: 117, 149: 119, 159: 116, 276: 316, 285: 326, 291: 332, 439: 439,
 }
 
@@ -131,6 +142,64 @@ func (s *harness) check(want int64, n uint64, args ...uint64) {
 	}
 }
 
+func (s *harness) checkDirectory() {
+	const cwd, path, out = 0xffffff9c, 4096, 32768
+	copy(s.memory[path:], "/bin\x00")
+	s.check(3, 56, cwd, path, 0)
+	s.check(4, 23, 3)
+	const high = 1 << 32
+	s.check(-22, 61, 3, out, high)
+	s.check(-22, 61, 3, out, high+23)
+	s.check(-22, 61, 3+high, 0, 0)
+	s.check(24, 61, 3+high, out, high+24)
+	s.check(0, 62, 4, 0, 0)
+	s.check(-22, 61, 3, out, 0)
+	s.check(-22, 61, 3, out, 23)
+	s.check(0, 62, 4, 0, 1)
+	var before [32]byte
+	copy(before[:], s.memory[out:])
+	for _, result := range []uint64{1, 16, 25, 32, 288} {
+		s.directoryResult = result
+		s.check(-5, 61, 3, out, 24)
+		s.check(0, 62, 4, 0, 1)
+		if [32]byte(s.memory[out:out+32]) != before {
+			s.t.Fatal("invalid directory record copied")
+		}
+	}
+	s.directoryResult = 0
+	s.check(24, 61, 4, out, 24)
+	s.check(24, 61, 3, out+24, 24)
+	var want [48]byte
+	copy(want[:], s.memory[out:])
+	first := binary.LittleEndian.Uint64(want[8:])
+	second := binary.LittleEndian.Uint64(want[32:])
+	if first == 0 || second <= first || string(want[19:21]) != ".\x00" || string(want[43:46]) != "..\x00" {
+		s.t.Fatal("invalid directory entries")
+	}
+	s.check(0, 62, 3, 0, 0)
+	s.check(-14, 61, 4, 65528, 4096)
+	s.check(0, 62, 3, 0, 1)
+	s.failCopy = 2
+	clear(s.memory[out : out+48])
+	s.check(24, 61, 3, out, 4096)
+	s.check(int64(first), 62, 4, 0, 1)
+	s.check(24, 61, 4, out+24, 24)
+	s.check(int64(second), 62, 3, 0, 1)
+	if [48]byte(s.memory[out:out+48]) != want {
+		s.t.Fatal("lost entry after copyout fault")
+	}
+	s.check(0, 62, 4, 0, 0)
+	clear(s.memory[out : out+48])
+	s.check(48, 61, 3, out, 48)
+	if [48]byte(s.memory[out:out+48]) != want {
+		s.t.Fatal("packed entries differ from single reads")
+	}
+	s.check(int64(second), 62, 4, 0, 1)
+	s.check(0, 57, 4)
+	s.check(0, 57, 3)
+	clear(s.memory[path : path+5])
+}
+
 func TestFSOps(t *testing.T) {
 	for _, arch := range fixture.Arches(t) {
 		t.Run(arch, func(t *testing.T) {
@@ -154,6 +223,7 @@ func TestFSOps(t *testing.T) {
 				p[0], p[1], p[2], p[3] = uint64(i+1), uint64(fixture.Machine(arch)), uint64(uintptr(unsafe.Pointer(&s.loan[0]))), 4<<20
 				p[19], p[21], p[22] = 1750000000, 1, 1
 			}
+			s.checkDirectory()
 			const cwd = 0xffffff9c
 			const file, dir, link, dest, alias, attr, value, out = 4096, 8192, 12288, 16384, 20480, 24576, 28672, 32768
 			copy(s.memory[file:], "/tmp/glenda-dir/test")
