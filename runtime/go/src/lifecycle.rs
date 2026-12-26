@@ -4,6 +4,7 @@
 //! The native adapter lends pool slots to a trusted generated entry. Its
 //! caller owns the ABI boundary, shadow stack and per-carrier TLS.
 mod receive;
+pub mod select;
 use super::{Error, Function, Layout};
 pub use receive::Delivery;
 
@@ -44,6 +45,7 @@ struct Record {
     receive: Option<(u64, u64)>,
     wait: u64,
     result: Option<u64>,
+    selection: Option<select::Selection>,
 }
 
 /// The borrow keeps frame addresses stable even when the executor moves.
@@ -126,6 +128,7 @@ impl<'a, const TASKS: usize> Executor<'a, TASKS> {
             receive: None,
             wait: 0,
             result: None,
+            selection: None,
         });
         Ok(Task {
             generation: self.function.generation,
@@ -181,7 +184,8 @@ impl<'a, const TASKS: usize> Executor<'a, TASKS> {
 
     /// Enter one task and consume its completion once. None means first entry.
     pub fn enter(&mut self, task: Task) -> Result<Option<u64>, Error> {
-        if self.record(task)?.receive.is_some() {
+        let record = self.record(task)?;
+        if record.receive.is_some() || record.selection.is_some() {
             return Err(Error::State);
         }
         self.enter_checked(task)
@@ -250,7 +254,7 @@ impl<'a, const TASKS: usize> Executor<'a, TASKS> {
         self.tasks[task.index] = Some(record);
         self.staged = 0;
         self.current = None;
-        record.phase = if record.result.is_some() {
+        record.phase = if record.result.is_some() || record.selection.is_some_and(|s| s.ready()) {
             Phase::Ready
         } else {
             Phase::Suspended
@@ -264,6 +268,7 @@ impl<'a, const TASKS: usize> Executor<'a, TASKS> {
     pub fn signal(&mut self, wait: Wait, result: u64) -> Result<bool, Error> {
         let mut record = *self.record(wait.task)?;
         if record.wait != wait.serial
+            || record.selection.is_some()
             || record.result.is_some()
             || !matches!(record.phase, Phase::Preparing | Phase::Suspended)
         {
@@ -328,6 +333,9 @@ impl<'a, const TASKS: usize> Executor<'a, TASKS> {
     /// caller receives any latched result and retains the previous chain.
     pub fn abort(&mut self, task: Task) -> Result<Option<u64>, Error> {
         let mut record = self.active(task, Phase::Preparing)?;
+        if record.selection.is_some() {
+            return Err(Error::State);
+        }
         self.walk(self.staged, |_| {})?;
         while self.staged != 0 {
             let index = self.index(self.staged)?;

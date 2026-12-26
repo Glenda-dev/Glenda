@@ -9,6 +9,8 @@ use glenda_go_runtime::{
     lifecycle::{Delivery, Executor, Phase, Task, Wait},
 };
 
+mod select;
+
 type Frame = [u64; 4];
 
 pub(super) const GAP: u64 = 18 * PAGE;
@@ -43,6 +45,7 @@ struct Carrier<'h, 'a> {
     allocated: bool,
     published: bool,
     released: bool,
+    closed: bool,
     top: u64,
     hardware_tls: u64,
     heap: &'h mut Heap<'a, 4, 2>,
@@ -133,6 +136,7 @@ impl Carrier<'_, '_> {
         self.allocated = false;
         self.published = false;
         self.released = false;
+        self.closed = false;
         self.output = 0;
         let start = e
             .receive_before_park(
@@ -295,7 +299,7 @@ extern "C" fn deliver(tls: u64, child: u64, result: u64) -> i32 {
     // SAFETY: The generated resume's local result buffer contains u64, bool.
     unsafe {
         *out = c.channel;
-        *out.add(1) = 1;
+        *out.add(1) = u64::from(!c.closed);
     }
     0
 }
@@ -343,6 +347,7 @@ fn carrier<'h, 'a>(
         allocated: false,
         published: false,
         released: false,
+        closed: false,
     }
 }
 
@@ -972,6 +977,9 @@ pub(crate) fn direct_receive(image: &Image, sender: bool, sp: u64, tls: u64) {
         if round < glenda_core::carrier::dispatch::REQUESTS {
             direct::barrier();
         }
+    }
+    if sender {
+        select::run(c, &mut e, entry);
     }
     require(e.retire() == Ok(()) && c.invoke(entry, 3) == 0 && c.invoke(entry, 4) == 0);
     require(c.heap.sweep(&[]) == Ok(2) && c.heap.live_count() == 0);

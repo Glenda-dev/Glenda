@@ -1,0 +1,143 @@
+{
+  "version": 17,
+  "base": "a3c796a6ae301dc92bfeef61d8b36fb6a4a91817",
+  "sources": {
+    "kernel/arch/src/leaf/receive.rs": "59ece4e38683501aa5772f3543dc75c224470918cf52c873f460856da991d30c",
+    "kernel/arch/src/leaf/receive/select.rs": "49f84b2358ce4ad2c19f2cf37fa1c5b5236a3e0c81e72d67f9aff4ea242c1dab",
+    "runtime/go/src/lifecycle.rs": "7c1bbebbfe391eea18e929e3aa2baa25cd6efd2d01357f0262368a04348805b6",
+    "runtime/go/src/lifecycle/receive.rs": "f82759414b044287b026ac9112def1ae92fcc0e6864e1e92c30885376e45aff5",
+    "runtime/go/src/lifecycle/select.rs": "824ca4b013055731eb8ac19e835c0e2531fc7f4a3be741042bd182b54b71e82f",
+    "runtime/go/src/lifecycle/select/channel.rs": "d21cfd2ef60653e43937000f8e72dcd69d316b073ba43a63942131d9b650fdf2",
+    "tests/boot/go_runtime.py": "b262726c366318a93b4d6fd4e9d6104b26766b2d0f04be0f07b02da4f66b2dec",
+    "tests/boot/test_go_chain.py": "a3e7b951a0bd9eb7dc9ad258881760c6f660deb21c09bb30efd86d42acc78ac3",
+    "tests/boot/test_go_runtime.py": "22890b14601282461956446dee8ee7a292ded0a0c119d5174f2fb048caffd6d7"
+  },
+  "tools": {
+    "target/host/llgo/36993b18d86e4b77221249972831fdeec2773038.tar.gz": "c9d188d858d0da3d673144287e67a9fb225ee36b66a429f87118722d6abe0a14",
+    "target/host/llgo/llgo.36993b18d86e4b77221249972831fdeec2773038": "842df4bc5de33f7aa5a3b6978cfbb892eb48dfdc81b1820a4a043bca345af822",
+    "target/host/tools/edk2.tar.gz": "3c1eb08dcd7e466cbd36776a40f588bcf9167ee99d77058a7125aebe03ed6d14",
+    "target/host/tools/edk2/BaseTools/Source/C/bin/GenFw": "6828bb56ccb3a8b1e17a8f8458465b43e852eb72b0a9d40f76c16597b724bc7f"
+  },
+  "vcpu": 1,
+  "memory_mib": 2048,
+  "host_cpu": 37,
+  "accelerator": "tcg",
+  "images": {
+    "ordinary": {
+      "disk": "956985c5324f740c5989602d5d4ab0c8260c1ec9057a42c75a0d852eed8d5c4a",
+      "esp": "68f34f7c5faa98f6222a150a722f1a70202f09e1d9645ab4ee28cdfb28557f34",
+      "kernel": "565c9b928c2170f2f04000fa4cdc0f0c02a4f11cd04ca4df1b6a6190a952b5d8",
+      "index": "819e6d330fd1e408baf5c365b465dd659d1a971a27c1e0271e9604c24a94af83"
+    },
+    "go_runtime": {
+      "disk": "855f2288f2f8d8af55824f30fb1fdeb6f3c05fc3b7b91aab0c65f1196b795fab",
+      "esp": "628e6b72d8e6de9d155127a00fc1633746ecef10d8a6844f3bd48ec163b5a835",
+      "kernel": "565c9b928c2170f2f04000fa4cdc0f0c02a4f11cd04ca4df1b6a6190a952b5d8",
+      "index": "85278d0a638820dbbb5c313a2ac555ab16544ed8f1b105c0ccd9703e0f56e582"
+    },
+    "go_chain": {
+      "disk": "ef1aa343367c3e9b75625f44d4dfd61e6c8c98fe82e23d45f8c20b2ba23aea3d",
+      "esp": "7b67b2574a1934002dcd1cca80e86c1723d7f8e84689e05ef45a1ca4cc3ef051",
+      "kernel": "565c9b928c2170f2f04000fa4cdc0f0c02a4f11cd04ca4df1b6a6190a952b5d8",
+      "index": "af8836f869c7573564dcb88717508e47c2a681d03985ced39ed3cf236d552d81"
+    }
+  },
+  "boots": [
+    {
+      "group": "receive",
+      "arch": "aarch64",
+      "serial": "1c65bf5413995ab9649e8dd4c9e18393da4af5ee17ebda8d5fa9f9c51bf8ec33",
+      "status": "pass",
+      "native_slices": 38,
+      "events": [
+        "GLENDA:NATIVE_ABANDON wait=8 claim=1 roots=0 resume=0",
+        "GLENDA:NATIVE_DISCARD wait=8 reply=1 collect=1 stale=1 resume=0",
+        "GLENDA:NATIVE_SELECT wait=12 winner=send index=1 value=31 result=42",
+        "GLENDA:NATIVE_SELECT wait=14 winner=timer index=2 resume=0",
+        "GLENDA:NATIVE_SELECT wait=16 winner=cancel index=3 resume=0",
+        "GLENDA:NATIVE_SELECT wait=18 winner=buffer index=1 value=37 result=48",
+        "GLENDA:NATIVE_SELECT wait=20 winner=closed index=1 value=0 result=11",
+        "GLENDA:NATIVE_SELECTED registrations=20 wakes=5 resumed=3 retired=2 roots=0 stale=denied",
+        "GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=3 reply=3 collect=4 cancel=1 abandon=1 pins=0"
+      ]
+    },
+    {
+      "group": "receive",
+      "arch": "riscv64",
+      "serial": "83bd5636f2ffd18c7aaa0eef3f908e8e6734bec29d6fd3545ff3a69cbb23c35f",
+      "status": "pass",
+      "native_slices": 38,
+      "events": [
+        "GLENDA:NATIVE_ABANDON wait=8 claim=1 roots=0 resume=0",
+        "GLENDA:NATIVE_DISCARD wait=8 reply=1 collect=1 stale=1 resume=0",
+        "GLENDA:NATIVE_SELECT wait=12 winner=send index=1 value=31 result=42",
+        "GLENDA:NATIVE_SELECT wait=14 winner=timer index=2 resume=0",
+        "GLENDA:NATIVE_SELECT wait=16 winner=cancel index=3 resume=0",
+        "GLENDA:NATIVE_SELECT wait=18 winner=buffer index=1 value=37 result=48",
+        "GLENDA:NATIVE_SELECT wait=20 winner=closed index=1 value=0 result=11",
+        "GLENDA:NATIVE_SELECTED registrations=20 wakes=5 resumed=3 retired=2 roots=0 stale=denied",
+        "GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=3 reply=3 collect=4 cancel=1 abandon=1 pins=0"
+      ]
+    },
+    {
+      "group": "receive",
+      "arch": "x86_64",
+      "serial": "54cc77d7eb83bcf019362f9f92609538eaa1772ea97fc68c8d715d83ab26e5e4",
+      "status": "pass",
+      "native_slices": 38,
+      "events": [
+        "GLENDA:NATIVE_ABANDON wait=8 claim=1 roots=0 resume=0",
+        "GLENDA:NATIVE_DISCARD wait=8 reply=1 collect=1 stale=1 resume=0",
+        "GLENDA:NATIVE_SELECT wait=12 winner=send index=1 value=31 result=42",
+        "GLENDA:NATIVE_SELECT wait=14 winner=timer index=2 resume=0",
+        "GLENDA:NATIVE_SELECT wait=16 winner=cancel index=3 resume=0",
+        "GLENDA:NATIVE_SELECT wait=18 winner=buffer index=1 value=37 result=48",
+        "GLENDA:NATIVE_SELECT wait=20 winner=closed index=1 value=0 result=11",
+        "GLENDA:NATIVE_SELECTED registrations=20 wakes=5 resumed=3 retired=2 roots=0 stale=denied",
+        "GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=3 reply=3 collect=4 cancel=1 abandon=1 pins=0"
+      ]
+    },
+    {
+      "group": "chain",
+      "arch": "aarch64",
+      "serial": "191cf9aa1d0a5a73f52410c0fbdd99839ef48d5f4403e71a0011de75046d2b49",
+      "status": "pass"
+    },
+    {
+      "group": "chain",
+      "arch": "riscv64",
+      "serial": "9dbea8ef2247c20537ccaaa41afb78ecf77483d1789c270e41500c514992d918",
+      "status": "pass"
+    },
+    {
+      "group": "chain",
+      "arch": "x86_64",
+      "serial": "a53e56ea41973cc5389003c2867e729555ee17b33a440ce31861202ae33e772b",
+      "status": "pass"
+    },
+    {
+      "group": "ordinary",
+      "arch": "aarch64",
+      "serial": "e7f6331eba83d20217d28114fc60e3dacc4492cabbc8d5cb4d774e6139e8e326",
+      "status": "pass"
+    },
+    {
+      "group": "ordinary",
+      "arch": "riscv64",
+      "serial": "95283d13084aa1cf22f56460e727348bccb6ae994b79e81a54a9ca897d2b2e15",
+      "status": "pass"
+    },
+    {
+      "group": "ordinary",
+      "arch": "x86_64",
+      "serial": "4b45c4c12d5d310dc4ac0ba6a2bdea1016a92f8f23929138c3d7a61aff4d7ef8",
+      "status": "pass"
+    }
+  ],
+  "fat_checks": 3,
+  "profile": "release",
+  "native_execution_ms": 16,
+  "native_wall_ms": 250,
+  "dispatch_execution_ms": 64,
+  "dispatch_wall_ms": 2000
+}

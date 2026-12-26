@@ -21,7 +21,7 @@ LEGACY = (
 )
 
 
-VERSION = 16
+VERSION = 17
 SCHEMA = f"glenda-go-runtime-v{VERSION}"
 RETIRE = re.compile(r"GLENDA:GO_RETIRE generation=([0-9]+) tables=([0-9]+) scrubbed=([0-9]+)")
 TRANSFER = "GLENDA:GO_TRANSFER tasks=2 stacks=2 guards=3 tls=2 replies=1 ack=1"
@@ -159,8 +159,20 @@ ABANDON = dispatch_round(29, "GLENDA:NATIVE_ABANDON wait=8 claim=1 roots=0 resum
     "GLENDA:NATIVE_SLICE principal=16391 seq=37",
     "GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=3 reply=3 collect=4 cancel=1 abandon=1 pins=0",
 )
-MARKERS = V15[:V15.index(V9_SUMMARY)] + ABANDON + V15[V15.index(V9_SUMMARY)+1:]
-EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: V10, 11: V11, 12: V12, 13: V13, 14: V14, 15: V15, 16: MARKERS}
+V16 = V15[:V15.index(V9_SUMMARY)] + ABANDON + V15[V15.index(V9_SUMMARY)+1:]
+# All five waits run on A's existing final permit, after the late reply is discarded.
+SELECT = (
+    "GLENDA:NATIVE_SELECT wait=12 winner=send index=1 value=31 result=42",
+    "GLENDA:NATIVE_SELECT wait=14 winner=timer index=2 resume=0",
+    "GLENDA:NATIVE_SELECT wait=16 winner=cancel index=3 resume=0",
+    "GLENDA:NATIVE_SELECT wait=18 winner=buffer index=1 value=37 result=48",
+    "GLENDA:NATIVE_SELECT wait=20 winner=closed index=1 value=0 result=11",
+    "GLENDA:NATIVE_SELECTED registrations=20 wakes=5 resumed=3 retired=2 roots=0 stale=denied",
+)
+FINAL_SENDER = V16.index("GLENDA:NATIVE_SLICE principal=16391 seq=37")
+MARKERS = V16[:FINAL_SENDER] + SELECT + V16[FINAL_SENDER:]
+EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: V10,
+          11: V11, 12: V12, 13: V13, 14: V14, 15: V15, 16: V16, 17: MARKERS}
 
 
 def progress(line, previous, clock, owner):
@@ -298,7 +310,7 @@ def verify(serial, arch, index, *, version=VERSION, slices=None):
     lines = serial.decode(errors="replace").splitlines()
     check(not any(line.startswith(("GLENDA:FAIL", "GLENDA:FAULT", "GLENDA:EXCEPTION",
                                    "GLENDA:CARRIER_TIMEOUT", "GLENDA:CARRIER_INVARIANT",
-                                   "GLENDA:RESIDENT")) for line in lines), "diagnostic fault")
+                                   "GLENDA:RESIDENT", "GLENDA:CHAIN")) for line in lines), "diagnostic fault")
     check(sum(line.endswith(" cpus=1") for line in lines) == 1, "wrong CPU count")
     seen, metrics = [], []
     high_water = None

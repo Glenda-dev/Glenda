@@ -145,6 +145,41 @@ class DiagnosticTranscript(unittest.TestCase):
             with self.subTest(prefix=prefix), self.assertRaises(RuntimeError):
                 verify(self.serial(early), "aarch64", INDEX)
 
+    def test_select_on_final_sender_permit(self):
+        start = MARKERS.index("GLENDA:NATIVE_DISCARD wait=8 reply=1 collect=1 stale=1 resume=0") + 1
+        end = MARKERS.index("GLENDA:NATIVE_SLICE principal=16391 seq=37")
+        self.assertEqual(end - start, 6)
+        self.assertEqual(MARKERS[:start] + MARKERS[end:], EVENTS[16])
+        slices = []
+        verify(self.serial(MARKERS), "aarch64", INDEX, slices=slices)
+        self.assertEqual(len(slices), 38)
+        for i in range(start, end+1):
+            swapped = MARKERS[:i-1] + (MARKERS[i], MARKERS[i-1]) + MARKERS[i+1:]
+            with self.subTest(position=i), self.assertRaises(RuntimeError):
+                verify(self.serial(swapped), "aarch64", INDEX)
+        for extra in ("GLENDA:NATIVE_SELECT wait=22 winner=send index=1 value=31 result=42",
+                      "GLENDA:NATIVE_SLICE principal=16391 seq=41", "GLENDA:CHAIN_CALL"):
+            with self.subTest(extra=extra), self.assertRaises(RuntimeError):
+                verify(self.serial(MARKERS[:end] + (extra,) + MARKERS[end:]), "aarch64", INDEX)
+
+    def test_select_winners_and_cleanup(self):
+        serial = self.serial(MARKERS)
+        for before, after in [
+            (b"wait=12 winner=send", b"wait=10 winner=send"),
+            (b"send index=1 value=31 result=42", b"send index=2 value=31 result=42"),
+            (b"timer index=2 resume=0", b"timer index=2 resume=1"),
+            (b"cancel index=3 resume=0", b"timer index=3 resume=0"),
+            (b"buffer index=1 value=37", b"buffer index=1 value=31"),
+            (b"closed index=1 value=0 result=11", b"closed index=1 value=0 result=0"),
+            (b"registrations=20", b"registrations=19"), (b"wakes=5", b"wakes=6"),
+            (b"resumed=3", b"resumed=4"), (b"retired=2", b"retired=1"),
+            (b"roots=0 stale=denied", b"roots=1 stale=denied"),
+            (b"roots=0 stale=denied", b"roots=0 stale=allowed"),
+        ]:
+            self.assertIn(before, serial)
+            with self.subTest(before=before), self.assertRaises(RuntimeError):
+                verify(serial.replace(before, after, 1), "aarch64", INDEX)
+
     def test_pause_policy_ordering_and_resources(self):
         serial = self.serial(MARKERS)
         for before, after in [(b"ordinary=0", b"ordinary=1"), (b"cache=0", b"cache=1"),

@@ -108,6 +108,8 @@ impl<const N: usize> Executor<'_, N> {
     /// owner settles pre-claim cancellation or the framework irrevocably
     /// takes over late completion after claim. In the latter case the
     /// framework must still drain the endpoint independently of this task.
+    /// A selected timeout or cancellation must first be consumed by the
+    /// owner through take_selected_receive.
     /// Never discard a running task, latched result or unrelated wait.
     pub fn retire_cancelled_receive(&mut self, wait: Wait) -> Result<(), Error> {
         let record = self.record(wait.task)?;
@@ -119,6 +121,9 @@ impl<const N: usize> Executor<'_, N> {
             return Err(Error::Stale);
         }
         let (parent, child) = self.receive_pair(record)?;
+        if record.selection.is_some_and(|s| !s.retiring()) {
+            return Err(Error::Stale);
+        }
         self.pool[parent] = [0; 4];
         self.pool[child] = [0; 4];
         self.tasks[wait.task.index] = None;
@@ -148,7 +153,7 @@ impl<const N: usize> Executor<'_, N> {
     ) -> Result<Delivery, Error> {
         let channel = self.channel.ok_or(Error::State)?;
         let record = self.record(task)?;
-        if record.phase != Phase::Ready {
+        if record.phase != Phase::Ready || record.selection.is_some() {
             return Err(Error::State);
         }
         let (first, second) = self.receive_pair(record)?;
@@ -183,6 +188,14 @@ impl<const N: usize> Executor<'_, N> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lifecycle::select::{
+        Event::{Cancelled, Closed, Elapsed, Received},
+        Selected,
+        channel::{
+            Case::{Cancel, Receive, Timer},
+            Channels, Trigger,
+        },
+    };
 
     fn suspend(e: &mut Executor<'_, 2>, parameter: u64) -> (Task, Wait) {
         let task = e.spawn().unwrap();
@@ -383,5 +396,162 @@ mod tests {
         assert_eq!(e.roots(&mut [0]), Err(Error::State));
         assert_eq!(e.spawn(), Err(Error::State));
         assert!(!e.drain());
+    }
+    #[test]
+    fn adopt_buffered_receive_preserves_winner_until_verified_take() {
+        let mut slots = [[0; 4]; 2];
+        let mut e = Executor::<2>::new(&mut slots, 1, 1).unwrap();
+        e.bind_channel(2).unwrap();
+        let mut q = Channels::<2, 1, 1>::new(&e);
+        let (task, wait) = suspend(&mut e, 32);
+        q.try_send(&mut e, 0, 42).unwrap();
+        let cases = [Receive(0), Receive(0), Cancel];
+        e.pool[0][3] = 100;
+        assert_eq!(q.adopt_receive(&mut e, wait, cases), Err(Error::Layout));
+        e.pool[0][3] = 32;
+        assert_eq!(
+            q.adopt_receive(&mut e, wait, [Receive(1)]),
+            Err(Error::State)
+        );
+        let ([_, _, cancel], wake) = q.adopt_receive(&mut e, wait, cases).unwrap();
+        assert_eq!(wake, Some(task));
+        assert_eq!(
+            q.trigger(&mut e, cancel, Trigger::Cancel),
+            Err(Error::Stale)
+        );
+        assert_eq!(e.enter_select(task), Err(Error::State));
+        assert_eq!(e.enter(task), Err(Error::State));
+        assert_eq!(e.signal(wait, 99), Err(Error::Stale));
+        assert_eq!(
+            e.resume_receive(task, |_, _, _| panic!()),
+            Err(Error::State)
+        );
+        assert_eq!(e.retire_cancelled_receive(wait), Err(Error::Stale));
+        assert_eq!(e.roots(&mut [0]).unwrap(), [32]);
+        e.pool[1][1] = 3;
+        assert_eq!(e.take_selected_receive(wait), Err(Error::Layout));
+        e.pool[1][1] = 2;
+        assert_eq!(
+            e.take_selected_receive(wait),
+            Ok(Selected {
+                index: 0,
+                event: Received(42)
+            })
+        );
+        assert_eq!(e.take_selected_receive(wait), Err(Error::Stale));
+        assert_eq!(
+            e.resume_receive(task, |p, _, value| {
+                p[0] = 0;
+                Some(value)
+            }),
+            Ok(Delivery::Complete(42))
+        );
+        e.exit(task).unwrap();
+        e.retire().unwrap();
+    }
+
+    #[test]
+    fn selected_timeout_and_cancellation_authorize_only_pair_retirement() {
+        let mut slots = [[0; 4]; 2];
+        let mut previous = None;
+        for generation in 1..=2 {
+            let mut e = Executor::<2>::new(&mut slots, generation, 1).unwrap();
+            e.bind_channel(2).unwrap();
+            let mut q = Channels::<2, 1, 0>::new(&e);
+            let (task, wait) = suspend(&mut e, 32);
+            let cases = [Timer { deadline: 5 }, Cancel, Receive(0)];
+            if let Some(old) = previous {
+                assert_eq!(q.adopt_receive(&mut e, old, cases), Err(Error::Stale));
+            }
+            let ([timer, cancel, _], wake) = q.adopt_receive(&mut e, wait, cases).unwrap();
+            assert_eq!(wake, None);
+            assert_eq!(q.adopt_receive(&mut e, wait, cases), Err(Error::Stale));
+            assert_eq!(e.signal(wait, 42), Err(Error::Stale));
+            assert_eq!(e.retire_cancelled_receive(wait), Err(Error::Stale));
+            assert_eq!(e.take_selected_receive(wait), Err(Error::Stale));
+            let (ticket, trigger, expected) = if generation == 1 {
+                (timer, Trigger::Clock(5), Elapsed)
+            } else {
+                (cancel, Trigger::Cancel, Cancelled)
+            };
+            assert_eq!(q.trigger(&mut e, ticket, trigger), Ok(Some(task)));
+            assert_eq!(e.retire_cancelled_receive(wait), Err(Error::Stale));
+            assert_eq!(e.take_selected_receive(wait).unwrap().event, expected);
+            assert_eq!(e.take_selected_receive(wait), Err(Error::Stale));
+            assert_eq!(q.adopt_receive(&mut e, wait, cases), Err(Error::Stale));
+            assert_eq!(e.signal(wait, 99), Err(Error::Stale));
+            assert_eq!(
+                e.resume_receive(task, |_, _, _| panic!()),
+                Err(Error::State)
+            );
+            assert_eq!(e.retire(), Err(Error::State));
+            e.retire_cancelled_receive(wait).unwrap();
+            assert_eq!(e.pool, [[0; 4]; 2]);
+            e.retire().unwrap();
+            previous = Some(wait);
+        }
+    }
+
+    #[test]
+    fn adopted_fifo_uses_registration_order_and_closure_delivers_zero() {
+        let mut slots = [[0; 4]; 4];
+        let mut e = Executor::<2>::new(&mut slots, 1, 1).unwrap();
+        e.bind_channel(2).unwrap();
+        let mut q = Channels::<2, 1, 0>::new(&e);
+        let (a, wa) = suspend(&mut e, 32);
+        let (b, wb) = suspend(&mut e, 48);
+        for wait in [wb, wa] {
+            assert_eq!(q.adopt_receive(&mut e, wait, [Receive(0)]).unwrap().1, None);
+        }
+        assert_eq!(e.retire(), Err(Error::State));
+        assert_eq!(q.try_send(&mut e, 0, 31), Ok(Some(b)));
+        assert_eq!(q.close(&mut e, 0), Ok([Some(a), None]));
+        for (task, wait, expected, scalar) in [(a, wa, Closed, 0), (b, wb, Received(31), 31)] {
+            assert_eq!(e.take_selected_receive(wait).unwrap().event, expected);
+            assert_eq!(
+                e.resume_receive(task, |p, _, value| {
+                    p[0] = 0;
+                    Some(value)
+                }),
+                Ok(Delivery::Complete(scalar))
+            );
+            e.exit(task).unwrap();
+        }
+        e.retire().unwrap();
+    }
+
+    #[test]
+    fn stale_adoption_cannot_replace_a_reparked_wait_or_latched_result() {
+        let mut slots = [[0; 4]; 2];
+        let mut e = Executor::<2>::new(&mut slots, 1, 1).unwrap();
+        e.bind_channel(2).unwrap();
+        let mut q = Channels::<2, 1, 0>::new(&e);
+        let (task, first) = suspend(&mut e, 32);
+        assert_eq!(e.signal(first, 7), Ok(true));
+        assert_eq!(q.adopt_receive(&mut e, first, [Cancel]), Err(Error::Stale));
+        let Delivery::Waiting(next) = e
+            .resume_receive(task, |_, _, v| {
+                assert_eq!(v, 7);
+                None
+            })
+            .unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(q.adopt_receive(&mut e, first, [Cancel]), Err(Error::Stale));
+        q.close(&mut e, 0).unwrap();
+        assert_eq!(
+            q.adopt_receive(&mut e, next, [Receive(0)]).unwrap().1,
+            Some(task)
+        );
+        assert_eq!(e.take_selected_receive(first), Err(Error::Stale));
+        assert_eq!(e.take_selected_receive(next).unwrap().event, Closed);
+        e.resume_receive(task, |p, _, value| {
+            p[0] = 0;
+            Some(value)
+        })
+        .unwrap();
+        e.exit(task).unwrap();
+        e.retire().unwrap();
     }
 }
