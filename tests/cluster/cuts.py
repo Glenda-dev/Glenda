@@ -79,3 +79,33 @@ def verify_budget(logs, source_boot, previous=None):
     return dict(transfer_ops=[[source_boot, start+i] for i in range(3)], total_bytes=64*gib,
                 pending_bytes=[8*gib, 8*gib, 0], credited_bytes=[0, 8*gib, 8*gib],
                 winners=winners, permits=0)
+
+
+def verify_flow(logs, source, target, first_version):
+    """Match the original C completion to A's held-credit and revoke sequence."""
+    code = 0x58 << 56
+    rows = {n: re.findall(rb"GLENDA:FLOW ([^\r\n]+)", logs[n]) for n in (1, 2, 3)}
+    require(len(rows[1]) == 3 and not rows[2] and len(rows[3]) == 2, "incomplete pressure run")
+    take, revoke, drain = rows[1]
+    event = f"{target}:{code + 13}"
+    m = re.fullmatch(
+        (f"A source={source} target={target} held=2/2 take={code+2} W3={event} "
+         r"member=([1-9]\d*) cancel=noted check=stable claim=1 wrong=stale duplicate=ok").encode(), take)
+    require(m and int(m[1]) >= first_version, "wrong pending result or stale member view")
+    require(revoke == f"A revocation source={source} parent=41 child=42 late=denied held=2/2".encode(),
+            "revocation outside the stalled receive")
+    slots = re.fullmatch(
+        rb"A drained slots=([1-9]\d*),([1-9]\d*) reused=([1-9]\d*) generation=changed copies=8192 "
+        rb"old_sid=denied old_token=denied release=stable prefix=blocked changed=denied elapsed_ns=([1-9]\d*)",
+        drain)
+    require(slots and slots[1] != slots[2] and slots[2] == slots[3], "invalid staging slot reuse")
+    require(rows[3] == [
+        f"C source={source} held=2/2 op={event} W3=1 claim=1".encode(),
+        f"C source={source} held=2/2 cancelled=true acknowledged=true release=2".encode(),
+    ], "C failed to confirm the held delivery and cancellation")
+    require(logs[1].index(drain) < logs[1].find(b"GLENDA:CUTS window id=1 ") <
+            logs[1].find(b"GLENDA:CUTS revoke id=1 "), "missing window inspection before revocation completed")
+    return dict(normal_credits=2, held=2, member_version=int(m[1]), take=[source, code+2],
+                read=[target, code+13], claim=1, stale_ack="refused", duplicate_ack="stable",
+                slots=[int(slots[1]), int(slots[2])], reused=int(slots[3]), elapsed_ns=int(slots[4]),
+                sealed_bytes=8192, corrupt_bytes_accepted=0)

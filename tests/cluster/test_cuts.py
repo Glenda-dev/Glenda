@@ -4,6 +4,34 @@ import cuts
 
 
 class RecoveryTests(unittest.TestCase):
+    def test_data_credits_and_control_completion_are_the_same_trial(self):
+        base = 0x58 << 56
+        logs = {
+            1: f"""GLENDA:FLOW A source=8 target=5 held=2/2 take={base+2} W3=5:{base+13} member=7 cancel=noted check=stable claim=1 wrong=stale duplicate=ok
+GLENDA:FLOW A revocation source=8 parent=41 child=42 late=denied held=2/2
+GLENDA:FLOW A drained slots=5,4 reused=4 generation=changed copies=8192 old_sid=denied old_token=denied release=stable prefix=blocked changed=denied elapsed_ns=135
+GLENDA:CUTS window id=1 mode=1 stage=sealed bytes=4096
+GLENDA:CUTS revoke id=1 paths=4
+""".encode(),
+            2: b"",
+            3: f"""GLENDA:FLOW C source=8 held=2/2 op=5:{base+13} W3=1 claim=1
+GLENDA:FLOW C source=8 held=2/2 cancelled=true acknowledged=true release=2
+""".encode(),
+        }
+        self.assertEqual(cuts.verify_flow(logs, 8, 5, 7)["reused"], 4)
+        for node, old, new in (
+            (1, b"held=2/2", b"held=1/2"), (3, b"source=8", b"source=7"),
+            (1, b"member=7", b"member=6"), (1, b"reused=4", b"reused=6"),
+            (1, b"5,4", b"4,4"), (3, b"op=5:", b"op=8:"),
+            (1, b"prefix=blocked", b"prefix=ok"), (1, b"elapsed_ns=135", b"elapsed_ns=0"),
+            (1, b"old_token=denied", b"old_token=accepted"),
+            (3, b"acknowledged=true", b"acknowledged=false"),
+        ):
+            with self.subTest(node=node, old=old), self.assertRaises(ValueError):
+                cuts.verify_flow({**logs, node: logs[node].replace(old, new, 1)}, 8, 5, 7)
+        with self.assertRaises(ValueError):
+            cuts.verify_flow({**logs, 3: logs[3]*2}, 8, 5, 7)
+
     def test_quota_joins_original_races_with_both_disks(self):
         start = 0x5600000000001000
         won = [start + 11, start + 12]

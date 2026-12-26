@@ -80,6 +80,11 @@ def restart(meta, phases, logs):
         require(cuts.verify_budget(logs["recovered"], source, budget) == budget, "changed budget")
         require(meta.get("budget", budget) == budget, "wrong budget summary")
         result["budget"] = budget
+    if "flow" in meta or any(b"GLENDA:FLOW " in raw for phase in logs.values() for raw in phase.values()):
+        flow = cuts.verify_flow(logs["fresh"], source, phases["fresh"]["boots"][2], meta["boots"][0]["1"]["version"])
+        require(meta.get("flow") == flow, "wrong pressure summary")
+        require(not any(b"GLENDA:FLOW " in raw for raw in logs["recovered"].values()), "pressure work replayed")
+        result["flow"] = flow
     return result
 
 
@@ -144,6 +149,14 @@ def verify(folder):
     else:
         outcome = partition(meta, attempts[last], logs[last])
     result = {k: attempts["fresh"][k] for k in ("arch", "profile", "kernel", "qemu")}
+    if "build" in meta:
+        build = meta["build"]
+        require(set(build) == {"revision", "launcher", "init"}
+                and (build["revision"] is None or evidence.valid_id(build["revision"], 40))
+                and evidence.valid_id(build["launcher"]) and set(build["init"]) == set(evidence.ISAS)
+                and all(evidence.valid_id(v) for v in build["init"].values())
+                and len(set(build["init"].values())) == 4, "invalid build identities")
+        result["build"] = build
     result.update(workload=workload, outcome=outcome, inputs=evidence.digest(json.dumps(inputs, sort_keys=True).encode()))
     result["boots"] = {p: a["boots"] for p, a in attempts.items()}
     result["fabric"] = {p: a["fabric"] for p, a in attempts.items() if "fabric" in a}
@@ -156,6 +169,7 @@ def combine(trials, work):
     require(keys == set(product(evidence.ISAS, (0, 1))) and len(keys) == len(trials), "incomplete matrix")
     for field in ("qemu", "kernel"):
         require(len({t[field] for t in trials}) == 1, f"mixed {field}")
+    require(all(t.get("build") == trials[0].get("build") for t in trials), "mixed service builds")
     require(len({t["inputs"] for t in trials}) == len(trials), "repeated input")
     fabrics = [f for t in trials for f in t["fabric"].values()]
     require(len({(f["linux"], f["initrd"]) for f in fabrics}) == 1, "mixed RXE images")
@@ -166,9 +180,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folders", type=Path, nargs="+")
     parser.add_argument("--matrix", choices=WORKLOADS)
+    parser.add_argument("--flow", action="store_true", help="require saturated receives and recycled slot checks")
     parser.add_argument("--budget", action="store_true", help="require the five additional quota and reservation cuts")
     args = parser.parse_args()
     trials = [verify(p) for p in sorted(args.folders)]
+    if args.flow:
+        require(all(t["workload"] == "cuts" and "flow" in t["outcome"] for t in trials), "missing flow controls")
     if args.budget:
         require(all(t["workload"] == "cuts" and "budget" in t["outcome"] for t in trials),
                 "no per-operation quota replay in this run")

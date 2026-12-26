@@ -455,6 +455,9 @@ def run_phase(opts,scratch,result,phase,rc):
                             if guests.check(i).count(marker)!=1:
                                 raise RuntimeError("missing or duplicate reopen: "+str(marker))
                 guests.wait_for({1:required})
+                import cuts
+                result["flow"] = cuts.verify_flow({i: guests.check(i) for i in NODES},
+                                                  online[1]["boot"], online[3]["boot"], online[1]["version"])
             else:
                 guests.wait_for({i:[f"GLENDA:CUTS recovered id={i} old={result['boots'][0][i]['boot']} boot={online[i]['boot']} old_authority=denied".encode()] for i in NODES})
             if not opts.cold_only:
@@ -509,10 +512,27 @@ def run_phase(opts,scratch,result,phase,rc):
         print("verified ext4",result["handoff"],flush=True)
 
 
+def control_inputs(opts):
+    # Name the actual guest executables alongside the kernel digest. Never
+    # export the personalized images, embedded node certificates or keys.
+    def sha(path):
+        with path.open("rb") as f:
+            return hashlib.file_digest(f, "sha256").hexdigest()
+
+    revision = os.getenv("GLENDA_REVISION")
+    if revision and not re.fullmatch("[a-f0-9]{40}", revision):
+        raise ValueError("invalid GLENDA_REVISION")
+    arches = (opts.arch,) if opts.dev_slice else PLATFORMS
+    return dict(revision=revision, launcher=sha(opts.glenda),
+                init={arch: sha(opts.root / arch / "init") for arch in arches})
+
+
 def exercise(opts, scratch):
     bridge()
     result = {"arch": opts.arch, "boots": [], "workload":opts.workload, "esp": {}, "rxe":{},
               "qemu": subprocess.check_output(["qemu-system-"+opts.arch,"--version"],text=True).splitlines()[0]}
+    if opts.workload in ("handles", "review", "partition", "cuts", "pairs"):
+        result["build"] = control_inputs(opts)
     if opts.rxe:
         from rxe import IsolatedRC
         members = test_identities()
@@ -527,6 +547,8 @@ def exercise(opts, scratch):
                     volume.seek(4*MIB)
                     if not volume.read(512).startswith(b"GND1"):
                         raise RuntimeError("missing stable member record")
+    if "build" in result and result["build"] != control_inputs(opts):
+        raise RuntimeError("launcher or guest executables changed during trial")
     (opts.report/"membership.json").write_text(json.dumps(result,indent=2)+"\n")
     if opts.bench:
         import bench

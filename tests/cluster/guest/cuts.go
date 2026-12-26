@@ -13,6 +13,7 @@ import (
 	"glenda/services/management/system/node"
 	"glenda/services/network/portal"
 	"glenda/services/storage/remote"
+	"glenda/tests/cluster/flowtest"
 	"sync"
 	"time"
 )
@@ -84,6 +85,16 @@ func configureCuts(cfg *node.Config, disk remote.Volume) (*controlCuts, error) {
 		return x.self == 2 && i < cutCases && t == x.cases[i].transfer()
 	}
 	cfg.Business.Command = x.command
+	if cfg.Fresh {
+		flowtest.Configure(cfg, func() *portal.Association {
+			x.mu.Lock()
+			defer x.mu.Unlock()
+			if !x.armed {
+				return nil
+			}
+			return x.n.Association(1)
+		}, logf)
+	}
 	return x, nil
 }
 func (x *controlCuts) attach(n *node.Node) { x.n = n }
@@ -514,6 +525,10 @@ func (x *controlCuts) revoke(ctx context.Context) error {
 		return x.call(ctx, 3, c.Request{Method: 6, Expected: 1, Object: root, Op: x.op(i + 10), Evidence: evidence})
 	}
 	revoke := func(token portal.Token) error {
+		blocked, err := flowtest.Begin(ctx, x.n, a, logf)
+		if err != nil {
+			return fmt.Errorf("stall data: %w", err)
+		}
 		for i := uint64(41); i <= 42; i++ {
 			close := c.Request{Method: 5, Expected: 1, Object: root, Op: x.op(i + 10), Branch: cutRef(i).ID, BranchGen: 1}
 			st, e := x.call(ctx, 3, close)
@@ -535,11 +550,17 @@ func (x *controlCuts) revoke(ctx context.Context) error {
 			if e != nil || state.Phase != c.Draining || state.Progress != 2 {
 				return fmt.Errorf("open window %v %v", state, e)
 			}
+		}
+		logf("GLENDA:FLOW A revocation source=%d parent=41 child=42 late=denied held=2/2", a.Self().Boot)
+		if err = blocked.End(ctx); err != nil {
+			return fmt.Errorf("drain data: %w", err)
+		}
+		if x.profile == 1 {
 			phase, n, e := a.Status(ctx, f, portal.BusinessLane, token)
 			if e != nil || phase != 1 || n != 0 {
 				return fmt.Errorf("unsealed token %d %d %v", phase, n, e)
 			}
-			logf("GLENDA:CUTS window id=1 mode=2 stage=writable branch=draining missing=%d", state.Progress)
+			logf("GLENDA:CUTS window id=1 mode=2 stage=writable branch=draining missing=2")
 		}
 		return nil
 	}
