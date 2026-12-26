@@ -1,0 +1,57 @@
+{
+  "image_sha256": "1b1bdf40c5dc95b3069d996146215c4b89d6f10865f3ec7779023ecc2f8567c6",
+  "markers": [
+    "STATX_FLAGS_PASS",
+    "STATX_PATHS_PASS",
+    "STATX_TMPFS_PASS",
+    "STATX_BIND_PASS",
+    "STATX_ANON_PASS",
+    "STATX_PASS"
+  ],
+  "results": {
+    "x86_64": {
+      "serial_sha256": "9b2235767d22320adba208423b641c69d0ba7127f3184f2529f58a6c116d6586",
+      "statx_sha256": "1de7a8f0bd6477d3503ce140ce4c32c9b0e79d65a5652ed9871c86c85fdd2579",
+      "commands_sha256": "28497618a1028623497fa255564ead4d1c1f0b0067ce2ffb2e1718534eceb9cb",
+      "exit_codes": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "loongarch64": {
+      "serial_sha256": "20f7674f27e9b1bb49980c586a2f8b83bcdd27727ce4bec7316670f1f8029cfb",
+      "statx_sha256": "757e944f396db739dcf1108c73457908ab7a646aa9ab07bb19f36404faa9963c",
+      "commands_sha256": "934022972788c32bd04cbd048d9d92235f64f8800d26a378a8611beee728ae5c",
+      "exit_codes": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "aarch64": {
+      "serial_sha256": "d883748f08d278b5fb1b07afaa23c25cfb196434e98858a302e0d8edddabc495",
+      "statx_sha256": "29ea36f8f879c5fb360575083500d6ab0591ecf1915b89c31fd2a4ceca3ca196",
+      "commands_sha256": "a37a50d00a5ef6c13d1b439e01307858ac0a0a83cc1d9085b74814aa2797e876",
+      "exit_codes": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "riscv64": {
+      "serial_sha256": "83fdf9b8f3ebf33d6bd07d80df50c0cc7d4c8b8972f24190e7d925b56769e8f5",
+      "statx_sha256": "198c86b2caf38d9269020f2bdf9427bfdc77946326ecd1b78000292f43974ab5",
+      "commands_sha256": "d2895210669584423c678a82ad9dc76911c561caaafa95d0f2a503a1b56b40a3",
+      "exit_codes": [
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}

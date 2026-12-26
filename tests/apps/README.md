@@ -80,6 +80,24 @@ for arch in aarch64 riscv64 x86_64; do
 done
 ```
 
+## 四架构 statx 与挂载身份
+
+[posix_probe.py](posix_probe.py) 使用每个架构的 Alpine 动态 musl 工具链构建 [statx.c](statx.c)，在临时根卷中串行运行。它还复验 OFD 锁、页锁、进程名、优先级和 FIFO。预先准备好各架构的 Alpine 根卷、探针及其 sysroot 和包含四个启动项的通用镜像。下列测试不需要在线安装软件包。
+
+```sh
+python3 -B tests/apps/test_posix_probe.py
+python3 -B tests/apps/posix_probe.py --image target/image/glenda-alpine/release/universal \
+    --output target/apps-work/posix-1 x86_64 loongarch64 aarch64 riscv64
+```
+
+每次使用新的输出目录。探针通过 libc 和原始系统调用核对 `statx`、`stat`、`fstat`、`fstatat`，覆盖相对路径、符号链接、`AT_EMPTY_PATH` 的空串及空指针和非法标志。请求 `0x5109` 时，普通文件返回唯一挂载 ID，普通 ID 与唯一 ID 的掩码不能同时置位。管道、eventfd 和匿名套接字均不得声称拥有命名空间中的挂载身份。
+
+探针对照 `/proc/self/mountinfo` 检查设备号、普通挂载 ID 和挂载根属性。它将 tmpfs 挂载到 `/tmp`，核对只读重挂载保留唯一 ID、卸载后再次挂载分配新 ID。非递归绑定根目录时，绑定点与原挂载共用设备号，但拥有独立身份，解绑后再绑定的唯一 ID 也应变化。仅在可丢弃的来宾副本中执行此程序。
+
+每个架构的 `boot/commands.jsonl` 保留命令、退出码和输出。驱动要求标志、路径、tmpfs、绑定、匿名描述符五个阶段和最终成功标记各出现一次且顺序正确。来宾关机后，驱动用 `e2fsck -fn` 复查临时卷，然后删除副本。
+
+四架构复验使用 SHA-256 为 `1b1bdf40c5dc95b3069d996146215c4b89d6f10865f3ec7779023ecc2f8567c6` 的同一份镜像。x86_64、LoongArch64、ARM64 和 RV64 均通过五个 statx 阶段及其余 POSIX 探针，16 条命令的退出码均为零，四份工作卷均通过关机后的只读检查。
+
 ## 事件与进程接口
 
 使用已授权 UnixFiles 34–40 和相应进程调用的构建，并准备待测架构的 probe-sysroot、Clang 和 LLD。以下用例将动态 musl 测试程序预置到独立根卷副本，检查非阻塞事件计数器、超时、子进程写入唤醒、64 位用户数据和管道边沿重置。另检查 pidfd、waitid、WNOWAIT、wait4、子任务计时与 clone 的 PID 文件描述符。AMD64 额外检查 TLS、stat、信号返回和 XMM。具备 execveat 的新构建另加 `--execveat`，检查目录描述符、空路径、重命名后的可执行文件、符号链接、脚本、CLOEXEC 和 AT_EXECFN。与上面的 apk 用例分开计数。
