@@ -1,0 +1,871 @@
+{
+  "workload": "review",
+  "status": "simulation_pass",
+  "cases": 8,
+  "trials": [
+    {
+      "arch": "aarch64",
+      "profile": 1,
+      "kernel": "d6ce7c12d9e2d735966c4537f2f17317261282f4e0ddb4a00adde9ce8805a643",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "review",
+      "outcome": {
+        "gate": 6,
+        "review_version": 4,
+        "inode": 12,
+        "replacement": 14,
+        "orphan": 15,
+        "pages_a": 22,
+        "first_read_pages": 1,
+        "aliases": [
+          70,
+          71
+        ],
+        "independent": 72,
+        "unlinked": 73,
+        "lock_released_on_last_alias": true,
+        "refusals": {
+          "pending_version": 3,
+          "final_version": 4,
+          "refusals": 2,
+          "activation": false,
+          "late": false
+        },
+        "cost": {
+          "1": {
+            "node": 1,
+            "control": 22,
+            "p50_ns": 10687840,
+            "p99_ns": 59946944,
+            "block": 42,
+            "block_p50_ns": 33527632,
+            "block_p99_ns": 167184976,
+            "useful": 192512,
+            "staged": 192728,
+            "Bps": 131403,
+            "peak": 1,
+            "nonzero": 2,
+            "elapsed_ns": 2374695360,
+            "pause_ns": 601433664,
+            "review_ns": 260527440,
+            "services": 1,
+            "saves": 14,
+            "syncs": 42,
+            "dropped": 0
+          },
+          "2": {
+            "node": 2,
+            "control": 12,
+            "p50_ns": 9802304,
+            "p99_ns": 18857888,
+            "block": 63,
+            "block_p50_ns": 26167680,
+            "block_p99_ns": 56038752,
+            "useful": 249856,
+            "staged": 249856,
+            "Bps": 161164,
+            "peak": 2,
+            "nonzero": 0,
+            "elapsed_ns": 5247759056,
+            "pause_ns": 0,
+            "review_ns": 0,
+            "services": 0,
+            "saves": 10,
+            "syncs": 30,
+            "dropped": 0
+          }
+        }
+      },
+      "inputs": "67d75474f68eb6e58266492c174a64fa61febb2045f122584cfd9dbfecbfc493",
+      "boots": {
+        "fresh": [
+          6,
+          5,
+          7
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "c90e36fcafd9f4a09049876349d4d710",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 1459,
+                "rx_packets": 2964,
+                "tx_bytes": 615726,
+                "rx_bytes": 1168720
+              },
+              "cq": {
+                "send": 473,
+                "recv": 474,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 1825,
+                "rx_packets": 4060,
+                "tx_bytes": 677132,
+                "rx_bytes": 1452770
+              },
+              "cq": {
+                "send": 640,
+                "recv": 641,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 2604,
+                "rx_packets": 3289,
+                "tx_bytes": 837232,
+                "rx_bytes": 1293018
+              },
+              "cq": {
+                "send": 988,
+                "recv": 987,
+                "write": 2,
+                "read": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "profile": 1,
+      "kernel": "d6ce7c12d9e2d735966c4537f2f17317261282f4e0ddb4a00adde9ce8805a643",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "review",
+      "outcome": {
+        "gate": 5,
+        "review_version": 4,
+        "inode": 12,
+        "replacement": 14,
+        "orphan": 15,
+        "pages_a": 22,
+        "first_read_pages": 1,
+        "aliases": [
+          70,
+          71
+        ],
+        "independent": 72,
+        "unlinked": 73,
+        "lock_released_on_last_alias": true,
+        "refusals": {
+          "pending_version": 3,
+          "final_version": 4,
+          "refusals": 2,
+          "activation": false,
+          "late": false
+        },
+        "cost": {
+          "1": {
+            "node": 1,
+            "control": 22,
+            "p50_ns": 5813640,
+            "p99_ns": 126501380,
+            "block": 42,
+            "block_p50_ns": 23631390,
+            "block_p99_ns": 52996480,
+            "useful": 192512,
+            "staged": 192728,
+            "Bps": 203520,
+            "peak": 1,
+            "nonzero": 2,
+            "elapsed_ns": 1658223130,
+            "pause_ns": 415028790,
+            "review_ns": 233150700,
+            "services": 1,
+            "saves": 14,
+            "syncs": 42,
+            "dropped": 0
+          },
+          "2": {
+            "node": 2,
+            "control": 12,
+            "p50_ns": 4730320,
+            "p99_ns": 50332830,
+            "block": 63,
+            "block_p50_ns": 16959810,
+            "block_p99_ns": 31075340,
+            "useful": 249856,
+            "staged": 249856,
+            "Bps": 260620,
+            "peak": 1,
+            "nonzero": 0,
+            "elapsed_ns": 5500663400,
+            "pause_ns": 0,
+            "review_ns": 0,
+            "services": 0,
+            "saves": 10,
+            "syncs": 30,
+            "dropped": 0
+          }
+        }
+      },
+      "inputs": "c7033beea50b7de0f3ec861de46f5031f09826905fef18a4008ddf2c430b6a8c",
+      "boots": {
+        "fresh": [
+          5,
+          7,
+          6
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "56508a0c9d6825f684b03d1b4e0b91e2",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 1410,
+                "rx_packets": 2671,
+                "tx_bytes": 611124,
+                "rx_bytes": 1141438
+              },
+              "cq": {
+                "send": 447,
+                "recv": 448,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 1986,
+                "rx_packets": 3689,
+                "tx_bytes": 692240,
+                "rx_bytes": 1417538
+              },
+              "cq": {
+                "send": 717,
+                "recv": 715,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 2289,
+                "rx_packets": 3402,
+                "tx_bytes": 807342,
+                "rx_bytes": 1303900
+              },
+              "cq": {
+                "send": 830,
+                "recv": 830,
+                "write": 2,
+                "read": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "riscv64",
+      "profile": 1,
+      "kernel": "d6ce7c12d9e2d735966c4537f2f17317261282f4e0ddb4a00adde9ce8805a643",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "review",
+      "outcome": {
+        "gate": 5,
+        "review_version": 4,
+        "inode": 12,
+        "replacement": 14,
+        "orphan": 15,
+        "pages_a": 22,
+        "first_read_pages": 1,
+        "aliases": [
+          70,
+          71
+        ],
+        "independent": 72,
+        "unlinked": 73,
+        "lock_released_on_last_alias": true,
+        "refusals": {
+          "pending_version": 3,
+          "final_version": 4,
+          "refusals": 2,
+          "activation": false,
+          "late": false
+        },
+        "cost": {
+          "1": {
+            "node": 1,
+            "control": 22,
+            "p50_ns": 5587500,
+            "p99_ns": 37014200,
+            "block": 42,
+            "block_p50_ns": 17269000,
+            "block_p99_ns": 39245200,
+            "useful": 192512,
+            "staged": 192728,
+            "Bps": 286002,
+            "peak": 1,
+            "nonzero": 2,
+            "elapsed_ns": 1288355600,
+            "pause_ns": 355990000,
+            "review_ns": 203613000,
+            "services": 1,
+            "saves": 14,
+            "syncs": 42,
+            "dropped": 0
+          },
+          "2": {
+            "node": 2,
+            "control": 11,
+            "p50_ns": 3884400,
+            "p99_ns": 12585800,
+            "block": 63,
+            "block_p50_ns": 17058900,
+            "block_p99_ns": 26500300,
+            "useful": 249856,
+            "staged": 249856,
+            "Bps": 278739,
+            "peak": 1,
+            "nonzero": 0,
+            "elapsed_ns": 2790637300,
+            "pause_ns": 0,
+            "review_ns": 0,
+            "services": 0,
+            "saves": 10,
+            "syncs": 30,
+            "dropped": 0
+          }
+        }
+      },
+      "inputs": "b489e6346b8076ce728c044dc7d04b0128827b667f7ef183860fa4382f8f748f",
+      "boots": {
+        "fresh": [
+          5,
+          7,
+          6
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "615b7760dfdf1cbed24a90ff9a9101cb",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 1395,
+                "rx_packets": 2668,
+                "tx_bytes": 609690,
+                "rx_bytes": 1146086
+              },
+              "cq": {
+                "send": 440,
+                "recv": 440,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 1821,
+                "rx_packets": 3547,
+                "tx_bytes": 676646,
+                "rx_bytes": 1404378
+              },
+              "cq": {
+                "send": 638,
+                "recv": 638,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 2162,
+                "rx_packets": 3221,
+                "tx_bytes": 795620,
+                "rx_bytes": 1286822
+              },
+              "cq": {
+                "send": 764,
+                "recv": 764,
+                "write": 2,
+                "read": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "x86_64",
+      "profile": 1,
+      "kernel": "d6ce7c12d9e2d735966c4537f2f17317261282f4e0ddb4a00adde9ce8805a643",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "review",
+      "outcome": {
+        "gate": 6,
+        "review_version": 4,
+        "inode": 12,
+        "replacement": 14,
+        "orphan": 15,
+        "pages_a": 22,
+        "first_read_pages": 1,
+        "aliases": [
+          70,
+          71
+        ],
+        "independent": 72,
+        "unlinked": 73,
+        "lock_released_on_last_alias": true,
+        "refusals": {
+          "pending_version": 3,
+          "final_version": 4,
+          "refusals": 2,
+          "activation": false,
+          "late": false
+        },
+        "cost": {
+          "1": {
+            "node": 1,
+            "control": 22,
+            "p50_ns": 9819599,
+            "p99_ns": 55789463,
+            "block": 42,
+            "block_p50_ns": 30061801,
+            "block_p99_ns": 88790003,
+            "useful": 192512,
+            "staged": 192728,
+            "Bps": 155334,
+            "peak": 1,
+            "nonzero": 2,
+            "elapsed_ns": 2115641931,
+            "pause_ns": 544038290,
+            "review_ns": 223442228,
+            "services": 1,
+            "saves": 14,
+            "syncs": 42,
+            "dropped": 0
+          },
+          "2": {
+            "node": 2,
+            "control": 11,
+            "p50_ns": 11086349,
+            "p99_ns": 29189338,
+            "block": 63,
+            "block_p50_ns": 22639349,
+            "block_p99_ns": 36691941,
+            "useful": 249856,
+            "staged": 249856,
+            "Bps": 188454,
+            "peak": 1,
+            "nonzero": 0,
+            "elapsed_ns": 4924305123,
+            "pause_ns": 0,
+            "review_ns": 0,
+            "services": 0,
+            "saves": 10,
+            "syncs": 30,
+            "dropped": 0
+          }
+        }
+      },
+      "inputs": "264917a0166ad0aaba5894b1741338a221fd6fb5cbee40551e44ece64ba9ebc8",
+      "boots": {
+        "fresh": [
+          6,
+          5,
+          7
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "c503122f979906b463299ce283aaadf4",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 1774,
+                "rx_packets": 2781,
+                "tx_bytes": 645140,
+                "rx_bytes": 1151528
+              },
+              "cq": {
+                "send": 629,
+                "recv": 630,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 1945,
+                "rx_packets": 4082,
+                "tx_bytes": 688254,
+                "rx_bytes": 1454264
+              },
+              "cq": {
+                "send": 698,
+                "recv": 697,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 2315,
+                "rx_packets": 3722,
+                "tx_bytes": 809754,
+                "rx_bytes": 1333724
+              },
+              "cq": {
+                "send": 842,
+                "recv": 842,
+                "write": 2,
+                "read": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "aarch64",
+      "profile": 0,
+      "kernel": "d6ce7c12d9e2d735966c4537f2f17317261282f4e0ddb4a00adde9ce8805a643",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "review",
+      "outcome": {
+        "gate": 7,
+        "review_version": 4,
+        "inode": 12,
+        "replacement": 14,
+        "orphan": 15,
+        "pages_a": 22,
+        "first_read_pages": 1,
+        "aliases": [
+          70,
+          71
+        ],
+        "independent": 72,
+        "unlinked": 73,
+        "lock_released_on_last_alias": true,
+        "refusals": {
+          "pending_version": 3,
+          "final_version": 4,
+          "refusals": 2,
+          "activation": false,
+          "late": false
+        },
+        "cost": {
+          "1": {
+            "node": 1,
+            "control": 23,
+            "p50_ns": 7365456,
+            "p99_ns": 39305504,
+            "block": 42,
+            "block_p50_ns": 25426320,
+            "block_p99_ns": 63591680,
+            "useful": 192512,
+            "staged": 192728,
+            "Bps": 188538,
+            "peak": 1,
+            "nonzero": 2,
+            "elapsed_ns": 1829288448,
+            "pause_ns": 521263280,
+            "review_ns": 241368144,
+            "services": 1,
+            "saves": 14,
+            "syncs": 42,
+            "dropped": 0
+          },
+          "2": {
+            "node": 2,
+            "control": 11,
+            "p50_ns": 7889728,
+            "p99_ns": 27373328,
+            "block": 63,
+            "block_p50_ns": 22789312,
+            "block_p99_ns": 92678880,
+            "useful": 249856,
+            "staged": 249856,
+            "Bps": 196039,
+            "peak": 1,
+            "nonzero": 0,
+            "elapsed_ns": 6509934800,
+            "pause_ns": 0,
+            "review_ns": 0,
+            "services": 0,
+            "saves": 10,
+            "syncs": 30,
+            "dropped": 0
+          }
+        }
+      },
+      "inputs": "9735983526446ef36e960a806b9e917cee4bf27656bf329670d81606f0f4dcc9",
+      "boots": {
+        "fresh": [
+          7,
+          5,
+          6
+        ]
+      },
+      "fabric": {}
+    },
+    {
+      "arch": "loongarch64",
+      "profile": 0,
+      "kernel": "d6ce7c12d9e2d735966c4537f2f17317261282f4e0ddb4a00adde9ce8805a643",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "review",
+      "outcome": {
+        "gate": 7,
+        "review_version": 4,
+        "inode": 12,
+        "replacement": 14,
+        "orphan": 15,
+        "pages_a": 22,
+        "first_read_pages": 1,
+        "aliases": [
+          70,
+          71
+        ],
+        "independent": 72,
+        "unlinked": 73,
+        "lock_released_on_last_alias": true,
+        "refusals": {
+          "pending_version": 3,
+          "final_version": 4,
+          "refusals": 2,
+          "activation": false,
+          "late": false
+        },
+        "cost": {
+          "1": {
+            "node": 1,
+            "control": 23,
+            "p50_ns": 3283280,
+            "p99_ns": 39223170,
+            "block": 42,
+            "block_p50_ns": 9090030,
+            "block_p99_ns": 25368150,
+            "useful": 192512,
+            "staged": 192728,
+            "Bps": 551310,
+            "peak": 1,
+            "nonzero": 2,
+            "elapsed_ns": 779784820,
+            "pause_ns": 267144010,
+            "review_ns": 194142840,
+            "services": 1,
+            "saves": 14,
+            "syncs": 42,
+            "dropped": 0
+          },
+          "2": {
+            "node": 2,
+            "control": 11,
+            "p50_ns": 2160000,
+            "p99_ns": 8944890,
+            "block": 63,
+            "block_p50_ns": 7828400,
+            "block_p99_ns": 25393830,
+            "useful": 249856,
+            "staged": 249856,
+            "Bps": 524736,
+            "peak": 1,
+            "nonzero": 0,
+            "elapsed_ns": 4784150160,
+            "pause_ns": 0,
+            "review_ns": 0,
+            "services": 0,
+            "saves": 10,
+            "syncs": 30,
+            "dropped": 0
+          }
+        }
+      },
+      "inputs": "b869ef744c1956ecc6775fbf8187714b0c3659488ae9317384607a12341be3a0",
+      "boots": {
+        "fresh": [
+          7,
+          5,
+          6
+        ]
+      },
+      "fabric": {}
+    },
+    {
+      "arch": "riscv64",
+      "profile": 0,
+      "kernel": "d6ce7c12d9e2d735966c4537f2f17317261282f4e0ddb4a00adde9ce8805a643",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "review",
+      "outcome": {
+        "gate": 5,
+        "review_version": 4,
+        "inode": 12,
+        "replacement": 14,
+        "orphan": 15,
+        "pages_a": 22,
+        "first_read_pages": 1,
+        "aliases": [
+          70,
+          71
+        ],
+        "independent": 72,
+        "unlinked": 73,
+        "lock_released_on_last_alias": true,
+        "refusals": {
+          "pending_version": 3,
+          "final_version": 4,
+          "refusals": 2,
+          "activation": false,
+          "late": false
+        },
+        "cost": {
+          "1": {
+            "node": 1,
+            "control": 22,
+            "p50_ns": 4472200,
+            "p99_ns": 37534100,
+            "block": 42,
+            "block_p50_ns": 11170100,
+            "block_p99_ns": 43853100,
+            "useful": 192512,
+            "staged": 192728,
+            "Bps": 416826,
+            "peak": 1,
+            "nonzero": 2,
+            "elapsed_ns": 971269500,
+            "pause_ns": 303335500,
+            "review_ns": 200929100,
+            "services": 1,
+            "saves": 14,
+            "syncs": 42,
+            "dropped": 0
+          },
+          "2": {
+            "node": 2,
+            "control": 11,
+            "p50_ns": 2657200,
+            "p99_ns": 10170500,
+            "block": 63,
+            "block_p50_ns": 9804400,
+            "block_p99_ns": 40293200,
+            "useful": 249856,
+            "staged": 249856,
+            "Bps": 423354,
+            "peak": 1,
+            "nonzero": 0,
+            "elapsed_ns": 5442638100,
+            "pause_ns": 0,
+            "review_ns": 0,
+            "services": 0,
+            "saves": 10,
+            "syncs": 30,
+            "dropped": 0
+          }
+        }
+      },
+      "inputs": "8abdda82970a1379817bcb98540bfe0b83b170a6d01dc52258959d00ab07f8ed",
+      "boots": {
+        "fresh": [
+          5,
+          6,
+          7
+        ]
+      },
+      "fabric": {}
+    },
+    {
+      "arch": "x86_64",
+      "profile": 0,
+      "kernel": "d6ce7c12d9e2d735966c4537f2f17317261282f4e0ddb4a00adde9ce8805a643",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "review",
+      "outcome": {
+        "gate": 5,
+        "review_version": 4,
+        "inode": 12,
+        "replacement": 14,
+        "orphan": 15,
+        "pages_a": 22,
+        "first_read_pages": 1,
+        "aliases": [
+          70,
+          71
+        ],
+        "independent": 72,
+        "unlinked": 73,
+        "lock_released_on_last_alias": true,
+        "refusals": {
+          "pending_version": 3,
+          "final_version": 4,
+          "refusals": 2,
+          "activation": false,
+          "late": false
+        },
+        "cost": {
+          "1": {
+            "node": 1,
+            "control": 23,
+            "p50_ns": 6644666,
+            "p99_ns": 49936920,
+            "block": 42,
+            "block_p50_ns": 24378254,
+            "block_p99_ns": 98777552,
+            "useful": 192512,
+            "staged": 192728,
+            "Bps": 191287,
+            "peak": 1,
+            "nonzero": 2,
+            "elapsed_ns": 1826118528,
+            "pause_ns": 489390769,
+            "review_ns": 241384462,
+            "services": 1,
+            "saves": 14,
+            "syncs": 42,
+            "dropped": 0
+          },
+          "2": {
+            "node": 2,
+            "control": 11,
+            "p50_ns": 8002318,
+            "p99_ns": 24376195,
+            "block": 63,
+            "block_p50_ns": 21064365,
+            "block_p99_ns": 52115929,
+            "useful": 249856,
+            "staged": 249856,
+            "Bps": 229051,
+            "peak": 2,
+            "nonzero": 0,
+            "elapsed_ns": 6657671368,
+            "pause_ns": 0,
+            "review_ns": 0,
+            "services": 0,
+            "saves": 10,
+            "syncs": 30,
+            "dropped": 0
+          }
+        }
+      },
+      "inputs": "81a8f6c7ab7b8b5d4dbd42f973611f31c0bd6b21a043f0fc9aa9525e63e89bf6",
+      "boots": {
+        "fresh": [
+          5,
+          6,
+          7
+        ]
+      },
+      "fabric": {}
+    }
+  ]
+}
