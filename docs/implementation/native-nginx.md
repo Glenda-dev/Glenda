@@ -241,6 +241,12 @@ python3 -B tests/cluster/libc_move.py --matrix --mixed target/v1/evidence/mixed1
 go test -race ./services/management/nginx -run Mixed
 ```
 
+[未就绪混合 poll 的四片 QEMU 试次](./native-libc-mixed-pending.json)使用单独的测试版 recvfrom，在 MSG_WAITALL 已取得前三字节后同时等待 C 的 TCP 和空控制通道。B 按原编号接管 TID 3 的 Ready.1，方法 70 持有第 1 代等待，方法 71 转入第 2 代。A 与其 RNIC 进程退出、B 确认断连后，客户端才发后六字节。原 poll 只报告 TCP 可读，原 recv 返回九字节且没有重读前缀。这里的等待组合由测试专用代码选择，正式库仍走原接收路径。该试次与 W6 已领取批次、FILE 预读试次分开。
+
+```sh
+python3 -B tests/cluster/libc_move.py --matrix --mixed-pending target/v1/evidence/pending1-{x86_64,aarch64,riscv64,loongarch64}
+```
+
 ## 故障与否决
 
 ### 单机管道与流

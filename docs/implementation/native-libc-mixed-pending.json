@@ -1,0 +1,778 @@
+[
+  {
+    "app": "4d7663df4d2a68d51c90d759d69da458",
+    "arch": "x86_64",
+    "build": "ffb04c3d3dbf49054265e2eca941c1d9a171023f1b7965da1278219ac4b5ce4a",
+    "control": {
+      "4": "a0fd02b5ab2a04b1185f2c8a20a91428e16e3632ea73dc5670ea9352cad0f617",
+      "5": "2f7cab949eff9bfe2e5d329c7f5d257e15b6634b80df7a56dd5570cd5279d84e"
+    },
+    "esp": {
+      "1": "84690f5dbb9e56f11e660e75612e74b3b26549a1960d0bb2b48a35f5f9c8f534",
+      "2": "1749ff4fb91dadfc54e1e2de54f7ccef6d1e0758566f20386451d96eed405dc7",
+      "3": "0037361169803643a549f090349338bbd56ac4f4731a428b667aa9008a24d0c2"
+    },
+    "kernel": "cb4eaeb9a3e640ea628e2a38255f43d3ca6174c615cbd16ba6c018c4525355a5",
+    "levels": [
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 24
+      },
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 26
+      },
+      {
+        "method": 2,
+        "peer": 1,
+        "serial": 28
+      },
+      {
+        "method": 2,
+        "peer": 1,
+        "serial": 30
+      },
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 33
+      },
+      {
+        "method": 2,
+        "peer": 1,
+        "serial": 35
+      },
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 37
+      },
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 39
+      },
+      {
+        "method": 1,
+        "peer": 2,
+        "serial": 55
+      },
+      {
+        "method": 2,
+        "peer": 2,
+        "serial": 57
+      },
+      {
+        "method": 1,
+        "peer": 2,
+        "serial": 59
+      },
+      {
+        "method": 1,
+        "peer": 2,
+        "serial": 70
+      },
+      {
+        "method": 2,
+        "peer": 2,
+        "serial": 72
+      }
+    ],
+    "lines": {
+      "A": {
+        "C3 alien EPERM": 115,
+        "C3 complete": 116,
+        "C3 lock": 70,
+        "C9 mixed armed": 129,
+        "C9 reused number alias ready twice": 124,
+        "C9 second edge armed": 118,
+        "P17 master 192": 63,
+        "P17 worker 192": 66,
+        "Ready mixed before": 123,
+        "Ready poll select duplicates timeout": 122,
+        "S10 peek=3": 128,
+        "W3 select read=1 write=2 except=0": 121,
+        "early wait": 73,
+        "maps neighbours intact": 114,
+        "pipe 100+4096+3996 full": 119
+      },
+      "B": {
+        "C11 descriptor quota restored": 286,
+        "C2 clean=1 destructors=2": 276,
+        "C3 reentry EDEADLK": 103,
+        "C3 unlocked": 104,
+        "C4 cancellation relocked": 272,
+        "C4 old wait acquired": 271,
+        "C8 master resumed": 280,
+        "C9 alias normal=2 semaphore=1+1": 283,
+        "C9 old new rearmed cookies": 261,
+        "C9 semaphore no new edge": 282,
+        "Port full cancel replay late-ack twice": 237,
+        "Ready mixed after": 249,
+        "Ready poll select stale fd": 260,
+        "S10 waitall=3+6": 221,
+        "W3 pselect preserved EBADF": 257,
+        "complete": 289,
+        "maps after withdrawal": 225,
+        "maps joined sealed replaced": 101,
+        "new page and thread": 269,
+        "offset 13+11+13": 224,
+        "pipe 100+8092 then 5 eof": 228,
+        "stack25 tls fenv atomic2048": 102
+      }
+    },
+    "manager": 6,
+    "mapping": {
+      "addresses": [
+        100950016,
+        100954112,
+        100958208,
+        100954112,
+        100962304
+      ],
+      "allocations": 4,
+      "last_sequence": 6,
+      "live_bytes": 12288,
+      "live_extents": 3,
+      "peak_bytes": 12288,
+      "removals": 1
+    },
+    "mixed": {
+      "1": 2,
+      "3": 4
+    },
+    "pending": 39,
+    "pipe": {
+      "after": 5,
+      "before": 8192,
+      "object": 8,
+      "reader": 137,
+      "writer": 138
+    },
+    "plan": "ccef33f91dfc4aff57df2ee2c55d893239a8db43c3248ace3e74fd10dd84f6f4",
+    "qemu": "QEMU emulator version 11.2.0",
+    "reuse": true,
+    "run": {
+      "binaries": {
+        "aarch64": "044916ea3917dca088214525fbeb8ceced961b9e79c4590868d9ac2a5a25a180",
+        "loongarch64": "a1863003845f332f5929a38ad0e7da468f7550344cb2d05239c57d71730f46fd",
+        "riscv64": "5833154d231a83d9f65b55119a2c4f049cba6f43307684dad8bbe611dd00cb2b",
+        "x86_64": "0e395d1efc96a922e86029e1cbb11b0fa5eab4d9abad3a1232f15a18ad13950b"
+      },
+      "proxy": 0,
+      "socket": [
+        "10.65.0.254",
+        54884
+      ],
+      "source": 0,
+      "volume_sha256": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+      "waits": {
+        "3": [
+          144115188075855873,
+          39
+        ],
+        "5": [
+          144115188075855873,
+          11
+        ]
+      }
+    },
+    "select": true,
+    "sha256": {
+      "build-fresh-1.log": "a268be09e54b5bd1bde8cb3c33dfecccad79f9a37f28df41f0b369bbd7b2ca64",
+      "build-fresh-2.log": "9d5ba5e53a1a25392185073137b4dee1f7ce982c06a04a5547ce95d3737d3683",
+      "build-fresh-3.log": "b598889cac17a95862f8577e0327037b46f9451e331a511ac564b8e6369efe71",
+      "e2fsck.log": "6d337a2419ef5b010a5f96048332c13617c5ca65d4d413e449193324a2c6e46e",
+      "fresh-1.log": "1269ca3cf992cf8e45710a4dd04ddd7a5d62e0184ce2decf61f2c1815c8cc8df",
+      "fresh-2.log": "188ae0ba4ced0208e81b0f600be0eb8c5e6bc1c99186d6d04b6cabd4062c4ac8",
+      "fresh-3.log": "25d94d13d92a309ed5e874ae6905640164e8c3eca31c15ed475d4b41937c02ea",
+      "membership.json": "8301286515d44138c824781ae1495a7bbb972d665615fd78f86e70d5dc5286f5"
+    },
+    "target": 7,
+    "trial": "pending1-x86_64"
+  },
+  {
+    "app": "f07dc5b7125f82b870fbb6cfa9f7d333",
+    "arch": "aarch64",
+    "build": "ffb04c3d3dbf49054265e2eca941c1d9a171023f1b7965da1278219ac4b5ce4a",
+    "control": {
+      "4": "4489231af14f8a3ab3133d48bc082c87a6d27af0dc532319aefe7bc74cc906d5",
+      "5": "496e66f3eaeb0db9bdafa1171ea8fda0f8b2e462eefe0cd094e05ff6b67dbd04"
+    },
+    "esp": {
+      "1": "6e451b81509b1088435ce4578dfba180d4eb8036cadeb5575466da7b24319621",
+      "2": "0dbf2dc20aed7ae8b5cb843e59678fad6d138c86d6809a06e2ac1e1713c10f7d",
+      "3": "7f2fac8dbadb0f5063da68c5004bc7a0708da70bdc31fefa92d17891cba03f04"
+    },
+    "kernel": "cb4eaeb9a3e640ea628e2a38255f43d3ca6174c615cbd16ba6c018c4525355a5",
+    "levels": [
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 24
+      },
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 26
+      },
+      {
+        "method": 2,
+        "peer": 1,
+        "serial": 28
+      },
+      {
+        "method": 2,
+        "peer": 1,
+        "serial": 30
+      },
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 33
+      },
+      {
+        "method": 2,
+        "peer": 1,
+        "serial": 35
+      },
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 37
+      },
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 39
+      },
+      {
+        "method": 1,
+        "peer": 2,
+        "serial": 55
+      },
+      {
+        "method": 2,
+        "peer": 2,
+        "serial": 57
+      },
+      {
+        "method": 1,
+        "peer": 2,
+        "serial": 59
+      },
+      {
+        "method": 1,
+        "peer": 2,
+        "serial": 70
+      },
+      {
+        "method": 2,
+        "peer": 2,
+        "serial": 72
+      }
+    ],
+    "lines": {
+      "A": {
+        "C3 alien EPERM": 118,
+        "C3 complete": 119,
+        "C3 lock": 73,
+        "C9 mixed armed": 133,
+        "C9 reused number alias ready twice": 127,
+        "C9 second edge armed": 121,
+        "P17 master 192": 66,
+        "P17 worker 192": 69,
+        "Ready mixed before": 126,
+        "Ready poll select duplicates timeout": 125,
+        "S10 peek=3": 132,
+        "W3 select read=1 write=2 except=0": 123,
+        "early wait": 76,
+        "maps neighbours intact": 117,
+        "pipe 100+4096+3996 full": 122
+      },
+      "B": {
+        "C11 descriptor quota restored": 292,
+        "C2 clean=1 destructors=2": 281,
+        "C3 reentry EDEADLK": 103,
+        "C3 unlocked": 104,
+        "C4 cancellation relocked": 277,
+        "C4 old wait acquired": 276,
+        "C8 master resumed": 285,
+        "C9 alias normal=2 semaphore=1+1": 288,
+        "C9 old new rearmed cookies": 263,
+        "C9 semaphore no new edge": 287,
+        "Port full cancel replay late-ack twice": 240,
+        "Ready mixed after": 252,
+        "Ready poll select stale fd": 262,
+        "S10 waitall=3+6": 223,
+        "W3 pselect preserved EBADF": 259,
+        "complete": 294,
+        "maps after withdrawal": 227,
+        "maps joined sealed replaced": 101,
+        "new page and thread": 271,
+        "offset 13+11+13": 226,
+        "pipe 100+8092 then 5 eof": 231,
+        "stack25 tls fenv atomic2048": 102
+      }
+    },
+    "manager": 7,
+    "mapping": {
+      "addresses": [
+        100950016,
+        100954112,
+        100958208,
+        100954112,
+        100962304
+      ],
+      "allocations": 4,
+      "last_sequence": 6,
+      "live_bytes": 12288,
+      "live_extents": 3,
+      "peak_bytes": 12288,
+      "removals": 1
+    },
+    "mixed": {
+      "1": 2,
+      "3": 4
+    },
+    "pending": 39,
+    "pipe": {
+      "after": 5,
+      "before": 8192,
+      "object": 8,
+      "reader": 137,
+      "writer": 138
+    },
+    "plan": "a345d0492c1f1a81726c8569a55ca9850f918bbe3297cd9a149ec274fbf0b979",
+    "qemu": "QEMU emulator version 11.2.0",
+    "reuse": true,
+    "run": {
+      "binaries": {
+        "aarch64": "044916ea3917dca088214525fbeb8ceced961b9e79c4590868d9ac2a5a25a180",
+        "loongarch64": "a1863003845f332f5929a38ad0e7da468f7550344cb2d05239c57d71730f46fd",
+        "riscv64": "5833154d231a83d9f65b55119a2c4f049cba6f43307684dad8bbe611dd00cb2b",
+        "x86_64": "0e395d1efc96a922e86029e1cbb11b0fa5eab4d9abad3a1232f15a18ad13950b"
+      },
+      "proxy": 0,
+      "socket": [
+        "10.65.0.254",
+        45012
+      ],
+      "source": 0,
+      "volume_sha256": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+      "waits": {
+        "3": [
+          144115188075855873,
+          39
+        ],
+        "5": [
+          144115188075855873,
+          11
+        ]
+      }
+    },
+    "select": true,
+    "sha256": {
+      "build-fresh-1.log": "a35a05ca945a30346efc6579bd19862031b297b0f55e01f70272aa0dad05c301",
+      "build-fresh-2.log": "f1495d7fff4ebb2854d5f6ab05ab2c4a1776d6f328281d34ca3dbd75e3182715",
+      "build-fresh-3.log": "0275119ea55cab6daa391a1f8c2425c35db11512c55729f0324cb08f54ae7684",
+      "e2fsck.log": "8569a7c4b8400ea6c6de53a10ddd32b006a0d224eb48253432c4bd49f30b54c1",
+      "fresh-1.log": "056794fada226056944a081e5efb46db82a14042fe3202a0524e5f0dd41f21bf",
+      "fresh-2.log": "9bcdea41349b1a7b4b2528a9c58ae421bf21fad0c8d844039032dce2223a4833",
+      "fresh-3.log": "aa468d813170de82d9915a1414048174a344713ea0b0a0cf58c863697c07843d",
+      "membership.json": "7e9656fb7caf06ce52503f51e6f5be6c3218927b8df72d4fe1a8e203c34f0407"
+    },
+    "target": 5,
+    "trial": "pending1-aarch64"
+  },
+  {
+    "app": "13de700a3f288c05e43c4800c5d7a5b7",
+    "arch": "riscv64",
+    "build": "ffb04c3d3dbf49054265e2eca941c1d9a171023f1b7965da1278219ac4b5ce4a",
+    "control": {
+      "4": "b2dc7da025cb4f74e29b5b829d30b74f61cc5a4a3d869540da1a4ea5cd0b54f3",
+      "5": "4cfb7a4f3fbc32fd505a82d99c88194cce25ea1fb1c97dd52936925a64252015"
+    },
+    "esp": {
+      "1": "4d8861941026725c4d7f5ffeb657fcc77390ad85014df3e1db495e2fa6014f93",
+      "2": "3a9d4f7204fd27664def1a67e0b4dfab6012874c7a42f90fa5554aa00219a147",
+      "3": "e8c503647da40241c62b407bc789b5879536af2142a42d43e8e19ea5cf23b56b"
+    },
+    "kernel": "cb4eaeb9a3e640ea628e2a38255f43d3ca6174c615cbd16ba6c018c4525355a5",
+    "levels": [
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 24
+      },
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 26
+      },
+      {
+        "method": 2,
+        "peer": 1,
+        "serial": 28
+      },
+      {
+        "method": 2,
+        "peer": 1,
+        "serial": 30
+      },
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 33
+      },
+      {
+        "method": 2,
+        "peer": 1,
+        "serial": 35
+      },
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 37
+      },
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 39
+      },
+      {
+        "method": 1,
+        "peer": 2,
+        "serial": 55
+      },
+      {
+        "method": 2,
+        "peer": 2,
+        "serial": 57
+      },
+      {
+        "method": 1,
+        "peer": 2,
+        "serial": 59
+      },
+      {
+        "method": 1,
+        "peer": 2,
+        "serial": 70
+      },
+      {
+        "method": 2,
+        "peer": 2,
+        "serial": 72
+      }
+    ],
+    "lines": {
+      "A": {
+        "C3 alien EPERM": 177,
+        "C3 complete": 178,
+        "C3 lock": 132,
+        "C9 mixed armed": 189,
+        "C9 reused number alias ready twice": 185,
+        "C9 second edge armed": 179,
+        "P17 master 192": 125,
+        "P17 worker 192": 128,
+        "Ready mixed before": 184,
+        "Ready poll select duplicates timeout": 183,
+        "S10 peek=3": 188,
+        "W3 select read=1 write=2 except=0": 182,
+        "early wait": 135,
+        "maps neighbours intact": 176,
+        "pipe 100+4096+3996 full": 181
+      },
+      "B": {
+        "C11 descriptor quota restored": 345,
+        "C2 clean=1 destructors=2": 334,
+        "C3 reentry EDEADLK": 162,
+        "C3 unlocked": 163,
+        "C4 cancellation relocked": 330,
+        "C4 old wait acquired": 329,
+        "C8 master resumed": 338,
+        "C9 alias normal=2 semaphore=1+1": 341,
+        "C9 old new rearmed cookies": 316,
+        "C9 semaphore no new edge": 340,
+        "Port full cancel replay late-ack twice": 293,
+        "Ready mixed after": 305,
+        "Ready poll select stale fd": 315,
+        "S10 waitall=3+6": 277,
+        "W3 pselect preserved EBADF": 312,
+        "complete": 347,
+        "maps after withdrawal": 281,
+        "maps joined sealed replaced": 160,
+        "new page and thread": 324,
+        "offset 13+11+13": 280,
+        "pipe 100+8092 then 5 eof": 284,
+        "stack25 tls fenv atomic2048": 161
+      }
+    },
+    "manager": 7,
+    "mapping": {
+      "addresses": [
+        100950016,
+        100954112,
+        100958208,
+        100954112,
+        100962304
+      ],
+      "allocations": 4,
+      "last_sequence": 6,
+      "live_bytes": 12288,
+      "live_extents": 3,
+      "peak_bytes": 12288,
+      "removals": 1
+    },
+    "mixed": {
+      "1": 2,
+      "3": 4
+    },
+    "pending": 39,
+    "pipe": {
+      "after": 5,
+      "before": 8192,
+      "object": 8,
+      "reader": 137,
+      "writer": 138
+    },
+    "plan": "0dedc1aced245846e17181daf0331bb12efa5f1f6ec0cadac2f3d50b0b258177",
+    "qemu": "QEMU emulator version 11.2.0",
+    "reuse": true,
+    "run": {
+      "binaries": {
+        "aarch64": "044916ea3917dca088214525fbeb8ceced961b9e79c4590868d9ac2a5a25a180",
+        "loongarch64": "a1863003845f332f5929a38ad0e7da468f7550344cb2d05239c57d71730f46fd",
+        "riscv64": "5833154d231a83d9f65b55119a2c4f049cba6f43307684dad8bbe611dd00cb2b",
+        "x86_64": "0e395d1efc96a922e86029e1cbb11b0fa5eab4d9abad3a1232f15a18ad13950b"
+      },
+      "proxy": 0,
+      "socket": [
+        "10.65.0.254",
+        59244
+      ],
+      "source": 0,
+      "volume_sha256": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+      "waits": {
+        "3": [
+          144115188075855873,
+          39
+        ],
+        "5": [
+          144115188075855873,
+          11
+        ]
+      }
+    },
+    "select": true,
+    "sha256": {
+      "build-fresh-1.log": "e346d27853148c876c473e7fc2b0f555dd9e5225820739e99df4d6c2a53064f1",
+      "build-fresh-2.log": "c375911e18555ac1314ee48bc1659ab9e7c4fa449e522477610feeec289540e8",
+      "build-fresh-3.log": "59e0661efff3e821687ca2150bf54e3944e8a872e7b9fe14e2c4ab302e074d03",
+      "e2fsck.log": "2c04533b31068f43d66d5d5d4b7948d3d342376d8b3f47748985fd5a662dcdcb",
+      "fresh-1.log": "37947cf2197dde02a93f17c992e5ba99ce4b4f495c9b6302ebf3af4688c8c54a",
+      "fresh-2.log": "544a72a87951025d4b7544a23c2699c7d1ede7c5c4d041e727c0387d9aad9a27",
+      "fresh-3.log": "e494b4b7a40be326af1a6e9284123c9470dfce351cf2e83da864551e4534a9f8",
+      "membership.json": "8bb3a3234f5ee0d588962720a4061ef39bdbd85cce53c914ed5a38e79b877d3e"
+    },
+    "target": 5,
+    "trial": "pending1-riscv64"
+  },
+  {
+    "app": "46c2363e356ca805858b6d99a9e5ec0c",
+    "arch": "loongarch64",
+    "build": "ffb04c3d3dbf49054265e2eca941c1d9a171023f1b7965da1278219ac4b5ce4a",
+    "control": {
+      "4": "a8623902ece31b098362940edbefcfb79081e0905d311505894388c1a6816a23",
+      "5": "c11f11139ea97eddcb1835f8fcea9b95a5c1d653c57504fea1ad2b1f06700918"
+    },
+    "esp": {
+      "1": "555c54aac4dad3e8cd5ba24a6e22d53e4aaeeb9b1d59aba4ea82b9456b0f96f5",
+      "2": "b867b8bba98654f36b4a0299c8403de398f649f55b5ee39ff7d10567c860836e",
+      "3": "5cb2bedb2068cb0fb131de8bd10c10698522c12a1a149240a1fd49a530cf3faa"
+    },
+    "kernel": "cb4eaeb9a3e640ea628e2a38255f43d3ca6174c615cbd16ba6c018c4525355a5",
+    "levels": [
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 24
+      },
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 26
+      },
+      {
+        "method": 2,
+        "peer": 1,
+        "serial": 28
+      },
+      {
+        "method": 2,
+        "peer": 1,
+        "serial": 30
+      },
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 33
+      },
+      {
+        "method": 2,
+        "peer": 1,
+        "serial": 35
+      },
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 37
+      },
+      {
+        "method": 1,
+        "peer": 1,
+        "serial": 39
+      },
+      {
+        "method": 1,
+        "peer": 2,
+        "serial": 55
+      },
+      {
+        "method": 2,
+        "peer": 2,
+        "serial": 57
+      },
+      {
+        "method": 1,
+        "peer": 2,
+        "serial": 59
+      },
+      {
+        "method": 1,
+        "peer": 2,
+        "serial": 70
+      },
+      {
+        "method": 2,
+        "peer": 2,
+        "serial": 72
+      }
+    ],
+    "lines": {
+      "A": {
+        "C3 alien EPERM": 254,
+        "C3 complete": 255,
+        "C3 lock": 208,
+        "C9 mixed armed": 265,
+        "C9 reused number alias ready twice": 262,
+        "C9 second edge armed": 256,
+        "P17 master 192": 202,
+        "P17 worker 192": 205,
+        "Ready mixed before": 261,
+        "Ready poll select duplicates timeout": 260,
+        "S10 peek=3": 264,
+        "W3 select read=1 write=2 except=0": 259,
+        "early wait": 211,
+        "maps neighbours intact": 253,
+        "pipe 100+4096+3996 full": 258
+      },
+      "B": {
+        "C11 descriptor quota restored": 423,
+        "C2 clean=1 destructors=2": 412,
+        "C3 reentry EDEADLK": 239,
+        "C3 unlocked": 240,
+        "C4 cancellation relocked": 408,
+        "C4 old wait acquired": 407,
+        "C8 master resumed": 416,
+        "C9 alias normal=2 semaphore=1+1": 420,
+        "C9 old new rearmed cookies": 394,
+        "C9 semaphore no new edge": 418,
+        "Port full cancel replay late-ack twice": 371,
+        "Ready mixed after": 383,
+        "Ready poll select stale fd": 393,
+        "S10 waitall=3+6": 355,
+        "W3 pselect preserved EBADF": 390,
+        "complete": 425,
+        "maps after withdrawal": 359,
+        "maps joined sealed replaced": 237,
+        "new page and thread": 402,
+        "offset 13+11+13": 358,
+        "pipe 100+8092 then 5 eof": 362,
+        "stack25 tls fenv atomic2048": 238
+      }
+    },
+    "manager": 6,
+    "mapping": {
+      "addresses": [
+        100950016,
+        100954112,
+        100958208,
+        100954112,
+        100962304
+      ],
+      "allocations": 4,
+      "last_sequence": 6,
+      "live_bytes": 12288,
+      "live_extents": 3,
+      "peak_bytes": 12288,
+      "removals": 1
+    },
+    "mixed": {
+      "1": 2,
+      "3": 4
+    },
+    "pending": 39,
+    "pipe": {
+      "after": 5,
+      "before": 8192,
+      "object": 8,
+      "reader": 137,
+      "writer": 138
+    },
+    "plan": "9acb490819756e46a1b854bd7141d6701c3a2b14e1a12604d0a8b1d4a87d0247",
+    "qemu": "QEMU emulator version 11.2.0",
+    "reuse": true,
+    "run": {
+      "binaries": {
+        "aarch64": "044916ea3917dca088214525fbeb8ceced961b9e79c4590868d9ac2a5a25a180",
+        "loongarch64": "a1863003845f332f5929a38ad0e7da468f7550344cb2d05239c57d71730f46fd",
+        "riscv64": "5833154d231a83d9f65b55119a2c4f049cba6f43307684dad8bbe611dd00cb2b",
+        "x86_64": "0e395d1efc96a922e86029e1cbb11b0fa5eab4d9abad3a1232f15a18ad13950b"
+      },
+      "proxy": 0,
+      "socket": [
+        "10.65.0.254",
+        40960
+      ],
+      "source": 0,
+      "volume_sha256": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+      "waits": {
+        "3": [
+          144115188075855873,
+          39
+        ],
+        "5": [
+          144115188075855873,
+          11
+        ]
+      }
+    },
+    "select": true,
+    "sha256": {
+      "build-fresh-1.log": "dc926cdcfddb9aa0c44597f7d901389919e19291d7425b7ecb7116d6dfbce356",
+      "build-fresh-2.log": "34f51b5841d084c4ae53b22623f097ad6149b204dc54bcd1abaa044e136738d9",
+      "build-fresh-3.log": "6697302a852f8390816e380d51f5de952bb64b53176a5a08d1270643aa1ae5cf",
+      "e2fsck.log": "5a4f1ea9871d1499916759694c91bb24729a0d91c4e9cd3db2d30560766613dc",
+      "fresh-1.log": "512229d2d638181b9f4daf63575388566962f455a22eb7a43f573fc958dba7df",
+      "fresh-2.log": "876ee62a9e35abd647a65b8f94df6cd3bdc6bf156eb5ad41d0cfdfdc4c27278c",
+      "fresh-3.log": "de4f5f61721bf4bfacbb274af1d92987e5c60ad755b0431a641416643c27dc66",
+      "membership.json": "c76e1805260932a2db6dc4de878c8b35ae8fae95f5964d053a8d08de8e5b6062"
+    },
+    "target": 5,
+    "trial": "pending1-loongarch64"
+  }
+]
