@@ -1,5 +1,7 @@
 # Alpine 来宾系统服务基准
 
+后续的[三架构文件服务对照](persona-performance.md)单独测量属性编码和批量读取目录，含 AMD64 及第二批目录复测。下文保留双架构历史基线。
+
 用相同的动态 musl 程序衡量由用户态进入 Glenda、执行服务并返回的完整开销。QEMU TCG virt，ARM64 Cortex-A72 与 RV64，各 1 个 vCPU、2048 MiB RAM。来宾用 CLOCK_MONOTONIC 计时。宿主为 x86-64 Xeon E5-2696 v3，虚拟块盘的宿主文件位于 /dev/loop6。数据反映本次虚拟机、调度、存储及转发环境，不能用来推算真机吞吐量。
 
 [逐次开机计时与摘要](guest-results.json)对应本机 `target/bench/comparison/` 的 12 次启动。对照的是同一次开发中的两版 Glenda。当前启动盘、两份初始根卷均按[本轮验收](alpine-results.json)的 SHA-256 校验。这两个版本同时改变了内存管理、服务实现和跟踪策略。单独考察内核复制路径时，参见[页内复制实验](usercopy-bench.md)。

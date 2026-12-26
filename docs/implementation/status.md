@@ -9,6 +9,7 @@
 | [三架构 Alpine](three-isa.md) | 每个版本分别复核 63 次主验收、30 次补充引导。每种架构均有独立的联网安装与同盘重启记录。 |
 | [固件和多核](alpine-smp.md) | 次核参与启动握手、即时与延迟回复，再退出任务分派。常驻服务和用户进程仍在首核执行。 |
 | [原生 IPC](call.md) | 两个非特权程序验证 Short、Call、异步领取、超时与取消。GDB 从实际寄存器读回冻结 ABI。 |
+| [文件服务性能](persona-performance.md) | 三架构分别比较 stat 结构编码和 getdents64 批量返回。保留 72 次交替引导的计时与校验结果。 |
 | [Go 运行时](go-runtime.md) | 单独的签名模块诊断使用真实 LLGo 入口和独立线程，覆盖早到、晚到、接纳后未领取时取消与接收端竞争。常驻服务仍在受信域中。 |
 | [SSH](../../tests/ssh/README.md) 与 [应用](../../tests/apps/README.md) | 支持临时交互式终端和非交互命令。[PostgreSQL](../../tests/apps/postgres.md) 经 apk 安装，验证两种认证方式、多进程锁竞争、回滚及持久化。Node.js 采用 `--jitless`，保留 W^X。 |
 | [自托管](../../tools/selfhost/README.md) | 独立核对 GitHub 提交、签名的构建工具、停止后的工作盘、导出物和重新引导记录。[来宾产物验收](../../tests/alpine/sealed.md)复用已有磁盘，避免宿主重建覆盖待测物。 |
