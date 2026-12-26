@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify one immutable three-ISA image with independent web, SSH and ABI boots."""
+"""Verify one immutable three- or four-ISA image with independent web, SSH and ABI boots."""
 import argparse
 import json
 import os
@@ -18,7 +18,7 @@ ARCHES = ("aarch64", "riscv64", "x86_64")
 GROUPS = {"web": ["python3", "nginx"], "node": ["nodejs"]}
 
 
-def run(base, image, arch, group, nginx_static=False, nginx_aio=False):
+def run(base, image, arch, group, nginx_static=False, nginx_aio=False, auth=None):
     dest = base / group / arch
     dest.parent.mkdir(parents=True, exist_ok=True)
     require(not dest.exists(), "use a fresh output directory")
@@ -35,6 +35,8 @@ def run(base, image, arch, group, nginx_static=False, nginx_aio=False):
                     cmd.append("--nginx-aio")
         elif group == "openssh":
             cmd = [HERE.parent / "ssh/openssh.py", arch, "--output", dest]
+            if auth and arch == "loongarch64":
+                cmd.extend(["--loongarch64-auth", *auth])
         else:
             cmd = [HERE / "events.py", "abi", "--work", temp, "--arch", arch, "--execveat",
                    "--chroot", "--seccomp", "--rights", "--sigio"]
@@ -50,15 +52,31 @@ def run(base, image, arch, group, nginx_static=False, nginx_aio=False):
                 shutil.copytree(work, dest, ignore=shutil.ignore_patterns("*.ext4"))
 
 
-def replay(base, image, revision, nginx_static=False, nginx_aio=False):
+def architectures(loongarch64):
+    return (*ARCHES, "loongarch64") if loongarch64 else ARCHES
+
+
+def replay(base, image, revision, nginx_static=False, nginx_aio=False, loongarch64=False, auth=None):
+    arches = architectures(loongarch64)
+    for group in (*GROUPS, "openssh", "abi"):
+        require({p.name for p in (base / group).iterdir() if p.is_dir()} == set(arches),
+                "wrong architecture set for " + group)
     sha = digest(image / "glenda.img")
     command = [sys.executable, "-B", HERE.parent / "ssh/summarize.py", base,
                "--image", image, "--revision", revision]
+    if loongarch64:
+        command.append("--loongarch64")
+    if auth:
+        require(loongarch64 and digest(Path(auth[0])) == auth[1], "wrong custom sshd-auth")
+        command.extend(["--loongarch64-auth-sha256", auth[1]])
     result = json.loads(subprocess.check_output(command))
+    require(set(result["runs"]) == set(arches), "incomplete SSH or ABI summary")
     require(result["image_sha256"] == sha, "image changed")
     seen = set()
-    for arch in ARCHES:
+    for arch in arches:
         item = result["runs"][arch]
+        expected = auth[1] if auth and arch == "loongarch64" else None
+        require(item.get("custom_auth_sha256") == expected, "unexpected sshd-auth selection")
         abi = base / "abi" / arch
         probes = json.loads((abi / "report.json").read_text())
         tests = {"sigio": "Unix stream SIGIO passed"}
@@ -95,25 +113,32 @@ if __name__ == "__main__":
     parser.add_argument("--image", type=Path, required=True)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--replay", action="store_true")
+    parser.add_argument("--loongarch64", action="store_true", help="require all four architectures")
     parser.add_argument("--nginx-static", action="store_true",
                         help="require paced full, range and conditional HTTP responses before and after reboot")
     parser.add_argument("--nginx-aio", action="store_true",
                         help="also require file AIO in both nginx boots (requires --nginx-static)")
+    parser.add_argument("--loongarch64-auth", nargs=2, metavar=("PATH", "SHA256"),
+                        help="require a separate, pinned LoongArch64 sshd-auth with seccomp")
     args = parser.parse_args()
+    if args.loongarch64_auth:
+        path, pin = args.loongarch64_auth
+        require(args.loongarch64 and digest(Path(path)) == pin, "expected four architectures and pinned sshd-auth")
     if args.nginx_aio and not args.nginx_static:
         parser.error("--nginx-aio requires --nginx-static")
     require(re.fullmatch("[0-9a-f]{40}", args.revision), "full source revision required")
     if not args.replay:
         args.base.mkdir(parents=True, exist_ok=False)
         failures = []
-        for arch in ARCHES:
+        for arch in architectures(args.loongarch64):
             for group in (*GROUPS, "openssh", "abi"):
                 try:
-                    run(args.base, args.image, arch, group, args.nginx_static, args.nginx_aio)
+                    run(args.base, args.image, arch, group, args.nginx_static, args.nginx_aio, args.loongarch64_auth)
                 except subprocess.CalledProcessError:
                     failures.append((arch, group))
         require(not failures, f"failed runs {failures}")
-    result = replay(args.base, args.image, args.revision, args.nginx_static, args.nginx_aio)
+    result = replay(args.base, args.image, args.revision, args.nginx_static, args.nginx_aio,
+                    args.loongarch64, args.loongarch64_auth)
     if args.replay:
         print(json.dumps(result, indent=2))
     else:

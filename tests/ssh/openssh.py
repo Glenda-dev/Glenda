@@ -72,6 +72,7 @@ class Connections:
     def __init__(self, client, guest, directory, report):
         self.client, self.guest, self.directory = client, guest, directory
         self.connections = report["connections"] = []
+        self.custom_auth = "custom_auth_sha256" in report
 
     def run(self, command, data=b"", **options):
         g = self.guest
@@ -92,6 +93,10 @@ class Connections:
         rows = security_events(g.arch, raw)
         write(self.directory / (kind + ".json"), rows)
         record = dict(kind=kind, exit=result.returncode, start=start, end=g.pos, events=rows)
+        if self.custom_auth:
+            matches = list(AUTH_EXEC.finditer(raw))
+            require(len(matches) == 1, "missing custom sshd-auth execution")
+            record["auth_exec"] = start + matches[0].start()
         self.connections.append(record)
         check_events(rows, pty)
         if pty:
@@ -102,13 +107,33 @@ class Connections:
         return result
 
 
-def session(arch, image, work, output, report, forward):
+AUTH_PATH = "/opt/openssh/sshd-auth"
+AUTH_EXEC = re.compile(rb"GLENDA:IMAGE slot=\d+ pid=\d+ kind=0 path=" + re.escape(AUTH_PATH.encode()) + rb" ")
+AUTH_VERSION = "10.6_p2-r0"
+AUTH_STOCK_SHA = "e996689bfdfe3f5c78110d66b6172177045ca298ea4570c57808a9fad5498c38"
+AUTH_CONFIG = SSHD + f"SshdAuthPath {AUTH_PATH}\n"
+
+
+def auth_check(sha):
+    require(re.fullmatch("[0-9a-f]{64}", sha) and sha != AUTH_STOCK_SHA, "invalid custom sshd-auth digest")
+    return f"sha256sum /usr/lib/ssh/sshd-auth {AUTH_PATH}", [
+        f"{AUTH_STOCK_SHA}  /usr/lib/ssh/sshd-auth", f"{sha}  {AUTH_PATH}"]
+
+
+def session(arch, image, work, output, report, forward, auth=None):
     disk = work / "root.ext4"
     trace = work / "trace"
     trace.write_text("all\n")
     config = work / "sshd_config"
-    config.write_text(SSHD)
-    layer = ssh.prepare_layer(arch, disk, None, {"/etc/glenda.trace": trace, "/root/trial.conf": config})
+    files = {"/etc/glenda.trace": trace, "/root/trial.conf": config}
+    if auth:
+        path, pin = auth
+        require(arch == "loongarch64" and digest(Path(path)) == pin, "unexpected sshd-auth")
+        auth_check(pin)
+        files[AUTH_PATH] = Path(path)
+        report["custom_auth_sha256"] = pin
+    config.write_text(AUTH_CONFIG if auth else SSHD)
+    layer = ssh.prepare_layer(arch, disk, None, files)
     report.update(source=layer["source"], config=digest(config), bind="127.0.0.1", port=forward.port)
 
     def launch(arch, image, disk, directory):
@@ -130,6 +155,11 @@ def session(arch, image, work, output, report, forward):
             version = re.search(r"Installing openssh-server \(([^)]+)\)", installed)
             require(version and "OK:" in installed and "ERROR" not in installed, "OpenSSH apk install")
             report.update(version=version[1])
+            if auth:
+                require(version[1] == AUTH_VERSION, "wrong OpenSSH version for custom sshd-auth")
+                cmd, expected = auth_check(pin)
+                out = ssh.command(g, cmd).splitlines()
+                require(all(out.count(line) == 1 for line in expected), "sshd-auth digest or selection")
             with forward.connect(g, server="openssh") as client:
                 ssh.exercise(Connections(client, g, output, report), arch, report)
             ssh.command(g, "test ! -e /root/.ssh && test ! -e /run/trial && rm -f /root/proof && sync")
@@ -148,6 +178,9 @@ def session(arch, image, work, output, report, forward):
             raw = (boot / "serial.log").read_bytes()
             report["enosys"] = sorted({int(e[2]) for e in TRACE.finditer(raw)
                                        if int(e[2]) < 1000 and int(e[5], 16) == 2**64 - 38})
+            if auth:
+                entries = [m.start() for m in AUTH_EXEC.finditer(raw)]
+                write(output / "auth-exec.json", dict(path=AUTH_PATH, offsets=entries))
             with (output / "syscalls.tsv").open("w") as log:
                 log.write("offset\tslot\top\tresult\n")
                 for e in TRACE.finditer(raw):
@@ -158,12 +191,12 @@ def session(arch, image, work, output, report, forward):
     report["fsck"] = 0
 
 
-def check(arch, image, output):
+def check(arch, image, output, auth=None):
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
     report = dict(arch=arch, image=digest(image / "glenda.img"), server="openssh", status="fail")
     try:
         with tempfile.TemporaryDirectory() as temp, ssh.Forward() as forward:
-            session(arch, image, Path(temp), output, report, forward)
+            session(arch, image, Path(temp), output, report, forward, auth)
         require(not Path(temp).exists() and not forward.directory.exists(), "cleanup")
         report.update(temporary_files_removed=True, status="pass")
     finally:
@@ -173,8 +206,10 @@ def check(arch, image, output):
 if __name__ == "__main__":
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("arch", choices=ARCHES)
+    parser.add_argument("arch", choices=(*ARCHES, "loongarch64"))
     parser.add_argument("--image", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--loongarch64-auth", nargs=2, metavar=("PATH", "SHA256"),
+                        help="select a separate, pinned LoongArch64 OpenSSH authentication helper")
     args = parser.parse_args()
-    check(args.arch, args.image.resolve(), args.output)
+    check(args.arch, args.image.resolve(), args.output, args.loongarch64_auth)

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Cross-check three private OpenSSH and ABI runs and export only public fields."""
+"""Cross-check private OpenSSH and ABI runs and export only public fields."""
 import argparse
 import hashlib
 import json
 from pathlib import Path
 import re
 
-from openssh import ARCHES, KINDS, SSHD, check_events, digest, require
+from openssh import (ARCHES, AUTH_CONFIG, AUTH_PATH, AUTH_VERSION, KINDS, SSHD,
+                     auth_check, check_events, digest, require)
 from apps.app_summary import repository_evidence
 
 
@@ -14,7 +15,29 @@ def read(path):
     return json.loads(path.read_text())
 
 
-def verify(base, arch, image):
+def auth_evidence(out, session, arch, pin):
+    path = out / "auth-exec.json"
+    if pin is None:
+        require("custom_auth_sha256" not in session and not path.exists()
+                and all("auth_exec" not in c for c in session["connections"]), "unexpected custom auth")
+        return {}
+    require(arch == "loongarch64" and session["custom_auth_sha256"] == pin
+            and session["version"] == AUTH_VERSION, "wrong sshd-auth version or digest")
+    command, lines = auth_check(pin)
+    calls = [json.loads(row) for row in (out / "commands.jsonl").read_text().splitlines()]
+    check, = [c for c in calls if c["command"] == command]
+    require(check["exit"] == 0 and all(check["output"].splitlines().count(line) == 1 for line in lines),
+            "wrong guest sshd-auth digests")
+    connections = session["connections"]
+    offsets = [c["auth_exec"] for c in connections]
+    require(read(path) == dict(path=AUTH_PATH, offsets=offsets)
+            and len(offsets) == len(KINDS) and len(set(offsets)) == len(KINDS)
+            and all(type(c["auth_exec"]) is int and c["start"] <= c["auth_exec"] < c["end"]
+                    for c in connections), "wrong sshd-auth execution records")
+    return dict(custom_auth_sha256=pin, custom_auth_path=AUTH_PATH)
+
+
+def verify(base, arch, image, auth_pin=None):
     out = base / "openssh" / arch
     abi = base / "abi" / arch
     session, probe = (read(p / "report.json") for p in (out, abi))
@@ -29,13 +52,14 @@ def verify(base, arch, image):
                 "SCM_RIGHTS stream peek cleanup passed" in c["output"] for c in commands),
             "no successful descriptor test")
     require(session["server"] == "openssh" and session["bind"] == "127.0.0.1"
-            and session["config"] == hashlib.sha256(SSHD.encode()).hexdigest()
+            and session["config"] == hashlib.sha256((AUTH_CONFIG if auth_pin else SSHD).encode()).hexdigest()
             and read(out / "launch.json")["image"] == image
             and session["bytes"] == 1024 and session["enosys"] == []
             and session["authorization_removed"] and session["temporary_files_removed"]
             and session["fsck"] == 0 and re.fullmatch(r"[0-9._a-z-]+", session["version"]),
             "unexpected server, transfer, syscall or cleanup result")
     origin = repository_evidence(session, out)
+    origin.update(auth_evidence(out, session, arch, auth_pin))
     trace = {}
     with (out / "syscalls.tsv").open() as f:
         next(f)
@@ -77,8 +101,14 @@ if __name__ == "__main__":
     parser.add_argument("base", type=Path)
     parser.add_argument("--image", type=Path, required=True)
     parser.add_argument("--revision", required=True)
+    parser.add_argument("--loongarch64", action="store_true", help="require all four architectures")
+    parser.add_argument("--loongarch64-auth-sha256", help="require this custom LoongArch64 sshd-auth")
     args = parser.parse_args()
+    if args.loongarch64_auth_sha256 is not None and not args.loongarch64:
+        parser.error("--loongarch64-auth-sha256 requires --loongarch64")
+    arches = (*ARCHES, "loongarch64") if args.loongarch64 else ARCHES
     require(re.fullmatch("[0-9a-f]{40}", args.revision), "expected full image source revision")
     sha = digest(args.image / "glenda.img")
     print(json.dumps(dict(image_revision=args.revision, image_sha256=sha,
-                          runs={a: verify(args.base, a, sha) for a in ARCHES}), indent=2))
+                          runs={a: verify(args.base, a, sha, args.loongarch64_auth_sha256
+                                          if a == "loongarch64" else None) for a in arches}), indent=2))

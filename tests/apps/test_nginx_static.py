@@ -41,7 +41,7 @@ class StaticTests(unittest.TestCase):
     def test_trace(self):
         command = r'''sh /root/nginx_static.sh; printf '\n%s=%s\n' G_0123456789 "$?"'''
         inputs = [dict(offset=0, data=command + '\n')]
-        for arch in ('aarch64', 'riscv64', 'x86_64'):
+        for arch in ('aarch64', 'riscv64', 'x86_64', 'loongarch64'):
             def trace(n, fd=7):
                 nr = 40 if arch == 'x86_64' else 71
                 return f'GLENDA:TRACE t=4 a={nr} b={fd:#x} c=0x9 d={n:#x}\n'.encode()

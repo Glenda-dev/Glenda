@@ -250,3 +250,23 @@ python3 -B tests/ssh/summarize.py "$OUT" --image "$IMAGE" --revision "$REVISION"
 ## SFTP 文件传输
 
 [OpenSSH SFTP 实测](sftp.md)覆盖外部子系统、二进制上传、改名、目录枚举和同盘重启后的下载。三架构均通过，使用 Alpine 的 `openssh-sftp-server` 软件包。测试在每次连接后移除临时授权，重启后清理传输文件。
+
+### LoongArch64 的两种 OpenSSH 验证
+
+使用 `openssh.py loongarch64` 时默认只运行来宾 apk 安装的原厂程序。Alpine 3.25 的 LoongArch64 `openssh-server 10.6_p2-r0` 在首次上传会话中成功执行 chroot，但未观察到设置 no_new_privs 和 seccomp_filter，原厂包未通过上述严格验收。[Alpine 构建配方](https://gitlab.alpinelinux.org/alpine/aports/-/blob/d482fb5012fb18484a979acbfe68dec5013fbed1/main/openssh/APKBUILD)沿用自动选择，[OpenSSH 10.6p2 的 configure.ac](https://github.com/openssh/openssh-portable/blob/V_10_6_P2/configure.ac) 缺少 LoongArch64 审计架构映射。
+
+可额外构建同版上游 `sshd-auth`，仅在 configure 的 Linux 分支补上 AUDIT_ARCH_LOONGARCH64，并强制选择 seccomp_filter。使用 x86_64 Linux 宿主、Clang、LLD、LLVM 工具、make、已缓存的 LoongArch64 Alpine Mini 和[动态探针依赖](../alpine/probe/README.md)。构建脚本按上述配方固定 OpenSSH 源码 SHA-512，核对 APK 摘要及签名，记录构建参数、工具版本与产物摘要。缓存齐备后可用 `--offline` 复建。用 Clang 23.1.7 验证的产物摘要如下，其他工具链须独立审核产物并固定对应摘要。
+
+```sh
+set -eu
+umask 077
+export GLENDA_ALPINE_MIRROR=tuna
+OUT=$(mktemp -d)
+python3 -B tests/ssh/build_loongarch_auth.py --cache "$OUT/cache" --output "$OUT/auth"
+AUTH="$OUT/auth/sshd-auth"
+PIN=780147394467ecfb1f4165dba517a32232ce29642f816cbdf7732ea081b9faa1
+python3 -B tests/ssh/openssh.py loongarch64 --image "$IMAGE" \
+    --output "$OUT/openssh/loongarch64" --loongarch64-auth "$AUTH" "$PIN"
+```
+
+此模式保留 apk 安装的 sshd、sshd-session 和原有 sshd-auth。试验配置的 SshdAuthPath 仅指向独立的 /opt/openssh/sshd-auth。来宾核对两个认证程序的摘要，每条连接均须执行选定程序，所有权限分离检查照常执行。汇总保留 custom_auth_sha256 和 custom_auth_path，禁止把增强配置当作原厂结果回放。四架构运行和回放 `tests/apps/integration.py` 时都要显式传入 `--loongarch64 --loongarch64-auth "$AUTH" "$PIN"`。直接使用四架构 `summarize.py` 时传入 `--loongarch64 --loongarch64-auth-sha256 "$PIN"`。

@@ -207,6 +207,21 @@ python3 -B tests/apps/integration.py "$OUT" --image "$IMAGE" --revision "$REVISI
 
 回放不启动 QEMU。按架构核对镜像 SHA-256、安装与重启卷衔接、串口中每条应用命令的独立退出记录、系统调用、SSH 权限分离事件和动态探针。提交号由调用方提供，工具只验证格式。重复的启动记录会被拒绝。Python 重启只复查 SQLite，不再发起 HTTP 请求。每个架构分别计 4 个 Python、8 个 nginx、8 个 Node.js 请求及 4 次 SSH 连接。各项均成功时总计 60 个 HTTP 响应和 12 次 SSH 连接。
 
+#### 四架构集成与原批次回放
+
+旧批次仍默认要求 aarch64、riscv64、x86_64。若镜像包含第四个 LoongArch64 切片且已准备对应 Alpine 根卷和动态探针，可在运行与回放时都加 `--loongarch64`。下例还启用 nginx 静态文件与文件 AIO，要求四架构的 Web、Node.js、OpenSSH、ABI 记录全部齐备。每架构独立启动六次，四架构共 24 次。选择镜像站后，回放使用相同的 `GLENDA_ALPINE_MIRROR`。历史官方源报告沿用原设置。
+
+```sh
+export GLENDA_ALPINE_MIRROR=tuna
+OUT=target/reports/web-integration-four
+python3 -B tests/apps/integration.py "$OUT" --image "$IMAGE" --revision "$REVISION" \
+    --loongarch64 --nginx-static --nginx-aio
+python3 -B tests/apps/integration.py "$OUT" --image "$IMAGE" --revision "$REVISION" \
+    --loongarch64 --nginx-static --nginx-aio --replay | cmp "$OUT/summary.json" -
+```
+
+单独运行 `web.py loongarch64` 时沿用上述 Web 选项，使用 `web_summary.py` 回放。单架构结果只代表对应的来宾。
+
 ### 调度与凭据查询
 
 包含查询扩展的后续构建可运行 `python3 -B tests/apps/events.py query1 --image "$IMAGE" --work /tmp/glenda-apps --arch aarch64 --queries`。该项独立于上面的集成复核。sched_getparam 读取普通调度优先级 0。capget 支持三个版本和空数据参数的版本协商，按现有 root 身份和能力界限报告有效集与许可集，继承集为空。查询其他任务沿用 UnixProcess 的可见性规则，不可见或已经回收的 PID 返回 ESRCH。测试包含版本覆盖长度、错误指针、负 PID、fork 继承及降权。没有实现 capset、实时调度或内核转储策略。

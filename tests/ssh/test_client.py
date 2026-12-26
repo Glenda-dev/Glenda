@@ -1,6 +1,7 @@
 """Local test of the SSH subprocess wrapper and its serial-drain loop."""
 from contextlib import redirect_stderr, redirect_stdout
 import io
+import json
 from pathlib import Path
 import subprocess
 import signal
@@ -16,6 +17,31 @@ import ssh
 
 
 class CommandTests(unittest.TestCase):
+    def test_custom_auth_is_explicit_and_bound_to_sessions(self):
+        from openssh import AUTH_PATH, AUTH_STOCK_SHA, AUTH_VERSION, auth_check
+        from summarize import auth_evidence
+
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            pin = "a"*64
+            positions = [1, 11, 21, 31]
+            calls = [dict(start=n-1, end=n+2, auth_exec=n) for n in positions]
+            report = dict(custom_auth_sha256=pin, version=AUTH_VERSION, connections=calls)
+            cmd, lines = auth_check(pin)
+            (out / "commands.jsonl").write_text(json.dumps(
+                dict(command=cmd, exit=0, output="\n".join(lines))))
+            (out / "auth-exec.json").write_text(json.dumps(dict(path=AUTH_PATH, offsets=positions)))
+            proof = auth_evidence(out, report, "loongarch64", pin)
+            self.assertEqual(proof["custom_auth_sha256"], pin)
+            for bad in (None, "b"*64, AUTH_STOCK_SHA):
+                with self.assertRaises(RuntimeError):
+                    auth_evidence(out, report, "loongarch64", bad)
+            with self.assertRaises(RuntimeError):
+                auth_evidence(out, report, "aarch64", pin)
+            calls[0]["start"] = 2
+            with self.assertRaises(RuntimeError):
+                auth_evidence(out, report, "loongarch64", pin)
+
     def test_reject_conflicting_or_empty_modes_before_boot(self):
         for invalid in (["--command", "  "], ["--shell", "--command", "date"],
                         ["--server", "openssh", "--mirror", "local"]):

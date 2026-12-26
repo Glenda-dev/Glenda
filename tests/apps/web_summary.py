@@ -96,7 +96,7 @@ def summarize(directory, seen=None):
     data = json.loads(path.read_text())
     require(data["status"] == "pass" and not data["install"] and data["versions"], "incomplete run")
     arch = data["arch"]
-    require(arch in ("aarch64", "riscv64", "x86_64"), "arch")
+    require(arch in PLATFORMS, "arch")
     for package, version in data["versions"].items():
         require(package in ("nginx", "python3", "nodejs") and re.fullmatch(r"[a-z0-9._-]+", version),
                 "package")

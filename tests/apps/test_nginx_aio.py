@@ -8,7 +8,7 @@ from nginx_static import SIZE, PART
 class AIOTests(unittest.TestCase):
     def test_aio_evidence(self):
         command = r'''sh /root/nginx_static.sh aio; printf '\n%s=%s\n' G_0123456789 "$?"'''
-        for arch in ('x86_64', 'riscv64', 'aarch64'):
+        for arch in ('x86_64', 'riscv64', 'aarch64', 'loongarch64'):
             setup, destroy, submit, get, send = ((206, 207, 209, 208, 40) if arch == 'x86_64'
                                                  else (0, 1, 2, 4, 71))
 

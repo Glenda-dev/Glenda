@@ -101,7 +101,7 @@ def trial(args, disk, report):
 if __name__ == '__main__':
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('arch', choices=('aarch64', 'riscv64', 'x86_64'))
+    parser.add_argument('arch', choices=('aarch64', 'riscv64', 'x86_64', 'loongarch64'))
     parser.add_argument('--apps', nargs='+', choices=('nginx', 'python3', 'nodejs'), default=['python3', 'nginx'])
     parser.add_argument('--jitless', action='store_true')
     parser.add_argument('--trace', action='store_true')
