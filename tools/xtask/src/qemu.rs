@@ -155,7 +155,7 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Resul
             "cortex-a72",
         ),
         Isa::Riscv64 => ("virt,acpi=off", "rv64"),
-        _ => anyhow::bail!("unsupported emulator architecture"),
+        Isa::Loongarch64 => ("virt,acpi=on", "la464"),
     };
     cmd.args([
         "-nodefaults",
@@ -334,6 +334,24 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Resul
             "guest failure: {}",
             log.display()
         );
+        if isa == Isa::Loongarch64 {
+            let records = output
+                .lines()
+                .filter(|s| s.starts_with("Glenda UEFI"))
+                .collect::<Vec<_>>();
+            ensure!(
+                records
+                    == [
+                        "Glenda UEFI: loading boot.index",
+                        "Glenda UEFI: loaded ELF64",
+                        "Glenda UEFI: verified boot payloads",
+                        "Glenda UEFI: exiting boot services",
+                        "Glenda UEFI: entering kernel"
+                    ],
+                "unexpected LoongArch64 loader records, see {}",
+                log.display()
+            );
+        }
         let mut required = vec![
             "GLENDA:ENTRY",
             "GLENDA:BOOTINFO",

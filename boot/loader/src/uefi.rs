@@ -3,6 +3,8 @@
 //! ownership is described by GBI1, or reserved until reclaimed by the kernel.
 
 use core::{mem::size_of, ptr, slice};
+#[cfg(target_arch = "loongarch64")]
+use glenda_loader::la_efi as r_efi;
 use glenda_loader::{PAGE, Result, pages};
 use r_efi::{
     efi,
@@ -157,7 +159,7 @@ impl<'fw> Boot<'fw> {
     /// # Safety
     /// The table must still be live. The firmware owns the returned storage
     /// until ExitBootServices. The caller must retain a private copy.
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "loongarch64")))]
     pub unsafe fn dtb(table: &'fw efi::SystemTable) -> Result<&'fw [u8]> {
         if table.configuration_table.is_null() || table.number_of_table_entries > 65536 {
             return Err("missing configuration tables");
@@ -232,4 +234,28 @@ impl<'fw> Boot<'fw> {
         }
         Err("firmware map key repeatedly changed")
     }
+}
+
+#[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
+pub fn rsdp(system: &efi::SystemTable) -> Result<&[u8]> {
+    if system.configuration_table.is_null() || system.number_of_table_entries > 65536 {
+        return Err("no ACPI configuration tables");
+    }
+    // SAFETY: The firmware keeps the configuration array and its ACPI 2.0
+    // descriptor live until ExitBootServices. Only the RSDP is copied.
+    let rsdp = unsafe {
+        let tables =
+            slice::from_raw_parts(system.configuration_table, system.number_of_table_entries);
+        let ptr = tables
+            .iter()
+            .find(|t| t.vendor_guid == efi::ACPI_20_TABLE_GUID)
+            .ok_or("missing ACPI 2.0")?
+            .vendor_table;
+        if ptr.is_null() {
+            return Err("null ACPI root");
+        }
+        slice::from_raw_parts(ptr.cast::<u8>(), 36)
+    };
+    glenda_loader::amd64::check_rsdp(rsdp)?;
+    Ok(rsdp)
 }

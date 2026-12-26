@@ -7,6 +7,9 @@
 pub mod amd64;
 pub mod image;
 pub mod index;
+#[cfg(any(test, target_arch = "loongarch64"))]
+#[cfg_attr(test, allow(dead_code))]
+pub mod la_efi;
 pub mod memory;
 pub mod paging;
 pub mod platform;

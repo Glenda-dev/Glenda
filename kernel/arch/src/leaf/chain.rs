@@ -296,6 +296,8 @@ fn sp() -> u64 {
         core::arch::asm!("mov {}, rsp",out(reg)value,options(nomem,nostack,preserves_flags));
         #[cfg(target_arch = "aarch64")]
         core::arch::asm!("mov {}, sp",out(reg)value,options(nomem,nostack,preserves_flags));
+        #[cfg(target_arch = "loongarch64")]
+        core::arch::asm!("move {}, $sp",out(reg)value,options(nomem,nostack));
         #[cfg(target_arch = "riscv64")]
         core::arch::asm!("mv {}, sp",out(reg)value,options(nomem,nostack));
     }
@@ -573,6 +575,8 @@ impl Chain {
 unsafe extern "C" fn gate(_ptr: *mut Chain, _role: usize, _method: u64, _value: u64) -> u64 {
     #[cfg(target_arch = "aarch64")]
     core::arch::naked_asm!("mov x4, sp", "b {}", sym checked_gate);
+    #[cfg(target_arch = "loongarch64")]
+    core::arch::naked_asm!("move $a4, $sp","b {}",sym checked_gate);
     #[cfg(target_arch = "riscv64")]
     core::arch::naked_asm!("mv a4, sp", "tail {}", sym checked_gate);
     #[cfg(target_arch = "x86_64")]

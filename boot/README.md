@@ -43,7 +43,7 @@ RISC-V 的 `build.rs` 传入 `riscv64.ld`、`--emit-relocs` 和 `--no-relax`。�
 
 内核摘要同样覆盖完整容器。空模块列表写作 `[]`。常驻系统还提供 `bindings`，其中 `catalog` 绑定已解析接口，`routes` 逐项列出调用方、提供者和允许的方法位图。摘要只检查文件与清单是否一致。首主体按[树内装载规范](../docs/implementation/boot-modules.md)独立核验 `approval` 签名，再决定是否执行。
 
-FatELF v1 容器包含一至三个 4 KiB 对齐的 ELF64 小端切片，按机器号递增，最后一个切片结束于文件末尾。内核使用静态 `ET_EXEC`，程序段权限为 R、RX 或 RW。加载器检查两处入口都在有文件内容的可执行段内，清零 BSS。模块必须为 `ET_DYN`，可带 System V 或 GNU OSABI 标记，且须与 FatELF 记录一致。加载器只验证容器、文件摘要和 ELF 身份，保留完整模块供内核按需处理。
+FatELF v1 容器包含一至四个 4 KiB 对齐的 ELF64 小端切片，按机器号递增，最后一个切片结束于文件末尾。内核使用静态 `ET_EXEC`，程序段权限为 R、RX 或 RW。加载器检查两处入口都在有文件内容的可执行段内，清零 BSS。模块必须为 `ET_DYN`，可带 System V 或 GNU OSABI 标记，且须与 FatELF 记录一致。加载器只验证容器、文件摘要和 ELF 身份，保留完整模块供内核按需处理。
 
 ## 交接与故障定位
 
@@ -58,3 +58,14 @@ AMD64 仅走 64 位 UEFI，要求四级分页、NX 与 SYSCALL。加载器校验
 `ExitBootServices` 成功后，加载器合并最终内存图与显式保留范围，再启用 RISC-V Sv39、AArch64 EL1h 48 位转换或 AMD64 四级页表及 NX、CR0.WP。调用入口时，前四个整数参数依次为 BootInfo 高地址、有效总长、GBI1 魔数和启动 CPU 的硬件 ID。内核换根时移除过渡跳板的低地址别名。
 
 串口出现 `Glenda UEFI: verified boot payloads` 表示所有清单项校验完毕。`Glenda UEFI: entering kernel` 表示固件已退出，`GLENDA:BOOTINFO` 表示内核已接受交接记录。校验失败时，串口以 `Glenda UEFI failed` 打印原因并停机。在测试镜像中改动模块内容但保留原清单，应出现 `boot payload SHA-256 mismatch` 且无内核入口日志。
+
+## LoongArch64 单核基础启动
+
+`loongarch64-uefi-base` 需要 Rust 的 `loongarch64-unknown-none-softfloat` 目标、`qemu-system-loongarch64` 和 LoongArch64 EDK II 固件。把一对 16 MiB 的 `QEMU_EFI.fd` 与 `QEMU_VARS.fd` 放在 `$GLENDA_EDK2/loongarch64/`。默认固件根目录是 `/usr/share/edk2`。每次启动复制一份独立的变量模板。
+
+```sh
+cargo xtask --config loongarch64-uefi-base test
+cargo xtask media aarch64-uefi-base riscv64-uefi-base x86_64-uefi-base loongarch64-uefi-base
+```
+
+QEMU virt 使用 la464、一个 CPU、1024 MiB 内存和 ACPI。加载器从 `\EFI\BOOT\BOOTLOONGARCH64.EFI` 启动。构建器仅把已链接 ELF 的相对重定位转换为 PE32+ 的 DIR64 项。固件退出后启用双根四级 4 KiB 页表和软件 TLB 重填，内核核对启动寄存器、页表根与 GBI1，切换至独立内核根并启用本地定时器。两个 PLV3 测试主体共享只读代码，分别使用私有栈、控制页和能力表。测试要求加载器按序完成校验，且通过其余架构相同的单核启动、抢占、权限故障、Call、Short、恢复及取消检查，最后出现 `GLENDA:PASS` 并正常关机。此基础产品不包含 SMP、已装载服务或 Alpine。

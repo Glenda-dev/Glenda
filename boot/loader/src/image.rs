@@ -25,7 +25,7 @@ pub struct Image<'a> {
 pub(crate) fn select(bytes: &[u8], machine: u16, kind: u16) -> Result<ElfBytes<'_, LittleEndian>> {
     let header = bytes.get(..8).ok_or("short FatELF")?;
     if header[..6] != [0xfa, 0x70, 0x0e, 0x1f, 1, 0]
-        || !(1..=3).contains(&header[6])
+        || !(1..=4).contains(&header[6])
         || header[7] != 0
     {
         return Err("bad FatELF header");
@@ -42,8 +42,10 @@ pub(crate) fn select(bytes: &[u8], machine: u16, kind: u16) -> Result<ElfBytes<'
         let start = word(&rec[8..16]);
         let size = word(&rec[16..24]);
         let isa = u16::from_le_bytes([rec[0], rec[1]]);
-        if !matches!(isa, abi::EM_X86_64 | abi::EM_AARCH64 | abi::EM_RISCV)
-            || isa <= previous
+        if !matches!(
+            isa,
+            abi::EM_X86_64 | abi::EM_AARCH64 | abi::EM_RISCV | abi::EM_LOONGARCH
+        ) || isa <= previous
             || start < end
             || !start.is_multiple_of(PAGE as usize)
             || rec[4..8] != [2, 1, 0, 0]

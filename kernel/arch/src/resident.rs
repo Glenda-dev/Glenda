@@ -1134,8 +1134,10 @@ fn uart_get() -> Reply {
             }
             Ok(((UART as *const u32).read_volatile() & 255).into())
         }
-        #[cfg(target_arch = "riscv64")]
+        #[cfg(any(target_arch = "riscv64", target_arch = "loongarch64"))]
         {
+            #[cfg(target_arch = "loongarch64")]
+            const UART: u64 = crate::platform::UART + 0x1e0;
             if ((UART + 5) as *const u8).read_volatile() & 1 == 0 {
                 return Err(-11);
             }

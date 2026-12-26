@@ -1,5 +1,17 @@
 fn main() {
-    if std::env::var("TARGET").as_deref() == Ok("riscv64imac-unknown-none-elf") {
+    if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("loongarch64") {
+        let dir = env!("CARGO_MANIFEST_DIR");
+        println!("cargo:rerun-if-changed=loongarch64.ld");
+        for arg in [
+            format!("-T{dir}/loongarch64.ld"),
+            "-pie".into(),
+            "-znotext".into(),
+            "--no-relax".into(),
+            "-zmax-page-size=4096".into(),
+        ] {
+            println!("cargo:rustc-link-arg-bin=glenda-loader={arg}");
+        }
+    } else if std::env::var("TARGET").as_deref() == Ok("riscv64imac-unknown-none-elf") {
         // GenFw converts the final ELF relocations into PE base relocations.
         let dir = env!("CARGO_MANIFEST_DIR");
         println!("cargo:rerun-if-changed=riscv64.ld");

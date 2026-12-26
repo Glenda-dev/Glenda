@@ -3,6 +3,8 @@
 
 use crate::image::Image;
 use crate::index::{INDEX_FILE, MAX_ITEMS};
+#[cfg(target_arch = "loongarch64")]
+use crate::la_efi as r_efi;
 use crate::platform::{Isa, Platform};
 use crate::{FIRST_PC, IMAGE, PAGE, Result, UART, WORKSPACE, pages};
 use bytemuck::{Pod, Zeroable};
@@ -250,7 +252,11 @@ impl<'a> Record<'a> {
             mem_off: 256 + cpus.len() as u32 * 64,
             cpu_off: 256,
             cpu_count: cpus.len() as u32,
-            platform: if platform.isa == Isa::X86_64 { 1 } else { 2 },
+            platform: if matches!(platform.isa, Isa::X86_64 | Isa::Loongarch64) {
+                1
+            } else {
+                2
+            },
             page_shift: 12,
             va_bits: platform.isa.va_bits(),
             pa_bits: platform.pa_bits,
@@ -265,6 +271,7 @@ impl<'a> Record<'a> {
             clock_id: match platform.isa {
                 Isa::X86_64 => 1,
                 Isa::Riscv64 => 3,
+                Isa::Loongarch64 => 4,
                 Isa::Arm64 => 2,
             },
             first_stack_bytes: STACK_BYTES,
@@ -359,7 +366,16 @@ impl<'a> Record<'a> {
                 }
             }
         } else {
-            record.add(Region::new(platform.isa.uart(), UART, PAGE, MMIO, RW))?;
+            if platform.isa == Isa::Loongarch64 {
+                record.add(Region::new(0x100e0000, IMAGE + 0x71f00000, PAGE, MMIO, RW))?;
+            }
+            record.add(Region::new(
+                platform.isa.uart() & !(PAGE - 1),
+                UART,
+                PAGE,
+                MMIO,
+                RW,
+            ))?;
         }
         if let Some(pa) = platform.diagnostic_mmio {
             // Private QEMU transports. Exclude from

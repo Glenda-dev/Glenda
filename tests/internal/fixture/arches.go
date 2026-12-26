@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-var machines = map[string]uint16{"riscv64": 243, "aarch64": 183, "x86_64": 62}
+var machines = map[string]uint16{"riscv64": 243, "aarch64": 183, "x86_64": 62, "loongarch64": 258}
 
 func Machine(arch string) uint16 { return machines[arch] }
 

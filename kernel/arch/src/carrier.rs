@@ -28,6 +28,8 @@ use spin::Mutex;
 
 #[cfg(target_arch = "aarch64")]
 global_asm!(include_str!("carrier/aarch64.S"));
+#[cfg(target_arch = "loongarch64")]
+global_asm!(include_str!("carrier/loongarch64.S"));
 #[cfg(target_arch = "riscv64")]
 global_asm!(include_str!("carrier/riscv64.S"));
 #[cfg(target_arch = "x86_64")]
@@ -108,6 +110,8 @@ pub(super) fn tls() -> u64 {
             asm!("mrs {}, tpidr_el0",out(reg)value,options(nostack));
             #[cfg(target_arch = "riscv64")]
             asm!("mv {}, tp",out(reg)value,options(nostack));
+            #[cfg(target_arch = "loongarch64")]
+            asm!("move {}, $tp",out(reg)value,options(nostack));
             value
         }
     }

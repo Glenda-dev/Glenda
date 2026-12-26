@@ -5,6 +5,7 @@ mod archive;
 mod build;
 mod chain;
 mod config;
+mod loong_pe;
 mod media;
 mod pack;
 mod qemu;
@@ -122,9 +123,9 @@ enum Action {
         #[arg(long)]
         uniprocessor: bool,
     },
-    /// Assemble a shared disk from two or three independently validated presets.
+    /// Assemble a shared disk from two to four independently validated presets.
     Media {
-        #[arg(num_args=2..=3, required=true)]
+        #[arg(num_args=2..=4, required=true)]
         presets: Vec<String>,
         #[arg(long)]
         test: bool,

@@ -179,7 +179,7 @@ impl Tables {
             return Err("map geometry");
         }
         while bytes > 0 {
-            let block = bytes >= BIG && (va | pa) & (BIG - 1) == 0;
+            let block = machine::MACHINE != 258 && bytes >= BIG && (va | pa) & (BIG - 1) == 0;
             let shift = if block { 21 } else { 12 };
             let mut page = root;
             let mut level = machine::TOP;

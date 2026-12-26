@@ -30,6 +30,7 @@ impl Tables<'_> {
         match self.isa {
             Isa::X86_64 | Isa::Arm64 => pa | 3,
             Isa::Riscv64 => (pa >> 2) | 1,
+            Isa::Loongarch64 => pa,
         }
     }
 
@@ -37,6 +38,7 @@ impl Tables<'_> {
         let pa = match self.isa {
             Isa::X86_64 if pte & 0x83 == 3 => pte & ARM_PA,
             Isa::Arm64 if pte & 3 == 3 => pte & ARM_PA,
+            Isa::Loongarch64 if pte & !ARM_PA == 0 => pte,
             Isa::Riscv64 if pte & 15 == 1 => (pte & !0x3ff) << 2,
             _ => return Err("invalid bootstrap table type"),
         };
@@ -49,6 +51,20 @@ impl Tables<'_> {
 
     fn leaf(&self, pa: u64, region: &Region) -> u64 {
         match self.isa {
+            Isa::Loongarch64 => {
+                // EntryLo: V, PLV0, D on writable pages, NX on non-code.
+                let mut pte = pa | 1;
+                if region.kind != MMIO {
+                    pte |= 1 << 4;
+                }
+                if region.flags & EXECUTE == 0 {
+                    pte |= 1 << 62;
+                }
+                if region.flags & WRITE != 0 {
+                    pte |= 2;
+                }
+                pte
+            }
             Isa::X86_64 => {
                 // Long-mode 4 KiB supervisor leaf. PAT index 3 is UC.
                 let mut pte = pa | 1;
@@ -104,7 +120,7 @@ impl Tables<'_> {
         {
             return Err("invalid bootstrap mapping");
         }
-        let root = if self.isa == Isa::Arm64 && !is_high {
+        let root = if matches!(self.isa, Isa::Arm64 | Isa::Loongarch64) && !is_high {
             ENTRIES
         } else {
             0
@@ -156,7 +172,7 @@ pub fn build(isa: Isa, root_pa: u64, storage: &mut [u8], regions: &[Region]) -> 
         words,
     };
     tables.allocate()?;
-    if isa == Isa::Arm64 {
+    if matches!(isa, Isa::Arm64 | Isa::Loongarch64) {
         tables.allocate()?;
     }
     for region in regions {

@@ -155,25 +155,7 @@ pub fn platform<'a>(
     pa_bits: u8,
     nonce: u64,
 ) -> Result<(Platform, &'a [u8])> {
-    if system.configuration_table.is_null() || system.number_of_table_entries > 65536 {
-        return Err("no ACPI configuration tables");
-    }
-    // SAFETY: The firmware keeps the configuration array and its ACPI 2.0
-    // descriptor live until ExitBootServices. Only the RSDP is copied.
-    let rsdp = unsafe {
-        let tables =
-            slice::from_raw_parts(system.configuration_table, system.number_of_table_entries);
-        let ptr = tables
-            .iter()
-            .find(|t| t.vendor_guid == efi::ACPI_20_TABLE_GUID)
-            .ok_or("missing ACPI 2.0")?
-            .vendor_table;
-        if ptr.is_null() {
-            return Err("null ACPI root");
-        }
-        slice::from_raw_parts(ptr.cast::<u8>(), 36)
-    };
-    amd64::check_rsdp(rsdp)?;
+    let rsdp = crate::uefi::rsdp(system)?;
     let local_apic = local_apic(pa_bits)?;
     Ok((
         Platform {

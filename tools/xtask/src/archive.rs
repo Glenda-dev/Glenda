@@ -89,7 +89,7 @@ pub fn firmware(bytes: &[u8], isa: Isa) -> Result<()> {
         Isa::X86_64 => 0x8664,
         Isa::Aarch64 => 0xaa64,
         Isa::Riscv64 => 0x5064,
-        _ => anyhow::bail!("unsupported UEFI target"),
+        Isa::Loongarch64 => 0x6264,
     };
     ensure!(
         u16::from_le_bytes(field(bytes, pe + 4)?) == target,

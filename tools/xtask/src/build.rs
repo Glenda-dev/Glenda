@@ -40,7 +40,13 @@ impl Isa {
                 firmware: "riscv64/RISCV_VIRT_CODE.fd",
                 vars: "riscv64/RISCV_VIRT_VARS.fd",
             },
-            other => bail!("no Glenda boot backend for {}", other.name()),
+            Self::Loongarch64 => Platform {
+                kernel: "loongarch64-unknown-none-softfloat",
+                loader: "loongarch64-unknown-none-softfloat",
+                efi: "BOOTLOONGARCH64.EFI",
+                firmware: "loongarch64/QEMU_EFI.fd",
+                vars: "loongarch64/QEMU_VARS.fd",
+            },
         })
     }
 }
@@ -87,6 +93,14 @@ fn adapter(name: &str) -> Result<(&'static str, &'static str)> {
 pub fn check(plan: &Plan) -> Result<()> {
     plan.resident_bindings(&digest(&serde_json::to_vec_pretty(&plan.connections)?))?;
     let platform = plan.isa().platform()?;
+    if plan.isa() == Isa::Loongarch64 {
+        ensure!(
+            plan.config.modules.is_empty()
+                && plan.config.qemu.as_ref().and_then(|q| q.cpus) == Some(1)
+                && !plan.native_bench,
+            "LoongArch64 currently supports the single-CPU UEFI base only"
+        );
+    }
     for (name, mode) in &plan.config.modules {
         ensure!(
             glenda_module::NAMES.contains(&name.as_str()) && *mode == Mode::Kernel,
@@ -278,7 +292,7 @@ fn graph_for_jobs(plan: &Plan, offline: bool, jobs: Option<usize>) -> Result<Str
             "loader",
             platform.loader,
             "glenda-loader",
-            if isa != Isa::Riscv64 {
+            if !matches!(isa, Isa::Riscv64 | Isa::Loongarch64) {
                 "glenda-loader.efi"
             } else {
                 "glenda-loader"
@@ -287,6 +301,7 @@ fn graph_for_jobs(plan: &Plan, offline: bool, jobs: Option<usize>) -> Result<Str
         ),
     ] {
         let flags = match (rule, isa) {
+            ("loader", Isa::Loongarch64) => "-Crelocation-model=pic",
             ("kernel", Isa::Riscv64) => "-Ccode-model=medium -Crelocation-model=static",
             ("kernel", Isa::X86_64) => {
                 // Bare-metal x86_64 disables SIMD registers for kernel entry.
@@ -378,7 +393,9 @@ pub fn compile(plan: &Plan, offline: bool, revision: Option<&str>) -> Result<Art
     let kernel = fs::read(&binary).with_context(|| binary.display().to_string())?;
     let entry = stage(5, archive::kernel(&kernel, isa))?;
     let loader_dir = target.join("loader").join(platform.loader).join("release");
-    let loader = if isa != Isa::Riscv64 {
+    let loader = if isa == Isa::Loongarch64 {
+        crate::loong_pe::convert(&fs::read(loader_dir.join("glenda-loader"))?)?
+    } else if isa != Isa::Riscv64 {
         fs::read(loader_dir.join("glenda-loader.efi"))?
     } else {
         let temp = tempfile::tempdir_in(&loader_dir)?;

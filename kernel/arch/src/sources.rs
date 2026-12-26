@@ -96,6 +96,8 @@ fn start(boot: &BootInfo<'_>) -> Result<Sources, &'static str> {
 fn barrier() {
     // SAFETY: Order normal coherent RAM and device accesses on the boot CPU.
     unsafe {
+        #[cfg(target_arch = "loongarch64")]
+        asm!("dbar 0", options(nostack));
         #[cfg(target_arch = "riscv64")]
         asm!("fence iorw, iorw", options(nostack));
         #[cfg(target_arch = "aarch64")]

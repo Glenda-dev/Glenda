@@ -1,6 +1,8 @@
 use core::arch::naked_asm;
 #[cfg(not(target_arch = "x86_64"))]
 use core::ptr;
+#[cfg(target_arch = "loongarch64")]
+use glenda_loader::la_efi as r_efi;
 use r_efi::efi;
 
 fn serial(msg: &str) {
@@ -10,12 +12,13 @@ fn serial(msg: &str) {
         unsafe {
             #[cfg(target_arch = "x86_64")]
             core::arch::asm!("out dx, al", in("dx") 0x3f8u16, in("al") byte,options(nomem,nostack,preserves_flags));
-            #[cfg(target_arch = "riscv64")]
+            #[cfg(any(target_arch = "loongarch64", target_arch = "riscv64"))]
             {
-                while ptr::read_volatile(0x1000_0005 as *const u8) & 0x20 == 0 {
+                let port = arch::ISA.uart() as usize;
+                while ptr::read_volatile((port + 5) as *const u8) & 0x20 == 0 {
                     core::hint::spin_loop();
                 }
-                ptr::write_volatile(0x1000_0000 as *mut u8, byte);
+                ptr::write_volatile(port as *mut u8, byte);
             }
             #[cfg(target_arch = "aarch64")]
             {
@@ -83,6 +86,8 @@ unsafe extern "C" fn switch_stack(
     naked_asm!("mov rsp, r8", "sub rsp, 32", "call r9", "ud2");
     #[cfg(target_arch = "riscv64")]
     naked_asm!("mv sp, a2", "jr a3");
+    #[cfg(target_arch = "loongarch64")]
+    naked_asm!("move $sp, $a2", "jr $a3");
     #[cfg(target_arch = "aarch64")]
     naked_asm!("mov sp, x2", "br x3");
 }
@@ -111,12 +116,12 @@ fn load(boot: Boot<'_>, system: &efi::SystemTable) -> Result<core::convert::Infa
     let nonce = boot.nonce()?;
     // SAFETY: Use the firmware DTB before boot-service exit only. The kernel
     // receives a page-isolated copy in the reserved read-only region.
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "loongarch64")))]
     let dtb = unsafe { Boot::dtb(system)? };
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "loongarch64")))]
     let platform =
         glenda_loader::platform::Platform::discover(arch::ISA, id, dtb, hz, pa_bits, nonce)?;
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
     let (platform, dtb) = arch::platform(boot.services, system, id, hz, pa_bits, nonce)?;
     let layout = Layout::new(&platform, dtb.len() as u64)?;
     let area = boot.allocate(layout.bytes)?;

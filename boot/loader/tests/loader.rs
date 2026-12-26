@@ -64,8 +64,8 @@ fn payload(machines: &[u16]) -> Vec<u8> {
 
 #[test]
 fn selects_exact_architecture_and_zeroes_bss() {
-    let blob = payload(&[62, 183, 243]);
-    for machine in [62, 183, 243] {
+    let blob = payload(&[62, 183, 243, 258]);
+    for machine in [62, 183, 243, 258] {
         let image = Image::parse(&blob, machine).unwrap();
         let mut memory = [0xcc; 2 * G];
         image.load(&mut memory).unwrap();
@@ -377,26 +377,33 @@ fn hands_off_read_only_modules_with_distinct_padded_names() {
 }
 
 #[test]
-fn walks_both_architectures_and_checks_wx_and_device_attributes() {
+fn walks_bootstrap_tables_and_checks_wx_and_device_attributes() {
     const ROOT: u64 = 0x8100_0000;
-    for isa in [Isa::Arm64, Isa::Riscv64] {
+    for isa in [Isa::Arm64, Isa::Riscv64, Isa::Loongarch64] {
         let mut tables = vec![0u64; 512 * 16];
         let regions = [
             Region::new(0x8020_0000, IMAGE, PAGE, 2, READ | EXECUTE),
             Region::new(0x8020_1000, IMAGE + PAGE, PAGE, 2, READ | WRITE),
-            Region::new(isa.uart(), IMAGE + PAGE * 2, PAGE, MMIO, READ | WRITE),
+            Region::new(
+                isa.uart() & !(PAGE - 1),
+                IMAGE + PAGE * 2,
+                PAGE,
+                MMIO,
+                READ | WRITE,
+            ),
             Region::new(0x8020_3000, IMAGE + PAGE * 3, PAGE, MODULE, MODULE_FLAGS),
             Region::new(0x8110_0000, 0x8110_0000, PAGE, 9, READ | EXECUTE),
         ];
         paging::build(isa, ROOT, bytemuck::cast_slice_mut(&mut tables), &regions).unwrap();
         for region in regions {
             let arm = isa == Isa::Arm64;
-            let mut table = if arm && region.va < IMAGE { 512 } else { 0 };
-            let levels = if arm { 4 } else { 3 };
+            let dual = arm || isa == Isa::Loongarch64;
+            let mut table = if dual && region.va < IMAGE { 512 } else { 0 };
+            let levels = if dual { 4 } else { 3 };
             for i in (0..levels).rev() {
                 let slot = ((region.va >> (12 + i * 9)) & 511) as usize;
                 let pte = tables[table + slot];
-                let pa = if arm {
+                let pa = if dual {
                     pte & 0x0000_ffff_ffff_f000
                 } else {
                     (pte >> 10) << 12
@@ -411,6 +418,11 @@ fn walks_both_architectures_and_checks_wx_and_device_attributes() {
                     assert_eq!(pte & (1 << 53) == 0, region.flags & EXECUTE != 0);
                     assert_eq!(pte & (1 << 7) == 0, region.flags & WRITE != 0);
                     assert_eq!(pte >> 2 & 7, u64::from(region.kind == MMIO));
+                } else if isa == Isa::Loongarch64 {
+                    assert_eq!(pte & 13, 1);
+                    assert_eq!(pte & (1 << 62) == 0, region.flags & EXECUTE != 0);
+                    assert_eq!(pte & 2 != 0, region.flags & WRITE != 0);
+                    assert_eq!(pte >> 4 & 3, u64::from(region.kind != MMIO));
                 } else {
                     assert_eq!(pte >> 1 & 7, u64::from(region.flags & 7));
                     assert_eq!(pte & (1 << 4), 0);

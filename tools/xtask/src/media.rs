@@ -104,7 +104,7 @@ pub fn assemble(inputs: Vec<(&Plan, Artifacts)>) -> Result<Media> {
     let dest = if inputs.len() == 1 {
         plan.output("image")
     } else {
-        ensure!(inputs.len() <= 3, "too many media architectures");
+        ensure!(inputs.len() <= 4, "too many media architectures");
         for (i, (current, _)) in inputs.iter().enumerate() {
             for (previous, _) in &inputs[..i] {
                 crate::validate_media(previous, current)?;

@@ -24,10 +24,12 @@ pub struct Frame {
     #[cfg(target_arch = "aarch64")]
     // One little-endian word pair per Q register, matching the control page.
     pub fp: [[u64; 2]; 32],
-    #[cfg(target_arch = "riscv64")]
+    #[cfg(any(target_arch = "riscv64", target_arch = "loongarch64"))]
     pub fcsr: u32,
-    #[cfg(target_arch = "riscv64")]
+    #[cfg(any(target_arch = "riscv64", target_arch = "loongarch64"))]
     pub fp: [u64; 32],
+    #[cfg(target_arch = "loongarch64")]
+    pub fcc: [u8; 8],
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -50,12 +52,14 @@ impl Frame {
             fpcr: 0,
             #[cfg(target_arch = "aarch64")]
             fpsr: 0,
-            #[cfg(target_arch = "riscv64")]
+            #[cfg(any(target_arch = "riscv64", target_arch = "loongarch64"))]
             fcsr: 0,
             #[cfg(target_arch = "aarch64")]
             fp: [[0; 2]; 32],
-            #[cfg(target_arch = "riscv64")]
+            #[cfg(any(target_arch = "riscv64", target_arch = "loongarch64"))]
             fp: [0; 32],
+            #[cfg(target_arch = "loongarch64")]
+            fcc: [0; 8],
         }
     }
 
@@ -114,6 +118,22 @@ pub unsafe fn run(frame: &mut Frame, root: u64) -> Trap {
     {
         frame.tls = frame.regs[4];
         frame.flags = 0;
+    }
+    #[cfg(target_arch = "loongarch64")]
+    {
+        frame.tls = frame.regs[2];
+        frame.flags = 0;
+        if cause == 11 {
+            frame.pc = frame.pc.wrapping_add(4);
+            return Trap::Syscall;
+        }
+        if matches!(cause, 1..=7) {
+            return Trap::Fault {
+                address: value,
+                write: matches!(cause, 2 | 4),
+                execute: matches!(cause, 3 | 6),
+            };
+        }
     }
     if cause == machine::TIMER_CAUSE {
         machine::acknowledge_timer().unwrap_or_else(|error| crate::platform::fail(error));
@@ -199,3 +219,6 @@ pub(crate) unsafe fn fixture_run(frame: &mut Frame, root: u64) -> u64 {
     // SAFETY: The caller supplies a pinned native test fixture.
     unsafe { glenda_task_run(frame, root).cause }
 }
+
+#[cfg(target_arch = "loongarch64")]
+global_asm!(include_str!("tasks/loongarch64.S"),pc=const offset_of!(Frame,pc),fp=const offset_of!(Frame,fp),fcsr=const offset_of!(Frame,fcsr),fcc=const offset_of!(Frame,fcc));
