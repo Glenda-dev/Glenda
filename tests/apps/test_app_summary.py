@@ -142,6 +142,30 @@ class ReplayTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.replay()
 
+    def test_index_replay_authenticates_every_retry(self):
+        cmd = run.APK + "update"
+        self.lines = [[cmd, 4, "TLS: unspecified error"], [cmd, 0, "OK"]]
+        for tamper in (None, "tag", "exit", "certificate"):
+            with self.subTest(tamper=tamper):
+                raw, inputs, rows = self.capture()
+                if tamper == "tag":
+                    inputs[0]["data"] = inputs[1]["data"]
+                elif tamper == "exit":
+                    rows[0]["exit"] = 5
+                elif tamper == "certificate":
+                    raw = raw.replace(b"unspecified", b"certificate")
+                    rows[0]["output"] = rows[0]["output"].replace("unspecified", "certificate")
+                guest = audit.Replay(self.arch, raw, inputs, rows, replay_index_retries=True)
+                report = {}
+                with patch.object(run, "command", guest.command):
+                    if tamper:
+                        with self.assertRaises(RuntimeError):
+                            run.apk_online(guest, "update", report)
+                    else:
+                        self.assertEqual(run.apk_online(guest, "update", report).strip(), "OK")
+                        self.assertEqual(report["retries"], [dict(command=cmd, exit=4)])
+                        self.assertEqual(guest.pos, 2)
+
     def test_error_with_zero_exit(self):
         self.lines[4][2] += "\nERROR: failed"
         with self.assertRaises(RuntimeError):

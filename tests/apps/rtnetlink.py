@@ -22,7 +22,7 @@ from mirrors import MIRRORS, VARIABLE
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("arch", choices=("aarch64", "riscv64", "x86_64"))
+    parser.add_argument("arch", choices=("aarch64", "riscv64", "x86_64", "loongarch64"))
     parser.add_argument("--image", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--mirror", choices=MIRRORS)
@@ -199,7 +199,7 @@ def replay(arch, image, folder, offline):
     for name in ("root.ext4.fsck.log", "fsck.log"):
         check_fixture_fsck((folder / name).read_bytes(), arch)
     rows = [json.loads(line, object_pairs_hook=unique) for line in (directory / "commands.jsonl").read_bytes().splitlines()]
-    g = Replay(arch, raw, inputs, rows)
+    g = Replay(arch, raw, inputs, rows, replay_index_retries=True)
     with patch.object(run, "command", g.command):
         report = exercise(g, offline, verify=True)
     require(g.pos == len(rows), "extra command")

@@ -104,11 +104,13 @@ class Replay:
     """Supply only the next observed command to run.install/exercise.
 
     apk info -e legitimately occurs twice on installation. Bind each invocation
-    to its own input, echo, output and tagged exit. Never invoke apk retry logic
-    on failures: a mismatched status raises RuntimeError, not ApplicationFailure.
+    to its own input, echo, output and tagged exit. The application matrix
+    requires a clean first attempt. Other suites can explicitly replay index
+    retries through the live runner's normal error classification.
     """
-    def __init__(self, arch, raw, inputs, rows):
+    def __init__(self, arch, raw, inputs, rows, *, replay_index_retries=False):
         self.arch, self.raw, self.inputs, self.rows = arch, raw, inputs, rows
+        self.replay_index_retries = replay_index_retries
         self.pos = 0
         require(len(inputs) == len(rows) + 1 and inputs[-1]["data"] == "exit 0\n", "command count")
         text = clean(raw)
@@ -127,10 +129,11 @@ class Replay:
         i = self.pos
         require(guest is self and i < len(self.rows), "missing command")
         self.pos += 1
-        interval, rc = command_interval(self.inputs[i:i+2], self.raw, text)
+        boundary = dict(offset=self.inputs[i+1]["offset"], data="")
+        interval, rc = command_interval([self.inputs[i], boundary], self.raw, text)
         row = self.rows[i]
         require(set(row) == {"command", "output", "exit"} and row["command"] == text
-                and type(row["exit"]) is int and row["exit"] == int(rc[1]) == status
+                and type(row["exit"]) is int and row["exit"] == int(rc[1])
                 and row["output"] == interval[:rc.start(1)] and interval[rc.end():] == "\n/ # ",
                 "command or exit mismatch")
         # The terminal wraps input at column 80. Strip only the observed
@@ -140,6 +143,9 @@ class Replay:
         prefix = re.match(r"\n?".join(map(re.escape, echo)) + "\n", body)
         require(prefix, "serial echo does not match input")
         out = body[prefix.end():]
+        if self.replay_index_retries and text == run.APK + "update" and status == 0 and row["exit"]:
+            raise run.ApplicationFailure("recorded index update failure", row["exit"], out)
+        require(row["exit"] == status, "command or exit mismatch")
         require(not re.search(r"error:|fatal:|warning:|retrying|TLS:|permission denied", out, re.I),
                 "error in command output")
         if expected is not None:
