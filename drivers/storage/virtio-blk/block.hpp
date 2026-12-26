@@ -174,16 +174,20 @@ template <class IO> class Resident {
     const auto start = ticks();
     for (unsigned i = 0; control.clockHz || i < 10000000; ++i) {
       uint64_t cookie{};
-      const auto result = queue.poll(1, cookie);
+      auto result = queue.poll(1, cookie);
       if (result == Result::empty) {
         // Check for NEEDS_RESET periodically without trapping on every poll.
-        if (i % 16384 == 16383) {
-          if (!device.ready())
-            return ioFailure;
-          if (control.clockHz && ticks() - start >= 15 * control.clockHz)
-            return timedOut;
-        }
-        continue;
+        if (i % 16384 != 16383)
+          continue;
+        if (!device.ready())
+          return ioFailure;
+        if (!control.clockHz || ticks() - start < 15 * control.clockHz)
+          continue;
+        // Completion can race the MMIO status read or clock sample. Check
+        // once at expiry without waiting again or resubmitting the request.
+        result = queue.poll(1, cookie);
+        if (result == Result::empty)
+          return timedOut;
       }
       device.acknowledge();
       if (cookie != request.cookie || !device.ready())

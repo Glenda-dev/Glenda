@@ -51,6 +51,50 @@ struct Registers {
   }
 };
 
+// Complete a FLUSH inside the periodic status read, after the empty poll
+// but before the driver samples its deadline. No second notification.
+static void deadline(uint8_t status, uint32_t length, bool reset,
+                     int64_t want) {
+  struct Io {
+    Registers &regs;
+    Memory &memory;
+    uint8_t status;
+    uint32_t length;
+    bool reset;
+    uint32_t read32(unsigned offset) {
+      auto &used = memory.ring.used;
+      if (offset == 0x70 && regs.notifications && !used.index) {
+        memory.status[0] = status;
+        used.entries[0] = {0, length};
+        __atomic_store_n(&used.index, uint16_t(1), __ATOMIC_RELEASE);
+        if (reset)
+          regs.io.write32(offset, 15 | 64);
+        // Hosted ticks are nanoseconds. Force expiry before this read returns.
+        using Clock = std::chrono::steady_clock;
+        const auto start = Clock::now();
+        while (Clock::now() - start < std::chrono::nanoseconds(15)) {
+        }
+      }
+      return regs.read32(offset);
+    }
+    void write32(unsigned offset, uint32_t value) {
+      regs.write32(offset, value);
+    }
+  };
+  Registers regs;
+  Memory memory{};
+  Control control{};
+  control.dma = 0x20000;
+  control.bytes = Resident<Io>::windowBytes;
+  control.clockHz = 1;
+  Io io{regs, memory, status, length, reset};
+  assert(Resident<Io>::invoke(io, memory, control, 3, 0x10000) > 0);
+  assert(Resident<Io>::invoke(io, memory, control, 6, 0) == want);
+  assert(regs.notifications == 1 && memory.ring.used.index == 1);
+  assert(control.state == (reset || !length ? Control::State::quarantine
+                                            : Control::State::running));
+}
+
 static void resident() {
   struct Io {
     Registers &regs;
@@ -105,9 +149,21 @@ static void resident() {
   regs.stuck = false;
   assert(call(7, 0) == 0 && call(7, 0) == 0);
   assert(regs.notifications == 1);
+
+  // The timed path must also quarantine an unconfirmed request.
+  control.dma = dma;
+  control.clockHz = 1;
+  assert(call(3, base) > 0);
+  assert(call(6, 0) == -110 && call(6, 0) == -19);
+  assert(regs.notifications == 2 && call(7, 0) == 0);
 }
 
 int main() {
+  deadline(0, 1, false, 0);
+  deadline(1, 1, false, -5);
+  deadline(2, 1, false, -95);
+  deadline(0, 0, false, -5);
+  deadline(0, 1, true, -5);
   resident();
   constexpr uint64_t base = 0x123456780000ull;
   Registers regs;
