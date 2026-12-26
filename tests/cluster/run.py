@@ -478,6 +478,11 @@ def run_phase(opts,scratch,result,phase,rc):
                     result["interruptions"] = web_faults.verify(guests.logs[1].read_bytes(), guests.check(2))
                 if opts.bench:
                     web.measure(guests,result)
+        elif with_actors and opts.workload=="pairs":
+            import pairs
+            guests.wait_for({i: [f"GLENDA:NODE completed id={i} workload=pairs".encode()] for i in NODES})
+            result["pairs"] = pairs.verify({i: guests.check(i) for i in NODES}, online, opts.profile)
+            print("verified Word requeue", result["pairs"], flush=True)
         elif with_actors and opts.workload=="partition":
             result["partition"]=guests.partition(rc)
             print("verified partition",result["partition"],flush=True)
@@ -490,6 +495,8 @@ def run_phase(opts,scratch,result,phase,rc):
             print("verified async",result["application"],flush=True)
         if rc:
             sampled=rc.sample("final")
+            if with_actors and opts.profile and opts.workload == "pairs":
+                pairs.check_direct(sampled)
             if not opts.profile and any(any(lane.values()) for obj in sampled.values() for lane in obj["lanes"].values()):
                 raise RuntimeError("unexpected RC transfer in TLS-only scenario")
             result["rxe"][phase] = rc.data
@@ -539,7 +546,7 @@ def main():
     parser.add_argument("--dev-slice",action="store_true")
     parser.add_argument("--debug",action="store_true")
     parser.add_argument("--cold-only",action="store_true")
-    parser.add_argument("--workload",choices=("membership","volume","async","handoff","handles","partition","cuts",*SHARED),default="membership")
+    parser.add_argument("--workload",choices=("membership","volume","async","handoff","handles","partition","cuts","pairs",*SHARED),default="membership")
     parser.add_argument("--transfer",type=int,choices=(1,2,3),default=1)
     parser.add_argument("--profile",type=int,choices=(0,1),default=0)
     parser.add_argument("--rxe",type=Path,help="isolated RNIC Linux and initrd directory")

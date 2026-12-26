@@ -35,9 +35,14 @@ func (t *Ticket) Snapshot(now uint64) (m.Wait, []m.Interest, error) {
 		if c.Method != 1 {
 			return m.Wait{}, nil, control.ErrAgain
 		}
-		key, pos, e := x.q.Position(x.r.Waiter)
-		if e != nil {
-			return m.Wait{}, nil, e
+		key := x.transferred
+		var pos uint64
+		if !key.Valid() {
+			var e error
+			key, pos, e = x.q.Position(x.r.Waiter)
+			if e != nil {
+				return m.Wait{}, nil, e
+			}
 		}
 		if pos == 0 && !t.done {
 			return m.Wait{}, nil, control.ErrAgain

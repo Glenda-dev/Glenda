@@ -149,47 +149,10 @@ func (s *moveSession) receive(f portal.Frame) ([]byte, error) {
 	default:
 		return nil, control.ErrDenied
 	}
-	part := &x.contents
-	var data []byte
-	if b != (Block{}) {
-		// A spent seal may identify a receipt, never fresh work. Do not
-		// allocate another BULK reservation on the same association.
-		if !part.rx.TryLock() {
-			return nil, control.ErrAgain
-		}
-		defer part.rx.Unlock()
-		if part.receiver == a {
-			if part.received != b {
-				return nil, control.ErrDenied
-			}
-		} else {
-			t := portal.Token(b.Token)
-			sealed, err := a.Take(t, f, x.transfer(b.Bytes))
-			if err != nil {
-				return nil, control.ErrDenied
-			}
-			if !b.Matches(sealed) {
-				a.Finish(t)
-				return nil, ErrInvalid
-			}
-			if part.sealed != nil {
-				part.receiver.Finish(portal.Token(part.received.Token))
-			}
-			part.receiver = a
-			part.received = b
-			part.sealed = sealed
-		}
-		data = part.sealed
-	}
-	st, e := x.machine.Apply(s.remote(), q, data)
-	// An unpublished extent uses a single immutable GMG1 entry from
-	// PrepareMap through PublishMap, with the same Op and association.
-	// Keep one sealed borrow across both stages, then retire it once.
-	retain := x.seq != 0 && !x.removal && f.Method == 60 && e == nil
-	if data != nil && e != control.ErrAgain && !retain {
-		a.Finish(portal.Token(b.Token))
-		part.sealed = nil
-	}
+	// A new extent reuses one immutable seal from PrepareMap through
+	// PublishMap under the same Op and association.
+	retain := x.seq != 0 && !x.removal && f.Method == 60
+	st, e := x.contents.apply(a, x.machine, s.remote(), f, q, b, x.transfer(b.Bytes), retain)
 	if e != nil {
 		return nil, e
 	}
@@ -274,4 +237,44 @@ func retry(ctx context.Context, work func() error) error {
 }
 func (s *moveSession) rpc(ctx context.Context, x *moveObject, method uint32, body any, data []byte) error {
 	return retry(ctx, func() error { _, e := s.send(ctx, x, method, body, data); return e })
+}
+
+// apply borrows the contents of one immutable Portal seal on one
+// association. Only a matching original receipt can outlive the borrow.
+func (part *moveBlock) apply(a *portal.Association, machine *Machine, peer Peer, f portal.Frame, q Request, b Block, t portal.Transfer, retain bool) (State, error) {
+	var data []byte
+	if b != (Block{}) {
+		if !part.rx.TryLock() {
+			return State{}, control.ErrAgain
+		}
+		defer part.rx.Unlock()
+		if part.receiver == a {
+			if part.received != b {
+				return State{}, control.ErrDenied
+			}
+		} else {
+			token := portal.Token(b.Token)
+			sealed, err := a.Take(token, f, t)
+			if err != nil {
+				return State{}, control.ErrDenied
+			}
+			if !b.Matches(sealed) {
+				a.Finish(token)
+				return State{}, ErrInvalid
+			}
+			if part.sealed != nil {
+				part.receiver.Finish(portal.Token(part.received.Token))
+			}
+			part.receiver = a
+			part.received = b
+			part.sealed = sealed
+		}
+		data = part.sealed
+	}
+	st, err := machine.Apply(peer, q, data)
+	if data != nil && err != control.ErrAgain && !(retain && err == nil) {
+		a.Finish(portal.Token(b.Token))
+		part.sealed = nil
+	}
+	return st, err
 }

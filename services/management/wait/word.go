@@ -1,6 +1,7 @@
 package wait
 
 import (
+	"context"
 	"encoding/binary"
 	"glenda/services/management/control"
 	m "glenda/services/management/control/migration"
@@ -39,11 +40,12 @@ func (a Mapping) Key(addr uint64, private bool) (m.Key, error) {
 }
 
 type wordWork struct {
-	q         *m.WordQueues
-	r         m.Registration
-	other     m.Key
-	targetGen uint64
-	intent    m.Outcome
+	q           *m.WordQueues
+	r           m.Registration
+	other       m.Key
+	targetGen   uint64
+	intent      m.Outcome
+	transferred m.Key
 }
 
 // WordStep can return ErrAgain while an earlier comparison or requeue has
@@ -111,6 +113,45 @@ func (t *Ticket) WordStep(q *m.WordQueues, wait Ref, generation uint64, a Mappin
 	if e != nil {
 		return e
 	}
+	return t.finishWord(state)
+}
+
+// TransferredWordStep continues the original event ticket. No Port or
+// ticket lock is held during a remote call. A held route still prevents
+// application dispatch even if the result arrives during the transfer.
+func (t *Ticket) TransferredWordStep(ctx context.Context, d *m.PairDelivery, now uint64, want m.Outcome) error {
+	t.mu.Lock()
+	if t.done {
+		t.mu.Unlock()
+		return nil
+	}
+	x, ok := t.work.(*wordWork)
+	if d == nil || !ok || t.c.Method != 1 || want != m.Pending && (want < m.Cancelled || want > m.Exited) {
+		t.mu.Unlock()
+		return Invalid
+	}
+	if want == m.Pending && t.expired(now) {
+		want = m.Expired
+	}
+	if x.intent == m.Pending {
+		x.intent = want
+	}
+	intent := x.intent
+	t.mu.Unlock()
+	state, key, err := d.Settle(ctx, x.q, x.r, intent)
+	if err != nil {
+		return err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.done {
+		return nil
+	}
+	x.transferred = key
+	return t.finishWord(state)
+}
+
+func (t *Ticket) finishWord(state m.Outcome) error {
 	switch state {
 	case m.Pending, m.Waiting:
 		return control.ErrAgain
@@ -170,7 +211,11 @@ func (t *Ticket) Requeue(q *m.WordQueues, controlOp Op, x, y Mapping, d PairDriv
 		if e = q.Register(a, x.OwnerGeneration); e != nil {
 			return e
 		}
-		if e = q.Register(b, y.OwnerGeneration); e != nil {
+		if split, ok := d.(interface{ SourceQueues() *m.WordQueues }); ok {
+			if split.SourceQueues() != q {
+				return Denied
+			}
+		} else if e = q.Register(b, y.OwnerGeneration); e != nil {
 			return e
 		}
 		v := m.PreparePair{X: a, Y: b, YGen: y.OwnerGeneration, Wake: c.Argument, Move: c.Move, Compare: c.Expected, Flags: (c.Options & Compare) >> 1}

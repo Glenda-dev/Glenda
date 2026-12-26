@@ -45,10 +45,12 @@ type Registration struct {
 }
 type registration struct {
 	Registration
-	current  Key
-	state    Outcome
-	observed uint32
-	queued   bool
+	current   Key
+	state     Outcome
+	observed  uint32
+	queued    bool
+	forwarded bool
+	releasing Op
 }
 type queue struct {
 	generation uint64
@@ -76,6 +78,7 @@ type pair struct {
 	compared bool
 	observed uint32
 	closed   bool
+	remote   *splitPair
 }
 
 func NewWordQueues(capacity int) *WordQueues {
@@ -111,7 +114,7 @@ func (q *WordQueues) Begin(r Registration) (Outcome, error) {
 		return Pending, ErrInvalid
 	}
 	if old := q.waits[r.Wait]; old != nil {
-		if old.Registration != r {
+		if old.Registration != r || old.forwarded {
 			return Pending, control.ErrDenied
 		}
 		return old.state, nil
@@ -136,7 +139,7 @@ func (q *WordQueues) Complete(r Registration, value uint32) (Outcome, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	x := q.waits[r.Wait]
-	if x == nil || x.Registration != r {
+	if x == nil || x.Registration != r || x.forwarded {
 		return Pending, control.ErrDenied
 	}
 	if x.state != Pending {
@@ -166,7 +169,7 @@ func (q *WordQueues) drain(k *queue) {
 	for _, w := range k.pending {
 		if x := w.stop; x != nil {
 			x.queued = false
-			if x.state == Waiting {
+			if x.state == Waiting && !x.forwarded {
 				current := q.keys[x.current]
 				if i := slices.Index(current.items, x); i >= 0 {
 					current.items = slices.Delete(current.items, i, i+1)
@@ -223,6 +226,10 @@ func (q *WordQueues) Wake(op Op, key Key, g uint64, count uint32) (uint32, error
 func (q *WordQueues) Settle(w Waiter, want Outcome) (Outcome, Key, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	return q.settle(w, want)
+}
+
+func (q *WordQueues) settle(w Waiter, want Outcome) (Outcome, Key, error) {
 	if want != Pending && (want < Cancelled || want > Exited) {
 		return Pending, Key{}, ErrInvalid
 	}
@@ -230,9 +237,20 @@ func (q *WordQueues) Settle(w Waiter, want Outcome) (Outcome, Key, error) {
 	if x == nil || x.Waiter != w {
 		return Pending, Key{}, control.ErrDenied
 	}
+	if x.releasing.Valid() {
+		return Pending, x.current, control.ErrAgain
+	}
+	if x.forwarded {
+		// Callers retain the original settlement intent until the handoff
+		// receipt allows them to resolve this waiter at its new key.
+		return Pending, x.current, control.ErrAgain
+	}
 	if want != Pending && x.state <= Waiting {
 		k := q.keys[x.current]
 		if k.busy() {
+			// Retain the original order at X as well as the event ticket's
+			// intent at Y. After an abort (or for an unselected waiter)
+			// this cancellation must still precede a later wake at X.
 			if !x.queued {
 				q.seq++
 				k.pending = append(k.pending, &wake{seq: q.seq, stop: x, outcome: want})
@@ -266,7 +284,7 @@ func (q *WordQueues) HoldPair(op Op, v PreparePair, xGen uint64) error {
 		return control.ErrDenied
 	}
 	if old := q.pairs[op]; old != nil {
-		if old.request != v || old.xGen != xGen {
+		if old.remote != nil || old.request != v || old.xGen != xGen {
 			return control.ErrDenied
 		}
 		return nil
@@ -295,7 +313,7 @@ func (q *WordQueues) Select(op Op, observed uint32) ([]Waiter, uint32, bool, err
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	p := q.pairs[op]
-	if p == nil || p.closed || p.compared && p.observed != observed {
+	if p == nil || p.remote != nil && p.remote.receiving || p.closed || p.compared && p.observed != observed {
 		return nil, 0, false, control.ErrDenied
 	}
 	p.observed = observed
@@ -309,21 +327,11 @@ func (q *WordQueues) ApplyPair(op Op, d DecidePair, list []Waiter) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	p := q.pairs[op]
-	if p == nil || !d.Choice.valid() || p.request.YGen != d.YGen {
+	if p == nil || p.remote != nil || !d.Choice.valid() || p.request.YGen != d.YGen {
 		return control.ErrDenied
 	}
-	if len(list) > portal.MaxRecord/48 {
-		return ErrInvalid
-	}
-	if len(list) == 0 {
-		if d.List != (Block{}) {
-			return ErrInvalid
-		}
-	} else {
-		data, err := binary.Append(nil, le, list)
-		if err != nil || !d.List.Matches(data) {
-			return ErrInvalid
-		}
+	if err := validateWaitList(d, list); err != nil {
+		return err
 	}
 	if p.closed {
 		if d != p.decision || !slices.Equal(list, p.list) {
@@ -401,6 +409,9 @@ func (q *WordQueues) Position(w Waiter) (Key, uint64, error) {
 	if x == nil || x.Waiter != w {
 		return Key{}, 0, control.ErrDenied
 	}
+	if x.forwarded {
+		return x.current, 0, control.ErrAgain
+	}
 	k := q.keys[x.current]
 	if k.busy() {
 		return Key{}, 0, control.ErrAgain
@@ -413,4 +424,21 @@ func (q *WordQueues) Position(w Waiter) (Key, uint64, error) {
 		return Key{}, 0, control.ErrDenied
 	}
 	return x.current, uint64(index) + 1, nil
+}
+
+func validateWaitList(d DecidePair, list []Waiter) error {
+	if len(list) > portal.MaxRecord/48 {
+		return ErrInvalid
+	}
+	if len(list) == 0 {
+		if d.List != (Block{}) {
+			return ErrInvalid
+		}
+	} else {
+		data, err := binary.Append(nil, le, list)
+		if err != nil || !d.List.Matches(data) {
+			return ErrInvalid
+		}
+	}
+	return nil
 }

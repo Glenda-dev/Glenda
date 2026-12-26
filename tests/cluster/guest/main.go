@@ -18,6 +18,7 @@ import (
 	"glenda/services/network/network/stream"
 	"glenda/services/network/portal/rnic"
 	"glenda/services/storage/remote"
+	"glenda/tests/cluster/pairtest"
 )
 
 type deployment struct {
@@ -104,6 +105,7 @@ func run() error {
 	var web *nginxProgram
 	var part *partitionProbe
 	var cuts *controlCuts
+	var pairs *pairtest.Runner
 	var linux *personaProgram
 	var keeper *keeperProgram
 	var sockets *stream.Exercise
@@ -154,6 +156,9 @@ func run() error {
 		cuts.resume = spec.Workload == "cuts-resume"
 	case "partition":
 		part = configurePartition(&cfg)
+	case "pairs":
+		pairs = pairtest.New(id, spec.Profile, logf)
+		cfg.Business = pairs.Config()
 	case "membership":
 	default:
 		return fmt.Errorf("unknown cluster workload %q", spec.Workload)
@@ -166,6 +171,9 @@ func run() error {
 	defer n.Close()
 	if cuts != nil {
 		cuts.attach(n)
+	}
+	if pairs != nil {
+		pairs.Attach(n)
 	}
 	if web != nil {
 		web.attach(n)
@@ -214,6 +222,9 @@ func run() error {
 						}
 						if err == nil && cuts != nil {
 							err = cuts.run(task)
+						}
+						if err == nil && pairs != nil {
+							err = pairs.Run(task)
 						}
 						if err == nil && part != nil {
 							err = part.run(task)
