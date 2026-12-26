@@ -41,10 +41,30 @@ def image_path(arches):
     return UNIVERSAL if len(arches) > 1 else f"image/glenda-{arches[0]}-alpine/release/{arches[0]}"
 
 
+def checked_fsck(log):
+    # e2fsck -fn can return zero after skipping recovery of a dirty journal.
+    data = log.read_bytes()
+    require(all(b"Pass %d:" % n in data for n in range(1, 6))
+            and b" files (" in data and b" blocks" in data
+            and not re.search(rb"warning|unexpected|journal recovery", data, re.I),
+            "incomplete volume check or journal recovery required")
+    return digest(log)
+
+
 def check_volume(disk, log):
     with log.open("xb") as stream:
         sp.run(["e2fsck", "-fn", disk], stdout=stream, stderr=sp.STDOUT, check=True,
                env=dict(os.environ, LC_ALL="C"))
+    checked_fsck(log)
+
+
+def clean_shutdown(serial, *, interrupted=False):
+    # Successful earlier flushes cannot establish the final volume's health.
+    return (b"GLENDA:FLUSH status=0" in serial
+            and not re.search(rb"GLENDA:FLUSH(?! status=0(?:\s|$))", serial)
+            and not any(tag in serial for tag in (b"GLENDA:FAIL", b"GLENDA:BLOCK_ERROR",
+                                                   b"GLENDA:STOP_FAILED"))
+            and (b"GLENDA:ENVIRONMENT_REAPED" in serial) != interrupted)
 
 
 def record_interruption(output, disk, report):
@@ -81,6 +101,35 @@ def checkout(commit, resume=False):
             'changes=$(git status --porcelain); test -z "$changes"; git fsck --no-dangling; git rev-parse HEAD; sync')
 
 
+def clone_source(client, args, report):
+    """Retry only a failed initial Git transport, within the original SSH budget."""
+    command = checkout(args.commit, args.resume)
+    deadline = time.monotonic() + 900
+    path = args.output/"git.log"
+    failures = b""
+    for delay in (2, 5, None):
+        remaining = deadline - time.monotonic()
+        require(remaining > 0, "GitHub checkout timed out")
+        git = client.run(command, timeout=remaining)
+        # Keep the verified commit on the first line for independent replay.
+        path.write_bytes(git.stdout + git.stderr + failures)
+        if git.returncode == 0 and git.stdout == (args.commit+"\n").encode():
+            report["git_log_sha256"] = digest(path)
+            return
+        # A fresh checkout always refuses any residual src (including a
+        # symlink). Never discard a partial clone or reuse one without review.
+        if (args.resume or delay is None or git.returncode != 128 or git.stdout
+                or not git.stderr.startswith(b"Cloning into 'src'...\n")
+                or not re.search(rb"(?:Connection reset by peer|Could not resolve host: github\.com"
+                                 rb"|Failed to connect to github\.com port 443|Connection timed out)",
+                                 git.stderr)
+                or time.monotonic() + delay >= deadline):
+            break
+        failures += b"\nEarlier Git transport failure:\n" + git.stderr
+        time.sleep(delay)
+    raise RuntimeError("GitHub checkout failed")
+
+
 def install(guest, arch, resume, workload):
     tools = BUILD_TOOLS[workload]
     guest.expect("/ # ", 480)
@@ -108,11 +157,8 @@ def run_build(client, args, report):
     require(versions.returncode == 0 and versions.stdout.splitlines()[0].decode() == args.arch, "wrong builder")
     report["tools"] = versions.stdout.decode().splitlines()
     print("Toolchain installed", *report["tools"], sep="\n", flush=True)
-    git = client.run(checkout(args.commit, args.resume), timeout=900)
-    (args.output/"git.log").write_bytes(git.stdout + git.stderr)
-    require(git.returncode == 0 and git.stdout == (args.commit+"\n").encode(), "GitHub checkout failed")
+    clone_source(client, args, report)
     print("GitHub HEAD", args.commit, flush=True)
-    report["git_log_sha256"] = digest(args.output/"git.log")
     prefix = ""
     script = "guest-build.sh " + " ".join(args.targets)
     if args.linux:
@@ -139,6 +185,24 @@ def run_build(client, args, report):
     report["image"] = check.stdout.split()[0].decode()
 
 
+def shutdown_builder(guest, report, primary=None):
+    try:
+        if guest.proc.poll() is None:
+            guest.expect("/ # ", 120)
+            guest.command("sync", 360)
+            guest.expect("/ # ")
+            guest.send("exit 0")
+            guest.finish(360)
+        require(clean_shutdown(guest.serial), "builder shutdown failure")
+    except Exception as error:
+        # Keep the original checkout/build failure visible even if sync also
+        # fails. Guest.__exit__ still stops the VM and seals the transcript.
+        report["shutdown_failed"] = True
+        if primary is None:
+            raise
+        primary.add_note(f"Builder shutdown also failed ({type(error).__name__}). Inspect the private boot log.")
+
+
 def build(args, report):
     disk = args.disk
     check_volume(disk, args.output/"before.fsck")
@@ -156,15 +220,12 @@ def build(args, report):
                     guest.command(cleanup, 360)
                 with channel.connect(guest) as client:
                     run_build(client, args, report)
-            finally:
-                if guest.proc.poll() is None:
-                    guest.expect("/ # ", 120)
-                    guest.command("sync", 360)
-                    guest.expect("/ # ")
-                    guest.send("exit 0")
-                    guest.finish(360)
-        require(b"GLENDA:FLUSH status=0" in guest.serial and b"GLENDA:FAIL" not in guest.serial,
-                "builder shutdown failure")
+            except BaseException as error:
+                shutdown_builder(guest, report, error)
+                raise
+            else:
+                shutdown_builder(guest, report)
+        require(clean_shutdown(guest.serial), "builder shutdown failure")
     check_volume(disk, args.output/"after.fsck")
     report["builder"] = alpine.read(args.output/"builder/result.json")
     report["bootstrap"] = alpine.read(args.output/"builder/launch.json")["image"]
@@ -241,8 +302,7 @@ def reboot(arch, image, output, product):
         guest.send("exit 0")
         guest.finish(120)
     alpine.verify_services(bytes(guest.serial), product)
-    require(b"GLENDA:ROOT_AUTHORIZED epoch=" in guest.serial and b"GLENDA:FLUSH status=0" in guest.serial
-            and b"GLENDA:FAIL" not in guest.serial, "reboot failed")
+    require(b"GLENDA:ROOT_AUTHORIZED epoch=" in guest.serial and clean_shutdown(guest.serial), "reboot failed")
     check_volume(disk, folder/"reboot.fsck")
     require(sp.check_output(["debugfs", "-R", "cat /var/tmp/selfhost", disk], stderr=sp.PIPE)
             == b"rebooted\n", "reboot sentinel missing")

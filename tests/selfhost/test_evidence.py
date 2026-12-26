@@ -124,10 +124,12 @@ class Evidence(unittest.TestCase):
         self.write("serial.log",raw+b"changed")
         with self.assertRaisesRegex(RuntimeError, "changed"):
             ev.boot(self.root,"aarch64")
-        result["serial"]=self.write("serial.log",b"GLENDA:FAIL bad\n"+raw)
-        self.write("result.json",result)
-        with self.assertRaisesRegex(RuntimeError, "shutdown"):
-            ev.boot(self.root,"aarch64")
+        for bad in (b"GLENDA:FAIL bad", b"GLENDA:BLOCK_ERROR op=6 offset=0 bytes=0 status=-110",
+                    b"GLENDA:STOP_FAILED", b"GLENDA:FLUSH status=-5", b"GLENDA:FLUSH status=00"):
+            result["serial"]=self.write("serial.log",bad+b"\n"+raw)
+            self.write("result.json",result)
+            with self.assertRaisesRegex(RuntimeError, "shutdown"):
+                ev.boot(self.root,"aarch64")
         launch["command"].extend(["-kernel","host.elf"])
         self.write("launch.json",launch)
         with self.assertRaisesRegex(RuntimeError, "launch"):
@@ -212,7 +214,7 @@ class Evidence(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     ev.history(self.root, prev, False)
         self.interrupted()
-        for bad in (raw+b"GLENDA:FAIL", raw+b"GLENDA:ENVIRONMENT_REAPED",
+        for bad in (raw+b"GLENDA:FAIL", raw+b"GLENDA:ENVIRONMENT_REAPED", raw+b"GLENDA:BLOCK_ERROR",
                     raw+b"GLENDA:FLUSH status=1", raw.replace(b"OK:", b"ERROR:")):
             self.write("builder/result.json", result | dict(serial=self.write("builder/serial.log", bad)))
             with self.assertRaises(RuntimeError):
@@ -332,7 +334,8 @@ class Evidence(unittest.TestCase):
         log = b"".join(b"Pass %d: ok\n"%n for n in range(1,6)) + b"20 files (0.0%), 30 blocks\n"
         digest = self.write("fsck",log)
         self.assertEqual(ev.fsck(self.root/"fsck"),digest)
-        for bad in (log[14:],log+b"WARNING",log+b"UNEXPECTED"):
+        for bad in (log[14:],log+b"WARNING",log+b"UNEXPECTED",
+                    b"Warning: skipping journal recovery because doing a read-only filesystem check.\n"+log):
             self.write("fsck",bad)
             with self.assertRaisesRegex(RuntimeError, "volume check"):
                 ev.fsck(self.root/"fsck")

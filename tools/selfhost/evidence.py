@@ -31,12 +31,7 @@ def hashed(path, expected):
 
 
 def fsck(path):
-    data = path.read_bytes()
-    require(all(b"Pass %d:" % n in data for n in range(1, 6))
-            and b" files (" in data and b" blocks" in data
-            and b"WARNING" not in data and b"UNEXPECTED" not in data,
-            "incomplete volume check")
-    return digest(path)
+    return rebuild.checked_fsck(path)
 
 
 def invocation(inputs, serial, command):
@@ -88,13 +83,10 @@ def boot(directory, arch, product=None, *, allow_interruption=False):
     serial = (directory/"serial.log").read_bytes()
     if interrupted:
         require(product is None and HEX.fullmatch(launch["image"]) and HEX.fullmatch(launch["manifest"])
-                and b"GLENDA:ENVIRONMENT_REAPED" not in serial and b"GLENDA:FAIL" not in serial
-                and b"GLENDA:FLUSH" in serial
-                and not re.search(rb"GLENDA:FLUSH(?! status=0(?:\s|$))", serial),
+                and rebuild.clean_shutdown(serial, interrupted=True),
                 "invalid interrupted builder")
     else:
-        require(b"GLENDA:FLUSH status=0" in serial and b"GLENDA:FAIL" not in serial
-                and b"GLENDA:ENVIRONMENT_REAPED" in serial, "incomplete Glenda shutdown")
+        require(rebuild.clean_shutdown(serial), "incomplete Glenda shutdown")
     if product is not None:
         require(launch["image"] == product["image"] and launch["manifest"] == product["manifest"],
                 "wrong boot product")
