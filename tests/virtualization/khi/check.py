@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+"""Boot the same approved KHI workload in isolated VM and hosted QEMU runs."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import struct
+import subprocess
+import tempfile
+
+MACH = "XNU Mach scheduler port"
+FIXTURE = "KHI interoperability fixture"
+VERSION = "xnu-12377.121.6 ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
+MODES = (("xnu", "xnu-vm", "XnuVm"), ("hosted", "xnu-hosted", "XnuHosted"))
+
+
+def verify(root, stem):
+    meta = json.loads((root / f"{stem}.json").read_bytes())
+    flat = (root / f"{stem}.bin").read_bytes()
+    khp = (root / f"{stem}.khp").read_bytes()
+    rx, = struct.unpack("<Q", (root / f"{stem}.rx").read_bytes())
+    hosted = stem == "hosted"
+    for name, blob in (("flat", flat), ("khp", khp)):
+        if (len(blob) != meta[name + "_bytes"] or
+                hashlib.sha256(blob).hexdigest() != meta[name + "_sha256"]):
+            raise ValueError(f"{stem} {name} digest or length mismatch")
+    expected = (b"KHP1", 1, 0, 183, 3 if hosted else 2, 12, len(khp), 0)
+    if (meta["backend"] != ("hosted" if hosted else "hardware") or
+            struct.unpack_from("<4sHHHHB3xQQ", khp) != expected or any(khp[13:16]) or
+            khp[4096:] != flat or any(khp[176:4096]) or rx != meta["rx_bytes"]):
+        raise ValueError("KHP1 identity or image mismatch")
+    base = 0xfffffffec0000000 if hosted else 0x40000000
+    if int(meta["entry"], 16) != base or not 0 < rx <= 2 << 20:
+        raise ValueError("unapproved entry")
+    segments = [struct.unpack_from("<4Q", khp, 80+32*i) for i in range(3)]
+    last, end = base, 4096
+    for addr, off, size, mem in segments:
+        if (addr != last or off != 4096 + addr - base or (addr | off | mem) % 4096 or
+                not 0 < size <= mem or off+size > len(khp) or any(khp[end:off])):
+            raise ValueError("bad segment or nonzero gap")
+        last, end = addr+mem, off+size
+    if last-base > 0x1f800000 or segments[0][2:] != (rx, rx) or end != len(khp):
+        raise ValueError("bad executable range")
+    stack, tls, stride, bind, capacity, features = struct.unpack_from("<6Q", khp, 32)
+    if hosted:
+        if (features != 1<<10 or stack != 65536 or stride != 4096 or
+                (stride | tls)%16 or tls < segments[2][2] or tls+stride > segments[2][3] or
+                bind < segments[1][2] or (bind | capacity)%8 or capacity < 256 or
+                bind+capacity+416 > segments[1][3]):
+            raise ValueError("invalid hosted reservation")
+    elif stack | tls | stride | bind | capacity or features != 1<<11:
+        raise ValueError("invalid hardware profile")
+    if meta["workload"] not in (MACH, FIXTURE):
+        raise ValueError("unknown workload")
+    return meta
+
+
+def markers(output, mode, workload, wrap=False):
+    mach = workload == MACH
+    label = b"XNU Mach: " if mach else b"KHI fixture: "
+    expected = [b"GLENDA:SERVICE chimera", f"GLENDA:CHIMERA mode={mode} cpus=1".encode(),
+                label + b"KHB1 Accept console online", label + b"full 32 Yield Idle console progress",
+                label + b"full 32 unique completions drained", label + b"IPI masked retained acknowledged Idle"]
+    rollover = label + b"avail used 65535 0 1 seq=65537"
+    if wrap:
+        expected.insert(-1, rollover)
+    elif rollover in output:
+        raise RuntimeError("unexpected queue rollover profile")
+    if mode == "XnuHosted":
+        if not re.search(rb"GLENDA:KHS1 roles=6 rx=\d+ ro=\d+ rw=\d+ stack=65536 TLS=0x[0-9a-f]+", output):
+            raise RuntimeError("missing KHS1 role or carrier bounds")
+    elif b"GLENDA:KHS1" in output:
+        raise RuntimeError("unexpected hosted binding in a hardware VM")
+    if mach:
+        expected += [label + event for event in
+                     (b"kernel_startup_bootstrap SCHED clock online",
+                      b"kernel_bootstrap KHI profile VM IPC task_create_internal online",
+                      b"thread_create_internal A B private ports checked",
+                      b"rejected SP TLS x18 tagged-PC FP SIMD unknown-SVC",
+                      b"task A blocked",
+                      b"A task holds=2 thread stops=1 APC pending",
+                      b"full 32 independent block reads=2 IRQ visible",
+                      b"block read verified IRQ acknowledged",
+                      b"task B wake A",
+                      b"A resumed after nested holds mismatched resumes refused",
+                      b"timer AST_PREEMPT B requeued", b"task A resumed exited",
+                      b"task B resumed exited",
+                      b"task_terminate_internal abort APC reaped A B", b"DualQ drained")]
+    else:
+        expected += [label + event for event in (b"task A", b"task B", b"two tasks Yield Leave")]
+    if mode == "XnuHosted" and mach:
+        el0 = re.search(rb"GLENDA:KHI EL0 mode=1 svc=2 resume=2,3 ext=520 decisions=(\d+) root=retired", output)
+        if not el0 or int(el0[1]) < 2 or output.count(b"GLENDA:KHI EL0 ") != 1:
+            raise RuntimeError("incomplete EL0 actions or unretired root")
+        before = expected.index(label + b"task A blocked")
+        expected[before:before] = [el0[0], label + b"EL0 mach_timebase_info_trap resumed exited"]
+    elif b"GLENDA:KHI EL0 " in output:
+        raise RuntimeError("unexpected hosted user thread")
+    if mode == "XnuHosted":
+        stats = re.search(rb"GLENDA:KHI host permits=(\d+) irq=(\d+) inside=(\d+) charged_ticks=(\d+)", output)
+        if not stats or output.count(b"GLENDA:KHI host permits=") != 1:
+            raise RuntimeError("missing or duplicated hosted accounting")
+        permits, irq, inside, ticks = map(int, stats.groups())
+        if not permits > irq >= inside >= 0 or not ticks or (mach and not inside):
+            raise RuntimeError("invalid host charge or missing XNU preemption")
+        if wrap and permits < 2049:
+            raise RuntimeError("too few carrier admissions for ring rollover")
+        expected.append(stats[0])
+        expected.append(b"GLENDA:KHI Leave kind=2 status=0")
+    if mode == "XnuVm":
+        go = re.search(rb"GLENDA:VM1 Go handoffs=(\d+) resumes=(\d+) suspended_scan=1(?:\r?\n|$)", output)
+        if (not go or output.count(b"GLENDA:VM1 Go handoffs=") != 1 or
+                int(go[1]) < (2049 if wrap else 1) or int(go[1]) != int(go[2])):
+            raise RuntimeError("unbalanced Go VM handoff or missing suspended root scan")
+        expected.append(go[0])
+    elif b"GLENDA:VM1 Go handoffs=" in output:
+        raise RuntimeError("hardware handoff in hosted mode")
+    expected += [b"GLENDA:CHIMERA retired monitor_calls=", f"GLENDA:STOPPED {mode}".encode()]
+    forbidden = [b"GLENDA:FAIL", b"Kernel panic", b"VM1 Linux /init", b"linux-persona",
+                 b"KHI fixture: " if mach else b"XNU Mach: "]
+    if any(marker in output for marker in forbidden):
+        raise RuntimeError("mixed workload or failed boot")
+    if (b"retaining EL2" in output) != (mode == "XnuVm"):
+        raise RuntimeError("wrong execution backend")
+    pos = 0
+    for marker in expected:
+        if output.count(marker) != 1 or (pos := output.find(marker, pos)) < 0:
+            raise RuntimeError(f"missing, duplicate or out-of-order {marker!r}")
+        pos += len(marker)
+    retired = re.search(rb"retired monitor_calls=(\d+)(?:\r?\n|$)", output)
+    if not retired or int(retired[1]) < (2049 if wrap else 20):
+        raise RuntimeError("incomplete monitor trace")
+    return int(retired[1])
+
+
+def evidence(output, mode, dev_slice):
+    fat = re.findall(rb"(\d+) ISA\(s\), kernel FatELF SHA-256 ([0-9a-f]{64})(?:\r?\n|$)", output)
+    if len(fat) != 1 or int(fat[0][0]) != (1 if dev_slice else 4):
+        raise RuntimeError("missing or unexpected kernel image composition")
+    result = {"isa_count": int(fat[0][0]), "kernel_sha256": fat[0][1].decode()}
+    if mode == "XnuVm":
+        values = re.search(rb"GLENDA:VM1 Go handoffs=(\d+) resumes=(\d+) suspended_scan=(\d+)", output)
+        keys = ("handoffs", "resumes", "suspended_scan")
+    else:
+        values = re.search(rb"GLENDA:KHI host permits=(\d+) irq=(\d+) inside=(\d+) charged_ticks=(\d+)", output)
+        keys = ("permits", "irq", "inside", "charged_ticks")
+    if not values:
+        raise RuntimeError("missing execution accounting")
+    result.update(zip(keys, map(int, values.groups())))
+    return result
+
+
+def management(output, mode, placement, slices, image_digest):
+    backend = 2 if mode == "XnuVm" else 3
+    mgr = 1 if placement == "user" else 2
+    el = 0 if mgr == 1 else (2 if backend == 2 else 1)
+    line = (f"GLENDA:MANAGER mode={mgr} el={el} admin=0 denied=2 backend={backend} "
+            f"machine=183 cpus=1 devices=7 slices={slices} manager=").encode()
+    approval = re.search(line + rb"([0-9a-f]{64}) image=([0-9a-f]{64})(?:\r?\n|$)", output)
+    if (not approval or output.count(b"GLENDA:MANAGER ") != 3 or
+            approval[2].decode() != image_digest):
+        raise RuntimeError("unverified management privilege, scope or image")
+    registration, grants = ("0520", 5) if mgr == 1 else ("040A", 4)
+    retired = (f"GLENDA:MODULE mode={mgr} registration={registration} grants={grants} "
+               "lifecycle=1,2,3,4,5 retired=1").encode()
+    if output.count(b"GLENDA:MODULE ") != 1:
+        raise RuntimeError("invalid management module count")
+    markers = (b"Glenda UEFI: GMI1 Chimera approved",
+               b"GLENDA:APPROVED GMI1 Chimera modules=4 instances=4 bindings=1",
+               b"GLENDA:RESIDENT execution=online memory=online allocation=ok stale=denied",
+               b"GLENDA:VIEW partition=1 version=1 resources=7 stale=denied transport=0510",
+               approval[0], b"GLENDA:CHIMERA mode=", b"GLENDA:MANAGER running state_seq=3",
+               b"KHB1 Accept console online", b"GLENDA:VIEW closed=1 retired=1",
+               retired, b"GLENDA:MANAGER stopped state_seq=5 calls=9 mappings=0",
+               b"GLENDA:CHIMERA retired")
+    offset = 0
+    for marker in markers:
+        pos = output.find(marker, offset)
+        if pos < 0 or output.count(marker) != 1:
+            raise RuntimeError(f"missing or late management event {marker!r}")
+        offset = pos + len(marker)
+    return {"index": "GMI1", "view_transport": "0510", "registration": registration, "grants": grants, "placement": placement, "manager_el": el, "manager_sha256": approval[1].decode()}
+
+
+def run(command, path, timeout):
+    with path.open("wb") as log:
+        proc = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL, start_new_session=True)
+        try:
+            if proc.wait(timeout=timeout) != 0:
+                raise RuntimeError(f"boot failed, see {path}")
+        finally:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGTERM)
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait()
+    return path.read_bytes()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("images", type=Path)
+    parser.add_argument("--glenda", type=Path)
+    parser.add_argument("--dev-slice", action="store_true")
+    parser.add_argument("--release", action="store_true")
+    parser.add_argument("--resource-probe", action="store_true")
+    parser.add_argument("--access-probe", action="store_true")
+    parser.add_argument("--placement", choices=("kernel", "user", "both"), default="kernel")
+    parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--timeout", type=int, default=180)
+    parser.add_argument("--rounds", type=int, default=1)
+    args = parser.parse_args()
+    if min(args.rounds, args.timeout) <= 0:
+        parser.error("rounds and timeout must be positive")
+    args.report.mkdir(parents=True, exist_ok=True)
+    cmd = [str(args.glenda.resolve())] if args.glenda else ["cargo", "xtask"]
+    cmd += ["--config", "aarch64-uefi-base"]
+    if args.offline:
+        cmd.append("--offline")
+    cmd.append("run")
+    if args.release:
+        cmd.append("--release")
+    if args.dev_slice:
+        cmd.append("--dev-slice")
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        images = {}
+        for stem, _, _ in MODES:
+            for suffix in ("bin", "rx", "khp", "json"):
+                name = f"{stem}.{suffix}"
+                (root/name).write_bytes((args.images/name).read_bytes())
+            images[stem] = verify(root, stem)
+        workload = images["xnu"]["workload"]
+        wrap = images["xnu"].get("ring_wrap", False)
+        if type(wrap) is not bool or images["hosted"].get("ring_wrap", False) is not wrap:
+            raise ValueError("backends use different queue rollover profiles")
+        if images["hosted"]["workload"] != workload:
+            raise ValueError("backends use different workloads")
+        report = {"accelerator": "TCG", "release": args.release, "workload": workload, "images": images, "boots": []}
+        if workload == MACH:
+            version = (args.images/"mach.version").read_text().strip()
+            if version != VERSION:
+                raise ValueError("unexpected XNU source")
+            report["source"] = version
+        policy = root/"etc/glenda/chimera.mode"
+        policy.parent.mkdir(parents=True)
+        if args.access_probe:
+            (policy.parent/"chimera.access").write_text("scopes-v1\n")
+        if args.resource_probe:
+            (policy.parent/"chimera.probe").write_text("resources-v1\n")
+        for placement in (("kernel", "user") if args.placement == "both" else (args.placement,)):
+            prefix = placement + "-" if args.placement == "both" else ""
+            policy.write_text(placement + "\n")
+            for i in range(args.rounds):
+                for stem, boot, mode in MODES:
+                    path = args.report/f"{prefix}{boot}-{i}.log"
+                    data = run(cmd+["-v", "--rootfs", str(root), "--boot", boot], path, args.timeout)
+                    calls = markers(data, mode, workload, wrap)
+                    proof = evidence(data, mode, args.dev_slice)
+                    probe = b"GLENDA:RESOURCE virtual_volume=1 owners=2 versions=4 conflict=3 blocked=2 late=2 view=alive"
+                    if data.count(probe)!=int(args.resource_probe):
+                        raise RuntimeError("unexpected resource probe count")
+                    proof["resource_probe"] = args.resource_probe
+                    scopes = b"GLENDA:SCOPES branches=5 grants=4 denied=9 stale=2 closed=3"
+                    if data.count(scopes)!=int(args.access_probe):
+                        raise RuntimeError("unexpected scope probe count")
+                    proof["access_probe"] = args.access_probe
+                    proof.update(management(data, mode, placement, proof["isa_count"], images[stem]["khp_sha256"]))
+                    if any((proof["manager_sha256"] == prior["manager_sha256"]) !=
+                           (placement == prior["placement"]) for prior in report["boots"]):
+                        raise RuntimeError("management image inconsistent with placement")
+                    report["boots"].append({"boot": boot, "monitor_calls": calls,
+                                            **proof,
+                                            "log": path.name, "sha256": hashlib.sha256(data).hexdigest()})
+                    print(f"{workload} {placement} {boot} {i+1}/{args.rounds} calls={calls}", flush=True)
+                    (args.report/"khi.json").write_text(json.dumps(report, indent=2)+"\n")
+
+
+
+if __name__ == "__main__":
+    main()

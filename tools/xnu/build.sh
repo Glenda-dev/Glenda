@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Build the ARM64 XNU bootstrap profile for a single KHI carrier.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+out=$(realpath -m "${1:?usage: build.sh OUT [XNU_SOURCE [MIG]]}")
+src=$(realpath "${2:-$root/target/v1/src/xnu-12377.121.6}")
+mig=$(realpath "${3:-$root/target/v1/mig/bin/mig}")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$out" "$work/inc"/{mach,device,san,TrustCache}
+cd "$src"
+revision=ac9718fb1af618d5ce8678d0dc6e8a58f252216f
+[[ "$(git rev-parse HEAD)" == "$revision" ]] || { echo 'expected xnu-12377.121.6' >&2; exit 1; }
+git diff --quiet HEAD -- osfmk bsd libkern pexpert EXTERNAL_HEADERS san iokit || {
+    echo 'modified upstream kernel sources' >&2; exit 1;
+}
+ln -s "$src/osfmk" "$work/inc/System"
+for file in san/{memory,coverage}/*.h; do ln -s "$src/$file" "$work/inc/san/"; done
+for option in mach_assert debug mach_ldebug development mach_kdp mach_debug; do
+    echo "#define ${option^^} 0" > "$work/inc/$option.h"
+done
+echo '#define RELEASE 1' > "$work/inc/release.h"
+# VMAPPLE without PPL does not use the TrustCache API, despite its
+# unconditional include. Never enable a protected monitor in this build.
+cat >"$work/inc/TrustCache/API.h" <<'HEADER'
+#if CONFIG_SPTM || XNU_MONITOR || PMAP_CS
+#error This port cannot host a protected monitor
+#endif
+HEADER
+for name in processor processor_set thread_act mach_host task host_priv resource_notify \
+        mach_vm vm_map clock clock_reply mach_notify vm32_map memory_entry restartable \
+        exc mach_exc mach_eventlink mach_test_upcall mach_port mach_voucher; do
+    "$mig" -arch arm64 -target arm64-apple-macos26 -Iosfmk -Ibsd -DKERNEL -DKERNEL_SERVER=1 \
+        -DMACH_KERNEL_PRIVATE -header "$work/inc/mach/$name.h" -sheader "$work/inc/mach/${name}_server.h" \
+        -user /dev/null -server /dev/null "osfmk/mach/$name.defs"
+done
+"$mig" -arch arm64 -target arm64-apple-macos26 -Iosfmk -Ibsd -DKERNEL -DKERNEL_SERVER=1 \
+    -DMACH_KERNEL_PRIVATE -header "$work/inc/device/device.h" -sheader "$work/inc/device/device_server.h" \
+    -user /dev/null -server /dev/null osfmk/device/device.defs
+"$mig" -arch arm64 -target arm64-apple-macos26 -Iosfmk -Ibsd -DKERNEL -DKERNEL_USER=1 \
+    -DMACH_KERNEL_PRIVATE -header "$work/task_client.h" -user /dev/null -server /dev/null osfmk/mach/task.defs
+flags=("-ffile-prefix-map=$work=/xnu-khi" "-ffile-prefix-map=$src=/xnu" "-ffile-prefix-map=$root=/glenda"
+    --target=arm64-apple-macos26.0 -emit-llvm -ffreestanding -fno-stack-protector -ffunction-sections
+    -fdata-sections -fpie -mgeneral-regs-only -ffixed-x18 -Wno-unknown-attributes -Wno-ignored-attributes
+    -Wno-nullability-completeness -Wno-nullability-extension -mno-outline-atomics -std=gnu17
+    -fblocks -fms-extensions -fno-builtin -DKERNEL -DKERNEL_PRIVATE -DXNU_KERNEL_PRIVATE
+    -DMACH_KERNEL_PRIVATE -DOSFMK_KERNEL_PRIVATE -DPRIVATE -DMACH -DARM64_BOARD_CONFIG_VMAPPLE
+    -DARM64 -Darm64 -D__ARM64__ -DLP64 -DPAGE_SIZE_FIXED -DVM_KERNEL_LINK_ADDRESS=0xfffffffec0000000ULL
+    -D__API__=v4 -DMACH_BSD -DXNU_TARGET_OS_OSX -DCONFIG_SCHED_TIMESHARE_CORE -DCONFIG_DUALQ
+    -DCONFIG_COALITIONS -DCONFIG_BLOCKS -DCONFIG_ATM -DCONFIG_MACF -DCONFIG_TELEMETRY
+    -DCONFIG_IPC_TABLE_REQUEST_SIZE_MAX=2097152 -DCONFIG_IPC_KERNEL_MAP_SIZE=64 -DCONFIG_IPC_TABLE_ENTRIES_SIZE_MAX=7340032
+    -DIMPORTANCE_INHERITANCE -DCONFIG_MEMORYSTATUS -DCONFIG_DEFERRED_RECLAIM
+    -I"$work/inc" -Iosfmk -Ibsd -Iosfmk/libsa -Ilibkern -Ipexpert -Iiokit -IEXTERNAL_HEADERS
+    -I. -include "$root/runtime/xnu/config.h" -O2)
+sed -n '/^const struct page_table_level_info pmap_table_level_info_4k\[\] =/,/^};/p' \
+    osfmk/arm/pmap/pmap.c > "$work/inc/geometry.inc"
+python3 "$root/tools/xnu/vm.py" "$work"
+python3 "$root/tools/xnu/pcb.py" "$work/pcb.c"
+clang "${flags[@]/-std=gnu17/-std=gnu++20}" -fno-rtti -fno-exceptions -c libkern/c++/priority_queue.cpp -o "$work/priority_queue.bc"
+# These interfaces are outside the reachable startup phases. Keep only
+# their declarations so use would require a real linked implementation.
+sed -e 's|^#include <sys/trust_caches.h>|void trust_cache_runtime_init(void); void load_static_trust_cache(void);|' \
+    -e 's|^#include <libkern/version.h>|extern const char version[]; extern const int version_major, version_minor;|' \
+    osfmk/kern/startup.c > "$work/startup.c"
+python3 "$root/tools/xnu/bootstrap.py" "$work"
+python3 "$root/tools/xnu/processor.py" "$work/processor.c"
+modules=("$work/priority_queue.bc")
+files=(
+    "$root/runtime/xnu/"{machine,wait,clock_arm,vm,ipc}.c
+    "$work/"{khi_startup,khi_task,khi_thread_act,khi_compact_id,khi_ipc_space,khi_ipc_init,khi_ipc_entry,khi_ipc_tt,khi_ipc_policy}.c
+    osfmk/kern/ipc_kobject.c osfmk/ipc/{ipc_port,ipc_mqueue,ipc_object}.c
+    "$work/"{vm_map_store,vm_entry_lock}.c
+    osfmk/vm/{vm_init,vm_resident,vm_map,vm_object,vm_fault}.c
+    "$work/"{pcb,processor}.c
+    osfmk/kern/timer_call.c osfmk/arm/{cpu_common,arm_timer}.c
+    bsd/kern/qsort.c osfmk/arm64/{status,machine_task,sme}.c
+    osfmk/kern/{clock,clock_oldops,lock_mtx,lock_group,lock_rw,turnstile,sched_rt,sched_common,thread_group}.c
+    osfmk/kern/{task_policy,thread_policy,task_ref,sched_prim}.c
+    osfmk/kern/{sched_dualq,bsd_kern,timer,priority}.c
+    libkern/os/refcnt.c libkern/gen/OSAtomicOperations.c
+)
+diagnostic=("${modules[@]}")
+inventory_files=("$work/startup.c" osfmk/kern/{task,thread_act,compact_id,ipc_tt}.c
+    osfmk/ipc/{ipc_init,ipc_space,ipc_entry,ipc_policy}.c)
+for file in "${files[@]}" "${inventory_files[@]}"; do
+    object="$work/$(basename "$file" .c).bc"
+    private=()
+    if [[ "$file" == osfmk/vm/vm_resident.c ]]; then private=(-Dvm_page_bootstrap=platform_vm_page_bootstrap); fi
+    if [[ "$file" == osfmk/vm/vm_map.c ]]; then private=(-DVM_UNSAFE_TYPES=1 -Wno-implicit-enum-enum-cast); fi
+    if [[ "$file" == "$work/vm_entry_lock.c" ]]; then private=(-Wno-gnu-folding-constant); fi
+    if [[ "$file" == osfmk/kern/task_policy.c ]]; then private=(-include "$work/task_client.h"); fi
+    if [[ "$file" == osfmk/kern/timer_call.c ]]; then private=(-Dtimer_call_cancel=unavailable_platform_timer_cancel); fi
+    if [[ "$file" == libkern/os/refcnt.c || "$file" == bsd/kern/qsort.c ]]; then
+        private=(-UMACH_KERNEL_PRIVATE -UOSFMK_KERNEL_PRIVATE -DBSD_KERNEL_PRIVATE)
+    fi
+    clang "${flags[@]}" "${private[@]}" -c "$file" -o "$object"
+    case "$file" in
+      "$root/runtime/xnu/machine.c")
+        modules+=("$object")
+        clang "${flags[@]}" -DKHI_BOOTSTRAP_INVENTORY -c "$file" -o "$work/inventory_machine.bc"
+        diagnostic+=("$work/inventory_machine.bc");;
+      "$work/khi_"*) modules+=("$object");;
+      "$work/startup.c"|osfmk/kern/task.c|osfmk/kern/thread_act.c|osfmk/kern/compact_id.c|osfmk/kern/ipc_tt.c|\
+      osfmk/ipc/ipc_init.c|osfmk/ipc/ipc_space.c|osfmk/ipc/ipc_entry.c|osfmk/ipc/ipc_policy.c)
+        diagnostic+=("$object");;
+      *) diagnostic+=("$object"); modules+=("$object");;
+    esac
+done
+# Preserve the selected boot registrations and the two carrier entries.
+# Reject missing subsystems before inlining changes local symbol names.
+cd "$work"
+llvm-link "${modules[@]}" -S -o kernel.ll
+python3 "$root/tools/xnu/startup.py" kernel.ll selected.ll
+# Diagnostic only. Inventory references when retaining the whole upstream
+# kernel entry instead of the carrier. Do not link this module into KHP1.
+llvm-link "${diagnostic[@]}" -S -o original.ll
+python3 "$root/tools/xnu/startup.py" original.ll inventory.ll
+opt -passes='internalize,globaldce' -internalize-public-api-list=kernel_bootstrap \
+    inventory.ll -o bootstrap.bc
+llvm-nm --undefined-only --just-symbol-name bootstrap.bc | LC_ALL=C sort -u > "$out/mach.bootstrap-externs"
+opt -passes='internalize,globaldce' -internalize-public-api-list=glenda_xnu_step,glenda_xnu_boot,glenda_xnu_user_fault \
+    selected.ll -S -o reachable.ll
+for name in ipc_task_init ipc_thread_init ipc_kobject_alloc_port ipc_port_alloc_special \
+        ipc_mqueue_init ipc_kobject_register_startup kernel_bootstrap ipc_init ipc_space_create ipc_space_terminate ipc_entry_claim \
+        thread_create_internal compact_id_get compact_id_put ipc_entry_lookup ipc_entry_dealloc task_init task_create_internal machine_thread_init clock_init \
+        vm_mem_bootstrap vm_page_init zone_get_early_alloc_size vm_object_bootstrap vm_map_init \
+        vm_fault_init vm_map_store_init vm_map_store_lookup_entry vm_map_store_insert \
+        vm_map_store_remove vm_map_store_destroy kernel_startup_bootstrap kernel_startup_initialize_upto sched_init clock_timebase_init \
+        processor_bootstrap timer_call_init processor_state_update_from_new_thread \
+        task_terminate_internal thread_terminate_internal thread_terminate_queue_invoke \
+        thread_hold thread_release thread_suspend_internal thread_resume_internal thread_unblock thread_mark_wait_locked sched_dualq_processor_enqueue \
+        sched_dualq_processor_csw_check mach_timebase_info_trap task_ref_count_init \
+        machine_thread_create machine_thread_destroy machine_thread_state_initialize machine_thread_set_tsd_base; do
+    grep -Eq "^define .* @$name\(" reachable.ll || { echo "missing XNU call $name" >&2; exit 1; }
+done
+sed -n -E 's/^define .* @([A-Za-z0-9_]+)\(.*/\1/p' reachable.ll | LC_ALL=C sort > "$out/mach.reachable"
+opt -passes='default<O2>,globaldce' reachable.ll -S -o linked.ll
+python3 - <<'PYTHON'
+import re
+for line in open("linked.ll"):
+    if re.search(r"UNSUPPORTED_XNU_ALLOCATOR|@(kalloc|zalloc(?!_id\()|kfree|zfree(?!_id\()|trust_cache|fki_)", line):
+        raise ValueError("unsupported dependency in Mach activation: " + line[:120])
+PYTHON
+# Preserve Clang's ARM64 structure layouts. Use the baseline AArch64
+# instruction set and ELF sections instead of the Apple CPU profile.
+sed -E 's/,? section "[^"]+"//g;s/"target-(cpu|features)"="[^"]*"//g;s/"tune-cpu"="[^"]*"//g' linked.ll > machine.ll
+elf=(--target=aarch64-none-elf -march=armv8-a -mgeneral-regs-only -ffixed-x18 -mno-outline-atomics -fpie -ffreestanding -O2)
+clang "${elf[@]}" -Wno-override-module -c machine.ll -o machine.o
+clang "${elf[@]}" -c "$root/runtime/xnu/freestanding.c" -o freestanding.o
+llvm-nm --defined-only machine.o > "$out/mach.symbols"
+for symbol in glenda_xnu_boot glenda_xnu_step glenda_xnu_user_fault admit_state check_rejections carrier_switch_context carrier_call_continuation; do
+    grep -Eq " $symbol$" "$out/mach.symbols"
+done
+KHI_MACH=1 bash "$root/tests/virtualization/khi/build.sh" "$out" "$work/machine.o" "$work/freestanding.o"
+python3 "$root/tools/xnu/audit.py" "$out/xnu.elf" "$out/hosted.elf"
+printf '%s\n' "xnu-12377.121.6 $revision" > "$out/mach.version"

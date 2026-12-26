@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Build either the interoperability fixture or the Mach port via tools/xnu.
+set -euo pipefail
+out=$(realpath -m "${1:?usage: build.sh OUT}")
+shift
+mkdir -p "$out"
+cd "$(dirname "$0")/../../.."
+flags=(--target=aarch64-none-elf -ffreestanding -fno-stack-protector -mgeneral-regs-only -ffixed-x18
+       -fno-unwind-tables -fpie -fvisibility=hidden -Os -Wall -Wextra -Werror -Iruntime/khi)
+case ${KHI_WRAP:-0} in
+    0) ;;
+    1) flags+=(-DKHI_WRAP) ;;
+    *) echo 'KHI_WRAP must be 0 or 1' >&2; exit 1 ;;
+esac
+if [[ ${KHI_MACH:-0} == 1 ]]; then
+    [[ $# == 2 ]]
+    flags+=(-DKHI_MACH)
+else
+    [[ $# == 0 ]]
+fi
+clang "${flags[@]}" -c runtime/khi/khi.c -o "$out/khi.o"
+clang "${flags[@]}" -c runtime/khi/aarch64.S -o "$out/start.o"
+for mode in xnu hosted; do
+    arch=("$out/start.o")
+    base=0x40000000
+    entry=_start
+    if [[ $mode == hosted ]]; then
+        arch=()
+        flags+=(-DKHI_HOSTED)
+        base=${HOSTED_BASE:-0xfffffffec0000000}
+        entry=hosted_entry
+    fi
+    clang "${flags[@]}" -c tests/virtualization/khi/adapter.c -o "$out/$mode.o"
+    ld.lld -static --no-undefined --build-id=none -T tests/virtualization/khi/image.ld \
+        "--defsym=image_base=$base" --entry="$entry" -o "$out/$mode.elf" \
+        "${arch[@]}" "$out/$mode.o" "$out/khi.o" "$@"
+    llvm-objcopy -O binary "$out/$mode.elf" "$out/$mode.bin"
+    python3 tests/virtualization/khi/pack.py "$out/$mode" "$#"
+done

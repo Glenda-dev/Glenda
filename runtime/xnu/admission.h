@@ -1,0 +1,69 @@
+// All guest state lives in the continuation or logical user pages.
+// The carrier has no API for FP/vector restore, PAC keys, TPIDRRO or
+// privileged exceptions. Fail before changing CPU ownership.
+static __attribute__((noinline)) kern_return_t
+admit_state(struct carrier_task *t, const arm_context_t *state, uint64_t tls,
+            uintptr_t physical_sp) {
+  thread_t th = &t->thread;
+  const arm_saved_state64_t *regs = &state->ss.ss_64;
+  if (physical_sp < carrier_top - 65536 || physical_sp > carrier_top ||
+      (physical_sp & 15) || th->kernel_stack || regs->sp != stack_top - 16 ||
+      tls != tls_va || get_threadtask(th) != &t->task ||
+      th->machine.upcb != &t->context.ss || th->machine.uNeon != &t->context.ns)
+    return KERN_INVALID_ADDRESS;
+  volatile uint64_t *stack = resolve(th, regs->sp);
+  volatile uint64_t *local = resolve(th, tls);
+  if (!stack || !local || *stack != thread_tid(th) || *local != t->saved_tls)
+    return KERN_PROTECTION_FAILURE;
+  if (state->ss.ash.flavor != ARM_SAVED_STATE64 ||
+      state->ss.ash.count != ARM_SAVED_STATE64_COUNT ||
+      state->ns.nsh.flavor != ARM_NEON_SAVED_STATE64 ||
+      state->ns.nsh.count != ARM_NEON_SAVED_STATE64_COUNT ||
+      state->ns.ns_64.fpcr != FPCR_DEFAULT || state->ns.ns_64.fpsr ||
+      regs->x[18] || regs->lr || regs->pc != (uintptr_t)th->continuation)
+    return KERN_NOT_SUPPORTED;
+  const unsigned char *v = (const unsigned char *)&state->ns.ns_64.v;
+  for (unsigned i = 0; i < sizeof(state->ns.ns_64.v); ++i)
+    if (v[i])
+      return KERN_NOT_SUPPORTED;
+  return KERN_SUCCESS;
+}
+
+static uintptr_t physical_sp(void) {
+  uintptr_t value;
+  __asm__ volatile("mov %0, sp" : "=r"(value));
+  return value;
+}
+
+// Exercise the admission boundary on copies before either task is run.
+// Never execute a foreign register write or install a test stack.
+static bool check_rejections(struct carrier_task *t) {
+  arm_context_t probe = t->context;
+  uintptr_t sp = physical_sp();
+  if (admit_state(t, &probe, tls_va, sp) ||
+      admit_state(t, &probe, tls_va, stack_va) != KERN_INVALID_ADDRESS ||
+      admit_state(t, &probe, tls_va, sp - 8) != KERN_INVALID_ADDRESS ||
+      admit_state(t, &probe, stack_va, sp) != KERN_INVALID_ADDRESS)
+    return false;
+  probe.ss.ss_64.sp = stack_va - 16;
+  if (admit_state(t, &probe, tls_va, sp) != KERN_INVALID_ADDRESS)
+    return false;
+  probe.ss.ss_64.sp = stack_top - 16;
+  probe.ss.ss_64.x[18] = 1;
+  if (admit_state(t, &probe, tls_va, sp) != KERN_NOT_SUPPORTED)
+    return false;
+  probe.ss.ss_64.x[18] = 0;
+  probe.ss.ss_64.pc ^= 1ull << 56;
+  if (admit_state(t, &probe, tls_va, sp) != KERN_NOT_SUPPORTED)
+    return false;
+  probe.ss.ss_64.pc ^= 1ull << 56;
+  probe.ns.ns_64.fpcr ^= 1u << 22;
+  if (admit_state(t, &probe, tls_va, sp) != KERN_NOT_SUPPORTED)
+    return false;
+  probe.ns.ns_64.fpcr = FPCR_DEFAULT;
+  ((unsigned char *)&probe.ns.ns_64.v)[511] = 1;
+  if (admit_state(t, &probe, tls_va, sp) != KERN_NOT_SUPPORTED)
+    return false;
+  probe.ss.ss_64.x[16] = -90;
+  return machine_trap(&probe.ss.ss_64) == KERN_NOT_SUPPORTED;
+}
