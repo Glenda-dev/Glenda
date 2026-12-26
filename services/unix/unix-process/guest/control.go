@@ -11,7 +11,7 @@ func (s *namespace) control(p *[512]uint64) int64 {
 		return -22
 	}
 	b := (*[2048]uint64)(*(*unsafe.Pointer)(unsafe.Pointer(&p[2])))
-	if b[0] != 0x131434e47 || b[1] != stage {
+	if b[0] != 0x231434e47 || b[1] != stage {
 		return -22
 	}
 	for id := uint64(2); id <= 3; id++ {

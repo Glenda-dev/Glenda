@@ -230,7 +230,7 @@ func testBridge(t *testing.T, interrupt bool) {
 		t.Fatal(e)
 	}
 
-	resumeWait := testRegistration(t, ctx, a, b, pages, ep)
+	resumeWait := testRegistration(t, ctx, a, b, pages, ep, ev)
 	testReceipts(t, ctx, a)
 	result := make(chan error, 2)
 	for _, mv := range movements {
@@ -370,7 +370,7 @@ func (p waitPages) Key(a uint64) (uint64, error) {
 }
 func (p waitPages) ForwardLocal() error                     { return portal.ErrDenied }
 func (p waitPages) PollLocal(int32, uint32) (uint32, error) { return 0, portal.ErrDenied }
-func testRegistration(t *testing.T, ctx context.Context, a, b *Service, mem waitPages, ep uint64) func() {
+func testRegistration(t *testing.T, ctx context.Context, a, b *Service, mem waitPages, ep, ev uint64) func() {
 	call := func(s *Service, id uint64, method uint32, n int, args ...uint64) Reply {
 		t.Helper()
 		var raw []byte
@@ -435,6 +435,30 @@ func testRegistration(t *testing.T, ctx context.Context, a, b *Service, mem wait
 	take(a, 3, 5)
 	if le.Uint32(area(3)[88:]) != 12 || le.Uint64(area(3)[100:]) != 0x44112233 {
 		t.Fatal("epoll lost event")
+	}
+	// Both registrations traverse the authenticated association. The output
+	// follows the immutable normalized input inside the reserved area.
+	row := area(3)
+	clear(row)
+	le.PutUint32(row[24:], 16)
+	le.PutUint32(row[28:], 4)
+	le.PutUint64(row[96:], ev|1<<32)
+	le.PutUint64(row[104:], ev|4<<32)
+	call(a, 3, 1, 56, readyHandle, workerEpoch, 6, portBase+3, 7, areaOffset(3), 116|2<<32)
+	take(a, 3, 6)
+	if le.Uint64(row[64:]) != 2 || le.Uint32(row[112:]) != 0x40001 || le.Uint64(row[96:]) != ev|1<<32 {
+		t.Fatal("poll lost repeated fd")
+	}
+	clear(row)
+	le.PutUint32(row[24:], 80)
+	le.PutUint32(row[28:], 72)
+	row[96] = 3
+	bit := byte(1 << (ev % 8))
+	row[104+ev/8], row[128+ev/8] = bit, bit
+	call(a, 3, 2, 56, readyHandle, workerEpoch, 7, portBase+3, 7, areaOffset(3), 248|192<<32)
+	take(a, 3, 7)
+	if le.Uint64(row[64:]) != 2 || row[176+ev/8] != bit || row[200+ev/8] != bit || row[224+ev/8] != 0 {
+		t.Fatal("select lost second bit")
 	}
 	register(4, 1, 20, 0x1020, 87)
 	if call(a, 4, 7, 24, portBase+4, workerEpoch, 20).Value != 2 {

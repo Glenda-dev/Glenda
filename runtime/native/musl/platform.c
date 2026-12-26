@@ -103,7 +103,7 @@ long __g_rpc(const char *name, unsigned method, const void *data, unsigned n) {
         __builtin_trap();
     }
   }
-  if (wait_child && (method == 6 || method == 7) &&
+  if (wait_child && (method == 2 || method == 3 || method == 6 || method == 7) &&
       ((op & ~128U) == 0 || __atomic_load_n(&wait_started, __ATOMIC_ACQUIRE)) &&
       !strcmp(name, "unix.wait")) {
     const volatile U *b = __pthread_self()->g_binding;

@@ -11,7 +11,7 @@ func (p *page) control(buf loan) int64 {
 		return -22
 	}
 	b := (*[2048]uint64)(buf.base)
-	if b[0] != 0x131434e47 || b[1] != stage {
+	if b[0] != 0x231434e47 || b[1] != stage {
 		return -22
 	}
 	if mode == 2 {

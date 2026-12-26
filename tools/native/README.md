@@ -58,4 +58,8 @@ python3 -B tests/cluster/libc_move.py --matrix --stream "$work"/libc-{x86_64,aar
 
 另外可用 `tests/native/port-cuts.sh "$work/web" "$work/port"` 单独构建故障夹具。把 ISA 循环的 `--web-root` 改成 `"$work/port"`，报告目录改为 `"$work/port-$isa"`。最后运行 `python3 -B tests/cluster/libc_move.py --matrix --port "$work"/port-{x86_64,aarch64,riscv64,loongarch64}`。此处的额外导出函数只编入夹具使用的 libc 副本，不修改生产 SDK。它在原 Port 上连续两轮重投登记、尝试超额提交、主动取消、复取批次，并插入上轮 ACK。
 
-对管道和 W2，执行 `tests/native/port-cuts.sh "$work/web" "$work/pipe" --pipe`，原运行循环的根和报告前缀均改为 `pipe`，复核选项使用 `--pipe`。同样方式可换成 `--claim`、`--maps`、`--reuse`。后三个选项依次增加 W6 领取后未确认切点、匿名映射两端联合发布与移除、保留别名时的描述符编号复用，每一级都保留前级检查。每次使用新目录，避免混合不同的夹具。
+对管道和 W2，执行 `tests/native/port-cuts.sh "$work/web" "$work/pipe" --pipe`，原运行循环的根和报告前缀均改为 `pipe`，复核选项使用 `--pipe`。同样方式可换成 `--claim`、`--maps`、`--reuse`、`--select`、`--levels`。后五个选项依次增加 W6 领取后未确认切点、匿名映射两端联合发布与移除、保留别名时的编号复用和 FILE 预读、零超时 select、Ready.1 与 Ready.2 等待，每一级都保留前级检查。每次使用新目录，避免混合不同的夹具。
+
+`--mixed` 再加入低号控制通道、标准输出和高号 eventfd 的同次 poll 与 pselect。用 `--mixed-pending` 可以改测低号控制通道与高号 C 端 TCP 的同次阻塞 poll。后者用测试版 recvfrom 选择 poll 等待后缀，不包含 W6 已领未确认或 FILE 预读的切点。两个选项构建和复核必须一致。
+
+交接方和接收方要一起重建内核、Unix 文件、进程和套接字模块以及 Go 来宾。树内控制快照 GNC1 已升到版本 2，旧快照会被拒绝，公开 Native ABI 和 Wait IDL 不变。混合等待只接受可导入的控制通道和标准流，任意低号管道及带临时信号掩码的跨机等待不在该路径内。

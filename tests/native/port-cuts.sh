@@ -13,7 +13,10 @@ case ${3:-} in
     --maps) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS) ;;
     --reuse) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE) ;;
     --select) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT) ;;
-    *) echo "expected --pipe, --claim, --maps, --reuse or --select" >&2; exit 2 ;;
+    --levels) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS) ;;
+    --mixed) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS -DGLENDA_TEST_MIXED) ;;
+    --mixed-pending) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_PENDING -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS -DGLENDA_TEST_MIXED) ;;
+    *) echo "expected --pipe, --claim, --maps, --reuse, --select, --levels --mixed or --mixed-pending" >&2; exit 2 ;;
 esac
 mkdir -- "$stage"
 cp -a "$web/sendfile-off/." "$stage/"
@@ -24,9 +27,31 @@ for isa in riscv64 x86_64 aarch64 loongarch64; do
     mkdir "$sdk"
     cp -a "$web/fat-$isa"/{musl,sysroot,libbridge.a,invoke.o,safepoint.o} "$sdk/"
     cat "$here/port-cuts.h" >>"$sdk/musl/src/env/glenda.c"
-    if [[ ${3:-} == --claim || ${3:-} == --maps || ${3:-} == --reuse || ${3:-} == --select ]]; then
+    if [[ ${3:-} == --mixed-pending ]]; then
+        python3 - "$sdk/musl/src/network/recvfrom.c" <<'PYTHON'
+from pathlib import Path
+import sys
+p = Path(sys.argv[1])
+src = p.read_text()
+anchor = "    int ep = epoll_create1"
+if src.count(anchor) != 1 or src.count("static int wait_input(") != 1:
+    raise ValueError(p)
+src = src.replace("static int wait_input(", """
+static int mixed_control;
+void glenda_arm_pending(int fd) { mixed_control = fd; }
+static int wait_input(""")
+p.write_text(src.replace(anchor, """
+    if (mixed_control) {
+        struct pollfd v[2] = {{fd, POLLIN, 0}, {mixed_control, POLLIN, 0}};
+        int rc = poll(v, 2, -1);
+        if (rc != 1 || v[0].revents != POLLIN || v[1].revents) __builtin_trap();
+        return rc;
+    }
+""" + anchor))
+PYTHON
+    elif [[ ${3:-} == --claim || ${3:-} == --maps || ${3:-} == --reuse || ${3:-} == --select || ${3:-} == --levels || ${3:-} == --mixed ]]; then
         cp "$here/claim.h" "$sdk/musl/src/env/"
-        if [[ ${3:-} == --reuse || ${3:-} == --select ]]; then
+        if [[ ${3:-} == --reuse || ${3:-} == --select || ${3:-} == --levels || ${3:-} == --mixed ]]; then
             cp "$here/stdio-cut.h" "$sdk/musl/src/env/"
         fi
         python3 - "$sdk/musl/src" "${3:-}" <<'PYTHON'
@@ -38,7 +63,7 @@ patches = [
     ("env/movable.h", "  U ack[] = {port, event[0]};", "  if (output) save_batch((unsigned)(req[6] >> 32), output, take, event, area);\n"),
     ("network/recvfrom.c", "    int ep = epoll_create1", "    hidden void glenda_test_claim(int);\n    glenda_test_claim(fd);\n"),
 ]
-if sys.argv[2] in ("--reuse", "--select"):
+if sys.argv[2] in ("--reuse", "--select", "--levels", "--mixed"):
     patches.extend([
         ("env/claim.h", "static void save_batch(", '#include "stdio-cut.h"\n'),
         ("env/claim.h", "  while (binding[3] == 1)", "  consume_stdio();\n"),

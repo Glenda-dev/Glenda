@@ -25,6 +25,8 @@ static void relative(U *area, U ns) {
   area[1] = ns;
 }
 
+#include "levels.h"
+
 static long movable_wait(unsigned method, const char *args, U n) {
   pthread_t td = __pthread_self();
   U id = td->g_tid;
@@ -51,7 +53,19 @@ static long movable_wait(unsigned method, const char *args, U n) {
   unsigned registration, size;
   U output = 0;
   memset(area, 0, 96);
-  if (method == 7 && n == 36) {
+  struct levels levels = {0};
+  if (method==2 || method==3) {
+    if (!level_encode(&levels,method,args,n,area))
+      return call("unix.wait",method,args,n,0,0,0);
+    if (levels.timed)
+      relative(area,levels.ns);
+    area[3] = levels.input | ((U)levels.output<<32);
+    req[6] += levels.input + levels.output;
+    req[6] |= (U)levels.count << 32;
+    req[0] = lookup("wait.ready");
+    registration = method-1;
+    size=56;
+  } else if (method == 7 && n == 36) {
     unsigned flags = field32(args + 8), op = flags & ~128U;
     U extra = field64(args + 16);
     if (flags & 128)
@@ -112,7 +126,7 @@ static long movable_wait(unsigned method, const char *args, U n) {
   U query[3] = {port, epoch, seq};
   int cancelling = 0;
   for (;;) {
-    if (!cancelling && method == 7 && registration == 1 &&
+    if (!cancelling && ((method == 7 && registration == 1) || levels.count) &&
         td->canceldisable == PTHREAD_CANCEL_MASKED &&
         __atomic_load_n(&td->cancel, __ATOMIC_ACQUIRE)) {
       // A cancel races the original wake. Only the claimed terminal
@@ -145,8 +159,10 @@ static long movable_wait(unsigned method, const char *args, U n) {
   long result = area[8];
   U error = area[9], used = area[11];
   if (area[10] || error > 133 || (error ? result != -1 : result < 0) ||
-      used != (output && !error ? 12UL * result : 0) || used > (area[3] >> 32))
+      used != (error ? 0 : levels.count ? levels.output : output ? 12UL * result : 0) || used > (area[3] >> 32))
     __builtin_trap();
+  if (levels.count && !error)
+    level_deliver(&levels,method,area);
   if (output && !error) {
     for (U i = 0; i < (U)result; i++) {
       char *src = (char *)area + 96 + i * 12;

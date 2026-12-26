@@ -4,7 +4,7 @@
 static int pipe_reader, pipe_writer;
 static unsigned char pipe_data[8192];
 
-#ifdef GLENDA_TEST_REUSE
+#if defined(GLENDA_TEST_REUSE) && !defined(GLENDA_TEST_PENDING)
 static unsigned char pipe_saved[100];
 static char file_area[108]; // 8 bytes of musl pushback space.
 static FILE *pipe_stream;
@@ -27,7 +27,7 @@ static void pipe_begin(void) {
   CHECK(write(pipe_writer,pipe_data,4096)==-1 && errno==EAGAIN);
   CHECK(write(pipe_writer,pipe_data,5000)==3996);
   CHECK(poll(f,3,0)==1 && f[0].revents==POLLIN && !f[1].revents);
-#ifdef GLENDA_TEST_REUSE
+#if defined(GLENDA_TEST_REUSE) && !defined(GLENDA_TEST_PENDING)
   extern void glenda_arm_stdio(FILE *, unsigned char *);
   pipe_stream = fdopen(dup(pipe_reader), "r");
   CHECK(pipe_stream && !setvbuf(pipe_stream, file_area, _IOFBF, sizeof file_area));
@@ -39,7 +39,7 @@ static void pipe_begin(void) {
 
 static void pipe_finish(void) {
   unsigned char b[8192];
-#ifdef GLENDA_TEST_REUSE
+#if defined(GLENDA_TEST_REUSE) && !defined(GLENDA_TEST_PENDING)
   CHECK(!memcmp(pipe_saved, pipe_data, 100) && !fclose(pipe_stream));
   NOTE("fread delivered 1+99");
 #else

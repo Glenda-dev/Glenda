@@ -17,7 +17,7 @@ use glenda_core::{
 use glenda_module::{Approval, product::Root};
 use spin::Once;
 mod handover;
-pub(super) use handover::handover;
+pub(super) use handover::{handover, poll_bound};
 mod node;
 mod wait;
 pub(super) use node::platform;
@@ -185,7 +185,7 @@ pub(super) fn call(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
     if h == 0 && matches!(op, 22 | 23 | 25..=28 | 30 | 31) {
         return wait::request(bank, op, a, b, c, d).unwrap_or_else(|e| e) as u64;
     }
-    if op == 191 {
+    if matches!(op, 191 | 192) {
         return error(1);
     }
     match (h, op) {
@@ -325,7 +325,7 @@ impl Bank {
             (9, 10, 3) => return error(25),
             (9, 10, 4) => return wait::console_events(a),
             (0, 15, 1..=18) if self.node.is_some() => {}
-            (0, 8 | 9 | 13, 191) if self.node.is_some() => {}
+            (0, 8 | 9 | 13, 191) | (0, 9, 192) if self.node.is_some() => {}
             (0, 8, 4..=6 | 80..=92)
             | (0, 9, 1..=16 | 18..=25 | 28 | 30 | 31 | 34..=37 | 44 | 45 | 47 | 49 | 58 | 63)
             | (0, 12, 1..=10)

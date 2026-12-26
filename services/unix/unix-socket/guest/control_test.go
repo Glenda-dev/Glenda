@@ -21,7 +21,7 @@ func TestControlPair(t *testing.T) {
 	}()
 	var p page
 	p[3], p[4], p[5], p[28], p[29] = 16384, 4, 1, 1000, 1000
-	img := [2048]uint64{0x131434e47, 4, 2046: a.id, 2047: c.id}
+	img := [2048]uint64{0x231434e47, 4, 2046: a.id, 2047: c.id}
 	b := loan{unsafe.Pointer(&img)}
 	c.used = 7
 	if p.control(b) != -16 {

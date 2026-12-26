@@ -34,6 +34,7 @@ func (s *Service) waitAdapter(ctx context.Context, r Request, mem Memory) (Reply
 	q := operation{identity: identity{r.PID, r.TID, r.Handle}, method: r.Method, sender: s.cfg.Local}
 	v := &q.arg
 	n := len(p)
+	var local localVector
 	switch r.Handle {
 	case factoryHandle:
 		if r.Method != 1 || n != 28 || le.Uint32(p[24:]) != 1 {
@@ -41,7 +42,7 @@ func (s *Service) waitAdapter(ctx context.Context, r Request, mem Memory) (Reply
 		}
 		v[0], v[1], v[2] = le.Uint64(p[8:]), le.Uint64(p[16:]), 1
 	case wordHandle, readyHandle:
-		if n != 64 && n != 60 || le.Uint64(p[24:]) != portBase+r.TID || le.Uint64(p[32:]) != 7 || le.Uint64(p[40:]) != areaOffset(r.TID) {
+		if n != 64 && n != 60 && n != 56 || le.Uint64(p[24:]) != portBase+r.TID || le.Uint64(p[32:]) != 7 || le.Uint64(p[40:]) != areaOffset(r.TID) {
 			return denied, nil
 		}
 		size := le.Uint32(p[48:])
@@ -55,7 +56,7 @@ func (s *Service) waitAdapter(ctx context.Context, r Request, mem Memory) (Reply
 		protocol := w.Word
 		if r.Handle == readyHandle {
 			protocol = w.Ready
-			if r.Method != 3 {
+			if r.Method < 1 || r.Method > 3 {
 				return denied, nil
 			}
 		}
@@ -76,6 +77,20 @@ func (s *Service) waitAdapter(ctx context.Context, r Request, mem Memory) (Reply
 			}
 		} else {
 			v[5] = uint64(uint32(c.FD))
+			q.in = c.Input
+			if c.Method != 3 {
+				vector, err := interests(c)
+				if err != nil {
+					return denied, nil
+				}
+				local = localVector{op: c.Operation, asks: vector.low()}
+				observed, err := observeLocal(mem, local.asks)
+				if err != nil {
+					return denied, nil
+				}
+				q.in = append(q.in, observed...)
+				v[6] = uint64(len(observed))
+			}
 		}
 	case portBase + r.TID:
 		switch {
@@ -88,6 +103,14 @@ func (s *Service) waitAdapter(ctx context.Context, r Request, mem Memory) (Reply
 			v[0], v[1] = le.Uint64(p[8:]), le.Uint64(p[16:])
 		case r.Method == 7 && n == 24:
 			v[0], v[1] = le.Uint64(p[8:]), le.Uint64(p[16:])
+			if asks := s.lowVector(r.TID, w.Op{Epoch: v[0], Serial: v[1]}); len(asks) != 0 {
+				observed, err := observeLocal(mem, asks)
+				if err != nil {
+					return denied, nil
+				}
+				q.in = observed
+				break
+			}
 			s.localMu.Lock()
 			for fd, mask := range s.local {
 				ready, e := mem.PollLocal(fd, mask)
@@ -118,6 +141,11 @@ func (s *Service) waitAdapter(ctx context.Context, r Request, mem Memory) (Reply
 	if e != nil {
 		return Reply{}, e
 	}
+	if local.op.Valid() && a.code == 0 && s.cfg.Local == 1 {
+		s.localMu.Lock()
+		s.vectors[r.TID] = local
+		s.localMu.Unlock()
+	}
 	if len(a.out) != 0 && (q.limit != 64 || len(a.out) != 64) {
 		return Reply{}, portal.ErrProtocol
 	}
@@ -137,6 +165,7 @@ type waitRegistry struct {
 	began time.Time
 }
 type waitPort struct {
+	levels               levelVector
 	port                 *w.Port
 	session              w.Session
 	route                w.Route
@@ -166,7 +195,7 @@ func (a *authority) waitCall(ctx context.Context, q operation) answer {
 	reg := &a.waits
 	reg.mu.Lock()
 	defer reg.mu.Unlock()
-	if q.pid != a.cfg.Worker || q.tid > 64 || a.cfg.WaitResult == nil || a.cfg.LoadWord == nil || a.cfg.Peer == nil {
+	if !a.cfg.Admit() || q.pid != a.cfg.Worker || q.tid > 64 || a.cfg.WaitResult == nil || a.cfg.LoadWord == nil || a.cfg.Peer == nil {
 		return fail(2)
 	}
 	if reg.ports == nil {
@@ -303,6 +332,7 @@ func (a *authority) waitCall(ctx context.Context, q operation) answer {
 		}
 		p.acknowledged[p.op], p.ackedClaims[p.claim] = p.claim, p.take
 		p.ticket, p.take, p.claim = nil, w.Op{}, 0
+		p.levels = nil
 		return ok(0)
 	}
 	return fail(1)
@@ -323,6 +353,7 @@ func (a *authority) submitWait(ctx context.Context, p *waitPort, q operation, op
 	le.PutUint64(area, v[2])
 	le.PutUint64(area[8:], v[3])
 	protocol := w.Word
+	var low []byte
 	if q.h == wordHandle {
 		// Only a local platform ticket can refer to a private B page.
 		limit := uint64(256 << 20)
@@ -338,6 +369,26 @@ func (a *authority) submitWait(ctx context.Context, p *waitPort, q operation, op
 			area = append(le.AppendUint64(area, v[6]), q.in...)
 			le.PutUint32(area[24:], 16)
 		}
+	} else if q.method == 1 || q.method == 2 {
+		if v[4] == 0 || v[4] > 1024 || v[5] != 0 || v[6] > FirstFD*16 || v[6]%16 != 0 {
+			return fail(1)
+		}
+		input, output := v[4]*8, v[4]*2
+		if q.method == 2 {
+			output = 3 * ((v[4] + 7) / 8)
+			input = 8 + output
+		}
+		if input+v[6] != uint64(len(q.in)) || input+output > 4000 {
+			return fail(1)
+		}
+		protocol = w.Ready
+		request = request[:56]
+		le.PutUint32(request[52:], uint32(v[4]))
+		le.PutUint32(area[24:], uint32(input))
+		le.PutUint32(area[28:], uint32(output))
+		area = append(area, q.in[:input]...)
+		low = q.in[input:]
+		area = append(area, make([]byte, output)...)
 	} else {
 		if v[4] > 333 || v[4] == 0 || v[5] < FirstFD || v[5] >= FirstFD+64 || q.method != 3 {
 			return fail(1)
@@ -351,21 +402,33 @@ func (a *authority) submitWait(ctx context.Context, p *waitPort, q operation, op
 	}
 	le.PutUint32(request[48:], uint32(len(area)))
 	var cmd w.Command
+	var levels levelVector
 	g := w.Grant{Route: p.route, Area: w.Region{Object: ref(4, 0), Generation: 1, Offset: areaOffset(q.tid), Bytes: area},
 		Check: func(c w.Command) error {
 			if c.Target != q.h || c.Port != portBase+q.tid || c.Memory != 7 || c.Operation != op || c.Offset != areaOffset(q.tid) {
 				return w.Denied
 			}
+			if protocol == w.Ready && q.method != 3 {
+				var err error
+				levels, err = a.captureLevels(c, q.pid, low)
+				if err != nil {
+					return err
+				}
+			}
 			cmd = c
 			return nil
 		},
 		Drain: func() error {
+			if !a.cfg.Admit() || p.route.At.Boot != a.cfg.Peer(p.route.At.Node) {
+				return w.Denied
+			}
 			used := le.Uint32(area[88:])
-			if used > uint32(len(area)-96) {
+			start := 96 + int(le.Uint32(area[24:]))
+			if used > uint32(len(area)-start) {
 				return w.Invalid
 			}
 			if used != 0 {
-				if e := a.cfg.WaitResult(q.tid, 96, area[96:96+used]); e != nil {
+				if e := a.cfg.WaitResult(q.tid, uint64(start), area[start:start+int(used)]); e != nil {
 					return e
 				}
 			}
@@ -380,8 +443,15 @@ func (a *authority) submitWait(ctx context.Context, p *waitPort, q operation, op
 	}
 	if fresh {
 		p.ticket, p.op, p.command = t, op, cmd
+		p.levels = levels
+		if levels != nil {
+			for _, key := range levels.low() {
+				fd := uint32(key)
+				a.cfg.Log("GLENDA:WEB mixed peer=%d tid=%d serial=%d method=%d fd=%d logical=%d", q.sender, q.tid, op.Serial, q.method, fd, levels[fd].logical)
+			}
+		}
 		a.cfg.Log("GLENDA:NGINX registered peer=%d tid=%d epoch=%d serial=%d target=%d method=%d", q.sender, q.tid, op.Epoch, op.Serial, q.h, q.method)
-		if protocol == w.Word {
+		if protocol == w.Word || levels != nil {
 			if e = a.progress(ctx, p, q, now); e != nil && e != control.ErrAgain {
 				a.cfg.Log("GLENDA:NGINX pending tid=%d op=%v error=%v", q.tid, op, e)
 			}
@@ -395,6 +465,9 @@ func (a *authority) progress(ctx context.Context, p *waitPort, q operation, now 
 	}
 	c := p.command
 	if c.Protocol == w.Ready {
+		if c.Method != 3 {
+			return a.levelStep(ctx, p, q, now)
+		}
 		return a.readyStep(ctx, p, q, now)
 	}
 	x := wordMapping(a)

@@ -18,7 +18,7 @@ func TestControlSignalImage(t *testing.T) {
 	for i := 2; i <= 5; i++ {
 		signalThreads[i] = signalThread{owner: uint64(min(i, 3)), mask: uint64(i)}
 	}
-	img := [2048]uint64{0x131434e47, 4}
+	img := [2048]uint64{0x231434e47, 4}
 	var pin runtime.Pinner
 	pin.Pin(&img)
 	defer pin.Unpin()

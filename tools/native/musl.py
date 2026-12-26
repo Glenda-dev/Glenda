@@ -86,7 +86,7 @@ replace("src/thread/pthread_create.c","ret = __clone((c11 ? start_c11 : start), 
 replace("src/thread/pthread_create.c","__syscall(SYS_set_tid_address, &args->control);","a_store(&args->control,0); __wake(&args->control,1,1);")
 replace("ldso/dynlink.c",'env_path = getenv("LD_LIBRARY_PATH");','env_path = 0;')
 replace("ldso/dynlink.c",'env_preload = getenv("LD_PRELOAD");','env_preload = 0;')
-for source, dest in [("platform.c","src/env/glenda.c"),("movable.h","src/env/movable.h"),("complex.c","src/complex/glenda.c"),("bootstrap.c","ldso/dlstart.c")]:
+for source, dest in [("platform.c","src/env/glenda.c"),("movable.h","src/env/movable.h"),("levels.h","src/env/levels.h"),("complex.c","src/complex/glenda.c"),("bootstrap.c","ldso/dlstart.c")]:
     shutil.copyfile(overlay/source,tree/dest)
 (tree/"config.mak").write_text(f"""ARCH={arch}
 CC=clang {flags}

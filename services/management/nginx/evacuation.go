@@ -52,14 +52,32 @@ func (a *authority) libcWaiting() bool {
 		return !done || protocol == w.Ready && p.claim != 0
 	}
 	ready := reg.ports[a.cfg.Worker]
-	if !pending(ready, w.Ready, 3) || !pending(reg.ports[a.cfg.Worker+2], w.Word, 1) {
+	mixed := pending(ready, w.Ready, 1)
+	if (!mixed && !pending(ready, w.Ready, 3)) || !pending(reg.ports[a.cfg.Worker+2], w.Word, 1) {
 		return false
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	ep := a.fds[uint32(ready.command.FD)]
 	first := a.pressure.first
-	if ep == nil || ep.kind != epoll || first == nil || !first.limited() {
+	if first == nil || !first.limited() {
+		return false
+	}
+	if mixed {
+		if _, done := ready.ticket.Query(); done {
+			return false
+		}
+		var local, remote bool
+		for fd, src := range ready.levels {
+			if src.ask&1 == 0 {
+				continue
+			}
+			local = local || fd < FirstFD && src.logical != 0
+			remote = remote || fd >= FirstFD && src.description == first
+		}
+		return local && remote
+	}
+	if ep == nil || ep.kind != epoll {
 		return false
 	}
 	for key, item := range ep.watches {

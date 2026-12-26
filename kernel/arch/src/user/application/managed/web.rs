@@ -25,6 +25,38 @@ fn slot(tid: u64) -> MutexGuard<'static, Option<Call>> {
     SLOTS[(tid - 1) as usize].lock()
 }
 
+// Local-only arrays must stay on the resident path, where a blocking
+// request can park. A forwarded file call cannot own a scheduler wait.
+fn remote_vector(p: &[u64; 32]) -> bool {
+    if p[4] == 2 {
+        if p[5] != 52 || p[8] == 0 || p[8] > 128 {
+            return false;
+        }
+        let mut rows = [0u64; 128];
+        return copy_user(p[1], false, p[7], rows.as_mut_ptr() as u64, p[8] * 8)
+            && rows[..p[8] as usize]
+                .iter()
+                .any(|v| (128..192).contains(&(*v as u32)));
+    }
+    let n = p[7] as u32;
+    if p[5] != 56 || !(129..=1024).contains(&n) {
+        return false;
+    }
+    let bits = u64::MAX >> (192 - n.min(192));
+    for i in 7..10 {
+        let set = (p[i] >> 32) | (p[i + 1] << 32);
+        let mut word = 0u64;
+        if set != 0
+            && let Some(high) = set.checked_add(16)
+            && copy_user(p[1], false, high, core::ptr::addr_of_mut!(word) as u64, 8)
+            && word & bits != 0
+        {
+            return true;
+        }
+    }
+    false
+}
+
 fn selected(p: &[u64; 32]) -> bool {
     let fd = p[7] as u32;
     let remote = (128..192).contains(&fd);
@@ -38,8 +70,9 @@ fn selected(p: &[u64; 32]) -> bool {
         (9, 3..=13) => remote,
         (5, 3 | 23) => true,
         (5, 1 | 2 | 4 | 6 | 8 | 9 | 11 | 12 | 14 | 15) => remote,
-        (8, 1) => p[5] == 20 && p[8] & 0x800 != 0,
-        (8, 2..=6 | 10) => true,
+        (8, 1) => p[1] == 3 && p[5] == 20 && p[8] & 0x800 != 0,
+        (8, 2 | 3) => p[1] == 3 && remote_vector(p),
+        (8, 4..=6 | 10) => true,
         (6, 1 | 3) if p[1] == 3 => motion::forward_maps(),
         (8, 7) if p[1] == 3 => motion::forward_words(),
         (46..=48 | 0x20001..=0x20040, _) if p[1] == 3 => motion::forward_ports(),
@@ -271,14 +304,25 @@ pub(super) fn command(app: &Process, op: u64, a: u64, b: u64, c: u64, d: u64) ->
             slot(q.slot).as_mut().unwrap().local = true;
             0
         }
-        0x246 if b < 128 && c <= u32::MAX as u64 && d == 0 => {
+        0x246 if b < 128 && c <= u32::MAX as u64 && d <= 1 => {
             let Some(q) = lookup(a) else {
                 return errno(116);
             };
+            if d == 1 {
+                if q.p[1] != 3
+                    || !motion::forward_ports()
+                    || !(q.p[6] == 47 && matches!(q.p[4], 1 | 2)
+                        || (q.p[6], q.p[4]) == (0x20000 + q.p[2], 7))
+                {
+                    return errno(13);
+                }
+                return threads::as_caller(q.slot, || Ok(resident::poll_bound(b, c)))
+                    .unwrap_or_else(|e| fail(e));
+            }
             let interest = q.p[1] == 3
                 && motion::forward_ports()
                 && ((q.p[6], q.p[4]) == (47, 3) || (q.p[6], q.p[4]) == (0x20000 + q.p[2], 7));
-            if (q.p[6], q.p[4]) != (8, 6) && !interest {
+            if !matches!((q.p[6], q.p[4]), (8, 2 | 3 | 6)) && !interest {
                 return errno(13);
             }
             threads::as_caller(q.slot, || Ok(resident::call(9, 21, b, c, 0, 0)))

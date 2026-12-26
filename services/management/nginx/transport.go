@@ -51,7 +51,7 @@ func binding(k identity) portal.Binding {
 		b.Methods = []uint32{1, 2, 3}
 	case readyHandle:
 		b.Protocol = "glenda.wait.Ready@1.0.0"
-		b.Methods = []uint32{3}
+		b.Methods = []uint32{1, 2, 3}
 	case factoryHandle:
 		b.Protocol = "glenda.event.PortFactory@1.0.0"
 		b.Methods = []uint32{1}

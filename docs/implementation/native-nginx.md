@@ -53,12 +53,12 @@ python3 -B tests/native/report.py "$work/native" > "$work/single.json"
 | C1 | [四片类型视图](./native-views.json)、动态依赖与实际加载、131 个 UnixError、每片 218 个头文件 | 每项导出符号的运行时行为，及服务绑定实时消费视图摘要 |
 | C2 | pthread 夹具的 errno、TSD、取消清理和 once 重试，四片跨机清理一次、TSD 析构两轮 | 全部清理阶段中断与恢复 |
 | C3 | 单机和跨机 ERRORCHECK 重入 EDEADLK、异主 EPERM、原主解锁 | 多次往返和进程共享锁 |
-| C4 | 跨机条件唤醒、取消和重获锁，跨机 Word/Ready 登记及服务级队列重排 | 跨归属重排与取消、超时的实机交错 |
+| C4 | 跨机条件唤醒、取消和重获锁，跨机 Word/Ready 登记及服务级队列重排 | 跨归属重排与取消、超时同时发生的系统试次 |
 | C5 | 取消 join、竞争 detach，160 次 join 和 160 次 detach 重建，父 Port 保持期间连续更换 160 个子拥有者 | 长期未结记录的全量审计 |
 | C6 | master fork、子 worker 建线程、异步文件及共享打开对象 | 任意映射组合的完整审计 |
 | C7 | [fork.c](../../tests/native/fork.c) 对持锁、禁止转移资源及未知 DSO 拒绝，安全时子进程分配、建线程、装库及写标准流，父线程继续 | 更广泛 DSO 合同 |
-| C8 | 单机及跨机 sigsuspend 与处理器，接管时核验处置和掩码，待决或活跃时否决 | 所有切点的信号 serial 实机追踪 |
-| C9 | 单机及跨机 eventfd 两种模式、边沿及别名，Nginx 跨机 eventfd 回送，服务级已取未交付 | 已领未确认时的两种模式实机交接 |
+| C8 | 单机及跨机 sigsuspend 与处理器，接管时核验处置和掩码，待决或活跃时否决 | 全部切点的信号序号追踪 |
+| C9 | 单机及跨机 eventfd 两种模式、边沿及别名，Nginx 跨机 eventfd 回送，四片已领未确认交接与原号复用 | 任意服务关闭或失联时的完整收尾 |
 | C10 | limits 夹具验证 main 返回、exit、_Exit、最后一次 pthread_exit 和 wait 状态 | 各阶段的故障中断 |
 | C11 | 内存及 FD 耗尽、过大 TLS、Port 再利用、配额前置拒绝 | 所有资源在已受理各阶段耗尽和回收 |
 
@@ -188,6 +188,8 @@ LoongArch64 和 RV64 在小文件、sendfile on、c=4 下分别观察到 38.01 �
 
 ### 原生 TCP、Port 与管道
 
+这里的四片和三机试次均为 QEMU 全系统仿真，未使用物理板卡。
+
 [Port 四片结果](./native-libc-port.json)记录了两条普通 TCP 连接。A 对第一条连接用 MSG_PEEK 看到 3 字节，随后 MSG_WAITALL 实际读取 3 字节。第二次读因 EAGAIN 进入 W6。交接前后由 B 核验同一 TCP 对象、等待号和路由代次。客户端确认 A 与对应 RNIC 进程都退出，才补发 6 字节。B 继续请求余下 6 字节，应用核对全部 9 字节。随后以容量 1 的 Port 连做两轮重复登记、满额拒绝、重复取消和原批复取，并验证迟到的首轮 ACK 不改变第二轮结果。后者用测试专用 libc 副本调用正式接口。
 
 [管道四片结果](./native-libc-pipe.json)沿用上述检查。W1 在 B 的高号描述符域创建非阻塞管道，核验工作进程、描述符权限和端点方向。A 先复制两端并关闭原号，以 W2 核验可写，再写 100 和 4096 字节。第二笔 4096 字节原子写必须得到 EAGAIN，5000 字节写只接纳 3996 字节。A 退出后 B 从同一队列读出 100 和 8092 字节，逐字节核验原内容，追加 5 字节并验证最后一个写端关闭后的 EOF。此项只覆盖 B 既有队列，低号本地管道不做跨机导入。
@@ -209,6 +211,29 @@ python3 -B tests/cluster/libc_move.py --matrix --pipe target/v1/evidence/pipe1-{
 python3 -B tests/cluster/libc_move.py --matrix --maps target/v1/evidence/claim2-{x86_64,aarch64,riscv64,loongarch64}
 ```
 
+### 原号复用与 stdio 预读
+
+[四片 QEMU 复核](./native-libc-reuse.json)在原描述符上登记事件后，保留别名并关闭原号，再用新 eventfd 取得相同编号。A 上的 MOD 不能命中旧对象，另一次 ADD 成功，同一别名在 poll 向量中出现两次，各自得到 POLLIN。B 在旧别名、新对象与显式重设后依次获得三个不同的 64 位用户值。信号量模式 eventfd 第一笔读后计数仍为正，此时没有新的可读边沿。
+
+同一夹具调用 musl 的 fread。FILE 持有 100 字节的预读区，另有 8 字节供回退使用。第一次请求 1 字节，上游 `__stdio_read` 通过 F1 在管道中实际消耗 100 字节。测试专用 [stdio 插桩](../../tests/native/stdio-cut.h)在 F1 返回、文件游标与用户缓冲区尚未更新时检查哨兵并停放。B 恢复后继续执行原 libc 代码，先交付 1 字节，再用 fread 取得 99 字节。后续另外读出 8092 字节和 5 字节，逐字节核对。F1 在停点前已经结清，跨机未确认的是同时持有的 W6 批次。此处验证了 libc 的预读缓冲区、栈和用户指针，没有验证任意在途 F1 都能迁移。
+
+```sh
+python3 -B tests/cluster/libc_move.py --matrix --reuse target/v1/evidence/reuse1-{x86_64,aarch64,riscv64,loongarch64}
+```
+
+### W2、W3 和可移动的就绪等待
+
+[零超时四片结果](./native-libc-select.json)和[非零超时四片结果](./native-libc-levels.json)来自三台 QEMU 全系统仿真。A 在原生进程中发起两次 Ready.1 和两次 Ready.2。B 在 A 和 A 的 RNIC 进程退出后对复用的编号再发起各一次。检查项包括 poll 中重复条目各自计数、select 三个位集、超时清空、无效描述符返回 EBADF 时保留原位集。每次复核都按线程和 epoch 检查 B 的登记序号严格递增。这两个试次在移交时保留的是先前的 W6 批次，未在迁移中挂起 Ready.1 或 Ready.2。
+
+```sh
+python3 -B tests/cluster/libc_move.py --matrix --select target/v1/evidence/select1-{x86_64,aarch64,riscv64,loongarch64}
+python3 -B tests/cluster/libc_move.py --matrix --levels target/v1/evidence/levels1-{x86_64,aarch64,riscv64,loongarch64}
+```
+
+原生 musl 只在当前线程已取得迁移授权且等待会话已发布时才为非零超时的高号等待使用 Ready.1 或 Ready.2。低号观察值由调用方沿原授权取得，在同一份请求中携带 FD、掩码、就绪位和逻辑打开编号。B 按原号和打开身份核验，保留重复项的独立位置。单独的本地等待继续走 W2 或 W3。带临时信号掩码的跨机等待和任意低号管道导入仍未覆盖。
+
+树内 GNC1 版本 2 在 16 KiB 快照中增加逻辑打开号高水位和描述符对应的打开身份。别名沿用相同编号，编号最大为 0x7fffffff，耗尽后拒绝分配。接收方拒绝旧快照和代次倒退。两端内核、三个 Unix 模块及 Go 来宾需要一起更新，公开 Native ABI 和 Wait IDL 保持不变。
+
 ## 故障与否决
 
 ### 单机管道与流
@@ -219,12 +244,17 @@ PID 2 把管道读端经 SCM_RIGHTS 发给 PID 1，写入的 100 字节和管道
 
 [新增 W3 的单机四片复核](./native-io-select.json)每片 81 次请求。增加零超时 select、pselect 的三个集合与 EBADF 保持输入集合检查。单机原始日志可运行 `python3 -B tests/native/io_report.py target/v1/evidence/select-1-run` 复核。
 
+[第二组 W3 单机试次](./native-io-signal.json)在 QEMU 四种 ISA 分别启动，AArch64、RV64、LoongArch64 各 98 次请求，x86_64 为 100 次。先屏蔽并发送 SIGUSR1，将空管道读端放入 pselect，临时切换到原掩码，信号处理器执行一次。返回 EINTR 后核对原位集、屏蔽状态和用户 timespec 不变。下一次 select 以 100 ms 超时返回 0，在 nfds=64 边界保留未授权写回的第 65 位。写入一字节后，再次执行 pselect 得到可读并复核掩码。首轮测试误把 write 的期望返回值写成 0，改为 1 后重新构建。运行 `python3 -B tests/native/io_report.py --signal target/v1/evidence/select-3-run` 可核验信号和正常退出顺序。
+
+[原号复用的 QEMU 四片复核](./native-io-reuse.json)在上述信号检查后启动两个线程，分别等待 select 和 poll。每次主线程用一次 dup2 把空 eventfd 的编号替换成值为 7 的新对象。旧 select 返回 EBADF，原位集不变；旧 poll 返回 POLLNVAL。新对象的 7 均由主线程读回，两个等待线程都正常退出。运行 `python3 -B tests/native/io_report.py --reuse target/v1/evidence/select-4-run` 复核。
+
 ```sh
 tools/native/make-root.sh "$sdk" "$root" io
 ./glenda --offline --config riscv64-uefi-base image --release --rootfs "$root" --image-dir "$media"
 python3 -B tests/native/system.py "$media/glenda.img" --report "$report" --timeout 65 --status 0 \
   --expect 'IO datagram zero peek trunc' --expect 'IO stream waitall 3+3 eof=2 sender reaped' \
-  --expect 'IO select pselect eof invalid' --expect 'IO pipe rights 100 eof=0 poll invalid'
+  --expect 'IO select pselect eof invalid' --expect 'IO pipe rights 100 eof=0 poll invalid' \
+  --expect 'IO select timeout boundary64 EINTR restored' --expect 'IO poll select dup2 stale generation'
 ```
 
 ### Nginx 动态模块与装载路径

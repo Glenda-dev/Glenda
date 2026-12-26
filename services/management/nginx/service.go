@@ -82,6 +82,7 @@ type Service struct {
 	remote    transport
 	localMu   sync.Mutex
 	local     map[int32]uint32
+	vectors   [65]localVector
 }
 type identity struct{ pid, tid, h uint64 }
 type operation struct {
@@ -161,6 +162,7 @@ const (
 )
 
 type descriptor struct {
+	closed           bool
 	end              *pipeEnd
 	epollOwner       uint64
 	capped, frozen   bool
@@ -281,6 +283,7 @@ func (a *authority) close(ctx context.Context, fd uint32, d *descriptor) answer 
 			return ok(0)
 		}
 	}
+	d.closed = true
 	// Aliases keep registrations alive even after the original number is reused.
 	for _, x := range a.fds {
 		for key := range x.watches {

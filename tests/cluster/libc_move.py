@@ -165,7 +165,8 @@ def verify_maps(a, b):
     return dict(result, addresses=offsets)
 
 
-def audit(folder, stack=False, tsd=False, stream=False, port=False, pipe=False, claim=False, maps=False, reuse=False, select=False):
+def audit(folder, stack=False, tsd=False, stream=False, port=False, pipe=False, claim=False, maps=False, reuse=False, select=False, levels=False, mixed=False, pending=False):
+    mixed |= pending
     """Replay the signed-product and application evidence without a guest."""
     import json
 
@@ -190,6 +191,51 @@ def audit(folder, stack=False, tsd=False, stream=False, port=False, pipe=False, 
     if {str(k): v for k, v in verify(a, b).items()} != run["waits"]:
         raise RuntimeError("different original wait")
     extra = {}
+    if levels or mixed:
+        first, after = b"Ready poll select duplicates timeout", b"Ready poll select stale fd"
+        if (a.count(first) != 1 or b.count(after) != 1 or first in b or after in a
+                or not a.index(first) < a.index(b"C9 reused number")
+                or not b.index(b"Port full cancel") < b.index(after) < b.index(b"C9 old new")):
+            raise RuntimeError("missing Ready vector results")
+        notices = re.findall(rb"GLENDA:NGINX registered peer=([12]) tid=3 epoch=(\d+) serial=(\d+) target=47 method=([12])\b", b)
+        source, target = ("1122121", "12112") if mixed else ("1122", "12")
+        if pending:
+            source += "1"
+        expected = [(peer, method.encode()) for peer, seq in [(b"1", source), (b"2", target)] for method in seq]
+        if ([(sender, method) for sender, _, _, method in notices] != expected
+                or len({epoch for _, epoch, _, _ in notices}) != 1
+                or [int(op) for _, _, op, _ in notices] != sorted({int(op) for _, _, op, _ in notices})):
+            raise RuntimeError("wrong Ready publication or duplicate acceptance")
+        extra["levels"] = [dict(peer=int(peer), serial=int(op), method=int(method))
+                           for peer, _, op, method in notices]
+        if mixed:
+            before, after = b"GLENDA:LIBC Ready mixed before", b"GLENDA:LIBC Ready mixed after"
+            if a.count(before) != 1 or b.count(after) != 1 or before in b or after in a:
+                raise RuntimeError("missing mixed poll/select")
+            rows = re.findall(rb"GLENDA:WEB mixed peer=([12]) tid=3 serial=(\d+) method=([12]) fd=(\d+) logical=(\d+)\b", b)
+            identities = {int(fd): int(key) for _, _, _, fd, key in rows}
+            if (len(identities) != 2 or len(set(identities.values())) != 2 or 1 not in identities
+                    or not all(0 < key <= 0x7fffffff and 0 < fd < 128 for fd, key in identities.items())):
+                raise RuntimeError("bad console or control identity")
+            expected_rows = []
+            for i, (peer, _, serial, method) in enumerate(notices[4:7] + notices[len(source):len(source)+3]):
+                for fd in ([max(identities)] if i % 3 == 2 else sorted(identities)):
+                    expected_rows.append((peer, serial, method, str(fd).encode(), str(identities[fd]).encode()))
+            if pending:
+                peer, epoch, serial, method = notices[7]
+                if run["waits"]["3"] != [int(epoch), int(serial)]:
+                    raise RuntimeError("different mixed waiter")
+                fd = max(identities)
+                expected_rows.append((peer, serial, method, str(fd).encode(), str(identities[fd]).encode()))
+                marker = b"GLENDA:WEB mixed-ready tid=3 serial=" + serial + b" sender=2 method=1"
+                if (b.count(marker) != 1 or not b.index(b"released tcp=") < b.index(marker)
+                        < b.index(b"GLENDA:LIBC S10 waitall=3+6")):
+                    raise RuntimeError("mixed waiter finished outside handover")
+                extra["pending"] = int(serial)
+            if sorted(rows) != sorted(expected_rows):
+                raise RuntimeError("mixed waits changed identity or order")
+            extra["mixed"] = identities
+        select = True
     if select:
         orig, after = b"W3 select read=1 write=2 except=0", b"W3 pselect preserved EBADF"
         if (a.count(orig) != 1 or b.count(after) != 1 or orig in b or after in a
@@ -203,20 +249,24 @@ def audit(folder, stack=False, tsd=False, stream=False, port=False, pipe=False, 
         events = b"GLENDA:LIBC C9 old new rearmed cookies"
         if (a.count(alias) != 1 or alias in b or events in a or b.count(events) != 1 or
                 b.count(b"GLENDA:LIBC C9 semaphore no new edge") != 1 or
-                not a.index(alias) < a.index(b"C9 armed claim") or
+                not a.index(alias) < a.index(b"C9 mixed armed" if pending else b"C9 armed claim") or
                 not b.index(b"Port full cancel") < b.index(events) < b.index(b"new page and thread")):
             raise RuntimeError("descriptor reuse across handover")
-        held, done = b"GLENDA:LIBC fread saved 100 user 0", b"GLENDA:LIBC fread delivered 1+99"
-        if (a.count(held) != 1 or b.count(done) != 1 or done in a or held in b
-                or not a.index(b"C9 armed claim") < a.index(held) < a.index(b"ready-to-stop node=1")
-                or not b.index(b"C9 batch=2") < b.index(done) < b.index(b"pipe 100+8092")):
-            raise RuntimeError("stdio prefix delivery")
-        extra["stdio"] = dict(saved=100, delivered=[1,99])
+        if not pending:
+            held, done = b"GLENDA:LIBC fread saved 100 user 0", b"GLENDA:LIBC fread delivered 1+99"
+            if (a.count(held) != 1 or b.count(done) != 1 or done in a or held in b
+                    or not a.index(b"C9 armed claim") < a.index(held) < a.index(b"ready-to-stop node=1")
+                    or not b.index(b"C9 batch=2") < b.index(done) < b.index(b"pipe 100+8092")):
+                raise RuntimeError("stdio prefix delivery")
+            extra["stdio"] = dict(saved=100, delivered=[1,99])
         extra["reuse"] = True
         maps = True
     if maps:
         extra["mapping"] = verify_maps(a, b)
-        claim = True
+        if pending:
+            pipe = True
+        else:
+            claim = True
     if claim:
         extra["claim"] = verify_claim(a, b)
         pipe = True
@@ -281,9 +331,12 @@ if __name__ == "__main__":
     parser.add_argument("--maps", action="store_true", help="also check both layout journals and affected pages")
     parser.add_argument("--reuse", action="store_true", help="also check aliases, reused numbers and rearming")
     parser.add_argument("--select", action="store_true", help="include W3 counts and invalid descriptor handling")
+    parser.add_argument("--mixed-pending", action="store_true", help="verify transfer of pending TCP/control poll instead of claimed W6")
+    parser.add_argument("--mixed", action="store_true", help="verify low and high identities before and after evacuation")
+    parser.add_argument("--levels", action="store_true", help="include nonzero timeout Ready.1 and Ready.2")
     options = parser.parse_args()
     reports = [audit(d, options.stack, options.tsd, options.stream, options.port,
-                     options.pipe, options.claim, options.maps, options.reuse, options.select) for d in options.folders]
+                     options.pipe, options.claim, options.maps, options.reuse, options.select, options.levels, options.mixed, options.mixed_pending) for d in options.folders]
     if options.matrix:
         arches = {"x86_64", "aarch64", "riscv64", "loongarch64"}
         if len(reports) != 4 or {r["arch"] for r in reports} != arches:

@@ -23,9 +23,9 @@ pub(in super::super) fn handover(
     let loan = bank.loan as *mut u8;
     if mode == 1 {
         buf.fill(0);
-        buf[..8].copy_from_slice(&0x131434e47u64.to_le_bytes());
+        buf[..8].copy_from_slice(&0x231434e47u64.to_le_bytes());
         buf[8..16].copy_from_slice(&stage.to_le_bytes());
-    } else if buf[..8] != 0x131434e47u64.to_le_bytes() || buf[8..16] != stage.to_le_bytes() {
+    } else if buf[..8] != 0x231434e47u64.to_le_bytes() || buf[8..16] != stage.to_le_bytes() {
         return Err("Unix control state version");
     }
     // SAFETY: The local caller's buffer is distinct from the leaf loan.
@@ -55,4 +55,14 @@ pub(in super::super) fn handover(
         core::ptr::write_bytes(loan, 0, buf.len());
     }
     result
+}
+
+pub(in super::super) fn poll_bound(fd: u64, mask: u64) -> u64 {
+    let Some(bank) = BANK.get() else {
+        return super::error(38);
+    };
+    if bank.node.is_none() || bank.owner.load(Relaxed) != 0 || fd >= 128 || mask > u32::MAX as u64 {
+        return super::error(13);
+    }
+    bank.forward(0, 9, 192, [fd, mask, 0, 0])
 }

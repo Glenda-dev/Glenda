@@ -205,6 +205,9 @@ int main(void) {
   }
   file_limit();
   NOTE("P17 worker 192");
+#ifdef GLENDA_TEST_MIXED
+  control_fd=pair[0];
+#endif
   CHECK(!pthread_key_create(&key, on_exit_key));
   int listener = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0);
   struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(8080)};
@@ -292,6 +295,11 @@ int main(void) {
   memset(input, 0, sizeof input);
   CHECK(!fcntl(one, F_SETFL, 0));
   NOTE("S10 peek=3");
+#ifdef GLENDA_TEST_PENDING
+  extern void glenda_arm_pending(int);
+  glenda_arm_pending(control_fd);
+  NOTE("C9 mixed armed");
+#endif
 #ifdef GLENDA_TEST_CLAIM
   extern void glenda_arm_claim(int, int);
   extern int glenda_claim_stage(void);

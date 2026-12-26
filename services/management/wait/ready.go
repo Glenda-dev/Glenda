@@ -128,6 +128,10 @@ func (t *Ticket) ReadyStep(resolve Resolve, ep *Epoll, now uint64, cancel bool) 
 			x.Ready = InvalidFD
 		} else {
 			events, gen := x.source.Inspect()
+			if c.Method == 2 && events&InvalidFD != 0 {
+				t.settle(failure(9), 0)
+				return nil
+			}
 			if gen == 0 || gen < x.SourceGen {
 				return Stale
 			}

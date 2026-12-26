@@ -48,6 +48,7 @@ type fd struct {
 	cloexec bool
 }
 type description struct {
+	logical                                                                     uint32
 	generation, refs, kind, inode, offset, flags, owner, parent, lock, pathNode uint64
 	revoked                                                                     bool
 }
@@ -156,6 +157,7 @@ func (t *task) install(num, kind, inode, flags, owner uint64) uint64 {
 		if o.refs == 0 && o.generation < (1<<48)-1 {
 			edgeSets[i] = 0
 			o.generation++
+			o.logical = 0
 			o.revoked = false
 			o.refs = 1
 			o.kind = kind
@@ -463,6 +465,27 @@ func Entry(op, arg uint64) uint64 {
 			return invalid
 		}
 		return p.hangupTerminal()
+	}
+	if op == 192 && p[500] == nativeVolume {
+		if a >= limit || t.files[a].index == 0 {
+			return 32
+		}
+		o := &objects[t.files[a].index]
+		if o.revoked {
+			return 32
+		}
+		if !(a < 3 && o.kind == console && o.inode == devConsole || o.kind == socketKind && o.owner == 2 && o.pathNode == 0) {
+			return notImplemented
+		}
+		key := o.logicalOpen()
+		if key == 0 {
+			return ^uint64(74)
+		}
+		result := t.poll(p, a, b, waiter)
+		if int64(result) < 0 {
+			return result
+		}
+		return key<<32 | result&0xffffffff
 	}
 	if op == 191 && p[500] == nativeVolume {
 		return p.controlState()
