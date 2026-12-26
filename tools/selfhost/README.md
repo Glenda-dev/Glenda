@@ -55,7 +55,35 @@ python3 -B tools/selfhost/rebuild.py aarch64 --memory-mib 20480 \
 
 初始卷含 Alpine、签名仓库镜像与外部依赖。首次构建要求来宾通过 apk 安装 Git 和工具链，请保留 `volume.py` 的默认安装行为。`--preinstall` 只供快速开发测试。来宾经 HTTPS 直接克隆 GitHub，核对远端、提交、干净工作树及 Git 对象。宿主预检之后分支若前移，来宾会从同一远端按已核对的提交取回源码。
 
-引导控制台只负责准备网络、安装 SSH 服务所需的软件和关机。实际源码获取和长时间编译走 SSH。QEMU 只转发宿主回环端口，客户端校验本次生成的主机公钥。`--show-ssh` 在终端输出临时登录命令，可在另一终端运行 `ps`、`df -h /` 和 `tail`。构建期间不要改动源码、密钥或构建输出。会话结束后删除临时登录材料。独立操作一台测试机可用 [OpenSSH 或 Dropbear](../../tests/ssh/README.md)。
+引导控制台负责准备网络、校验两个签名索引、用 apk 安装 Dropbear 及其依赖、建立一次性授权和关机。工具链安装、库存核对、源码获取和长时间编译走 SSH。QEMU 只转发宿主回环端口，客户端校验本次生成的主机公钥。`--show-ssh` 在终端输出临时登录命令，可在另一终端运行 `ps`、`df -h /` 和 `tail`。构建期间不要改动源码、密钥或构建输出。会话结束后删除临时登录材料。独立操作一台测试机可用 [OpenSSH 或 Dropbear](../../tests/ssh/README.md)。
+
+首次克隆遇到连接重置、DNS 解析失败或连接超时时，可在原有 900 秒内最多重试两次。任何残留的源码目录都会阻止再次克隆。不会自动删除部分检出，也不会在续建中重试。`git.log` 保留之前尝试的诊断。
+
+`apk-ssh.json` 将工具链事务和清单绑定到本次 QEMU 启动及授权完成时的控制台摘要。老式全串口安装仍按原命令核对。`e2fsck -fn` 即便在跳过日志恢复时也可能退出 0。构建器和复核器都会检查输出并拒绝这种卷。块设备报错或关机失败时保留原盘及私有日志，禁止将其计作有效构建。构建失败后若关机也失败，报告同时保留构建退出码和 `shutdown_failed`。
+
+### 单独复核 SSH 安装和同盘重启
+
+[十二次引导的记录](../../docs/implementation/apk-ssh-results.json)来自 `b7b50b5` 的通用启动盘和更新后的宿主安装器。每个组合使用独立的 4 GiB 卷和 12 GiB 内存。首次启动通过签名索引和 apk 安装 Dropbear 等四个包，再在 SSH 中安装其余工具。三架构的 Linux 工具链各新增 102 个包。Glenda 工具链在 ARM64、RV64、AMD64 各新增 134、133、134 个包。六次重启都没有新增包。来宾在两次启动中都执行了 Git 和对应的 Make 或 rustc，关机后检查安装数据库和临时授权清理。
+
+从仓库根目录使用已准备的固定版本镜像与工具链包运行以下命令。此测试单独覆盖安装，不编译源码。回放要求同一批包、引导盘、原始目录及其同名日志。工作卷在测试结束后删除，数据库摘要和清理结果仅在运行时从盘上读取。
+
+```sh
+set -eu
+umask 077
+OUT=$(mktemp -d)
+IMAGE=$PWD/target/selfhost-dev/g36
+REV=b7b50b5aadebe64c69b9a794e846cd69b523bb31
+for arch in aarch64 riscv64 x86_64; do
+    for workload in glenda linux; do
+        dir="$OUT/$arch-$workload"
+        python3 -B tests/selfhost/install_ssh.py "$arch" --image "$IMAGE" --commit "$REV" \
+            --workload "$workload" --output "$dir" > "$dir.log" 2>&1
+    done
+done
+python3 -B tests/selfhost/install_ssh.py --image "$IMAGE" --commit "$REV" --replay "$OUT"
+```
+
+### 编译与导出
 
 [guest-build.sh](guest-build.sh)从 APK 的 Rust 源码构建所选目标的 core、alloc、compiler_builtins。使用 Alpine 的原生 rustc 和 Cargo，以 `RUSTC_BOOTSTRAP=1` 开启 build-std。目标私有 sysroot 与原生库分开。随后按需编译 GenFw、树内构建程序、内核、EFI 程序、22 个 Go 服务和两份 C++ 驱动。签名密钥由来宾创建。默认要求全部三架构，也可用 `--targets aarch64` 选择单一目标做排查。
 

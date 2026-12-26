@@ -94,6 +94,49 @@ def boot(directory, arch, product=None, *, allow_interruption=False):
     return launch, result, alpine.read(directory/"input.json"), serial
 
 
+def package_evidence(directory, rec, inputs, serial):
+    """A new bootstrap cannot be replayed as a legacy all-serial install."""
+    arch, resume = rec["arch"], rec["resume"]
+    verify = "apk verify " + " ".join(rebuild.indexes(arch))
+    rebuild.verified(invocation(inputs, serial, verify), arch)
+    path = directory/rebuild.SSH_LOG
+    commands = [row["data"].split("; printf ", 1)[0] for row in inputs]
+    if rebuild.BOOTSTRAP not in commands and "apk_ssh_sha256" not in rec and not os.path.lexists(path):
+        return package_log(invocation(inputs, serial, rebuild.APK))
+
+    require("apk_ssh_sha256" in rec and path.is_file() and not path.is_symlink(),
+            "missing SSH package evidence")
+    hashed(path, rec["apk_ssh_sha256"])
+    log = alpine.read(path)
+    end = log["serial_bytes"]
+    require(type(end) is int and 0 < end <= len(serial), "invalid SSH serial boundary")
+    expected = rebuild.apk_record(directory, serial[:end], rec, log["steps"])
+    require(path.read_bytes() == json.dumps(expected, sort_keys=True).encode() + b"\n",
+            "wrong SSH package binding")
+    require([c for c in commands if c.startswith("apk ")] == [verify, rebuild.BOOTSTRAP]
+            and commands.count(rebuild.PRISTINE) == int(not resume), "ambiguous installation")
+    if not resume:
+        invocation(inputs, serial, rebuild.PRISTINE)
+        require(commands.index(verify) < commands.index(rebuild.PRISTINE) < commands.index(rebuild.BOOTSTRAP),
+                "late initial-volume check")
+    daemon = rebuild.daemon_packages(invocation(inputs, serial, rebuild.BOOTSTRAP), resume)
+    # The last command before the authenticated SSH phase must establish
+    # readiness. Include the successful temporary authorization in the binding.
+    before = [row for row in inputs if row["offset"] < end]
+    create = interrupted_builder.CREATE
+    invocation(before, serial[:end], create)
+    pos = commands.index(create)
+    auth = commands[pos+1]
+    ready = commands[len(before)-1]
+    require(commands.index(rebuild.BOOTSTRAP) < pos and pos+1 < len(before)-1
+            and re.fullmatch(rf"echo '{interrupted_builder.PUBLIC}' >/root/\.ssh/authorized_keys", auth)
+            and re.fullmatch(r"sleep 1 && kill -0 \$\(cat /run/glenda-ssh-[a-f0-9]{12}\.proc\)", ready),
+            "missing SSH authorization")
+    for command in (auth, ready):
+        invocation(before, serial[:end], command)
+    return rebuild.check_steps(log["steps"], daemon, rec["workload"], resume)
+
+
 def history(directory, previous, final, product=None):
     """Keep failures and subsequent attempts linked by the whole-volume digest."""
     rec = alpine.read(directory/"report.json")
@@ -131,10 +174,7 @@ def history(directory, previous, final, product=None):
     require("-m" in args and args[args.index("-m")+1] == str(rec["memory_mib"])
             and sum("hostfwd=tcp:127.0.0.1:" in a and "-:22" in a for a in args) == 1,
             "builder memory or SSH forwarding differs")
-    indexes = [f"/opt/apk/{repo}/{arch}/APKINDEX.tar.gz" for repo in ("main","community")]
-    lines = invocation(inputs, serial, "apk verify " + " ".join(indexes))
-    require(all(name+": OK" in lines for name in indexes), "APK indexes not verified")
-    installed = package_log(invocation(inputs, serial, rebuild.APK))
+    installed = package_evidence(directory, rec, inputs, serial)
     tools = rebuild.BUILD_TOOLS[rec["workload"]]
     if not previous:
         require(set(tools) <= installed.keys(), "incomplete initial package installation")
@@ -145,7 +185,7 @@ def history(directory, previous, final, product=None):
                   build_seconds=rec["build_seconds"], before_fsck=fsck(directory/"before.fsck"),
                   packages_installed=len(installed),
                   tools={k:installed[k] for k in (*tools, "util-linux-dev") if k in installed})
-    for key in ("input_manifest_sha256", "input_files"):
+    for key in ("input_manifest_sha256", "input_files", "apk_ssh_sha256"):
         if key in rec:
             record[key] = rec[key]
     if interrupted:

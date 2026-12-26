@@ -6,6 +6,9 @@ payload for the published commit. Only the bootstrap and shutdown use the
 serial console. Send source, toolchain and build commands over SSH.
 """
 import argparse
+from contextlib import contextmanager
+import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -29,8 +32,13 @@ REMOTE = "https://github.com/Glenda-dev/Glenda.git"
 WORK = "/opt/work"
 SOURCE = WORK + "/src"
 UNIVERSAL = "image/glenda-alpine/release/universal"
-APK = ("apk --no-network --no-cache --no-progress --repositories-file /dev/null "
-       "-X /opt/apk/main -X /opt/apk/community add $(cat /opt/apk/packages.txt)")
+ADD = ("apk --no-network --no-cache --no-progress --repositories-file /dev/null "
+       "-X /opt/apk/main -X /opt/apk/community add ")
+APK = ADD + "$(cat /opt/apk/packages.txt)"
+BOOTSTRAP = ADD + "$(grep -E '^dropbear(-openrc)?=' /opt/apk/packages.txt)"
+DAEMON = {"dropbear", "dropbear-openrc", "skalibs-libs", "utmps-libs"}
+PRISTINE = "test ! -e /opt/work/src && ! apk info -e git && ! apk info -e clang23 && ! apk info -e dropbear"
+SSH_LOG = "apk-ssh.json"
 BUILD_TOOLS = {
     "glenda": ("git", "cargo", "rust", "rust-src", "clang23", "lld23", "go", "dropbear"),
     "linux": ("git", "clang23", "lld23", "llvm", "make", "build-base", "python3", "dropbear"),
@@ -130,22 +138,99 @@ def clone_source(client, args, report):
     raise RuntimeError("GitHub checkout failed")
 
 
-def install(guest, arch, resume, workload):
-    tools = BUILD_TOOLS[workload]
+def indexes(arch):
+    return [f"/opt/apk/{repo}/{arch}/APKINDEX.tar.gz" for repo in ("main", "community")]
+
+
+def verified(lines, arch):
+    require([line for line in lines if line.endswith(": OK")] == [p + ": OK" for p in indexes(arch)]
+            and not any("ERROR:" in line for line in lines), "APK indexes not verified")
+
+
+def installed(lines):
+    """Accept only one successful transaction, including an empty resume."""
+    totals = [line for line in lines if line.startswith("OK:")]
+    require(len(totals) == 1 and re.fullmatch(r"OK: [0-9.]+ [KMG]iB in [1-9][0-9]* packages", totals[0])
+            and not any("ERROR:" in line or "WARNING:" in line for line in lines),
+            "apk installation failed")
+    result = {}
+    steps = []
+    for line in lines:
+        if not line.startswith("("):
+            continue
+        match = re.fullmatch(r"\( *(\d+)/(\d+)\) Installing ([-a-zA-Z0-9._+]+) \(([-a-zA-Z0-9._+]+)\)", line)
+        require(match and match[3] not in result, "invalid or repeated package")
+        steps.append((int(match[1]), int(match[2])))
+        result[match[3]] = match[4]
+    require(steps == [(i+1, len(result)) for i in range(len(result))], "incomplete package transaction")
+    return result
+
+
+def daemon_packages(lines, resume):
+    selected = installed(lines)
+    require(selected.keys() <= DAEMON and (resume or selected.keys() == DAEMON),
+            "unexpected Dropbear bootstrap")
+    return selected
+
+
+def bootstrap(guest, arch, resume):
     guest.expect("/ # ", 480)
     guest.command("echo nameserver 10.0.2.3 > /etc/resolv.conf")
     guest.expect("/ # ")
-    guest.command(f"apk verify /opt/apk/main/{arch}/APKINDEX.tar.gz /opt/apk/community/{arch}/APKINDEX.tar.gz", 180)
+    _, output = guest.command("apk verify " + " ".join(indexes(arch)), 180)
+    verified(output.splitlines(), arch)
     guest.expect("/ # ")
     if not resume:
-        guest.command("test ! -e /opt/work/src && ! apk info -e git && ! apk info -e clang23")
+        guest.command(PRISTINE)
         guest.expect("/ # ")
-    _, output = guest.command(APK, 1800)
-    require("OK:" in output and "ERROR:" not in output, "apk installation failed")
-    if not resume:
-        require(all(f"Installing {tool} " in output for tool in tools), "missing in-guest tools")
-    guest.expect("/ # ")
-    guest.command("apk info -e " + " ".join(tools) + " && sync", 240)
+    _, output = guest.command(BOOTSTRAP, 1800)
+    return daemon_packages(output.splitlines(), resume)
+
+
+def ssh_steps(workload):
+    return ((APK + " 2>&1", 1800),
+            ("apk info -e " + " ".join(BUILD_TOOLS[workload]) + " && sync", 240))
+
+
+def check_steps(steps, daemon, workload, resume):
+    commands = ssh_steps(workload)
+    require(len(steps) == len(commands), "incomplete SSH package log")
+    for step, (cmd, _) in zip(steps, commands):
+        require(set(step) == {"command", "exit", "stdout", "stderr"} and step["command"] == cmd
+                and type(step["exit"]) is int and step["exit"] == 0 and step["stderr"] == "",
+                "failed SSH package command")
+    lines = steps[0]["stdout"].splitlines()
+    added = installed(lines)
+    require(lines[-1].startswith("OK:") and not added.keys() & DAEMON, "duplicate bootstrap package")
+    tools = BUILD_TOOLS[workload]
+    require(steps[1]["stdout"] == "".join(name + "\n" for name in tools), "wrong tool inventory")
+    combined = daemon | added
+    require(resume or set(tools) <= combined.keys(), "missing in-guest tools")
+    return combined
+
+
+def apk_record(directory, serial, report, steps):
+    # Bind the SSH results to this particular launch and completed serial
+    # authorization, without copying the temporary client key into this log.
+    return dict(arch=report["arch"], workload=report["workload"], resume=report["resume"],
+                commit=report["commit"], launch=digest(directory/"builder/launch.json"),
+                serial_bytes=len(serial), serial_sha256=hashlib.sha256(serial).hexdigest(), steps=steps)
+
+
+def install(client, output, report, daemon):
+    steps = []
+    record = apk_record(output, client.guest.serial, report, steps)
+    with (output/SSH_LOG).open("xb") as stream:
+        try:
+            for cmd, timeout in ssh_steps(report["workload"]):
+                result = client.run(cmd, timeout=timeout)
+                steps.append(dict(command=cmd, exit=result.returncode, stdout=result.stdout.decode(),
+                                  stderr=result.stderr.decode()))
+                require(result.returncode == 0 and not result.stderr, "SSH package command failed")
+            check_steps(steps, daemon, report["workload"], report["resume"])
+        finally:
+            stream.write(json.dumps(record, sort_keys=True).encode() + b"\n")
+    report["apk_ssh_sha256"] = digest(output/SSH_LOG)
 
 
 def run_build(client, args, report):
@@ -203,7 +288,9 @@ def shutdown_builder(guest, report, primary=None):
         primary.add_note(f"Builder shutdown also failed ({type(error).__name__}). Inspect the private boot log.")
 
 
-def build(args, report):
+@contextmanager
+def provision(args, report):
+    """Boot the builder, install its tools, and yield the authenticated SSH client."""
     disk = args.disk
     check_volume(disk, args.output/"before.fsck")
     cleanup = interrupted_builder.prepare(args.interrupted, disk, report) if args.interrupted else None
@@ -214,12 +301,13 @@ def build(args, report):
         with Guest(args.arch, args.output/"builder", disk, args.image, cmd_builder=launch) as guest:
             print("Booting builder", args.arch, flush=True)
             try:
-                install(guest, args.arch, args.resume, report["workload"])
+                daemon = bootstrap(guest, args.arch, args.resume)
                 if cleanup:
                     guest.expect("/ # ", 120)
                     guest.command(cleanup, 360)
                 with channel.connect(guest) as client:
-                    run_build(client, args, report)
+                    install(client, args.output, report, daemon)
+                    yield client
             except BaseException as error:
                 shutdown_builder(guest, report, error)
                 raise
@@ -229,6 +317,11 @@ def build(args, report):
     check_volume(disk, args.output/"after.fsck")
     report["builder"] = alpine.read(args.output/"builder/result.json")
     report["bootstrap"] = alpine.read(args.output/"builder/launch.json")["image"]
+
+
+def build(args, report):
+    with provision(args, report) as client:
+        run_build(client, args, report)
 
 
 def export_file(disk, folder, root, path):

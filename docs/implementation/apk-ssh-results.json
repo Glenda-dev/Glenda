@@ -1,0 +1,317 @@
+{
+  "bootstrap_commit": "b7b50b5aadebe64c69b9a794e846cd69b523bb31",
+  "hash": "sha256",
+  "image": "65c9cf30ad96a6cc3d754b90bc655d47178b87e134eb64c7c3c274ca1a5a1a85",
+  "manifest": "5679fe28f9fe4c38bccb97cc137253b65e93d58dbc621d4dcd9df58a5f254667",
+  "memory_mib": 12288,
+  "runs": [
+    {
+      "arch": "aarch64",
+      "driver": "4e5a0b15ac169c806874db4b1a56cc8ccd574ab383e0d587286b32ef95a9d335",
+      "first": {
+        "after": "2eac61a295694d3043c374594b7db4ad34a9831afa95f08fe05dd5f710b04141",
+        "apk_db": "2debc41fe149ae162c13cc23976c99f4121156c826409c3ce482e486027d481d",
+        "authorization_removed": true,
+        "before": "0b36df56ce85116c776e4bf34f16904c195e122ae8ded94f19aee06c8ceba354",
+        "final_layer": "d5ef3d273fc12cb4dff4667d0db12a6957cb4ef1620a5655a3f33ba1b99f649c",
+        "initial_layer": "6f5a253ccdd3d0b580237166be7ca2a7d3f79796f419f9873ce7f6c08540bfd4",
+        "inputs": "828fab9d6046de0f454a5f8e35322cd33a6aba4a39938e72dfb7e7ba534fbc2e",
+        "launch": "d20b183f8113421931e4f5bf4f2edf0bcd85328028b4e59956d729e9d67086d6",
+        "packages": 134,
+        "report": "86c705d0be2f365ff47ac0fd20e3e3974abaac69ed9d8bd187b3a804a95fc1bd",
+        "result": "6dc3284bed2dbdcf2e8f4a16365d434c19c935848086b40aa2cbe62d9afc02d6",
+        "serial": "0e454d5f7026d84e84595f0057e9dd8b23aa45be271a6802dc6d5c48c00cb665",
+        "serial_added": 4,
+        "ssh_added": 130,
+        "ssh_log": "601327f0d9fed27836ae54d2dd25e65f0f7e0679cfc65c516218ff8a77c26e51",
+        "tools": [
+          "aarch64",
+          "git version 2.56.1",
+          "rustc 1.100.1 (20ddd0171 2026-11-25) (Alpine Linux Rust 1.100.1-r0)"
+        ]
+      },
+      "resume": {
+        "after": "2eac61a295694d3043c374594b7db4ad34a9831afa95f08fe05dd5f710b04141",
+        "apk_db": "2debc41fe149ae162c13cc23976c99f4121156c826409c3ce482e486027d481d",
+        "authorization_removed": true,
+        "before": "2eac61a295694d3043c374594b7db4ad34a9831afa95f08fe05dd5f710b04141",
+        "final_layer": "a005d5353c6b9ea4b95ff0412dff99c0df8a195dc049dfd165a2371c7b783f00",
+        "initial_layer": "d5ef3d273fc12cb4dff4667d0db12a6957cb4ef1620a5655a3f33ba1b99f649c",
+        "inputs": "d2cc2af4a7e1efe09ea961da48d1493e0fa03b5dc24697a7c64bba0117cbc18c",
+        "launch": "36ae7ac61b866e0d852d11a58aa48188fbefa08a3b49b0e465d65515ded85a18",
+        "packages": 0,
+        "report": "e0aa3bde5cd5b5778851bc9105961b7ccc4f7bdaaba6a6bf4edd4c57fd5bd258",
+        "result": "37ba5408f266092655ae99ab83c2c657a367b13538dd3d2844bcabc2f6bc7058",
+        "serial": "c83eab9c0dd51fbe36a5fe06e27f8a1407ca4ab008e3ba3f204e315291ae9869",
+        "serial_added": 0,
+        "ssh_added": 0,
+        "ssh_log": "a2b2882f024a2a01bbea3e4a899ca72ba3c15b7beacee0e5daa097bed160e0c4",
+        "tools": [
+          "aarch64",
+          "git version 2.56.1",
+          "rustc 1.100.1 (20ddd0171 2026-11-25) (Alpine Linux Rust 1.100.1-r0)"
+        ]
+      },
+      "stage": "fd1f994c1fc7101bd18fa0222f4ae346ee1c32d556217fc722df7f1191720c5b",
+      "summary": "4bf67498061e0ee3d50ffe21f992f0b1fd9a9baa889f84b9af6d13555d57e045",
+      "workload": "glenda"
+    },
+    {
+      "arch": "aarch64",
+      "driver": "7bf40ce957aad81fa487f2ccb480bc0facb90ad3eb11d4ea42b5672582028662",
+      "first": {
+        "after": "a6958d97d188373e1f71c0a816517d8841a9b3f63bbb19dd15b7255067e4a349",
+        "apk_db": "037fd3255d6ea1a8fd085ff8edd2048ce501cc93593ac43851cdc19016ebc923",
+        "authorization_removed": true,
+        "before": "36947aa50f041025b78f43c0e5d43597b829b3ff8800084987178182583e93e5",
+        "final_layer": "b626d5ea20262baf53145001288416311cdbeb8f3f8d72bac7e9c7b67354654d",
+        "initial_layer": "91ae72f6a0d03a3de52bd9ccf985e0a9d901b452aa4681b2bb8b9c3998962ac4",
+        "inputs": "aa6da848ae10bc2cf4cc5c3bfeaad8c7dfd5b54c6a331a0108b40b59f05e77cb",
+        "launch": "6dd2b70fceea6bcc8aa582f9386bcdbc7bf38f4718875e2fa0289b40adb634b8",
+        "packages": 102,
+        "report": "ae83eb69bacb114da5d6b1dd01763ef1dc8ad5cd3625f21fd4926c4d32b44ba7",
+        "result": "0000c2f40bb11eb1a535524fe609018bbeae0edef36d96fb02a8822abb027e41",
+        "serial": "50ad6048e4d842c62524b3eaa22c6e0db8561d4b109cd5b865ea5d6ee392bbca",
+        "serial_added": 4,
+        "ssh_added": 98,
+        "ssh_log": "c44ac6c4ecd80135906aa147404a2ad7e1e238805666e291391640874e272dc6",
+        "tools": [
+          "aarch64",
+          "git version 2.56.1",
+          "GNU Make 4.4.1"
+        ]
+      },
+      "resume": {
+        "after": "a6958d97d188373e1f71c0a816517d8841a9b3f63bbb19dd15b7255067e4a349",
+        "apk_db": "037fd3255d6ea1a8fd085ff8edd2048ce501cc93593ac43851cdc19016ebc923",
+        "authorization_removed": true,
+        "before": "a6958d97d188373e1f71c0a816517d8841a9b3f63bbb19dd15b7255067e4a349",
+        "final_layer": "704951b822211fc3652c9e641dbaf0676485b10053a865ffe3cd869b0a43201e",
+        "initial_layer": "b626d5ea20262baf53145001288416311cdbeb8f3f8d72bac7e9c7b67354654d",
+        "inputs": "68205975a7dbf553fa2bc4609b7ae4c5ca1a1ee21e6a610ab33b0a871451d3f5",
+        "launch": "43b975b0ea88dc4733dc4c36670889ae19e42c682266eceadb0d498da7b16ffc",
+        "packages": 0,
+        "report": "c44a8bbb4d793f6fbf918e281c14baa2b62f5157f2240789fcc54ae71056a95d",
+        "result": "f41b9f7d20cc0d0386ae8b8932dd22d7a1ae25e11a2a82411d68ea460db18838",
+        "serial": "51e65a6688d5561e01621c39abb4577368a6137aeb42e15e863e340edbe0118b",
+        "serial_added": 0,
+        "ssh_added": 0,
+        "ssh_log": "1ab9e94603ed65f3b0edfb7eda312673c98cece12f6c33390a1182020e660ab0",
+        "tools": [
+          "aarch64",
+          "git version 2.56.1",
+          "GNU Make 4.4.1"
+        ]
+      },
+      "stage": "6153c8f8820bf6c44a59590e9f4277cc5c09ec3942f6e782938d833d079d6d7c",
+      "summary": "3504ddb4ebf58004f4e922635d19e2e547afd5c0bccb10ab9ac043d22a042013",
+      "workload": "linux"
+    },
+    {
+      "arch": "riscv64",
+      "driver": "0b70be37a4376ce77cf00bf3e871a88fad4addbe46f5de90ac7529b43ee64ca1",
+      "first": {
+        "after": "bfa9800a9651a5d9eec987426eb6859c3fa119b07d717e1c497cb1dfcb9fe514",
+        "apk_db": "9938a9d9833837f2a2a09917070c06549d7886f18d3f542c7832ab5ca0c87cc6",
+        "authorization_removed": true,
+        "before": "e4e65b7842cddc09f85b96559419bf5f9149a659ef9675785e6984ae9f770aba",
+        "final_layer": "5e5659e65a35999a0c8d924524de69fabffd026c25761e1d62c0ec0554e66455",
+        "initial_layer": "320d6caa9568a656a17979354043f51156db7454e2222987d725fde0a2b539c5",
+        "inputs": "c954677f30180e65c042c4feb0040366e8e54ef269a7f8fd00d7331dfef585a0",
+        "launch": "4f2edb868448604d78f3d6fe830a525d6051cac0b66880570ed69a20dadcea7f",
+        "packages": 133,
+        "report": "a94bcdf9e73a2065e44657ce258936f23e6d6de1446a419770636c65d4bb2116",
+        "result": "087635e51504f9c5a4ab123c4384dd3da5d5e0b65e4d658c7bc673c44d7903e0",
+        "serial": "bc18d2382a2f67117a8947d9e2b307e0016d35d2a1ed91dc75d06f49b3eec9cf",
+        "serial_added": 4,
+        "ssh_added": 129,
+        "ssh_log": "1c0fe80863bb413fd995df150459551e7c77f141ce66be9a301b6601f6345378",
+        "tools": [
+          "riscv64",
+          "git version 2.56.1",
+          "rustc 1.100.1 (20ddd0171 2026-11-25) (Alpine Linux Rust 1.100.1-r0)"
+        ]
+      },
+      "resume": {
+        "after": "d7990fc9efe128be7a6c6039a37a81d9f1fbdb1d9cd17e8a47c9c17249d6e60a",
+        "apk_db": "9938a9d9833837f2a2a09917070c06549d7886f18d3f542c7832ab5ca0c87cc6",
+        "authorization_removed": true,
+        "before": "bfa9800a9651a5d9eec987426eb6859c3fa119b07d717e1c497cb1dfcb9fe514",
+        "final_layer": "6af08c36bb7088765cb3f65b006eae6ab2b0342b1aec51b031f73ea17562dda0",
+        "initial_layer": "5e5659e65a35999a0c8d924524de69fabffd026c25761e1d62c0ec0554e66455",
+        "inputs": "ac86f69bd0eed04ff07208e66bbfc3eb8add1af4378945b465643909cdeae4b2",
+        "launch": "925369f1cb42c3f7edd7376534164e99f65bdab42582bc348aaaccb5a731c966",
+        "packages": 0,
+        "report": "207e35185a6a23550fce3ab5093944434cae62c5cffef36286f496a85c5c2524",
+        "result": "d8ddc862ccf5b2d9c704bb43c4364c0a591e033597fa1393cab4b939b15c40a0",
+        "serial": "612e1181161884fdd29c5cdfea91943d2b5fc7c02b993a0020c9a211d3bf703c",
+        "serial_added": 0,
+        "ssh_added": 0,
+        "ssh_log": "a3fc42073cafd043c97ec5eb394778cc4f4958891e40e839e906de93e1c8f195",
+        "tools": [
+          "riscv64",
+          "git version 2.56.1",
+          "rustc 1.100.1 (20ddd0171 2026-11-25) (Alpine Linux Rust 1.100.1-r0)"
+        ]
+      },
+      "stage": "ad00a14252a90b2ff5a72f37f2aec66c8ac83d8fa4336b7ed0934906f4bce3aa",
+      "summary": "4cecfb2a6d7e9854c7cec8f5c27c3957ae3fff5775e2c0d85a16c7b4e1d64bd7",
+      "workload": "glenda"
+    },
+    {
+      "arch": "riscv64",
+      "driver": "9a7445ce7d6da40337aa5df64e111ee3e4eeb2cf598f380ebebd437f2a608bae",
+      "first": {
+        "after": "baa69726d2c1604d85925eb5fdb39739408d9009da604aa8abc880f0e5e1bbec",
+        "apk_db": "a6b7be54b847c12558d7ec006a5b6369ecce1f5dcbe4ddd96cdb5369d306e48b",
+        "authorization_removed": true,
+        "before": "343af2760868ad655675fcd03bb2d962546681e291cdb5c88f5c2a4dd27cd534",
+        "final_layer": "2957551d8d01beee0f13db3ddee9bc28e86b3a18adc3bf79aed6a14ebf820d71",
+        "initial_layer": "52af1bfbc896490c44082d2c2db851599a86a284bcb47bd9e65b1ac664c3ba8d",
+        "inputs": "155eb00a1361a2bbe6078b1e77f4d92f3ed723f85ee3d5f3cf57e26f2b47fb32",
+        "launch": "8043623ee3bf83a2e2a7ec0e900ed6cf844fb8b93e94c5d3de559457f7812c4d",
+        "packages": 102,
+        "report": "1b1d7fded2438948f1181fdbc98afb3c7a724982f260c8cfd5e5c6a87d09edb9",
+        "result": "0ac4cc50c949dd6635f91871566b9b32cd16f0b4a15c8f047077a19b1d3e6924",
+        "serial": "919dcd077c2b48da6f95c61b9e954e6c39b6fe6d258946add6e94402ba0b44cb",
+        "serial_added": 4,
+        "ssh_added": 98,
+        "ssh_log": "98fca4a6f145814a6f7198a8670a5f46692f58da4ef7f46dbaaedbcc43b4dcd4",
+        "tools": [
+          "riscv64",
+          "git version 2.56.1",
+          "GNU Make 4.4.1"
+        ]
+      },
+      "resume": {
+        "after": "baa69726d2c1604d85925eb5fdb39739408d9009da604aa8abc880f0e5e1bbec",
+        "apk_db": "a6b7be54b847c12558d7ec006a5b6369ecce1f5dcbe4ddd96cdb5369d306e48b",
+        "authorization_removed": true,
+        "before": "baa69726d2c1604d85925eb5fdb39739408d9009da604aa8abc880f0e5e1bbec",
+        "final_layer": "cb7dc80ca79ab579ef1b37c6f3985169b9452ef05002a073591bb33e22c1cc8a",
+        "initial_layer": "2957551d8d01beee0f13db3ddee9bc28e86b3a18adc3bf79aed6a14ebf820d71",
+        "inputs": "9f9d9bd4bb3dd5c5784bd8509915bdb4e107b0b45d5fd3178f57e1a5ab54ec1a",
+        "launch": "804954a978be9d03d0d188091c9c5acb918ef54f648ffb742767595cb257530a",
+        "packages": 0,
+        "report": "fe0f357ccce2a71bb87545e222069d00d86b686ebdd7262dc31e38d595771d32",
+        "result": "9d50c6bf152b9f2a5eb0a6467babca3d091af0731794fff1fdb563ecf53bd7f6",
+        "serial": "7e3465eac969a9e478bcd5e84e639e653ec48128613d9d8051fdadb1f71267a1",
+        "serial_added": 0,
+        "ssh_added": 0,
+        "ssh_log": "24f5ee034840fbc3e56705107acab4c0393529df945b5dbd3810c1d7b679f044",
+        "tools": [
+          "riscv64",
+          "git version 2.56.1",
+          "GNU Make 4.4.1"
+        ]
+      },
+      "stage": "0cb10605ff302db6a6a7b9c22e18100c855eaeb0068e5c5cf5366b236f41fe14",
+      "summary": "aaf7fd82e74b1dadcf12f371a9a8d5ab35f3902ab53ff03dd7c07ae048ae7681",
+      "workload": "linux"
+    },
+    {
+      "arch": "x86_64",
+      "driver": "2c6a7ead1a80a9cc11bc9bb57786bf24083e581fec40f60d506148fce6cfc466",
+      "first": {
+        "after": "8bbd083399705d29002655e019a9304d765fccd007cdac71f0cbfb4fec2f433c",
+        "apk_db": "4a66dfc8c80f76465facf0a67e0dbb3d86006d5697a1870830dbdb27e2b32dd9",
+        "authorization_removed": true,
+        "before": "193f0775d9c7c2354ffab0b61d5ae48bea4898c0d89e8acb0e79eeb425025c80",
+        "final_layer": "69258ce06b0b181bdf49b6d3148867133f9e086c8762d23f4b8717effa8cf47f",
+        "initial_layer": "32bf8325a8becaaf8dbca7e2b30b2676176bb7c6cda40ccfcd9000ddaf392979",
+        "inputs": "27fb65e917a27053b66ff2e2833c104fb70269b8b41c7262f84224f6a57d8e26",
+        "launch": "38995c57bb78793a37a4506159c50e57d230701369f8548a2b722f5ec6cf0fe2",
+        "packages": 134,
+        "report": "4a657a2c4cf4a9e05d8be51dba4e6a8e8c2065e217e9926a19e8fab42d2d3fec",
+        "result": "7e292ce9220890691a122a8b910df37fa1dd76ac690b0304585f540d9ea4db5c",
+        "serial": "00fdc475d3cced01952bea5744fb20b1c770f8fa13a9ff08855e44b03d3a318c",
+        "serial_added": 4,
+        "ssh_added": 130,
+        "ssh_log": "425be4de50954a65d852b3a16c68da917a6bfbfa9c307a7edb44b8173de26a46",
+        "tools": [
+          "x86_64",
+          "git version 2.56.1",
+          "rustc 1.100.1 (20ddd0171 2026-11-25) (Alpine Linux Rust 1.100.1-r0)"
+        ]
+      },
+      "resume": {
+        "after": "8bbd083399705d29002655e019a9304d765fccd007cdac71f0cbfb4fec2f433c",
+        "apk_db": "4a66dfc8c80f76465facf0a67e0dbb3d86006d5697a1870830dbdb27e2b32dd9",
+        "authorization_removed": true,
+        "before": "8bbd083399705d29002655e019a9304d765fccd007cdac71f0cbfb4fec2f433c",
+        "final_layer": "edbf46e73bfadf20e342404539209f8b9ab24485146ccc37fe08f9d1f9903190",
+        "initial_layer": "69258ce06b0b181bdf49b6d3148867133f9e086c8762d23f4b8717effa8cf47f",
+        "inputs": "92bc669bfe2830266f50eba140d2dd117b56d7cabcebad0bea4f9f227eb6b9d8",
+        "launch": "c78361d501db5b1d6bfe3c28465eb8e60aac3eaf7bce4d36a48f53103b89ff0d",
+        "packages": 0,
+        "report": "6262465194e03327613fd3d0b68ea5ea3f5b3dbad73251eda0ec2bbd6aca5ce0",
+        "result": "c334f4aff8be2432c6e4fe8ba3cc9ac2c879cbb5405b908f228b7bafef588094",
+        "serial": "3d93b148487755002a9157dbeb49f0949f48c53fb739e5a64d6577d06e83b067",
+        "serial_added": 0,
+        "ssh_added": 0,
+        "ssh_log": "ab45856bb0ade76ea243fda21e3180a03c0df06fb1e3ef7724be850d9d877b1e",
+        "tools": [
+          "x86_64",
+          "git version 2.56.1",
+          "rustc 1.100.1 (20ddd0171 2026-11-25) (Alpine Linux Rust 1.100.1-r0)"
+        ]
+      },
+      "stage": "a792e37679602570d528960d5e38c0ef77d1d6523066389dbebf1f17a46d9d9a",
+      "summary": "9a4dc397402d8b02f7dddabdf9994305060277ae4344474d6e526f12bcd9441b",
+      "workload": "glenda"
+    },
+    {
+      "arch": "x86_64",
+      "driver": "95d41a420e9110f6059d5d5b861acd5455b05f3422eb7b6f9b0183edf7610dae",
+      "first": {
+        "after": "09f42f596cc8c9625d827a343bf8eb6ae53108d555308cabc3c1207e079bbd2b",
+        "apk_db": "54033eae712d7721d5722ed8f0444de259ba9ad4d3de66faf71225fe27045243",
+        "authorization_removed": true,
+        "before": "049525c01c4cb5c839169165b3ed3780d749bc4334a8630fe3cc674c1b4f48aa",
+        "final_layer": "22c11c80dcb39776a34799962a35bc6c1057381e162313c7a6558e0ca9760121",
+        "initial_layer": "ffcf57414bfa9c4ba4f5d86847c27b95b8f4bd8c095945263ba4e6cd1d387607",
+        "inputs": "1e9e083fd3d9d4b3e62f0971c38fed69a9c06c85ff97ae450eac19f01b307931",
+        "launch": "fd8d30f510fb949c6e8b641e09550d78cadf9f4afee9a7f48d3ceb3c08ee54ae",
+        "packages": 102,
+        "report": "1e390e8f2034477b9c0469e1a48e54bb2e9c4c510661ed9c14ae5f23deed8da2",
+        "result": "e1e59dd1b427cf0bf5bf323570a3e448cccdb8b6731ec4b8e1f6f4ac62f94410",
+        "serial": "1107b0e0729002a6c892f6947f6274cd8048ec65c0aac824e3700a9518ce1ad1",
+        "serial_added": 4,
+        "ssh_added": 98,
+        "ssh_log": "b5186b77ed44c3428407c73f1e2ce7c470664c49812788652a8d0745d0cad598",
+        "tools": [
+          "x86_64",
+          "git version 2.56.1",
+          "GNU Make 4.4.1"
+        ]
+      },
+      "resume": {
+        "after": "09f42f596cc8c9625d827a343bf8eb6ae53108d555308cabc3c1207e079bbd2b",
+        "apk_db": "54033eae712d7721d5722ed8f0444de259ba9ad4d3de66faf71225fe27045243",
+        "authorization_removed": true,
+        "before": "09f42f596cc8c9625d827a343bf8eb6ae53108d555308cabc3c1207e079bbd2b",
+        "final_layer": "f0a466983e9142ce2dbc26b1b2a98964ab129148204b3c622672e8a3ca3ac450",
+        "initial_layer": "22c11c80dcb39776a34799962a35bc6c1057381e162313c7a6558e0ca9760121",
+        "inputs": "f9140075cf2642b2429eb2176cc2f33295dd50663554e525b2a43db7c7a6e332",
+        "launch": "2348bdd816e4b8b47f9e6942d463a0ae67da60a1a91e7b319983bcfa19c4398a",
+        "packages": 0,
+        "report": "f6deed076c4b18e3130d8d01d54a006ce07824f499e1853177cd291545752ec6",
+        "result": "e57f9410cf0a2664ffe66b00e040528efe22e68e2b73f781e4c83f34930220d6",
+        "serial": "c2615e3f4af58a1e2424fbc4c8a9d248905038d0f9b86a4bf77bad21efeb39fd",
+        "serial_added": 0,
+        "ssh_added": 0,
+        "ssh_log": "6f3bfcfd107bf88b872dd7fac473a38e1b7e89a9af8bd203407fa56ad0e0ab17",
+        "tools": [
+          "x86_64",
+          "git version 2.56.1",
+          "GNU Make 4.4.1"
+        ]
+      },
+      "stage": "eaf0702442f098182b59ce4d731af05cd0c4e0e5feef48ed8da8ce50479beb18",
+      "summary": "9af8e63596f53146b5089df8f5bfb5b44c1d2783bba496157c3475e756238139",
+      "workload": "linux"
+    }
+  ],
+  "scope": "Replay of retained logs and reports. Layer hashes, installed database hashes, tool probes and on-disk authorization removal are live observations. Deleted work volumes were not reread.",
+  "volume_gib": 4
+}
