@@ -120,6 +120,32 @@ func TestSharedBootAndControlBetweenCarriers(t *testing.T) {
 		// Cross the full u16 wire range with the real resident decoder and
 		// both RAM providers. A second bell cannot republish a completion.
 		req := khi.Request{Op: khi.DeviceNext, Target: 7, Gen: 3, P: [4]uint64{1}}
+		for _, mixed := range []bool{false, true} {
+			other := req
+			other.P[1] = 1
+			if mixed {
+				other = khi.Request{Op: khi.Timer, Gen: 1, P: [4]uint64{999}}
+			}
+			a, sa := q.Publish(req)
+			b, sb := q.Publish(other)
+			if sa != khi.OK || sb != khi.OK {
+				t.Fatal(mode, sa, sb)
+			}
+			direct(khi.Notify, 0, 3, 0, 3)
+			direct(khi.Notify, 0, 3, 0, 3)
+			if !mixed {
+				a, b = b, a
+			}
+			for _, seq := range []uint64{a, b} {
+				r, status := q.Reap()
+				if status != khi.OK || r.Status != khi.OK || r.Seq != seq {
+					t.Fatal(mode, mixed, r, status, seq)
+				}
+			}
+			if _, s := q.Reap(); s != khi.Again {
+				t.Fatal("duplicate completion", s)
+			}
+		}
 		first := machine.kh.seq
 		for batch := 0; batch < 2048; batch++ {
 			for j := 0; j < 32; j++ {

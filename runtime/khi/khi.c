@@ -50,9 +50,10 @@ int khi_open(struct khi_context *ctx, uintptr_t ram, const void *block,
   ctx->used = h[12];
   ctx->pool = h[13];
   ctx->events = h[15];
-  ctx->published = ctx->reaped = ctx->masked = 0;
+  ctx->producer = 0;
+  ctx->reservation = ctx->published = ctx->reaped = ctx->masked = 0;
   for (unsigned i = 0; i < 32; ++i)
-    ctx->inflight[i] = 0;
+    ctx->inflight[i] = ctx->prepared[i] = 0;
   return 0;
 }
 
@@ -95,24 +96,43 @@ uint16_t khi_acquire(const uint16_t *index) {
   return __atomic_load_n(index, __ATOMIC_ACQUIRE);
 }
 
-int khi_submit(struct khi_context *ctx, uint32_t op, uint64_t target,
-               uint64_t generation, uint64_t a, uint64_t b, uint64_t c,
-               uint64_t d) {
-  if (ctx->published == UINT64_MAX)
-    return -8;
+static int enter(struct khi_context *ctx) {
+  return !__atomic_exchange_n(&ctx->producer, 1, __ATOMIC_ACQUIRE);
+}
+
+static int leave(struct khi_context *ctx, int result) {
+  __atomic_store_n(&ctx->producer, 0, __ATOMIC_RELEASE);
+  return result;
+}
+
+static void publish(struct khi_context *ctx, unsigned i) {
+  uint16_t *avail = khi_view(ctx, ctx->avail, 132);
+  uint64_t *req = khi_view(ctx, ctx->pool + i * 128, 64);
+  uint64_t seq = ctx->published + 1;
+  req[1] = seq;
+  avail[2 + ctx->published % 64] = 2 * i;
+  ctx->inflight[i] = ctx->published = seq;
+  khi_publish(avail + 1, (uint16_t)seq);
+}
+
+static int stage(struct khi_context *ctx, uint64_t *ticket, uint32_t op,
+                uint64_t target, uint64_t generation, uint64_t a,
+                uint64_t b, uint64_t c, uint64_t d) {
+  if (!enter(ctx))
+    return -7;
+  if (ctx->published == UINT64_MAX || (ticket && ctx->reservation == UINT64_MAX))
+    return leave(ctx, -8);
   unsigned i = 0;
-  while (i < 32 && ctx->inflight[i])
+  while (i < 32 && (ctx->inflight[i] || ctx->prepared[i]))
     ++i;
   if (i == 32)
-    return -7;
+    return leave(ctx, -7);
   const uint16_t head = 2 * i;
   const uint64_t slot = ctx->pool + i * 128;
   struct khi_desc *pair = khi_view(ctx, ctx->desc + head * 16, 32);
   uint64_t *req = khi_view(ctx, slot, 64);
-  uint16_t *avail = khi_view(ctx, ctx->avail, 132);
-  const uint64_t seq = ctx->published + 1;
   req[0] = op;
-  req[1] = seq;
+  req[1] = 0;
   req[2] = target;
   req[3] = generation;
   req[4] = a;
@@ -121,13 +141,54 @@ int khi_submit(struct khi_context *ctx, uint32_t op, uint64_t target,
   req[7] = d;
   pair[0] = (struct khi_desc){slot, 64, 1, head + 1};
   pair[1] = (struct khi_desc){slot + 64, 64, 2, 0};
-  avail[2 + ctx->published % 64] = head;
-  ctx->inflight[i] = ctx->published = seq;
-  khi_publish(avail + 1, (uint16_t)seq);
-  return 0;
+  if (ticket)
+    *ticket = ctx->prepared[i] = ++ctx->reservation;
+  else
+    publish(ctx, i);
+  return leave(ctx, 0);
 }
 
-int khi_reap(struct khi_context *ctx, uint64_t reply[8]) {
+int khi_prepare(struct khi_context *ctx, uint64_t *ticket, uint32_t op,
+                uint64_t target, uint64_t generation, uint64_t a,
+                uint64_t b, uint64_t c, uint64_t d) {
+  if (!ticket)
+    return -8;
+  return stage(ctx, ticket, op, target, generation, a, b, c, d);
+}
+
+int khi_submit(struct khi_context *ctx, uint32_t op, uint64_t target,
+               uint64_t generation, uint64_t a, uint64_t b, uint64_t c,
+               uint64_t d) {
+  return stage(ctx, 0, op, target, generation, a, b, c, d);
+}
+
+static int finish(struct khi_context *ctx, uint64_t ticket, uint64_t *seq) {
+  if (!enter(ctx))
+    return -7;
+  for (unsigned i = 0; i < 32; ++i) {
+    if (!ticket || ctx->prepared[i] != ticket)
+      continue;
+    if (seq && ctx->published == UINT64_MAX)
+      return leave(ctx, -8);
+    ctx->prepared[i] = 0;
+    if (seq) {
+      publish(ctx, i);
+      *seq = ctx->published;
+    }
+    return leave(ctx, 0);
+  }
+  return leave(ctx, -8);
+}
+
+int khi_commit(struct khi_context *ctx, uint64_t ticket, uint64_t *seq) {
+  return seq ? finish(ctx, ticket, seq) : -8;
+}
+
+int khi_discard(struct khi_context *ctx, uint64_t ticket) {
+  return finish(ctx, ticket, 0);
+}
+
+static int reap_locked(struct khi_context *ctx, uint64_t reply[8]) {
   const uint16_t *used = khi_view(ctx, ctx->used, 516);
   const uint16_t n = khi_acquire(used + 1) - (uint16_t)ctx->reaped;
   if (!n)
@@ -148,6 +209,12 @@ int khi_reap(struct khi_context *ctx, uint64_t reply[8]) {
   ctx->inflight[head / 2] = 0;
   ++ctx->reaped;
   return 0;
+}
+
+int khi_reap(struct khi_context *ctx, uint64_t reply[8]) {
+  if (!enter(ctx))
+    return -7;
+  return leave(ctx, reap_locked(ctx, reply));
 }
 
 // Locate the trusted copy only after checking its prelinked placement.

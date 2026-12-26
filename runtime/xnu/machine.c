@@ -77,6 +77,13 @@ static void resume_task(void *parameter, wait_result_t result) {
     failure = 1;
     return;
   }
+#ifdef KHI_PRODUCERS
+  extern int khi_producer(unsigned, unsigned);
+  if (khi_producer(t == &carrier_tasks[1], t->resumes)) {
+    failure = 0x52;
+    return;
+  }
+#endif
 #ifdef KHI_CHANNELS
   // Only the selected, live private B thread may enter the approved
   // built-in image. It cannot run under the boot thread or task A.

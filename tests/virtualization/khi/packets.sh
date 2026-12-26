@@ -9,3 +9,6 @@ rustc --edition=2024 --test tests/virtualization/khi/packet_test.rs --extern gle
 clang -O2 -Wall -Wextra -Werror -fno-strict-aliasing -fsanitize=undefined,address \
     -Iruntime/khi tests/virtualization/khi/export_test.c -o "$tmp/export"
 "$tmp/export"
+clang -O2 -pthread -Wall -Wextra -Werror -fno-strict-aliasing -fsanitize=undefined,address \
+    -Iruntime/khi tests/virtualization/khi/producers.c runtime/khi/khi.c -o "$tmp/producers"
+"$tmp/producers"

@@ -52,6 +52,11 @@ flags=("-ffile-prefix-map=$work=/xnu-khi" "-ffile-prefix-map=$src=/xnu" "-ffile-
     -DIMPORTANCE_INHERITANCE -DCONFIG_MEMORYSTATUS -DCONFIG_DEFERRED_RECLAIM
     -I"$work/inc" -Iosfmk -Ibsd -Iosfmk/libsa -Ilibkern -Ipexpert -Iiokit -IEXTERNAL_HEADERS
     -I. -include "$root/runtime/xnu/config.h" -O2)
+case ${KHI_PRODUCERS:-0} in
+    0) ;;
+    1) flags+=(-DKHI_PRODUCERS) ;;
+    *) echo 'KHI_PRODUCERS must be 0 or 1' >&2; exit 1 ;;
+esac
 case ${KHI_DISORDER:-0} in
     0) ;;
     1) [[ ${KHI_CHANNELS:-0} == 1 ]] || { echo 'KHI_DISORDER requires KHI_CHANNELS=1' >&2; exit 1; }

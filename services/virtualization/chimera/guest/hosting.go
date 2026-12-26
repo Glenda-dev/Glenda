@@ -198,6 +198,10 @@ func (m *vm) drainControl() bool {
 		return false
 	}
 	var heads uint64
+	// A pair of independent catalog reads may complete out of order. Keep
+	// sequence validation in submission order, and never defer a mutation.
+	pair := n == 2
+	var held uint64
 	for ; n > 0; n-- {
 		slot := k.seq % khDepth
 		head := uint64(le16(avail[4+2*slot:]))
@@ -221,13 +225,30 @@ func (m *vm) drainControl() bool {
 			return false
 		}
 		op := le32(req[:])
+		if pair && op != 2 {
+			if n == 1 && !m.finishLookup(k.seq, held) {
+				return false
+			}
+			pair = false
+		}
 		reply := scratch.reply[:]
 		clear(reply)
 		status := m.control([64]byte(req), reply[16:])
 		k.seq++
 		store64(reply[:], k.seq)
 		store64(reply[8:], uint64(status))
-		if !m.access(base+64, reply[:], true) || !m.complete(khBase+12288, slot, uint16(k.seq), head|64<<32) {
+		if !m.access(base+64, reply[:], true) {
+			return false
+		}
+		if pair {
+			if n == 2 {
+				held = head
+			} else if !m.finishLookup(k.seq-1, head) || !m.finishLookup(k.seq, held) {
+				return false
+			}
+			continue
+		}
+		if !m.complete(khBase+12288, slot, uint16(k.seq), head|64<<32) {
 			return false
 		}
 		mask := uint64(0)
@@ -241,6 +262,15 @@ func (m *vm) drainControl() bool {
 		}
 	}
 	return m.settleResets()
+}
+
+func (m *vm) finishLookup(index, head uint64) bool {
+	if !m.complete(khBase+12288, (index-1)%khDepth, uint16(index), head|64<<32) {
+		return false
+	}
+	m.kh.ordinary = index
+	m.publish(1, true)
+	return !m.kh.sealed
 }
 
 func (m *vm) control(req [64]byte, out []byte) int64 {

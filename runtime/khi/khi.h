@@ -47,7 +47,8 @@ struct khi_context {
   uint64_t instance, generation, counter_hz;
   uint64_t desc, avail, used, pool, events;
   uint64_t published, reaped, masked;
-  uint64_t inflight[32];
+  uint64_t inflight[32], prepared[32], reservation;
+  unsigned producer;
 };
 
 // This adapter supports the single-CPU, 64-descriptor VM1 profile. A carrier
@@ -57,6 +58,14 @@ int khi_open(struct khi_context *ctx, uintptr_t ram, const void *block,
              uint64_t length);
 int khi_event_read(const struct khi_context *ctx, struct khi_event *out);
 uint64_t khi_visible(const struct khi_context *ctx);
+// Tickets are private to the caller and this open context. A busy queue (-7)
+// never waits behind a descheduled producer. Retry commit or discard with
+// the same ticket. A successful commit consumes it and returns the wire seq.
+int khi_prepare(struct khi_context *ctx, uint64_t *ticket, uint32_t op,
+                uint64_t target, uint64_t generation, uint64_t a,
+                uint64_t b, uint64_t c, uint64_t d);
+int khi_commit(struct khi_context *ctx, uint64_t ticket, uint64_t *seq);
+int khi_discard(struct khi_context *ctx, uint64_t ticket);
 int khi_submit(struct khi_context *ctx, uint32_t op, uint64_t target,
                uint64_t generation, uint64_t a, uint64_t b, uint64_t c,
                uint64_t d);

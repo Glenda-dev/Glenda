@@ -375,6 +375,9 @@ static int cross_wrap(uint64_t *frame) {
 #ifdef KHI_CHANNELS
 #include "exports.h"
 #endif
+#ifdef KHI_PRODUCERS
+#include "producers.h"
+#endif
 static int step(uint64_t *frame, uintptr_t ram, const void *block,
                 uint64_t size) {
   struct khi_event event;
@@ -413,6 +416,10 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
 #ifdef KHI_WRAP
   if (phase == 7 && ctx.reaped < 65537)
     return cross_wrap(frame);
+#endif
+#ifdef KHI_PRODUCERS
+  if (producer_phase)
+    return collect_producers(frame);
 #endif
   switch (phase++) {
   case 0:
@@ -549,6 +556,10 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
   case 16:
   case 17: {
     unsigned task = (phase - 15) & 1;
+#ifdef KHI_PRODUCERS
+    if (khi_producer(task, cpu_ticks[task]))
+      return -84;
+#endif
     if (++cpu_ticks[task] == 1)
       return console(frame,
                      task ? "KHI fixture: task B\n" : "KHI fixture: task A\n");

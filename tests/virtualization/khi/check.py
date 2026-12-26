@@ -390,6 +390,9 @@ def main():
                     data = run(cmd+["-v", "--rootfs", str(root), "--boot", boot], path, args.timeout)
                     if data.count(b"VM functional clock=icount shift=1 tcg=single") != int(args.icount):
                         raise RuntimeError("incorrect functional timing configuration")
+                    producers = b"KHI producers staged=B release=AB used=BA notify=1 duplicate=empty"
+                    if data.count(producers) != int(images[stem].get("producers", False)):
+                        raise RuntimeError("control producer proof mismatch")
                     calls = markers(data, mode, workload, wrap, slow)
                     proof = evidence(data, mode, args.dev_slice)
                     channel = b"GLENDA:KHR1 transport frames=5 tunnel=1 blocked=1 file=19 agent=20 closed=2"
