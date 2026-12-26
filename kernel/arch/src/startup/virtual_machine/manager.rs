@@ -110,17 +110,21 @@ fn run_user(f: &mut Frame, initial: (u64, u64, [u64; 4]), root: u64, budget: u64
         *f = Frame::new(initial.0, initial.1);
         f.regs[..4].copy_from_slice(&initial.2);
     }
-    machine::arm_timer(
-        machine::ticks()
-            .checked_add(budget)
-            .ok_or("manager budget")?,
-    )?;
+    let start = machine::ticks();
+    let deadline = start.checked_add(budget).ok_or("manager budget")?;
+    machine::arm_timer(deadline)?;
     // SAFETY: The sole active permit owns this private user root. IRQ
     // and exception return select the empty root before reading the result.
     let trap = unsafe { tasks::run(f, root) };
     machine::stop_timer()?;
     if !matches!(trap, Trap::Syscall) {
-        log(format_args!("GLENDA:MANAGER trap={trap:?} pc={:#x} sp={:#x}",f.pc,f.sp()));
+        // Observe only on failure. This is the time after the vector returned
+        // and the timer stopped, not the exact instant of interruption.
+        let observed = machine::ticks();
+        log(format_args!(
+            "GLENDA:MANAGER trap={trap:?} pc={:#x} sp={:#x} start={start} deadline={deadline} observed={observed}",
+            f.pc, f.sp()
+        ));
         return Err("manager did not yield via SVC");
     }
     Ok(())

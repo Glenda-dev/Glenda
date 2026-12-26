@@ -409,6 +409,9 @@ def main():
                         selection.unlink(missing_ok=True)
                     path = args.report/f"{prefix}{boot}-{i}.log"
                     data = run(cmd+["-v", "--rootfs", str(root), "--boot", boot], path, args.timeout)
+                    failure = re.search(rb"GLENDA:FAIL[^\r\n]*", data)
+                    if failure:
+                        raise RuntimeError(f"{path}: {failure[0].decode('utf-8', 'replace')}")
                     if data.count(b"VM functional clock=icount shift=1 tcg=single") != int(args.icount):
                         raise RuntimeError("incorrect functional timing configuration")
                     reset = b"XNU Mach: block reset gen=2 stale=2 untouched=512 used=1 duplicate=empty IRQ acknowledged"

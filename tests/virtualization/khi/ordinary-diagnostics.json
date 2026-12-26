@@ -1,0 +1,95 @@
+{
+  "disorder-full-1": {
+    "kernel-xnu-vm-0.log": [
+      "GLENDA:RESERVED deadline=539926363 now=540713333 overdue=786970",
+      "GLENDA:FAIL reserved service overrun"
+    ]
+  },
+  "disorder-full-2": {
+    "kernel-xnu-hosted-0.log": [
+      "GLENDA:STOPPED XnuHosted"
+    ],
+    "kernel-xnu-vm-0.log": [
+      "GLENDA:STOPPED XnuVm"
+    ],
+    "user-xnu-vm-0.log": [
+      "GLENDA:MANAGER trap=Timer pc=0x2000242c sp=0x20210d00",
+      "GLENDA:FAIL second file client"
+    ]
+  },
+  "disorder-full-3": {
+    "kernel-xnu-vm-0.log": [
+      "GLENDA:RESERVED deadline=291583533 now=296966241 overdue=5382708",
+      "GLENDA:FAIL reserved service overrun"
+    ]
+  },
+  "ordinary-reset-1": {
+    "kernel-xnu-hosted-0.log": [
+      "GLENDA:KHI sample count=12 pc_offset=440 stack_depth=512 invalid=0",
+      "GLENDA:STOPPED XnuHosted"
+    ],
+    "kernel-xnu-vm-0.log": [
+      "GLENDA:STOPPED XnuVm"
+    ],
+    "user-xnu-vm-0.log": [
+      "GLENDA:MANAGER trap=Timer pc=0x20002880 sp=0x20210df0",
+      "GLENDA:FAIL second file client"
+    ]
+  },
+  "ordinary-reset-2": {
+    "kernel-xnu-hosted-0.log": [
+      "GLENDA:KHI sample count=19 pc_offset=440 stack_depth=512 invalid=0",
+      "GLENDA:STOPPED XnuHosted"
+    ],
+    "kernel-xnu-vm-0.log": [
+      "GLENDA:STOPPED XnuVm"
+    ],
+    "user-xnu-vm-0.log": [
+      "GLENDA:MANAGER trap=Timer pc=0x200028bc sp=0x20210df0",
+      "GLENDA:FAIL second file client"
+    ]
+  },
+  "timer-diag-1": {
+    "xnu-hosted-0.log": [
+      "GLENDA:KHI sample count=14 pc_offset=440 stack_depth=512 invalid=0",
+      "GLENDA:STOPPED XnuHosted"
+    ],
+    "xnu-vm-0.log": [
+      "GLENDA:STOPPED XnuVm"
+    ]
+  },
+  "timer-diag-2": {
+    "xnu-hosted-0.log": [
+      "GLENDA:KHI sample count=13 pc_offset=440 stack_depth=512 invalid=0",
+      "GLENDA:STOPPED XnuHosted"
+    ],
+    "xnu-vm-0.log": [
+      "GLENDA:STOPPED XnuVm"
+    ]
+  },
+  "timer-diag-3": {
+    "kernel-xnu-hosted-0.log": [
+      "GLENDA:MANAGER trap=Timer pc=0x200025f0 sp=0x20210ec0 start=656287542 deadline=656912542 observed=659911951",
+      "GLENDA:FAIL tool invocation"
+    ],
+    "kernel-xnu-vm-0.log": [
+      "GLENDA:STOPPED XnuVm"
+    ]
+  },
+  "timer-diag-4": {
+    "kernel-xnu-hosted-0.log": [
+      "GLENDA:KHI sample count=13 pc_offset=440 stack_depth=512 invalid=0",
+      "GLENDA:STOPPED XnuHosted"
+    ],
+    "kernel-xnu-vm-0.log": [
+      "GLENDA:STOPPED XnuVm"
+    ],
+    "user-xnu-hosted-0.log": [
+      "GLENDA:KHI sample count=12 pc_offset=440 stack_depth=512 invalid=0",
+      "GLENDA:STOPPED XnuHosted"
+    ],
+    "user-xnu-vm-0.log": [
+      "GLENDA:STOPPED XnuVm"
+    ]
+  }
+}
