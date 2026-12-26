@@ -55,3 +55,7 @@ python3 -B tests/debian/summary.py \
 ```
 
 `--added` 读取四个以架构名和连字符开头的目录，每行一个。脚本固定核对本轮四份 report.json 的 SHA-256。下一轮可以改用四组 `--report ARCH DIR SHA256`，分别提供四个架构和独立保留的私有报告摘要，再将 `--verify` 改为 `--output` 指定新文件。源卷目录按 `ARCH/system.ext4` 与相邻的 system 证据组织，归档 InRelease 必须与实测下载相符。请保留原始 A/B 记录和三份 fsck 记录用于复验，只发布汇总 JSON。
+
+## 在线安装
+
+[联网 APT 测试](apt_online.md)从 Debian 主仓库获取签名索引，安装并运行 tree，再用同一卷重新启动并复查软件包。它独立于上面的本地包回归。[四架构实测摘要](../../docs/implementation/apt-four.json)覆盖 8 次启动。回放还从签名索引逐级检查包内容和已安装 ELF 的摘要。

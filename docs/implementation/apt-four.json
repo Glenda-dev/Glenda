@@ -1,0 +1,85 @@
+{
+  "boot_count": 8,
+  "component": "main",
+  "image_sha256": "d839bca2b2055450c9be080c4654703645dfb3e5d3c5135337b4c55881c71b3d",
+  "repository": "https://deb.debian.org/debian",
+  "runs": {
+    "aarch64": {
+      "apt": "3.0.4",
+      "debian": "13.8",
+      "index_sha256": "0acef0390edcc88ec243516960a8530d5938a1fe63ce9859653ff8b68b55ec0b",
+      "package": {
+        "Architecture": "arm64",
+        "Filename": "pool/main/t/tree/tree_2.2.1-1_arm64.deb",
+        "SHA256": "5cbe57d830e015571ee86d8b64177978371fca0c5c4ce555ba40c129ee9b87a0",
+        "Size": "57900",
+        "Version": "2.2.1-1"
+      },
+      "release_sha256": "bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870",
+      "report_sha256": "e921e192f4b72cf57913b0f525ed7fef788540ada40b01c918fb29171109f7d3",
+      "signers": 3,
+      "source_sha256": "b034ed20d433b17f2d9d1d15ea313ff9464bb435346b1756276479a55780836f",
+      "status": "pass",
+      "suite": "trixie",
+      "tree_sha256": "62810aca29543a765fa72b0d159e5bc61c21f3b6bedd79967d53a0db949f00c0"
+    },
+    "loongarch64": {
+      "apt": "3.3.9",
+      "debian": "forky/sid",
+      "index_sha256": "cdf775fa978c096a9606f6a9854ccb244ae3cae5db9cd347dff1bbfafa4bb6e0",
+      "package": {
+        "Architecture": "loong64",
+        "Filename": "pool/main/t/tree/tree_2.3.2-1_loong64.deb",
+        "SHA256": "0344024161dcbe1946c1f67841ae62ee2882e503e7147b1bb779be4b0253bbce",
+        "Size": "63040",
+        "Version": "2.3.2-1"
+      },
+      "release_sha256": "53980dc741bedd08d59a3691586dbdfdb96915c05e7c1187bf976c89456e3861",
+      "report_sha256": "fba0e356dcdc8749e28e49450c6e87b8d4999aafad4549d1b9a300df4cde483c",
+      "signers": 2,
+      "source_sha256": "4cd5dfdda1ccd4fa59170fcc7aae42949d72d043f7346876eecd34bbcb4c933e",
+      "status": "pass",
+      "suite": "forky",
+      "tree_sha256": "cc997778127658c2863e112bde8a3740cfbee9b1229dbeaa68f6f5ac52c98a0b"
+    },
+    "riscv64": {
+      "apt": "3.0.4",
+      "debian": "13.8",
+      "index_sha256": "69f526a2fdf8eb1e37480991f4102f67ad16b868c5597e40a946d0af0828792f",
+      "package": {
+        "Architecture": "riscv64",
+        "Filename": "pool/main/t/tree/tree_2.2.1-1_riscv64.deb",
+        "SHA256": "e1910f18cca58d3b9ace30a1e69f5b4aa15c031a26ba81eadc2b42d7e98278eb",
+        "Size": "59632",
+        "Version": "2.2.1-1"
+      },
+      "release_sha256": "bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870",
+      "report_sha256": "d39fed83dcf4544659afd1fbede75ed45ce45058b5b7af8c339db0672448f8f5",
+      "signers": 3,
+      "source_sha256": "02c483deceedc76d3a1f2f669a3a0ed91f82a5068cf57ea0e3a378fc3b798541",
+      "status": "pass",
+      "suite": "trixie",
+      "tree_sha256": "aa35bfe9f844b10cfe42418baa6f5da0a9f00b18421be0a0bc022425ba7e2963"
+    },
+    "x86_64": {
+      "apt": "3.0.4",
+      "debian": "13.8",
+      "index_sha256": "2efd6103f013081f8118f4c9f228739bc97bff2e4e1de496f80458c7e72a24ac",
+      "package": {
+        "Architecture": "amd64",
+        "Filename": "pool/main/t/tree/tree_2.2.1-1_amd64.deb",
+        "SHA256": "123f5e15790fee551c52f56bb930e3eadd77f74af0819c8bec243e26521e98f5",
+        "Size": "59392",
+        "Version": "2.2.1-1"
+      },
+      "release_sha256": "bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870",
+      "report_sha256": "892e24c0218c5dcddf801448f29e7eee1037dbe1c75704df3caf8db276e87510",
+      "signers": 3,
+      "source_sha256": "ea1729013ad1d93e3127f483ecd8c2e735dccfe3feebc4822c62378f529a7e35",
+      "status": "pass",
+      "suite": "trixie",
+      "tree_sha256": "80a66b71d56e9ffc300a07f61e3f3d8d61c184d38afc91c86c701cd10bd4ee9a"
+    }
+  },
+  "status": "pass"
+}
