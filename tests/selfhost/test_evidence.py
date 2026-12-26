@@ -258,6 +258,44 @@ class Evidence(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "private guest binaries"):
             ev.glenda_output(self.root, dict(reboot=dict.fromkeys(ev.ARCHES)), None, None)
 
+    def test_four_reboots_are_explicit(self):
+        four = dict(reboot=dict.fromkeys(ev.alpine.SUPPORTED))
+        with self.assertRaisesRegex(RuntimeError, "all three"):
+            ev.glenda_output(self.root, four, None, None)
+        with self.assertRaisesRegex(RuntimeError, "all four"):
+            ev.glenda_output(self.root, dict(reboot=dict.fromkeys(ev.ARCHES)), None, None, True)
+        with self.assertRaisesRegex(RuntimeError, "private guest binaries"):
+            ev.glenda_output(self.root, four, None, None, True)
+
+    def test_four_target_guest_product(self):
+        targets = sorted(ev.alpine.SUPPORTED)
+        rec = dict(reboot=dict.fromkeys(targets), image="a"*64, bootstrap="b"*64, commit="c"*40)
+        index = dict(sha256="d"*64, modules=list(range(24)))
+        product = dict(image=rec["image"], catalog=index, manifest="e"*64, resolved=list(range(27)),
+                       slices=dict.fromkeys(targets), products={a:dict(elfs=list(range(25))) for a in targets})
+        for arch in targets:
+            (self.root/f"media/bin/glenda-{arch}-alpine/release/{arch}").mkdir(parents=True)
+        self.write("product.json", product)
+        self.write("manifest.json", {})
+        self.write("files.jsonl", {})
+        marker = f"4 ISA(s), kernel FatELF SHA-256 {index['sha256']}\n"
+        end = f"{rec['image']}  target/{ev.rebuild.UNIVERSAL}/glenda.img\n"
+        self.write("build.log", (marker+end).encode())
+        def cat(disk, path):
+            return rec["commit"].encode() if path.endswith("/commit") else (self.root/Path(path).name).read_bytes()
+        with (patch.object(ev.alpine, "inspect", return_value=product),
+              patch.object(ev.verify_inputs, "validate", return_value=("f"*64, 20)) as inputs,
+              patch.object(ev, "disk_cat", side_effect=cat), patch.object(ev, "disk_digest", return_value=rec["image"]),
+              patch.object(ev, "input_proof", return_value=dict(guest_verified_inputs=True)),
+              patch.object(ev, "reboot", side_effect=lambda path, arch, *args: dict(boot=arch)) as reboot):
+            result = ev.glenda_output(self.root, rec, self.root, self.root/"disk", True)
+            self.assertEqual(sorted(result["reboots"]), targets)
+            inputs.assert_called_once_with(self.root, rec["commit"], four_targets=True)
+            self.assertEqual(reboot.call_count, 4)
+            self.write("build.log", (marker.replace("4 ISA", "3 ISA")+end).encode())
+            with self.assertRaisesRegex(RuntimeError, "checksums"):
+                ev.glenda_output(self.root, rec, self.root, self.root/"disk", True)
+
     def test_apk_supplement_is_separate_and_versioned(self):
         log = (b"(1/2) Installing libmount (2.42.4-r3)\n"
                b"(2/2) Installing util-linux-dev (2.42.4-r3)\n"

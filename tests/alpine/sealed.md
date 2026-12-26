@@ -32,3 +32,24 @@ tests/alpine/verify.sh --offline --amd64 --sealed "$BUILD/media" "$BUILDER_JSON"
 python3 -B tests/alpine/sealed.py replay --sealed "$BUILD/media" "$BUILDER_JSON" "$BUILDER_SHA256" \
     --batch "$BATCH" --sha256 "$SEALED_SHA256"
 ```
+
+## 显式验收四目标介质
+
+默认继续按三架构检查并回放旧记录。四目标使用带 LoongArch64 的独立引导盘、对应的四架构依赖清单和新工作卷。先按[自举准备说明](../../tools/selfhost/README.md)准备构建器及四个 Alpine 根卷。每台构建器从 GitHub 克隆同一已发布提交，来宾验证依赖并构建，停机后分别引导来宾生成的四个切片。下例展示单台构建器的完整验证流程，摘要变量均取自独立保存的可信记录。
+
+```sh
+python3 -B tools/selfhost/rebuild.py "$BUILDER" --commit "$PRODUCT_COMMIT" \
+    --image "$BOOTSTRAP" --inputs "$INPUTS" --disk "$DISK" --output "$BUILD" \
+    --targets aarch64 riscv64 x86_64 loongarch64
+python3 -B tools/selfhost/evidence.py "$BUILD" --four-targets --bootstrap "$BOOTSTRAP" \
+    --inputs "$INPUTS" --disk "$DISK" --sha256 "$REPORT_SHA256" --output "$BUILDER_JSON"
+tests/alpine/verify.sh --offline --amd64 --loongarch64 \
+    --sealed "$BUILD/media" "$BUILDER_JSON" "$BUILDER_SHA256"
+python3 -B tests/alpine/sealed.py replay --four-targets \
+    --sealed "$BUILD/media" "$BUILDER_JSON" "$BUILDER_SHA256" \
+    --batch "$BATCH" --sha256 "$SEALED_SHA256"
+```
+
+单独运行 sealed.py check、finish 或 replay 时均需传入 `--four-targets`。四目标验收要求 100 份 ELF、四次独立重启、84 次主验收及 40 次补测。封存摘要新增 `targets`。回放时使用原始来宾产物和原批次，仍需复核全部摘要。
+
+多机构建使用 `tests/selfhost/glenda_matrix.py --four-targets`，每台重复传入一次 `--run MEDIA BUILDER_JSON BUILDER_SHA256 BATCH SEALED_SHA256`，另传 `--output FILE`。默认要求 ARM64、RV64、AMD64 三台构建器分别产出四目标盘，合计 12 次产物重启。再加 `--four-builders` 时必须有第四台独立的 LoongArch64 构建器，合计 16 次产物重启。每次构建均须同源、同依赖、使用独立工作卷和验收批次。

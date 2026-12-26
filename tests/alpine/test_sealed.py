@@ -140,6 +140,20 @@ class SealedTests(unittest.TestCase):
                 sealed.run(args)
             run.assert_called_once()
 
+    def test_xtask_explicit_four_presets(self):
+        args = SimpleNamespace(arch=sorted(sealed.FOUR), sealed=self.args, offline=True)
+        with patch.object(sealed, "inspect", return_value=self.source) as inspect, \
+             patch.object(sealed.subprocess, "run") as run:
+            sealed.run(args)
+            self.assertEqual(inspect.call_count, 2)
+            inspect.assert_called_with(args.sealed, sealed.FOUR)
+            self.assertEqual(run.call_args.args[0].count("--arch"), 4)
+            for bad in (["loongarch64", *ARCHES[:2]], args.arch + ["loongarch64"]):
+                args.arch = bad
+                with self.assertRaises(sealed.Invalid):
+                    sealed.run(args)
+            run.assert_called_once()
+
     def test_split_revision_and_batch(self):
         result = sealed.bind(self.source, self.main, self.extra, H, H)
         self.assertEqual((result["source_tree"], result["source_files"]), ("c"*40, 485))

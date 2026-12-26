@@ -408,8 +408,8 @@ def reboot(arch, image, output, product):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("arch", choices=alpine.THREE)
-    parser.add_argument("--targets", nargs="+", choices=alpine.THREE, default=list(alpine.THREE))
+    parser.add_argument("arch", choices=alpine.SUPPORTED)
+    parser.add_argument("--targets", nargs="+", choices=alpine.SUPPORTED, default=list(alpine.THREE))
     parser.add_argument("--commit", required=True, help="full published commit on next")
     parser.add_argument("--image", type=Path, default=IMAGE)
     parser.add_argument("--disk", type=Path, required=True, help="private writable volume.py disk")
@@ -424,6 +424,8 @@ def main():
     parser.add_argument("--interrupted", type=Path, metavar="PREVIOUS",
                         help="verify a stopped builder and remove its own stale trial key during --resume")
     args = parser.parse_args()
+    if not args.linux and args.arch == "loongarch64" and args.arch not in args.targets:
+        parser.error("a LoongArch builder needs an explicit LoongArch target")
     if args.interrupted and not args.resume:
         parser.error("--interrupted requires --resume")
     os.umask(0o077)
@@ -443,7 +445,8 @@ def main():
                   resume=args.resume, workload="linux" if args.linux else "glenda", status="failed")
     try:
         if not args.linux:
-            fingerprint, count = verify_inputs.validate(args.inputs, args.commit)
+            fingerprint, count = verify_inputs.validate(
+                args.inputs, args.commit, four_targets="loongarch64" in args.targets)
             report.update(input_manifest_sha256=fingerprint, input_files=count)
         build(args, report)
         if args.linux:

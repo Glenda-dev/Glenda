@@ -35,8 +35,10 @@ done
 ((loongarch64 == 0)) || arches+=(loongarch64)
 export GLENDA_TEST_ARCHES="${arches[*]}"
 if ((${#sealed[@]})); then
-    ((amd64 == 1 && loongarch64 == 0)) || usage
-    python3 -B tests/alpine/sealed.py check "${sealed[@]}"
+    ((amd64 == 1)) || usage
+    targets=()
+    ((loongarch64 == 0)) || targets+=(--four-targets)
+    python3 -B tests/alpine/sealed.py check "${targets[@]}" "${sealed[@]}"
 fi
 mkdir -p target/reports/alpine
 python3 -B tests/alpine/test_volumes.py
@@ -49,7 +51,7 @@ python3 -B tests/bench/test_report.py
 # Keep both summaries beside their original evidence and bind this invocation
 # to its own directory even when other test runs finish at the same time.
 batch=$(mktemp -d "$PWD/target/reports/alpine/$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX")
-GLENDA_ALPINE_OUTPUT="$batch/main" cargo xtask "${args[@]}" media "${arches[@]/%/-alpine}" --test --disk target/alpine --live "${sealed[@]}"
+GLENDA_ALPINE_OUTPUT="$batch/main" cargo xtask "${args[@]}" media "${arches[@]/%/-linux}" --test --disk target/alpine --live "${sealed[@]}"
 public="$batch/main-public.json"
 anchor=$(sha256sum "$public" | cut -d' ' -f1)
 
@@ -76,6 +78,6 @@ PY
 python3 -B tests/alpine/supplement.py "$supplement" "$public" --sha256 "$anchor" \
     --output "$batch/supplement-public.json"
 if ((${#sealed[@]})); then
-    python3 -B tests/alpine/sealed.py finish "${sealed[@]}" --batch "$batch" --sha256 "$anchor"
+    python3 -B tests/alpine/sealed.py finish "${targets[@]}" "${sealed[@]}" --batch "$batch" --sha256 "$anchor"
 fi
 echo "Audited $((21 * ${#arches[@]})) main and $((10 * ${#arches[@]})) supplemental boots in $batch"

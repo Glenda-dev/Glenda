@@ -24,6 +24,30 @@ class BuilderFailures(unittest.TestCase):
             b"fatal: unable to access 'https://github.com/Glenda-dev/Glenda.git/': "
             b"Recv failure: Connection reset by peer\n")
 
+    def test_rebuild_and_reboot_all_selected_targets(self):
+        root = self.args.output
+        disk = root/"work"
+        disk.touch(mode=0o600)
+        for builder, four in (("aarch64", False), ("x86_64", True), ("loongarch64", True)):
+            targets = rebuild.alpine.SUPPORTED if four else rebuild.alpine.THREE
+            out = root/builder
+            argv = ["rebuild.py", builder, "--commit", self.args.commit, "--output", str(out),
+                    "--disk", str(disk), "--inputs", str(root)]
+            if four:
+                argv.extend(["--targets", *targets])
+            with (patch.object(sys, "argv", argv), patch.object(rebuild, "TARGET", root),
+                  patch.object(rebuild.os, "umask"), patch("builtins.print"),
+                  patch.object(rebuild.sp, "check_output", return_value=self.args.commit+" refs/heads/next"),
+                  patch.object(rebuild.verify_inputs, "validate", return_value=("f"*64, 10)) as inputs,
+                  patch.object(rebuild, "build", side_effect=lambda args, rec: rec.update(image="a", bootstrap="b")),
+                  patch.object(rebuild, "extract", return_value=dict(image="a")) as extract,
+                  patch.object(rebuild, "reboot", return_value=dict(status="pass")) as reboot):
+                rebuild.main()
+            inputs.assert_called_once_with(root, self.args.commit, four_targets=four)
+            extract.assert_called_once_with(disk, out/"media", list(targets))
+            self.assertEqual([call.args[0] for call in reboot.call_args_list], list(targets))
+            self.assertEqual(set(rebuild.alpine.read(out/"report.json")["reboot"]), set(targets))
+
     def attempt(self, *results):
         self.client.run.side_effect = results
         rebuild.clone_source(self.client, self.args, self.report)

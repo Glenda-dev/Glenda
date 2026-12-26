@@ -70,7 +70,7 @@ def boot(directory, arch, product=None, *, allow_interruption=False):
     launch = alpine.read(directory/"launch.json")
     result = alpine.read(directory/"result.json")
     args = launch["command"]
-    require(arch in ARCHES and launch["arch"] == arch
+    require(arch in alpine.SUPPORTED and launch["arch"] == arch
             and launch["uefi"] == alpine.media.PLATFORMS[arch][1]
             and Path(args[0]).name == f"qemu-system-{arch}"
             and not set(args) & {"-kernel", "-initrd", "-append"}
@@ -142,7 +142,8 @@ def history(directory, previous, final, product=None):
     rec = alpine.read(directory/"report.json")
     arch = rec["arch"]
     require(rec["remote"] == rebuild.REMOTE and re.fullmatch("[0-9a-f]{40}", rec["commit"])
-            and rec["workload"] in ("linux", "glenda") and arch in ARCHES,
+            and rec["workload"] in ("linux", "glenda")
+            and arch in (alpine.SUPPORTED if rec["workload"] == "glenda" else ARCHES),
             "unsupported builder or source")
     require(rec["resume"] is bool(previous), "missing or unexpected earlier run")
     if previous:
@@ -391,33 +392,38 @@ def input_proof(rec, log, disk, manifest, count):
                 stopped_inputs_rechecked=True)
 
 
-def glenda_output(directory, rec, inputs, disk):
-    require(set(rec["reboot"]) == ARCHES, "full self-host needs all three ISA reboots")
+def glenda_output(directory, rec, inputs, disk, four_targets=False):
+    targets = frozenset(alpine.SUPPORTED) if four_targets else ARCHES
+    require(set(rec["reboot"]) == targets,
+            "full self-host needs all four ISA reboots" if four_targets else "full self-host needs all three ISA reboots")
     media = directory/"media"
-    for arch in ARCHES:
+    for arch in targets:
         expected = media/f"bin/glenda-{arch}-alpine/release/{arch}"
         require(expected.is_dir() and expected.resolve() == expected.absolute()
                 and alpine.binaries(media, arch) == expected, "missing private guest binaries")
-    product = alpine.inspect(media, sorted(ARCHES))
+    product = alpine.inspect(media, sorted(targets))
+    require(set(product["slices"]) == set(product["products"]) == targets, "wrong product target set")
     require(product == alpine.read(directory/"product.json") and rec["image"] == product["image"]
             and product["image"] != rec["bootstrap"], "boot media does not match guest product")
     log = (directory/"build.log").read_bytes()
     expected = f"{rec['image']}  target/{rebuild.UNIVERSAL}/glenda.img\n"
-    marker = f"3 ISA(s), kernel FatELF SHA-256 {product['catalog']['sha256']}"
+    marker = f"{len(targets)} ISA(s), kernel FatELF SHA-256 {product['catalog']['sha256']}"
     require(log.endswith(expected.encode()) and marker.encode() in log.splitlines(),
             "missing in-guest media checksums")
     require(inputs is not None and disk is not None, "provide the dependency tree and stopped work disk")
-    manifest, count = verify_inputs.validate(inputs, rec["commit"])
+    manifest, count = verify_inputs.validate(inputs, rec["commit"], four_targets=four_targets)
     require(disk_cat(disk, rebuild.WORK+"/manifest.json") == (inputs/"manifest.json").read_bytes()
             and disk_cat(disk, rebuild.WORK+"/files.jsonl") == (inputs/"files.jsonl").read_bytes(),
             "guest input records do not match")
     proof = input_proof(rec, log, disk.absolute(), manifest, count)
+    require(not four_targets or proof["guest_verified_inputs"], "four targets need in-guest verification")
     # Collect only fixed paths. Neither a checkout nor a signing key leaves the volume.
     require(disk_cat(disk, rebuild.SOURCE+"/target/selfhost/commit").strip() == rec["commit"].encode()
             and disk_digest(disk, rebuild.SOURCE+"/target/"+rebuild.UNIVERSAL+"/glenda.img")
             == product["image"], "unexpected guest output")
-    reboots = {a: reboot(directory/a, a, product, rec["reboot"][a]) for a in sorted(ARCHES)}
+    reboots = {a: reboot(directory/a, a, product, rec["reboot"][a]) for a in sorted(targets)}
     require(all(len(p["elfs"]) == 25 for p in product["products"].values()), "incomplete ELF set")
+    require(len({boot["boot"] for boot in reboots.values()}) == len(targets), "duplicate reboot transcript")
     return dict(image=product["image"], manifest=product["manifest"], reboots=reboots,
                 input_manifest_sha256=manifest, input_files=count, **proof,
                 kernel_fatelf=product["catalog"]["sha256"],
@@ -445,11 +451,13 @@ def recovery_link(old, current, previous, attempt):
     attempt["recovered_from"] = previous["report"]
 
 
-def audit(directory, previous, bootstrap, inputs, disk, anchor=None):
+def audit(directory, previous, bootstrap, inputs, disk, anchor=None, four_targets=False):
     """Read only completed work volumes. No SSH credentials or raw logs are published."""
     if anchor:
         hashed(directory/"report.json", anchor)
     rec = alpine.read(directory/"report.json")
+    require(not four_targets or rec["workload"] == "glenda", "four targets require Glenda")
+    require(rec["arch"] in (alpine.SUPPORTED if four_targets else ARCHES), "unsupported builder")
     attempts = []
     for old in previous:
         attempts.append(history(old, attempts[-1] if attempts else None, False))
@@ -475,7 +483,7 @@ def audit(directory, previous, bootstrap, inputs, disk, anchor=None):
     if rec["workload"] == "linux":
         product = linux_output(directory, rec, disk)
     else:
-        product = glenda_output(directory, rec, inputs, disk)
+        product = glenda_output(directory, rec, inputs, disk, four_targets)
     for row in attempts:
         del row["layer"]
         row.pop("input_manifest_sha256", None)
@@ -495,10 +503,11 @@ def main():
     parser.add_argument("--inputs", type=Path, help="verified inputs.py tree for Glenda builds")
     parser.add_argument("--disk", type=Path, help="stopped work volume, required for Glenda builds")
     parser.add_argument("--sha256", help="known digest of the final private report.json")
+    parser.add_argument("--four-targets", action="store_true", help="require all four Glenda reboots")
     parser.add_argument("--output", type=Path, help="new path for the public summary")
     args = parser.parse_args()
     os.umask(0o077)
-    record = audit(args.directory, args.previous, args.bootstrap, args.inputs, args.disk, args.sha256)
+    record = audit(args.directory, args.previous, args.bootstrap, args.inputs, args.disk, args.sha256, args.four_targets)
     data = json.dumps(record, indent=2, sort_keys=True) + "\n"
     if args.output:
         with args.output.open("x") as out:

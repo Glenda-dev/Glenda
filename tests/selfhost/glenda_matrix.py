@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Replay three independently pinned Glenda evidence + sealed acceptance pairs.
+"""Replay independently pinned Glenda evidence + sealed acceptance pairs.
 
-Repeat --run MEDIA BUILDER_JSON BUILDER_SHA256 BATCH SEALED_SHA256 three times.
+Repeat --run MEDIA BUILDER_JSON BUILDER_SHA256 BATCH SEALED_SHA256 once per builder.
 Use trusted pins saved separately after evidence.py and sealed.py finish.
 The builder audit (including the stopped disk) must already have passed.
 Only the media inspection and sealed Alpine audits are replayed here.
@@ -18,12 +18,12 @@ import sealed
 from sealed import ARCHES, require
 
 
-def verify(run):
+def verify(run, targets=ARCHES):
     media, evidence, builder_pin, batch, sealed_pin = run
     batch = Path(batch)
     builder = sealed.pinned(Path(evidence), builder_pin)
     record = sealed.pinned(batch/"sealed-public.json", sealed_pin)
-    source = sealed.inspect((media, evidence, builder_pin))
+    source = sealed.inspect((media, evidence, builder_pin), targets)
     require(sealed.review(batch, source, record["main_public_sha256"], replay=True) == record,
             "sealed replay differs")
     product = builder["product"]
@@ -34,12 +34,15 @@ def verify(run):
     row = {key: record[key] for key in ("image", "manifest", "product_sha256",
            "builder_evidence_sha256", "main_public_sha256", "supplement_public_sha256")}
     row["sealed_sha256"] = sealed_pin
-    row["reboots"] = {arch: product["reboots"][arch]["boot"] for arch in sorted(ARCHES)}
+    row["reboots"] = {arch: product["reboots"][arch]["boot"] for arch in sorted(targets)}
     return source["builder_arch"], shared, row, builder["attempts"]
 
 
-def aggregate(runs):
-    require(len(runs) == len(ARCHES), "expected three runs")
+def aggregate(runs, *, four_targets=False, four_builders=False):
+    require(not four_builders or four_targets, "four builders require four targets")
+    targets = sealed.FOUR if four_targets else ARCHES
+    builders = sealed.FOUR if four_builders else ARCHES
+    require(len(runs) == len(builders), "wrong number of builder runs")
     rows, shared = {}, None
     images, bootstraps, transcripts, reports, batches = set(), set(), set(), set(), set()
 
@@ -48,7 +51,7 @@ def aggregate(runs):
         seen.add(value)
 
     for run in runs:
-        arch, common, row, attempts = verify(run)
+        arch, common, row, attempts = verify(run, targets)
         require(arch not in rows, "duplicate builder")
         require(shared is None or shared == common, "different product sources or inputs")
         shared = common
@@ -62,20 +65,22 @@ def aggregate(runs):
         for key in ("main_public_sha256", "supplement_public_sha256"):
             unique(batches, row[key])
         rows[arch] = row
-    require(set(rows) == ARCHES and not images & bootstraps, "missing builder or reused bootstrap")
+    require(set(rows) == builders and not images & bootstraps, "missing builder or reused bootstrap")
     return dict(format="glenda-selfhost-matrix-1", status="pass", remote=sealed.REMOTE,
                 **shared, builders=rows, product_reboots=sum(len(r["reboots"]) for r in rows.values()),
-                main_boots=63*len(rows), supplement_boots=30*len(rows))
+                main_boots=21*len(targets)*len(rows), supplement_boots=10*len(targets)*len(rows))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", nargs=5, action="append", required=True,
                         metavar=("MEDIA", "BUILDER_JSON", "BUILDER_SHA256", "BATCH", "SEALED_SHA256"))
+    parser.add_argument("--four-targets", action="store_true", help="require four targets from each builder")
+    parser.add_argument("--four-builders", action="store_true", help="also require a LoongArch builder")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     try:
-        result = aggregate(args.run)
+        result = aggregate(args.run, four_targets=args.four_targets, four_builders=args.four_builders)
         with args.output.open("x") as stream:
             print(json.dumps(result, indent=2, sort_keys=True), file=stream)
     except Exception as exc:
