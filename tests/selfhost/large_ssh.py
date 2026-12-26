@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess as sp
 import sys
@@ -12,30 +13,37 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests/ssh"))
+import cli_summary
 from drive_pty import interactive, interrupt
 
 TOOLS = ROOT / "tools/selfhost"
+sys.path.insert(0, str(TOOLS))
+import rebuild
+from console import digest, require
+
 SIZES = (4, 6, 8)
 
 
-def require(ok, why):
-    if not ok:
-        raise RuntimeError(why)
+def inspect(disk, command, *, missing=False):
+    result = sp.run(["debugfs", "-R", command, disk], cwd=disk.parent, capture_output=True,
+                    check=True, env=dict(os.environ, LC_ALL="C"))
+    # debugfs also exits zero on I/O errors and failed lookups.
+    lines = result.stderr.rstrip().splitlines()
+    require(lines and lines[0].startswith(b"debugfs "), "missing debugfs diagnostics")
+    if missing:
+        path = command.removeprefix("stat ").encode()
+        require(not result.stdout and lines[1:] ==
+                [path + b": File not found by ext2_lookup"], "missing path not confirmed")
+    else:
+        require(result.stdout and len(lines) == 1, "failed to read guest file")
+    return result.stdout
 
 
-def digest(path):
-    with path.open('rb') as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
-
-
-def inspect(disk, command):
-    args = ["debugfs", "-R", command, disk]
-    return sp.run(args, cwd=disk.parent, capture_output=True, check=True).stdout
-
-
-def check_disk(disk, report, phase):
-    with (report / f"{phase}.fsck").open("xb") as out:
-        sp.run(["e2fsck", "-fn", disk], check=True, stdout=out, stderr=sp.STDOUT)
+def check_disk(disk, report, phase, arch, size):
+    require(disk.stat().st_size == size << 30, "unexpected work disk size")
+    log = report / f"{phase}.fsck"
+    rebuild.check_volume(disk, log)
+    return cli_summary.fsck(log.read_bytes(), arch, size)
 
 
 def execute(args, data):
@@ -50,15 +58,27 @@ def execute(args, data):
 
 
 def run(arch, image, output, work, size=4):
+    require(arch in cli_summary.ARCHES and size in SIZES, "unsupported architecture or size")
     disk = work / "root.ext4"
+    checks = {}
+
+    def verify(phase):
+        checks[phase] = check_disk(disk, output, phase, arch, size)
+
     before = digest(image / "glenda.img")
     memory_mib = (4 + 2 * size) * 1024
     with (output / "stage.log").open("xb") as log:
         sp.run([sys.executable, "-B", TOOLS / "volume.py", arch, "--linux", "--size", str(size), "--output", disk],
-               stdout=log, stderr=sp.STDOUT, check=True)
+               stdout=log, stderr=sp.STDOUT, check=True, env=dict(os.environ, LC_ALL="C"))
+    stage = (output / "stage.log").read_bytes()
+    version = cli_summary.SERVERS["dropbear"][1].encode()
+    require(stage.endswith(f"{arch} {size} GiB staged fsck passed\n".encode())
+            and stage.count(b"gpgv: Good signature") == 1 and b"dropbear=" + version in stage
+            and not re.search(rb"ERROR|WARNING|FAILED|Traceback", stage), "volume staging failure")
     require(disk.stat().st_size == size << 30, "unexpected work disk size")
     db = "cat /lib/apk/db/installed"
-    require(b"P:dropbear\n" not in inspect(disk, db), "unexpected preinstalled SSH server")
+    installed = inspect(disk, db)
+    require(b"P:busybox\n" in installed and b"P:dropbear\n" not in installed, "unexpected preinstalled SSH server")
     args = [sys.executable, "-B", TOOLS / "run.py", arch, "--image", image, "--disk", disk,
             "--memory-mib", str(memory_mib)]
     payload = os.urandom(65537)
@@ -69,18 +89,21 @@ def run(arch, image, output, work, size=4):
     require(result.returncode == 37 and result.stdout == arch.encode() + b"\n" + payload
             and result.stderr == b"done", f"persistent SSH exit {result.returncode}, "
             f"stdout {len(result.stdout)} bytes, stderr {len(result.stderr)} bytes")
-    check_disk(disk, output, "persist")
-    require(b"P:dropbear\n" in inspect(disk, db) and not inspect(disk, "stat /opt/apk")
-            and not inspect(disk, "stat /root/.ssh") and inspect(disk, "cat /root/data") == payload,
+    verify("persist")
+    inspect(disk, "stat /opt/apk", missing=True)
+    inspect(disk, "stat /root/.ssh", missing=True)
+    require(b"P:dropbear\nV:" + version + b"\n" in inspect(disk, db)
+            and inspect(disk, "cat /root/data") == payload,
             "missing persistent data or guest cleanup")
     saved = digest(disk)
     print(arch, "persistent offline installation passed", flush=True)
     interactive([*args, "--ssh"], arch, expected)
-    check_disk(disk, output, "snapshot")
+    verify("snapshot")
     require(saved == digest(disk), "snapshot changed the work disk")
     interactive([*args, "--persist", "--ssh"], arch, expected, stop=signal.SIGTERM)
-    check_disk(disk, output, "interrupt")
-    require(not inspect(disk, "stat /root/.ssh") and inspect(disk, "cat /root/data") == payload,
+    verify("interrupt")
+    inspect(disk, "stat /root/.ssh", missing=True)
+    require(inspect(disk, "cat /root/data") == payload,
             "interrupt left stale authorization or changed persistent data")
     print(arch, "SIGTERM restored terminal and retired authorization", flush=True)
     print(arch, "terminal and snapshot passed", flush=True)
@@ -90,23 +113,26 @@ def run(arch, image, output, work, size=4):
     replacement = ("rm /root/.ssh/authorized_keys && rmdir /root/.ssh && "
                    "mkdir -m 700 /root/.ssh && cat >/root/.ssh/authorized_keys && echo replaced")
     changed = execute([*args, "--persist", "--ssh-command", replacement], marker)
-    require(changed.returncode == 255 and changed.stdout == b"replaced\n" and b"SSH" in changed.stderr,
+    require(changed.returncode == 255 and changed.stdout == b"replaced\n"
+            and changed.stderr == b"SSH cleanup check failed. Guest stopped cleanly.\n",
             "altered authorization accepted on shutdown")
-    check_disk(disk, output, "replacement")
+    verify("replacement")
     require(inspect(disk, "cat /root/.ssh/authorized_keys") == marker, "replaced authorization removed")
     print(arch, "protected replacement on logout", flush=True)
     failed = execute([*args, "--persist", "--ssh-command", "echo bad >/root/unexpected"], b"")
-    require(failed.returncode == 255 and not failed.stdout and b"SSH" in failed.stderr, "accepted existing .ssh")
-    check_disk(disk, output, "refuse")
-    require(inspect(disk, "cat /root/.ssh/authorized_keys") == marker
-            and not inspect(disk, "stat /root/unexpected"), "existing authorization directory changed")
+    require(failed.returncode == 255 and not failed.stdout
+            and failed.stderr == b"SSH refused existing authorization. Guest stopped cleanly.\n",
+            "accepted existing .ssh or failed to shut down")
+    verify("refuse")
+    inspect(disk, "stat /root/unexpected", missing=True)
+    require(inspect(disk, "cat /root/.ssh/authorized_keys") == marker, "existing authorization directory changed")
     require(before == digest(image/"glenda.img"), "boot disk changed")
-    checks = {phase: digest(output / f"{phase}.fsck")
-              for phase in ("persist", "snapshot", "interrupt", "replacement", "refuse")}
+    require(tuple(checks) == cli_summary.PHASES and all(
+        digest(output / f"{phase}.fsck") == checks[phase] for phase in checks), "changed volume checks")
     return dict(arch=arch, image=before, memory_mib=memory_mib, disk_bytes=disk.stat().st_size,
                 bytes=len(payload), persisted=expected, snapshot=saved,
-                command_exit=37, shell_exit=23, interrupted_exit=130,
-                replacement_exit=255, refused_exit=255, fsck=len(checks), fsck_sha256=checks)
+                command_exit=result.returncode, shell_exit=23, interrupted_exit=130,
+                replacement_exit=changed.returncode, refused_exit=failed.returncode, fsck=len(checks), fsck_sha256=checks)
 
 
 if __name__ == "__main__":

@@ -16,6 +16,14 @@ import ssh_session as ssh
 from media import PLATFORMS, devices, firmware  # noqa: E402
 
 
+class ExistingAuthorization(RuntimeError):
+    """The guest reported an existing authorization path before setup."""
+
+
+class StoppedSessionError(RuntimeError):
+    """An SSH failure followed by a verified clean guest shutdown."""
+
+
 class BootError(RuntimeError):
     """The initial shell prompt never appeared."""
 
@@ -99,7 +107,12 @@ def command(arch, image, disk, temporary, memory_mib=16384, persist=False, trace
 def prepare_ssh(guest, arch):
     # Never pass user commands or host paths to this serial channel.
     ssh.require(arch in PLATFORMS, "unknown guest")
-    guest.command("test ! -e /root/.ssh && test ! -L /root/.ssh")
+    _, state = guest.command("if test ! -e /root/.ssh && test ! -L /root/.ssh; "
+                             "then echo absent; else echo occupied; fi")
+    lines = state.splitlines()
+    if "occupied" in lines:
+        raise ExistingAuthorization("refused existing authorization")
+    ssh.require("absent" in lines, "unknown authorization state")
     guest.expect("/ # ")
     _, result = guest.command("if test -x /usr/sbin/dropbear && command -v dropbearkey >/dev/null; "
                               "then echo ready; else echo install; fi")
@@ -138,12 +151,18 @@ def _ssh_session(cmd, arch, remote):
             try:
                 prepare_ssh(guest, arch)
                 status = ssh.foreground_session(guest, forward, remote)
-            except BaseException:
+            except BaseException as error:
                 # A pre-existing authorization directory must survive refusal.
                 # Forward.connect owns cleanup of any directory it created.
                 if proc.poll() is None:
                     guest.shutdown(check_authorization=False)
                     monitor_exit = False
+                    if isinstance(error, ExistingAuthorization):
+                        raise StoppedSessionError("SSH refused existing authorization. Guest stopped cleanly.") from None
+                    if isinstance(error, ssh.AuthorizationCleanupFailed):
+                        raise StoppedSessionError("SSH cleanup check failed. Guest stopped cleanly.") from None
+                elif isinstance(error, KeyboardInterrupt):
+                    raise RuntimeError("guest exited during interruption") from None
                 raise
             guest.shutdown()
             return status
@@ -191,6 +210,9 @@ def main(argv=None):
                     return ssh_session(cmd, args.arch, remote)
                 except KeyboardInterrupt:
                     return 130
+                except StoppedSessionError as error:
+                    print(error, file=sys.stderr)
+                    return 255
                 except BootError as error:
                     if error.exited or error.detail:
                         reason = "QEMU exited before the shell" if error.exited else "Guest boot failed"

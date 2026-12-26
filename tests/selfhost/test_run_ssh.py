@@ -46,7 +46,7 @@ class RunTests(unittest.TestCase):
         self.guest = MagicMock()
         self.proc = MagicMock()
         self.proc.poll.return_value = None
-        self.guest.command.return_value = (0, "ready\n")
+        self.guest.command.return_value = (0, "absent\nready\n")
         self.client.execute.return_value = 37
 
     def session(self, remote="secret\nexit 37"):
@@ -65,7 +65,7 @@ class RunTests(unittest.TestCase):
         self.guest.shutdown.assert_called_once_with()
 
     def test_install_and_interactive(self):
-        self.guest.command.return_value = (0, "install\n")
+        self.guest.command.return_value = (0, "absent\ninstall\n")
         self.client.interactive.return_value = 23
         self.assertEqual(self.session(None), 23)
         commands = [c.args[0] for c in self.guest.command.call_args_list]
@@ -77,15 +77,49 @@ class RunTests(unittest.TestCase):
         self.client.execute.assert_not_called()
 
     def test_preexisting_or_invalid_signature(self):
-        for sequence in ([RuntimeError()], [(0, ""), (0, "install"), RuntimeError()]):
+        for sequence in ([RuntimeError()], [(0, "absent"), (0, "install"), RuntimeError()]):
             self.guest.reset_mock()
             self.guest.command.side_effect = sequence
             with self.assertRaises(RuntimeError):
                 self.session()
-            self.assertEqual(self.guest.command.call_args_list[0].args[0],
-                             "test ! -e /root/.ssh && test ! -L /root/.ssh")
+            self.assertIn("test ! -e /root/.ssh && test ! -L /root/.ssh",
+                          self.guest.command.call_args_list[0].args[0])
             self.assertNotIn(" add dropbear", str(self.guest.mock_calls))
             self.forward.connect.assert_not_called()
+            self.guest.shutdown.assert_called_once_with(check_authorization=False)
+
+    def test_error_diagnostics_require_clean_shutdown(self):
+        for occupied in (True, False):
+            for stopped in (True, False):
+                with self.subTest(occupied=occupied, stopped=stopped):
+                    self.guest.command.return_value = (0, "occupied" if occupied else "absent\nready")
+                    self.forward.connect.return_value.__exit__.side_effect = run.ssh.AuthorizationCleanupFailed()
+                    self.guest.shutdown.side_effect = None if stopped else RuntimeError("secret")
+                    with self.assertRaises(RuntimeError) as failure:
+                        self.session()
+                    errors = io.StringIO()
+                    with patch.object(run, "command"), redirect_stderr(errors), \
+                            patch.object(run, "ssh_session", side_effect=failure.exception):
+                        self.assertEqual(run.main(BASE + ["--ssh-command", "secret"]), 255)
+                    diagnosis = "refused existing authorization" if occupied else "cleanup check failed"
+                    expected = (f"SSH {diagnosis}. Guest stopped cleanly." if stopped else
+                                "SSH setup, transport or shutdown failed")
+                    self.assertEqual(errors.getvalue(), expected + "\n")
+
+    def test_interruption_without_shutdown_is_failure(self):
+        self.proc.poll.return_value = 1
+        self.client.execute.side_effect = KeyboardInterrupt()
+        with self.assertRaises(RuntimeError), redirect_stderr(io.StringIO()):
+            self.session()
+        self.guest.shutdown.assert_not_called()
+
+    def test_transport_failure_does_not_imply_cleanup_refusal(self):
+        for error in (RuntimeError("lost SSH session"), run.ssh.GuestCommandFailed("guest command failed: test")):
+            self.guest.reset_mock()
+            self.client.execute.side_effect = error
+            with self.assertRaises(RuntimeError) as caught:
+                self.session()
+            self.assertIs(caught.exception, error)
             self.guest.shutdown.assert_called_once_with(check_authorization=False)
 
     def test_recoverable_failure(self):
@@ -233,9 +267,8 @@ class CleanupTests(unittest.TestCase):
                         target.mkdir()
                     path.symlink_to(target)
                 def check(cmd):
-                    self.assertTrue(subprocess.run(["sh", "-c", cmd.replace("/root/.ssh", "./trial")],
-                                                   cwd=tmp).returncode)
-                    raise RuntimeError("refused")
+                    return 0, subprocess.check_output(
+                        ["sh", "-c", cmd.replace("/root/.ssh", "./trial")], cwd=tmp, text=True)
                 guest = MagicMock()
                 guest.command.side_effect = check
                 with self.assertRaisesRegex(RuntimeError, "refused"):

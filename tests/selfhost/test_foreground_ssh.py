@@ -110,7 +110,7 @@ class ForegroundTests(unittest.TestCase):
                         raise RuntimeError("write failed")
                     local = text.replace("/root/.ssh", "./trial").replace("/run/", "./state/")
                     if subprocess.run(["sh", "-c", local], cwd=tmp, capture_output=True).returncode:
-                        raise RuntimeError("guest command failed")
+                        raise ssh.GuestCommandFailed("guest command failed")
                     if writing and failure == "after_write":
                         raise RuntimeError("lost confirmation")
                     return 0, ""
@@ -121,11 +121,13 @@ class ForegroundTests(unittest.TestCase):
                 forward.key = MagicMock()
                 forward.key.with_suffix.return_value.read_text.return_value = "ssh-ed25519 AA trial"
                 forward.client = MagicMock()
-                with self.assertRaises(RuntimeError):
+                expected = ssh.AuthorizationCleanupFailed if failure == "changed" else RuntimeError
+                with self.assertRaises(expected) as raised:
                     with forward.connect(guest):
                         self.assertIn(failure, ("changed", "runtime_files"))
                         if failure == "changed":
                             key.write_text("keep")
+                self.assertEqual(isinstance(raised.exception, ssh.AuthorizationCleanupFailed), failure == "changed")
                 if failure in ("mkdir", "changed"):
                     self.assertEqual(key.read_text(), "keep")
                 else:

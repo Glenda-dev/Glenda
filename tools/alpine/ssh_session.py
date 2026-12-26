@@ -16,6 +16,14 @@ import termios
 import time
 
 
+class GuestCommandFailed(RuntimeError):
+    """A tagged guest command completed with a nonzero exit code."""
+
+
+class AuthorizationCleanupFailed(RuntimeError):
+    """The guest refused the authorization cleanup operation."""
+
+
 def require(ok, message):
     if not ok:
         raise RuntimeError(message)
@@ -216,8 +224,11 @@ class Forward:
                                   f"echo '{public}' | cmp -s - authorized_keys && rm authorized_keys")
                         if not installed:
                             remove = f"if test -e authorized_keys; then {remove}; fi"
-                        console("test ! -L /root/.ssh && (cd -P /root/.ssh && "
-                                f"test ! -L authorized_keys && {remove}) && rmdir /root/.ssh")
+                        try:
+                            console("test ! -L /root/.ssh && (cd -P /root/.ssh && "
+                                    f"test ! -L authorized_keys && {remove}) && rmdir /root/.ssh")
+                        except GuestCommandFailed as error:
+                            raise AuthorizationCleanupFailed('authorization cleanup failed') from error
                     finally:
                         console(f'rm -f {name} {name}.pub {name}.log {name}.proc')
                     console(f'test ! -e {name} && test ! -e /root/.ssh && test ! -L /root/.ssh')
@@ -321,7 +332,8 @@ class Bootstrap:
         self.proc.stdin.write(text.encode())
         self.proc.stdin.flush()
         out = self.expect(tag + '=')
-        require(self.expect('\n') == '0', 'guest command failed: ' + command.split()[0])
+        if self.expect('\n') != '0':
+            raise GuestCommandFailed('guest command failed: ' + command.split()[0])
         return 0, out
 
     def shutdown(self, *, check_authorization=True):
