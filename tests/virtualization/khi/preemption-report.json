@@ -1,0 +1,465 @@
+{
+  "accelerator": "TCG",
+  "release": true,
+  "icount_functional_only": true,
+  "workload": "XNU Mach scheduler port",
+  "images": {
+    "xnu": {
+      "workload": "XNU Mach scheduler port",
+      "slow_records": 64,
+      "preempt": true,
+      "producers": true,
+      "disorder": true,
+      "exports": true,
+      "ring_wrap": true,
+      "linked_hook_objects": 2,
+      "backend": "hardware",
+      "entry": "0x40000000",
+      "rx_bytes": 65536,
+      "flat_bytes": 78436,
+      "flat_sha256": "f91078d90d7d5825b0ece216ad2540c0be12019aae5a1ec32ee9b697ca9ced5c",
+      "khp_bytes": 82532,
+      "khp_sha256": "06d9d606ce88e9cef6adc18a03a63913162e74738bc38df457116bf37189d5aa"
+    },
+    "hosted": {
+      "workload": "XNU Mach scheduler port",
+      "slow_records": 64,
+      "preempt": true,
+      "producers": true,
+      "disorder": true,
+      "exports": true,
+      "ring_wrap": true,
+      "linked_hook_objects": 2,
+      "backend": "hosted",
+      "entry": "0xfffffffec0000000",
+      "rx_bytes": 65536,
+      "flat_bytes": 78436,
+      "flat_sha256": "89ed0638680bc0133c0c70b73a4f3edf5a5fecdcf13ad2fa96fa33cad709377a",
+      "khp_bytes": 82532,
+      "khp_sha256": "00deff244be661d17c631419a3e2848b399505e2d6ec3028686e09ce4b1ef44b"
+    }
+  },
+  "boots": [
+    {
+      "boot": "xnu-vm",
+      "monitor_calls": 5039,
+      "isa_count": 4,
+      "kernel_sha256": "74c583bbfc2a7b1a9a8bc52d18a7d5145b9c92204c321d7f5a1ffda109bb7279",
+      "handoffs": 2957,
+      "resumes": 2957,
+      "suspended_scan": 1,
+      "task_sample": null,
+      "channels": true,
+      "clients": [
+        {
+          "role": "launch",
+          "principal": 140737488355428,
+          "b2": 16,
+          "grants": 1,
+          "replay": 3,
+          "denied": 0,
+          "console_bytes": 0,
+          "imports": 0,
+          "crossed": 0,
+          "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+        },
+        {
+          "role": "audit",
+          "principal": 140737488355652,
+          "b2": 9,
+          "grants": 1,
+          "replay": 2,
+          "denied": 2,
+          "console_bytes": 0,
+          "imports": 2,
+          "crossed": 7,
+          "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+        },
+        {
+          "role": "terminal",
+          "principal": 140737488355684,
+          "b2": 5,
+          "grants": 1,
+          "replay": 0,
+          "denied": 1,
+          "console_bytes": 1249,
+          "imports": 0,
+          "crossed": 0,
+          "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+        }
+      ],
+      "exports": [
+        {
+          "slot": 4,
+          "principal": 140737488355460,
+          "b2": 10,
+          "paired": 1,
+          "replay": 1,
+          "denied": 2
+        },
+        {
+          "slot": 5,
+          "principal": 140737488355492,
+          "b2": 7,
+          "paired": 3,
+          "replay": 1,
+          "denied": 1
+        },
+        {
+          "slot": 6,
+          "principal": 140737488355620,
+          "b2": 3,
+          "paired": 2,
+          "replay": 0,
+          "denied": 1
+        }
+      ],
+      "disorder": {
+        "principal": 140737488355556,
+        "outstanding": 2,
+        "order": [
+          2,
+          3,
+          1
+        ],
+        "late_grant": "closed",
+        "retries": 0
+      },
+      "irq_link": {
+        "root": 70368744177664,
+        "exits": 2957,
+        "changes": 2
+      },
+      "suspended_sweep": true,
+      "execution_calls": 0,
+      "moved": false,
+      "resource_probe": true,
+      "access_probe": true,
+      "index": "GMI1",
+      "view_transport": "0510",
+      "registration": "040A",
+      "grants": 5,
+      "placement": "kernel",
+      "manager_el": 2,
+      "manager_sha256": "c975d44398f0fe40c5f06455cc83556bbafa851dea17a17cd938215685ce42ad",
+      "log": "kernel-xnu-vm-0.log",
+      "sha256": "3ff069cb857997ae665485ee7cca79621f6091440841f72e89fd76ac24da2c47"
+    },
+    {
+      "boot": "xnu-hosted",
+      "monitor_calls": 3482,
+      "isa_count": 4,
+      "kernel_sha256": "74c583bbfc2a7b1a9a8bc52d18a7d5145b9c92204c321d7f5a1ffda109bb7279",
+      "permits": 3539,
+      "irq": 54,
+      "inside": 54,
+      "charged_ticks": 7369279,
+      "task_sample": {
+        "interrupts": 25,
+        "pc_offset": 448,
+        "stack_depth": 512
+      },
+      "channels": true,
+      "clients": [
+        {
+          "role": "launch",
+          "principal": 140737488355428,
+          "b2": 16,
+          "grants": 1,
+          "replay": 3,
+          "denied": 0,
+          "console_bytes": 0,
+          "imports": 0,
+          "crossed": 0,
+          "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+        },
+        {
+          "role": "audit",
+          "principal": 140737488355652,
+          "b2": 9,
+          "grants": 1,
+          "replay": 2,
+          "denied": 2,
+          "console_bytes": 0,
+          "imports": 2,
+          "crossed": 7,
+          "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+        },
+        {
+          "role": "terminal",
+          "principal": 140737488355684,
+          "b2": 5,
+          "grants": 1,
+          "replay": 0,
+          "denied": 1,
+          "console_bytes": 1302,
+          "imports": 0,
+          "crossed": 0,
+          "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+        }
+      ],
+      "exports": [
+        {
+          "slot": 4,
+          "principal": 140737488355460,
+          "b2": 10,
+          "paired": 1,
+          "replay": 1,
+          "denied": 2
+        },
+        {
+          "slot": 5,
+          "principal": 140737488355492,
+          "b2": 7,
+          "paired": 3,
+          "replay": 1,
+          "denied": 1
+        },
+        {
+          "slot": 6,
+          "principal": 140737488355620,
+          "b2": 3,
+          "paired": 2,
+          "replay": 0,
+          "denied": 1
+        }
+      ],
+      "disorder": {
+        "principal": 140737488355556,
+        "outstanding": 2,
+        "order": [
+          2,
+          3,
+          1
+        ],
+        "late_grant": "closed",
+        "retries": 0
+      },
+      "suspended_sweep": false,
+      "execution_calls": 16,
+      "moved": false,
+      "resource_probe": true,
+      "access_probe": true,
+      "index": "GMI1",
+      "view_transport": "0510",
+      "registration": "040A",
+      "grants": 5,
+      "placement": "kernel",
+      "manager_el": 1,
+      "manager_sha256": "c975d44398f0fe40c5f06455cc83556bbafa851dea17a17cd938215685ce42ad",
+      "log": "kernel-xnu-hosted-0.log",
+      "sha256": "3d33d0c2fcdea4aa66b69207bfe18c54fc8eab88737325c734c8c72799173830"
+    },
+    {
+      "boot": "xnu-vm",
+      "monitor_calls": 5039,
+      "isa_count": 4,
+      "kernel_sha256": "74c583bbfc2a7b1a9a8bc52d18a7d5145b9c92204c321d7f5a1ffda109bb7279",
+      "handoffs": 2957,
+      "resumes": 2957,
+      "suspended_scan": 1,
+      "task_sample": null,
+      "channels": true,
+      "clients": [
+        {
+          "role": "launch",
+          "principal": 140737488355460,
+          "b2": 16,
+          "grants": 1,
+          "replay": 3,
+          "denied": 0,
+          "console_bytes": 0,
+          "imports": 0,
+          "crossed": 0,
+          "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+        },
+        {
+          "role": "audit",
+          "principal": 140737488355684,
+          "b2": 9,
+          "grants": 1,
+          "replay": 2,
+          "denied": 2,
+          "console_bytes": 0,
+          "imports": 2,
+          "crossed": 7,
+          "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+        },
+        {
+          "role": "terminal",
+          "principal": 140737488355716,
+          "b2": 5,
+          "grants": 1,
+          "replay": 0,
+          "denied": 1,
+          "console_bytes": 1249,
+          "imports": 0,
+          "crossed": 0,
+          "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+        }
+      ],
+      "exports": [
+        {
+          "slot": 4,
+          "principal": 140737488355492,
+          "b2": 10,
+          "paired": 1,
+          "replay": 1,
+          "denied": 2
+        },
+        {
+          "slot": 5,
+          "principal": 140737488355524,
+          "b2": 7,
+          "paired": 3,
+          "replay": 1,
+          "denied": 1
+        },
+        {
+          "slot": 6,
+          "principal": 140737488355652,
+          "b2": 3,
+          "paired": 2,
+          "replay": 0,
+          "denied": 1
+        }
+      ],
+      "disorder": {
+        "principal": 140737488355588,
+        "outstanding": 2,
+        "order": [
+          2,
+          3,
+          1
+        ],
+        "late_grant": "closed",
+        "retries": 0
+      },
+      "irq_link": {
+        "root": 70368744177664,
+        "exits": 2957,
+        "changes": 2
+      },
+      "suspended_sweep": true,
+      "execution_calls": 0,
+      "moved": false,
+      "resource_probe": true,
+      "access_probe": true,
+      "index": "GMI1",
+      "view_transport": "0510",
+      "registration": "0520",
+      "grants": 6,
+      "placement": "user",
+      "manager_el": 0,
+      "manager_sha256": "efadb7da8c3c7bc547b7dd87e24454912cbc9338316c61999db58b5adabe6ab5",
+      "log": "user-xnu-vm-0.log",
+      "sha256": "4b1351c9c5733998059c98b9d521e4c806d31cf996551e2a84bc1e0244a53a6b"
+    },
+    {
+      "boot": "xnu-hosted",
+      "monitor_calls": 3482,
+      "isa_count": 4,
+      "kernel_sha256": "74c583bbfc2a7b1a9a8bc52d18a7d5145b9c92204c321d7f5a1ffda109bb7279",
+      "permits": 3539,
+      "irq": 54,
+      "inside": 54,
+      "charged_ticks": 7369263,
+      "task_sample": {
+        "interrupts": 25,
+        "pc_offset": 448,
+        "stack_depth": 512
+      },
+      "channels": true,
+      "clients": [
+        {
+          "role": "launch",
+          "principal": 140737488355460,
+          "b2": 16,
+          "grants": 1,
+          "replay": 3,
+          "denied": 0,
+          "console_bytes": 0,
+          "imports": 0,
+          "crossed": 0,
+          "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+        },
+        {
+          "role": "audit",
+          "principal": 140737488355684,
+          "b2": 9,
+          "grants": 1,
+          "replay": 2,
+          "denied": 2,
+          "console_bytes": 0,
+          "imports": 2,
+          "crossed": 7,
+          "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+        },
+        {
+          "role": "terminal",
+          "principal": 140737488355716,
+          "b2": 5,
+          "grants": 1,
+          "replay": 0,
+          "denied": 1,
+          "console_bytes": 1302,
+          "imports": 0,
+          "crossed": 0,
+          "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+        }
+      ],
+      "exports": [
+        {
+          "slot": 4,
+          "principal": 140737488355492,
+          "b2": 10,
+          "paired": 1,
+          "replay": 1,
+          "denied": 2
+        },
+        {
+          "slot": 5,
+          "principal": 140737488355524,
+          "b2": 7,
+          "paired": 3,
+          "replay": 1,
+          "denied": 1
+        },
+        {
+          "slot": 6,
+          "principal": 140737488355652,
+          "b2": 3,
+          "paired": 2,
+          "replay": 0,
+          "denied": 1
+        }
+      ],
+      "disorder": {
+        "principal": 140737488355588,
+        "outstanding": 2,
+        "order": [
+          2,
+          3,
+          1
+        ],
+        "late_grant": "closed",
+        "retries": 0
+      },
+      "suspended_sweep": false,
+      "execution_calls": 16,
+      "moved": false,
+      "resource_probe": true,
+      "access_probe": true,
+      "index": "GMI1",
+      "view_transport": "0510",
+      "registration": "0520",
+      "grants": 6,
+      "placement": "user",
+      "manager_el": 0,
+      "manager_sha256": "efadb7da8c3c7bc547b7dd87e24454912cbc9338316c61999db58b5adabe6ab5",
+      "log": "user-xnu-hosted-0.log",
+      "sha256": "6b81eba50faed5c68c5ec80dbe56e5b2900ce5f8311b0fd424fc4659bd7d73fb"
+    }
+  ],
+  "source": "xnu-12377.121.6 ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
+}

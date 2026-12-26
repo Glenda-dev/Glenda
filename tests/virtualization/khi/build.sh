@@ -7,6 +7,12 @@ mkdir -p "$out"
 cd "$(dirname "$0")/../../.."
 flags=(--target=aarch64-none-elf -ffreestanding -fno-stack-protector -mgeneral-regs-only -ffixed-x18
        -fno-unwind-tables -fpie -fvisibility=hidden -Os -Wall -Wextra -Werror -Iruntime/khi)
+case ${KHI_PREEMPT:-0} in
+    0) ;;
+    1) [[ ${KHI_PRODUCERS:-0} == 1 ]] || { echo 'KHI_PREEMPT requires KHI_PRODUCERS=1' >&2; exit 1; }
+       flags+=(-DKHI_PREEMPT) ;;
+    *) echo 'KHI_PREEMPT must be 0 or 1' >&2; exit 1 ;;
+esac
 case ${KHI_PRODUCERS:-0} in
     0) ;;
     1) flags+=(-DKHI_PRODUCERS) ;;
@@ -36,6 +42,12 @@ else
 fi
 clang "${flags[@]}" -c runtime/khi/khi.c -o "$out/khi.o"
 clang "${flags[@]}" -c runtime/khi/aarch64.S -o "$out/start.o"
+probe=()
+if [[ ${KHI_PREEMPT:-0} == 1 ]]; then
+    [[ ${KHI_MACH:-0} == 1 ]] || { echo 'KHI_PREEMPT requires Mach tasks' >&2; exit 1; }
+    clang "${flags[@]}" -c tests/virtualization/khi/preempt.S -o "$out/preempt.o"
+    probe=("$out/preempt.o")
+fi
 for mode in xnu hosted; do
     arch=("$out/start.o")
     base=0x40000000
@@ -49,7 +61,7 @@ for mode in xnu hosted; do
     clang "${flags[@]}" -c tests/virtualization/khi/adapter.c -o "$out/$mode.o"
     ld.lld -static --no-undefined --build-id=none -T tests/virtualization/khi/image.ld \
         "--defsym=image_base=$base" --entry="$entry" -o "$out/$mode.elf" \
-        "${arch[@]}" "$out/$mode.o" "$out/khi.o" "$@"
+        "${arch[@]}" "${probe[@]}" "$out/$mode.o" "$out/khi.o" "$@"
     llvm-objcopy -O binary "$out/$mode.elf" "$out/$mode.bin"
     python3 tests/virtualization/khi/pack.py "$out/$mode" "$#"
 done

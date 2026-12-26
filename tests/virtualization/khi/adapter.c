@@ -506,7 +506,11 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
       return console(frame, LABEL "task A blocked\n" LABEL
                      "A task holds=2 thread stops=1 APC pending\n");
     case 2:
-      return console(frame, LABEL "task B wake A\n" LABEL
+      return console(frame,
+#ifdef KHI_PREEMPT
+                     LABEL "B noncooperative stack TLS task restored\n"
+#endif
+                     LABEL "task B wake A\n" LABEL
                      "A resumed after nested holds mismatched resumes refused\n");
     case 3:
       return console(frame, LABEL "task A resumed exited\n");

@@ -17,6 +17,27 @@ VERSION = "xnu-12377.121.6 ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
 MODES = (("xnu", "xnu-vm", "XnuVm"), ("hosted", "xnu-hosted", "XnuHosted"))
 
 
+def task_sample(output, flat, enabled, hosted):
+    # Locate the unique arithmetic interval in the already digest-checked RX.
+    signature = struct.pack("<6I", 0xd2884a0f, 0xf2a9690f, 0x91000e94,
+                            0xf1000673, 0x54ffffc1, 0xaa1f03ef)
+    if (flat.count(signature) != int(enabled) or
+            output.count(b"XNU Mach: B noncooperative stack TLS task restored") != int(enabled) or
+            output.count(b"GLENDA:KHI sample ") != int(enabled and hosted)):
+        raise RuntimeError("unexpected task preemption evidence")
+    if not enabled or not hosted:
+        return None
+    match = re.search(rb"GLENDA:KHI sample count=(\d+) pc_offset=(\d+) stack_depth=(\d+) invalid=0\r?$", output, re.M)
+    if not match:
+        raise RuntimeError("missing or invalid IRQ sample")
+    count, pc, depth = map(int, match.groups())
+    start = flat.index(signature) + 8
+    if not (count > 0 and pc in range(start, start + 16, 4)
+            and 32 <= depth <= 65520 and depth % 16 == 0):
+        raise RuntimeError("IRQ outside B arithmetic loop or stack")
+    return dict(interrupts=count, pc_offset=pc, stack_depth=depth)
+
+
 def verify(root, stem):
     meta = json.loads((root / f"{stem}.json").read_bytes())
     flat = (root / f"{stem}.bin").read_bytes()
@@ -395,6 +416,9 @@ def main():
                         raise RuntimeError("control producer proof mismatch")
                     calls = markers(data, mode, workload, wrap, slow)
                     proof = evidence(data, mode, args.dev_slice)
+                    proof["task_sample"] = task_sample(
+                        data, (root / f"{stem}.bin").read_bytes()[:images[stem]["rx_bytes"]],
+                        images[stem].get("preempt", False), stem == "hosted")
                     channel = b"GLENDA:KHR1 transport frames=5 tunnel=1 blocked=1 file=19 agent=20 closed=2"
                     if args.native_exports:
                         channel = b"GLENDA:KHR1 clients=3 frames=5 tunnel=1 closed=2"

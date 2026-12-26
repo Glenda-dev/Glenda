@@ -616,6 +616,12 @@ fn run_hosted(
             return Err("KHI hosted request");
         }
         if frame[10] == 3 {
+            if account.samples != 0 {
+                log(format_args!(
+                    "GLENDA:KHI sample count={} pc_offset={} stack_depth={} invalid={}",
+                    account.samples, account.relative_pc, account.stack_depth, account.invalid_samples
+                ));
+            }
             log(format_args!(
                 "GLENDA:KHI host permits={} irq={} inside={} charged_ticks={}",
                 account.permits, account.interrupts, account.inside, account.ticks

@@ -84,6 +84,20 @@ static void resume_task(void *parameter, wait_result_t result) {
     return;
   }
 #endif
+#ifdef KHI_PREEMPT
+  if (t == &carrier_tasks[1] && !t->resumes) {
+    extern uint64_t khi_busy(uint64_t cookie);
+    uint64_t tid = thread_tid(th), saved = *tls;
+    if (khi_busy(tid) != 0xc03141 || !on_carrier_stack() ||
+        current_thread() != th || thread_tid(th) != tid || *frame != tid ||
+        get_threadtask(th) != &t->task || *tls != saved ||
+        resolve(th, th->machine.cthread_self) != tls ||
+        resolve(th, t->context.ss.ss_64.sp) != frame) {
+      failure = 0x53;
+      return;
+    }
+  }
+#endif
 #ifdef KHI_CHANNELS
   // Only the selected, live private B thread may enter the approved
   // built-in image. It cannot run under the boot thread or task A.

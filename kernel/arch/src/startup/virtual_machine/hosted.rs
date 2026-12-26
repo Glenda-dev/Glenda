@@ -29,6 +29,10 @@ pub(super) struct Account {
     pub inside: u64,
     pub ticks: u64,
     pub permits: u64,
+    pub samples: u64,
+    pub relative_pc: u64,
+    pub stack_depth: u64,
+    pub invalid_samples: u64,
 }
 
 impl Account {
@@ -89,6 +93,23 @@ impl Account {
             self.interrupts += 1;
             if (b.cfg.code[0]..b.cfg.code[0] + b.cfg.code[1]).contains(&ctx.pc) {
                 self.inside += 1;
+                // Observation only. The optional signed arithmetic loop has
+                // no effect on permit, charging or resume decisions.
+                if ctx.regs[15] == 0x4b48_4250 {
+                    let sum = ctx.regs[19].wrapping_mul(3).wrapping_add(ctx.regs[20]);
+                    let depth = (b.cfg.stack[0] + b.cfg.stack[1]).saturating_sub(ctx.sp());
+                    if self.samples == 0 {
+                        self.relative_pc = ctx.pc - b.cfg.code[0];
+                        self.stack_depth = depth;
+                    }
+                    if !matches!(sum, 0xc03141 | 0xc03144)
+                        || depth != self.stack_depth
+                        || ctx.tls != b.cfg.tls
+                    {
+                        self.invalid_samples += 1;
+                    }
+                    self.samples += 1;
+                }
             } else if ctx.pc != glenda_khi_return as *const () as u64
                 && ctx.pc != glenda_hosted_invoke as *const () as u64
                 && ctx.pc != gateway_return()
