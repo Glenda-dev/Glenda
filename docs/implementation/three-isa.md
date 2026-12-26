@@ -48,6 +48,7 @@
 | [54a1641](https://github.com/Glenda-dev/Glenda/commit/54a164109338492aacc97c70a28ff3bec5aabdc7) | [63/63](acceptance/54a164109338/main-public.json) | [30/30](acceptance/54a164109338/supplement-public.json) | 812,853 | `4e52e4ba0659` |
 | [3bd6eca](https://github.com/Glenda-dev/Glenda/commit/3bd6eca3558dbdc89593c9bd4f3ceb9123732291) | [63/63](acceptance/3bd6eca3558d/main-public.json) | [30/30](acceptance/3bd6eca3558d/supplement-public.json) | 812,605 | `345575d3da40` |
 | [b7b50b5](https://github.com/Glenda-dev/Glenda/commit/b7b50b5aadebe64c69b9a794e846cd69b523bb31) | [63/63](acceptance/b7b50b5aadeb/main-public.json) | [30/30](acceptance/b7b50b5aadeb/supplement-public.json) | 812,278 | `79d2a107887e` |
+| [1452272](https://github.com/Glenda-dev/Glenda/commit/145227241f1e5c126402d09f909605868aa33031) | [63/63](acceptance/145227241f1e/main-public.json) | [30/30](acceptance/145227241f1e/supplement-public.json) | 812,293 | `07e93e4b67fc` |
 
 `b7b50b5` 在 2026-12-26 的完整批次中，ARM64、RV64、AMD64 分别记录 270,602、269,370、272,306 次系统调用返回。主验收的原始索引摘要为 `55e6ea08798c0e7a08565a0000698474f9aa32d3203829877e721d054ea31869`。重新验签并重放后，主报告和补充报告的 SHA-256 分别为 `9c1c20b5b859c6d3dae4cddac8ae78d29482d237ae1d882799d800f5cafffb94` 和 `30d210a744efe16d4f01675d18345210ee0a4b057706e5bef3534997b7b581e9`。
 
