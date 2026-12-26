@@ -1,21 +1,50 @@
 """Loopback-only SSH transport shared with the standalone Alpine trial."""
 from contextlib import contextmanager, ExitStack
+import errno
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import select
+import signal
 import socket
 import subprocess as sp
 import sys
 import tempfile
+import termios
 import time
 
 
 def require(ok, message):
     if not ok:
         raise RuntimeError(message)
+
+
+def storage_fault(serial):
+    # A diagnostic may straddle two reads. Wait for a complete flush status.
+    return (b'GLENDA:BLOCK_ERROR' in serial or b'GLENDA:STOP_FAILED' in serial
+            or bool(re.search(rb'GLENDA:FLUSH (?!status=0\r?\n)[^\n]*\n', serial)))
+
+
+@contextmanager
+def stop_on_disconnect():
+    """Unwind the client's terminal, credentials and VM on an external stop."""
+    with ExitStack() as stack:
+        for sig in (signal.SIGHUP, signal.SIGTERM):
+            previous = signal.signal(sig, signal.default_int_handler)
+            stack.callback(signal.signal, sig, previous)
+        yield
+
+
+@contextmanager
+def defer_stop():
+    """Finish a bounded guest-side authorization update before handling an interrupt."""
+    saved = signal.pthread_sigmask(signal.SIG_BLOCK, (signal.SIGINT, signal.SIGHUP, signal.SIGTERM))
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, saved)
 
 
 def foreground(g, args):
@@ -26,13 +55,27 @@ def foreground(g, args):
                 require(g.receive(.1), "guest stopped during SSH")
         finally:
             if child.poll() is None:
-                child.kill()
+                child.terminate()
+                try:
+                    child.wait(timeout=2)
+                except sp.TimeoutExpired:
+                    child.kill()
     return child.returncode
 
 
 def interactive(g, client):
     require(sys.stdin.isatty() and sys.stdout.isatty(), "interactive SSH requires a terminal")
-    status = foreground(g, client + ["-tt"])
+    fd = sys.stdin.fileno()
+    saved = termios.tcgetattr(fd)
+    try:
+        status = foreground(g, client + ["-tt"])
+    finally:
+        # A killed client cannot undo raw mode. A hung-up PTY may be gone.
+        try:
+            termios.tcsetattr(fd, termios.TCSANOW, saved)
+        except termios.error as exc:
+            if exc.args[0] not in (errno.EIO, errno.ENOTTY):
+                raise
     require(status != 255, "lost SSH session")
     return status
 
@@ -132,15 +175,19 @@ class Forward:
         require(re.fullmatch(r'ssh-ed25519 [A-Za-z0-9+/=]+ trial', public), 'bad client public key')
         if not prompted:
             guest.expect('/ # ', 120)
-        guest.command('mkdir -m 700 /root/.ssh')
 
         def console(text):
             guest.expect('/ # ', 120)
             return guest.command(text)[1]
 
         name = '/run/trial' if server == 'openssh' else '/run/glenda-ssh-' + os.urandom(6).hex()
+        owned = installed = False
         try:
+            with defer_stop():
+                guest.command('mkdir -m 700 /root/.ssh')
+                owned = True
             console(f"echo '{public}' >/root/.ssh/authorized_keys")
+            installed = True
             if server == 'openssh':
                 console('mkdir -p /run/sshd')
                 console("ssh-keygen -q -t ed25519 -f /run/trial -N ''")
@@ -160,8 +207,20 @@ class Forward:
                     console(f'tail -40 {name}.log')
                 console(f'kill $(cat {name}.proc) || ! kill -0 $(cat {name}.proc)')
         finally:
-            console(f'rm -f {name} {name}.pub {name}.log {name}.proc /root/.ssh/authorized_keys && rmdir /root/.ssh')
-            console(f'test ! -e {name} && test ! -e /root/.ssh')
+            if owned:
+                with defer_stop():
+                    try:
+                        # A failed write may have left the newly created directory
+                        # empty. After successful setup require our exact key.
+                        remove = ('test -f authorized_keys && test "$(stat -c %h authorized_keys)" = 1 && '
+                                  f"echo '{public}' | cmp -s - authorized_keys && rm authorized_keys")
+                        if not installed:
+                            remove = f"if test -e authorized_keys; then {remove}; fi"
+                        console("test ! -L /root/.ssh && (cd -P /root/.ssh && "
+                                f"test ! -L authorized_keys && {remove}) && rmdir /root/.ssh")
+                    finally:
+                        console(f'rm -f {name} {name}.pub {name}.log {name}.proc')
+                    console(f'test ! -e {name} && test ! -e /root/.ssh && test ! -L /root/.ssh')
 
 
 PACKAGES = ('dropbear', 'dropbear-openrc', 'skalibs-libs', 'utmps-libs')
@@ -229,6 +288,7 @@ class Bootstrap:
         self.proc = proc
         self.pending = bytearray()
         self.streaming = False
+        self.storage_failed = False
 
     def receive(self, wait):
         if not select.select([self.proc.stdout], [], [], wait)[0]:
@@ -238,6 +298,9 @@ class Bootstrap:
             return False
         self.pending.extend(data)
         require(b'GLENDA:FAIL' not in self.pending, 'guest failure')
+        # Keep servicing the console so we can still retire our key and stop.
+        # Never accept a later successful flush as recovery of a failed I/O.
+        self.storage_failed |= storage_fault(self.pending)
         if self.streaming:
             # The prompt is consumed before SSH starts. Keep only enough
             # history to detect split failure markers during long commands.
@@ -261,9 +324,9 @@ class Bootstrap:
         require(self.expect('\n') == '0', 'guest command failed: ' + command.split()[0])
         return 0, out
 
-    def shutdown(self):
+    def shutdown(self, *, check_authorization=True):
         self.expect('/ # ')
-        self.command('test ! -e /root/.ssh && sync')
+        self.command('test ! -e /root/.ssh && sync' if check_authorization else 'sync')
         self.expect('/ # ')
         self.proc.stdin.write(b'exit 0\n')
         self.proc.stdin.flush()
@@ -273,6 +336,19 @@ class Bootstrap:
         while self.receive(.25):
             require(time.monotonic() < deadline, 'guest shutdown timeout')
         require(self.proc.wait(timeout=10) == 0, 'guest shutdown failed')
+        require(not self.storage_failed, 'guest storage failure')
+
+
+def foreground_session(guest, forward, command):
+    """Consume the pending prompt and reserve the serial stream for cleanup."""
+    with forward.connect(guest) as client:
+        guest.expect('/ # ')
+        guest.streaming = True
+        try:
+            return client.interactive() if command is None else client.execute(command)
+        finally:
+            guest.streaming = False
+            guest.command('true')  # restore the console prompt for Forward.connect
 
 
 def trial(arch, mirror, layer, args, command):
@@ -291,14 +367,7 @@ def trial(arch, mirror, layer, args, command):
                     'Dropbear installation failed')
             guest.expect('/ # ')
             guest.command('rm /root/offline/*.apk && rmdir /root/offline')
-            with forward.connect(guest) as client:
-                guest.expect('/ # ')
-                guest.streaming = True
-                try:
-                    status = client.interactive() if command is None else client.execute(command)
-                finally:
-                    guest.streaming = False
-                    guest.command('true')  # restore the console prompt for Forward.connect
+            status = foreground_session(guest, forward, command)
             guest.shutdown()
             return status
         finally:

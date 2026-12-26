@@ -48,6 +48,20 @@ The latter builds the kernel, UEFI loaders and modules, exports the media
 after shutdown and checks a new firmware boot on each selected architecture.
 The optional Linux build uses a separate work volume.
 
+For a [private 4, 6 or 8 GiB builder volume](tools/selfhost/README.md#独立启动大工作卷),
+use the large-volume launcher when the VM is stopped. It defaults to a
+disposable snapshot. Add `--persist` to write directly to the volume.
+
+```sh
+python3 -B tools/selfhost/run.py aarch64 --disk "$DISK" --ssh
+python3 -B tools/selfhost/run.py x86_64 --disk "$AMD64_DISK" --ssh-command 'uname -m && df -h /'
+```
+
+For a running build, use the temporary login printed by
+`tools/selfhost/rebuild.py --show-ssh`. Keep the working disk attached
+to just that VM. Git checkout, dependency checks and compilation use SSH.
+The serial channel handles bootstrap, recovery diagnostics and shutdown.
+
 ## Run the verified local bundle
 
 This workspace includes a private [test archive](target/bundles/glenda-alpine-3.25.1-345575d3da40.tar.zst),

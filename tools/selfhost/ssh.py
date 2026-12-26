@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests/alpine"))
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "tools/alpine"))
-from ssh_session import Client, Forward, interactive, offline_inputs
+from ssh_session import Client, Forward, interactive, offline_inputs, stop_on_disconnect, storage_fault
 from console import Guest, TARGET, IMAGE, TRACE, digest, require
 from media import devices, firmware
 from network.disks import prepare_layer
@@ -90,10 +90,10 @@ PidFile /run/trial.pid
             with forward.connect(g, server=server) as client:
                 if remote is not None:
                     report['remote_exit'] = client.execute(remote)
+                elif shell:
+                    report['remote_exit'] = client.interactive()
                 else:
                     exercise(client, arch, report)
-                    if shell:
-                        report['remote_exit'] = client.interactive()
         finally:
             report['enosys'] = sorted({int(e[2]) for e in TRACE.finditer(g.serial)
                                        if int(e[2]) < 1000 and int(e[5], 16) == 2**64 - 38})
@@ -105,7 +105,8 @@ PidFile /run/trial.pid
         g.expect('/ # ')
         g.send('exit 0')
         g.finish(90)
-    require(b'GLENDA:FLUSH status=0' in g.serial and b'GLENDA:FAIL' not in g.serial, 'shutdown')
+    require(b'GLENDA:FLUSH status=0' in g.serial and b'GLENDA:FAIL' not in g.serial
+            and not storage_fault(g.serial), 'shutdown')
     sp.run(['e2fsck', '-fn', disk], check=True, stdout=sp.DEVNULL, stderr=sp.PIPE)
     report['fsck'] = 0
 
@@ -129,11 +130,19 @@ def check(arch, image, directory, shell=False, server='dropbear', mirror=None, r
 
 
 def main(argv=None):
+    try:
+        with stop_on_disconnect():
+            return launch(argv)
+    except KeyboardInterrupt:
+        return 130
+
+
+def launch(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('arch', choices=['aarch64','riscv64','x86_64'])
     parser.add_argument('--image', type=Path, default=IMAGE)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--shell", action="store_true", help="open SSH terminal after transfer checks")
+    mode.add_argument("--shell", action="store_true", help="open an interactive SSH terminal")
     mode.add_argument("--command", help="run one SSH command, passing through stdin, stdout, stderr and status")
     parser.add_argument("--server", choices=["dropbear", "openssh"], default="dropbear")
     parser.add_argument("--output", type=Path, help="new report directory")

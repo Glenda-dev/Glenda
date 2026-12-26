@@ -3,6 +3,7 @@ from contextlib import redirect_stderr, redirect_stdout
 import io
 from pathlib import Path
 import subprocess
+import signal
 import sys
 import tempfile
 import unittest
@@ -38,6 +39,14 @@ class CommandTests(unittest.TestCase):
     def test_shell_returns_guest_status(self):
         with patch.object(ssh, "check", return_value={"remote_exit": 23}), redirect_stdout(io.StringIO()):
             self.assertEqual(ssh.main(["x86_64", "--shell"]), 23)
+
+    def test_stop_unwinds_launcher_and_restores_signal_handlers(self):
+        for sig in (signal.SIGHUP, signal.SIGTERM):
+            with self.subTest(signal=sig), patch.object(ssh, "check") as boot:
+                previous = signal.getsignal(sig)
+                boot.side_effect = lambda *a, **kw: signal.raise_signal(sig)
+                self.assertEqual(ssh.main(["x86_64", "--command", "cat"]), 130)
+                self.assertEqual(signal.getsignal(sig), previous)
 
 
 class EvidenceTests(unittest.TestCase):

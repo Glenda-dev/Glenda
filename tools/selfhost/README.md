@@ -2,6 +2,22 @@
 
 [构建器](rebuild.py)用一台已经可以运行 Alpine 的 Glenda 启动。来宾执行 apk、Git、Cargo、Clang、LLGo、CMake、Ninja、GenFw、sfdisk 和 mtools。宿主准备外部依赖和空白工作卷，运行 QEMU，关机后导出指定的产物，再让固件从新盘引导。ARM64 指令集对应命令行名称 `aarch64`，RV64 为 `riscv64`，AMD64 为 `x86_64`。
 
+## 独立启动大工作卷
+
+[run.py](run.py) 可启动 volume.py 制作的 4、6、8 GiB 原始 ext4 卷。使用与卷匹配的架构和已构建的统一启动盘。请使用未挂载且没有其他虚拟机占用的私有副本。以下示例中的 `$DISK` 是该副本的路径。
+
+```sh
+python3 -B tools/selfhost/run.py aarch64 --disk "$DISK" --ssh
+python3 -B tools/selfhost/run.py aarch64 --disk "$DISK" --ssh-command 'uname -m; df -h /'
+python3 -B tools/selfhost/run.py aarch64 --disk "$DISK" --ssh-command 'cat' <input.bin >output.bin
+```
+
+省略 SSH 选项时仍使用串口。默认使用 QEMU 快照，每次退出都会丢弃修改。仅在确实要直接写入该卷时追加 `--persist`，包括按需安装的软件和远程命令产生的更改都会保留。异常断电或强制结束可能使卷需要检查，也可能留下临时授权文件。下次启动遇到已有 `/root/.ssh`（包括符号链接）会拒绝 SSH，不接管或清理用户目录。
+
+SSH 模式需要宿主 OpenSSH 客户端和 ssh-keygen。来宾复用 Dropbear，缺少时从卷内 /opt/apk 的 main、community 签名索引离线安装 Dropbear 及其依赖。端口只绑定宿主回环地址。一次性客户端私钥留在宿主，通过串口获取服务端公钥并严格校验。会话结束后尝试停止服务、删除临时授权、同步并关机。
+
+`--ssh` 要求交互终端，使用 exit 退出。`--ssh-command` 由来宾 shell 解释一条命令，不分配 PTY，直接传递二进制标准输入、输出和标准错误，正常收尾后返回远程退出码。用单引号阻止宿主 shell 展开变量，敏感数据通过标准输入传递，避免写入命令行。SSH 启动、连接或收尾错误可能返回 255。
+
 ## 准备外部依赖
 
 先将要构建的提交推送到 GitHub 的 [next 分支](https://github.com/Glenda-dev/Glenda/tree/next)。在包含该提交的检出目录中运行。需要[构建和虚拟化工具](../../README.md#host-setup)、OpenSSH 客户端及 ssh-keygen。下面使用当前机器的三架构启动盘作为初始系统。

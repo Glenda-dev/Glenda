@@ -1,5 +1,34 @@
 # 用 SSH 操作 Glenda 来宾
 
+常用入口分三种。已有[独立试用包](#独立试用包)可直接执行 `python3 run.py aarch64 --ssh`。仓库内的 [ssh.py](../../tools/selfhost/ssh.py) 用 `--shell` 直接打开交互终端，`--command` 运行一条命令，省略两者才执行四次连接自检。使用[独立的大工作卷](../../tools/selfhost/README.md#独立启动大工作卷)时由 `run.py --ssh` 登录。正在自举时使用构建器 `--show-ssh` 输出的本次登录命令，避免重复挂载。
+
+### 工作卷与终端回归
+
+在已备齐三架构 Alpine 基线和签名软件包的环境中，以下命令使用全新的私有目录。设置 `IMAGE` 指向本次的通用启动盘目录。每个 `checkout.py` 进程只启动一台虚拟机。Dropbear 从本地镜像安装，OpenSSH 通过 Alpine 公网仓库安装。
+
+```bash
+set -euo pipefail
+umask 077
+OUT=$(mktemp -d)
+for arch in aarch64 riscv64 x86_64; do
+    for server in dropbear openssh; do
+        opts=(--mirror target/selfhost-apk)
+        if [[ $server == openssh ]]; then opts=(--openssh); fi
+        for mode in terminal hangup binary; do
+            flags=()
+            if [[ $mode != binary ]]; then flags+=("--$mode"); fi
+            python3 -B tests/ssh/checkout.py "$arch" --image "$IMAGE" "${opts[@]}" "${flags[@]}" \
+                --output "$OUT/$mode/$server/$arch"
+        done
+    done
+    python3 -B tests/selfhost/large_ssh.py "$arch" --size 4 --image "$IMAGE" --output "$OUT/large/$arch"
+done
+```
+
+终端检查通过真实 PTY 读取 `tty`、架构和算术结果并核对退出码 23。挂断检查在客户端已进入原始模式后发送 SIGHUP，要求启动器退出 130 并还原宿主终端，删除临时工作层。中断的 SSH 会话本身保留失败状态。命令模式逐字节比对 65,537 字节的输入和输出、单独的标准错误以及退出码 37。
+
+大卷回归可用 `--size 4`、`6` 或 `8`，对应 12、16、20 GiB 来宾内存。它只创建临时卷。五次引导依次核验离线安装及持久化、快照隔离、SIGTERM 后的授权撤销、退出时保护替换过的授权和下次登录时拒绝接管。每次关机均独立运行只读 e2fsck。
+
 ## 独立试用包
 
 打包时可选 `--ssh-mirror`。需要已验收的批次、匹配的通用镜像和三套只读基线卷。以下示例使用本地 G31，输出到新建的私有目录。使用其他批次时应同时替换批次和镜像路径。
