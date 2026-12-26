@@ -68,17 +68,25 @@ def exercise(host, port, barrier, emit, *, timeout=30, sendfile=False):
         return response
 
     def finish(response, name, expected, prefix=b""):
-        raw = prefix + response.read()
+        raw = bytearray(prefix)
+        progress = []
+        while len(raw) < len(expected):
+            chunk = response.read1(min(4096, len(expected) - len(raw)))
+            stamp = time.monotonic_ns()
+            require(chunk, "early EOF")
+            raw.extend(chunk)
+            progress.append([stamp, len(raw)])
         require(raw == expected, "response bytes differ")
         record("response", connection=name, status=response.status, length=len(raw),
-               sha256=hashlib.sha256(raw).hexdigest())
+               progress=progress, sha256=hashlib.sha256(raw).hexdigest())
 
     record("begin", sendfile_requested=sendfile, file_sha256=hashlib.sha256(data).hexdigest())
     with connection("original") as c:
         response = start(c, "original", "/blocks.bin", data)
         prefix = response.read(4096)
+        paused = time.monotonic_ns()
         require(prefix == data[:4096], "bad prefix")
-        record("prefix", connection="original", length=len(prefix),
+        record("prefix", connection="original", length=len(prefix), paused_ns=paused,
                sha256=hashlib.sha256(prefix).hexdigest())
         with connection("concurrent") as other:
             span = (501, 66038)
@@ -92,9 +100,10 @@ def exercise(host, port, barrier, emit, *, timeout=30, sendfile=False):
                                                 "B_active", "C_active", "original_pending"))
                 and ack["socket_object"] and ack["evidence"], "missing evacuation evidence")
         record("supervisor", acknowledgement=ack)
+        reading = time.monotonic_ns()
         first = response.read(1)
         require(first == data[len(prefix):len(prefix)+1], "wrong continuation byte")
-        record("resumed", connection="original", offset=len(prefix))
+        record("resumed", connection="original", offset=len(prefix), reading_ns=reading)
         finish(response, "original", data, prefix+first)
         finish(start(c, "original", "/index.html", index), "original", index)
         with connection("new") as other:

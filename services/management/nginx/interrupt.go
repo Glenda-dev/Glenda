@@ -15,6 +15,7 @@ func (x *Movement) InterruptReceipts() error {
 		return control.ErrDenied
 	}
 	x.faults = true
+	x.s.authority.traceCopies = true
 	return nil
 }
 

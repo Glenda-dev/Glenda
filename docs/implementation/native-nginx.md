@@ -300,7 +300,7 @@ python3 -B tests/native/modules.py "$root"
 
 ### 动态库、线程与信号中断
 
-[应用](../../tests/native/cuts.c) 使用专门复制的测试 libc。只有 [独立构建](../../tests/native/cuts.sh) 在 [调用边界](../../tests/native/cuts.h) 加入注错，常规 sysroot、服务与应用源代码保持原样。四片都从同一个测试镜像启动，均完成 58 笔 B2，退出状态 0。[摘要](./native-cuts.json) 对应 `stage-cuts3-run`。可按以下命令复现。
+[应用](../../tests/native/cuts.c) 使用专门复制的测试 libc。只有 [独立构建](../../tests/native/cuts.sh) 在 [调用边界](../../tests/native/cuts.h) 加入注错，常规 sysroot、服务与应用源代码保持原样。最初的 [58 笔 B2 摘要](./native-cuts.json) 对应 `stage-cuts3-run`。[增加 TLS 和 FD 中断的四片 QEMU 结果](./native-paired-cuts.json)对应 `paired-cuts2`。四片都从同一个测试镜像启动，均完成 89 笔 B2，退出状态 0。可按以下命令复现。
 
 ```sh
 tests/native/cuts.sh "$work/br/output/glenda" "$work/cuts"
@@ -309,18 +309,60 @@ tests/native/cuts.sh "$work/br/output/glenda" "$work/cuts"
 python3 -B tests/native/system.py "$work/cuts-image/glenda.img" --report "$work/cuts-run" \
   --expect 'Images before and after stage rolled back' \
   --expect 'Images and Threads replay once' \
-  --expect 'Signals before and after action verified once'
+  --expect 'Signals before and after action verified once' \
+  --expect 'TLS before prepare and after abandoned' \
+  --expect 'SCM_RIGHTS send recv before after one fd'
 ```
 
 1. 先在 Images.stage 调用前返回 EINTR，再在成功响应到达但尚未交给装载器时中断，返回 EIO。两次事务均必须走放弃路径，RTLD_NOLOAD 与默认符号空间看不到对象。随后实际加载同一带 TLS 的库，核对不同线程的 TLS 初值及隔离。
 2. 丢弃 Images 的启动、分段和发布，Threads 的准备和放行，以及 Signals 的选取操作的首个成功回执。向服务递交原号原参，只有第二份回执可以继续交付，测试要求返回值和内容逐字节一致。新线程启动一次，用户信号处理器运行一次。
 3. Unix.P32 的动作安装没有请求号重放授权。在提交前中断后用只读查询确认仍为默认处置。在服务接受但向应用报错后再次查询，已装入的处理器必须可见。此处模拟的是本地响应丢失，未使来宾掉电。
 
+4. Threads.prepare 在接纳前中断一次。在另一轮中让服务完成准备后丢失回执，按原请求查得同一线程号和绑定，再把错误 TLS 指针交给运行库。运行库必须放弃该预留，两个失败场景均未执行线程入口。随后启动正常线程验证 TLS 隔离及 join。
+5. 对真实 socketpair 和管道的 SCM_RIGHTS 发送与接收，在提交前返回 EINTR，在成功返回后丢弃回执并报 EIO。未发送时检查队列为空，已发送后关闭发送端及原 FD。接收前中断必须保留空缓冲，接收后丢回执仍需在测试用控制区看到唯一带 CLOEXEC 的 FD，读管道数据并检查两个 EOF。控制区仅供测试检查实际效果，应用不能据此假设一般失败调用有合法返回值。对结果不明的发送和接收均不重发。
+
 ### Nginx 迁移期间的回执中断
 
 额外的 `--web-faults` 用于三机独立故障试次，要求完整镜像、Nginx 迁移模式 12 和 transfer 1，不能与 `--bench` 或 `--web-libc` 混合。只有 A、B 获得开启注错的部署字段。使用常规撤离命令加此开关，分别测试两种文件路径。[四片八组报告](./native-nginx-interruptions.json) 均通过 TLS profile 0，分别完成 20 个 F9 或 21 个 F12 任务。每次有 32 次控制复核和五份计划的各两次本地复核。执行 `python3 -B tests/cluster/web_faults.py --matrix target/v1/evidence/cuts-{off,on}-{x86_64,aarch64,riscv64,loongarch64}` 可从原日志核验。
 
 控制服务在首次正确处理后将响应替换为 UNKNOWN，发送方按原标识重查。实测覆盖 7、50、51、52、53、60 和 61。丢失首次 0522 放行结果后必须按原执行代次查询，禁止再次放行。[本地移交](../../services/management/nginx/interrupt.go) 在完成准备或提交后丢弃第一次成功返回，复核同一计划。A 的 TID 5 卷交接与 B 的四条线程均经历两个切点。原等待的 70 和 71 必须各发布一次且前后编号相同。诊断注错发生在来宾服务边界，未切断整个网络。
+
+### 启动中断与撤离的同次验证
+
+测试构建复制 `tools/native/build-web.sh` 的产物，只替换测试镜像的 libc 并增加带 TLS 的探针库。来宾在进入上游 Nginx 的 main 前运行 Images.stage、P32 和 SCM_RIGHTS 前后中断检查。进入 main 后 Nginx 本身创建的两条线程分别在 Threads.prepare 接纳前收到模拟 EINTR，在实际准备完成后丢弃第一份回执，按相同请求号取回并核对 TLS 绑定。仅把查回结果交给线程启动代码。复核要求启动检查只在 A 上出现一次，线程 4、5 各出现一次，B 不再执行初始化，控制面的原线程查询、等待代次、HTTP 原连接和全部响应内容均须通过。前三项属于同进程的启动探针，并非在 Nginx 任意业务调用中注错。该组不模拟调用边界上的机器掉电。
+
+```bash
+tests/native/cuts.sh "$work/web" "$work/paired" --web
+for isa in x86_64 aarch64 loongarch64 riscv64; do
+    for profile in 0 1; do
+        method=off
+        args=()
+        if [[ $profile == 1 ]]; then method=on; args+=(--allow-isolated-rc); fi
+        python3 -B tests/cluster/run.py "$isa" --glenda "$glenda" --root "$nodes" \
+            --cold-only --timeout 290 --rxe "$rxe" --workload nginx --web 12 \
+            --web-root "$work/paired/sendfile-$method" --web-faults \
+            --profile "$profile" "${args[@]}" --report "$work/pair-$profile-$isa"
+    done
+done
+python3 -B tests/cluster/web_faults.py --paired --matrix "$work"/pair-{0,1}-{x86_64,aarch64,loongarch64,riscv64}
+```
+
+客户端保留同一连接的响应主体读取时间戳。先读 4096 字节，暂停读取直到监督者核实 A 与其 RNIC 进程退出，再读 1 字节，后续每次最多读 4096 字节。最长空窗取原连接相邻进展时刻的最大间隔，包括随后复用该连接读取首页。调整值先从每个间隔扣除它与实际主动停读区间的交集，再重新取最大值。该值受客户端调度和缓冲影响，不能直接当成内核停跑时间。
+
+按来宾实际成功的应用数据复制分层记录。F9 记录从文件读入提供者及回写用户地址的字节。F12 只在读入新缓冲时计数，重用未发送后缀不会再次计入。F11 分开记录用户输入、向量聚合及成功接纳的前缀，发送阻塞后重新收集的输入也会计数。TCP 提交尝试与确认前缀单列。各层之间会传递相同内容，不能把这些数相加作为文件长度。统计不覆盖 TLS、RC、驱动内部或 DMA 的全部复制。
+
+[八组三机报告](./native-nginx-paired.json)来自 QEMU 11.2.0 全系统仿真。每个节点 1 个虚拟 CPU，Nginx 单 worker、2 条池线程。每组冷启动，请求大文件、并发范围、原连接首页和新连接范围，共 4 个请求，主体合计 524569 字节。TCP 接受的 525600 字节含响应头。每组都按应用层实际读写核验文件范围、哈希和任务回调。profile 0 固定 F9，profile 1 固定 F12，因此以下数据不能单独归因为传输方式或文件路径。
+
+| 架构 | profile | 路径 | F11 用户输入 B | 等待登记 | 原始最长间隔 ms | 扣停读后 ms |
+|---|---:|---|---:|---:|---:|---:|
+| x86_64 | 0 | F9 | 526088 | 100 | 9433.9 | 356.3 |
+| aarch64 | 0 | F9 | 526088 | 106 | 10349.0 | 467.7 |
+| loongarch64 | 0 | F9 | 536328 | 102 | 7858.3 | 327.9 |
+| riscv64 | 0 | F9 | 581608 | 104 | 7309.8 | 246.4 |
+| x86_64 | 1 | F12 | 1031 | 110 | 10142.5 | 365.0 |
+| aarch64 | 1 | F12 | 1031 | 117 | 13127.2 | 600.4 |
+| loongarch64 | 1 | F12 | 1031 | 110 | 7120.0 | 296.4 |
+| riscv64 | 1 | F12 | 1031 | 106 | 7543.9 | 283.1 |
 
 ### 服务级故障
 
@@ -329,4 +371,4 @@ python3 -B tests/native/system.py "$work/cuts-image/glenda.img" --report "$work/
 - [服务集成测试](../../services/management/nginx/service_test.go) 使用双通路真实 TLS 1.3 和内存管道，替换 CPU、文件与 TCP 后端。F9 读取 128 KiB，F6 复制描述符后两别名顺序读取 13 和 11 字节，显式偏移 F12 从 17 发送 37 字节，重挂后普通读从 24 续读。重复移交准备和提交返回同一结果，改 Op 拒绝。撤离证据不全时拒绝释放 TCP。
 - [故障测试](../../services/management/nginx/fault_test.go) 覆盖错误主体、同号改参、重复登记、满槽、取消、旧批 ACK 晚到和已取未交付。旧载体不能回写，新载体继续原批次。F9 在返回 5 字节后中断，下一次零进度返回 EIO，之后续读 7 字节，F1 仍从原共享偏移读取。F12 短传输先接受 7 字节，再遇 EAGAIN，余下 13 字节续传。外部结果不明时保留不确定状态、阻止重发并否决关机。重复查询和其他主体不能释放并发屏障。
 - Unix 各服务的 control_test.go 验证 FD 别名、待转移权利、未读控制消息、信号掩码、待决信号和活动线程。迁移服务覆盖停止失答复核、旧映射代次拒绝、目标状态不明时保留责任。等待服务覆盖已领批次移交和部分回写。上述服务包在 Go race 模式下通过。这些故障注入属于服务级验证。
-- 尚未在全部架构上逐个中断每次动态库装入、TLS 准备、信号登记、FD 回送和撤离最终确认。仅服务级通过或缺少接收者证据的否决用例，均不计为成功撤离。客户端单调时间中的暂停包括刻意不读、监督检查和恢复等待，不能据此给出最长网络空窗、锁等待、实际复制量或无插桩尾延迟。性能口径另见 [客户端测量](./native-nginx-bench.md)。完整的 §5 全项验收仍有缺口。
+- 上述中断覆盖特定调用边界，未逐个打断 Nginx 的每一次动态库装入、信号登记和控制消息。最终撤离确认另行验收。仅服务级通过或缺少接收者证据的否决用例，均不计为成功撤离。分段读取时间与分层复制计数只适用于有相应观测记录的试次，不能据此推导网络完全无流量的时长、所有层级复制量或无插桩尾延迟。性能口径另见 [客户端测量](./native-nginx-bench.md)。完整的 §5 全项验收仍有缺口。

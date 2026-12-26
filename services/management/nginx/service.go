@@ -187,22 +187,23 @@ type descriptor struct {
 	offset           int64
 }
 type authority struct {
-	overlap    observation
-	clock      timeDomain
-	evacuating bool
-	pressure   pressure
-	uncertain  atomic.Bool
-	routes     [65]carrier
-	waits      waitRegistry
-	wordMu     sync.Mutex
-	mu         sync.Mutex
-	cfg        Config
-	fs         fs.FS
-	tcp        Streams
-	fds        map[uint32]*descriptor
-	cloexec    [64]bool
-	objects    uint64
-	words      map[uint64][]*waiter
+	traceCopies bool
+	overlap     observation
+	clock       timeDomain
+	evacuating  bool
+	pressure    pressure
+	uncertain   atomic.Bool
+	routes      [65]carrier
+	waits       waitRegistry
+	wordMu      sync.Mutex
+	mu          sync.Mutex
+	cfg         Config
+	fs          fs.FS
+	tcp         Streams
+	fds         map[uint32]*descriptor
+	cloexec     [64]bool
+	objects     uint64
+	words       map[uint64][]*waiter
 }
 
 func (a *authority) install(d *descriptor) answer {

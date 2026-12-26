@@ -1,0 +1,33 @@
+{
+  "esp_sha256": "903d38e690be392f00afd4c94f48bb717717641eb8202e8d5d663e43793cf136",
+  "boots": {
+    "loongarch64": {
+      "machine": 258,
+      "interpreter": true,
+      "requests": 89,
+      "status": 0,
+      "log_sha256": "91d563c26e5156d06be0d70e35a6b951af4fcd81606576e76ee63d664c073a8b"
+    },
+    "x86_64": {
+      "machine": 62,
+      "interpreter": true,
+      "requests": 89,
+      "status": 0,
+      "log_sha256": "a3a78b2f125896b5e951d6dee942fc2643dfdfda1be6085cb2df2fb904ff1193"
+    },
+    "aarch64": {
+      "machine": 183,
+      "interpreter": true,
+      "requests": 89,
+      "status": 0,
+      "log_sha256": "ac5b4a8beaf91b63f47cb8bf67b6c04f8579fcdaa77ff1efe73c866521058113"
+    },
+    "riscv64": {
+      "machine": 243,
+      "interpreter": true,
+      "requests": 89,
+      "status": 0,
+      "log_sha256": "6f81d5ea2cd96729be76f4f4847ede9cf2dbdade3c48cfc3a83961f0bfcd0e9b"
+    }
+  }
+}

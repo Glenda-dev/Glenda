@@ -350,6 +350,9 @@ func (s *Service) Handle(ctx context.Context, r Request, m Memory) (Reply, error
 			v[1] = uint64(max(0, time.Until(deadline).Milliseconds()))
 		}
 	}
+	if s.authority.traceCopies && (q.h == Files && (r.Method == 2 || r.Method == 11) || q.h == Socket && r.Method == 9) && len(q.in) != 0 {
+		s.cfg.Log("GLENDA:COPY from-user node=%d ticket=%d tid=%d h=%d method=%d bytes=%d accepted=%d errno=%d", s.cfg.Local, r.Ticket, r.TID, q.h, r.Method, len(q.in), a.value, a.code)
+	}
 	if a.code != 0 {
 		return errno(a.code)
 	}
@@ -410,6 +413,9 @@ func (s *Service) Handle(ctx context.Context, r Request, m Memory) (Reply, error
 	}
 	if len(a.out) > 0 && m.WriteAt(dst, a.out) != nil {
 		return errno(14)
+	}
+	if s.authority.traceCopies && len(a.out) != 0 && (q.h == Files && (r.Method == 1 || r.Method == 9) || q.h == Socket && r.Method == 10) {
+		s.cfg.Log("GLENDA:COPY to-user node=%d ticket=%d tid=%d h=%d method=%d bytes=%d", s.cfg.Local, r.Ticket, r.TID, q.h, r.Method, len(a.out))
 	}
 	if offset != 0 && m.WriteAt(offset, le.AppendUint64(nil, v[2]+a.value)) != nil {
 		return errno(14)

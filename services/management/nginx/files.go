@@ -288,6 +288,9 @@ func (a *authority) transfer(ctx context.Context, d, dst *descriptor, off int64,
 		if chunk.code != 0 || chunk.value == 0 {
 			return chunk
 		}
+		if a.traceCopies {
+			a.cfg.Log("GLENDA:COPY file-to-buffer method=12 object=%d offset=%d bytes=%d", d.object, off, len(chunk.out))
+		}
 		d.tail, d.tailSocket, d.tailAt = chunk.out, dst.object, off
 	}
 	r := a.send(ctx, dst, d.tail[:min(len(d.tail), int(n))])
