@@ -114,6 +114,24 @@ python3 -B tests/apps/events.py async1 --image "$NGINX_IMAGE" --arch aarch64 --w
 python3 -B tests/apps/web_summary.py "$OUT/aarch64" "$OUT/riscv64" "$OUT/x86_64" "$OUT/nginx"
 ```
 
+### nginx 静态文件、Range 与条件请求
+
+[三架构的六次启动](nginx-static-results.json)使用 `b7b50b5` 的受验镜像 `79d2a107887e`。每个架构都由来宾 apk 安装 Python 3.14.11-r0 和 nginx 1.30.9-r0。安装后和同盘重启后，[两个交替读取的客户端](nginx_static.py)在回环接口上下载 262,181 字节文件和从偏移 4093 到 131079 的区间。以 2039 字节为单位逐块核对数据和 EOF，并核对 ETag、Content-Length、Content-Range、状态码和访问日志。第三次 GET 携带相同的 ETag，必须收到无正文的 304。
+
+每次引导均在该命令的系统调用跟踪内观察到 9–11 次成功的 `sendfile`，合计 389,168 字节，以及 4–6 次 EAGAIN。计数排除了写到标准输出的调用。此镜像的 `io_setup` 返回 ENOSYS，nginx 仍能使用事件循环与 sendfile 提供服务。该测试不计吞吐量。初次试跑时修改了宿主回放模块，已启动的 ARM64 进程在第一阶段结束时无法导入新增函数，随后固定代码并从全新目录重跑了整组。
+
+可在下文的整体验证和回放命令上都加 `--nginx-static`，也可单独检查。
+
+```sh
+set -eu
+OUT=$(mktemp -d)
+for arch in aarch64 riscv64 x86_64; do
+    python3 -B tests/apps/web.py "$arch" --image "$IMAGE" --apps python3 nginx \
+        --trace --nginx-static --output "$OUT/$arch"
+done
+python3 -B tests/apps/web_summary.py "$OUT/aarch64" "$OUT/riscv64" "$OUT/x86_64"
+```
+
 ## Node.js 的执行模式与计数器
 
 Node.js 26.15.1-r0 的测试启动同一进程内的回环 HTTP 服务器，使用四个独立连接并发请求不同路径，逐个核对状态码和响应正文，关闭服务器并检查进程正常退出。复核时使用原版 Alpine 包和显式 `--jitless`。成功摘要中的 `node_mode` 记录执行模式。

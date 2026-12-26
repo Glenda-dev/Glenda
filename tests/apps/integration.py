@@ -18,7 +18,7 @@ ARCHES = ("aarch64", "riscv64", "x86_64")
 GROUPS = {"web": ["python3", "nginx"], "node": ["nodejs"]}
 
 
-def run(base, image, arch, group):
+def run(base, image, arch, group, nginx_static=False):
     dest = base / group / arch
     dest.parent.mkdir(parents=True, exist_ok=True)
     require(not dest.exists(), "use a fresh output directory")
@@ -29,6 +29,8 @@ def run(base, image, arch, group):
             cmd = [HERE / "web.py", arch, "--output", dest, "--trace", "--apps", *GROUPS[group]]
             if group == "node":
                 cmd.append("--jitless")
+            elif nginx_static:
+                cmd.append("--nginx-static")
         elif group == "openssh":
             cmd = [HERE.parent / "ssh/openssh.py", arch, "--output", dest]
         else:
@@ -46,7 +48,7 @@ def run(base, image, arch, group):
                 shutil.copytree(work, dest, ignore=shutil.ignore_patterns("*.ext4"))
 
 
-def replay(base, image, revision):
+def replay(base, image, revision, nginx_static=False):
     sha = digest(image / "glenda.img")
     command = [sys.executable, "-B", HERE.parent / "ssh/summarize.py", base,
                "--image", image, "--revision", revision]
@@ -77,6 +79,8 @@ def replay(base, image, revision):
                     set(record["versions"]) == set(packages), "mixed image, architecture or package set")
             if group == "node":
                 require(record["node_mode"] == "jitless", "node mode")
+            else:
+                require(("nginx_static" in record) == nginx_static, "wrong static HTTP test selection")
             item["workloads"].append(record)
     return result
 
@@ -88,6 +92,8 @@ if __name__ == "__main__":
     parser.add_argument("--image", type=Path, required=True)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--replay", action="store_true")
+    parser.add_argument("--nginx-static", action="store_true",
+                        help="require paced full, range and conditional HTTP responses before and after reboot")
     args = parser.parse_args()
     require(re.fullmatch("[0-9a-f]{40}", args.revision), "full source revision required")
     if not args.replay:
@@ -96,11 +102,11 @@ if __name__ == "__main__":
         for arch in ARCHES:
             for group in (*GROUPS, "openssh", "abi"):
                 try:
-                    run(args.base, args.image, arch, group)
+                    run(args.base, args.image, arch, group, args.nginx_static)
                 except subprocess.CalledProcessError:
                     failures.append((arch, group))
         require(not failures, f"failed runs {failures}")
-    result = replay(args.base, args.image, args.revision)
+    result = replay(args.base, args.image, args.revision, args.nginx_static)
     if args.replay:
         print(json.dumps(result, indent=2))
     else:

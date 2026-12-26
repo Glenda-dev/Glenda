@@ -8,6 +8,7 @@ import subprocess as sp
 import tempfile
 
 from run import Guest, TRACE, command, install, prepare_layer, require, digest, ApplicationFailure
+from web_summary import static_evidence
 
 HERE = Path(__file__).resolve().parent
 
@@ -15,6 +16,11 @@ HERE = Path(__file__).resolve().parent
 def trial(args, disk, report):
     extras = {'/root/web.conf': HERE / 'nginx.conf', '/root/web.py': HERE / 'python_web.py',
               '/root/web.js': HERE / 'node_web.js', '/root/nginx.sh': HERE / 'nginx.sh'}
+    if args.nginx_static:
+        for ext in ('conf', 'sh', 'py'):
+            name = 'nginx_static.' + ext
+            extras['/root/' + name] = HERE / name
+        report['nginx_static'] = {}
     if args.trace:
         trace = disk.parent / 'trace'
         trace.write_text('all\n')
@@ -48,6 +54,13 @@ def trial(args, disk, report):
                 except ApplicationFailure as error:
                     status[app] = 'fail'
                     print(error, flush=True)
+            if args.nginx_static and set(report['versions']) == {'python3', 'nginx'}:
+                try:
+                    command(g, 'sh /root/nginx_static.sh', 'nginx-static-ok', timeout=180)
+                    status['nginx_static'] = 'pass'
+                except ApplicationFailure as error:
+                    status['nginx_static'] = 'fail'
+                    print(error, flush=True)
             command(g, "sync")
             g.expect("/ # ")
             g.send("exit 0")
@@ -57,11 +70,15 @@ def trial(args, disk, report):
             report[phase + "_enosys"] = sorted({int(e[2]) for e in TRACE.finditer(g.serial)
                                                 if int(e[2]) < 1000 and int(e[5], 16) == 2**64 - 38})
         with (out / "fsck.log").open("wb") as log:
-            sp.run(["e2fsck", "-fn", disk], check=True, stdout=log, stderr=sp.STDOUT)
+            sp.run(["e2fsck", "-fn", disk], check=True, stdout=log, stderr=sp.STDOUT,
+                   env=dict(os.environ, LC_ALL="C"))
         report[phase + '_fsck'] = 0
         report['post_' + phase] = digest(disk)
         if 'fail' in status.values() or report['install']:
             raise RuntimeError("application test failure")
+        if args.nginx_static:
+            report['nginx_static'][phase] = static_evidence(
+                args.arch, json.loads((out / 'input.json').read_text()), g.serial)
     report['status'] = 'pass'
 
 
@@ -74,7 +91,11 @@ if __name__ == '__main__':
     parser.add_argument('--trace', action='store_true')
     parser.add_argument('--image', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--nginx-static', action='store_true',
+                        help='also verify nginx sendfile with paced Python clients (requires --trace)')
     args = parser.parse_args()
+    if args.nginx_static and (not args.trace or sorted(args.apps) != ['nginx', 'python3'] or args.jitless):
+        parser.error('--nginx-static requires --trace and exactly python3 and nginx')
     args.output.mkdir(parents=True, exist_ok=False)
     report = dict(arch=args.arch, versions={}, install={}, status='fail')
     try:

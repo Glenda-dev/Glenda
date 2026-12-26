@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 import run
-from console import PLATFORMS, TARGET, TRACE, clean, command_interval, digest, require
+from console import PLATFORMS, TARGET, TRACE, check_fixture_fsck, clean, command_interval, digest, require
 
 ARCHES = {"aarch64": 183, "riscv64": 243, "x86_64": 62}
 PHASES = ("install", "reboot")
@@ -28,15 +28,6 @@ def unique(items):
 
 def load(path):
     return json.loads(path.read_bytes(), object_pairs_hook=unique)
-
-
-def check_fsck(data, arch):
-    lines = data.decode().splitlines()
-    require(len(lines) == 7 and lines[0].startswith("e2fsck ") and
-            all(line.startswith(f"Pass {i}: ") for i, line in enumerate(lines[1:6], 1))
-            and re.fullmatch(rf"alp-{arch}: \d+/\d+ files \([0-9.]+% non-contiguous\), \d+/\d+ blocks",
-                             lines[-1]) and not re.search(rb"error|warning|modified", data, re.I),
-            "incomplete or failed filesystem check")
 
 
 def check_report(report, arch, image):
@@ -152,7 +143,7 @@ def boot(folder, arch, phase, image, manifest, report):
             and drives[3] == f"if=none,format=raw,id=root,file={folder / 'root.ext4'}"
             and all(cmd.count(k) == 1 and cmd[cmd.index(k)+1] == v for k, v in
                     [("-smp", "1"), ("-m", "2048"), ("-netdev", "user,id=net0")]), "wrong launch")
-    check_fsck((directory / "fsck.log").read_bytes(), arch)
+    check_fixture_fsck((directory / "fsck.log").read_bytes(), arch)
     rows = [json.loads(line, object_pairs_hook=unique)
             for line in (directory / "commands.jsonl").read_bytes().splitlines()]
     Replay(arch, raw, load(directory / "input.json"), rows).replay(first, report)
@@ -165,7 +156,7 @@ def boot(folder, arch, phase, image, manifest, report):
 def check_disk(disk, arch, report):
     require(digest(disk) == report["reboot_disk"], "wrong final disk")
     fsck = sp.run(["e2fsck", "-fn", disk], stdout=sp.PIPE, stderr=sp.STDOUT, check=True)
-    check_fsck(fsck.stdout, arch)
+    check_fixture_fsck(fsck.stdout, arch)
     require(run.versions(disk, arch) == report["versions"]
             and sha256(run.inspect(disk, run.DB)).hexdigest() == report["database"]
             and run.inspect(disk, run.DATA) == PAYLOAD
@@ -202,7 +193,7 @@ def check(root, arch, image, identity, manifest):
         "/etc/resolv.conf": dict(mode="0644", uid=0, gid=0,
                                  sha256=sha256(b"nameserver 10.0.2.3\n").hexdigest())
     } and initial["volume"] == load(source / "system/manifest.json")["volume"], "wrong prepared inputs")
-    check_fsck((folder / "root.ext4.fsck.log").read_bytes(), arch)
+    check_fixture_fsck((folder / "root.ext4.fsck.log").read_bytes(), arch)
     boots = {p: boot(folder, arch, p, image, manifest, report) for p in PHASES}
     hashes = check_disk(folder / "root.ext4", arch, report)
     return dict(source_sha256=report["source"], initial_sha256=report["initial"],

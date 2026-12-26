@@ -33,6 +33,16 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def check_fixture_fsck(data, arch):
+    """Require a complete read-only e2fsck pass on an Alpine test layer."""
+    lines = data.decode().splitlines()
+    require(len(lines) == 7 and lines[0].startswith("e2fsck ") and
+            all(line.startswith(f"Pass {i}: ") for i, line in enumerate(lines[1:6], 1))
+            and re.fullmatch(rf"alp-{arch}: \d+/\d+ files \([0-9.]+% non-contiguous\), \d+/\d+ blocks",
+                             lines[-1]) and not re.search(rb"error|warning|modified", data, re.I),
+            "incomplete or failed filesystem check")
+
+
 def products(image, arch):
     """A guest build exports its independent ELF products next to the ESP."""
     root = image if (image / "bin").is_dir() else TARGET

@@ -1,0 +1,113 @@
+[
+  {
+    "arch": "aarch64",
+    "versions": {
+      "python3": "3.14.11-r0",
+      "nginx": "1.30.9-r0"
+    },
+    "image": "79d2a107887e9c8feaab32fe70fb0f00336390961c94cc9920e0ea25e1fc8f37",
+    "source": "f4257aef43497c02801ac85014694b5665489119eeec6d797cadd3b46aa18bf2",
+    "index": "1929289d35876080211d46da104843cbbf095e8bd9af84b9764e3f9e190b1da5",
+    "nginx_static": {
+      "install": {
+        "sendfile_bytes": 389168,
+        "sendfile_calls": 11,
+        "eagain": 4
+      },
+      "reboot": {
+        "sendfile_bytes": 389168,
+        "sendfile_calls": 9,
+        "eagain": 4
+      }
+    },
+    "install": {
+      "workload": "pass",
+      "fsck": 0,
+      "enosys": [
+        0
+      ]
+    },
+    "reboot": {
+      "workload": "pass",
+      "fsck": 0,
+      "enosys": [
+        0
+      ]
+    },
+    "report_sha256": "b5c2a1f17688b1a7a7e4956695e3c4d74996135a711827449657a2b56a33c708"
+  },
+  {
+    "arch": "riscv64",
+    "versions": {
+      "python3": "3.14.11-r0",
+      "nginx": "1.30.9-r0"
+    },
+    "image": "79d2a107887e9c8feaab32fe70fb0f00336390961c94cc9920e0ea25e1fc8f37",
+    "source": "a8068d40918802b2c67377721a852ac2d432b86976c401b8204d7546f6b348f6",
+    "index": "a17170f42e2343de18605b935a3f31d1ab202bcb483b9be8b2d8643cb0a9c4f7",
+    "nginx_static": {
+      "install": {
+        "sendfile_bytes": 389168,
+        "sendfile_calls": 11,
+        "eagain": 5
+      },
+      "reboot": {
+        "sendfile_bytes": 389168,
+        "sendfile_calls": 10,
+        "eagain": 6
+      }
+    },
+    "install": {
+      "workload": "pass",
+      "fsck": 0,
+      "enosys": [
+        0
+      ]
+    },
+    "reboot": {
+      "workload": "pass",
+      "fsck": 0,
+      "enosys": [
+        0
+      ]
+    },
+    "report_sha256": "6d80311388d74152121a86a56e3e1cedd13c1d49d17e29b55237e9ca6ee53c38"
+  },
+  {
+    "arch": "x86_64",
+    "versions": {
+      "python3": "3.14.11-r0",
+      "nginx": "1.30.9-r0"
+    },
+    "image": "79d2a107887e9c8feaab32fe70fb0f00336390961c94cc9920e0ea25e1fc8f37",
+    "source": "09e9ba5ba8dc6d7cec89fb6917b5789a86d0b0d974493b941b3f3734b071ccba",
+    "index": "08967caab1901336c6c3378bb9130cb275f2bcebe99ba616685adef7dfd469da",
+    "nginx_static": {
+      "install": {
+        "sendfile_bytes": 389168,
+        "sendfile_calls": 10,
+        "eagain": 5
+      },
+      "reboot": {
+        "sendfile_bytes": 389168,
+        "sendfile_calls": 9,
+        "eagain": 4
+      }
+    },
+    "install": {
+      "workload": "pass",
+      "fsck": 0,
+      "enosys": [
+        206
+      ]
+    },
+    "reboot": {
+      "workload": "pass",
+      "fsck": 0,
+      "enosys": [
+        206
+      ]
+    },
+    "report_sha256": "9c9eac48fd2c5a2acaeff197ac056f43d121b9a093700a26db188b35b14809bf"
+  }
+]
