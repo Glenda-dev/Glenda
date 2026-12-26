@@ -355,6 +355,12 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
         })
     }
 
+    // Protected carrier checks must use the active sender, even while
+    // this channel owns its exclusive submission lease.
+    pub(crate) fn sender_authority(&self) -> &Space<C> {
+        self.sender
+    }
+
     pub fn cursors(&self) -> (u64, u64, u64, u64) {
         (self.head, self.ack, self.tail, self.event_seq)
     }

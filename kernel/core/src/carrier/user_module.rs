@@ -5,11 +5,12 @@ use super::*;
 use core::sync::atomic::{AtomicU64, Ordering};
 
 mod lifecycle;
+pub mod tool;
 mod view;
 mod workers;
-pub use workers::{WorkerLink,WorkerReceiver};
 pub use lifecycle::Flight;
 pub use view::ViewLink;
+pub use workers::{WorkerLink, WorkerReceiver};
 
 const BIG: u64 = 2 << 20;
 const PAGE: u64 = 4096;
@@ -190,6 +191,11 @@ impl Thread {
     }
 
     fn run(&mut self, space: &Space<256>, root: u64, decision: u64) -> Result<Initial> {
+        require(&self.local, LOCAL[2], 3, Q)?;
+        self.run_authorized(space, root, decision)
+    }
+
+    fn run_authorized(&mut self, space: &Space<256>, root: u64, decision: u64) -> Result<Initial> {
         self.verify(space)?;
         if self.state != State::Ready {
             return Err(BUSY);
@@ -197,7 +203,6 @@ impl Thread {
         if self.layout.root != root || decision <= self.decision {
             return Err(DENIED);
         }
-        require(&self.local, LOCAL[2], 3, Q)?;
         self.state = State::Running;
         self.decision = decision;
         Ok(self.initial)
@@ -239,6 +244,16 @@ impl UserModule {
         rx: &mut [u8],
         gna: &mut [u8],
     ) -> Result<Self> {
+        Self::register_kind(space, boot, layout, rx, gna, false)
+    }
+    fn register_kind(
+        space: &mut Space<256>,
+        boot: &BootInfo<'_>,
+        layout: Layout,
+        rx: &mut [u8],
+        gna: &mut [u8],
+        native: bool,
+    ) -> Result<Self> {
         let id = boot
             .grants()
             .enumerate()
@@ -253,9 +268,18 @@ impl UserModule {
                 .then_some(crate::invoke::FIRST_GRANT + i as u64)
             })
             .ok_or(DENIED)?;
-        Self::create(space, &super::Layout::from_boot(boot), layout, id, rx, gna)
+        Self::create_kind(
+            space,
+            &super::Layout::from_boot(boot),
+            layout,
+            id,
+            rx,
+            gna,
+            native,
+        )
     }
 
+    #[cfg(test)]
     fn create(
         space: &mut Space<256>,
         boot: &super::Layout<'_>,
@@ -263,6 +287,17 @@ impl UserModule {
         id: u64,
         rx: &mut [u8],
         gna: &mut [u8],
+    ) -> Result<Self> {
+        Self::create_kind(space, boot, layout, id, rx, gna, false)
+    }
+    fn create_kind(
+        space: &mut Space<256>,
+        boot: &super::Layout<'_>,
+        layout: Layout,
+        id: u64,
+        rx: &mut [u8],
+        gna: &mut [u8],
+        native: bool,
     ) -> Result<Self> {
         layout.check(boot)?;
         let source = require(space, id, 1, CTL | CREATE)?;
@@ -294,11 +329,19 @@ impl UserModule {
         }
         let principal = base + 4;
         let client_epoch = base + 5;
-        manager.install(MANAGE, base + 6, 6, SEND, true)?;
-        local.install(PRIVATE, base + 6, 6, RECV, true)?;
-        manager.install(7, base + 7, 6, RECV, true)?;
+        manager.ensure_instance()?;
+        if !native {
+            manager.install(MANAGE, base + 6, 6, SEND, true)?;
+            local.install(PRIVATE, base + 6, 6, RECV, true)?;
+        }
+        manager.install(7, base + 7, 6, if native { RECV | CTL } else { RECV }, true)?;
         local.install(PROXY, base + 7, 6, SEND, true)?;
-        let exports = Exports::install(&mut local)?;
+        let exports = if native {
+            None
+        } else {
+            Some(Exports::install(&mut local)?)
+        };
+        let bytes = if native { PAGE } else { 64 };
         // 0520 mode=0 has no external handler. Use the actual wire layout,
         // including the zeroed Control tail and the native entry registers.
         let mut config = [0; 1024];
@@ -315,7 +358,7 @@ impl UserModule {
                 layout.stack_top(),
                 0,
                 layout.base + GNA,
-                64,
+                bytes,
                 PROXY,
                 layout.tx() + boot.window_bytes,
                 0,
@@ -324,7 +367,7 @@ impl UserModule {
                 0,
             ],
         );
-        let initial = configure(&manager, &local, &layout, boot.window_bytes, &config)?;
+        let initial = configure(&manager, &local, &layout, boot.window_bytes, &config, bytes)?;
         let lease = space.admit(id, CTL | CREATE)?;
         rx.fill(0);
         write(
@@ -382,7 +425,7 @@ impl UserModule {
                 ram: (id, source, lease),
                 layout,
                 local,
-                exports: Some(exports),
+                exports,
                 principal,
                 initial,
                 decision: 0,
@@ -448,6 +491,7 @@ fn configure(
     l: &Layout,
     win: u64,
     c: &Control,
+    bytes: u64,
 ) -> Result<Initial> {
     if word(c, 0) != 0x1_31434947
         || word(c, 1) != 0x0001_00a0_0000_0520
@@ -492,7 +536,7 @@ fn configure(
         || rx != tx + win
         || b3 != rx
         || b0 != l.base + GNA
-        || b1 != 64
+        || b1 != bytes
         || b2 != PROXY
         || pc != l.entry
         || sp != l.stack_top()

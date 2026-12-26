@@ -114,6 +114,7 @@ extern "C" fn gate(h: u64, op: u64, addr: u64, n: u64, offset: u64, reserved: u6
         }
         2 => {
             send(data);
+            manager::capture(data);
             n
         }
         3..=7 if io.serial_peer => exchange(op, offset, data),
@@ -180,6 +181,11 @@ pub(super) fn run(
     let cpus = if khi { 1 } else { 2 };
     let backend = if hosted { 3 } else if khi { 2 } else { 1 };
     let mut management = manager::Manager::load(boot, root, ram, tables, backend, image, aux, cpus, execution)?;
+    let client = match root.get(b"etc/glenda/chimera.client") {
+        Ok(b"tool-v1\n") => Some((root.get(b"guest.elf")?,ram.take(3*BIG,BIG)?)),
+        Ok(_) => return Err("invalid management tool policy"),
+        Err(_) => None,
+    };
     let ram_pa = ram.take(VM_BYTES, BIG)?;
     let direct = machine::DIRECT + ram_pa;
     let tables_pa = ram.take(hypervisor::RESERVE_BYTES, PAGE)?;
@@ -247,7 +253,8 @@ pub(super) fn run(
             "GLENDA:CHIMERA mode={kind:?} cpus={cpus} ram=512MiB pc={entry:#x} x0={arg0:#x} x1={arg1}"
         ));
         if resets == 0 {
-            management.start()?;
+            if let Some((elf,pa))=client { management.tool(boot,elf,pa,tables,false)?; }
+            else { management.start()?; }
             LIVE.compare_exchange(0, 7, Ordering::AcqRel, Ordering::Acquire)
                 .map_err(|_| "old Chimera grant")?;
             device_lease = Some(DeviceLease);
@@ -335,6 +342,7 @@ pub(super) fn run(
                 continue;
             }
         }
+        if let Some((elf,pa))=client { management.tool(boot,elf,pa,tables,true)?; }
         if LIVE.swap(0, Ordering::AcqRel) != 7 || (1..=10).any(authorize) {
             return Err("Chimera device retirement");
         }

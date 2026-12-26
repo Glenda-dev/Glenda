@@ -193,6 +193,34 @@ def management(output, mode, placement, slices, image_digest):
     return {"index": "GMI1", "view_transport": "0510", "registration": registration, "grants": grants, "placement": placement, "manager_el": el, "manager_sha256": approval[1].decode()}
 
 
+def clients(output, image):
+    """Bind the two proofs to this exact tool image, across a real launch."""
+    count = output.count(b"GLENDA:TOOL ")
+    if count != (2 if image else 0):
+        raise RuntimeError("unexpected management tool count")
+    if not image:
+        return []
+    digest = hashlib.sha256(image).hexdigest()
+    pattern = (rb"GLENDA:TOOL el=0 role=(manage|audit) principal=([1-9]\d*) "
+               rb"b2=(\d+) d87=(\d+) replay=(\d+) denied=(\d+) console=(\d+) "
+               rb"retired=1 image=([0-9a-f]{64})\r?$")
+    matches = list(re.finditer(pattern, output, re.M))
+    if (len(matches) != 2 or matches[0][2] == matches[1][2] or
+            not matches[0].end() < output.find(b"GLENDA:MANAGER running state_seq=3") < matches[1].start()):
+        raise RuntimeError("missing distinct clients or actual execution")
+    results = []
+    for m, expected in zip(matches, [(b"manage", 10, 1, 3, 0), (b"audit", 14, 2, 2, 3)]):
+        facts = (m[1], *map(int, m.groups()[2:6]))
+        n = int(m[7])
+        if (facts != expected or m[8].decode() != digest or
+                not (0 < n <= 4096 if m[1] == b"audit" else n == 0)):
+            raise RuntimeError("invalid client receipt or console bounds")
+        results.append(dict(role=m[1].decode(), principal=int(m[2]), b2=facts[1],
+                            grants=facts[2], replay=facts[3], denied=facts[4],
+                            console_bytes=n, sha256=digest))
+    return results
+
+
 def run(command, path, timeout):
     with path.open("wb") as log:
         proc = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
@@ -223,6 +251,7 @@ def main():
                         help="functional tests only, use the fixed instruction clock and single-threaded TCG")
     parser.add_argument("--move-probe", action="store_true")
     parser.add_argument("--access-probe", action="store_true")
+    parser.add_argument("--tool", action="store_true")
     parser.add_argument("--placement", choices=("kernel", "user", "both"), default="kernel")
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--report", type=Path, required=True)
@@ -274,6 +303,9 @@ def main():
             parser.error("--move-probe requires Mach")
         policy = root/"etc/glenda/chimera.mode"
         policy.parent.mkdir(parents=True)
+        if args.tool:
+            subprocess.run([str(Path(__file__).resolve().parent.parent/"tool/build.sh"),str(root/"guest.elf")],check=True)
+            (policy.parent/"chimera.client").write_text("tool-v1\n")
         if args.access_probe:
             (policy.parent/"chimera.access").write_text("scopes-v1\n")
         if args.resource_probe:
@@ -301,6 +333,7 @@ def main():
                         raise RuntimeError("incorrect functional timing configuration")
                     calls = markers(data, mode, workload, wrap, slow)
                     proof = evidence(data, mode, args.dev_slice)
+                    proof["clients"] = clients(data, (root/"guest.elf").read_bytes() if args.tool else None)
                     probe = b"GLENDA:RESOURCE virtual_volume=1 owners=2 versions=4 conflict=3 blocked=2 late=2 view=alive"
                     if data.count(probe)!=int(args.resource_probe):
                         raise RuntimeError("unexpected resource probe count")

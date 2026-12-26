@@ -1,0 +1,227 @@
+//! Signed, opt-in Native management clients. Both invocations own a
+//! separate 0520 thread, private root, epoch, authority and proxy.
+use super::*;
+use glenda_core::{
+    carrier::user_module::tool::{Answer, Native, Proxy},
+    invoke::{DENIED, Request},
+};
+mod proxy;
+type Core<T> = core::result::Result<T, i64>;
+const BASE: u64 = 0x2000_0000;
+struct Console {
+    data: [u8; 4096],
+    len: usize,
+    cursor: usize,
+}
+static CONSOLE: Mutex<Console> = Mutex::new(Console {
+    data: [0; 4096],
+    len: 0,
+    cursor: 0,
+});
+static OPEN: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+pub(in crate::startup::virtual_machine) fn capture(b: &[u8]) {
+    if !OPEN.load(Ordering::Acquire) {
+        return;
+    }
+    let mut t = CONSOLE.lock();
+    let i = t.len;
+    let n = (4096 - i).min(b.len());
+    t.data[i..i + n].copy_from_slice(&b[..n]);
+    t.len += n;
+}
+fn code(elf: &[u8]) -> Result<&[u8]> {
+    if elf.len() < 120 || &elf[..7] != b"\x7fELF\x02\x01\x01" {
+        return Err("tool ELF");
+    }
+    let q = |o: usize| u64::from_le_bytes(elf[o..o + 8].try_into().unwrap());
+    let n = q(96);
+    if q(16) != 0x1_00b7_0002
+        || q(24) != BASE
+        || q(32) != 64
+        || q(48) != 0x0038_0040_0000_0000
+        || elf[56..58] != [1, 0]
+        || q(64) != 0x5_0000_0001
+        || q(72) != 65536
+        || q(80) != BASE
+        || q(88) != BASE
+        || !(4..=65536).contains(&n)
+        || q(104) != n
+        || q(112) != 65536
+    {
+        return Err("tool layout");
+    }
+    elf.get(65536..65536 + n as usize).ok_or("tool bounds")
+}
+fn names(gna: &mut [u8], manager: u64, access: Option<u64>) {
+    let n = 1 + usize::from(access.is_some());
+    gna[56..64].copy_from_slice(&(n as u64).to_le_bytes());
+    let mut offset = 64 + n * 24;
+    for (i, (name, proto, h)) in [
+        (
+            b"manager".as_slice(),
+            b"glenda.chimera.Manager@1.0.0".as_slice(),
+            manager,
+        ),
+        (
+            b"terminal",
+            b"glenda.chimera.Access@1.0.0",
+            access.unwrap_or(0),
+        ),
+    ]
+    .into_iter()
+    .take(n)
+    .enumerate()
+    {
+        let mut pos = 64 + i * 24;
+        for s in [name, proto] {
+            gna[pos..pos + 8]
+                .copy_from_slice(&(offset as u64 | ((s.len() as u64) << 32)).to_le_bytes());
+            gna[offset..offset + s.len()].copy_from_slice(s);
+            offset += s.len() + 1;
+            pos += 8;
+        }
+        gna[pos..pos + 8].copy_from_slice(&h.to_le_bytes());
+    }
+}
+impl Manager {
+    #[inline(never)]
+    pub(in crate::startup::virtual_machine) fn tool(
+        &mut self,
+        boot: &BootInfo<'_>,
+        elf: &[u8],
+        pa: u64,
+        tables: &mut Tables,
+        audit: bool,
+    ) -> Result<()> {
+        if self.seq != if audit { 3 } else { 1 } {
+            return Err("tool phase");
+        }
+        let image = code(elf)?;
+        let root = tables.private_root()?;
+        let win = boot.window_bytes();
+        let direct = machine::DIRECT + pa;
+        let len = (image.len() as u64).next_multiple_of(PAGE);
+        // SAFETY: private, aligned, reserved RAM. No thread has its root yet.
+        unsafe {
+            core::ptr::write_bytes(direct as *mut u8, 0, (3 * BIG) as usize);
+            core::ptr::copy_nonoverlapping(image.as_ptr(), direct as *mut u8, image.len())
+        }
+        let layout = Layout {
+            root,
+            base: BASE,
+            physical: [pa, pa + BIG, pa + TX],
+            code: len,
+            ro: PAGE,
+            data: PAGE,
+            entry: BASE,
+        };
+        // SAFETY: all ranges are disjoint from the executable grant and stack;
+        // the kernel accesses shared pages only while the sender is stopped.
+        let page = |off, n| unsafe {
+            core::slice::from_raw_parts_mut((direct + off) as *mut u8, n as usize)
+        };
+        let gna = page(GNA, PAGE);
+        let rx = page(TX + win, win);
+        let mut n = Native::register(&mut INITIAL.lock(), boot, layout, rx, gna)
+            .map_err(|_| "tool register")?;
+        let epoch = u64::from_le_bytes(gna[8..16].try_into().unwrap());
+        let principal = n.principal();
+        let mut p = Proxy::new(&n).map_err(|_| "tool proxy")?;
+        let mut b = proxy::Binding::new(self, principal, epoch, page(GNA + PAGE, PAGE));
+        let manager = b
+            .initial(&mut p, if audit { 1 } else { 3 })
+            .map_err(|_| "manager grant")?;
+        let terminal = if audit {
+            Some(b.initial(&mut p, 6).map_err(|_| "terminal grant")?)
+        } else {
+            None
+        };
+        names(gna, manager, terminal);
+        machine::publish_code(direct, len);
+        tables.withdraw_ram(pa)?;
+        let maps = [
+            (0, len, 5),
+            (len, PAGE, 1),
+            (len + PAGE, PAGE, 3),
+            (STACK, STACK_LEN, 3),
+            (GNA, PAGE, 1),
+            (GNA + PAGE, PAGE, 3),
+            (TX, win, 3),
+            (TX + win, win, 1),
+        ];
+        for (off, size, flags) in maps {
+            tables.map(root, BASE + off, pa + off, size, USER | flags, 0)?
+        }
+        machine::activate(tables.root, tables.low);
+        let mut frame = Frame::new(0, 0);
+        let tx = page(TX, win);
+        n.serve(|s| {
+            for d in 1..=64 {
+                let initial = s.run(&INITIAL.lock(), root, d)?;
+                run_user(&mut frame, initial, root, b.m.budget).map_err(|_| -44)?;
+                let f = &frame.regs;
+                s.save(d, frame.pc, f[31])?;
+                let q = Request {
+                    number: f[8],
+                    handle: f[0],
+                    method: f[1],
+                    args: f[2..6].try_into().unwrap(),
+                };
+                let r = s.invoke(q, tx, rx, |owner, op, data| {
+                    b.dispatch(&mut p, owner, op, data)
+                })?;
+                let Some(r) = r else { return Ok(()) };
+                frame.regs[..3].copy_from_slice(&[r.0 as u64, r.1, r.2]);
+            }
+            Err(DENIED)
+        })
+        .map_err(|e| {
+            log(format_args!(
+                "GLENDA:TOOL error={e} method={:x} arg={} calls={}",
+                frame.regs[1], frame.regs[2], b.count
+            ));
+            "tool invocation"
+        })?;
+        if !b.drained() || b.m.seq != if audit { 3 } else { 2 } {
+            return Err("tool unsettled");
+        }
+        machine::retire_user(root, tables.low);
+        for (off, size, flags) in maps {
+            for j in (off..off + size).step_by(PAGE as usize) {
+                if tables.lookup(root, BASE + j).map_err(|_| "tool leaf")?.0
+                    != machine::leaf(pa + j, USER | flags, 0, false)
+                {
+                    return Err("tool mapping changed");
+                }
+                tables
+                    .set_leaf(root, BASE + j, 0)
+                    .map_err(|_| "tool unmap")?;
+            }
+        }
+        tables
+            .prune(root, machine::TOP, BASE, BASE + 3 * BIG)
+            .map_err(|_| "tool prune")?;
+        tables.recycle_root(root).map_err(|_| "tool root")?;
+        machine::activate(tables.root, tables.low);
+        n.retire(&mut INITIAL.lock()).map_err(|_| "tool retire")?;
+        tables.map(tables.root, direct, pa, BIG, 3, 0)?;
+        machine::activate(tables.root, tables.low);
+        // SAFETY: all mappings and the native window lease have retired.
+        unsafe { core::ptr::write_bytes(direct as *mut u8, 0, (3 * BIG) as usize) }
+        OPEN.store(!audit, Ordering::Release);
+        if audit {
+            CONSOLE.lock().data.fill(0)
+        }
+        log(format_args!(
+            "GLENDA:TOOL el=0 role={} principal={principal} b2={} d87={} replay={} denied={} console={} retired=1 image={:x}",
+            if audit { "audit" } else { "manage" },
+            b.count,
+            b.grants,
+            b.replay,
+            b.denied,
+            b.bytes,
+            Sha256::digest(elf)
+        ));
+        Ok(())
+    }
+}

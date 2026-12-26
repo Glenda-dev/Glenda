@@ -52,6 +52,8 @@ mod inventory;
 use crate::leaf::rescue::Service as Execution;
 use glenda_core::carrier::user_module::WorkerLink;
 mod access;
+mod tool;
+pub(super) use tool::capture;
 mod partition;
 fn payload<'a>(boot: &'a BootInfo<'_>, id: u32, kind: u16) -> Result<&'a [u8]> {
     let item = boot
@@ -118,6 +120,7 @@ fn run_user(f: &mut Frame, initial: (u64, u64, [u64; 4]), root: u64, budget: u64
     let trap = unsafe { tasks::run(f, root) };
     machine::stop_timer()?;
     if !matches!(trap, Trap::Syscall) {
+        log(format_args!("GLENDA:MANAGER trap={trap:?} pc={:#x} sp={:#x}",f.pc,f.sp()));
         return Err("manager did not yield via SVC");
     }
     Ok(())

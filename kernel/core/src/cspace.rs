@@ -3,6 +3,7 @@
 //! outlive that critical section, but cannot be used to admit new work.
 
 mod endpoint;
+pub(crate) mod give;
 pub use endpoint::{EndpointAccess, EndpointClient, EndpointLease};
 
 use crate::invoke::{BAD_HANDLE, DENIED, INVALID};
