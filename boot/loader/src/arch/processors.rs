@@ -1,7 +1,8 @@
 //! Query the PI protocol while Boot Services are live. AP execution belongs
 //! to the kernel; no firmware callback survives ExitBootServices.
-use super::{Result, efi, ptr};
+use super::{Result, efi};
 use arrayvec::ArrayVec;
+use core::ptr;
 use r_efi::protocols::mp_services as mp;
 
 pub(super) fn enumerate(
