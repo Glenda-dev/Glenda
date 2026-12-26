@@ -23,6 +23,8 @@ func (p *page) lookup(parent, size uint64) uint64 {
 }
 
 func (p *page) walk(root, dir, n uint64, follow, parent, creating bool, mode uint64) (uint64, bool) {
+	walkedName.n = 0
+	resolvedParent = 0
 	b := p.data()
 	pos := uint64(len(pending)) - n
 	for i := uint64(0); i < n; i++ {
@@ -99,6 +101,9 @@ func (p *page) walk(root, dir, n uint64, follow, parent, creating bool, mode uin
 			createGID = p[12]
 		}
 		resolvedParent = dir
+		if pos == 4096 {
+			walkedName.set(b, 0, length)
+		}
 		p[8] = 0
 		child := p.lookup(dir, length)
 		if root != volumeRoot && isBound(child) {
@@ -116,6 +121,7 @@ func (p *page) walk(root, dir, n uint64, follow, parent, creating bool, mode uin
 			if int64(child) < 0 {
 				return child, false
 			}
+			emit(dir, 0x100, 0, &walkedName)
 			if err := p.fs(4, child, 0, 0, 0); int64(err) < 0 {
 				return err, false
 			}
@@ -344,7 +350,16 @@ func (t *task) path(p *page, op, dfd, flags, n, mode, waiter uint64) uint64 {
 	}
 	result := t.install(fd, kind, node, flags, owner)
 	if result == fd {
-		objects[t.files[fd].index].parent = resolvedParent
+		idx := t.files[fd].index
+		o := &objects[idx]
+		o.parent = resolvedParent
+		if int(idx) < len(openNames) {
+			openNames[idx].assign(&walkedName)
+		}
+		if flags&truncate != 0 && kind == regular && !created {
+			o.notify(idx, 2)
+		}
+		o.notify(idx, 32)
 	}
 	return result
 }

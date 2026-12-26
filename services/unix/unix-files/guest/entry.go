@@ -160,6 +160,9 @@ func (t *task) install(num, kind, inode, flags, owner uint64) uint64 {
 			o.flags = flags &^ (closeExec | create | exclusive | truncate | 0x100)
 			o.owner = owner
 			o.parent = 0
+			if i < len(openNames) {
+				openNames[i].n = 0
+			}
 			o.pathNode = 0
 			o.lock = 0
 			t.files[num].index = uint16(i)
@@ -226,7 +229,15 @@ func release(p *page, index uint16) uint64 {
 	o := &objects[index]
 	if o.refs == 1 {
 		var rc uint64
-		if o.kind == pidKind || o.kind == ringKind {
+		if o.kind == notifyKind {
+			q := &notifications[o.inode]
+			for i := range q.watches {
+				if q.watches[i].id != 0 {
+					q.watches[i].forget()
+				}
+			}
+			q.active = false
+		} else if o.kind == pidKind || o.kind == ringKind {
 			// Anonymous handles have no VFS reference.
 		} else if o.kind == epollKind {
 			pollSets[o.inode].active = false
@@ -257,8 +268,16 @@ func release(p *page, index uint16) uint64 {
 		if o.kind == regular {
 			dropLocks(ofdOwner(index), o.inode)
 		}
+		if o.flags&3 != 0 {
+			o.notify(index, 8)
+		} else {
+			o.notify(index, 16)
+		}
 	}
 	o.refs--
+	if o.refs == 0 && delayedWatches != 0 && (o.kind == regular || o.kind == directory) {
+		finishUnlink(o.inode, false)
+	}
 	return 0
 }
 
@@ -469,13 +488,28 @@ func Entry(op, arg uint64) uint64 {
 			}
 		}
 		r := p.fs(6, a, b, c, 0)
+		if int64(r) > 0 {
+			emit(a, 2, 0, &emptyName)
+		}
 		if int64(r) >= 0 && r != c {
 			return noSpace
 		}
 		return r
 	}
 	if op >= 46 && op <= 57 || op == 42 {
-		return p.fs(op-40, a, b, c, d)
+		if op == 47 || op == 49 || op == 50 || op == 51 || op == 52 {
+			return p.change(op-40, a, b, c, d)
+		}
+		rc := p.fs(op-40, a, b, c, d)
+		if int64(rc) >= 0 {
+			if op == 48 || op == 46 && rc > 0 {
+				emit(a, 2, 0, &emptyName)
+			}
+			if op == 53 || op == 54 || op == 57 {
+				emit(a, 4, 0, &emptyName)
+			}
+		}
+		return rc
 	}
 	if op == 27 {
 		if t.root != volumeRoot {
@@ -496,6 +530,10 @@ func Entry(op, arg uint64) uint64 {
 	case 39:
 		return t.pidfd(p, a, b)
 	case 34:
+		// Internal event creation/control tag. Linux rejects high eventfd flag bits.
+		if b>>60 == 1 {
+			return t.inotify(p, a, b&^notifyTag, c, d)
+		}
 		if b>>62 == 1 && c == 0 && d == 0 {
 			return p.updateRing(slot, a, b&^(1<<62))
 		}
@@ -607,6 +645,13 @@ func Entry(op, arg uint64) uint64 {
 		return t.close(p, a)
 	case 3, 4, 18, 19:
 		rc := o.transfer(p, op, b, c, d)
+		if int64(rc) > 0 {
+			if op == 4 || op == 19 {
+				o.notify(t.files[a].index, 2)
+			} else {
+				o.notify(t.files[a].index, 1)
+			}
+		}
 		if int64(rc) > 0 && o.kind == regular && (op == 4 || op == 19) {
 			// Return the actual offset, including O_APPEND, so the
 			// persona can refresh aliases from the same write loan.

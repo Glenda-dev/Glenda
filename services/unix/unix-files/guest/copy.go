@@ -95,5 +95,7 @@ func (t *task) copyRange(p *page, pair, inPos, outPos, count uint64) uint64 {
 		dst.offset = outPos + wrote
 	}
 	p[8], p[9] = b, outPos
+	src.notify(t.files[in].index, 1)
+	dst.notify(t.files[out].index, 2)
 	return wrote
 }

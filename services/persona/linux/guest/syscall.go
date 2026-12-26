@@ -130,6 +130,16 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 			return -14
 		}
 		return r
+	case 26:
+		return p.files(34, 0, 1<<60|26, uint64(uint32(a)), 0)
+	case 27:
+		length := p.path(b)
+		if length < 0 {
+			return length
+		}
+		return p.files(34, uint64(uint32(a)), 1<<60|27, uint64(uint32(c)), uint64(length))
+	case 28:
+		return p.files(34, uint64(uint32(a)), 1<<60|28, uint64(uint32(b)), 0)
 	case 19:
 		// High flag bits are internal to the resident gate.
 		if b>>32 != 0 {

@@ -67,6 +67,11 @@ func (o *description) level(p *page, events, slot uint64) uint64 {
 			return ^uint64(0)
 		}
 		return o.offset & (events | 8)
+	case notifyKind:
+		if notifications[o.inode].count != 0 {
+			return events & 0x41
+		}
+		return 0
 	case signalKind:
 		if events&1 == 0 {
 			return 0

@@ -36,6 +36,9 @@ var waiting, changedIO uint64
 // Only registrations already present at publication need an early probe.
 func notifyIO(n uint64) {
 	switch n {
+	case 5, 6, 7, 14, 15, 16, 28, 33, 34, 35, 36, 37, 38, 45, 46, 47, 52, 53, 54, 55, 67, 69, 88, 276, 285, 437:
+		// Namespace changes, attribute updates and watch removal may enqueue inotify events.
+		changedIO |= waiting
 	case 215, 222, 226, 426, 436, 2, 24, 25, 29, 56, 57, 63, 64, 65, 66, 68, 70, 71, 74, 76, 129, 130, 131, 286, 287, 202, 203, 206, 207, 210, 211, 212, 221, 242, 243, 269:
 		changedIO |= waiting
 	}

@@ -1,7 +1,7 @@
 package guest
 
 func (o *description) stat(p *page) uint64 {
-	if o.kind == signalKind || o.kind == eventKind || o.kind == epollKind || o.kind == pidKind || o.kind == ringKind {
+	if o.kind == notifyKind || o.kind == signalKind || o.kind == eventKind || o.kind == epollKind || o.kind == pidKind || o.kind == ringKind {
 		p.synthetic(0)
 		p[8], p[9] = 0, 0600
 		return 0
@@ -32,7 +32,7 @@ func (o *description) seek(p *page, delta, whence uint64) uint64 {
 	if o.flags&pathOnly != 0 {
 		return badFD
 	}
-	if o.kind == console || o.kind == pipe || o.kind == socketKind || o.kind == signalKind || o.kind == eventKind || o.kind == epollKind || o.kind == pidKind || o.kind == ringKind {
+	if o.kind == console || o.kind == pipe || o.kind == socketKind || o.kind == notifyKind || o.kind == signalKind || o.kind == eventKind || o.kind == epollKind || o.kind == pidKind || o.kind == ringKind {
 		return illegalSeek
 	}
 	if o.inode >= devNull && o.inode <= devURandom {
@@ -75,7 +75,7 @@ func (o *description) transfer(p *page, op, count, position, appendFlags uint64)
 	if o.kind == directory {
 		return isDir
 	}
-	if explicit && (o.kind == console || o.kind == pipe || o.kind == socketKind || o.kind == signalKind || o.kind == eventKind || o.kind == epollKind || o.kind == pidKind || o.kind == ringKind) {
+	if explicit && (o.kind == console || o.kind == pipe || o.kind == socketKind || o.kind == notifyKind || o.kind == signalKind || o.kind == eventKind || o.kind == epollKind || o.kind == pidKind || o.kind == ringKind) {
 		return illegalSeek
 	}
 	if explicit && int64(position) < 0 {
@@ -83,6 +83,9 @@ func (o *description) transfer(p *page, op, count, position, appendFlags uint64)
 	}
 	if o.kind == epollKind || o.kind == pidKind || o.kind == ringKind {
 		return invalid
+	}
+	if o.kind == notifyKind {
+		return notifications[o.inode].read(p, count)
 	}
 	if o.kind == signalKind {
 		if writing {
@@ -263,12 +266,20 @@ func (o *description) ioctl(p *page, request, size uint64) uint64 {
 	if o.kind == console {
 		return call(p[0], terminal, 3, request, size, 0, 0)
 	}
-	if (o.kind == socketKind || o.kind == pipe) && request == 0x541b {
+	if (o.kind == socketKind || o.kind == pipe || o.kind == notifyKind) && request == 0x541b {
 		if size < 4 {
 			return fault
 		}
 		var n uint64
-		if o.kind == socketKind {
+		if o.kind == notifyKind {
+			q := &notifications[o.inode]
+			for i := uint64(0); i < q.count; i++ {
+				n += 16
+				if size := q.events[(q.head+i)%33].name.n; size != 0 {
+					n += (size + 16) &^ 15
+				}
+			}
+		} else if o.kind == socketKind {
 			n = p.socket(18, o.inode, 0, 0, 0)
 		} else {
 			n = p.ipc(6, o.inode, 0, 0)

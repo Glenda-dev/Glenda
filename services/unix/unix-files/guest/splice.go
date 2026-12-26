@@ -140,5 +140,7 @@ func (t *task) splice(p *page, pair, inPos, outPos, count uint64) uint64 {
 		}
 		p[8], p[9] = dst.inode, outPos
 	}
+	src.notify(t.files[in].index, 1)
+	dst.notify(t.files[out].index, 2)
 	return wrote
 }
