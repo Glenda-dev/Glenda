@@ -4,6 +4,7 @@
 
 mod endpoint;
 pub(crate) mod give;
+pub use give::import::{ImportDomain, ImportedSend};
 pub use endpoint::{EndpointAccess, EndpointClient, EndpointLease};
 
 use crate::invoke::{BAD_HANDLE, DENIED, INVALID};

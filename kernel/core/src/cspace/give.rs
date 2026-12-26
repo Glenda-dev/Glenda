@@ -5,6 +5,7 @@
 use super::*;
 use crate::invoke::{INVOKE, Request, WRONG_TYPE};
 
+pub mod import;
 const CREATE: u64 = 512;
 const GIVE: u64 = 4;
 const SEND: u64 = 1024;
@@ -39,6 +40,17 @@ impl<const N: usize> Target<N> {
         issuer: &mut Space<M>,
         request: Request,
     ) -> Result<Installed, i64> {
+        if issuer.partition() != self.space.partition() || request.args[3] != 0 {
+            return Err(DENIED);
+        }
+        self.install(issuer, request)
+    }
+    // Only after the caller checks same-partition or both import chains.
+    fn install<const M: usize>(
+        &mut self,
+        issuer: &mut Space<M>,
+        request: Request,
+    ) -> Result<Installed, i64> {
         if request.number != INVOKE || request.method != 0x403 {
             return Err(INVALID);
         }
@@ -49,13 +61,10 @@ impl<const N: usize> Target<N> {
         if dest.rights & CREATE == 0 || dest.oid != self.id() {
             return Err(DENIED);
         }
-        let [h, rights, tag, import] = request.args;
+        let [h, rights, tag, _] = request.args;
         let n = issuer.resolve(h)?;
         let node = issuer.node(n);
         let view = node.view;
-        if issuer.partition() != self.space.partition() || import != 0 {
-            return Err(DENIED);
-        }
         if view.ty != ENDPOINT {
             return Err(WRONG_TYPE);
         }
