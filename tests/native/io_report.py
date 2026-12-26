@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 
-def verify(folder):
+def verify(folder, signal=False, reuse=False):
     raw = (folder / "native.json").read_bytes()
     result = json.loads(raw)
     kernels = re.findall(rb"4 ISA\(s\), kernel FatELF SHA-256 ([0-9a-f]{64})",
@@ -36,6 +36,22 @@ def verify(folder):
         ]:
             match, = re.finditer(re.escape(marker.encode()) + rb"\b", log)
             lines[marker] = log.count(b"\n", 0, match.start()) + 1
+        if signal or reuse:
+            signal_line, = re.finditer(rb"GLENDA:SIGNAL pid=1 tid=1 sig=10 sender=1\b", log)
+            done, = re.finditer(rb"IO select timeout boundary64 EINTR restored", log)
+            if not signal_line.end() < done.start() < match.start():
+                raise RuntimeError(f"incorrect signal delivery on {arch}")
+            rec["signal_line"] = log.count(b"\n", 0, signal_line.start()) + 1
+            rec["restored_line"] = log.count(b"\n", 0, done.start()) + 1
+        if reuse:
+            replaced, = re.finditer(rb"IO poll select dup2 stale generation", log)
+            threads = re.findall(rb"GLENDA:THREAD started tid=(\d+)\b", log)
+            exits = re.findall(rb"GLENDA:THREAD exit tid=(\d+) status=0\b", log)
+            if (threads != exits or len(set(threads)) != 2 or len(threads) != 2
+                    or not done.end() < replaced.start() < match.start()):
+                raise RuntimeError(f"incomplete replacement checks on {arch}")
+            rec["worker_ids"] = list(map(int, threads))
+            rec["replacement_line"] = log.count(b"\n", 0, replaced.start()) + 1
         if list(lines.values()) != sorted(set(lines.values())):
             raise RuntimeError(f"incorrect checkpoint order on {arch}")
     return result
@@ -44,4 +60,7 @@ def verify(folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
-    print(json.dumps(verify(parser.parse_args().folder), indent=2, sort_keys=True))
+    parser.add_argument("--signal", action="store_true")
+    parser.add_argument("--reuse", action="store_true")
+    args = parser.parse_args()
+    print(json.dumps(verify(args.folder, args.signal, args.reuse), indent=2, sort_keys=True))

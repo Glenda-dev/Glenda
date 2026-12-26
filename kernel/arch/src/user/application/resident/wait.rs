@@ -6,6 +6,7 @@ use super::{BANK, Bank, LIMIT, Record, machine};
 use core::ptr;
 use spin::Mutex;
 
+mod select;
 type Result<T> = core::result::Result<T, i64>;
 #[derive(Clone, Copy, Default)]
 enum Pending {
@@ -26,6 +27,7 @@ enum Pending {
         options: u64,
         status: u64,
     },
+    Select(select::Selection),
     Console {
         out: u64,
     },
@@ -340,6 +342,17 @@ pub(in super::super) fn poll(tid: u64) -> Option<i64> {
                 None
             }
         }
+        Pending::Select(sel) => {
+            let rc = sel.scan(bank).unwrap_or_else(|e| e);
+            if rc == -11 {
+                None
+            } else {
+                if sel.masked {
+                    let _ = bank.process(92, [0; 4]);
+                }
+                Some(rc)
+            }
+        }
         Pending::Console { out } => match bank.console(out) {
             Err(-11) => None,
             Ok(n) | Err(n) => Some(n),
@@ -365,11 +378,16 @@ pub(in super::super) fn poll(tid: u64) -> Option<i64> {
         _ => None,
     }
     .or_else(|| (bank.process(87, [0; 4]).ok() == Some(1)).then_some(-4))?;
+    if let Pending::Select(sel) = s.wait
+        && (result >= 0 || result == -4)
+    {
+        sel.remaining(bank);
+    }
     THREADS.lock()[tid as usize].wait = Pending::Idle;
     Some(result)
 }
 
-struct Args([u8; 44]);
+struct Args([u8; 48]);
 impl Args {
     fn int(&self, i: usize) -> u64 {
         u32::from_le_bytes(self.0[i..i + 4].try_into().unwrap()).into()
@@ -568,6 +586,7 @@ pub(super) fn request(bank: &Bank, op: u64, a: u64, b: u64, c: u64, d: u64) -> R
     }
     let n = match (op, c) {
         (31, 0) => 44,
+        (31, 3) => 48,
         (22, 0) => 36,
         (25, 6) | (26, 31..=33) => 28,
         (26, 34 | 36) => 16,
@@ -577,12 +596,13 @@ pub(super) fn request(bank: &Bank, op: u64, a: u64, b: u64, c: u64, d: u64) -> R
     if b != n || a == 0 {
         return Err(-22);
     }
-    let mut r = Args([0; 44]);
+    let mut r = Args([0; 48]);
     // SAFETY: The outer gate validated this exact signed module data range.
     unsafe {
         ptr::copy_nonoverlapping(a as *const u8, r.0.as_mut_ptr(), n as usize);
     }
     match op {
+        31 if c == 3 => bank.begin_select(&r),
         31 => bank.begin_poll(&r),
         22 => word_wait(bank, &r),
         25 if r.int(0) == 0 && r.word(20) == 0 => {
@@ -638,7 +658,19 @@ pub(super) fn console_events(mask: u64) -> u64 {
     }
     ready
 }
-static POLL: Mutex<[[u64; 128]; 65]> = Mutex::new([[0; 128]; 65]);
+// The numeric FD alone is not a stable wait target. Files.21 returns an
+// allocation generation and validates it on subsequent scans.
+#[derive(Clone, Copy)]
+struct PollRows {
+    rows: [u64; 128],
+    keys: [u64; 128],
+}
+static POLL: Mutex<[PollRows; 65]> = Mutex::new(
+    [PollRows {
+        rows: [0; 128],
+        keys: [0; 128],
+    }; 65],
+);
 impl Bank {
     fn begin_poll(&self, r: &Args) -> Result<i64> {
         let (out, n, to, set, size, form) = (
@@ -674,7 +706,9 @@ impl Bank {
         }
         if n != 0 {
             let mut poll = POLL.lock();
-            let dst = poll[self.field(34) as usize].as_mut_ptr();
+            let page = &mut poll[self.field(34) as usize];
+            page.keys.fill(0);
+            let dst = page.rows.as_mut_ptr();
             if !copy_user(self.field(21), false, out, dst as u64, n * 8) {
                 return Err(-14);
             }
@@ -703,15 +737,28 @@ impl Bank {
 
     fn scan_poll(&self, out: u64, n: u64, until: u64) -> Result<i64> {
         let mut poll = POLL.lock();
-        let rows = &mut poll[self.field(34) as usize][..n as usize];
+        let page = &mut poll[self.field(34) as usize];
+        let ready = self.scan_rows(page, n as usize, until)?;
+        let rows = &page.rows;
+        if n != 0 && !copy_user(self.field(21), true, out, rows.as_ptr() as u64, n * 8) {
+            return Err(-14);
+        }
+        Ok(ready)
+    }
+    fn scan_rows(&self, page: &mut PollRows, n: usize, until: u64) -> Result<i64> {
         let mut ready = 0;
-        for entry in rows.iter_mut() {
+        for (entry, key) in page.rows[..n].iter_mut().zip(page.keys.iter_mut()) {
             let fd = *entry as i32;
             let flags = (*entry >> 32) & 0xffff;
             let events = if fd < 0 {
                 0
             } else {
-                self.forward(0, 9, 21, [fd as u64, flags, 0, 0])
+                let task = if *key == 0 { 0 } else { self.field(21) };
+                let events = self.forward(0, 9, 21, [fd as u64, flags, task, *key]);
+                if *key == 0 {
+                    *key = self.field(8);
+                }
+                events
             };
             if (events as i64) < 0 {
                 return Err(events as i64);
@@ -721,9 +768,6 @@ impl Bank {
         }
         if ready == 0 && now() < until {
             return Err(-11);
-        }
-        if n != 0 && !copy_user(self.field(21), true, out, rows.as_ptr() as u64, n * 8) {
-            return Err(-14);
         }
         Ok(ready)
     }
@@ -742,12 +786,21 @@ pub(in super::super) fn interrupt(tid: u64) {
         return;
     }
     if !matches!(s.wait, Pending::Idle | Pending::Ready(_)) {
-        if let Pending::Poll { masked: true, .. } = s.wait
-            && let Some(bank) = BANK.get()
+        if matches!(
+            s.wait,
+            Pending::Poll { masked: true, .. } | Pending::Select(_)
+        ) && let Some(bank) = BANK.get()
         {
             let old = bank.field(34);
             bank.select(tid, *s);
-            let _ = bank.process(92, [0; 4]);
+            if let Pending::Select(sel) = s.wait {
+                sel.remaining(bank);
+                if sel.masked {
+                    let _ = bank.process(92, [0; 4]);
+                }
+            } else {
+                let _ = bank.process(92, [0; 4]);
+            }
             if valid(old) {
                 bank.select(old, states[old as usize]);
             }

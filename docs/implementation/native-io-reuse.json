@@ -1,0 +1,99 @@
+{
+  "boots": {
+    "aarch64": {
+      "interpreter": true,
+      "lines": {
+        "GLENDA:FORK parent=1 child=2": 38,
+        "GLENDA:NATIVE EXIT status=0 requests=153": 53,
+        "GLENDA:PROCESS exit pid=2 status=27 wait=6912": 39,
+        "IO datagram zero peek trunc": 37,
+        "IO pipe rights 100 eof=0 poll invalid": 49,
+        "IO select pselect eof invalid": 48,
+        "IO stream waitall 3+3 eof=2 sender reaped": 47
+      },
+      "log_sha256": "ad987ff9a8e4079afa3a459e5e5b5dc96ed0e205b9b6f123600a25dc11d1883c",
+      "machine": 183,
+      "replacement_line": 51,
+      "requests": 153,
+      "restored_line": 50,
+      "signal_line": 40,
+      "status": 0,
+      "worker_ids": [
+        3,
+        67
+      ]
+    },
+    "loongarch64": {
+      "interpreter": true,
+      "lines": {
+        "GLENDA:FORK parent=1 child=2": 173,
+        "GLENDA:NATIVE EXIT status=0 requests=154": 188,
+        "GLENDA:PROCESS exit pid=2 status=27 wait=6912": 174,
+        "IO datagram zero peek trunc": 172,
+        "IO pipe rights 100 eof=0 poll invalid": 184,
+        "IO select pselect eof invalid": 183,
+        "IO stream waitall 3+3 eof=2 sender reaped": 182
+      },
+      "log_sha256": "da6d904b6ff28b05384f94146eb46c0867ca80b3c1dfe2d8de2ae35588ec0a03",
+      "machine": 258,
+      "replacement_line": 186,
+      "requests": 154,
+      "restored_line": 185,
+      "signal_line": 175,
+      "status": 0,
+      "worker_ids": [
+        3,
+        67
+      ]
+    },
+    "riscv64": {
+      "interpreter": true,
+      "lines": {
+        "GLENDA:FORK parent=1 child=2": 100,
+        "GLENDA:NATIVE EXIT status=0 requests=154": 115,
+        "GLENDA:PROCESS exit pid=2 status=27 wait=6912": 101,
+        "IO datagram zero peek trunc": 99,
+        "IO pipe rights 100 eof=0 poll invalid": 111,
+        "IO select pselect eof invalid": 110,
+        "IO stream waitall 3+3 eof=2 sender reaped": 109
+      },
+      "log_sha256": "36d35231218e41bc1e5c022e2c7c930f00e65bddbbee8a4793b1ea172e2e1600",
+      "machine": 243,
+      "replacement_line": 113,
+      "requests": 154,
+      "restored_line": 112,
+      "signal_line": 102,
+      "status": 0,
+      "worker_ids": [
+        3,
+        67
+      ]
+    },
+    "x86_64": {
+      "interpreter": true,
+      "lines": {
+        "GLENDA:FORK parent=1 child=2": 37,
+        "GLENDA:NATIVE EXIT status=0 requests=153": 52,
+        "GLENDA:PROCESS exit pid=2 status=27 wait=6912": 38,
+        "IO datagram zero peek trunc": 36,
+        "IO pipe rights 100 eof=0 poll invalid": 48,
+        "IO select pselect eof invalid": 47,
+        "IO stream waitall 3+3 eof=2 sender reaped": 46
+      },
+      "log_sha256": "2ce5ad209436a961d581c214b44ae86e2f8b36ab11e41a400dc3fbce61ab4e44",
+      "machine": 62,
+      "replacement_line": 50,
+      "requests": 153,
+      "restored_line": 49,
+      "signal_line": 39,
+      "status": 0,
+      "worker_ids": [
+        3,
+        67
+      ]
+    }
+  },
+  "esp_sha256": "2b3d4a7dff148fe75ea9ef743e49c83e806ef246a124288c78c9fa12775bbde7",
+  "kernel_sha256": "828ffd047e14c20833c949e26c519164a1463fc8045aed63812a611960a31997",
+  "report_sha256": "d8e3ffb816abc9350a42195c0cf623381c66f3c182595a216d2d72591a244539"
+}

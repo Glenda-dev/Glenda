@@ -360,7 +360,7 @@ func (w *residentWindow) wait(p *[32]uint64) uint64 {
 		}
 	case 3:
 		if p[5] == 56 {
-			return w.selectNow(p)
+			return call(p[0], 0, 31, uint64(uintptr(unsafe.Pointer(&p[7]))), 48, 3, 0)
 		}
 	case 4:
 		if p[5] == 20 && narrow(p, 16) == 1 {

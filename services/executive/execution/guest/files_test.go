@@ -61,6 +61,13 @@ func TestFilesPeer(t *testing.T) {
 		return 0
 	}
 	HostGate = func(g, h, op, a, b, c, d uint64) uint64 {
+		if h == 0 && op == 31 {
+			r := unsafe.Slice((*byte)(residentPtr(a)), b)
+			if b != 48 || c != 3 || d != 0 || binary.LittleEndian.Uint32(r) != 6 || binary.LittleEndian.Uint64(r[4:]) != base+5016 || binary.LittleEndian.Uint64(r[36:]) != base+5048 || binary.LittleEndian.Uint32(r[44:]) != 1 {
+				t.Fatal("invalid W3 transfer")
+			}
+			return 0
+		}
 		if h == 0 && op == 18 {
 			return va
 		}
@@ -136,11 +143,7 @@ func TestFilesPeer(t *testing.T) {
 		if binary.LittleEndian.Uint64(event[start:]) != token || binary.LittleEndian.Uint32(event) != 1 {
 			t.Fatal("epoll event", machine)
 		}
-		user[5016], user[5024], user[5032], user[5056] = 32, 32, 32, 8
-		run(8, 3, 2, int32(6), uint64(base+5016), uint64(base+5024), uint64(base+5032), uint64(base+5064), uint64(base+5048), uint32(1))
-		if user[5016] != 32 || user[5024] != 32 || user[5032] != 0 {
-			t.Fatal("pselect input copy", machine)
-		}
+		run(8, 3, 0, int32(6), uint64(base+5016), uint64(base+5024), uint64(base+5032), uint64(base+5064), uint64(base+5048), uint32(1))
 		// A producer can notify repeatedly without the consumer draining
 		// the eventfd. Each successful write after delivery is a new edge.
 		poll := func(want uint64) {

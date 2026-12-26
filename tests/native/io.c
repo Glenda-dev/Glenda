@@ -4,7 +4,10 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <pthread.h>
+#include <sys/eventfd.h>
 #include <sched.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,6 +18,77 @@
 #include <unistd.h>
 
 #define CHECK(x) do { if (!(x)) { dprintf(2, "IO FAIL line=%d errno=%d\n", __LINE__, errno); _exit(__LINE__); } } while (0)
+
+static volatile sig_atomic_t delivered;
+static void selected(int signo) { if (signo == SIGUSR1) delivered++; }
+
+static void select_interrupt(void) {
+  int p[2];
+  CHECK(!pipe(p));
+  struct sigaction sa = {.sa_handler = selected};
+  sigset_t block, old, active;
+  sigemptyset(&block);
+  sigaddset(&block,SIGUSR1);
+  CHECK(!sigaction(SIGUSR1,&sa,0));
+  CHECK(!sigprocmask(SIG_BLOCK,&block,&old));
+  CHECK(!kill(getpid(),SIGUSR1) && !delivered);
+  fd_set in;
+  FD_ZERO(&in);
+  FD_SET(p[0],&in);
+  struct timespec to = {1,0};
+  CHECK(pselect(p[0]+1,&in,0,0,&to,&old)==-1 && errno==EINTR);
+  CHECK(delivered==1 && FD_ISSET(p[0],&in) && to.tv_sec==1);
+  CHECK(!sigprocmask(SIG_SETMASK,0,&active) && sigismember(&active,SIGUSR1)==1);
+  FD_SET(64,&in);
+  struct timeval delay = {0,100000};
+  CHECK(select(64,&in,0,0,&delay)==0 && !FD_ISSET(p[0],&in) && FD_ISSET(64,&in));
+  CHECK(write(p[1],"x",1)==1);
+  FD_SET(p[0],&in);
+  CHECK(pselect(64,&in,0,0,0,&old)==1 && FD_ISSET(p[0],&in));
+  CHECK(!sigprocmask(SIG_SETMASK,0,&active) && sigismember(&active,SIGUSR1)==1);
+  CHECK(!sigprocmask(SIG_SETMASK,&old,0));
+  CHECK(!close(p[0]) && !close(p[1]));
+  puts("IO select timeout boundary64 EINTR restored");
+}
+
+static _Atomic int entering;
+static int waiting_fd;
+static void *wait_original(void *arg) {
+  if (arg) {
+    struct pollfd row = {waiting_fd, POLLIN, 0};
+    entering = 1;
+    CHECK(poll(&row, 1, 2000) == 1 && row.revents == POLLNVAL);
+  } else {
+    struct timeval tv = {2,0};
+    fd_set bits;
+    FD_ZERO(&bits);
+    FD_SET(waiting_fd,&bits);
+    entering = 1;
+    CHECK(select(waiting_fd+1,&bits,0,0,&tv) == -1 && errno == EBADF);
+    CHECK(FD_ISSET(waiting_fd,&bits));
+  }
+  return 0;
+}
+
+static void replace_waited_fd(void) {
+  for (int test=0; test<2; test++) {
+    entering = 0;
+    waiting_fd=eventfd(0,EFD_NONBLOCK);
+    int replacement=eventfd(7,EFD_NONBLOCK);
+    CHECK(waiting_fd>=0 && replacement>=0);
+    pthread_t waiter;
+    CHECK(!pthread_create(&waiter, 0, wait_original, test ? &test : 0));
+    while (!entering) sched_yield();
+    CHECK(!usleep(50000));
+    // An atomic dup2 replacement leaves no gap where the number is closed.
+    CHECK(dup2(replacement, waiting_fd)==waiting_fd);
+    CHECK(!pthread_join(waiter,0));
+    eventfd_t value;
+    CHECK(!eventfd_read(waiting_fd,&value) && value==7);
+    CHECK(!close(waiting_fd) && !close(replacement));
+  }
+  puts("IO poll select dup2 stale generation");
+}
 
 static int ready(int fd, int ms) {
   struct pollfd f[2] = {{fd, POLLIN, 0}, {-1, POLLIN, -1}};
@@ -109,5 +183,7 @@ int main(void) {
   CHECK(select(fd+1,&r,0,0,&tv)==-1 && errno==EBADF && FD_ISSET(fd,&r));
   puts("IO select pselect eof invalid");
   puts("IO pipe rights 100 eof=0 poll invalid");
+  select_interrupt();
+  replace_waited_fd();
   return 0;
 }
