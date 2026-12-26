@@ -41,6 +41,20 @@ func (d *Domain) Available() [4]uint64 {
 	}
 	return d.j.v.Free
 }
+
+// InspectTransfer reads a local receipt, including one retained across a
+// boot change. It cannot send a transfer or refresh either participant.
+func (d *Domain) InspectTransfer(q Request) (State, error) {
+	if d.j.failed {
+		return State{}, ErrDisk
+	}
+	for _, record := range d.j.v.Transfers {
+		if same(record.Request, q) {
+			return record.State, nil
+		}
+	}
+	return State{}, ErrDenied
+}
 func (d *Domain) Hold(q Request) (State, error) {
 	j := d.j
 	if q.Method != 10 || q.From != j.Self {
@@ -176,7 +190,48 @@ func OpenProvider(l Local, root Ref, gen uint64, capacity [4]uint64, checks Reso
 	if j.v.Generation != gen {
 		return nil, ErrDenied
 	}
+	// The complete physical inventory must still be present. Replaying
+	// an old record over a resized backing cannot mint a new last unit.
+	remaining := capacity
+	for _, x := range j.v.Held {
+		q := x.Request
+		if q.Method != 11 || q.Expected != gen || q.Object != root || q.Unit < 1 || q.Unit > 4 || q.Amount == 0 || x.State.Peer.Node != l.Self.Node {
+			return nil, ErrDisk
+		}
+		switch x.State.Phase {
+		case Prepared, Decided, Active:
+			if remaining[q.Unit-1] < q.Amount {
+				return nil, ErrDenied
+			}
+			remaining[q.Unit-1] -= q.Amount
+		case Aborted:
+		default:
+			return nil, ErrDisk
+		}
+	}
+	if remaining != j.v.Free {
+		return nil, ErrDenied
+	}
 	return &Provider{j, checks}, nil
+}
+
+// Inspect reads an exact local reservation or promise. It is independent
+// of live authority, and can never serve as an execution permit.
+func (p *Provider) Inspect(placer Peer, q Request) (State, error) {
+	if p.j.failed {
+		return State{}, ErrDisk
+	}
+	for _, x := range p.j.v.Held {
+		if x.Placer == placer && same(x.Request, q) {
+			return x.State, nil
+		}
+	}
+	for _, x := range p.j.v.Locked {
+		if x.Placer == placer && same(x.Request, q) {
+			return x.State, nil
+		}
+	}
+	return State{}, ErrDenied
 }
 func (p *Provider) Available() [4]uint64 {
 	if p.j.failed {
@@ -259,7 +314,7 @@ func (p *Provider) apply(peer Peer, q Request) (State, error) {
 			if x.Request.Plan != q.Plan {
 				continue
 			}
-			if x.Placer != peer || x.State.Phase != Prepared || !slices.Contains(q.Reservations, ID{x.Request.Op.Epoch, x.Request.Op.Serial}) {
+			if x.Placer != peer || x.State.Phase != Prepared || x.State.Peer != j.Self || !slices.Contains(q.Reservations, ID{x.Request.Op.Epoch, x.Request.Op.Serial}) {
 				return State{}, ErrDenied
 			}
 			found++
@@ -286,11 +341,11 @@ func (p *Provider) Consume(peer Peer, op Op) error {
 		if x.Request.Op != op || peer != x.Placer {
 			continue
 		}
-		if x.State.Phase != Decided || !j.allow(peer, x.Request) {
+		if x.State.Phase != Decided || x.State.Peer != j.Self || !j.allow(peer, x.Request) {
 			return ErrDenied
 		}
 		for _, lock := range v.Locked {
-			if lock.Request.Plan == x.Request.Plan && lock.State.Phase == Decided && p.checks.Permit(peer, lock.Request) {
+			if lock.Placer == peer && lock.Request.Plan == x.Request.Plan && lock.State.Phase == Decided && lock.State.Peer == j.Self && p.checks.Permit(peer, lock.Request) {
 				x.State.Phase = Active
 				return j.save(v)
 			}

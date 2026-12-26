@@ -73,8 +73,14 @@ def restart(meta, phases, logs):
     once(a, f"GLENDA:CUTS window id=1 mode={1+profile} stage=sealed bytes=4096")
     if profile:
         once(a, "GLENDA:CUTS window id=1 mode=2 stage=writable branch=draining missing=2")
-    return dict(source=source, held=16, recovered=48, serving=False,
-                first_op=[source, (0x56 << 56) + 100], last_op=[source, (0x56 << 56) + 115])
+    result = dict(source=source, held=16, recovered=48, serving=False,
+                  first_op=[source, (0x56 << 56) + 100], last_op=[source, (0x56 << 56) + 115])
+    if "budget" in meta or any(b"GLENDA:BUDGET " in raw for phase in logs.values() for raw in phase.values()):
+        budget = cuts.verify_budget(logs["fresh"], source)
+        require(cuts.verify_budget(logs["recovered"], source, budget) == budget, "changed budget")
+        require(meta.get("budget", budget) == budget, "wrong budget summary")
+        result["budget"] = budget
+    return result
 
 
 def partition(meta, report, logs):
@@ -160,8 +166,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folders", type=Path, nargs="+")
     parser.add_argument("--matrix", choices=WORKLOADS)
+    parser.add_argument("--budget", action="store_true", help="require the five additional quota and reservation cuts")
     args = parser.parse_args()
     trials = [verify(p) for p in sorted(args.folders)]
+    if args.budget:
+        require(all(t["workload"] == "cuts" and "budget" in t["outcome"] for t in trials),
+                "no per-operation quota replay in this run")
     print(json.dumps(combine(trials, args.matrix) if args.matrix else trials, indent=2))
 
 

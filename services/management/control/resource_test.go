@@ -207,3 +207,80 @@ func TestLastUnit(t *testing.T) {
 		t.Fatal("old op reused")
 	}
 }
+
+func TestOldProviderCannotUseRestoredPromise(t *testing.T) {
+	for _, locked := range []bool{false, true} {
+		e := env{self: c}
+		x := &checks{permit: true}
+		capacity := [4]uint64{1}
+		p, err := OpenProvider(e.local(), root, 1, capacity, x)
+		ok(t, err)
+		r := Request{Method: 11, Op: op, Object: root, Expected: 1, Plan: ID{11, 21}, Unit: 1, Amount: 1, Target: b}
+		lock := Request{Method: 12, Object: root, Expected: 1, Op: Op{11, 812}, Plan: r.Plan, Reservations: []ID{{op.Epoch, op.Serial}}}
+		st := call(t, p, a, r)
+		if locked {
+			call(t, p, a, lock)
+			st.Phase = Decided
+		}
+		e.self.Boot++
+		if _, err = OpenProvider(e.local(), root, 1, [4]uint64{2}, x); err != ErrDenied {
+			t.Fatal("resized", err)
+		}
+		p, err = OpenProvider(e.local(), root, 1, capacity, x)
+		ok(t, err)
+		if have, err := p.Inspect(a, r); err != nil || have != st {
+			t.Fatal(have, st, err)
+		}
+		if !locked {
+			reject(t, p, a, lock)
+		}
+		if err = p.Consume(a, op); err != ErrDenied || p.Available()[0] != 0 {
+			t.Fatal("old promise executed", err)
+		}
+		if _, err = p.Inspect(b, r); err != ErrDenied {
+			t.Fatal("wrong placer", err)
+		}
+		r.Amount++
+		if _, err = p.Inspect(a, r); err != ErrDenied {
+			t.Fatal("altered", err)
+		}
+	}
+}
+
+func TestLostQuotaReceiptKeepsOriginalDestination(t *testing.T) {
+	h, r := env{self: a}, env{self: b}
+	capacity, initial := [4]uint64{64}, [4]uint64{32}
+	src, err := OpenDomain(h.local(), root, 1, capacity, initial)
+	ok(t, err)
+	dst, err := OpenDomain(r.local(), root, 1, capacity, initial)
+	ok(t, err)
+	q := Request{Method: 10, Op: op, Object: root, Expected: 1, Unit: 1, Amount: 8, From: a, To: b}
+	s, err := src.Hold(q)
+	ok(t, err)
+	taken := call(t, dst, a, q)
+	h.self.Boot++
+	r.self.Boot++
+	src, err = OpenDomain(h.local(), root, 1, capacity, initial)
+	ok(t, err)
+	dst, err = OpenDomain(r.local(), root, 1, capacity, initial)
+	ok(t, err)
+	if got, e := src.InspectTransfer(q); e != nil || got != s {
+		t.Fatal(got, e)
+	}
+	if got, e := dst.InspectTransfer(q); e != nil || got != taken {
+		t.Fatal(got, e)
+	}
+	if _, e := src.Hold(q); e != ErrDenied {
+		t.Fatal(e)
+	}
+	if err = src.Received(b, q, taken); err != ErrDenied {
+		t.Fatal(err)
+	}
+	if v, e := src.Count(1); e != nil || v != (Accounting{Available: 24, Pending: 8}) || dst.Available()[0] != 40 {
+		t.Fatal(v, e)
+	}
+	q.To = c
+	if _, e := src.InspectTransfer(q); e != ErrDenied {
+		t.Fatal(e)
+	}
+}

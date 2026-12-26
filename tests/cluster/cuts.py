@@ -36,3 +36,46 @@ def verify(logs, source_boot, recovered):
         require(Counter(rows) == Counter(expected), f"wrong {kind} records on node {node}")
         require(b"GLENDA:CUTS reopen " not in logs[node], "reopen and reboot runs must be independent")
     return len(BOUNDARIES) * 2
+
+
+def verify_budget(logs, source_boot, previous=None):
+    """Check the conserved shares and join the two races to C's durable winner."""
+    start = (0x56 << 56) + 4096
+    gib = 1 << 30
+    kind = "held" if previous is None else "replay"
+    rows = {n: re.findall(rb"GLENDA:BUDGET [^\r\n]+", logs[n]) for n in (1, 2, 3)}
+    expected = {n: [] for n in rows}
+    winners = []
+    for i in range(2):
+        options = {start + 10 + 2*i, start + 11 + 2*i}
+        if previous is None:
+            require(len(rows[1]) > i, "missing reservation race")
+            match = re.fullmatch(rb"GLENDA:BUDGET race case=(\d+) winner=(\d+):(\d+) refused=(\d+) locked=(true|false)",
+                                 rows[1][i])
+            require(match, "missing original placement operations")
+            n, boot, winner, refused = map(int, match.groups()[:4])
+            require((n, boot) == (i, source_boot) and {winner, refused} == options
+                    and match[5] == (b"true" if i else b"false"), "wrong final RAM unit race")
+            expected[1].append(rows[1][i])
+        else:
+            winner = previous["winners"][i]
+            require(winner in options, "unknown prior reservation")
+        expected[3].append(
+            (f"GLENDA:BUDGET {kind} id=3 plan={i} winner={source_boot}:{winner} phase={4 if i else 2} "
+             "free=0 use=0 permit=denied").encode())
+        winners.append(winner)
+    # A's unresolved debit and B's received share are one transfer. Only
+    # the first fixture lacks a B receipt, so only that debit adds to 64.
+    for i, (x, y) in enumerate(((2, 0), (2, 5), (8, 5))):
+        for node, balances in ((1, (x, 24, 8 if x == 2 else 0)), (2, (y, 40 if y else 32, 0))):
+            phase, free, pending = balances
+            expected[node].append(
+                (f"GLENDA:BUDGET {kind} id={node} share={i} op={source_boot}:{start+i} "
+                 f"phase={phase} free={free*gib} pending={pending*gib}").encode())
+    for i in range(2):
+        expected[1].append(f"GLENDA:BUDGET {kind} id=1 plan={i} reserved=2 free=0 use=0".encode())
+    for node in rows:
+        require(rows[node] == expected[node], f"unexpected budget records at {kind} on {node}")
+    return dict(transfer_ops=[[source_boot, start+i] for i in range(3)], total_bytes=64*gib,
+                pending_bytes=[8*gib, 8*gib, 0], credited_bytes=[0, 8*gib, 8*gib],
+                winners=winners, permits=0)

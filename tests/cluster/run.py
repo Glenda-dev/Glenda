@@ -459,9 +459,11 @@ def run_phase(opts,scratch,result,phase,rc):
                 guests.wait_for({i:[f"GLENDA:CUTS recovered id={i} old={result['boots'][0][i]['boot']} boot={online[i]['boot']} old_authority=denied".encode()] for i in NODES})
             if not opts.cold_only:
                 import cuts
-                count = cuts.verify({i: guests.check(i) for i in NODES},
-                                    result["boots"][0][1]["boot"], phase == "recovered")
+                logs = {i: guests.check(i) for i in NODES}
+                source = result["boots"][0][1]["boot"]
+                count = cuts.verify(logs, source, phase == "recovered")
                 result.setdefault("held_operations", {})[phase] = count
+                result["budget"] = cuts.verify_budget(logs, source, result.get("budget"))
             result.setdefault("cuts",{})[phase]=state
             print("verified control",phase,state,flush=True)
         elif with_actors and opts.workload=="nginx":

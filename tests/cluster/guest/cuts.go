@@ -35,6 +35,7 @@ type controlCuts struct {
 	directory      c.Directory
 	domain         *c.Domain
 	provider       *c.Provider
+	interrupted    interruptedBudget
 	resource       *c.Resource
 	page           [4096]byte
 	drained        bool
@@ -147,6 +148,11 @@ func (x *controlCuts) open() error {
 	if e = x.openBudget(x.resume); e != nil {
 		return e
 	}
+	if x.hold || x.resume {
+		if e = x.openInterruptedBudget(); e != nil {
+			return e
+		}
+	}
 	if x.self == 3 {
 		l, e = x.local(2, x.resume)
 		if e != nil {
@@ -190,6 +196,8 @@ func (x *controlCuts) command(_ context.Context, peer portal.Peer, _ uint8, f po
 		}
 	case x.resume:
 		return nil, -5
+	case x.hold && q.Op.Serial >= cutSpace+budgetStart && q.Op.Serial < cutSpace+budgetStart+100:
+		out, e = x.handleInterruptedBudget(p, q)
 	case q.Object == cutRef(1) && x.self == 2 && p == x.peers[1]:
 		out, e = x.domain.Handle(p, q)
 		if e == nil && q.Method == 10 {
@@ -300,6 +308,11 @@ func (x *controlCuts) run(ctx context.Context) error {
 		if x.self == 1 {
 			if e := x.budget(ctx); e != nil {
 				return fmt.Errorf("quota: %w", e)
+			}
+			if x.hold {
+				if e := x.interruptBudget(ctx); e != nil {
+					return fmt.Errorf("quota interruption: %w", e)
+				}
 			}
 			if e := x.revoke(ctx); e != nil {
 				return fmt.Errorf("revoke: %w", e)
@@ -1019,6 +1032,11 @@ func (x *controlCuts) audit() error {
 		}
 	} else if x.domain.Available()[0] != [3]uint64{0, 24, 40}[x.self] {
 		return c.ErrInvalid
+	}
+	if x.hold || x.resume {
+		if e := x.auditInterruptedBudget(); e != nil {
+			return e
+		}
 	}
 	if x.resume {
 		return nil // all 16 recovered records were checked in recover
