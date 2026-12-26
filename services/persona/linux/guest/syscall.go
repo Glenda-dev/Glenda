@@ -198,6 +198,10 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		return p.prctl(t, a, b, c, d, e)
 	case 216:
 		return p.remap(t.shared(), a, b, c, d, e)
+	case 217, 218: // add_key, request_key
+		return -13
+	case 219:
+		return t.emptyRing(uint32(a), b)
 	case 436:
 		if a > b || c&^6 != 0 {
 			return -22

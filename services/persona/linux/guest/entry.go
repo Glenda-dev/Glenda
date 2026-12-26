@@ -1,7 +1,7 @@
 //go:build glendaguest
 
-// Package guest implements the Linux AMD64, AArch64 and RV64 personality as a
-// resident service. All syscall numbers, register conventions and Linux
+// Package guest implements the Linux personality as a resident service.
+// All syscall numbers, register conventions and Linux
 // layouts stay here. The host supplies stopped contexts and checked copies.
 package guest
 
@@ -87,6 +87,7 @@ type task struct {
 	fifoEpoch                                                      uint64
 	fifoPending                                                    bool
 	filter                                                         uint32
+	sessionRing                                                    int32
 	usage                                                          accounting
 	leader, tgid                                                   uint64
 	exiting                                                        bool
@@ -152,6 +153,7 @@ func (p *page) enter(op uint64) uint64 {
 			return ^uint64(4)
 		}
 		t.active = true
+		t.sessionRing = firstSessionRing
 		t.capBound = 1<<0 | 1<<1 | 1<<3 | 1<<4 | 1<<5 | 1<<6 | 1<<7 | 1<<10 | 1<<12 | 1<<14 | 1<<18 | 1<<21 | 1<<22 | 1<<23 | 1<<26 | 1<<27
 		const traceFile = "/etc/glenda.trace"
 		p.text(0, traceFile)
