@@ -13,10 +13,10 @@ sys.dont_write_bytecode = True
 import check
 
 PINS = {
-    "aarch64": "108badfac201bdfdfff74b497088867e2425772358b012abacb7c0e589e07476",
-    "loongarch64": "30e406015237632a26ad81b665127fc34700ff31873873b381c4f58423750e50",
-    "riscv64": "c16e10705e2571f7cbfaf55c89b46b2250767aaff99f1a7075999a67c96d04b7",
-    "x86_64": "aaf8a4861b1e186b49c01ab48416f6730e3e828fd0a87751c6b8d8ea9bb34ec5",
+    "aarch64": "de139468f5c6c4377e13d62bdacc61dfaf5077ccfa966fd416fd8cf21aa38ef2",
+    "loongarch64": "28eaf66b6ef5904e80d6b69216501eb2fa7515b3a751f2eec1118b423ed88b7d",
+    "riscv64": "c6b76f0110052cba4fdd0c25ac7c49802600606ce93e6996b5af520d324b3861",
+    "x86_64": "90cd7eecde4a4d4b2794c8efb2f484cfc8e4d8792f6a939076204954444f771a",
 }
 KEYRING = "/usr/share/keyrings/debian-archive-keyring.gpg"
 

@@ -40,17 +40,19 @@ python3 -B tests/debian/loopback.py \
 
 [脱敏结果](../../docs/implementation/debian-four.json)覆盖同一通用镜像上的四份配置卷。ARM64、RV64 和 x86_64 使用 Debian 13.8 trixie、glibc 2.41，LoongArch64 使用 Debian testing 的 forky/sid、glibc 2.44。各源卷均已配置 149 个包。每个架构在第一阶段通过 46 项检查，随后在同一工作卷上启动原生 init，经 getty 登录并通过 20 项检查。合计 264 项，包含预期返回错误的反例。
 
-每份记录均包含从 deb.debian.org 实际下载对应发行版 InRelease 的 TLS、HTTP 和 sqv 结果。汇总器还会校对已归档文件的长度、摘要、发行版和架构索引摘要，并调用宿主 gpgv 验签。APT 使用本地 hello.deb 和空软件源安装，重启后重新查询、运行 hello 并执行 dpkg 审计。联网验证的范围是仓库元数据，未验证在线安装。
+每份记录均包含从 deb.debian.org 实际下载对应发行版 InRelease 的 TLS、HTTP 和 sqv 结果。汇总器还会校对已归档文件的长度、摘要、发行版和架构索引摘要，并调用宿主 gpgv 验签。APT 使用本地 hello.deb 和空软件源安装，重启后重新查询、运行 hello 并执行 dpkg 审计。联网验证的范围是仓库元数据，在线安装由下方独立的 APT 测试覆盖。
 
-两阶段均未命中已知启动错误。第二阶段每个架构都记录了一次 mtab 兼容链接提示和两次 vt100 setterm 提示。串口还记录了 ENOSYS，ARM64 和 RV64 为 219、428、430，LoongArch64 多出 457，x86_64 为 250、428、430。原始系统调用编号按实际架构保留。
+本次使用 `cargo xtask --offline media riscv64-linux aarch64-linux x86_64-linux loongarch64-linux --test --disk target/debian/portable --live`，启动盘 SHA-256 为 `d08d68f0370ab05bd06ed0c276ee1e7abe15f076b88f65702876296a8859a27d`。四个架构两阶段均未命中已知启动错误，记录中的 ENOSYS 列表均为空。与[此前同一批源卷的结果](https://github.com/Glenda-dev/Glenda/blob/3e30b79/docs/implementation/debian-four.json)相比，挂载和登录会话已能直接使用新增接口。第一阶段仅开启审计日志，第二阶段开启完整系统调用跟踪。这里的结果只覆盖测试实际经过的路径。
+
+四台来宾在第二阶段各报告一次 mtab 链接迁移、两次 vt100 setterm 提示。AMD64 的调用记录和原卷脚本显示，SysV 将 `/etc/mtab` 从 `../proc/self/mounts` 迁到 `/proc/mounts`，两个路径在当前命名空间指向同一份挂载表。`checkfs.sh` 在检查文件系统前后调用 `setterm --msg`，串口 VT100 不支持这一操作。测试保留这些提示，继续核验登录、服务和挂载状态。
 
 在仓库根目录运行以下命令，使用已保存的私有报告、镜像和卷离线核对公开文件。该流程不启动虚拟机。
 
 ```sh
 python3 -B tests/debian/test_summary.py
 python3 -B tests/debian/summary.py \
-  --image target/selfhost-dev/deb41q22 --disks target/debian/portable \
-  --added target/reports/launch40/xtDeb41b/added \
+  --image target/selfhost-dev/deb41q23 --disks target/debian/portable \
+  --added target/reports/launch40/xtDeb41c/added \
   --verify docs/implementation/debian-four.json
 ```
 
