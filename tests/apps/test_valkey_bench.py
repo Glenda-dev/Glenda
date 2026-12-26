@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 import valkey_bench as bench
-from run import APK, DATA, PAYLOAD, REPO
+from run import APK, DATA, PAYLOAD, REPO, guest_repository
 
 
 def series():
@@ -57,7 +57,12 @@ def fixture(root, retry=None):
             if retry:
                 command(APK + 'update', retry, rc=4)
                 report['retries'] = [dict(command=APK + 'update', exit=4)]
-            command(APK + 'update', f'{REPO}/{arch}/APKINDEX.tar.gz\n100 distinct packages available')
+            if REPO == guest_repository("official"):
+                source = f'{REPO}/{arch}/APKINDEX.tar.gz'
+            else:
+                report['repository'] = REPO
+                source = f'v3.25.1-124-gbda7dadb872 [{REPO}]'
+            command(APK + 'update', source + '\nOK: 100 distinct packages available')
             command('apk verify /var/cache/apk/APKINDEX.*.tar.gz', index + ': OK')
             command('sha256sum ' + index, report['index'] + '  ' + index)
             for pkg in bench.PACKAGES:
@@ -126,6 +131,18 @@ class ValkeyBenchTests(unittest.TestCase):
             fixture(Path(tmp), 'TLS: unspecified error certificate')
             with self.assertRaises(RuntimeError):
                 bench.verify(Path(tmp))
+
+    def test_repository(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fixture(root)
+            path = root / 'report.json'
+            report = bench.load(path)
+            self.assertEqual(bench.verify(root).get('repository'), report.get('repository'))
+            report['repository'] = 'https://example.invalid/main'
+            path.write_text(json.dumps(report))
+            with self.assertRaisesRegex(RuntimeError, 'repository'):
+                bench.verify(root)
 
     def test_replay(self):
         with tempfile.TemporaryDirectory() as tmp:

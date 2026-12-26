@@ -14,6 +14,8 @@ import sys
 import tarfile
 import tempfile
 
+from mirrors import download_url
+
 TARGETS = {
     "x86_64": (62, 3722961, "b1382140c8e6c1b83d2aa7a1e2f1ea96d049110e9e75f79ea64af63ec0fa5a53"),
     "aarch64": (183, 4048131, "ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964"),
@@ -53,7 +55,7 @@ def sources(arch, dest, offline):
             shutil.copyfile(offline / filename, path)
         else:
             run("curl", "-q", "--proto", "=https", "--retry", "2", "--max-time", "120",
-                "-fsSL", "-o", path, url)
+                "-fsSL", "-o", path, download_url(url) if url.startswith(prefix) else url)
         path.chmod(0o444)
 
     archive = dest / name

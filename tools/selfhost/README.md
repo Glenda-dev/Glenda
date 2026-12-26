@@ -18,6 +18,27 @@ SSH 模式需要宿主 OpenSSH 客户端和 ssh-keygen。来宾复用 Dropbear�
 
 `--ssh` 要求交互终端，使用 exit 退出。`--ssh-command` 由来宾 shell 解释一条命令，不分配 PTY，直接传递二进制标准输入、输出和标准错误，正常收尾后返回远程退出码。用单引号阻止宿主 shell 展开变量，敏感数据通过标准输入传递，避免写入命令行。SSH 启动、连接或收尾错误可能返回 255。
 
+## Alpine 下载源
+
+默认采用官方 HTTPS 源。可在准备根卷、解析自举依赖、运行应用或在线 SSH 测试前设置 `GLENDA_ALPINE_MIRROR`。同一份报告离线重放时保留原设置。
+
+| 值 | Alpine v3.25 下载站 |
+| --- | --- |
+| `official` | Alpine 官方 CDN |
+| `tuna` | [清华大学](https://mirrors.tuna.tsinghua.edu.cn/help/alpine/) |
+| `ustc` | [中国科学技术大学](https://mirrors.ustc.edu.cn/help/alpine.html) |
+| `nju` | [南京大学](https://mirrors.nju.edu.cn/alpine/) |
+
+```sh
+export GLENDA_ALPINE_MIRROR=tuna
+python3 -B tools/alpine/fixtures.py riscv64 aarch64 x86_64
+python3 -B tools/selfhost/packages.py --plan --output target/plan-tuna
+```
+
+`--plan` 下载并验签索引，解析工具链闭包。完整镜像的准备步骤见下文。已缓存的文件会继续按原始摘要和密钥复核，切换下载站不会刷新缓存。比较不同下载站时，使用独立输出目录。镜像中找不到锁定版本时会直接报错，不会改用其他版本或跳过验签。Alpine 发布公钥和 Arch 宿主工具仍从原始来源获取。
+
+在线应用和 SSH 测试让来宾中的 apk 使用选定的 v3.25/main。预先准备的本地软件包和 GitHub 源码克隆分别使用自己的路径。[N2 验收](../../docs/design/ALPINE_ACCEPTANCE_V1.md) 固定检验官方域名的 DNS、TLS 和软件包事务，不受镜像选择影响。执行 `unset GLENDA_ALPINE_MIRROR` 恢复默认设置。
+
 ## 准备外部依赖
 
 先将要构建的提交推送到 GitHub 的 [next 分支](https://github.com/Glenda-dev/Glenda/tree/next)。在包含该提交的检出目录中运行。需要[构建和虚拟化工具](../../README.md#host-setup)、OpenSSH 客户端及 ssh-keygen。下面使用当前机器的三架构启动盘作为初始系统。

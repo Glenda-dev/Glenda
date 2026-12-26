@@ -13,15 +13,19 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "alpine"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/alpine"))
+from mirrors import guest_repository
 from console import Guest, TARGET, TRACE, digest, require
 from network.disks import prepare_layer
 
 IMAGE = TARGET / "image/glenda-alpine/release/universal"
 WORK = TARGET / "apps-work"
-REPO = "https://cdn.alpinelinux.org/v3.25/main"
+REPO = guest_repository()
 DB = "/lib/apk/db/installed"
 APPS = ("jq", "bzip2", "sqlite", "curl", "git", "wget", "lua5.5")
-APK = "apk --repositories-file /root/main.repo "
+# apk abbreviates long URLs to fit the terminal. Suppress that progress display
+# on mirrors and check its complete repository record below.
+APK = ("apk " if REPO == guest_repository("official") else "apk --no-progress ") + "--repositories-file /root/main.repo "
 PAYLOAD = '[{"id":"a","qty":3},{"id":"b","qty":8}]'
 DATA = "/root/orders.json"
 SQL = "/root/orders.db"
@@ -92,11 +96,23 @@ def apk_online(g, operation, report):
                 installed.extend(re.findall(r"Installing [^ ]+ \([^)]+\)", output))
 
 
+def require_index(output, arch):
+    urls = re.findall(r"https?://[^\s\]]+", output)
+    index = f"{REPO}/{arch}/APKINDEX.tar.gz"
+    if REPO == guest_repository("official"):
+        matched = index in urls
+    else:
+        matched = re.search(r"^v3[.]25[.]\S+ \[" + re.escape(REPO) + r"\]$", output, re.M)
+    require(matched and set(urls) <= {REPO, index} and "distinct packages available" in output,
+            "missing selected Alpine index")
+
+
 def install(g, apps, report):
+    if REPO != guest_repository("official"):
+        report["repository"] = REPO
     command(g, f"echo {REPO} >/root/main.repo")
     update = apk_online(g, "update", report)
-    require(f"{REPO}/{g.arch}/APKINDEX.tar.gz" in update and "distinct packages available" in update,
-            "missing official index")
+    require_index(update, g.arch)
     check = command(g, "apk verify /var/cache/apk/APKINDEX.*.tar.gz")
     index = re.findall(r"^(/var/cache/apk/APKINDEX\.[a-f0-9]+\.tar\.gz): OK$", check, re.M)
     require(len(index) == 1, "expected one signed main index")

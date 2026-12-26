@@ -21,7 +21,7 @@ from ssh_session import Client, Forward, interactive, offline_inputs, stop_on_di
 from console import Guest, TARGET, IMAGE, TRACE, check_fixture_fsck, digest, require
 from media import devices, firmware
 from network.disks import prepare_layer
-from apps.run import command, apk_online, REPO
+from apps.run import command, apk_online, guest_repository, require_index, REPO
 
 
 def exercise(client, arch, report):
@@ -76,7 +76,9 @@ PidFile /run/trial.pid
         package = 'openssh-server' if server == 'openssh' else 'dropbear'
         if mirror is None:
             command(g, f'echo {REPO} >/root/main.repo')
-            apk_online(g, 'update', report)
+            if REPO != guest_repository("official"):
+                report["repository"] = REPO
+            require_index(apk_online(g, 'update', report), g.arch)
             command(g, 'apk verify /var/cache/apk/APKINDEX.*.tar.gz')
             operation = 'add ' + package + (' openssh-keygen' if server == 'openssh' else '')
             install = apk_online(g, operation, report)

@@ -18,7 +18,11 @@ class ReplayTests(unittest.TestCase):
         def record(guest, text, expected=None, timeout=90, status=0):
             out = expected or ""
             if text == run.APK + "update":
-                out = f"{run.REPO}/{self.arch}/APKINDEX.tar.gz\nOK: 30 distinct packages available"
+                if run.REPO == run.guest_repository("official"):
+                    out = f"{run.REPO}/{self.arch}/APKINDEX.tar.gz"
+                else:
+                    out = f"v3.25.1-1-gabcd [{run.REPO}]"
+                out += "\nOK: 30 distinct packages available"
             elif text.startswith("apk verify "):
                 out = "/var/cache/apk/APKINDEX.1234.tar.gz: OK"
             elif text.startswith("sha256sum "):
@@ -37,7 +41,10 @@ class ReplayTests(unittest.TestCase):
             record(self, "uname -m", self.arch)
             record(self, "cat /etc/alpine-release", "3.25.1")
             record(self, "/usr/local/bin/probe net", "GLENDA:PROBE PASS net")
-            run.install(self, run.APPS, dict(versions={}))
+            observed = dict(versions={})
+            run.install(self, run.APPS, observed)
+            if "repository" in observed:
+                self.report["repository"] = observed["repository"]
             record(self, "cat " + run.DATA, run.PAYLOAD)
             for name in run.APPS:
                 run.exercise(self, name, True, self.report)
@@ -66,6 +73,17 @@ class ReplayTests(unittest.TestCase):
 
     def test_changed_command_even_with_matching_echo(self):
         self.lines[0][0] = "echo riscv64"
+        with self.assertRaises(RuntimeError):
+            self.replay()
+
+    def test_changed_repository(self):
+        self.report["repository"] = run.guest_repository("nju" if run.REPO == run.guest_repository("tuna") else "tuna")
+        with self.assertRaisesRegex(RuntimeError, "repository"):
+            self.replay()
+
+    def test_changed_download_source(self):
+        row = next(r for r in self.lines if "/root/curl.tar.gz " in r[0])
+        row[0] = row[0].replace(run.REPO, "https://example.invalid/main")
         with self.assertRaises(RuntimeError):
             self.replay()
 

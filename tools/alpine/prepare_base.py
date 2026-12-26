@@ -14,6 +14,7 @@ import sys
 import tarfile
 import tempfile
 
+from mirrors import download_url
 from rootfs import DEFAULT, TARGETS, require, run, sha, sources
 
 HOST = "apk-tools-3.0.13-1-x86_64.pkg.tar.zst"
@@ -45,8 +46,9 @@ def artifact(cache, dest, name, prefix, digest, offline):
         shutil.copyfile(cached, path)
     else:
         require(not offline, f"offline input missing: {cached}")
+        url = prefix + name
         run("curl", "-q", "--proto", "=https", "-fsSL", "--retry", "2",
-            "--max-time", "120", "-o", path, prefix + name)
+            "--max-time", "120", "-o", path, download_url(url) if prefix.startswith(REPO) else url)
     require(sha(path) == digest, f"unexpected SHA-256 for {name}")
     path.chmod(0o444)
     if not cached.exists():

@@ -17,6 +17,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"alpine"))
+from mirrors import download_url
 from prepare_base import HOST_SHA, native_apk, packages
 from rootfs import DEFAULT, TARGETS, require, run, sha, sources
 
@@ -43,7 +44,7 @@ def acquire(root, path, offline, size=None):
         require(size is None or path.stat().st_size == size, f"wrong size: {path.name}")
         return
     require(not offline, f"offline input missing: {path.name}")
-    url = BASE + path.relative_to(root).as_posix()
+    url = download_url(BASE + path.relative_to(root).as_posix())
     with tempfile.NamedTemporaryFile(dir=path.parent) as temp:
         run("curl", "-q", "--proto", "=https", "-fsSL", "--retry", "3",
             "--connect-timeout", "15", "--max-time", "240", "--max-filesize",

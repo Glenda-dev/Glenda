@@ -30,9 +30,18 @@ def load(path):
     return json.loads(path.read_bytes(), object_pairs_hook=unique)
 
 
+def repository_fields(report):
+    # Official runs predate mirror selection and have no repository field.
+    if run.REPO == run.guest_repository("official"):
+        require("repository" not in report, "unexpected repository")
+        return {}
+    require(report.get("repository") == run.REPO, "repository mismatch")
+    return {"repository": run.REPO}
+
+
 def check_report(report, arch, image):
     expected = dict.fromkeys(run.APPS, "pass")
-    require(set(report) == {"arch", "image", "versions", "status", "enosys", "initial", "source",
+    require(set(report) == {*repository_fields(report), "arch", "image", "versions", "status", "enosys", "initial", "source",
                             "install", "index", "elf", "database", "install_disk", "reboot", "reboot_disk"}
             and report["arch"] == arch and report["image"] == image and report["status"] == "pass"
             and report["enosys"] == {"install": {}, "reboot": {}}
@@ -106,6 +115,7 @@ class Replay:
         return out
 
     def replay(self, first, report):
+        repository_fields(report)
         observed = dict(versions={}, install={}, index=report["index"])
         with patch.object(run, "command", self.command):
             run.command(self, "uname -m", self.arch)
@@ -200,7 +210,7 @@ def check(root, arch, image, identity, manifest):
                 report_sha256=digest(folder / "report.json"), index_sha256=report["index"],
                 preparation_sha256=digest(folder / "root.ext4.json"),
                 database_sha256=report["database"], versions=report["versions"], elf_sha256=hashes,
-                boots=boots, final_fsck=0)
+                boots=boots, final_fsck=0, **repository_fields(report))
 
 
 def summary(root, image, revision):

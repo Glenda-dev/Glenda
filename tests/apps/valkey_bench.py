@@ -13,7 +13,7 @@ import tempfile
 from unittest.mock import patch
 
 import run
-from app_summary import ARCHES, HASH, Replay, load, unique
+from app_summary import ARCHES, HASH, Replay, load, repository_fields, unique
 from console import PLATFORMS, TRACE, check_fixture_fsck, command_interval, digest, require
 from valkey import PACKAGES, trial
 
@@ -159,6 +159,7 @@ def phase_evidence(folder, phase, report):
 
 def verify(folder):
     report = load(folder / 'report.json')
+    origin = repository_fields(report)
     require(report['status'] == 'pass' and report['arch'] in ARCHES
             and set(report['versions']) == set(PACKAGES), 'incomplete run')
     for key in ('image', 'index', 'initial', 'post_install', 'post_reboot', 'rdb'):
@@ -166,7 +167,7 @@ def verify(folder):
     data = phase_evidence(folder, 'install', report)
     phase_evidence(folder, 'reboot', report)
     return {key: report[key] for key in ('arch', 'image', 'index', 'versions', 'rdb', 'status',
-                                         'install_fsck', 'reboot_fsck')} | dict(
+                                         'install_fsck', 'reboot_fsck')} | origin | dict(
         full_syscall_trace=False, retries=report.get('retries', []), report_sha256=digest(folder / 'report.json'), **data)
 
 

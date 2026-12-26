@@ -122,7 +122,9 @@ def session(arch, image, work, output, report, forward):
                     "boot identity mismatch")
             require("GLENDA:PROBE PASS net" in ssh.command(g, "/usr/local/bin/probe net"), "network")
             ssh.command(g, f"echo {ssh.REPO} >/root/main.repo")
-            ssh.apk_online(g, "update", report)
+            if ssh.REPO != ssh.guest_repository("official"):
+                report["repository"] = ssh.REPO
+            ssh.require_index(ssh.apk_online(g, "update", report), g.arch)
             ssh.command(g, "apk verify /var/cache/apk/APKINDEX.*.tar.gz")
             installed = ssh.apk_online(g, "add openssh-server openssh-keygen", report)
             version = re.search(r"Installing openssh-server \(([^)]+)\)", installed)

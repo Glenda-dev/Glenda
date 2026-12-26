@@ -65,11 +65,12 @@ def batch(client, work, reboot, report=None):
 
 
 def install(g, report):
+    if ssh.REPO != ssh.guest_repository("official"):
+        report["repository"] = ssh.REPO
     ssh.command(g, f"echo {ssh.REPO} >/root/main.repo")
     attempts = {}
     update = ssh.apk_online(g, "update", attempts)
-    require(f"{ssh.REPO}/{g.arch}/APKINDEX.tar.gz" in update and "distinct packages available" in update,
-            "official index missing")
+    ssh.require_index(update, g.arch)
     verified = ssh.command(g, "apk verify /var/cache/apk/APKINDEX.*.tar.gz")
     indexes = re.findall(r"^(/var/cache/apk/APKINDEX\.[a-f0-9]+\.tar\.gz): OK$", verified, re.M)
     require(len(indexes) == 1, "unverified package index")
