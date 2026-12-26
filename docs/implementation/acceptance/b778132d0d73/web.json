@@ -1,0 +1,388 @@
+{
+  "image_revision": "b778132d0d73b979ccc3abd3da78f2eaed6bdb73",
+  "image_sha256": "8b6cb8fe045805da5ff2fdf9839d9216452c3c299d7c054bb94d5b472d76df1d",
+  "runs": {
+    "aarch64": {
+      "repository": "https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.25/main",
+      "openssh": "10.6_p2-r0",
+      "logins": {
+        "upload": {
+          "exit": 0,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "download": {
+          "exit": 37,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "merged-log": {
+          "exit": 12,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "pty": {
+          "exit": 23,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0,
+          "device": "/dev/pts/0",
+          "terminal_value": 42,
+          "sendmsg_one_byte": 2,
+          "recvmsg_one_byte": 2
+        }
+      },
+      "bytes": 1024,
+      "enosys": [],
+      "fsck": 0,
+      "authorization_removed": true,
+      "temporary_files_removed": true,
+      "rights": "pass",
+      "abi_report_sha256": "4fd72179b58855e0b6410674bae9b2f91bb9f219c67ae0357029351d19a75be9",
+      "ssh_report_sha256": "f0c7f14565eee48c26c3bbd0dc0f70851f774dd63c0f5a3d86ac45bd9762aff0",
+      "sigio": "pass",
+      "counter": "pass",
+      "workloads": [
+        {
+          "arch": "aarch64",
+          "versions": {
+            "python3": "3.14.11-r0",
+            "nginx": "1.30.9-r0"
+          },
+          "image": "8b6cb8fe045805da5ff2fdf9839d9216452c3c299d7c054bb94d5b472d76df1d",
+          "source": "f4257aef43497c02801ac85014694b5665489119eeec6d797cadd3b46aa18bf2",
+          "index": "1929289d35876080211d46da104843cbbf095e8bd9af84b9764e3f9e190b1da5",
+          "repository": "https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.25/main",
+          "nginx_static": {
+            "install": {
+              "sendfile_bytes": 389168,
+              "sendfile_calls": 11,
+              "eagain": 5
+            },
+            "reboot": {
+              "sendfile_bytes": 389168,
+              "sendfile_calls": 10,
+              "eagain": 5
+            }
+          },
+          "nginx_aio": {
+            "install": {
+              "io_setup": 1,
+              "depth": 32,
+              "io_submit": 13,
+              "io_getevents": 9,
+              "completed": 13,
+              "pread_bytes": 389168,
+              "io_destroy": 0,
+              "released_on_exit": 1
+            },
+            "reboot": {
+              "io_setup": 1,
+              "depth": 32,
+              "io_submit": 13,
+              "io_getevents": 9,
+              "completed": 13,
+              "pread_bytes": 389168,
+              "io_destroy": 0,
+              "released_on_exit": 1
+            }
+          },
+          "install": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": []
+          },
+          "reboot": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": []
+          },
+          "report_sha256": "46487b4648310a1ee63317c8d6e46321cf1d8837417ac09d42c9759c6cf2ba25"
+        },
+        {
+          "arch": "aarch64",
+          "versions": {
+            "nodejs": "26.15.1-r0"
+          },
+          "image": "8b6cb8fe045805da5ff2fdf9839d9216452c3c299d7c054bb94d5b472d76df1d",
+          "source": "f4257aef43497c02801ac85014694b5665489119eeec6d797cadd3b46aa18bf2",
+          "index": "1929289d35876080211d46da104843cbbf095e8bd9af84b9764e3f9e190b1da5",
+          "node_mode": "jitless",
+          "repository": "https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.25/main",
+          "install": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": [
+              425
+            ]
+          },
+          "reboot": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": [
+              425
+            ]
+          },
+          "report_sha256": "c9d4430ee18d07d8c5b1f1f18909b242b6a3ac3ea41604cd93b805e5b42a838d"
+        }
+      ]
+    },
+    "riscv64": {
+      "repository": "https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.25/main",
+      "openssh": "10.6_p2-r0",
+      "logins": {
+        "upload": {
+          "exit": 0,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "download": {
+          "exit": 37,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "merged-log": {
+          "exit": 12,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "pty": {
+          "exit": 23,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0,
+          "device": "/dev/pts/0",
+          "terminal_value": 42,
+          "sendmsg_one_byte": 2,
+          "recvmsg_one_byte": 2
+        }
+      },
+      "bytes": 1024,
+      "enosys": [],
+      "fsck": 0,
+      "authorization_removed": true,
+      "temporary_files_removed": true,
+      "rights": "pass",
+      "abi_report_sha256": "3536bb21639174ec126e3a5a41a5821aca4eba53b1a841d03eef43ff99c4b9dc",
+      "ssh_report_sha256": "81b9bec42eb17b80a81f1bcfc6deae948b9cbda7f67962fb0ad694925e8e6ce5",
+      "sigio": "pass",
+      "workloads": [
+        {
+          "arch": "riscv64",
+          "versions": {
+            "python3": "3.14.11-r0",
+            "nginx": "1.30.9-r0"
+          },
+          "image": "8b6cb8fe045805da5ff2fdf9839d9216452c3c299d7c054bb94d5b472d76df1d",
+          "source": "a8068d40918802b2c67377721a852ac2d432b86976c401b8204d7546f6b348f6",
+          "index": "a17170f42e2343de18605b935a3f31d1ab202bcb483b9be8b2d8643cb0a9c4f7",
+          "repository": "https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.25/main",
+          "nginx_static": {
+            "install": {
+              "sendfile_bytes": 389168,
+              "sendfile_calls": 11,
+              "eagain": 6
+            },
+            "reboot": {
+              "sendfile_bytes": 389168,
+              "sendfile_calls": 12,
+              "eagain": 10
+            }
+          },
+          "nginx_aio": {
+            "install": {
+              "io_setup": 1,
+              "depth": 32,
+              "io_submit": 13,
+              "io_getevents": 9,
+              "completed": 13,
+              "pread_bytes": 389168,
+              "io_destroy": 0,
+              "released_on_exit": 1
+            },
+            "reboot": {
+              "io_setup": 1,
+              "depth": 32,
+              "io_submit": 13,
+              "io_getevents": 9,
+              "completed": 13,
+              "pread_bytes": 389168,
+              "io_destroy": 0,
+              "released_on_exit": 1
+            }
+          },
+          "install": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": []
+          },
+          "reboot": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": []
+          },
+          "report_sha256": "b56750ba9bedc0f30d1b4741c1a8835e90a22a8f43ab7e8027a461b91db3891d"
+        },
+        {
+          "arch": "riscv64",
+          "versions": {
+            "nodejs": "26.15.1-r0"
+          },
+          "image": "8b6cb8fe045805da5ff2fdf9839d9216452c3c299d7c054bb94d5b472d76df1d",
+          "source": "a8068d40918802b2c67377721a852ac2d432b86976c401b8204d7546f6b348f6",
+          "index": "a17170f42e2343de18605b935a3f31d1ab202bcb483b9be8b2d8643cb0a9c4f7",
+          "node_mode": "jitless",
+          "repository": "https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.25/main",
+          "install": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": [
+              425
+            ]
+          },
+          "reboot": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": [
+              425
+            ]
+          },
+          "report_sha256": "3f4bc485375a589957030acd9298de65f51672946f0a60bbd1453ee9e1d81388"
+        }
+      ]
+    },
+    "x86_64": {
+      "repository": "https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.25/main",
+      "openssh": "10.6_p2-r0",
+      "logins": {
+        "upload": {
+          "exit": 0,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "download": {
+          "exit": 37,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "merged-log": {
+          "exit": 12,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "pty": {
+          "exit": 23,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0,
+          "device": "/dev/pts/0",
+          "terminal_value": 42,
+          "sendmsg_one_byte": 2,
+          "recvmsg_one_byte": 2
+        }
+      },
+      "bytes": 1024,
+      "enosys": [],
+      "fsck": 0,
+      "authorization_removed": true,
+      "temporary_files_removed": true,
+      "rights": "pass",
+      "abi_report_sha256": "f1152c7c72711dd0ae8e6050fd9bdd5039d97ac4e0ae2c31562926e7a17e4278",
+      "ssh_report_sha256": "7d11b83e37880985cd81f0f5a40c7bd76ff47d56e72aa5b39134b7703063f329",
+      "sigio": "pass",
+      "workloads": [
+        {
+          "arch": "x86_64",
+          "versions": {
+            "python3": "3.14.11-r0",
+            "nginx": "1.30.9-r0"
+          },
+          "image": "8b6cb8fe045805da5ff2fdf9839d9216452c3c299d7c054bb94d5b472d76df1d",
+          "source": "09e9ba5ba8dc6d7cec89fb6917b5789a86d0b0d974493b941b3f3734b071ccba",
+          "index": "08967caab1901336c6c3378bb9130cb275f2bcebe99ba616685adef7dfd469da",
+          "repository": "https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.25/main",
+          "nginx_static": {
+            "install": {
+              "sendfile_bytes": 389168,
+              "sendfile_calls": 10,
+              "eagain": 5
+            },
+            "reboot": {
+              "sendfile_bytes": 389168,
+              "sendfile_calls": 10,
+              "eagain": 6
+            }
+          },
+          "nginx_aio": {
+            "install": {
+              "io_setup": 1,
+              "depth": 32,
+              "io_submit": 13,
+              "io_getevents": 9,
+              "completed": 13,
+              "pread_bytes": 389168,
+              "io_destroy": 0,
+              "released_on_exit": 1
+            },
+            "reboot": {
+              "io_setup": 1,
+              "depth": 32,
+              "io_submit": 13,
+              "io_getevents": 9,
+              "completed": 13,
+              "pread_bytes": 389168,
+              "io_destroy": 0,
+              "released_on_exit": 1
+            }
+          },
+          "install": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": []
+          },
+          "reboot": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": []
+          },
+          "report_sha256": "6ec4a713f7163f95583b061a2d9ad76778baa09f02eb72a59890f2f093c34332"
+        },
+        {
+          "arch": "x86_64",
+          "versions": {
+            "nodejs": "26.15.1-r0"
+          },
+          "image": "8b6cb8fe045805da5ff2fdf9839d9216452c3c299d7c054bb94d5b472d76df1d",
+          "source": "09e9ba5ba8dc6d7cec89fb6917b5789a86d0b0d974493b941b3f3734b071ccba",
+          "index": "08967caab1901336c6c3378bb9130cb275f2bcebe99ba616685adef7dfd469da",
+          "node_mode": "jitless",
+          "repository": "https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.25/main",
+          "install": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": [
+              425
+            ]
+          },
+          "reboot": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": [
+              425
+            ]
+          },
+          "report_sha256": "1175a1153fd8d80df5d0b9990724bbada77be19fffe099aa3e7ce209adaa2c32"
+        }
+      ]
+    }
+  }
+}

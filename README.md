@@ -19,8 +19,8 @@ Releases. The Run workflow button becomes available after the workflow
 reaches the default branch.
 
 The [three-ISA acceptance](docs/implementation/three-isa.md) covers
-[63 main boots](docs/implementation/acceptance/b7b50b5aadeb/main-public.json) and
-[30 supplemental boots](docs/implementation/acceptance/b7b50b5aadeb/supplement-public.json)
+[63 main boots](docs/implementation/acceptance/b778132d0d73/main-public.json) and
+[30 supplemental boots](docs/implementation/acceptance/b778132d0d73/supplement-public.json)
 from one GPT image. [Independent repeat runs](docs/implementation/three-isa.md#后续独立回归)
 keep the reports and image digests separate for each GitHub revision.
 The earlier dual-ISA run includes [42 main boots](docs/implementation/alpine-results.json),
@@ -47,7 +47,7 @@ For [persistent builder volumes](tools/selfhost/README.md#独立启动大工作�
 use `tools/selfhost/run.py` with the matching private disk.
 
 Set `GLENDA_ALPINE_MIRROR=tuna`, `ustc` or `nju` to use a
-[Chinese Alpine mirror](tools/selfhost/README.md#alpine-下载源) for package
+[Chinese Alpine mirror](docs/implementation/alpine-mirrors.md) for package
 preparation and guest application tests. The default is `official`.
 
 With the universal image and root fixtures prepared as below, start a private
@@ -87,16 +87,16 @@ The serial channel handles bootstrap, recovery diagnostics and shutdown.
 
 ## Run the verified local bundle
 
-This workspace includes a private [test archive](target/bundles/glenda-alpine-3.25.1-79d2a107887e.tar.zst),
-its [checksum](target/bundles/glenda-alpine-3.25.1-79d2a107887e.tar.zst.sha256) and
-the [extracted files](target/bundles/glenda-alpine-3.25.1-79d2a107887e/README.md).
+This workspace includes a private [test archive](target/bundles/glenda-alpine-3.25.1-8b6cb8fe0458.tar.zst),
+its [checksum](target/bundles/glenda-alpine-3.25.1-8b6cb8fe0458.tar.zst.sha256) and
+the [extracted files](target/bundles/glenda-alpine-3.25.1-8b6cb8fe0458/README.md).
 These generated files live under the ignored `target/` directory. A new
 checkout can use the build commands below. The local launcher needs Linux,
 Python 3.11+, QEMU system emulation, OpenSBI and the EDK II files listed
 under [host setup](#host-setup).
 
 ```sh
-cd target/bundles/glenda-alpine-3.25.1-79d2a107887e
+cd target/bundles/glenda-alpine-3.25.1-8b6cb8fe0458
 sha256sum -c SHA256SUMS
 python3 run.py aarch64 --ssh
 python3 run.py riscv64 --ssh-command 'uname -m'
