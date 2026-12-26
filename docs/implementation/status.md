@@ -8,7 +8,9 @@
 
 | 检查项 | 证据与边界 |
 | --- | --- |
-| [Debian glibc](../../tests/debian/README.md) | AMD64、ARM64 和 RV64 的 SysV init、PAM、服务、进程、网络、apt 包安装与同盘重启，另见 [GNU binutils](../../tests/debian/binutils.md)。 |
+| [四架构共盘](four-isa.md) | 同一 UEFI 镜像通过 84 次 Alpine 主验收和 40 次补测。另有 1,040 个应用计时样本、原生 IPC 四轮测量和 LoongArch64 空闲占用对照。 |
+| [Debian glibc](../../tests/debian/README.md) | [四架构 264 项](debian-four.json)，覆盖 SysV init、PAM、服务、进程、网络、APT 本地安装与同盘重启。另见 [GNU binutils](../../tests/debian/binutils.md)。 |
+| [Linux 常用接口](linux-compatibility.md) | 文件锁、内存锁、挂载身份、inotify、终端、会话和浮点向量寄存器的实测范围。 |
 | [Linux 路由](rtnetlink.md) | 四架构在 BusyBox、iproute2 和 musl 中交叉核对地址、路由与邻居。 |
 | [io_uring](../../tests/uring/README.md) | 四架构验证共享队列、常规文件读写、线程和信号、就绪通知及真实 liburing。 |
 | [三架构 Alpine](three-isa.md) | 每个版本分别复核 63 次主验收、30 次补充引导。每种架构均有独立的联网安装与同盘重启记录。 |

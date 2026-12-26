@@ -88,20 +88,22 @@ The serial channel handles bootstrap, recovery diagnostics and shutdown.
 
 ## Run the verified local bundle
 
-This workspace includes a private [test archive](target/bundles/glenda-alpine-3.25.1-8b6cb8fe0458.tar.zst),
-its [checksum](target/bundles/glenda-alpine-3.25.1-8b6cb8fe0458.tar.zst.sha256) and
-the [extracted files](target/bundles/glenda-alpine-3.25.1-8b6cb8fe0458/README.md).
+This workspace includes a private [test archive](target/bundles/glenda-alpine-3.25.1-9f01dbb950e1.tar.zst),
+its [checksum](target/bundles/glenda-alpine-3.25.1-9f01dbb950e1.tar.zst.sha256) and
+the [extracted files](target/bundles/glenda-alpine-3.25.1-9f01dbb950e1/README.md).
 These generated files live under the ignored `target/` directory. A new
 checkout can use the build commands below. The local launcher needs Linux,
 Python 3.11+, QEMU system emulation, OpenSBI and the EDK II files listed
 under [host setup](#host-setup).
 
 ```sh
-cd target/bundles/glenda-alpine-3.25.1-8b6cb8fe0458
+cd target/bundles/glenda-alpine-3.25.1-9f01dbb950e1
 sha256sum -c SHA256SUMS
 python3 run.py aarch64 --ssh
 python3 run.py riscv64 --ssh-command 'uname -m'
 python3 run.py x86_64 --ssh-command 'apk --version'
+bash prepare-loongarch64-uefi.sh
+python3 run.py loongarch64 --ssh-command 'uname -m'
 ```
 
 The SSH modes require an OpenSSH client, ssh-keygen, debugfs and e2fsck.
@@ -146,14 +148,24 @@ none. The serial console starts the guest's init by default. Use `ip a`,
 `cat /proc/cmdline`, `readlink /proc/1/exe` and `dmesg` to inspect a boot.
 
 On an AMD64 host, prepare a signed Debian 13 root and use the same launcher.
-See [Debian preparation](tools/debian/README.md) for ARM64 and RV64, and
-[Debian checks](tests/debian/README.md) for the glibc and package tests.
+See [Debian preparation](tools/debian/README.md) for ARM64, RV64 and the
+LoongArch64 forky root. The [four-platform report](docs/implementation/debian-four.json)
+covers glibc 2.41 and 2.44, SysV init, login, services and package persistence.
 
 ```sh
 python3 -B tools/debian/prepare.py x86_64 --configure --output target/debian/services
 cargo xtask --config x86_64-linux run --disk target/debian/services
 cargo xtask --config x86_64-linux run --disk target/debian/services --ssh
 cargo xtask --config x86_64-linux test --disk target/debian/services --live
+```
+
+To run [the same checks](tests/debian/README.md) on four prepared service
+volumes, use their common parent. The directory can also contain an
+architecture-specific link to an Alpine fixture.
+
+```sh
+cargo xtask media riscv64-linux aarch64-linux x86_64-linux loongarch64-linux \
+  --test --disk target/debian/portable --live
 ```
 
 For a raw root, use `--disk /path/to/system.ext4`. Check the

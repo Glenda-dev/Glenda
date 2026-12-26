@@ -1,0 +1,54 @@
+{
+  "x86_64": {
+    "image": "5e4cd926f58920dfd696cdb1008af55ccbc596cba24298e60001b37e09753adf",
+    "manifest": "c2a9079adfbae7b622601754b36241b3733bf9f9ff0eb8355d92932a369f5b7b",
+    "binary": "2137e69ad5b2d313475b3272b81bcba3400a854aacf922e203acfffbc476f69e",
+    "serial": "901e17e78fc61c3943b57c6247349116d7a36bf1407d3a2917c9c86eaf033729",
+    "syscall": 153,
+    "returns": [
+      0,
+      -1,
+      0
+    ],
+    "status": "pass"
+  },
+  "aarch64": {
+    "image": "5e4cd926f58920dfd696cdb1008af55ccbc596cba24298e60001b37e09753adf",
+    "manifest": "c2a9079adfbae7b622601754b36241b3733bf9f9ff0eb8355d92932a369f5b7b",
+    "binary": "e3e8bf59da8eba9c6fe706d42d7293483ec0656f99210ab65f45b4a5f709352c",
+    "serial": "696aa1f67b285510f8f769a7d236e9c4a1b8fbc2803149a90bb617a3486db792",
+    "syscall": 58,
+    "returns": [
+      0,
+      -1,
+      0
+    ],
+    "status": "pass"
+  },
+  "riscv64": {
+    "image": "5e4cd926f58920dfd696cdb1008af55ccbc596cba24298e60001b37e09753adf",
+    "manifest": "c2a9079adfbae7b622601754b36241b3733bf9f9ff0eb8355d92932a369f5b7b",
+    "binary": "b88ac1b62d6990555a1a5b81a59aa6ccf28db012e3d17b582d9029c6936a2f1e",
+    "serial": "9ec8240b90c7bf26e722e03c56893196e7ced99b99fa00e5bcb0b80ca365432f",
+    "syscall": 58,
+    "returns": [
+      0,
+      -1,
+      0
+    ],
+    "status": "pass"
+  },
+  "loongarch64": {
+    "image": "5e4cd926f58920dfd696cdb1008af55ccbc596cba24298e60001b37e09753adf",
+    "manifest": "c2a9079adfbae7b622601754b36241b3733bf9f9ff0eb8355d92932a369f5b7b",
+    "binary": "a2c3f88cf6e6f521aa2131827df4f8de209e2b2fee49dbb5d10783454e142e95",
+    "serial": "9f220a3455db2b029143d4542fc600152bbfe68bd312780c566fa6e720cf4865",
+    "syscall": 58,
+    "returns": [
+      0,
+      -1,
+      0
+    ],
+    "status": "pass"
+  }
+}

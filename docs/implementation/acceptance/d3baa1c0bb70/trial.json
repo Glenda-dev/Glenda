@@ -1,0 +1,104 @@
+{
+  "status": "pass",
+  "archive_sha256": "52d2168921a0d02eca407d07fcc3366d983526ef0f1af8ea6adb54ad7f651494",
+  "image_sha256": "9f01dbb950e176fd89ac35106c943f388e23bf4b40fa0cc028d80dfc35337c07",
+  "alpine": "3.25.1",
+  "results": {
+    "aarch64": {
+      "check": true,
+      "serial": true,
+      "pid": 1,
+      "sync_read": true,
+      "binary_bytes": 65537,
+      "init": "/sbin/init",
+      "openrc": [
+        "sysinit",
+        "boot",
+        "default"
+      ],
+      "stderr_verified": true,
+      "command_exit": 37,
+      "pty_exit": 23,
+      "hangup_exit": 129,
+      "rejected": [
+        "gpt",
+        "apk_digest",
+        "guest_apk"
+      ],
+      "original_files_verified": true,
+      "children_and_temp_clean": true
+    },
+    "riscv64": {
+      "check": true,
+      "serial": true,
+      "pid": 1,
+      "sync_read": true,
+      "binary_bytes": 65537,
+      "init": "/sbin/init",
+      "openrc": [
+        "sysinit",
+        "boot",
+        "default"
+      ],
+      "stderr_verified": true,
+      "command_exit": 37,
+      "pty_exit": 23,
+      "hangup_exit": 129,
+      "rejected": [
+        "gpt",
+        "apk_digest",
+        "guest_apk"
+      ],
+      "original_files_verified": true,
+      "children_and_temp_clean": true
+    },
+    "x86_64": {
+      "check": true,
+      "serial": true,
+      "pid": 1,
+      "sync_read": true,
+      "binary_bytes": 65537,
+      "init": "/sbin/init",
+      "openrc": [
+        "sysinit",
+        "boot",
+        "default"
+      ],
+      "stderr_verified": true,
+      "command_exit": 37,
+      "pty_exit": 23,
+      "hangup_exit": 129,
+      "rejected": [
+        "gpt",
+        "apk_digest",
+        "guest_apk"
+      ],
+      "original_files_verified": true,
+      "children_and_temp_clean": true
+    },
+    "loongarch64": {
+      "check": true,
+      "serial": true,
+      "pid": 1,
+      "sync_read": true,
+      "binary_bytes": 65537,
+      "init": "/sbin/init",
+      "openrc": [
+        "sysinit",
+        "boot",
+        "default"
+      ],
+      "stderr_verified": true,
+      "command_exit": 37,
+      "pty_exit": 23,
+      "hangup_exit": 129,
+      "rejected": [
+        "gpt",
+        "apk_digest",
+        "guest_apk"
+      ],
+      "original_files_verified": true,
+      "children_and_temp_clean": true
+    }
+  }
+}
