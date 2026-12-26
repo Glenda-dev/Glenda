@@ -2,6 +2,7 @@ package remote
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -21,12 +22,14 @@ type Census interface {
 }
 
 type withdrawal struct {
-	mu       sync.Mutex
-	running  sync.Mutex
-	closed   atomic.Bool
-	services map[string]Census
-	gate     *control.Gate
-	received [4]bool
+	mu                    sync.Mutex
+	running               sync.Mutex
+	closed                atomic.Bool
+	services              map[string]Census
+	gate                  *control.Gate
+	received              [4]bool
+	inspected             atomic.Bool
+	queried, acknowledged bool
 }
 
 func (x *Exercise) Register(name string, s Census) error {
@@ -67,6 +70,9 @@ func (x *Exercise) openBarrier() error {
 			Authorize: func(p control.Peer, r control.Request) bool {
 				if r.Op != q.Op || r.Expected != q.Expected {
 					return false
+				}
+				if r.Method == 7 {
+					return x.self == 1 && p == x.peers[2] && r.Family == control.Evacuation
 				}
 				if r.Method == 41 {
 					return x.self == 1 && (p == x.peers[2] || p == x.peers[3])
@@ -169,6 +175,10 @@ func (x *Exercise) reviewCommand(p portal.Peer, f portal.Frame) ([]byte, int32) 
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	switch q.Method {
+	case 7:
+		if x.self != 1 || e.gate == nil || control.Peer(p) != x.peers[2] || q.Family != control.Evacuation {
+			return nil, -5
+		}
 	case 40:
 		if control.Peer(p) != want.Source || q.Source != want.Source || q.Gate != want.Gate || x.self == 1 {
 			return nil, -5
@@ -204,8 +214,20 @@ func (x *Exercise) reviewCommand(p portal.Peer, f portal.Frame) ([]byte, int32) 
 	if err != nil {
 		return nil, -5
 	}
-	if q.Method == 41 {
+	switch q.Method {
+	case 42:
+		e.inspected.Store(true)
+	case 7:
+		if e.gate.CanShutdown() {
+			e.queried = true
+		}
+	case 41:
 		e.received[p.Node] = true
+		// Gate.Handle has already checked the exact durable version and
+		// digest. After shutdown it accepts only an identical report.
+		if p.Node == 2 && e.queried && e.gate.CanShutdown() {
+			e.acknowledged = true
+		}
 	}
 	return result, 0
 }
@@ -295,18 +317,85 @@ func (x *Exercise) Review(ctx context.Context) error {
 		return err
 	}
 	e.mu.Lock()
-	defer e.mu.Unlock()
-	if err = x.inventory(); err != nil {
-		return err
-	}
-	r, err := e.gate.Receipt()
+	r, err := x.reviewInventory(ctx)
+	e.mu.Unlock()
 	if err != nil {
 		return err
 	}
-	if err = e.gate.Review(reviewer{x, ctx, r}); err != nil {
+	// Keep serving the authenticated query until B has observed the
+	// durable decision. A transient link loss is never a withdrawal proof.
+	if err = x.wait(ctx, func() bool { e.mu.Lock(); defer e.mu.Unlock(); return e.acknowledged }); err != nil {
 		return err
 	}
 	x.ep.meter.services.Store(uint64(len(e.services) + 1))
-	x.logf("GLENDA:REVIEW gate=%d reports=2 passes=2 local-services=%d leader=%d stable=true", r.Gate, 1+len(e.services), x.node().Status().Leader)
+	x.logf("GLENDA:REVIEW gate=%d reports=2 passes=2 local-services=%d leader=%d stable=true observed-by=B", r.Gate, 1+len(e.services), x.node().Status().Leader)
+	return nil
+}
+
+func (x *Exercise) reviewInventory(ctx context.Context) (control.Request, error) {
+	e := &x.evac
+	if err := x.inventory(); err != nil {
+		return control.Request{}, err
+	}
+	r, err := e.gate.Receipt()
+	if err != nil {
+		return control.Request{}, err
+	}
+	return r, e.gate.Review(reviewer{x, ctx, r})
+}
+
+// observeWithdrawal uses the original evacuation Op and A's exact boot.
+// Neither activation of the new writer nor a broken peer link establishes
+// that A has finished its final census. A keeps the control endpoint open
+// until B returns its existing, immutable receipt after reading Settled.
+func (x *Exercise) observeWithdrawal(ctx context.Context) error {
+	e := &x.evac
+	if err := x.wait(ctx, e.inspected.Load); err != nil {
+		return err
+	}
+	q := x.barrier()
+	query := control.Request{Method: 7, Family: control.Evacuation, Object: q.Object, Op: q.Op, Expected: q.Expected}
+	for {
+		s, err := x.rpc(ctx, 1, query)
+		if err != nil {
+			return err
+		}
+		if s.Peer != q.Source || s.Generation != q.Gate {
+			return control.ErrDenied
+		}
+		if s.Phase == control.Settled && s.Reason == control.Clear && s.Progress == 0 {
+			break
+		}
+		if s.Phase != control.Draining {
+			return control.ErrDenied
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	e.mu.Lock()
+	r, err := e.gate.Receipt()
+	e.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if r.Pending != 0 || r.Gate != q.Gate || r.Op != q.Op {
+		return control.ErrDenied
+	}
+	x.logf("GLENDA:REVIEW B observed gate=%d source=%d decision=settled pending=0 version=%d", r.Gate, q.Source.Boot, r.Version)
+	s, err := x.rpc(ctx, 1, r)
+	if err != nil {
+		// A may have already received the duplicate and been powered off
+		// before its reply. The authenticated query above is authoritative.
+		if errors.Is(err, portal.ErrUnknown) {
+			return nil
+		}
+		return err
+	}
+	if s.Phase != control.Settled || s.Reason != control.Clear || s.Progress != 0 || s.Peer != q.Source || s.Generation != q.Gate {
+		return control.ErrDenied
+	}
 	return nil
 }

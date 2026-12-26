@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/diskfs/go-diskfs/filesystem/ext4"
+	"glenda/services/fs/vfs"
 	"glenda/services/management/control"
 	"glenda/services/network/portal"
 )
@@ -98,12 +99,23 @@ func (x *Exercise) source(ctx context.Context) error {
 	if _, err = x.rpc(ctx, 2, start); err != nil {
 		return err
 	}
-	record, data, err := state(c, markerA, 0)
-	if err != nil {
-		return fmt.Errorf("A ext4: %w", err)
-	}
-	if !slices.Equal(data[:len(markerA)], markerA) {
-		return control.ErrInvalid
+	var record []byte
+	var ino uint64
+	if x.handles {
+		record, ino, err = x.stageHandles(c)
+		if err != nil {
+			return fmt.Errorf("A open descriptions: %w", err)
+		}
+	} else {
+		var data []byte
+		record, data, err = state(c, markerA, 0)
+		if err != nil {
+			return fmt.Errorf("A ext4: %w", err)
+		}
+		if !slices.Equal(data[:len(markerA)], markerA) {
+			return control.ErrInvalid
+		}
+		ino = uint64(le.Uint32(record[4:]))
 	}
 	x.mu.Lock()
 	pause := time.Now()
@@ -161,7 +173,7 @@ func (x *Exercise) source(ctx context.Context) error {
 	if _, err = x.rpc(ctx, 2, decision); err != nil {
 		return err
 	}
-	x.logf("GLENDA:HANDOFF A COMMIT old-flush=denied inode=%d offset=%d", le.Uint32(record[4:]), len(markerA))
+	x.logf("GLENDA:HANDOFF A COMMIT old-flush=denied inode=%d offset=%d", ino, len(markerA))
 	query := control.Request{Method: 7, Object: x.volume, Expected: 41, Op: x.op, Family: control.Storage}
 	var queryErr error
 	if err = x.wait(ctx, func() bool {
@@ -205,7 +217,7 @@ func (x *Exercise) target(ctx context.Context) error {
 	x.mu.Lock()
 	record := slices.Clone(x.block)
 	x.mu.Unlock()
-	if !validRecord(record) {
+	if !x.fileRecord(record) {
 		return control.ErrInvalid
 	}
 	grant := control.Request{Method: 31, Op: x.op, Object: x.volume, Expected: 41, Mount: x.mount, MountGen: 8}
@@ -221,13 +233,22 @@ func (x *Exercise) target(ctx context.Context) error {
 		return err
 	}
 	defer c.Close()
-	offset := int64(le.Uint64(record[8:]))
-	recovered, data, err := state(c, nil, offset)
-	if err != nil {
-		return fmt.Errorf("B ext4: %w", err)
-	}
-	if !slices.Equal(recovered, record) || !slices.Equal(data[:len(markerA)], markerA) {
-		return control.ErrInvalid
+	var handles *vfs.Writable
+	var offset int64
+	if x.handles {
+		handles, err = vfs.AdoptWritable(c, record)
+		if err != nil {
+			return fmt.Errorf("B adopt descriptions: %w", err)
+		}
+	} else {
+		offset = int64(le.Uint64(record[8:]))
+		recovered, data, err := state(c, nil, offset)
+		if err != nil {
+			return fmt.Errorf("B ext4: %w", err)
+		}
+		if !slices.Equal(recovered, record) || !slices.Equal(data[:len(markerA)], markerA) {
+			return control.ErrInvalid
+		}
 	}
 	x.mu.Lock()
 	x.phase = control.Active
@@ -255,8 +276,13 @@ func (x *Exercise) target(ctx context.Context) error {
 	} else if s.Phase != control.Settled {
 		return control.ErrDenied
 	}
+	x.logf("GLENDA:HANDOFF B active mount=8 volume=42 waiting-for-A")
+	close(x.transferred)
+	if err = x.observeWithdrawal(ctx); err != nil {
+		return fmt.Errorf("B withdrawal: %w", err)
+	}
 	// Only the old source's control transport needs faster probes. Change
-	// it after COMMIT and activation, leaving B/C and later boots alone.
+	// it after observing A's durable decision. Leave B/C and later boots alone.
 	// This is an optional latency hint. Quorum and both original results
 	// must still be confirmed below even after a transport failure.
 	if a := x.node().Association(1); a != nil && control.Peer(a.Peer()) == x.peers[1] {
@@ -264,8 +290,6 @@ func (x *Exercise) target(ctx context.Context) error {
 			x.logf("GLENDA:HANDOFF B source=%d peer-timeout-ms=3000", a.Peer().Boot)
 		}
 	}
-	x.logf("GLENDA:HANDOFF B active mount=8 volume=42 waiting-for-A")
-	close(x.transferred)
 	if err = x.wait(ctx, func() bool { return x.node().Association(1) == nil && x.node().Status().Valid }); err != nil {
 		return err
 	}
@@ -300,6 +324,9 @@ func (x *Exercise) target(ctx context.Context) error {
 		return control.ErrDenied
 	}
 	x.logf("GLENDA:HANDOFF B old-result mount=%d volume=%d", local.Generation, current.Generation)
+	if x.handles {
+		return x.finishHandles(c, handles)
+	}
 	if _, _, err = state(c, markerB, offset); err != nil {
 		return err
 	}

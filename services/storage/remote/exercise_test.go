@@ -34,10 +34,12 @@ func (p *pendingImport) Inventory(a control.Peer, gate uint64) (uint64, []contro
 	return 1, []control.Blocker{{Object: control.Ref{ID: control.ID{Issuer: a.Boot, Serial: 3}}, Owner: a, Family: control.Branch, Reason: control.Hardware, Generation: 1}}, nil
 }
 
-func TestTLSVolume(t *testing.T)          { exercise(t, false) }
-func TestCombinedWithdrawal(t *testing.T) { exercise(t, true) }
+func TestTLSVolume(t *testing.T)          { exercise(t, false, false) }
+func TestCombinedWithdrawal(t *testing.T) { exercise(t, true, false) }
 
-func exercise(t *testing.T, withTCP bool) {
+func TestTLSHandles(t *testing.T) { exercise(t, false, true) }
+
+func exercise(t *testing.T, withTCP, handles bool) {
 	if _, err := exec.LookPath("mkfs.ext4"); err != nil {
 		t.Skip("requires mkfs.ext4")
 	}
@@ -81,7 +83,12 @@ func exercise(t *testing.T, withTCP bool) {
 			t.Fatal(err)
 		}
 		if id == 3 {
-			out, err := exec.Command("mkfs.ext4", "-q", "-F", "-b", "4096", "-E", "offset=33554432", "-d", temp, v.Name(), "57344").CombinedOutput()
+			args := []string{"-q", "-F", "-b", "4096"}
+			if handles {
+				args = append(args, "-N65536", "-G2", "-O", "^orphan_file,^metadata_csum_seed")
+			}
+			args = append(args, "-E", "offset=33554432,lazy_itable_init=0,lazy_journal_init=0", "-d", temp, v.Name(), "57344")
+			out, err := exec.Command("mkfs.ext4", args...).CombinedOutput()
 			if err != nil {
 				t.Fatal(err, string(out))
 			}
@@ -89,6 +96,9 @@ func exercise(t *testing.T, withTCP bool) {
 		x, err := NewExercise(id, v, t.Logf)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if handles {
+			x.EnableHandles()
 		}
 		if !withTCP {
 			x.EnableReadView()
@@ -252,7 +262,14 @@ func exercise(t *testing.T, withTCP bool) {
 	if out, err = exec.Command("e2fsck", "-fn", file.Name()).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
-	if out, err = exec.Command("debugfs", "-R", "cat /handoff", file.Name()).Output(); err != nil || len(out) != 4096 || string(out[:16]) != "Glenda-AGlenda-B" {
+	original := "/handoff"
+	if handles {
+		original = "/renamed"
+		if out, err = exec.Command("debugfs", "-R", "cat /handoff", file.Name()).Output(); err != nil || string(out) != newData {
+			t.Fatal(err, string(out))
+		}
+	}
+	if out, err = exec.Command("debugfs", "-R", "cat "+original, file.Name()).Output(); err != nil || len(out) != 4096 || string(out[:16]) != "Glenda-AGlenda-B" {
 		t.Fatal(err, len(out))
 	}
 }

@@ -21,6 +21,7 @@ const schema = "glenda.ext4.OpenFile@1.0.0"
 type Exercise struct {
 	evac           withdrawal
 	views          bool
+	handles        bool
 	self           uint64
 	disk           Volume
 	logf           func(string, ...any)
@@ -101,7 +102,7 @@ func (x *Exercise) load(v cluster.View) error {
 	x.mount = control.Ref{ID: control.ID{Issuer: a.Boot, Serial: 1}}
 	x.volume = control.Ref{ID: control.ID{Issuer: c.Boot, Serial: 1}}
 	x.op = control.Op{Epoch: a.Boot, Serial: namespace + 1}
-	x.transfer = control.Transfer{From: a, To: b, NewGen: 8, Schema: schema, External: []control.Ref{x.volume}}
+	x.transfer = control.Transfer{From: a, To: b, NewGen: 8, Schema: x.fileSchema(), External: []control.Ref{x.volume}}
 	d := &stable{meter: &x.ep.meter, v: x.disk, start: 8 << 20, slot: 4 << 20}
 	prior, err := d.Load()
 	if err != nil {
@@ -120,7 +121,7 @@ func (x *Exercise) load(v cluster.View) error {
 		}}
 	if x.self == 3 {
 		cfg := Config{Views: x.views, Local: l, Block: region{x.disk}, Size: DataBytes, Session: control.Session{Volume: x.volume, Generation: 40, Writer: a, Mount: x.mount, MountGen: 7}, Authorize: x.authorize, Ready: func(q control.Request, p control.Peer) bool {
-			return q.Decision == control.Commit && q.Op == x.op && p == b && q.Transfer.Schema == schema && q.Transfer.From == a && q.Transfer.To == b
+			return q.Decision == control.Commit && q.Op == x.op && p == b && q.Transfer.Schema == x.fileSchema() && q.Transfer.From == a && q.Transfer.To == b
 		}}
 		x.ep.mu.Lock()
 		defer x.ep.mu.Unlock()
@@ -340,10 +341,10 @@ func (x *Exercise) Run(ctx context.Context) error {
 // ObjectIO callbacks are invoked serially by the responsibility owner.
 func (x *Exercise) Prepare(q control.Request) bool {
 	t := q.Transfer
-	return t.Schema == schema && t.From == x.peers[1] && t.To == x.peers[2] && slices.Equal(t.External, []control.Ref{x.volume})
+	return t.Schema == x.fileSchema() && t.From == x.peers[1] && t.To == x.peers[2] && slices.Equal(t.External, []control.Ref{x.volume})
 }
 func (x *Exercise) rangeTransfer() portal.Transfer {
-	return portal.Transfer{Purpose: 4, Mode: 1, Bytes: recordBytes, Context: portal.ID{Issuer: x.op.Epoch, Serial: x.op.Serial}}
+	return portal.Transfer{Purpose: 4, Mode: 1, Bytes: x.fileBytes(), Context: portal.ID{Issuer: x.op.Epoch, Serial: x.op.Serial}}
 }
 func (x *Exercise) Block(p control.Peer, q control.Request) ([]byte, error) {
 	a := x.node().Association(p.Node)
@@ -359,7 +360,7 @@ func (x *Exercise) Block(p control.Peer, q control.Request) ([]byte, error) {
 	return x.block, a.Finish(t)
 }
 func (x *Exercise) Validate(t control.Transfer, blocks [][]byte) bool {
-	return len(blocks) == 1 && validRecord(blocks[0])
+	return t.Schema == x.fileSchema() && len(blocks) == 1 && x.fileRecord(blocks[0])
 }
 func (x *Exercise) Quiesce(r control.Ref, g uint64) error {
 	if !x.sealed {
