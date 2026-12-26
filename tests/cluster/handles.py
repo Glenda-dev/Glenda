@@ -6,7 +6,9 @@ import re
 import subprocess
 
 
-def verify(logs):
+def verify(logs, workload="handles"):
+    if workload not in ("handles", "review"):
+        raise ValueError("unknown disk exercise")
     a = re.findall(rb"GLENDA:HANDLES A frozen inode=(\d+) orphan=(\d+) pages=(\d+) fds=4 descriptions=3\b", logs[1])
     b = re.findall(rb"GLENDA:HANDLES B inode=(\d+) new=(\d+) orphan=(\d+) cold=(\d+) "
                    rb"lock=conflict-retained-released alias=16 orphan-released=1\b", logs[2])
@@ -25,10 +27,10 @@ def verify(logs):
         raise RuntimeError("missing confirmed shutdown decision for this source boot")
     ordered = {
         1: [b"GLENDA:HANDLES A frozen", f"old-flush=denied inode={old} offset=8".encode(),
-            b"GLENDA:REVIEW gate=", b"GLENDA:NODE completed id=1 workload=handles"],
+            b"GLENDA:REVIEW gate=", f"GLENDA:NODE completed id=1 workload={workload}".encode()],
         2: [b"GLENDA:HANDOFF B active mount=8 volume=42 waiting-for-A",
             b"GLENDA:REVIEW B observed gate=", b"GLENDA:HANDOFF B old-result mount=8 volume=42", b"GLENDA:HANDLES B inode=",
-            f"read-write-sync-reopen inode={old} offset=16".encode(), b"GLENDA:NODE completed id=2 workload=handles"],
+            f"read-write-sync-reopen inode={old} offset=16".encode(), f"GLENDA:NODE completed id=2 workload={workload}".encode()],
         3: [b"GLENDA:HANDOFF C writer=B volume=42 mount=8"],
     }
     for node, markers in ordered.items():
@@ -40,8 +42,32 @@ def verify(logs):
             if at < 0:
                 raise RuntimeError(f"missing or out-of-order {marker!r} on {node}")
             pos = at + len(marker)
-    return dict(gate=int(gate[0]), review_version=int(seen[0][2]), inode=old, replacement=new, orphan=orphan, pages_a=resident, first_read_pages=cold,
+    result = dict(gate=int(gate[0]), review_version=int(seen[0][2]), inode=old, replacement=new, orphan=orphan, pages_a=resident, first_read_pages=cold,
                 aliases=[70, 71], independent=72, unlinked=73, lock_released_on_last_alias=True)
+    if workload == "review":
+        result["refusals"] = verify_refusals(logs, result["gate"], result["review_version"])
+    return result
+
+
+def verify_refusals(logs, boot, version):
+    pages = re.findall(rb"GLENDA:GATE B page source=(\d+) version=(\d+) pending=1 ", logs[2])
+    if len(pages) != 1 or int(pages[0][0]) != boot or not 0 < int(pages[0][1]) < version:
+        raise RuntimeError("missing version change for the pending import")
+    first = int(pages[0][1])
+    final = f"B confirmation source={boot} version={version} pending=0 result="
+    empty = f"B page source={boot} version={version} pending=0"
+    expected = {1: ["A retry=1 reason=pending shutdown=denied",
+                    "A retry=2 reason=missing-confirmation shutdown=denied"],
+                2: [f"B prepared source={boot} object=714 generation=7 published=false",
+                    f"B page source={boot} version={first} pending=1 activation=denied late=denied original=cancelled",
+                    empty, final + "withheld", empty, final + "delivered"], 3: []}
+    for node, rows in expected.items():
+        if re.findall(rb"GLENDA:GATE ([^\r\n]+)", logs[node]) != [r.encode() for r in rows]:
+            raise RuntimeError("missing, duplicated or mismatched evacuation records")
+        if rows and logs[node].rfind(b"GLENDA:GATE ") >= logs[node].find(
+                b"GLENDA:REVIEW gate=" if node == 1 else b"GLENDA:REVIEW B observed "):
+            raise RuntimeError("shutdown preceded the complete final review")
+    return dict(pending_version=first, final_version=version, refusals=2, activation=False, late=False)
 
 
 def check_disk(path, handoff, report):

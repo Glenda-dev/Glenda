@@ -158,7 +158,7 @@ def volumes(scratch,opts):
     if opts.workload=="nginx":
         import web
         web.provision(opts,files)
-    layout = ["-N65536", "-G2", "-O", "^orphan_file,^metadata_csum_seed"] if opts.workload == "handles" else []
+    layout = ["-N65536", "-G2", "-O", "^orphan_file,^metadata_csum_seed"] if opts.workload in ("handles", "review") else []
     subprocess.run(["mke2fs", "-q", "-F", "-t", "ext4", "-b", "4096", *layout,
                     "-E", f"offset={32*MIB},lazy_itable_init=0,lazy_journal_init=0",
                     "-d", str(files), str(disk), str(224*MIB//4096)], check=True)
@@ -292,9 +292,9 @@ class Guests:
         if not a or not b or a[1] != b[1]:
             raise RuntimeError("lost the open inode or its offset")
         result=dict(inode=int(a[1]), offsets=[8,16], source_stopped=True)
-        if workload == "handles":
+        if workload in ("handles", "review"):
             import handles
-            result.update(handles.verify({i: self.logs[i].read_bytes() for i in NODES}))
+            result.update(handles.verify({i: self.logs[i].read_bytes() for i in NODES}, workload))
         if workload=="handoff":
             result["tcp"]=dict(old=old,new=new,paths=["/first","/next","/new"])
         return result
@@ -410,7 +410,7 @@ def verify_volume(opts, scratch, handoff=None):
     check = subprocess.run(["e2fsck","-fn",str(path)],stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
     (opts.report / "e2fsck.log").write_bytes(check.stdout)
     check.check_returncode()
-    if opts.workload == "handles":
+    if opts.workload in ("handles", "review"):
         import handles
         return handles.check_disk(path, handoff, opts.report)
     data = subprocess.check_output(["debugfs","-R","cat /handoff",str(path)])
@@ -436,7 +436,7 @@ def run_phase(opts,scratch,result,phase,rc):
         guests.wait_for({i: [f"GLENDA:VECTORS verified node={i} profile={opts.profile} count={4+8*opts.profile}".encode()] for i in NODES})
         if rc and opts.profile:
             rc.active()
-        if with_actors and opts.workload in ("volume","handoff","handles"):
+        if with_actors and opts.workload in ("volume","handoff","handles","review"):
             result["handoff"] = guests.handoff(rc)
         elif with_actors and opts.workload in MOVES:
             result["application"]=guests.move()
@@ -504,7 +504,7 @@ def run_phase(opts,scratch,result,phase,rc):
             result["rxe"][phase] = rc.data
     if with_actors and opts.workload=="nginx" and opts.web==12:
         result["libc_move" if opts.web_libc else "nginx"]["volume_sha256"] = verify_volume(opts,scratch)
-    if with_actors and opts.workload in ("volume","handoff","handles"):
+    if with_actors and opts.workload in ("volume","handoff","handles","review"):
         result["handoff"]["file_sha256"] = verify_volume(opts,scratch,result["handoff"])
         print("verified ext4",result["handoff"],flush=True)
 
@@ -548,7 +548,7 @@ def main():
     parser.add_argument("--dev-slice",action="store_true")
     parser.add_argument("--debug",action="store_true")
     parser.add_argument("--cold-only",action="store_true")
-    parser.add_argument("--workload",choices=("membership","volume","async","handoff","handles","partition","cuts","pairs",*SHARED),default="membership")
+    parser.add_argument("--workload",choices=("membership","volume","async","handoff","handles","review","partition","cuts","pairs",*SHARED),default="membership")
     parser.add_argument("--transfer",type=int,choices=(1,2,3),default=1)
     parser.add_argument("--profile",type=int,choices=(0,1),default=0)
     parser.add_argument("--rxe",type=Path,help="isolated RNIC Linux and initrd directory")

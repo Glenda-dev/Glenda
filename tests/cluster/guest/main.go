@@ -105,17 +105,18 @@ func run() error {
 	var web *nginxProgram
 	var part *partitionProbe
 	var cuts *controlCuts
+	var imports *importCensus
 	var pairs *pairtest.Runner
 	var linux *personaProgram
 	var keeper *keeperProgram
 	var sockets *stream.Exercise
 	switch spec.Workload {
-	case "volume", "handles", "async", "handoff", "nginx", "move", "move-queued", "move-claim", "linux-keeper", "linux-keeper-worker":
+	case "volume", "handles", "review", "async", "handoff", "nginx", "move", "move-queued", "move-claim", "linux-keeper", "linux-keeper-worker":
 		exercise, err = remote.NewExercise(id, disk, logf)
 		if err != nil {
 			return err
 		}
-		if spec.Workload == "handles" {
+		if spec.Workload == "handles" || spec.Workload == "review" {
 			exercise.EnableHandles()
 		}
 		if spec.Workload == "handoff" || spec.Workload == "nginx" || spec.Workload == "linux-keeper" || spec.Workload == "linux-keeper-worker" {
@@ -126,7 +127,15 @@ func run() error {
 			defer sockets.Close()
 		}
 		cfg.Business = exercise.Configure(cfg.Business)
-		if spec.Workload == "linux-keeper" || spec.Workload == "linux-keeper-worker" {
+		if spec.Workload == "review" {
+			if id == 2 {
+				imports = new(importCensus)
+				if err = exercise.Register("imports", imports); err != nil {
+					return err
+				}
+				imports.wrap(&cfg)
+			}
+		} else if spec.Workload == "linux-keeper" || spec.Workload == "linux-keeper-worker" {
 			keeper, err = configureKeeper(&cfg, spec, exercise, sockets)
 			if err != nil {
 				return err
@@ -231,6 +240,12 @@ func run() error {
 						}
 						if err == nil && exercise != nil {
 							err = n.WaitFresh(task)
+						}
+						if err == nil && imports != nil {
+							err = imports.prepare(n, disk)
+						}
+						if err == nil && spec.Workload == "review" {
+							err = reviewCuts(task, id, exercise)
 						}
 						if err == nil && web != nil {
 							// The deadline above bounds admission and the initial

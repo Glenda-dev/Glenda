@@ -92,6 +92,13 @@ func TestEvacuation(t *testing.T) {
 	}
 	in.absent = false
 	ok(t, src.Review(in))
+	for _, changed := range [][]Peer{{}, {b}, {b, {Node: c.Node, Boot: c.Boot + 1}}} {
+		if _, err := OpenGate(e1.local(), root, a, changed); err != ErrDenied {
+			t.Fatalf("changed deployment recovered shutdown authority: %v", err)
+		}
+	}
+	src, err = OpenGate(e1.local(), root, a, []Peer{c, b})
+	ok(t, err)
 	src, err = OpenGate(e1.local(), root, a, nil)
 	ok(t, err)
 	if !src.CanShutdown() || src.CanActivate(pending) {

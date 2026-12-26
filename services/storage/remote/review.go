@@ -283,6 +283,15 @@ func (i reviewer) Complete(source control.Peer, gate uint64, expected []control.
 	return true
 }
 
+// WithdrawalRecorded reports only the local, durable census result. The
+// caller must still wait for Review to complete the handoff to B.
+func (x *Exercise) WithdrawalRecorded() bool {
+	e := &x.evac
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return x.self == 1 && e.gate != nil && e.gate.CanShutdown()
+}
+
 // Review is explicitly invoked by A after Run. Its conclusion covers only
 // the configured census. Integrators must register every deployed service
 // (or supply audited absence) before treating it as machine-wide evidence.

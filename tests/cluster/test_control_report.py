@@ -43,6 +43,37 @@ GLENDA:NODE completed id=2 workload=handles
         with self.assertRaises(RuntimeError):
             handles.verify({**logs, 2: b"\n".join(lines)})
 
+    def test_both_shutdown_refusals_precede_the_receipt(self):
+        logs = {
+            1: b"""GLENDA:GATE A retry=1 reason=pending shutdown=denied
+GLENDA:GATE A retry=2 reason=missing-confirmation shutdown=denied
+GLENDA:REVIEW gate=5 reports=2
+""",
+            2: b"""GLENDA:GATE B prepared source=5 object=714 generation=7 published=false
+GLENDA:GATE B page source=5 version=6 pending=1 activation=denied late=denied original=cancelled
+GLENDA:GATE B page source=5 version=7 pending=0
+GLENDA:GATE B confirmation source=5 version=7 pending=0 result=withheld
+GLENDA:GATE B page source=5 version=7 pending=0
+GLENDA:GATE B confirmation source=5 version=7 pending=0 result=delivered
+GLENDA:REVIEW B observed gate=5
+""",
+            3: b"",
+        }
+        self.assertEqual(handles.verify_refusals(logs, 5, 7)["refusals"], 2)
+        for node, old, new in (
+            (1, b"shutdown=denied", b"shutdown=allowed"),
+            (2, b"source=5", b"source=6"),
+            (2, b"version=6", b"version=7"),
+            (2, b"result=withheld", b"result=delivered"),
+            (2, b"pending=1", b"pending=0"),
+            (2, b"activation=denied", b"activation=allowed"),
+            (2, b"GLENDA:GATE B page source=5 version=7 pending=0\n", b""),
+        ):
+            with self.subTest(node=node, old=old), self.assertRaises(RuntimeError):
+                handles.verify_refusals({**logs, node: logs[node].replace(old, new, 1)}, 5, 7)
+        with self.assertRaises(RuntimeError):
+            handles.verify_refusals({**logs, 1: b"GLENDA:REVIEW gate=5\n" + logs[1]}, 5, 7)
+
     def test_cost_receipts(self):
         raw = (b"GLENDA:COST node=1 control=2 block=3 p50_ns=10 p99_ns=15 block_p50_ns=9 "
                b"block_p99_ns=12 elapsed_ns=100 pause_ns=50 review_ns=11 services=1 saves=4 "

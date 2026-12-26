@@ -42,6 +42,19 @@ func OpenGate(l Local, system Ref, source Peer, expected []Peer) (*Gate, error) 
 	if j.v.Source != source {
 		return nil, ErrDenied
 	}
+	// A caller reopening an in-progress gate can rely on the recorded
+	// participants. An explicit deployment must match that entire set,
+	// including each boot, even when a shutdown receipt already exists.
+	if expected != nil {
+		if len(j.v.Expected) != len(expected) {
+			return nil, ErrDenied
+		}
+		for _, r := range j.v.Expected {
+			if !slices.Contains(expected, r.Peer) {
+				return nil, ErrDenied
+			}
+		}
+	}
 	return &Gate{j}, nil
 }
 
@@ -305,6 +318,6 @@ func (g *Gate) Census(versions []CensusVersion, rows []Blocker) error {
 		return ErrDenied
 	}
 	v.Version++
-	v.Rows, v.Census = sorted, versions
+	v.Rows, v.Census = sorted, slices.Clone(versions)
 	return g.j.save(v)
 }

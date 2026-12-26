@@ -13,7 +13,7 @@ from evidence import require
 import handles
 import pairs
 
-WORKLOADS = ("handles", "cuts", "partition", "pairs")
+WORKLOADS = ("handles", "review", "cuts", "partition", "pairs")
 
 
 def once(raw, item):
@@ -37,7 +37,7 @@ def storage_cost(raw, node):
 
 
 def files(meta, logs, read):
-    state = handles.verify(logs)
+    state = handles.verify(logs, meta["workload"])
     require(meta["handoff"] == dict(state, offsets=[8, 16], source_stopped=True,
             file_sha256=evidence.digest(read("renamed.bin"))), "file handoff report differs from the guest")
     require(read("renamed.bin") == b"Glenda-AGlenda-B" + b"a" * 4080 and read("replacement.bin") == b"Glenda-new",
@@ -120,7 +120,7 @@ def verify(folder):
 
     last = "recovered" if len(meta["boots"]) == 2 else "fresh"
     for phase in ("fresh", "recovered")[:len(meta["boots"])]:
-        current = evidence.replay(folder, phase, evacuated=phase == last and workload == "handles")
+        current = evidence.replay(folder, phase, evacuated=phase == last and workload in ("handles", "review"))
         attempts[phase] = current
         inputs.update(current["receipts"])
         logs[phase] = {n: read(f"{phase}-{n}.log") for n in (1, 2, 3)}
@@ -133,7 +133,7 @@ def verify(folder):
     if workload == "cuts":
         require(last == "recovered", "restart evidence required")
         outcome = restart(meta, attempts, logs)
-    elif workload == "handles":
+    elif workload in ("handles", "review"):
         outcome = files(meta, logs[last], read)
     elif workload == "pairs":
         online = {n: {"boot": boot} for n, boot in enumerate(attempts[last]["boots"], 1)}
