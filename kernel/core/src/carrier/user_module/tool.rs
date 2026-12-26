@@ -1,9 +1,11 @@
-//! Single-thread managed Native client under the same boot authority and
-//! 0520 validation as a module. It receives no module or lifecycle rights.
+mod async_local;
+pub use async_local::Flight;
+// Single-thread managed Native client under the same boot authority and
+// 0520 validation as a module. It receives no module or lifecycle rights.
 use super::*;
 use crate::{
     invoke::{INVOKE, Reply, Request},
-    ipc::{Channel, Receiver},
+    ipc::{Channel, Receiver, parked::Parked},
 };
 
 pub struct Native {
@@ -11,12 +13,14 @@ pub struct Native {
     order: u8,
     replies: u64,
     exited: bool,
+    suspended: Option<Parked<32>>,
 }
 pub struct Session<'a> {
     t: &'a mut Thread,
     channel: Channel<'a, 8, 32>,
     receiver: Receiver<'a, 8>,
     mask: usize,
+    blocked: Option<u64>,
     exited: &'a mut bool,
 }
 #[derive(Clone, Copy)]
@@ -87,14 +91,35 @@ impl Native {
             order: rx[12],
             replies: 0,
             exited: false,
+            suspended: None,
         })
     }
     pub fn principal(&self) -> u64 {
         self.module.thread.principal
     }
     pub fn serve<R>(&mut self, f: impl FnOnce(&mut Session<'_>) -> Result<R>) -> Result<R> {
+        self.drive(None, f)
+    }
+    pub fn waiting(&self) -> bool {
+        self.suspended.is_some()
+    }
+    pub fn drive<R>(
+        &mut self,
+        completion: Option<(Answer, &mut [u8])>,
+        f: impl FnOnce(&mut Session<'_>) -> Result<R>,
+    ) -> Result<R> {
+        if let Some((a, rx)) = &completion
+            && (rx.len() < 2048 + (128 << self.order)
+                || a.len > 64
+                || (a.business != 0 && (a.len != 0 || a.value != 0)))
+        {
+            return Err(INVALID);
+        }
+        if completion.is_some() != self.waiting() {
+            return Err(STALE);
+        }
         let t = &mut self.module.thread;
-        if self.exited || t.pending || t.state != State::Ready {
+        if self.exited || t.pending != self.suspended.is_some() || t.state != State::Ready {
             return Err(BUSY);
         }
         let manager = &self.module.manager;
@@ -108,30 +133,67 @@ impl Native {
         t.pending = true;
         let mut local = core::mem::replace(&mut t.local, Space::new(1));
         let result = (|| {
-            let channel = Channel::new(
-                &mut local,
-                t.principal,
-                r.principal,
-                1,
-                &mut self.replies,
-                1,
-                notify,
-            )?;
-            f(&mut Session {
+            let mask = (1 << self.order) - 1;
+            let channel = if let Some((a, rx)) = completion {
+                let id = self.suspended.as_ref().ok_or(STALE)?.id();
+                let mut ch = Parked::resume(&mut self.suspended, &mut local, &mut self.replies, r)?;
+                let seq = ch.cursors().2;
+                let i = 2048 + 128 * (seq as usize & mask);
+                a.publish(&mut ch, r, id)?;
+                rx.get_mut(i..i + 128)
+                    .ok_or(INVALID)?
+                    .copy_from_slice(ch.completion(seq).ok_or(STALE)?);
+                let (head, ack, tail, event) = ch.cursors();
+                core::sync::atomic::fence(Ordering::Release);
+                write(&mut rx[64..], &[head, ack]);
+                write(&mut rx[128..], &[tail]);
+                write(&mut rx[192..], &[event]);
+                ch
+            } else {
+                Channel::new(
+                    &mut local,
+                    t.principal,
+                    r.principal,
+                    1,
+                    &mut self.replies,
+                    1,
+                    notify,
+                )?
+            };
+            let mut session = Session {
+                blocked: None,
                 t,
                 channel,
                 receiver: r,
                 mask: (1 << self.order) - 1,
                 exited: &mut self.exited,
-            })
+            };
+            let result = f(&mut session)?;
+            if let Some(id) = session.blocked {
+                self.suspended = Some(session.channel.park(PROXY, r, id)?);
+            }
+            Ok(result)
         })();
         t.local = local;
+        if self.suspended.is_some() && result.is_ok() {
+            return result;
+        }
         if !self.exited || result.is_err() {
             t.state = State::Isolated;
             return result.and(Err(BUSY));
         }
         t.pending = false;
         result
+    }
+    /// A transport or peer loss retires the outer SEND and permanently
+    /// seals the application. No CQ or success is invented for lost work.
+    pub fn disconnect(&mut self) -> Result<()> {
+        let t = &mut self.module.thread;
+        Parked::retire(&mut self.suspended, &mut t.local)?;
+        t.state = State::Stopped;
+        t.pending = false;
+        self.exited = true;
+        Ok(())
     }
     /// After the private root has been invalidated.
     pub fn retire(self, space: &mut Space<256>) -> Result<()> {
@@ -145,6 +207,9 @@ impl Native {
 }
 impl Session<'_> {
     pub fn run(&mut self, s: &Space<256>, root: u64, d: u64) -> Result<Initial> {
+        if self.blocked.is_some() {
+            return Err(BUSY);
+        }
         let sender = self.channel.sender_authority();
         if require(sender, LOCAL[2], 3, Q)?.oid != require(self.receiver.space, 3, 3, Q)?.oid {
             return Err(DENIED);
@@ -161,7 +226,20 @@ impl Session<'_> {
         rx: &mut [u8],
         dispatch: impl FnOnce(u64, u32, &[u8]) -> Result<Answer>,
     ) -> Result<Option<Reply>> {
-        if q.number != INVOKE
+        self.submit(q, tx, rx, |who, op, b| dispatch(who, op, b).map(Some))
+    }
+    pub fn blocked(&self) -> bool {
+        self.blocked.is_some()
+    }
+    pub fn submit(
+        &mut self,
+        q: Request,
+        tx: &[u8],
+        rx: &mut [u8],
+        dispatch: impl FnOnce(u64, u32, &[u8]) -> Result<Option<Answer>>,
+    ) -> Result<Option<Reply>> {
+        if self.blocked.is_some()
+            || q.number != INVOKE
             || q.handle != LOCAL[0]
             || self.t.state != State::Ready
             || *self.exited
@@ -191,7 +269,18 @@ impl Session<'_> {
                 if n > 64 || word(&ctl, 7) != self.t.principal || word(&ctl, 10) != 1 {
                     return Err(DENIED);
                 }
-                let a = dispatch(word(&ctl, 7), word(&ctl, 8) as u32, &ctl[96..96 + n])?;
+                let outcome = dispatch(word(&ctl, 7), word(&ctl, 8) as u32, &ctl[96..96 + n]);
+                let a = match outcome {
+                    Ok(Some(a)) => a,
+                    Ok(None) => {
+                        self.blocked = Some(word(&ctl, 4));
+                        return Ok(Some(submitted));
+                    }
+                    Err(e) => {
+                        self.channel.abort(self.receiver, word(&ctl, 4), 2)?;
+                        return Err(e);
+                    }
+                };
                 a.publish(&mut self.channel, self.receiver, word(&ctl, 4))?;
                 rx[i..i + 128].copy_from_slice(self.channel.completion(seq).ok_or(STALE)?);
                 submitted
@@ -221,9 +310,9 @@ use crate::cspace::give::{Installed, Target};
 /// A receiver is always resolved from a parked carrier with live GMS1 exports.
 pub struct Port<'a>(Receiver<'a, 32>);
 impl<'a> Port<'a> {
-    fn resolve(s: &'a Space<32>, e: &Exports, p: u64, terminal: bool) -> Result<Self> {
+    fn resolve(s: &'a Space<32>, e: &Exports, p: u64, index: usize) -> Result<Self> {
         e.grants(s)?;
-        let (h, _) = e.roots[if terminal { 1 } else { 3 }];
+        let (h, _) = e.roots[index];
         Ok(Self(Receiver {
             space: s,
             h,
@@ -251,12 +340,23 @@ impl<'a> Port<'a> {
             &t.local,
             t.exports.as_ref().ok_or(STALE)?,
             t.principal,
-            terminal,
+            if terminal { 1 } else { 3 },
         )
     }
     pub fn kernel(h: &'a mut Hosted, e: &Exports, terminal: bool) -> Result<Self> {
         let (p, _) = h.module_identity()?;
-        Self::resolve(h.space_mut(), e, p, terminal)
+        Self::resolve(h.space_mut(), e, p, if terminal { 1 } else { 3 })
+    }
+    pub fn agent_user(m: &'a UserModule) -> Result<Self> {
+        let t = &m.thread;
+        if t.state != State::Ready || t.pending {
+            return Err(BUSY);
+        }
+        Self::resolve(&t.local, t.exports.as_ref().ok_or(STALE)?, t.principal, 2)
+    }
+    pub fn agent_kernel(h: &'a mut Hosted, e: &Exports) -> Result<Self> {
+        let (p, _) = h.module_identity()?;
+        Self::resolve(h.space_mut(), e, p, 2)
     }
     fn oid(&self) -> Result<u64> {
         Ok(require(self.0.space, self.0.h, 6, RECV)?.oid)
@@ -267,6 +367,8 @@ pub enum Route {
     Manager,
     Access,
     Directory,
+    Agent,
+    FileSystem,
 }
 pub trait Service {
     fn port(&mut self, route: Route) -> Result<Port<'_>>;
@@ -287,6 +389,7 @@ pub struct Proxy {
     target: Destination,
     imports: u64,
     crossed: u64,
+    outstanding: bool,
     issuer: Space<32>,
     owner: u64,
     principal: u64,
@@ -326,6 +429,7 @@ impl Proxy {
             replies: 0,
             imports: 0,
             crossed: 0,
+            outstanding: false,
         })
     }
     pub fn imported(&self) -> (u64, u64) {
@@ -422,6 +526,9 @@ impl Proxy {
         op: u32,
         body: &[u8],
     ) -> Result<Answer> {
+        if self.outstanding {
+            return Err(BUSY);
+        }
         if caller != self.owner || body.len() > 56 || op == 0 {
             return Err(DENIED);
         }
@@ -492,5 +599,31 @@ impl Proxy {
             }
             _ => Err(DENIED),
         }
+    }
+}
+/// A private typed file proxy endpoint. It is scoped to the instance and
+/// never advertised as a module export, Manager or Access.
+pub struct FilePort {
+    space: Space<32>,
+    principal: u64,
+}
+impl FilePort {
+    pub fn open() -> Result<Self> {
+        let principal = fresh()?;
+        let mut space = Space::new(1);
+        space.ensure_instance()?;
+        space.install(1, principal + 1, 6, RECV, false)?;
+        Ok(Self { space, principal })
+    }
+    pub fn receiver(&self) -> Port<'_> {
+        Port(Receiver {
+            space: &self.space,
+            h: 1,
+            principal: self.principal,
+            instance: self.space.identity(),
+        })
+    }
+    pub fn close(mut self) -> Result<()> {
+        self.space.close(1)
     }
 }

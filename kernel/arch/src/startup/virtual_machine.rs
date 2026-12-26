@@ -192,6 +192,7 @@ pub(super) fn run(
     };
     let exports=match root.get(b"etc/glenda/chimera.channels"){
         Ok(b"probe-v1\n") if khi=>true,
+        Ok(b"clients-v1\n") if khi && client.is_some()=>{channels::enable();true},
         Ok(_)=>return Err("invalid channel policy"),
         Err(_)=>false,
     };
@@ -283,7 +284,7 @@ pub(super) fn run(
             Ok(())
         };
         if let Some(b) = &mut binding {
-            run_hosted(boot, &cfg, tables, b, &start, move_user, &mut management, &mut monitor)?;
+            run_hosted(boot, &cfg, tables, b, &start, move_user, client, &mut management, &mut monitor)?;
         } else {
             if !khi {
                 use sha2::{Digest, Sha256};
@@ -317,6 +318,7 @@ pub(super) fn run(
             let span=unsafe{&mut *(heap as *mut [[u64;4];3])};
             let mut frames = [[0;4];1];
             let mut monitor = guest_ram::Provider {
+                boot,client,
                 tables,
                 cfg,
                 carrier: glenda_go_runtime::handoff::Carrier::new(
@@ -576,6 +578,7 @@ fn run_hosted(
     b: &mut Binding,
     layout: &[u64; 16],
     move_user: bool,
+    client:Option<(&[u8],u64)>,
     management: &mut manager::Manager,
     monitor: &mut impl FnMut(&mut [u64]) -> Result<()>,
 ) -> Result<()> {
@@ -606,6 +609,7 @@ fn run_hosted(
         frame[13] = machine::ticks().saturating_sub(origin);
         monitor(&mut frame)?;
         if frame[9]==1 {management.observe()?;}
+        if channels::ready(){management.step_exports(boot,client,tables)?;}
         if frame[0] != 0 {
             return Err("KHI hosted request");
         }

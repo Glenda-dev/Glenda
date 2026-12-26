@@ -2,6 +2,7 @@
 #![no_main]
 
 use glenda_native::{Boot, Client, Error, Reply};
+mod exports;
 
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo<'_>) -> ! {
@@ -46,6 +47,13 @@ fn run(c: &mut Client, b: &Boot<'_>) -> Result<(), u64> {
     let e = b.epoch();
     let manager = b.handle(b"manager", b"glenda.chimera.Manager@1.0.0");
     let view = b.handle(b"view", b"glenda.chimera.View@1.0.0");
+    if manager.is_err()
+        && view.is_err()
+        && b.handle(b"terminal", b"glenda.chimera.Access@1.0.0")
+            .is_err()
+    {
+        return exports::run(c, b);
+    }
     if let Ok(a) = b.handle(b"terminal", b"glenda.chimera.Access@1.0.0") {
         if manager.is_ok()
             || view.is_ok()

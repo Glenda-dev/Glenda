@@ -1,0 +1,314 @@
+{
+  "description": "Separate ordinary TCG diagnostic runs. Failure records are not acceptance evidence.",
+  "clock_hz": 62500000,
+  "host": "4 CPU QEMU neoverse-n1",
+  "earlier": [
+    {
+      "series": "native-full-1",
+      "file": "kernel-xnu-vm-0.log",
+      "log_sha256": "fb3b353a8d8aea6763c65c2e851c569ba59d80b3376e9471d54fc2d2398a9ab6",
+      "markers": [
+        "GLENDA:RESERVED deadline=438685233 now=438774255 overdue=89022",
+        "GLENDA:FAIL reserved service overrun"
+      ]
+    },
+    {
+      "series": "native-full-2",
+      "file": "kernel-xnu-vm-0.log",
+      "log_sha256": "3af76ad8bef3f29c4ec61b2abb4abc3d21de66f43143dcb93dcba93820db398c",
+      "markers": [
+        "GLENDA:RESERVED deadline=297548522 now=297907712 overdue=359190",
+        "GLENDA:FAIL reserved service overrun"
+      ]
+    },
+    {
+      "series": "native-full-3",
+      "file": "kernel-xnu-vm-0.log",
+      "log_sha256": "1ff8bdaf2773d3fc87bfae71ca9b49d7716017497d83fc62eb670f1085ea22c7",
+      "markers": [
+        "GLENDA:RESERVED deadline=473181338 now=474186355 overdue=1005017",
+        "GLENDA:FAIL reserved service overrun"
+      ]
+    },
+    {
+      "series": "native-single-1",
+      "file": "kernel-xnu-hosted-0.log",
+      "log_sha256": "e9ed4edebb0132d2dbf51d91311cc447fb61eafeddab936e402c4de9bb6695f1",
+      "markers": [
+        "GLENDA:STOPPED XnuHosted"
+      ]
+    },
+    {
+      "series": "native-single-1",
+      "file": "kernel-xnu-vm-0.log",
+      "log_sha256": "d89395f690b0ad62207033dc870b1126957b20c00555fd1b3b6b242cec464f24",
+      "markers": [
+        "GLENDA:STOPPED XnuVm"
+      ]
+    },
+    {
+      "series": "native-single-1",
+      "file": "user-xnu-hosted-0.log",
+      "log_sha256": "2fc1f525d29e8916738ea5434fb0bd2f37b78bd758f464ec16c7b700b9643862",
+      "markers": [
+        "GLENDA:RESERVED deadline=603053700 now=606721211 overdue=3667511",
+        "GLENDA:FAIL reserved service overrun"
+      ]
+    },
+    {
+      "series": "native-single-1",
+      "file": "user-xnu-vm-0.log",
+      "log_sha256": "79bee660980658174f13508f7a0a8a48b7a2cfab2ffa85e543d48e26fd63132b",
+      "markers": [
+        "GLENDA:STOPPED XnuVm"
+      ]
+    },
+    {
+      "series": "diag-1",
+      "file": "xnu-vm-0.log",
+      "log_sha256": "e6e42e8e0ed62ea14e96bb4c4b2f79b1d638d23a1f55687602ca079aced27b08",
+      "markers": [
+        "GLENDA:MANAGER trap=Timer pc=0x200023f8 sp=0x20210d00",
+        "GLENDA:EXPORT error=-44 slot=5 method=44 arg=4096 calls=0 completed=0",
+        "GLENDA:FAIL export client"
+      ]
+    },
+    {
+      "series": "diag-2",
+      "file": "xnu-hosted-0.log",
+      "log_sha256": "da266a1d94e893c2847e33c82e4514bd7da3fca7fc7db1922a226f83191bbac4",
+      "markers": [
+        "GLENDA:KHI external stop=0523 move=0524 source=0 target=1 denied=2 AP=1 quiescent=1",
+        "GLENDA:STOPPED XnuHosted"
+      ]
+    },
+    {
+      "series": "diag-2",
+      "file": "xnu-vm-0.log",
+      "log_sha256": "124d647d806fefeebdcfba929538e5442aad1524b80696addee955d710c64a2b",
+      "markers": [
+        "GLENDA:STOPPED XnuVm"
+      ]
+    }
+  ],
+  "diagnostic": {
+    "before": {
+      "esp": "62e52d23c725b7c6d6676fd33b7babee2153c13aa4ce2ca3ff125dac31c25ead",
+      "boots": [
+        {
+          "result": "GLENDA:FAIL export client",
+          "trapped_pc": "0x200019b0",
+          "calls": 17,
+          "min_window": 250000,
+          "max_setup": 22655,
+          "max_charge": 51959,
+          "wall_ms": 14964.1,
+          "psi_full_ms": 595.9,
+          "last200_max_runqueue_ms": 0.0,
+          "cpu0_major_faults": 0,
+          "log_sha256": "57fc4264ac382b33db100ee7992d218eedfc33e3a70886e42e89c47c2fb81030",
+          "slots_retired": [
+            4
+          ]
+        },
+        {
+          "result": "GLENDA:FAIL export client",
+          "trapped_pc": "0x200019b0",
+          "calls": 17,
+          "min_window": 250000,
+          "max_setup": 25384,
+          "max_charge": 57713,
+          "wall_ms": 17364.2,
+          "psi_full_ms": 507.1,
+          "last200_max_runqueue_ms": 0.0,
+          "cpu0_major_faults": 0,
+          "log_sha256": "e51d1748828b49919f33ddf27462a5c78b8837d8423af64aaa713bbde490ada0",
+          "slots_retired": [
+            4
+          ]
+        },
+        {
+          "result": "GLENDA:STOPPED XnuVm",
+          "trapped_pc": null,
+          "calls": 17,
+          "min_window": 250000,
+          "max_setup": 23617,
+          "max_charge": 49790,
+          "wall_ms": 11881.0,
+          "psi_full_ms": 249.3,
+          "last200_max_runqueue_ms": 0.11,
+          "cpu0_major_faults": 0,
+          "log_sha256": "f9f1e28312e5a9ca837e086e6531c0b506788a6cedcd72c409a804109eab0443",
+          "slots_retired": [
+            4,
+            5,
+            6
+          ]
+        },
+        {
+          "result": "GLENDA:FAIL export client",
+          "trapped_pc": "0x20003ac0",
+          "calls": 17,
+          "min_window": 250000,
+          "max_setup": 22106,
+          "max_charge": 45805,
+          "wall_ms": 9839.0,
+          "psi_full_ms": 466.3,
+          "last200_max_runqueue_ms": 0.0,
+          "cpu0_major_faults": 0,
+          "log_sha256": "3d71a6274229aee5ff9f63818690182df9787447c5ea5c915c42298fd3b0b278",
+          "slots_retired": [
+            4
+          ]
+        },
+        {
+          "result": "GLENDA:STOPPED XnuVm",
+          "trapped_pc": null,
+          "calls": 17,
+          "min_window": 250000,
+          "max_setup": 21445,
+          "max_charge": 46132,
+          "wall_ms": 10000.3,
+          "psi_full_ms": 121.0,
+          "last200_max_runqueue_ms": 0.0,
+          "cpu0_major_faults": 0,
+          "log_sha256": "270130adfd203bd9d7392c2eed8ceaf9da062ce88e6222c4d86c2eb51a345956",
+          "slots_retired": [
+            4,
+            5,
+            6
+          ]
+        },
+        {
+          "result": "GLENDA:FAIL export client",
+          "trapped_pc": "0x200019b0",
+          "calls": 17,
+          "min_window": 250000,
+          "max_setup": 22670,
+          "max_charge": 47968,
+          "wall_ms": 12857.0,
+          "psi_full_ms": 301.3,
+          "last200_max_runqueue_ms": 0.0,
+          "cpu0_major_faults": 0,
+          "log_sha256": "859d254d16b1671e2fdae02e5ee5766adab869761f0ac5d5babba94703c3b3aa",
+          "slots_retired": [
+            4
+          ]
+        }
+      ]
+    },
+    "after": {
+      "esp": "7801f2280018fdf3d29a961174b5fd8e3cd4e072952c9a308bfba467c6a72ee9",
+      "boots": [
+        {
+          "result": "GLENDA:STOPPED XnuVm",
+          "trapped_pc": null,
+          "calls": 17,
+          "min_window": 250000,
+          "max_setup": 21654,
+          "max_charge": 50001,
+          "wall_ms": 9818.3,
+          "psi_full_ms": 120.6,
+          "last200_max_runqueue_ms": 0.0,
+          "cpu0_major_faults": 0,
+          "log_sha256": "26a8a18c76b2930214d2eb3d096a9aab54077942300e1ad3391e5ec019c30719",
+          "slots_retired": [
+            4,
+            5,
+            6
+          ]
+        },
+        {
+          "result": "GLENDA:STOPPED XnuVm",
+          "trapped_pc": null,
+          "calls": 17,
+          "min_window": 250000,
+          "max_setup": 22618,
+          "max_charge": 50358,
+          "wall_ms": 9795.7,
+          "psi_full_ms": 127.3,
+          "last200_max_runqueue_ms": 0.0,
+          "cpu0_major_faults": 0,
+          "log_sha256": "6c4619b75e74a45a71f6492ac6f409602d2cc590a5d576e7a370631063e6394a",
+          "slots_retired": [
+            4,
+            5,
+            6
+          ]
+        },
+        {
+          "result": "GLENDA:STOPPED XnuVm",
+          "trapped_pc": null,
+          "calls": 17,
+          "min_window": 250000,
+          "max_setup": 22788,
+          "max_charge": 51121,
+          "wall_ms": 10751.2,
+          "psi_full_ms": 194.6,
+          "last200_max_runqueue_ms": 0.0,
+          "cpu0_major_faults": 0,
+          "log_sha256": "94f2adb26d7abf8ea1580087584180984fbba8d510edc6bd3af721825c7c79d2",
+          "slots_retired": [
+            4,
+            5,
+            6
+          ]
+        },
+        {
+          "result": "GLENDA:STOPPED XnuVm",
+          "trapped_pc": null,
+          "calls": 17,
+          "min_window": 250000,
+          "max_setup": 21483,
+          "max_charge": 50529,
+          "wall_ms": 12547.4,
+          "psi_full_ms": 352.6,
+          "last200_max_runqueue_ms": 0.0,
+          "cpu0_major_faults": 0,
+          "log_sha256": "763790bb5e5d3e615b8861fe6097116cd2c79839a2055d4167df16cbb8d9ea64",
+          "slots_retired": [
+            4,
+            5,
+            6
+          ]
+        },
+        {
+          "result": "GLENDA:STOPPED XnuVm",
+          "trapped_pc": null,
+          "calls": 17,
+          "min_window": 250000,
+          "max_setup": 23036,
+          "max_charge": 53278,
+          "wall_ms": 11369.7,
+          "psi_full_ms": 354.8,
+          "last200_max_runqueue_ms": 0.0,
+          "cpu0_major_faults": 0,
+          "log_sha256": "5449423fda283de6d08d590111688a9ed7074bee789fd0fe6f51249dd0f8148c",
+          "slots_retired": [
+            4,
+            5,
+            6
+          ]
+        },
+        {
+          "result": "GLENDA:STOPPED XnuVm",
+          "trapped_pc": null,
+          "calls": 17,
+          "min_window": 250000,
+          "max_setup": 22333,
+          "max_charge": 52294,
+          "wall_ms": 11335.4,
+          "psi_full_ms": 530.0,
+          "last200_max_runqueue_ms": 0.0,
+          "cpu0_major_faults": 0,
+          "log_sha256": "b5e5c6a876bc94e3ff101f626f5cf568a28d020c3d8d1464e638f5155881d91e",
+          "slots_retired": [
+            4,
+            5,
+            6
+          ]
+        }
+      ]
+    }
+  }
+}

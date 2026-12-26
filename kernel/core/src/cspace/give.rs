@@ -26,6 +26,22 @@ impl Installed {
         (self.handle, self.view.branch)
     }
 }
+/// Only an admitted local 0403 send can pin a proxy's sender space.
+/// The hold cannot be cloned and survives source revocation for drain.
+#[must_use]
+pub(crate) struct Held {
+    owner: u64,
+    target: u64,
+    lease: u64,
+}
+impl Held {
+    pub(crate) fn finish<const M: usize>(self, issuer: &mut Space<M>) -> Result<(), i64> {
+        if issuer.identity() != self.owner {
+            return Err(STALE);
+        }
+        issuer.complete(self.lease)
+    }
+}
 impl<const N: usize> Target<N> {
     pub(crate) fn create(partition: u64) -> Result<Self, i64> {
         let mut space = Space::new(partition);
@@ -133,6 +149,24 @@ impl<const N: usize> Target<N> {
             return Err(REVOKED);
         }
         Ok(())
+    }
+    pub(crate) fn local_sender(&mut self, held: &Held) -> Result<&mut Space<N>, i64> {
+        if held.target != self.id() {
+            return Err(STALE);
+        }
+        Ok(&mut self.space)
+    }
+    pub(crate) fn hold<const M: usize>(
+        &self,
+        issuer: &mut Space<M>,
+        g: Installed,
+    ) -> Result<Held, i64> {
+        self.validate(issuer, g)?;
+        Ok(Held {
+            owner: issuer.identity(),
+            target: self.id(),
+            lease: issuer.admit(g.source, SEND)?,
+        })
     }
     pub(crate) fn send<const M: usize, R>(
         &mut self,

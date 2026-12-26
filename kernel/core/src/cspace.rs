@@ -4,8 +4,8 @@
 
 mod endpoint;
 pub(crate) mod give;
-pub use give::import::{ImportDomain, ImportedSend};
 pub use endpoint::{EndpointAccess, EndpointClient, EndpointLease};
+pub use give::import::{ImportDomain, ImportedSend};
 
 use crate::invoke::{BAD_HANDLE, DENIED, INVALID};
 
@@ -306,6 +306,20 @@ impl<const N: usize> Space<N> {
         let id = self.next()?;
         self.uses[pos] = Some(Use { id, node, rights });
         Ok(id)
+    }
+
+    pub(crate) fn validate_lease(&self, id: u64, handle: u64, rights: u64) -> Result<(), i64> {
+        let n = self.resolve(handle)?;
+        if self
+            .uses
+            .iter()
+            .flatten()
+            .any(|u| u.id == id && u.node == n && u.rights == rights)
+        {
+            Ok(())
+        } else {
+            Err(STALE)
+        }
     }
 
     pub fn complete(&mut self, id: u64) -> Result<(), i64> {

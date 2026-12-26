@@ -11,6 +11,7 @@ use glenda_core::invoke::{DENIED, RANGE};
 
 const ALIAS: u64 = 0xffff_fffe_8000_0000;
 pub(super) struct Provider<'a> {
+    pub boot:&'a BootInfo<'a>, pub client: Option<(&'a [u8],u64)>,
     pub tables: &'a mut Tables,
     pub cfg: Config,
     pub continuation:Continuation<'a>,
@@ -188,6 +189,7 @@ impl hypervisor::Monitor for Provider<'_> {
         if (self.khi && op == 4 && words[9] == 1) || (!self.khi && matches!(op, 1 | 2)) {
             self.management.observe()?;
         }
+        if self.khi && super::channels::ready(){self.management.step_exports(self.boot,self.client,self.tables)?;}
         Ok(())
     }
 }

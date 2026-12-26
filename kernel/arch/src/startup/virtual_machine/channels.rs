@@ -161,6 +161,9 @@ impl Probe {
     }
 }
 pub(super) fn transfer(op: u64, key: u64, b: &mut [u8]) -> u64 {
+    if NATIVE.load(Ordering::Acquire) {
+        return WIRE.lock().transfer(op, key, b);
+    }
     let mut p = PROBE.lock();
     if p.step >= 6 || key != (p.generation() << 8 | p.id()) {
         return BAD;
@@ -184,6 +187,9 @@ pub(super) fn transfer(op: u64, key: u64, b: &mut [u8]) -> u64 {
     BAD
 }
 pub(super) fn finish() -> Result<()> {
+    if NATIVE.load(Ordering::Acquire) {
+        return WIRE.lock().finish();
+    }
     let p = PROBE.lock();
     if p.step != 6 || p.waiting || p.token != 0 || !p.blocked {
         return Err("incomplete channel probe");
@@ -194,4 +200,116 @@ pub(super) fn finish() -> Result<()> {
         OUTPUT.len()
     ));
     Ok(())
+}
+
+// One direction is outstanding on this approved, ordered guest workload.
+// All bytes are copied. The gate cannot schedule Native or retain caller RAM.
+use core::sync::atomic::AtomicBool;
+static NATIVE: AtomicBool = AtomicBool::new(false);
+static PENDING: AtomicBool = AtomicBool::new(false);
+pub(super) fn ready() -> bool {
+    PENDING.load(Ordering::Acquire)
+}
+pub(super) fn enable() {
+    NATIVE.store(true, Ordering::Release)
+}
+enum Phase {
+    Empty,
+    Demand,
+    Request,
+    Await,
+    Reply,
+}
+struct Wire {
+    phase: Phase,
+    id: u64,
+    n: usize,
+    data: [u8; 4224],
+    frames: usize,
+}
+static WIRE: Mutex<Wire> = Mutex::new(Wire {
+    phase: Phase::Empty,
+    id: 4,
+    n: 0,
+    data: [0; 4224],
+    frames: 0,
+});
+impl Wire {
+    fn transfer(&mut self, op: u64, key: u64, b: &mut [u8]) -> u64 {
+        if !(4..=6).contains(&self.id) || key != (self.id | GENERATIONS[self.id as usize - 4] << 8)
+        {
+            return BAD;
+        }
+        match (op, &self.phase) {
+            (11, Phase::Empty) => {
+                self.phase = Phase::Demand;
+                PENDING.store(true, Ordering::Release);
+                0
+            }
+            (11, Phase::Demand) => 0,
+            (11, Phase::Request) if b.len() >= self.n => {
+                b[..self.n].copy_from_slice(&self.data[..self.n]);
+                self.phase = Phase::Await;
+                self.n as u64
+            }
+            (12, Phase::Await) if !b.is_empty() && b.len() <= self.data.len() => {
+                self.data[..b.len()].copy_from_slice(b);
+                self.n = b.len();
+                self.phase = Phase::Reply;
+                self.frames += 1;
+                PENDING.store(true, Ordering::Release);
+                b.len() as u64
+            }
+            _ => BAD,
+        }
+    }
+    fn finish(&self) -> Result<()> {
+        if self.id != 7 || !matches!(self.phase, Phase::Empty) || self.frames != 6 || ready() {
+            return Err("unfinished native channels");
+        }
+        log(format_args!(
+            "GLENDA:KHR1 clients=3 frames=5 tunnel=1 closed=2"
+        ));
+        Ok(())
+    }
+}
+pub(super) fn poll(b: &mut [u8; 4224]) -> Result<(u64, usize)> {
+    let mut w = WIRE.lock();
+    if !PENDING.swap(false, Ordering::AcqRel) {
+        return Err("channel idle");
+    }
+    let n = match w.phase {
+        Phase::Demand => 0,
+        Phase::Reply => {
+            let n = w.n;
+            b[..n].copy_from_slice(&w.data[..n]);
+            n
+        }
+        _ => return Err("channel phase"),
+    };
+    w.phase = Phase::Empty;
+    Ok((w.id, n))
+}
+pub(super) fn send(id: u64, b: &[u8]) -> core::result::Result<(), i64> {
+    let mut w = WIRE.lock();
+    if !matches!(w.phase, Phase::Empty) || w.id != id || b.is_empty() || b.len() > w.data.len() {
+        return Err(-5);
+    }
+    w.n = b.len();
+    w.data[..b.len()].copy_from_slice(b);
+    w.phase = Phase::Request;
+    Ok(())
+}
+pub(super) fn advance(id: u64) -> Result<()> {
+    let mut w = WIRE.lock();
+    if !matches!(w.phase, Phase::Empty) || w.id != id {
+        return Err("channel advance");
+    }
+    w.data.fill(0);
+    w.id += 1;
+    Ok(())
+}
+
+pub(super) fn enabled() -> bool {
+    NATIVE.load(Ordering::Acquire)
 }

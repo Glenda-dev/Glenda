@@ -64,6 +64,9 @@ impl Rendezvous {
         }
     }
 
+    pub(super) fn unbound(&self) -> bool {
+        self.generation == 0 && self.idle()
+    }
     pub(super) fn idle(&self) -> bool {
         self.waiters.iter().all(Option::is_none)
     }

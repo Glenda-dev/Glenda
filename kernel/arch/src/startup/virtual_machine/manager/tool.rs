@@ -81,25 +81,11 @@ impl Manager {
         if self.seq != if role == 0 { 0 } else { 3 } {
             return Err("tool phase");
         }
-        let image = code(elf)?;
-        let root = tables.private_root()?;
-        let win = boot.window_bytes();
-        let direct = machine::DIRECT + pa;
-        let len = (image.len() as u64).next_multiple_of(PAGE);
-        // SAFETY: private, aligned, reserved RAM. No thread has its root yet.
-        unsafe {
-            core::ptr::write_bytes(direct as *mut u8, 0, (3 * BIG) as usize);
-            core::ptr::copy_nonoverlapping(image.as_ptr(), direct as *mut u8, image.len())
-        }
-        let layout = Layout {
-            root,
-            base: BASE,
-            physical: [pa, pa + BIG, pa + TX],
-            code: len,
-            ro: PAGE,
-            data: PAGE,
-            entry: BASE,
-        };
+        let (mapping, mut n) =
+            Mapping::load(boot, elf, pa, tables, channels::enabled() && role != 0)?;
+        let Mapping {
+            direct, root, win, ..
+        } = mapping;
         // SAFETY: all ranges are disjoint from the executable grant and stack;
         // the kernel accesses shared pages only while the sender is stopped.
         let page = |off, n| unsafe {
@@ -107,8 +93,6 @@ impl Manager {
         };
         let gna = page(GNA, PAGE);
         let rx = page(TX + win, win);
-        let mut n = Native::register(&mut INITIAL.lock(), boot, layout, rx, gna)
-            .map_err(|_| "tool register")?;
         let epoch = u64::from_le_bytes(gna[8..16].try_into().unwrap());
         let principal = n.principal();
         let mut p = Proxy::new(&n, role == 1).map_err(|_| "tool proxy")?;
@@ -138,22 +122,7 @@ impl Manager {
             }
             _ => return Err("tool identity"),
         };
-        machine::publish_code(direct, len);
-        tables.withdraw_ram(pa)?;
-        let maps = [
-            (0, len, 5),
-            (len, PAGE, 1),
-            (len + PAGE, PAGE, 3),
-            (STACK, STACK_LEN, 3),
-            (GNA, PAGE, 1),
-            (GNA + PAGE, PAGE, 3),
-            (TX, win, 3),
-            (TX + win, win, 1),
-        ];
-        for (off, size, flags) in maps {
-            tables.map(root, BASE + off, pa + off, size, USER | flags, 0)?
-        }
-        machine::activate(tables.root, tables.low);
+        mapping.publish(tables, elf)?;
         let mut frame = Frame::new(0, 0);
         let tx = page(TX, win);
         n.serve(|s| {
@@ -186,6 +155,133 @@ impl Manager {
         if !b.drained() || b.m.seq != if role == 0 { 2 } else { 3 } {
             return Err("tool unsettled");
         }
+        mapping.close(n, tables, channels::enabled() && role != 2)?;
+        if role == 0 {
+            OPEN.store(true, Ordering::Release);
+        }
+        if role == 2 {
+            OPEN.store(false, Ordering::Release);
+            CONSOLE.lock().data.fill(0)
+        }
+        log(format_args!(
+            "GLENDA:TOOL el=0 role={} principal={principal} b2={} d87={} replay={} denied={} console={} imports={} crossed={} retired=1 image={:x}",
+            label,
+            b.count,
+            b.grants,
+            b.replay,
+            b.denied,
+            b.bytes,
+            p.imported().0,
+            p.imported().1,
+            Sha256::digest(elf)
+        ));
+        Ok(())
+    }
+}
+
+mod exports;
+struct Mapping {
+    direct: u64,
+    root: u64,
+    win: u64,
+    pa: u64,
+    len: u64,
+}
+impl Mapping {
+    #[inline(never)]
+    fn load(
+        boot: &BootInfo<'_>,
+        elf: &[u8],
+        pa: u64,
+        tables: &mut Tables,
+        reuse: bool,
+    ) -> Result<(Self, Native)> {
+        let image = code(elf)?;
+        let root = tables.private_root()?;
+        let win = boot.window_bytes();
+        let direct = machine::DIRECT + pa;
+        let len = (image.len() as u64).next_multiple_of(PAGE);
+        if !reuse {
+            // SAFETY: private, aligned, reserved RAM. No thread has its root yet.
+            unsafe {
+                core::ptr::write_bytes(direct as *mut u8, 0, (3 * BIG) as usize);
+                core::ptr::copy_nonoverlapping(image.as_ptr(), direct as *mut u8, image.len())
+            }
+            machine::publish_code(direct, len);
+        }
+        let layout = Layout {
+            root,
+            base: BASE,
+            physical: [pa, pa + BIG, pa + TX],
+            code: len,
+            ro: PAGE,
+            data: PAGE,
+            entry: BASE,
+        };
+        // SAFETY: all ranges are disjoint from the executable grant and stack;
+        // the kernel accesses shared pages only while the sender is stopped.
+        let page = |off, n| unsafe {
+            core::slice::from_raw_parts_mut((direct + off) as *mut u8, n as usize)
+        };
+        let gna = page(GNA, PAGE);
+        let rx = page(TX + win, win);
+        let n = Native::register(&mut INITIAL.lock(), boot, layout, rx, gna)
+            .map_err(|_| "tool register")?;
+
+        Ok((
+            Self {
+                direct,
+                root,
+                win,
+                pa,
+                len,
+            },
+            n,
+        ))
+    }
+    fn maps(&self) -> [(u64, u64, u32); 8] {
+        let Self { len, win, .. } = *self;
+        let maps = [
+            (0, len, 5),
+            (len, PAGE, 1),
+            (len + PAGE, PAGE, 3),
+            (STACK, STACK_LEN, 3),
+            (GNA, PAGE, 1),
+            (GNA + PAGE, PAGE, 3),
+            (TX, win, 3),
+            (TX + win, win, 1),
+        ];
+
+        maps
+    }
+    fn publish(&self, tables: &mut Tables, elf: &[u8]) -> Result<()> {
+        let Self { root, pa, .. } = *self;
+        let image = code(elf)?;
+        let direct = self.direct;
+        let len = self.len;
+
+        // SAFETY: inactive, supervisor-owned NX span. All writable
+        // pages were scrubbed at the preceding TLBI. Recheck every RX
+        // byte (including padding) against the signed ELF before grant.
+        let text = unsafe { core::slice::from_raw_parts(direct as *const u8, len as usize) };
+        if !text.starts_with(image) || text[image.len()..].iter().any(|&x| x != 0) {
+            return Err("tool code changed");
+        }
+
+        tables.withdraw_ram(pa)?;
+        let maps = self.maps();
+        for (off, size, flags) in maps {
+            tables.map(root, BASE + off, pa + off, size, USER | flags, 0)?
+        }
+        machine::activate(tables.root, tables.low);
+
+        Ok(())
+    }
+    fn close(self, n: Native, tables: &mut Tables, keep: bool) -> Result<()> {
+        let maps = self.maps();
+        let Self {
+            direct, root, pa, ..
+        } = self;
         machine::retire_user(root, tables.low);
         for (off, size, flags) in maps {
             for j in (off..off + size).step_by(PAGE as usize) {
@@ -207,27 +303,10 @@ impl Manager {
         n.retire(&mut INITIAL.lock()).map_err(|_| "tool retire")?;
         tables.map(tables.root, direct, pa, BIG, 3, 0)?;
         machine::activate(tables.root, tables.low);
+        let skip = if keep { self.len } else { 0 };
         // SAFETY: all mappings and the native window lease have retired.
-        unsafe { core::ptr::write_bytes(direct as *mut u8, 0, (3 * BIG) as usize) }
-        if role == 0 {
-            OPEN.store(true, Ordering::Release);
-        }
-        if role == 2 {
-            OPEN.store(false, Ordering::Release);
-            CONSOLE.lock().data.fill(0)
-        }
-        log(format_args!(
-            "GLENDA:TOOL el=0 role={} principal={principal} b2={} d87={} replay={} denied={} console={} imports={} crossed={} retired=1 image={:x}",
-            label,
-            b.count,
-            b.grants,
-            b.replay,
-            b.denied,
-            b.bytes,
-            p.imported().0,
-            p.imported().1,
-            Sha256::digest(elf)
-        ));
+        unsafe { core::ptr::write_bytes((direct + skip) as *mut u8, 0, (3 * BIG - skip) as usize) }
+
         Ok(())
     }
 }
