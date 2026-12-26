@@ -55,7 +55,7 @@ class ReplayTests(unittest.TestCase):
             record(self, "sync")
 
     def capture(self):
-        raw = b"GLENDA:ENTRY\npid=1 kind=2 path=/lib/ld-musl-riscv64.so.1 detail=\n/ # "
+        raw = f"GLENDA:ENTRY\npid=1 kind=2 path=/lib/ld-musl-{self.arch}.so.1 detail=\n/ # ".encode()
         inputs, rows = [], []
         for i, (cmd, rc, out) in enumerate(self.lines):
             tag = f"G_{i:010x}"
@@ -198,6 +198,10 @@ class ReplayTests(unittest.TestCase):
     def test_duplicate_json_field(self):
         with self.assertRaises(RuntimeError):
             audit.unique([("exit", 1), ("exit", 0)])
+
+
+class LoongArchReplayTests(ReplayTests):
+    arch = "loongarch64"
 
 
 if __name__ == "__main__":

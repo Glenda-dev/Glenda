@@ -201,7 +201,7 @@ def boot(arch, root, disk, apps, report, first):
         path = "/usr/bin/" + ("sqlite3" if app == "sqlite" else app)
         binary = inspect(disk, path)
         require(binary.startswith(b"\x7fELF\x02\x01") and
-                struct.unpack_from("<H", binary, 18)[0] == {"aarch64": 183, "riscv64": 243, "x86_64": 62}[arch] and
+                struct.unpack_from("<H", binary, 18)[0] == {"aarch64": 183, "riscv64": 243, "x86_64": 62, "loongarch64": 258}[arch] and
                 f"/lib/ld-musl-{arch}.so.1".encode() in binary, "unexpected dynamic ELF " + path)
         hashes[path] = sha256(binary).hexdigest()
     require(report.setdefault("elf", hashes) == hashes, "installed ELF changed")
@@ -241,7 +241,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("label", type=lambda x: x if re.fullmatch("[a-z0-9-]+", x) else parser.error("label"))
     parser.add_argument("--image", type=Path, default=IMAGE)
-    parser.add_argument("--arch", nargs="+", choices=("aarch64", "riscv64", "x86_64"), default=["aarch64", "riscv64"])
+    parser.add_argument("--arch", nargs="+", choices=("aarch64", "riscv64", "x86_64", "loongarch64"), default=["aarch64", "riscv64"])
     parser.add_argument("--apps", nargs="+", choices=APPS, default=APPS)
     args = parser.parse_args()
     IMAGE = args.image.resolve()

@@ -18,6 +18,7 @@ else:
 from console import PLATFORMS, TARGET, TRACE, check_fixture_fsck, clean, clean_interval, command_interval, digest, require
 
 ARCHES = {"aarch64": 183, "riscv64": 243, "x86_64": 62}
+MACHINES = {**ARCHES, "loongarch64": 258}
 PHASES = ("install", "reboot")
 PAYLOAD = (run.PAYLOAD + "\n").encode()
 HASH = r"[0-9a-f]{64}"
@@ -193,7 +194,7 @@ def boot(folder, arch, phase, image, manifest, report):
     raw = (directory / "serial.log").read_bytes()
     cmd = launch["command"]
     require(cmd.count("-cpu") == 1 and cmd[cmd.index("-cpu")+1] ==
-            {"aarch64": "cortex-a72", "riscv64": "rv64", "x86_64": "max"}[arch], "wrong CPU")
+            {"aarch64": "cortex-a72", "riscv64": "rv64", "x86_64": "max", "loongarch64": "la464"}[arch], "wrong CPU")
     require(launch["arch"] == arch and launch["uefi"] == PLATFORMS[arch][1]
             and launch["image"] == report["image"] and launch["manifest"] == manifest
             and launch["layer"] == report["initial" if first else "install_disk"]
@@ -231,7 +232,7 @@ def check_disk(disk, arch, report):
     for app in run.APPS:
         path = "/usr/bin/" + ("sqlite3" if app == "sqlite" else app)
         binary = run.inspect(disk, path)
-        require(binary.startswith(b"\x7fELF\x02\x01") and int.from_bytes(binary[18:20], "little") == ARCHES[arch]
+        require(binary.startswith(b"\x7fELF\x02\x01") and int.from_bytes(binary[18:20], "little") == MACHINES[arch]
                 and f"/lib/ld-musl-{arch}.so.1".encode() in binary, "wrong dynamic ELF")
         hashes[path] = sha256(binary).hexdigest()
     require(hashes == report["elf"], "wrong installed ELF digest")
@@ -266,17 +267,18 @@ def check(root, arch, image, identity, manifest):
                 boots=boots, final_fsck=0, **repository_fields(report))
 
 
-def summary(root, image, revision):
+def summary(root, image, revision, loongarch64=False):
+    arches = MACHINES if loongarch64 else ARCHES
     require(re.fullmatch("[a-f0-9]{40}", revision), "expected full revision")
     runner = sp.check_output(["git", "show", revision + ":tests/apps/run.py"], cwd=TARGET.parent)
     require(sha256(runner).hexdigest() == digest(Path(run.__file__)), "wrong command model revision")
-    require({p.name for p in root.iterdir() if p.is_dir()} == set(ARCHES), "unexpected architecture set")
+    require({p.name for p in root.iterdir() if p.is_dir()} == set(arches), "unexpected architecture set")
     identity, manifest = digest(image / "glenda.img"), digest(image / "boot.index")
-    results = {a: check(root.resolve(), a, image.resolve(), identity, manifest) for a in ARCHES}
+    results = {a: check(root.resolve(), a, image.resolve(), identity, manifest) for a in arches}
     layers = [h for row in results.values() for h in (row["source_sha256"], row["initial_sha256"],
               *(boot["layer_sha256"] for boot in row["boots"].values()))]
     serials = {b["serial_sha256"] for row in results.values() for b in row["boots"].values()}
-    require(len(set(layers)) == 12 and len(serials) == 6, "duplicate evidence")
+    require(len(set(layers)) == 4*len(arches) and len(serials) == 2*len(arches), "duplicate evidence")
     return dict(status="pass", revision=revision, runner_sha256=sha256(runner).hexdigest(), image_sha256=identity,
                 manifest_sha256=manifest, alpine="3.25.1", payload_sha256=sha256(PAYLOAD).hexdigest(),
                 checks_per_boot=dict(jq_sum=11, jq_max="b", bzip2_roundtrip=True, sqlite_count_sum=[2, 11],
@@ -290,4 +292,5 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("--image", type=Path, required=True)
     parser.add_argument("--revision", required=True)
+    parser.add_argument("--loongarch64", action="store_true", help="require all four architectures")
     print(json.dumps(summary(**vars(parser.parse_args())), indent=2))
