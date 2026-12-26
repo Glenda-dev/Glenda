@@ -67,10 +67,6 @@ type transferName struct {
 	purpose uint16
 }
 
-func nameOf(f Frame, t Transfer) transferName {
-	return transferName{f.SID, f.Op, t.Context, t.Index, t.Purpose}
-}
-
 type reservation struct {
 	token    Token
 	request  Transfer
@@ -112,19 +108,20 @@ func (s *reservation) name() transferName {
 // an index once there are enough keys for a scan to become expensive.
 const shortHistory = 8
 
-func (r *receiver) find(name transferName) *reservation {
+func (r *receiver) find(f *Frame, t *Transfer) *reservation {
 	if r.byName != nil {
-		return r.byName[name]
+		return r.byName[transferName{f.SID, f.Op, t.Context, t.Index, t.Purpose}]
 	}
 	for _, s := range r.records {
-		if s.name() == name {
+		if s.sid == f.SID && s.op == f.Op && s.request.Purpose == t.Purpose &&
+			s.request.Index == t.Index && s.request.Context == t.Context {
 			return s
 		}
 	}
 	return nil
 }
 
-func (r *receiver) add(name transferName, entry reservation, limit int) Token {
+func (r *receiver) add(entry reservation, limit int) Token {
 	n := len(r.records)
 	if n == 0 {
 		var nonce [8]byte
@@ -157,7 +154,7 @@ func (r *receiver) add(name transferName, entry reservation, limit int) Token {
 	s.token.Generation = r.base + uint64(len(r.records))
 	r.records = append(r.records, s)
 	if r.byName != nil {
-		r.byName[name] = s
+		r.byName[s.name()] = s
 	}
 	r.used += s.request.Bytes
 	return s.token
@@ -198,8 +195,7 @@ func (a *Association) bulk(lane uint8, f Frame) ([]byte, int32) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		reply := make([]byte, 16)
-		name := nameOf(f, req)
-		if s := r.find(name); s != nil {
+		if s := r.find(&f, &req); s != nil {
 			if req != s.request || s.internal != f.Internal || source != s.source || expected != s.expected {
 				return nil, Conflict
 			}
@@ -213,35 +209,18 @@ func (a *Association) bulk(lane uint8, f Frame) ([]byte, int32) {
 				if s.phase != 1 || s.target == nil {
 					return nil, -6
 				}
-				b, _ := s.target.Window().MarshalBinary()
+				w := s.target.Window()
+				b, err := w.MarshalBinary()
+				if err != nil || w.Bytes != req.Bytes {
+					s.phase = 5
+					return nil, -21
+				}
 				reply = append(reply, b...)
 			}
 			putToken(reply, s.token)
 			return reply, 0
 		}
-		// Keep terminal tombstones until association shutdown. Never issue a
-		// second staging area because a RELEASE reply was lost.
-		if len(r.records) >= a.cfg.MaxTransfers || req.Bytes > a.cfg.MaxStaging-r.used || req.Bytes > uint64(^uint(0)>>1) {
-			return nil, -9
-		}
-		s := reservation{request: req, expected: expected, sid: f.SID, op: f.Op, internal: f.Internal, phase: 1, source: source}
-		if req.Mode == 2 {
-			target, e := d.ExposeWrite(int(req.Bytes))
-			if e != nil {
-				return nil, statusOf(e)
-			}
-			s.target = target
-			window, err := target.Window().MarshalBinary()
-			if err != nil || target.Window().Bytes != req.Bytes {
-				target.Revoke()
-				return nil, -21
-			}
-			reply = append(reply, window...)
-		} else {
-			s.data = make([]byte, req.Bytes)
-		}
-		putToken(reply, r.add(name, s, a.cfg.MaxTransfers))
-		return reply, 0
+		return a.allocate(&f, req, source, expected, d, reply)
 	}
 	if len(b) < 16 {
 		return nil, -7
@@ -337,6 +316,41 @@ func (a *Association) bulk(lane uint8, f Frame) ([]byte, int32) {
 	}
 	return nil, -2
 }
+
+// allocate runs with the receiver locked after an authorized BEGIN miss.
+func (a *Association) allocate(f *Frame, req Transfer, source Window, expected [32]byte, d Staging, reply []byte) ([]byte, int32) {
+	r := &a.inbound
+	// Keep terminal tombstones until association shutdown. Never issue a
+	// second staging area because a RELEASE reply was lost.
+	if len(r.records) >= a.cfg.MaxTransfers || req.Bytes > a.cfg.MaxStaging-r.used || req.Bytes > uint64(^uint(0)>>1) {
+		return nil, -9
+	}
+	s := reservation{request: req, expected: expected, sid: f.SID, op: f.Op, internal: f.Internal, phase: 1, source: source}
+	if req.Mode == 2 {
+		target, e := d.ExposeWrite(int(req.Bytes))
+		if e != nil {
+			return nil, statusOf(e)
+		}
+		s.target = target
+		w := target.Window()
+		window, err := w.MarshalBinary()
+		if err != nil || w.Bytes != req.Bytes {
+			// Failed revocation leaves the device holding a live grant.
+			// Charge and quarantine it even though BEGIN returned no token.
+			if _, revokeErr := target.Revoke(); revokeErr != nil {
+				s.phase = 5
+				r.add(s, a.cfg.MaxTransfers)
+			}
+			return nil, -21
+		}
+		reply = append(reply, window...)
+	} else {
+		s.data = make([]byte, req.Bytes)
+	}
+	putToken(reply, r.add(s, a.cfg.MaxTransfers))
+	return reply, 0
+}
+
 func (r *receiver) drop(s *reservation) {
 	clear(s.data)
 	s.data = nil
@@ -485,7 +499,7 @@ func (a *Association) TakeSealed(parent Frame, req Transfer) (Token, []byte, err
 	if a.ctx.Err() != nil {
 		return Token{}, nil, ErrClosed
 	}
-	if s := r.find(nameOf(parent, req)); s != nil && s.request == req && s.internal == parent.Internal && s.phase == 2 {
+	if s := r.find(&parent, &req); s != nil && s.request == req && s.internal == parent.Internal && s.phase == 2 {
 		s.phase = 3
 		return s.token, s.data, nil
 	}

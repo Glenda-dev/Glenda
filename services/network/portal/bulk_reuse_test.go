@@ -101,3 +101,65 @@ func TestSealedLookupAfterHistoryPromotion(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A device that cannot withdraw an incomplete WRITE registration. Only the
+// methods used during BEGIN can run on this test double.
+type incompleteRegistration struct {
+	QueuePair
+	Staging
+	window           Window
+	exposed, revoked int
+}
+
+func (d *incompleteRegistration) ExposeWrite(int) (Registration, error) {
+	d.exposed++
+	return d, nil
+}
+func (d *incompleteRegistration) Window() Window { return d.window }
+func (d *incompleteRegistration) Revoke() ([]byte, error) {
+	d.revoked++
+	return nil, ErrClosed
+}
+
+func TestUncertainRegistrationStaysCharged(t *testing.T) {
+	a := receiverFixture(4)
+	d := &incompleteRegistration{window: Window{Address: 4096, Bytes: 2048, RKey: 2}}
+	a.cfg.Profile = 1
+	a.lanes[BusinessLane] = &lane{rc: d}
+	req := Transfer{Purpose: 4, Mode: 2, Bytes: 4096, Context: ID{1, 1}}
+	f := Frame{Kind: Bulk, Internal: true, Method: Begin, Op: Op{1, 1}, Remaining: Unlimited, Body: req.encode()}
+	for range 2 {
+		if raw, st := a.bulk(BusinessLane, f); st != -21 || len(raw) != 0 {
+			t.Fatal("uncertain registration published", st)
+		}
+	}
+	if d.exposed != 1 || d.revoked != 1 || a.inbound.used != req.Bytes || len(a.inbound.free) != 0 {
+		t.Fatal("released unverified capacity")
+	}
+	f.Op.Serial++
+	if _, st := a.bulk(BusinessLane, f); st != -9 || d.exposed != 1 {
+		t.Fatal("capacity was regranted", st)
+	}
+}
+
+func TestDuplicateBeginCannotPublishInvalidWindow(t *testing.T) {
+	a := receiverFixture(4)
+	d := &incompleteRegistration{window: Window{Address: 4096, Bytes: 4096, RKey: 2}}
+	a.cfg.Profile = 1
+	a.lanes[BusinessLane] = &lane{rc: d}
+	req := Transfer{Purpose: 4, Mode: 2, Bytes: 4096, Context: ID{1, 1}}
+	f := Frame{Kind: Bulk, Internal: true, Method: Begin, Op: Op{1, 1}, Remaining: Unlimited, Body: req.encode()}
+	raw, st := a.bulk(BusinessLane, f)
+	if st != 0 || len(raw) != 40 {
+		t.Fatal(st)
+	}
+	d.window.Bytes--
+	if r, status := a.bulk(BusinessLane, f); status != -21 || len(r) != 0 {
+		t.Fatal("invalid window was returned", status)
+	}
+	d.window.Bytes++
+	f.Method, f.Body = Release, raw[:16]
+	if _, status := a.bulk(BusinessLane, f); status != -21 || a.inbound.used != req.Bytes {
+		t.Fatal("unproved reuse", status)
+	}
+}
