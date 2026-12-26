@@ -49,6 +49,7 @@
 | [3bd6eca](https://github.com/Glenda-dev/Glenda/commit/3bd6eca3558dbdc89593c9bd4f3ceb9123732291) | [63/63](acceptance/3bd6eca3558d/main-public.json) | [30/30](acceptance/3bd6eca3558d/supplement-public.json) | 812,605 | `345575d3da40` |
 | [b7b50b5](https://github.com/Glenda-dev/Glenda/commit/b7b50b5aadebe64c69b9a794e846cd69b523bb31) | [63/63](acceptance/b7b50b5aadeb/main-public.json) | [30/30](acceptance/b7b50b5aadeb/supplement-public.json) | 812,278 | `79d2a107887e` |
 | [1452272](https://github.com/Glenda-dev/Glenda/commit/145227241f1e5c126402d09f909605868aa33031) | [63/63](acceptance/145227241f1e/main-public.json) | [30/30](acceptance/145227241f1e/supplement-public.json) | 812,293 | `07e93e4b67fc` |
+| [891acd1](https://github.com/Glenda-dev/Glenda/commit/891acd1e9e58e89144a39ba9208b80164d9bf02e) | [63/63](acceptance/891acd1e9e58/main-public.json) | [30/30](acceptance/891acd1e9e58/supplement-public.json) | 801,344 | `df9223a71f15` |
 
 `b7b50b5` 在 2026-12-26 的完整批次中，ARM64、RV64、AMD64 分别记录 270,602、269,370、272,306 次系统调用返回。主验收的原始索引摘要为 `55e6ea08798c0e7a08565a0000698474f9aa32d3203829877e721d054ea31869`。重新验签并重放后，主报告和补充报告的 SHA-256 分别为 `9c1c20b5b859c6d3dae4cddac8ae78d29482d237ae1d882799d800f5cafffb94` 和 `30d210a744efe16d4f01675d18345210ee0a4b057706e5bef3534997b7b581e9`。
 
@@ -69,6 +70,8 @@
 `7ea7bda` 的[本机 SSH 试用包](../../target/bundles/glenda-alpine-3.25.1-c1ee02e7f2a4.tar.zst)使用 [7f4f50a 的打包器](https://github.com/Glenda-dev/Glenda/commit/7f4f50a)，未重建已验收的启动盘和初始卷。归档 SHA-256 为 `ccdc931d57bed907d0df1616ae5a48b522e04ecbf0a83e2d3316348f2bd9ff81`。三个目标均从解压目录验证了串口、SSH 伪终端退出码 23、1,024 字节二进制传输、分离标准输出和错误输出、远程命令退出码 37 及临时密钥清理。篡改离线包后，宿主预检和来宾 apk 验签分别拒绝安装。归档沿用上述私有分发限制，未包含后续 PostgreSQL 所需的共享 futex 修复。
 
 `cd8c809` 的[本机 SSH 试用包](../../target/bundles/glenda-alpine-3.25.1-cf84aac86dee.tar.zst)的 SHA-256 为 `c5e000ebee94a52f125c2320ae3125adb0437b56679767053568635d77733594`。从重新解压的只读输入分别运行三个目标，重复了串口、SSH、二进制传输、退出码、两层坏包拒绝和清理检查。离线包供来宾安装 Dropbear，PostgreSQL 从签名的 Alpine 仓库另装。与同盘 [PostgreSQL 验收](../../tests/apps/postgres.md)的 18 次应用引导分开计数。
+
+提交 `891acd1` 的同一张通用盘通过三架构[常用应用](acceptance/891acd1e9e58/apps.json)的 6 次启动和 237 条命令检查，并记录了 [585 个性能样本](acceptance/891acd1e9e58/bench.json)。独立的[应用与 ABI 检查](acceptance/891acd1e9e58/web.json)覆盖 Python、nginx 静态文件、Node.js、OpenSSH 和系统调用。首轮 RV64 更新官方索引连续三次遭遇 TLS 中断，未计入通过数。重跑从新卷开始，18 次启动完成并离线重放。以上工作量均与 63 次主验收和 30 次补充分开计算。
 
 ## 复现和独立复核
 
