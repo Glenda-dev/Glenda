@@ -35,3 +35,23 @@ python3 -B tests/debian/loopback.py \
 ## LoongArch64 补充验收
 
 按[制卷说明](../../tools/debian/README.md)准备独立的 Debian forky/testing 卷。将首个参数设为 `loongarch64`，并指定对应的服务卷和四架构启动镜像。该模式要求 loong64、ELF 258、LP64D 动态加载器和 forky 清单，`--live` 校验 forky 源与签名正文中的发行代号。三架构 trixie 的命令和回放格式保持不变。
+
+## 四架构 Debian 实测汇总
+
+[脱敏结果](../../docs/implementation/debian-four.json)覆盖同一通用镜像上的四份配置卷。ARM64、RV64 和 x86_64 使用 Debian 13.8 trixie、glibc 2.41，LoongArch64 使用 Debian testing 的 forky/sid、glibc 2.44。各源卷均已配置 149 个包。每个架构在第一阶段通过 46 项检查，随后在同一工作卷上启动原生 init，经 getty 登录并通过 20 项检查。合计 264 项，包含预期返回错误的反例。
+
+每份记录均包含从 deb.debian.org 实际下载对应发行版 InRelease 的 TLS、HTTP 和 sqv 结果。汇总器还会校对已归档文件的长度、摘要、发行版和架构索引摘要，并调用宿主 gpgv 验签。APT 使用本地 hello.deb 和空软件源安装，重启后重新查询、运行 hello 并执行 dpkg 审计。联网验证的范围是仓库元数据，未验证在线安装。
+
+两阶段均未命中已知启动错误。第二阶段每个架构都记录了一次 mtab 兼容链接提示和两次 vt100 setterm 提示。串口还记录了 ENOSYS，ARM64 和 RV64 为 219、428、430，LoongArch64 多出 457，x86_64 为 250、428、430。原始系统调用编号按实际架构保留。
+
+在仓库根目录运行以下命令，使用已保存的私有报告、镜像和卷离线核对公开文件。该流程不启动虚拟机。
+
+```sh
+python3 -B tests/debian/test_summary.py
+python3 -B tests/debian/summary.py \
+  --image target/selfhost-dev/deb41q22 --disks target/debian/portable \
+  --added target/reports/launch40/xtDeb41b/added \
+  --verify docs/implementation/debian-four.json
+```
+
+`--added` 读取四个以架构名和连字符开头的目录，每行一个。脚本固定核对本轮四份 report.json 的 SHA-256。下一轮可以改用四组 `--report ARCH DIR SHA256`，分别提供四个架构和独立保留的私有报告摘要，再将 `--verify` 改为 `--output` 指定新文件。源卷目录按 `ARCH/system.ext4` 与相邻的 system 证据组织，归档 InRelease 必须与实测下载相符。请保留原始 A/B 记录和三份 fsck 记录用于复验，只发布汇总 JSON。
