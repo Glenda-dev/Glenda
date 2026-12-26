@@ -3,6 +3,9 @@ set -eu
 set -o pipefail
 export LC_ALL=C
 cd /root
+arch=$(uname -m)
+samples="dynamic static direct"
+if test "$arch" != loongarch64; then samples="$samples tiny"; fi
 case "$1" in
 install)
     apk verify /opt/apk/*/*/APKINDEX.tar.gz /opt/apk/*/*/*.apk
@@ -44,9 +47,13 @@ ASM
     gcc -static -o static main.o libanswer.a
     ld.bfd -o direct -dynamic-linker "/lib/ld-musl-$(uname -m).so.1" \
         /usr/lib/crt1.o /usr/lib/crti.o main.o libanswer.a -lc /usr/lib/crtn.o
-    tcc -c add.c -o tiny.o
-    gcc -pie -o tiny main.o tiny.o tag.o
-    for sample in dynamic static direct tiny; do
+    if test "$arch" = loongarch64; then
+        echo unavailable-tcc
+    else
+        tcc -c add.c -o tiny.o
+        gcc -pie -o tiny main.o tiny.o tag.o
+    fi
+    for sample in $samples; do
         result=$(./"$sample")
         test "$result" = 'Alpine-link 42'
         echo "linked-$sample"
@@ -112,7 +119,9 @@ C
     ./trace "$(awk '$3=="main" {print $1}' symbols)" "$(awk '$3=="answer" {print $1}' symbols)" >gmon.out
     gprof -q dynamic gmon.out > profile
     grep -E '7.*answer' profile
-    if test "$(uname -m)" != riscv64; then
+    if test "$arch" = riscv64 || test "$arch" = loongarch64; then
+        echo unavailable-dwp
+    else
         gcc -gdwarf-4 -gsplit-dwarf -c add.c -o split.o
         dwp split.dwo -o bundle.dwp
         readelf -SW bundle.dwp | grep '.debug_info.dwo'
@@ -167,7 +176,7 @@ negative)
     ;;
 reboot)
     cd sample
-    for sample in dynamic static direct tiny with-debuglink; do
+    for sample in $samples with-debuglink; do
         result=$(./"$sample")
         test "$result" = 'Alpine-link 42'
     done

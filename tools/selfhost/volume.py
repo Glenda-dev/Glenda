@@ -62,8 +62,12 @@ def mirror(repo, arch, root, apk, *, linux=False):
 
 
 def inspect(disk, root, args):
+    inspect_bytes(disk, root, args.size << 30)
+
+
+def inspect_bytes(disk, root, size_bytes):
     run("e2fsck", "-fn", disk, stderr=subprocess.STDOUT)
-    require(disk.stat().st_size == args.size << 30, "wrong volume size")
+    require(disk.stat().st_size == size_bytes, "wrong volume size")
     def debug(command):
         return run("debugfs", "-R", command, disk, stderr=subprocess.PIPE)
     for path in ("etc/inittab", "lib/apk/db/installed", "opt/apk/packages.txt"):
