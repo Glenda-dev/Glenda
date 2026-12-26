@@ -1,15 +1,12 @@
-use core::{
-    arch::{
-        asm, naked_asm,
-        x86_64::{__cpuid, _rdtsc},
-    },
-    ptr, slice,
+use core::arch::{
+    asm, naked_asm,
+    x86_64::{__cpuid, _rdtsc},
 };
 use glenda_loader::{
     Result, amd64,
     platform::{Isa, Platform},
 };
-use r_efi::{efi, protocols::pci_io as pci};
+use r_efi::efi;
 
 #[path = "processors.rs"]
 mod processors;
@@ -61,79 +58,6 @@ pub fn cpu(services: &efi::BootServices) -> Result<(u64, u64, u8)> {
     Ok((u64::from(bsp), elapsed * 100, width.min(48)))
 }
 
-fn devices(services: &efi::BootServices) -> Result<[Option<u64>; 2]> {
-    let mut result = [None; 2];
-    let mut guid = pci::PROTOCOL_GUID;
-    let mut count = 0;
-    let mut list = ptr::null_mut();
-    // SAFETY: The firmware owns the protocol handles. Each out pointer refers
-    // to a local value of the size specified by EFI_PCI_IO_PROTOCOL.
-    unsafe {
-        if (services.locate_handle_buffer)(
-            efi::BY_PROTOCOL,
-            &mut guid,
-            ptr::null_mut(),
-            &mut count,
-            &mut list,
-        )
-        .is_error()
-            || list.is_null()
-            || count > 4096
-        {
-            return Err("PCI discovery failed");
-        }
-        for &handle in slice::from_raw_parts(list, count) {
-            let mut interface = ptr::null_mut();
-            if (services.handle_protocol)(handle, &mut guid, &mut interface).is_error()
-                || interface.is_null()
-            {
-                return Err("PCI protocol unavailable");
-            }
-            let io = interface.cast::<pci::Protocol>();
-            let (mut seg, mut bus, mut dev, mut fun) = (0, 0, 0, 0);
-            if ((*io).get_location)(io, &mut seg, &mut bus, &mut dev, &mut fun).is_error() {
-                return Err("invalid PCI location");
-            }
-            if (seg, bus, fun) != (0, 0, 0) || !matches!(dev, 4 | 5) {
-                continue;
-            }
-            let mut config = [0u8; 256];
-            if ((*io).pci.read)(
-                io,
-                pci::WIDTH_UINT8,
-                0,
-                config.len(),
-                config.as_mut_ptr().cast(),
-            )
-            .is_error()
-            {
-                return Err("PCI config read failed");
-            }
-            let expected = if dev == 4 { 0x1042 } else { 0x1041 };
-            let base = amd64::bar4(&config, expected)?;
-            if result[dev - 4].replace(base).is_some() {
-                return Err("duplicate PCI slot");
-            }
-            // Decode memory, allow bus mastering and suppress legacy INTx.
-            // Both drivers poll their private split queues.
-            let mut command = u16::from_le_bytes([config[4], config[5]]) | 0x406;
-            if ((*io).pci.write)(
-                io,
-                pci::WIDTH_UINT16,
-                4,
-                1,
-                ptr::from_mut(&mut command).cast(),
-            )
-            .is_error()
-            {
-                return Err("PCI command rejected");
-            }
-        }
-        (services.free_pool)(list.cast());
-    }
-    Ok(result)
-}
-
 fn local_apic(pa_bits: u8) -> Result<Option<u64>> {
     // SAFETY: The BSP is in ring zero. Check the CPUID APIC feature before
     // accessing IA32_APIC_BASE. Leave the firmware-selected mode unchanged.
@@ -167,7 +91,7 @@ pub fn platform<'a>(
             gic: None,
             diagnostic_mmio: None,
             resident_rtc: None,
-            pci: devices(services)?,
+            pci: crate::uefi::devices(services)?,
             local_apic,
         },
         rsdp,

@@ -163,7 +163,7 @@ def topology(disk, arches):
     """Boot the unmodified universal disk with no root data device."""
     with tempfile.TemporaryDirectory(dir=TARGET) as directory:
         for arch in arches:
-            for cpus in ((1, 4, 8) if arch == "x86_64" else (1, 8)):
+            for cpus in {"x86_64": (1, 4, 8), "loongarch64": (1,)}.get(arch, (1, 8)):
                 log = log_path(arch, f"cpus-{cpus}")
                 cmd = firmware(arch, disk, Path(directory), cpus)
                 if arch == "x86_64" and cpus == 4:
@@ -185,7 +185,7 @@ def check_rejected(log, label, expected, state="replay"):
 
 def reject(arch, disk, tmp, label, expected):
     log = log_path(arch, f"reject-{label}")
-    cmd = firmware(arch, disk, tmp, 4)
+    cmd = firmware(arch, disk, tmp, 1 if arch == "loongarch64" else 4)
     # Keep the negative tests deterministic. RV64 EDK II has occasionally
     # stopped in its boot menu under MTTCG before reaching either loader.
     # Normal boots and topology() continue to use concurrent vCPUs.

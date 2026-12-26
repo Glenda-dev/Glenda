@@ -8,6 +8,7 @@ flags=()
 case "$arch" in
     x86_64) triple=x86_64-unknown-none; flags=(-mno-red-zone -mgeneral-regs-only) ;;
     aarch64) triple=aarch64-unknown-none-softfloat; flags=(-mgeneral-regs-only) ;;
+    loongarch64) triple=loongarch64-unknown-none-softfloat; flags=(-mabi=lp64s -msoft-float) ;;
     riscv64) triple=riscv64imac-unknown-none-elf; flags=(-march=rv64imac -mabi=lp64) ;;
     *) exit 2 ;;
 esac

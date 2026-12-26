@@ -46,13 +46,15 @@ struct Qtest {
   void write32(unsigned offset, uint32_t value) { store(offset, value); }
 };
 
-static void configure(Qtest bar) {
-  // Q35 slot 4, PCI function 0, with the CPU stopped before OVMF.
-  auto read = [](unsigned off) {
+static void configure(Qtest bar, bool ecam) {
+  // Slot 4 function 0, Q35 config ports or LoongArch virt ECAM.
+  auto read = [ecam](unsigned off) {
+    if (ecam) return Qtest::command("readl", 0x20020000 + off);
     Qtest::command("outl", 0xcf8, 0x80002000 + off);
     return Qtest::command("inl", 0xcfc);
   };
-  auto write = [](unsigned off, unsigned value) {
+  auto write = [ecam](unsigned off, unsigned value) {
+    if (ecam) { Qtest::command("writel", 0x20020000 + off, value); return; }
     Qtest::command("outl", 0xcf8, 0x80002000 + off);
     Qtest::command("outl", 0xcfc, value);
   };
@@ -78,7 +80,7 @@ static void configure(Qtest bar) {
   write(4, 0x406);
 }
 
-template <class IO> void exercise(IO io, const char *path, uint64_t ram) {
+template <class IO> void exercise(IO io, const char *path, uint64_t ram, unsigned skip = 0) {
   // Wait for QEMU to create the RAM backend before opening it.
   assert(io.read32(8) == 2);
   constexpr unsigned offset = 16 << 20;
@@ -86,8 +88,8 @@ template <class IO> void exercise(IO io, const char *path, uint64_t ram) {
   int fd = open(path, O_RDWR);
   assert(fd >= 0);
   constexpr size_t span = 4096 + Resident<IO>::windowBytes;
-  void *mapping =
-      mmap(nullptr, span, PROT_READ | PROT_WRITE, MAP_SHARED, fd, offset);
+  // LoongArch virt maps the first 256 MiB low and the rest above 2 GiB.
+  void *mapping = mmap(nullptr, span, PROT_READ | PROT_WRITE, MAP_SHARED, fd, offset + skip);
   assert(mapping != MAP_FAILED);
   close(fd);
   static_assert(sizeof(Memory) <= 4096 && offsetof(Memory, ring) == 0);
@@ -191,9 +193,10 @@ int main(int argc, char **argv) {
   assert(argc == 5);
   Qtest io{unsigned(std::strtoul(argv[2], nullptr, 0))};
   auto ram = std::strtoull(argv[3], nullptr, 0);
-  if (!std::strcmp(argv[4], "x86_64")) {
-    configure(io);
-    exercise(virtio::PciIo<2, Qtest>(io), argv[1], ram);
+  const bool ecam = !std::strcmp(argv[4], "loongarch64");
+  if (ecam || !std::strcmp(argv[4], "x86_64")) {
+    configure(io, ecam);
+    exercise(virtio::PciIo<2, Qtest>(io), argv[1], ram, ecam ? 256 << 20 : 0);
   } else {
     exercise(io, argv[1], ram);
   }

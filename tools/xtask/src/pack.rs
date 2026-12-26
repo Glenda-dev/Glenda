@@ -27,9 +27,10 @@ pub fn publish(mut plan: Plan, mode: Option<Mode>, offline: bool) -> Result<()> 
         );
         ensure!(
             m.modes == [Mode::Kernel]
-                && m.targets
-                    .iter()
-                    .all(|isa| matches!(isa, Isa::Riscv64 | Isa::Aarch64 | Isa::X86_64)),
+                && m.targets.iter().all(|isa| matches!(
+                    isa,
+                    Isa::Riscv64 | Isa::Aarch64 | Isa::X86_64 | Isa::Loongarch64
+                )),
             "{name} has unsupported targets or modes"
         );
     }
@@ -38,7 +39,7 @@ pub fn publish(mut plan: Plan, mode: Option<Mode>, offline: bool) -> Result<()> 
     let rev = stage(3, build::resolve(&plan, offline))?;
     let mut all = BTreeMap::<String, BTreeMap<Isa, Vec<u8>>>::new();
     let selected = plan.config.modules.clone();
-    for isa in [Isa::Aarch64, Isa::Riscv64, Isa::X86_64] {
+    for isa in [Isa::Aarch64, Isa::Riscv64, Isa::X86_64, Isa::Loongarch64] {
         plan.config.product.targets = [isa];
         plan.config.modules = selected.clone();
         plan.config

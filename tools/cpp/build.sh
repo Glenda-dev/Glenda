@@ -6,6 +6,7 @@ export LC_ALL=C
 case "$1" in
     x86_64) machine="Advanced Micro Devices X86-64" ;;
     aarch64) machine=AArch64 ;;
+    loongarch64) machine=LoongArch ;;
     riscv64) machine=RISC-V ;;
     *) exit 2 ;;
 esac

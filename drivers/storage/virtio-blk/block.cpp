@@ -4,7 +4,7 @@
 #include <virtio/pci.hpp>
 
 namespace virtio::block {
-#if !__STDC_HOSTED__ && defined(__x86_64__)
+#if !__STDC_HOSTED__ && (defined(__x86_64__) || defined(__loongarch64))
 using BlockIo = PciIo<2>;
 constexpr uintptr_t registers = 0xffffffffe1c00000ull;
 #else
@@ -104,7 +104,7 @@ Result Queue::poll(uint64_t epoch, uint64_t &cookie) {
                        : Result::unsupported;
 }
 
-#if !__STDC_HOSTED__ && (defined(__x86_64__) || defined(__aarch64__) ||        \
+#if !__STDC_HOSTED__ && ((defined(__x86_64__) || defined(__loongarch64)) || defined(__aarch64__) ||        \
                          (defined(__riscv) && __riscv_xlen == 64))
 // QEMU slot 0 only. The HAL grants a private register window followed by
 // two coherent pages (zeroed queue, read buffer) with identity bus addressing.
@@ -191,7 +191,7 @@ static uint64_t probe(uint64_t base) {
 
 extern "C" [[gnu::visibility("default")]]
 uint64_t glenda_entry(uint64_t reason, uint64_t arg) {
-#if !__STDC_HOSTED__ && (defined(__x86_64__) || defined(__aarch64__) ||        \
+#if !__STDC_HOSTED__ && ((defined(__x86_64__) || defined(__loongarch64)) || defined(__aarch64__) ||        \
                          (defined(__riscv) && __riscv_xlen == 64))
   if (reason == 2)
     return virtio::block::probe(arg);

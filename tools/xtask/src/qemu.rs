@@ -254,7 +254,7 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Resul
         ensure!(first[1080..1082] == [0x53, 0xef], "missing ext4 superblock");
         fs::set_permissions(&disk, fs::Permissions::from_mode(0o600))?;
         block(&mut cmd, "root", &disk, false);
-        if x86 {
+        if x86 || isa == Isa::Loongarch64 {
             cmd.args([
                 "-device",
                 "virtio-blk-pci,addr=0x4,drive=root,disable-legacy=on,serial=glenda-root",

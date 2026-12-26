@@ -10,6 +10,7 @@ _HERE = Path(__file__).resolve().parent
 _LOCAL = _HERE.parents[1] / "target/x86-host/usr" if _HERE.name == "boot" else _HERE / "x86-host/usr"
 X86_HOST = Path(os.getenv("GLENDA_X86_HOST", _LOCAL))
 PLATFORMS = {
+    "loongarch64": (258, "BOOTLOONGARCH64.EFI", "QEMU_EFI.fd", "QEMU_VARS.fd"),
     "x86_64": (62, "BOOTX64.EFI", "OVMF_CODE.4m.fd", "OVMF_VARS.4m.fd"),
     "aarch64": (183, "BOOTAA64.EFI", "QEMU_EFI.fd", "QEMU_VARS.fd"),
     "riscv64": (243, "BOOTRISCV64.EFI", "RISCV_VIRT_CODE.fd", "RISCV_VIRT_VARS.fd"),
@@ -65,6 +66,9 @@ def firmware(arch, disk, tmp, cpus):
         check(accel in ("tcg", "kvm"), "invalid AMD64 accelerator")
         args += ["-accel", accel]
         model, cpu = "q35", "host" if accel == "kvm" else "max"
+    elif arch == "loongarch64":
+        check(cpus == 1, "LoongArch currently requires one CPU")
+        model, cpu = "virt,acpi=on", "la464"
     else:
         model = "virt,acpi=off" + (",gic-version=3" if arch == "aarch64" else "")
         cpu = "rv64" if arch == "riscv64" else "cortex-a72"
@@ -78,7 +82,7 @@ def firmware(arch, disk, tmp, cpus):
 
 def devices(arch, disk, netdev="user,id=net0", snapshot=False):
     """Resident device slots follow tools/xtask/src/qemu.rs."""
-    pci = arch == "x86_64"
+    pci = arch in ("x86_64", "loongarch64")
     args = [] if pci else ["-global", "virtio-mmio.force-legacy=false"]
     args += ["-object", "rng-random,id=entropy,filename=/dev/urandom", "-device",
              "virtio-rng-pci,rng=entropy,addr=0x6,disable-legacy=on" if pci else

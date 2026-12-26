@@ -27,6 +27,10 @@ PINS = {
         FILE: "799e8ec1e94511aa9ba31fe56107e25b2f08598c84c59c0d716b4bf79171380f",
         MAGIC: "263e5e6bb9f48f0d399ec1c70a57acde88b6c46767fbb25f4bcfe352a91ffbe1",
     },
+    "loongarch64": {
+        FILE: "25a31100e716506aafe1f4b38d9b99b05ae682d6b32e077b6c9bcfad2a99ed3c",
+        MAGIC: "a89d46a2fccc993af881da9e786f7be229b71e1ae69d26dd90627e8165df42be",
+    },
     "riscv64": {
         FILE: "bc856db66934a69d555abfa1f4b4248e6543b367619ade5cad72e1fbb913eb3b",
         MAGIC: "73b016dfbad54511402dbe03b6c4addb64c87b28fcba74d2d4cd6ee1e510249e",

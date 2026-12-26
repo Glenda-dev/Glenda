@@ -19,6 +19,7 @@ compile_leaf() (
     case $isa in
         x86_64) rust=x86_64-unknown-none; features+=(-Cno-redzone=yes) ;;
         aarch64) rust=aarch64-unknown-none-softfloat ;;
+        loongarch64) rust=loongarch64-unknown-none-softfloat ;;
         riscv64) rust=riscv64imac-unknown-none-elf; model=medium ;;
         *) exit 2 ;;
     esac

@@ -73,9 +73,10 @@ func archive(t *testing.T, arch, digest string) map[string][]byte {
 
 func TestAlpine(t *testing.T) {
 	digests := map[string]string{
-		"riscv64": "a063c755016f21902d3fee36674737e9dffd2008b610eeefe59221512c93cd72",
-		"aarch64": "ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964",
-		"x86_64":  "b1382140c8e6c1b83d2aa7a1e2f1ea96d049110e9e75f79ea64af63ec0fa5a53",
+		"loongarch64": "b4f082b6427563d40c51a951f3125371d3d1d6b89468e88009061bcb5500a3ac",
+		"riscv64":     "a063c755016f21902d3fee36674737e9dffd2008b610eeefe59221512c93cd72",
+		"aarch64":     "ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964",
+		"x86_64":      "b1382140c8e6c1b83d2aa7a1e2f1ea96d049110e9e75f79ea64af63ec0fa5a53",
 	}
 	for _, arch := range fixture.Arches(t) {
 		t.Run(arch, func(t *testing.T) {

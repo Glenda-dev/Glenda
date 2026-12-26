@@ -95,7 +95,7 @@ fn word(s: &[u8]) -> u64 {
 
 fn select(fat: &[u8], machine: u16) -> Result<&[u8]> {
     let head = fat.get(..8).ok_or("short FatELF")?;
-    if head[..6] != [0xfa, 0x70, 0x0e, 0x1f, 1, 0] || !(1..=3).contains(&head[6]) || head[7] != 0 {
+    if head[..6] != [0xfa, 0x70, 0x0e, 0x1f, 1, 0] || !(1..=4).contains(&head[6]) || head[7] != 0 {
         return Err("module container");
     }
     let mut end = 8 + 24 * head[6] as usize;
@@ -106,7 +106,7 @@ fn select(fat: &[u8], machine: u16) -> Result<&[u8]> {
         let isa = u16::from_le_bytes([r[0], r[1]]);
         let off = word(&r[8..16]) as usize;
         let size = word(&r[16..24]) as usize;
-        if !matches!(isa, EM_X86_64 | EM_AARCH64 | EM_RISCV)
+        if !matches!(isa, EM_X86_64 | EM_AARCH64 | EM_RISCV | EM_LOONGARCH)
             || isa <= last
             || r[4..8] != [2, 1, 0, 0]
             || off < end
@@ -349,7 +349,7 @@ impl<'a> Approval<'a> {
 /// The destination must be private, writable and non-executable throughout.
 pub fn materialize(bytes: &[u8], machine: u16, base: u64, memory: &mut [u8]) -> Result<Image> {
     let limit = MAX_IMAGE.min(memory.len() as u64);
-    if !matches!(machine, EM_X86_64 | EM_AARCH64 | EM_RISCV)
+    if !matches!(machine, EM_X86_64 | EM_AARCH64 | EM_RISCV | EM_LOONGARCH)
         || base == 0
         || !base.is_multiple_of(PAGE)
         || base.checked_add(limit).is_none()
@@ -500,6 +500,7 @@ fn relocate(
     let expected = match machine {
         EM_AARCH64 => R_AARCH64_RELATIVE,
         EM_RISCV => R_RISCV_RELATIVE,
+        EM_LOONGARCH => 3, // R_LARCH_RELATIVE
         EM_X86_64 => R_X86_64_RELATIVE,
         _ => return Err("module machine"),
     };
@@ -567,6 +568,7 @@ mod tests {
         for (machine, kind) in [
             (EM_X86_64, R_X86_64_RELATIVE),
             (EM_RISCV, R_RISCV_RELATIVE),
+            (EM_LOONGARCH, 3),
             (EM_AARCH64, R_AARCH64_RELATIVE),
         ] {
             let patch = |offset: u64, info: u64, addend: u64| {

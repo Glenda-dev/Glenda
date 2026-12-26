@@ -122,7 +122,7 @@ enter:
 "#, pwcl=const 12|(9<<5)|(21<<10)|(9<<15)|(30<<20)|(9<<25), pwch=const 39|(9<<6));
 use glenda_loader::platform::Platform;
 pub fn platform<'a>(
-    _services: &efi::BootServices,
+    services: &efi::BootServices,
     system: &'a efi::SystemTable,
     id: u64,
     clock_hz: u64,
@@ -142,7 +142,7 @@ pub fn platform<'a>(
             gic: None,
             diagnostic_mmio: None,
             resident_rtc: None,
-            pci: [None; 2],
+            pci: crate::uefi::devices(services)?,
             local_apic: None,
         },
         rsdp,

@@ -5,7 +5,7 @@ version = "0.1.0"
 [driver]
 language = "cpp"
 modes = ["kernel"]
-targets = ["aarch64", "riscv64", "x86_64"]
+targets = ["aarch64", "riscv64", "x86_64", "loongarch64"]
 virtio-id = 2
 transports = ["mmio", "pci"]
 

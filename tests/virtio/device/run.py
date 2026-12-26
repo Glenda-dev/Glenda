@@ -22,6 +22,7 @@ with tempfile.TemporaryDirectory(dir="target") as tmp, tempfile.TemporaryDirecto
                     "-o", exe], check=True, env={**os.environ, "TMPDIR": str(work.resolve())})
     for arch, cpu, mmio, ram in [
         ("x86_64", "max", "0xe1000000", "0"),
+        ("loongarch64", "la464", "0x40000000", "0x80000000"),
         ("aarch64", "cortex-a57", "0xa000000", "0x40000000"),
         ("riscv64", "rv64", "0x10001000", "0x80000000"),
     ]:
@@ -34,11 +35,15 @@ with tempfile.TemporaryDirectory(dir="target") as tmp, tempfile.TemporaryDirecto
             f.seek(512)
             f.write(bytes(range(256)) * 2)
         # CPUs stay stopped. QEMU and the host driver share coherent RAM.
+        mib = 544 if arch == "loongarch64" else 288
         if arch == "x86_64":
             model = "q35"
             bios = work / "blank.bin"
             bios.write_bytes(bytes(65536))
             options = ["-bios", str(bios)]
+            device = "virtio-blk-pci,addr=0x4,drive=d,disable-legacy=on"
+        elif arch == "loongarch64":
+            model, options = "virt", []
             device = "virtio-blk-pci,addr=0x4,drive=d,disable-legacy=on"
         else:
             model = "virt"
@@ -48,8 +53,8 @@ with tempfile.TemporaryDirectory(dir="target") as tmp, tempfile.TemporaryDirecto
             device = "virtio-blk-device,bus=virtio-mmio-bus.0,drive=d"
         command = [*qemu_command(arch), "-S", "-nodefaults", "-display", "none",
                    "-machine", f"{model},memory-backend=mem", "-cpu", cpu, *options,
-                   "-m", "288M", "-object",
-                   f"memory-backend-file,id=mem,size=288M,mem-path={memory},share=on",
+                   "-m", f"{mib}M", "-object",
+                   f"memory-backend-file,id=mem,size={mib}M,mem-path={memory},share=on",
                    "-drive", f"file={disk},if=none,id=d,format=raw",
                    "-device", device, "-qtest", "stdio", "-qtest-log", "/dev/null"]
         print(arch, flush=True)

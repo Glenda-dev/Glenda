@@ -16,6 +16,23 @@
     "openrc-user-0.64.3-r1.apk": "f16a16ddf43ea3a4338f577b52800dbc8b9d5fdf1b68e4d5dec0d14864deea05",
     "ssl_client-1.38.0-r13.apk": "aa4b0ca60a286aec057f73f7a3d3078bb352ef3892d64c9e7f7236fccd6e7de7"
   },
+  "loongarch64": {
+    "APKINDEX.tar.gz": "59196312cb1311ccac30e3392a36ae24e2882c633ddd44380588921614fa4214",
+    "alpine-base-3.25.1-r0.apk": "c27d613fa4293c2afe5f05472b488ad487b09eb642f28608e8173f40e37faf3e",
+    "alpine-conf-3.23.0-r0.apk": "87f63e8c3c5cc6e1cbbb4a6a5c0b0ce96f34e60a711f91711c69dd9d8f5c7959",
+    "bridge-1.5-r5.apk": "367800e6d7ea8c3c568329c375945edebb11360f9baef44e84d6efff859bfe92",
+    "busybox-1.38.0-r13.apk": "952b0453b13a63a369b514c65faa585277e741f8d6305bbb595b9a02de1df16f",
+    "busybox-binsh-1.38.0-r13.apk": "09fbb7f97e22dc25648a61d58b9681f42992d0b8a64efd9b9e21e95cb0b35f6a",
+    "busybox-mdev-openrc-1.38.0-r13.apk": "b1393846f2d688f60b9a712fc3d4de875d7548d554e54011e875ad7f88433df0",
+    "busybox-openrc-1.38.0-r13.apk": "c3592c2a8bfc5e36327a7082876f3b8691e7af5a5dc936e5fb3e613b4e1b06e7",
+    "busybox-suid-1.38.0-r13.apk": "c65a7a2e873db1174f84ed0e3fb66492f056276fcc8ad47f25374e950ad4ff8d",
+    "ifupdown-ng-0.13.0-r0.apk": "01768d8afcb8980a49e28fec8cac415ce0c9cae01716948663f046126732d6e1",
+    "libcap2-2.78-r1.apk": "ffd3c7e5187606082d160202ca5f254347e6822e8fe4af276dbb5f1bb2b4cb68",
+    "mdev-conf-4.11.2-r0.apk": "5368c7d75b9878800af6b0f1da0867d3816a080399435d66ad951fe2c9989724",
+    "openrc-0.64.3-r1.apk": "7af7fb3706e7ae071558a7c88ea2501a602cc82db499c8f7345ad618bbc696fa",
+    "openrc-user-0.64.3-r1.apk": "01752c0e4acda7a78d97ab1027689d06abe88860ff18a2b6d7a91c5f12cb65dd",
+    "ssl_client-1.38.0-r13.apk": "64b3bd4038ac6de82d858f97d2c4eeee1df4989780136f93a94a47ed009d67e5"
+  },
   "riscv64": {
     "APKINDEX.tar.gz": "a17170f42e2343de18605b935a3f31d1ab202bcb483b9be8b2d8643cb0a9c4f7",
     "alpine-base-3.25.1-r0.apk": "8e170cd1ae16fafbdd1d3a0c7f5f900e147b2779fe17d2aa7932b939dc156d1a",

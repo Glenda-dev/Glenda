@@ -19,7 +19,7 @@ export GLENDA_LLGO_REV="$rev"
 src=$PWD/tools/llgo/testdata
 read -ra arches <<< "${GLENDA_TEST_ARCHES:-aarch64 riscv64}"
 for arch in "${arches[@]}"; do
-    [[ $arch == aarch64 || $arch == riscv64 || $arch == x86_64 ]] || exit 2
+    [[ $arch == aarch64 || $arch == riscv64 || $arch == x86_64 || $arch == loongarch64 ]] || exit 2
     dir=$PWD/target/llgo-test/$arch
     tools/llgo/build.sh "$arch" "$dir/execution.elf" --offline
     "$host/llgo.$probe" ir -cache-dir "$host/cache/$probe/$arch" -O2 -gc precise -coro stackless \

@@ -68,7 +68,7 @@ func planPrefix(base uintptr, prefix, bytes, machine, bias uint64, result *ELF) 
 		return -14
 	}
 	b := elfAt(base)
-	if prefix < 64 || b.u32(0) != 0x464c457f || b.u16(4) != 0x102 || b.get(6) != 1 || b.u32(20) != 1 || b.u16(52) != 64 || b.u16(54) != 56 || (machine != 62 && machine != 183 && machine != 243) || b.u16(18) != machine {
+	if prefix < 64 || b.u32(0) != 0x464c457f || b.u16(4) != 0x102 || b.get(6) != 1 || b.u32(20) != 1 || b.u16(52) != 64 || b.u16(54) != 56 || (machine != 62 && machine != 183 && machine != 243 && machine != 258) || b.u16(18) != machine {
 		return -8
 	}
 	if b.u16(16) == 2 {
@@ -77,7 +77,7 @@ func planPrefix(base uintptr, prefix, bytes, machine, bias uint64, result *ELF) 
 		return -8
 	}
 	off, count, entry := b.u64(32), b.u16(56), b.u64(24)
-	if off < 64 || off&7 != 0 || off > prefix || count == 0 || count > 65536/56 || count*56 > prefix-off || bias >= elfLimit || bias%elfPage != 0 || entry >= elfLimit-bias || machine == 243 && entry%2 != 0 || machine == 183 && entry%4 != 0 {
+	if off < 64 || off&7 != 0 || off > prefix || count == 0 || count > 65536/56 || count*56 > prefix-off || bias >= elfLimit || bias%elfPage != 0 || entry >= elfLimit-bias || machine == 243 && entry%2 != 0 || (machine == 183 || machine == 258) && entry%4 != 0 {
 		return -8
 	}
 	result.Base, result.Entry, result.PHNum = bias, bias+entry, count

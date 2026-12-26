@@ -348,7 +348,7 @@ impl<'a> Record<'a> {
             READ,
         )?;
         workspace(layout.dtb_offset, pages(dtb_bytes)?, RESERVED, READ)?;
-        if platform.isa == Isa::X86_64 {
+        if matches!(platform.isa, Isa::X86_64 | Isa::Loongarch64) {
             if let Some(pa) = platform.local_apic {
                 record.add(Region::new(pa, IMAGE + 0x61c2_0000, PAGE, MMIO, RW))?;
             }
@@ -365,7 +365,8 @@ impl<'a> Record<'a> {
                     ))?;
                 }
             }
-        } else {
+        }
+        if platform.isa != Isa::X86_64 {
             if platform.isa == Isa::Loongarch64 {
                 record.add(Region::new(0x100e0000, IMAGE + 0x71f00000, PAGE, MMIO, RW))?;
             }

@@ -11,6 +11,10 @@ _start:
   bl check
   mov x8, #93
   svc #0
+#elif defined(__loongarch64)
+  bl check
+  li.w $a7,93
+  syscall 0
 #elif defined(__riscv)
   call check
   li a7, 93
@@ -36,6 +40,10 @@ runtime.checkNil:
   mov x0, #110
   mov x8, #93
   svc #0
+#elif defined(__loongarch64)
+  li.w $a0,110
+  li.w $a7,93
+  syscall 0
 #elif defined(__riscv)
   li a0, 110
   li a7, 93

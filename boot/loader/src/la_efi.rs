@@ -14,6 +14,7 @@ pub mod efi {
     );
     pub const ALLOCATE_ANY_PAGES: u32 = 0;
     pub const ALLOCATE_MAX_ADDRESS: u32 = 1;
+    pub const BY_PROTOCOL: u32 = 2;
     pub const LOADER_DATA: u32 = 2;
     pub const CONVENTIONAL_MEMORY: u32 = 7;
     pub const MEMORY_WB: u64 = 8;
@@ -63,16 +64,51 @@ pub mod efi {
             *mut usize,
             *mut u32,
         ) -> Status,
-        pool_events_install: [usize; 11],
+        allocate_pool: usize,
+        pub free_pool: unsafe extern "C" fn(Handle) -> Status,
+        events_install: [usize; 9],
         pub handle_protocol: unsafe extern "C" fn(Handle, *mut Guid, *mut Handle) -> Status,
         locate_load_exit: [usize; 9],
         pub exit_boot_services: unsafe extern "C" fn(Handle, usize) -> Status,
         pub get_next_monotonic_count: unsafe extern "C" fn(*mut u64) -> Status,
         stall: usize,
         pub set_watchdog_timer: unsafe extern "C" fn(usize, u64, usize, *mut u16) -> Status,
+        controller_protocols: [usize; 6],
+        pub locate_handle_buffer:
+            unsafe extern "C" fn(u32, *mut Guid, Handle, *mut usize, *mut *mut Handle) -> Status,
     }
 }
 pub mod protocols {
+    pub mod pci_io {
+        use super::super::efi::*;
+        pub const PROTOCOL_GUID: Guid = Guid(
+            0x4cf5b200,
+            0x68b8,
+            0x4ca5,
+            [0x9e, 0xec, 0xb2, 0x3e, 0x3f, 0x50, 2, 0x9a],
+        );
+        pub const WIDTH_UINT8: u32 = 0;
+        pub const WIDTH_UINT16: u32 = 1;
+        type Access = unsafe extern "C" fn(*mut Protocol, u32, u32, usize, Handle) -> Status;
+        #[repr(C)]
+        pub struct ConfigAccess {
+            pub read: Access,
+            pub write: Access,
+        }
+        #[repr(C)]
+        pub struct Protocol {
+            io_mem: [usize; 6],
+            pub pci: ConfigAccess,
+            dma: [usize; 6],
+            pub get_location: unsafe extern "C" fn(
+                *mut Self,
+                *mut usize,
+                *mut usize,
+                *mut usize,
+                *mut usize,
+            ) -> Status,
+        }
+    }
     pub mod file {
         use super::super::efi::*;
         pub const MODE_READ: u64 = 1;
@@ -142,7 +178,9 @@ mod tests {
             handle_protocol,
             exit_boot_services,
             get_next_monotonic_count,
-            set_watchdog_timer
+            set_watchdog_timer,
+            free_pool,
+            locate_handle_buffer
         );
         compare!(
             efi::MemoryDescriptor,
@@ -160,6 +198,7 @@ mod tests {
             }
         }
         protocol!(file, open, close, read, get_position, set_position);
+        protocol!(pci_io, pci, get_location);
         protocol!(loaded_image, device_handle);
         protocol!(simple_file_system, open_volume);
     }

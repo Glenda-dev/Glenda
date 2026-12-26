@@ -1,0 +1,16 @@
+[product]
+name = "glenda-loongarch64-uefi"
+targets = ["loongarch64"]
+kind = "system"
+profile = "debug"
+
+[modules]
+execution = "kernel"
+virtio-blk = "kernel"
+
+[bindings]
+
+[qemu]
+machine = "virt"
+cpus = 1
+memory-mib = 1024

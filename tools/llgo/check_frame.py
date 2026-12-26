@@ -70,7 +70,7 @@ def linked(path, machine):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ir", type=Path)
-    parser.add_argument("--arch", choices=("x86_64", "aarch64", "riscv64"))
+    parser.add_argument("--arch", choices=("x86_64", "aarch64", "riscv64", "loongarch64"))
     parser.add_argument("--retain", type=Path)
     parser.add_argument("--object", type=Path)
     parser.add_argument("--linked", type=Path)
@@ -88,7 +88,7 @@ def main():
         require(set(imports.splitlines()) == {"runtime." + s for s in IMPORTS}
                 | {"_Unwind_Resume", "__llgo_eh_personality"}, "unexpected native helper set")
     if args.linked:
-        linked(args.linked, {"x86_64": 62, "aarch64": 183, "riscv64": 243}[args.arch])
+        linked(args.linked, {"x86_64": 62, "aarch64": 183, "riscv64": 243, "loongarch64": 258}[args.arch])
 
 
 if __name__ == "__main__":

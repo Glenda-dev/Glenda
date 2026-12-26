@@ -130,6 +130,8 @@ template <class IO> class Resident {
             .count();
 #elif defined(__aarch64__)
     asm volatile("mrs %0, cntpct_el0" : "=r"(t));
+#elif defined(__loongarch64)
+    asm volatile("rdtime.d %0, $zero" : "=r"(t));
 #elif defined(__riscv)
     asm volatile("rdtime %0" : "=r"(t));
 #elif defined(__x86_64__)

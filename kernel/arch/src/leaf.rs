@@ -59,7 +59,7 @@ impl Probe {
         // Only slot 4's modern PCI BAR is a block grant on Q35. Its
         // registers are disjoint from the two DMA pages in the leaf ABI.
         let va = match boot.machine() {
-            62 => crate::resident::BLOCK_BAR,
+            62 | 258 => crate::resident::BLOCK_BAR,
             183 | 243 => BLOCK,
             _ => return Err("unexpected MMIO platform"),
         };
@@ -68,7 +68,7 @@ impl Probe {
         };
         let pa = registers.pa;
         let valid = match boot.machine() {
-            62 => {
+            62 | 258 => {
                 registers.bytes == 4 * PAGE
                     && pa != 0
                     && pa < 1 << 48

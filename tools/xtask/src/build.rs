@@ -95,10 +95,13 @@ pub fn check(plan: &Plan) -> Result<()> {
     let platform = plan.isa().platform()?;
     if plan.isa() == Isa::Loongarch64 {
         ensure!(
-            plan.config.modules.is_empty()
+            plan.config
+                .modules
+                .keys()
+                .all(|m| matches!(m.as_str(), "execution" | "virtio-blk"))
                 && plan.config.qemu.as_ref().and_then(|q| q.cpus) == Some(1)
                 && !plan.native_bench,
-            "LoongArch64 currently supports the single-CPU UEFI base only"
+            "LoongArch64 currently supports the single-CPU UEFI base, execution and virtio-blk"
         );
     }
     for (name, mode) in &plan.config.modules {

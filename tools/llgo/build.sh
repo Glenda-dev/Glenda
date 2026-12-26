@@ -3,12 +3,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 if [[ $# -lt 2 || $# -gt 4 ]]; then
-    echo 'usage: build.sh aarch64|riscv64|x86_64 target/path.elf [services/.../guest [leaf.o]|--offline]' >&2
+    echo 'usage: build.sh aarch64|riscv64|x86_64|loongarch64 target/path.elf [services/.../guest [leaf.o]|--offline]' >&2
     exit 2
 fi
 case $1 in
     x86_64) rust=x86_64-unknown-none; flags=(-mno-red-zone -mgeneral-regs-only); machine="Advanced Micro Devices X86-64" ;;
     aarch64) rust=aarch64-unknown-none-softfloat; flags=(-mgeneral-regs-only); machine=AArch64 ;;
+    loongarch64) rust=loongarch64-unknown-none-softfloat; flags=(-mabi=lp64s -msoft-float); machine=LoongArch ;;
     riscv64) rust=riscv64imac-unknown-none-elf; flags=(-march=rv64imac -mabi=lp64); machine=RISC-V ;;
     *) exit 2 ;;
 esac

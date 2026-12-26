@@ -17,6 +17,7 @@ from rootfs import DEFAULT, TARGETS, require, run, sha, sources
 VERSION = "1.2.6-r7"
 DEV = f"musl-dev-{VERSION}.apk"
 DIGEST = {
+    "loongarch64": "2db139e3d189df5d95fa5180657f6eb7031a91dd9edd7cc09e3f3ebd2b3f79cc",
     "x86_64": "4919412b97031273abfb67a863b51a93b3cdbd7e76e8740d73a9409660c4843d",
     "aarch64": "65ae46cabebe8c72e99a81ffcdff53529b4850877dc362e4571f4879e9693cd7",
     "riscv64": "f8bdaf55c5a6c8034d129af72e9575b7154ed8edc3981f60ea4f9606c9460ca7",

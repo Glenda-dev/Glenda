@@ -61,6 +61,8 @@ fn fault() -> ! {
     unsafe {
         asm!("ud2", options(noreturn))
     }
+    #[cfg(target_arch = "loongarch64")]
+    unsafe { asm!("break 0", options(noreturn)) }
     #[cfg(target_arch = "riscv64")]
     unsafe {
         asm!("unimp", options(noreturn))
