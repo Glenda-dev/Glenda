@@ -2,7 +2,7 @@
 """Refresh external dependencies for a previously published Glenda commit.
 
 Export no Glenda source or binary. The guest must obtain the exact commit
-independently. Include only external sources and three static LLGo compilers.
+independently. Include only external sources and three or four static LLGo compilers.
 The build host needs the project's populated Cargo and Go caches, the locked
 LLGo and EDK2 archives, and the signed mirror prepared by packages.py.
 """
@@ -20,7 +20,7 @@ import tempfile
 import tomllib
 
 sys.dont_write_bytecode = True
-from verify_inputs import validate
+from verify_inputs import ARCHES, FOUR_ARCHES, validate
 from packages import DEFAULT, TARGETS, verify
 from prepare_base import native_apk
 from rootfs import require, run, sha, sources
@@ -31,7 +31,6 @@ OUTPUT = TARGET/"selfhost-inputs"
 REV = "36993b18d86e4b77221249972831fdeec2773038"
 LLGO_SHA = "c9d188d858d0da3d673144287e67a9fb225ee36b66a429f87118722d6abe0a14"
 EDK_SHA = "3c1eb08dcd7e466cbd36776a40f588bcf9167ee99d77058a7125aebe03ed6d14"
-ARCHES = {"aarch64":"arm64", "riscv64":"riscv64", "x86_64":"amd64"}
 NETWORK = "services/network/network/Cargo.toml"
 EXCLUDED = {".pem",".der",".key",".p12",".seed",".o",".a",".rlib",".elf",".so",".exe",".wasm",".bin"}
 CARGO_CONFIG = """
@@ -59,7 +58,7 @@ def project(stage, commit):
     return src
 
 
-def llgo(stage, out):
+def llgo(stage, out, arches=ARCHES):
     archive = TARGET/f"host/llgo/{REV}.tar.gz"
     require(sha(archive) == LLGO_SHA, "LLGo source differs from pin")
     with tarfile.open(archive) as tar:
@@ -79,7 +78,7 @@ def llgo(stage, out):
     require(go("mod", "verify") == "all modules verified", "unverified LLGo modules")
     result = dict(revision=REV, source_sha256=LLGO_SHA, go_sum_sha256=sha(source/"go.sum"),
                   compiler=go("version"), builds={})
-    for arch, target in ARCHES.items():
+    for arch, target in arches.items():
         env["GOARCH"] = target
         binary = out/arch/"llgo"
         binary.parent.mkdir()
@@ -96,7 +95,7 @@ def llgo(stage, out):
     targets = ["./services/executive/execution"] + ["./"+str(p.relative_to(src))
                                                      for p in sorted(src.glob("services/*/*/guest"))]
     require(len(targets) == 22, "unexpected Go module set")
-    for arch, target in ARCHES.items():
+    for arch, target in arches.items():
         env["GOARCH"] = target
         deps = go("list", "-mod=readonly", "-tags=glendaguest", "-deps", "-f",
                   "{{if not .Standard}}{{.ImportPath}}{{end}}", *targets, cwd=src)
@@ -122,12 +121,11 @@ def edk(out):
     return dict(revision="edk2-stable202611", source_sha256=EDK_SHA)
 
 
-def standard_library(stage, vendor):
+def standard_library(stage, vendor, arches=ARCHES, repo=TARGET/"selfhost-apk"):
     """Authenticate each rust-src package and merge its locked dependency sources."""
     host = native_apk(DEFAULT/"packages", stage, stage, True)
     provenance = {}
-    for arch in ARCHES:
-        repo = TARGET/"selfhost-apk"
+    for arch in arches:
         row = json.loads((repo/arch/"manifest.json").read_text())["packages"]["rust-src"]
         package = repo/row["path"]
         require(package.parent == repo/"main"/arch and sha(package) == row["sha256"], "rust-src identity")
@@ -157,11 +155,11 @@ def standard_library(stage, vendor):
     return provenance
 
 
-def rust(stage, out):
+def rust(stage, out, arches=ARCHES, repo=TARGET/"selfhost-apk"):
     src, vendor = stage/"src", out/"vendor"
     run("cargo", "vendor", "--offline", "--locked", "--versioned-dirs", "--sync", NETWORK,
         vendor, cwd=src, stderr=subprocess.PIPE)
-    packages = standard_library(stage, vendor)
+    packages = standard_library(stage, vendor, arches, repo)
     expected = {}
     for path in (src/"Cargo.lock", (src/NETWORK).with_name("Cargo.lock"), stage/"std.lock"):
         for item in tomllib.loads(path.read_text())["package"]:
@@ -201,7 +199,7 @@ def rust(stage, out):
     return dict(crates=len(expected), rust_src=packages, omitted=sorted(removed))
 
 
-def inventory(out):
+def inventory(out, arches=ARCHES):
     rows = []
     for entry in sorted(out.rglob("*")):
         name = entry.relative_to(out)
@@ -212,7 +210,7 @@ def inventory(out):
         require(entry.suffix.lower() not in EXCLUDED and entry.is_file(), "forbidden artifact "+str(name))
         data = entry.read_bytes()
         if data.startswith(b"\x7fELF"):
-            require(name.as_posix() in {"bootstrap/"+a+"/llgo" for a in ARCHES}, "unexpected executable")
+            require(name.as_posix() in {"bootstrap/"+a+"/llgo" for a in arches}, "unexpected executable")
         require(not data.startswith(b"!<arch>\n"), "non-source artifact")
         for kind in (b"", b"RSA ", b"EC ", b"OPENSSH ", b"ENCRYPTED "):
             require(b"-----BEGIN "+kind+b"PRIVATE KEY-----" not in data
@@ -246,7 +244,11 @@ def main():
     parser.add_argument("--commit", required=True, help="published full Git commit to be cloned in the guest")
     parser.add_argument("--output", type=Path, default=OUTPUT,
                         help="private external inputs under target, use a separate tree for each active build")
+    parser.add_argument("--repo", type=Path, default=TARGET/"selfhost-apk",
+                        help="verified Alpine mirror prepared by packages.py")
+    parser.add_argument("--four-targets", action="store_true", help="add a LoongArch64 builder and rust-src")
     args = parser.parse_args()
+    arches = FOUR_ARCHES if args.four_targets else ARCHES
     output = args.output.absolute()
     require(output != TARGET and output.is_relative_to(TARGET) and output.resolve() == output,
             "input output directory must be under target")
@@ -255,16 +257,16 @@ def main():
         stage = Path(tmp)
         out = stage/"payload"
         src = project(stage, args.commit)
-        meta = dict(format="glenda-selfhost-2", commit=args.commit,
+        meta = dict(format="glenda-selfhost-3" if args.four_targets else "glenda-selfhost-2", commit=args.commit,
                     locks={name:sha(src/name) for name in ("Cargo.lock","services/network/network/Cargo.lock",
                                                           "go.mod","go.sum")})
-        meta["llgo"] = llgo(stage, out/"bootstrap")
+        meta["llgo"] = llgo(stage, out/"bootstrap", arches)
         meta["edk2"] = edk(out/"bootstrap/edk2")
-        meta["rust"] = rust(stage, out)
-        meta["files_sha256"] = inventory(out)
+        meta["rust"] = rust(stage, out, arches, args.repo.resolve())
+        meta["files_sha256"] = inventory(out, arches)
         (out/"manifest.json").write_text(json.dumps(meta, indent=2, sort_keys=True)+"\n")
         (out/".glenda-generated").touch()
-        validate(out, args.commit, src)
+        validate(out, args.commit, src, four_targets=args.four_targets)
         publish(out, output, ".glenda-generated")
         print("commit", args.commit, meta["rust"]["crates"], "crates", "manifest", sha(output/"manifest.json"))
 

@@ -23,7 +23,7 @@ done
 rev=$GLENDA_LLGO_REV
 [[ $rev =~ ^[0-9a-f]{40}$ ]]
 triple=$arch-unknown-none-elf
-"target/host/llgo/llgo.$rev" ir -cache-dir "$out/../cache" -O2 -gc precise -coro stackless \
+tools/llgo/ir.sh "target/host/llgo/llgo.$rev" -cache-dir "$out/../cache" -O2 -gc precise -coro stackless \
     -triple "$triple" -o "$out/entry.ll" "./${out#"$PWD"/}/src"
 cc=(clang --target="$triple" "${flags[@]}" -O2 -fPIC -ffreestanding -ffunction-sections -fdata-sections -fstack-size-section)
 python3 -B tools/llgo/check_chain.py "$out" "$role" ir

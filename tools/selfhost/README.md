@@ -58,7 +58,7 @@ python3 -B tools/selfhost/packages.py --plan --output target/plan-tuna
 set -eu
 REV=$(git rev-parse HEAD)
 test "$REV" = "$(git ls-remote https://github.com/Glenda-dev/Glenda.git refs/heads/next | cut -f1)"
-cargo xtask media riscv64-alpine aarch64-alpine x86_64-alpine
+cargo xtask media riscv64-linux aarch64-linux x86_64-linux
 python3 -B tools/alpine/fixtures.py riscv64 aarch64 x86_64
 python3 -B tools/selfhost/packages.py
 INPUTS=target/selfhost-inputs-"$REV"
@@ -70,6 +70,29 @@ python3 -B tools/selfhost/verify_inputs.py "$INPUTS" "$REV" --source .
 - 为 RV64 生成启动程序时，EDK II 的 GenFw 通过 `-luuid` 链接。三套构建环境都包含 `util-linux-dev`，在离线安装后检查 `/usr/lib/libuuid.so`。旧工作卷如果只装有运行库 `libuuid.so.1`，需在来宾里用同版 Alpine main 源补装 `util-linux-dev`，或者使用更新后的包镜像新建卷。
 - [inputs.py](inputs.py)从指定提交取得依赖锁，使用本地缓存生成离线 Cargo 源、EDK II 的 GenFw 源码子集和固定版本 LLGo 的三个静态阶段零编译器。输入包括外部工具链。Glenda 的代码、预生成模块、内核、装载器、签名种子和启动盘均不在清单中。构建依赖需要提前填充的 Cargo 与 Go 缓存，缺包时会中止。
 - [verify_inputs.py](verify_inputs.py)检查四份锁、编译器摘要、清单本身、每个路径的类型、长度、权限和内容。构建前在宿主和来宾核对同一份清单，工作卷之外的可信摘要可以用 `--sha256` 单独指定。每个正在使用的版本保留独立输入目录。
+
+### 四架构输入与 LoongArch64 构建机
+
+保留旧版三架构输入和默认命令。选择四架构时，请在包含已发布提交的检出目录中使用独立目录。准备好四套 Alpine Mini、宿主 Cargo 与 Go 缓存、受审定的 LLGo 和 EDK II 源码归档，然后执行下列命令。若已有三架构完整镜像，可复用其目录，仅为 LoongArch64 补齐镜像。先前仅用于 SSH 的目录应另存，避免覆盖。
+
+```sh
+set -eu
+REV=$(git rev-parse HEAD)
+MIRROR=target/selfhost-apk-four
+INPUTS=target/selfhost-four-"$REV"
+export GLENDA_ALPINE_MIRROR=tuna
+for arch in aarch64 riscv64 x86_64 loongarch64; do
+    python3 -B tools/selfhost/packages.py --arch "$arch" --output "$MIRROR"
+done
+python3 -B tools/selfhost/inputs.py --four-targets --repo "$MIRROR" --commit "$REV" --output "$INPUTS"
+python3 -B tools/selfhost/verify_inputs.py --four-targets "$INPUTS" "$REV" --source .
+```
+
+`volume.py` 使用同一个 `--repo "$MIRROR"`。Glenda 自举卷另附 `--extra "$INPUTS"`，Linux 构建卷用 `--linux` 从已验证的完整镜像解析较小的工具集。准备好的卷只包含构建依赖，Glenda 来宾仍需从 GitHub 克隆并检出指定提交。
+
+`glenda-selfhost-3` 校验四套 rust-src 的版本及锁文件、四个静态 Linux LLGo 阶段零编译器和全部文件摘要。LoongArch64 构建机使用 Go 的 `loong64` 和 ELF 机器号 258，生成镜像时使用 Rust 目标 `loongarch64-unknown-none-softfloat`。在来宾中执行 `tools/selfhost/guest-build.sh --four-targets` 构建四架构介质，也可显式列出 `aarch64 riscv64 x86_64 loongarch64`。若在前三种构建机上使用四架构输入但只构建旧架构，请在位置参数前加 `--four-targets`。省略此开关且未选 LoongArch64 时，原三种构建机仍按 `glenda-selfhost-2` 校验。默认无参数的构建目标仍为 ARM64 和 RV64。
+
+LoongArch64 作为构建机时，脚本通过 [本机目标描述](../llgo/loong64-host.json) 为 LLGo 指定 Linux、loong64 和 musl。裸机输出仍由每个服务的目标三元组选择。四目标产物的重启、验收封存及四台独立构建机的汇总步骤见[四架构自举验收](../../tests/alpine/sealed.md)。
 
 ## 在来宾内运行
 

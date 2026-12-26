@@ -41,7 +41,7 @@ if [[ ${3:---offline} != --offline ]]; then
     [[ ${#libs[@]} -eq 1 && -s ${libs[0]} ]] || { echo "missing or ambiguous $rust builtins" >&2; exit 1; }
     extra+=("$runtime" "${libs[0]}" --version-script=tools/llgo/exports.map)
 fi
-"$llgo" ir -cache-dir "$host/cache/$rev/$1" -O2 -gc precise -coro stackless \
+tools/llgo/ir.sh "$llgo" -cache-dir "$host/cache/$rev/$1" -O2 -gc precise -coro stackless \
     -tags "$tags" -triple "$triple" -o "$out.ll" "./$package"
 grep -Fxq "target triple = \"$triple\"" "$out.ll"
 grep -Eq '^target datalayout = "e-.*i64:64.*S128' "$out.ll"

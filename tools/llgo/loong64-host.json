@@ -1,0 +1,5 @@
+{
+  "goos": "linux",
+  "goarch": "loong64",
+  "llvm-target": "loongarch64-unknown-linux-musl"
+}

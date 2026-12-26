@@ -9,7 +9,9 @@ import re
 import stat
 
 LOCKS = {"Cargo.lock", "services/network/network/Cargo.lock", "go.mod", "go.sum"}
-STAGE0 = {"bootstrap/" + arch + "/llgo": arch for arch in ("aarch64", "riscv64", "x86_64")}
+ARCHES = {"aarch64": "arm64", "riscv64": "riscv64", "x86_64": "amd64"}
+FOUR_ARCHES = {**ARCHES, "loongarch64": "loong64"}
+STAGE0 = {"bootstrap/" + arch + "/llgo": arch for arch in ARCHES}
 
 
 def require(ok, msg):
@@ -23,12 +25,13 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def validate(work, commit, source=None, expected=None):
+def validate(work, commit, source=None, expected=None, *, four_targets=False):
     manifest = work/"manifest.json"
     fingerprint = digest(manifest)
     require(expected is None or fingerprint == expected, "input manifest digest mismatch")
     meta = json.loads(manifest.read_bytes())
-    require(meta["format"] == "glenda-selfhost-2" and meta["commit"] == commit
+    arches = FOUR_ARCHES if four_targets else ARCHES
+    require(meta["format"] == ("glenda-selfhost-3" if four_targets else "glenda-selfhost-2") and meta["commit"] == commit
             and re.fullmatch("[0-9a-f]{40}", commit), "wrong self-hosting input revision")
     require(set(meta["locks"]) == LOCKS, "unexpected lockfile set")
     if source is not None:
@@ -44,7 +47,20 @@ def validate(work, commit, source=None, expected=None):
             require(name not in files, "duplicate inventory path")
             files[name] = row
     total = len(files)
-    for name, arch in STAGE0.items():
+    require(set(meta["llgo"]["builds"]) == arches.keys(), "unexpected stage0 builders")
+    if four_targets:
+        sources = meta["rust"]["rust_src"]
+        require(set(sources) == arches.keys() and len({(r["version"], r["lock_sha256"]) for r in sources.values()}) == 1,
+                "inconsistent rust-src inputs")
+    compilers = {"bootstrap/" + arch + "/llgo" for arch in arches}
+    require({path for path in files if path.startswith("bootstrap/") and path.endswith("/llgo")} == compilers,
+            "unexpected compiler inventory")
+    for arch, goarch in arches.items():
+        name = "bootstrap/" + arch + "/llgo"
+        if four_targets:
+            build = meta["llgo"]["builds"][arch]
+            require(build["goarch"] == goarch and build["goos"] == "linux" and build["cgo_enabled"] is False,
+                    "unexpected LLGo target: " + arch)
         require(name in files and files[name]["sha256"] == meta["llgo"]["builds"][arch]["sha256"],
                 "LLGo compiler digest mismatch: " + arch)
     # Traverse actual directories. Never open a path supplied by an inventory
@@ -76,5 +92,6 @@ if __name__ == "__main__":
     parser.add_argument("commit")
     parser.add_argument("--source", type=Path, help="checkout whose lockfiles must match")
     parser.add_argument("--sha256", dest="expected", help="trusted manifest digest")
+    parser.add_argument("--four-targets", action="store_true", help="require the four-builder input format")
     result, count = validate(**vars(parser.parse_args()))
     print(f"Verified {count} dependency files, manifest SHA-256 {result}")

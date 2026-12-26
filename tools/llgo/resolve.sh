@@ -45,10 +45,15 @@ import hashlib, json, pathlib, sys
 work, arch, rev, tmp, source = sys.argv[1:]
 manifest = json.loads((pathlib.Path(work)/"manifest.json").read_bytes())
 info = manifest["llgo"]
-if (manifest["format"] != "glenda-selfhost-2" or info["revision"] != rev
+if (manifest["format"] not in ("glenda-selfhost-2", "glenda-selfhost-3") or info["revision"] != rev
         or info["source_sha256"] != source):
     sys.exit("wrong LLGo source revision")
-machine = {"aarch64": 183, "riscv64": 243, "x86_64": 62}[arch]
+machines = {"aarch64": 183, "riscv64": 243, "x86_64": 62}
+if manifest["format"] == "glenda-selfhost-3":
+    machines["loongarch64"] = 258
+if arch not in machines or set(info["builds"]) != machines.keys():
+    sys.exit("wrong LLGo stage0 builder set")
+machine = machines[arch]
 data = (pathlib.Path(work)/"bootstrap"/arch/"llgo").read_bytes()
 if (not data.startswith(b"\x7fELF\x02\x01") or int.from_bytes(data[18:20], "little") != machine
         or hashlib.sha256(data).hexdigest() != info["builds"][arch]["sha256"]):

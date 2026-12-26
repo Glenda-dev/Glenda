@@ -21,7 +21,7 @@ for tool in clang ld.lld llvm-nm llvm-readelf; do
 done
 llgo=target/host/llgo/llgo.$rev
 triple=$arch-unknown-none-elf
-"$llgo" ir -cache-dir "$dir/cache" -O2 -gc precise -coro stackless -triple "$triple" \
+tools/llgo/ir.sh "$llgo" -cache-dir "$dir/cache" -O2 -gc precise -coro stackless -triple "$triple" \
     -o "$dir/probe.ll" ./tools/llgo/testdata
 audit=(python3 -B tools/llgo/check_frame.py "$dir/probe.ll" --arch "$arch")
 python3 -B tools/llgo/test_frame.py "$dir/probe.ll"
@@ -31,7 +31,7 @@ cc=(clang --target="$triple" "${flags[@]}" -fPIC -O2 -ffreestanding -ffunction-s
 "${audit[@]}" --object "$dir/receive.o"
 llvm-objcopy --globalize-symbol='glenda/tools/llgo/testdata.Receive$resume' "$dir/receive.o" "$dir/entry.o"
 "${cc[@]}" -Wall -Wextra -Werror -c tools/llgo/testdata/diagnostic.c -o "$dir/gate.o"
-"$llgo" ir -cache-dir "$dir/cache" -O2 -gc precise -coro stackless -triple "$triple" \
+tools/llgo/ir.sh "$llgo" -cache-dir "$dir/cache" -O2 -gc precise -coro stackless -triple "$triple" \
     -o "$dir/policy.ll" ./tools/llgo/testdata/rescue
 policy=(python3 -B tools/llgo/check_rescue.py "$dir" "$arch")
 "${policy[@]}" ir

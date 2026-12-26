@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 tools/llgo/test-resolve.sh
+tools/llgo/test-ir.sh
 host=target/host/llgo
 rev=${GLENDA_LLGO_REV-$(cat "$host/revision")}
 [[ $rev =~ ^[a-f0-9]{40}$ ]]
@@ -22,7 +23,7 @@ for arch in "${arches[@]}"; do
     [[ $arch == aarch64 || $arch == riscv64 || $arch == x86_64 || $arch == loongarch64 ]] || exit 2
     dir=$PWD/target/llgo-test/$arch
     tools/llgo/build.sh "$arch" "$dir/execution.elf" --offline
-    "$host/llgo.$probe" ir -cache-dir "$host/cache/$probe/$arch" -O2 -gc precise -coro stackless \
+    tools/llgo/ir.sh "$host/llgo.$probe" -cache-dir "$host/cache/$probe/$arch" -O2 -gc precise -coro stackless \
         -triple "$arch-unknown-none-elf" -o "$dir/probe.ll" ./tools/llgo/testdata
     tools/llgo/receive.sh "$arch" "$dir"
     (

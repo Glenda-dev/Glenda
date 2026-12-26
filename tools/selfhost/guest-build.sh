@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run from a fresh Git checkout beside the external dependency payload.
-# With no arguments build ARM64 and RV64. Pass one, two or three ISA names
+# With no arguments build ARM64 and RV64. Pass one to four ISA names
 # to choose the media set. No host-built Glenda objects are accepted.
 set -euo pipefail
 umask 077
@@ -8,18 +8,24 @@ cd "$(dirname "$0")/../.."
 src=$PWD
 work=$(dirname "$src")
 bootstrap=$work/bootstrap
-if (( $# == 0 )); then set -- aarch64 riscv64; fi
-(( $# <= 3 )) || exit 2
+four=0
+if [[ ${1:-} == --four-targets ]]; then four=1; shift; fi
+if (( $# == 0 )); then
+    set -- aarch64 riscv64
+    if (( four )); then set -- "$@" x86_64 loongarch64; fi
+fi
+(( $# <= 4 )) || exit 2
 declare -A selected=()
 targets=()
 presets=()
 for arch in "$@"; do
     [[ ! -v selected[$arch] ]] || exit 2
     selected[$arch]=1
-    presets+=("$arch-alpine")
+    presets+=("$arch-linux")
     case "$arch" in
         aarch64) targets+=(aarch64-unknown-none-softfloat aarch64-unknown-uefi) ;;
         riscv64) targets+=(riscv64imac-unknown-none-elf) ;;
+        loongarch64) targets+=(loongarch64-unknown-none-softfloat); four=1 ;;
         x86_64) targets+=(x86_64-unknown-none x86_64-unknown-uefi) ;;
         *) echo "unsupported ISA" >&2; exit 2 ;;
     esac
@@ -30,6 +36,7 @@ commit=$(git rev-parse --verify HEAD)
 changes=$(git status --porcelain)
 [[ -z "$changes" ]] || { echo "source tree changed" >&2; exit 1; }
 verify_args=()
+if (( four )) || [[ $(uname -m) == loongarch64 ]]; then verify_args+=(--four-targets); fi
 if [[ -n ${GLENDA_INPUT_SHA256:-} ]]; then
     verify_args+=(--sha256 "$GLENDA_INPUT_SHA256")
 fi
@@ -49,15 +56,17 @@ export RUSTC_BOOTSTRAP=1 GLENDA_LLGO_BOOTSTRAP=$work
 export GOROOT=${GOROOT:-/usr/lib/go} GOWORK=off GOPROXY=off GOTOOLCHAIN=local CGO_ENABLED=0
 export GOMAXPROCS=1 CARGO_BUILD_JOBS=1 CMAKE_BUILD_PARALLEL_LEVEL=1 GLENDA_BUILD_JOBS=1
 unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_TARGET_DIR
-export RUSTC_WRAPPER= RUSTC_WORKSPACE_WRAPPER=
+export RUSTC_WRAPPER="" RUSTC_WORKSPACE_WRAPPER=""
 mkdir -p "$CARGO_HOME" "$state/seed"
 sed "s|\.\./vendor|$work/vendor|" "$bootstrap/cargo-config.toml" > "$CARGO_HOME/config.toml"
 export CARGO_TARGET_AARCH64_UNKNOWN_NONE_SOFTFLOAT_LINKER=ld.lld
 export CARGO_TARGET_RISCV64IMAC_UNKNOWN_NONE_ELF_LINKER=ld.lld
+export CARGO_TARGET_LOONGARCH64_UNKNOWN_NONE_SOFTFLOAT_LINKER=ld.lld
 export CARGO_TARGET_X86_64_UNKNOWN_NONE_LINKER=ld.lld
 export CARGO_TARGET_AARCH64_UNKNOWN_UEFI_LINKER=lld-link
 export CARGO_TARGET_X86_64_UNKNOWN_UEFI_LINKER=lld-link
-export GLENDA_RUSTC=$(command -v rustc) GLENDA_SYSROOT=$state/sysroot
+GLENDA_RUSTC=$(command -v rustc)
+export GLENDA_RUSTC GLENDA_SYSROOT=$state/sysroot
 rustc -V
 cargo -V
 clang --version | head -1
@@ -115,7 +124,7 @@ cat > "$state/bin/rustc" <<'EOF'
 #!/bin/sh
 for arg do
     case "${arg#--target=}" in
-        aarch64-unknown-none-softfloat|riscv64imac-unknown-none-elf|x86_64-unknown-none|aarch64-unknown-uefi|x86_64-unknown-uefi)
+        aarch64-unknown-none-softfloat|riscv64imac-unknown-none-elf|loongarch64-unknown-none-softfloat|x86_64-unknown-none|aarch64-unknown-uefi|x86_64-unknown-uefi)
             exec "$GLENDA_RUSTC" --sysroot "$GLENDA_SYSROOT" "$@" ;;
     esac
 done
@@ -138,7 +147,7 @@ cargo build --frozen --package glenda-build --bin glenda --target-dir "$state/cl
 glenda=$state/cli/debug/glenda
 if (( $# == 1 )); then
     "$glenda" --offline --config "${presets[0]}" image
-    image="target/image/glenda-${presets[0]}/release/$1/glenda.img"
+    image="target/image/glenda-$1-alpine/release/$1/glenda.img"
 else
     "$glenda" --offline media "${presets[@]}"
     image=target/image/glenda-alpine/release/universal/glenda.img

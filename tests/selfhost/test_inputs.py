@@ -49,6 +49,48 @@ class Dependencies(unittest.TestCase):
     def test_valid(self):
         self.assertEqual(self.verify(), (self.expected, 4))
 
+    def test_four_targets_require_explicit_matching_inventory(self):
+        with self.assertRaisesRegex(ValueError, "revision"):
+            checks.validate(self.work, self.revision, four_targets=True)
+        meta = json.loads(self.manifest.read_bytes())
+        meta["format"] = "glenda-selfhost-3"
+        name = "bootstrap/loongarch64/llgo"
+        llgo = self.work/name
+        llgo.parent.mkdir()
+        llgo.write_bytes(name.encode())
+        llgo.chmod(0o755)
+        with self.inventory.open("a") as stream:
+            print(json.dumps(dict(path=name, sha256=checks.digest(llgo), bytes=len(name), mode="0o755")), file=stream)
+        meta["files_sha256"] = checks.digest(self.inventory)
+        builds = meta["llgo"]["builds"]
+        builds["loongarch64"] = {"sha256": checks.digest(llgo)}
+        for arch, target in checks.FOUR_ARCHES.items():
+            builds[arch].update(goarch=target, goos="linux", cgo_enabled=False)
+        sources = {arch: dict(version="1.100.1-r0", lock_sha256="a"*64) for arch in builds}
+        meta["rust"] = {"rust_src": sources}
+
+        def validate():
+            self.manifest.write_text(json.dumps(meta))
+            return checks.validate(self.work, self.revision, self.source, four_targets=True)
+
+        self.assertEqual(validate()[1], 5)
+        with self.assertRaisesRegex(ValueError, "revision"):
+            checks.validate(self.work, self.revision)
+        builds["loongarch64"]["goarch"] = "amd64"
+        with self.assertRaisesRegex(ValueError, "LLGo target"):
+            validate()
+        builds["loongarch64"]["goarch"] = "loong64"
+        sources["loongarch64"]["lock_sha256"] = "b"*64
+        with self.assertRaisesRegex(ValueError, "rust-src"):
+            validate()
+        del builds["loongarch64"]
+        with self.assertRaisesRegex(ValueError, "stage0"):
+            validate()
+        meta["format"] = "glenda-selfhost-2"
+        self.manifest.write_text(json.dumps(meta))
+        with self.assertRaisesRegex(ValueError, "compiler inventory"):
+            checks.validate(self.work, self.revision)
+
     def test_legacy_stopped_volume(self):
         import evidence as ev
 
