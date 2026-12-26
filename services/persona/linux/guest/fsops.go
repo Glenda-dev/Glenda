@@ -2,7 +2,7 @@
 
 package guest
 
-// All three Linux ABIs share statx and statfs. AMD64 has a distinct stat.
+// The Linux ABIs share statx and statfs. AMD64 has a distinct stat.
 // All fields are little endian. Unreported data and padding are zeroed before
 // publishing the result to the caller.
 const (
@@ -31,8 +31,15 @@ func (p *page) fsPermission(want uint64, effective bool) bool {
 }
 
 func (p *page) fsStatAt(dir, path, flags uint64) int64 {
+	return p.fsStatLookup(dir, path, flags, false)
+}
+
+func (p *page) fsStatLookup(dir, path, flags uint64, mount bool) int64 {
 	if flags&^(fsNoFollow|0x800|fsEmptyPath) != 0 {
 		return -22
+	}
+	if mount {
+		flags |= 1 << 33 // private UnixFiles.stat_at mount identity result
 	}
 	if path == 0 && flags&fsEmptyPath != 0 {
 		return p.call(fsFiles, 8, dir, flags, 0, 0)
@@ -44,11 +51,13 @@ func (p *page) fsStatAt(dir, path, flags uint64) int64 {
 	return p.call(fsFiles, 8, dir, flags, uint64(n), 0)
 }
 
-func (p *page) fsStatResult(user uint64, extended bool) int64 {
-	length := elfAt(uintptr(p[2])).packStat((*[512]uint64)(p), extended)
+func (p *page) fsStatResult(user, token, requested uint64, extended bool) int64 {
+	buf := elfAt(uintptr(p[2]))
+	length := buf.packStat((*[512]uint64)(p), extended)
 	if length == 0 {
 		return -14
 	}
+	buf.statMount(token, requested, extended)
 	return p.copyout(user, 0, length)
 }
 
@@ -436,7 +445,7 @@ func (p *page) fsops(n, a, b, c, d, e, f uint64) int64 {
 	switch n {
 	case 43, 45:
 		rc = p.fsStatAt(fsCWD, a, 0)
-	case 44, 52, 55, 80:
+	case 44, 52, 55:
 		rc = p.call(fsFiles, 7, a, 0, 0, 0)
 	case 46:
 		rc = p.call(fsFiles, 25, a, 0, 0, 0)
@@ -492,7 +501,13 @@ func (p *page) fsops(n, a, b, c, d, e, f uint64) int64 {
 		}
 		return count
 	case 79:
-		rc = p.fsStatAt(a, b, d)
+		rc = p.fsStatLookup(a, b, d, true)
+	case 80:
+		// Unlike fstatat, fstat never accepts AT_FDCWD as a descriptor.
+		if uint32(a) == 0xffffff9c {
+			return -9
+		}
+		rc = p.fsStatLookup(a, 0, fsEmptyPath, true)
 	case 88:
 		if d&^(fsNoFollow|fsEmptyPath) != 0 {
 			return -22
@@ -509,7 +524,7 @@ func (p *page) fsops(n, a, b, c, d, e, f uint64) int64 {
 		if d&0x80000000 != 0 || c&0x6000 == 0x6000 {
 			return -22
 		}
-		rc = p.fsStatAt(a, b, c&^0x6000)
+		rc = p.fsStatLookup(a, b, c&^0x6000, true)
 	default:
 		return -38
 	}
@@ -520,11 +535,11 @@ func (p *page) fsops(n, a, b, c, d, e, f uint64) int64 {
 	case 43, 44:
 		return p.fsVolume(b)
 	case 79:
-		return p.fsStatResult(c, false)
+		return p.fsStatResult(c, uint64(rc), 0, false)
 	case 80:
-		return p.fsStatResult(b, false)
+		return p.fsStatResult(b, uint64(rc), 0, false)
 	case 291:
-		return p.fsStatResult(e, true)
+		return p.fsStatResult(e, uint64(rc), d, true)
 	}
 	kind := p[9] & 0170000
 	if p[8]>>32 != 0 && p[8] < 1<<40 && kind != 0020000 && kind != 0140000 || kind == 0010000 || kind == 0140000 && p[8]&(1<<62) != 0 {

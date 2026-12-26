@@ -30,7 +30,10 @@ func referenceStat(p *[512]uint64, extended bool, major, minor uint32) []byte {
 		u64(112, p[16])
 		u32(128, uint64(major))
 		u32(132, uint64(minor))
-		u32(140, 1)
+		out[140] = 1
+		if p[8]>>40 != 0 {
+			out[140] = 2
+		}
 		return out[:]
 	}
 	n := 128
@@ -68,7 +71,7 @@ func TestStatLayouts(t *testing.T) {
 	var storage [34]uint64
 	data := unsafe.Slice((*byte)(unsafe.Pointer(&storage[0])), len(storage)*8)
 	b := elfBuffer{unsafe.Pointer(&storage[1])}
-	for _, arch := range []uint64{62, 183, 243} {
+	for _, arch := range []uint64{62, 183, 243, 258} {
 		for _, extended := range []bool{false, true} {
 			for _, ino := range []uint64{0, 1<<40 - 1, 1 << 40, ^uint64(0)} {
 				var p [512]uint64
@@ -91,6 +94,34 @@ func TestStatLayouts(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+func TestStatMountLayouts(t *testing.T) {
+	for _, tc := range []struct {
+		token, requested, id, mask, attr, supported, dev uint64
+	}{
+		{0, 0x5000, 0, 0, 0, 0, 2},
+		{1 | 1<<8, 0, 1, 0x1000, 0x2000, 0x2000, 1},
+		{2, 0x1000, 2, 0x1000, 0, 0x2000, 2},
+		{9 | 1<<8 | 7<<9, 0x5000, 8<<32 | 9, 0x4000, 0x2000, 0x2000, 1},
+		{10 | 3<<9, 0x4000, 4<<32 | 10, 0x4000, 0, 0x2000, 10},
+	} {
+		var p [512]uint64
+		p[8] = 1<<62 | 77
+		var out [32]uint64
+		buf := elfBuffer{unsafe.Pointer(&out[0])}
+		buf.packStat(&p, true)
+		buf.statMount(tc.token, tc.requested, true)
+		if out[0] != 4096<<32|0x7ff|tc.mask || out[1] != tc.attr || out[7] != tc.supported ||
+			out[17] != tc.dev<<32 || out[18] != tc.id || out[4] != p[8] {
+			t.Fatalf("statx token %#x request %#x: %#x", tc.token, tc.requested, out)
+		}
+		buf.packStat(&p, false)
+		buf.statMount(tc.token, tc.requested, false)
+		if out[0] != tc.dev || out[1] != p[8] {
+			t.Fatalf("stat token %#x: %#x", tc.token, out[:2])
 		}
 	}
 }

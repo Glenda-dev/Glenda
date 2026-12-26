@@ -1,5 +1,34 @@
 package guest
 
+// Mount IDs occupy the same field. Linux prefers the non-recycled ID
+// when both masks are present. No mount bits are advertised for an
+// anonymous descriptor without a corresponding namespace entry.
+func (b elfBuffer) statMount(token, requested uint64, extended bool) {
+	if token == 0 {
+		return
+	}
+	mask, id := uint64(0x1000), token&255
+	dev := id
+	if id == 9 { // A root bind retains the ext4 superblock.
+		dev = 1
+	}
+	if !extended {
+		b.word(0, dev)
+		return
+	}
+	b.word(136, dev<<32)
+	if requested&0x4000 != 0 {
+		mask = 0x4000
+		id |= (1 + (token >> 9)) << 32
+	}
+	b.word(0, 0x7ff|mask|4096<<32)
+	b.word(144, id)
+	b.word(56, 0x2000) // STATX_ATTR_MOUNT_ROOT
+	if token&(1<<8) != 0 {
+		b.word(8, 0x2000)
+	}
+}
+
 // The resident loan starts at a page boundary. Only its address must be
 // aligned for word stores; the caller's destination is handled by copyout.
 // Unreported fields, including nanoseconds and padding, must be zero.
@@ -17,6 +46,11 @@ func (b elfBuffer) packStat(p *[512]uint64, extended bool) uint64 {
 	for i := uint64(0); i < length; i += 8 {
 		b.word(i, 0)
 	}
+	// Anonymous descriptors have no mount token to override this fallback.
+	device := uint64(1)
+	if ino >= 1<<40 {
+		device = 2
+	}
 	if extended {
 		b.word(0, 0x7ff|4096<<32)
 		b.word(16, links|uid<<32)
@@ -28,13 +62,9 @@ func (b elfBuffer) packStat(p *[512]uint64, extended bool) uint64 {
 		b.word(96, p[17])
 		b.word(112, p[16])
 		b.word(128, (dev>>8)&4095|((dev&255)|((dev>>12)&0xfffff00))<<32)
-		b.word(136, 1<<32)
+		b.word(136, device<<32)
 	} else {
-		if ino >= 1<<40 {
-			b.word(0, 2)
-		} else {
-			b.word(0, 1)
-		}
+		b.word(0, device)
 		b.word(8, ino)
 		if p[1] == 62 {
 			b.word(16, links)

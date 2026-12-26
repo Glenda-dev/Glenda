@@ -41,6 +41,7 @@ func (p *page) bindRoot(n uint64) uint64 {
 		return rc
 	}
 	linkMount.target, linkMount.parent, linkMount.length = target, resolvedParent, n
+	mountEpoch[9]++
 	return 0
 }
 func (p *page) unbindRoot(n uint64) uint64 {

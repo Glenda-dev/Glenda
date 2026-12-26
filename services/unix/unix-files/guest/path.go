@@ -182,7 +182,7 @@ func (t *task) path(p *page, op, dfd, flags, n, mode, waiter uint64) uint64 {
 	if n == 0 {
 		if op == 8 && flags&0x1000 != 0 {
 			if dfd == atCWD {
-				return p.fs(4, t.cwd, 0, 0, 0)
+				return p.mountToken(t.cwd, flags, p.fs(4, t.cwd, 0, 0, 0))
 			}
 			if dfd >= limit || t.files[dfd].index == 0 {
 				return badFD
@@ -197,7 +197,18 @@ func (t *task) path(p *page, op, dfd, flags, n, mode, waiter uint64) uint64 {
 					return deniedPath
 				}
 			}
-			return o.stat(p)
+			rc := o.stat(p)
+			if flags&statMount == 0 || rc != 0 {
+				return rc
+			}
+			if o.kind == pipe && o.pathNode != 0 {
+				return p.mountToken(o.pathNode, flags, rc)
+			}
+			if o.kind == regular || o.kind == directory || o.kind == console || o.kind == other {
+				return p.mountToken(o.inode, flags, rc)
+			}
+			// Anonymous descriptions have no entry in the mount namespace.
+			return rc
 		}
 		if op == 9 && dfd < limit && t.files[dfd].index != 0 {
 			o := &objects[t.files[dfd].index]
@@ -250,7 +261,7 @@ func (t *task) path(p *page, op, dfd, flags, n, mode, waiter uint64) uint64 {
 	case 23:
 		return node
 	case 8:
-		return 0
+		return p.mountToken(node, flags, 0)
 	case 9:
 		if format != 0120000 || flags == 0 {
 			return invalid

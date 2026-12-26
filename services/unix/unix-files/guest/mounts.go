@@ -5,6 +5,36 @@ package guest
 var unmounted uint64
 var mountFlags [mountCount]uint64
 
+// /proc/self/mountinfo reuses IDs on a fresh mount. Distinguish successive
+// instances for STATX_MNT_ID_UNIQUE, while preserving the ID on remount.
+var mountEpoch [11]uint32
+
+const statMount = uint64(1 << 33)
+
+func mountNumber(index uint64) uint64 {
+	if index == lockMount {
+		return 10 // 9 belongs to the non-recursive bind of /
+	}
+	return index + 1
+}
+
+func (p *page) mountToken(node, flags, rc uint64) uint64 {
+	if rc != 0 || flags&statMount == 0 {
+		return rc
+	}
+	id, root := uint64(9), bound|volumeRoot
+	if !isBound(node) {
+		index := p.volumeIndex(node)
+		id = mountNumber(index)
+		_, _, _, root = mountPoint(index)
+	}
+	token := id | uint64(mountEpoch[id])<<9
+	if node == root {
+		token |= 1 << 8
+	}
+	return token
+}
+
 var tmpMounted bool
 
 func (p *page) mounted(i uint64) bool {
@@ -98,6 +128,9 @@ func (p *page) mount(op, targetLen, typeLen, flags uint64) uint64 {
 		if i == 7 {
 			tmpMounted = true
 		}
+		if flags&32 == 0 {
+			mountEpoch[mountNumber(i)]++
+		}
 		mountFlags[i] = flags & 15
 		unmounted &^= 1 << i
 		return 0
@@ -119,10 +152,10 @@ func (p *page) inVolume(id, node uint64) bool {
 		return true
 	}
 	if node == procRoot {
-		return base >= procRoot && base < sysRoot || base == procTask || base == procFDLink
+		return base >= procRoot && base < sysRoot || base >= procTaskSmaps && base <= procFDLink
 	}
 	if node == sysRoot {
-		return base >= sysRoot && base < procTask
+		return base >= sysRoot && base < procTaskSmaps
 	}
 	if node == devRoot {
 		return base >= devNull && base < procRoot
@@ -132,29 +165,32 @@ func (p *page) inVolume(id, node uint64) bool {
 	}
 	return node == 2 && id < devNull
 }
-func (p *page) volumeFlags(id uint64) uint64 {
+func (p *page) volumeIndex(id uint64) uint64 {
 	if id >= ramBase {
 		root := p.ram().volume(id)
 		if root == lockRoot {
-			return mountFlags[lockMount]
+			return lockMount
 		}
 		if root >= runRoot && root <= tmpRoot {
-			return mountFlags[runMount+root-runRoot]
+			return runMount + root - runRoot
 		}
 	}
 	if id < devNull {
-		return mountFlags[0]
+		return 0
 	}
 	if p.inVolume(id, devPts) {
-		return mountFlags[4]
+		return 4
 	}
 	if p.inVolume(id, devRoot) {
-		return mountFlags[3]
+		return 3
 	}
 	if p.inVolume(id, sysRoot) {
-		return mountFlags[2]
+		return 2
 	}
-	return mountFlags[1]
+	return 1
+}
+func (p *page) volumeFlags(id uint64) uint64 {
+	return mountFlags[p.volumeIndex(id)]
 }
 func (p *page) volumeStat(id uint64) uint64 {
 	flags := p.volumeFlags(id)

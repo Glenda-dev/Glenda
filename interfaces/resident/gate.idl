@@ -151,6 +151,9 @@ protocol UnixFiles {
     5 seek(fd u64, delta u64, whence u64) -> u64
     6 read_dir(fd u64, count u64) -> u64
     7 stat(fd u64) -> u64
+    // With private flag bit 33, success returns mount ID in bits 0..7,
+    // mount root in bit 8 and mount generation in bits 9..40.
+    // Anonymous descriptors return zero. Regular stat fields are unchanged.
     8 stat_at(dir_fd u64, flags u64, path_len u64) -> u64
     9 read_link(dir_fd u64, capacity u64, path_len u64) -> u64
     10 duplicate(src u64, dst u64, flags u64, exact u64) -> u64

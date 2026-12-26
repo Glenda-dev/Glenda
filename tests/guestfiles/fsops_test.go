@@ -121,6 +121,8 @@ func (s *harness) check(want int64, n uint64, args ...uint64) {
 	r, nr := 32, 40
 	if s.linux[1] == 243 {
 		r, nr = 42, 49
+	} else if s.linux[1] == 258 {
+		r, nr = 36, 43
 	}
 	if s.linux[1] == 62 {
 		raw, ok := amd64FSNumbers[n]
@@ -265,6 +267,24 @@ func TestFSOps(t *testing.T) {
 			if u64(40) != 19 || u64(16)>>32 != 456 || uint32(u64(24)) != 654 || u64(112) != 1750000000 {
 				t.Fatal("statx layout")
 			}
+			if uint32(u64(0)) != 0x17ff || u64(136) != 1<<32 || u64(144) != 1 || u64(8) != 0 || u64(56) != 0x2000 {
+				t.Fatal("statx file mount")
+			}
+			ino := u64(32)
+			s.check(0, 291, 3, 0, 0x1000, 0x5109, out)
+			if uint32(u64(0)) != 0x47ff || u64(32) != ino || u64(144) != 1<<32|1 {
+				t.Fatal("statx fd unique mount")
+			}
+			s.check(0, 291, cwd, 0, 0x1000, 0x1000, out)
+			if u64(8) != 0x2000 || u64(144) != 1 {
+				t.Fatal("statx cwd mount root")
+			}
+			s.check(-9, 80, cwd, out)
+			s.check(-9, 291, 99, 0, 0x1000, 0x5109, out)
+			s.check(-22, 291, cwd, file, 0, 0x80000000, out)
+			s.check(-22, 291, cwd, file, 0x6000, 0, out)
+			s.check(-22, 291, cwd, file, 1<<33, 0x1000, out)
+			s.check(-22, 79, cwd, file, out, 1<<33)
 			s.check(0, 43, file, out)
 			if u64(0) != 0xef53 || u64(8) != 4096 || u64(24) == 0 {
 				t.Fatal("statfs")
