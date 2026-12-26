@@ -1,0 +1,60 @@
+# Three-guest acceptance
+
+Run from a clean checkout on a Linux host with the [host dependencies](../../README.md#host-setup),
+Python cryptography, Go, QEMU system emulators and UEFI firmware for all four ISAs.
+Prime the toolchain and module cache before running offline image assembly. Use a private
+temporary directory with enough space for the three independent node images and disks.
+Each trial uses a single ISA for A, B and C. Images normally contain all four slices.
+The guest Go runtime is built by [gonative](../../tools/gonative/build.py) in an isolated overlay.
+
+## Control and recovery
+
+The default run uses mutually authenticated TLS over TCP. It needs no RDMA device.
+The second command also runs a separate profile with isolated cleartext RC data and
+authenticated control sessions. Use synthetic test data and obtain explicit approval
+for that profile. Follow the [RNIC instructions](rnic/README.md) to build and check the Linux
+RXE guests first. Set `rxe` to the directory containing `linux/arch/x86/boot/bzImage` and `initrd`.
+The host orchestrates machines and records evidence. Guests execute the protocol and make decisions.
+
+```sh
+work=$(mktemp -d)
+bash tests/cluster/control.sh cuts "$work/tls"
+bash tests/cluster/control.sh cuts "$work/dual" --allow-isolated-rc "$rxe"
+python3 -B tests/cluster/control_report.py --matrix cuts --budget --flow \
+  "$work/dual"/{tls,rc}-* > "$work/replay.json"
+cmp "$work/dual/summary.json" "$work/replay.json"
+```
+
+Use a new output directory per command. TLS-only produces four independently checked rows.
+The matrix verifier requires eight distinct cells and checks for consistent inputs.
+The script runs trials sequentially and stops on failure. Keep raw console logs and build directories
+private. Share only reviewed summaries. Guest images contain ephemeral per-node keys.
+
+| Workload | Observation required |
+| --- | --- |
+| `cuts` | Three journals and simultaneous reboot, handoff boundaries, interrupted quota transfers, physical reservation, flow control, stale tokens and an admitted read |
+| `partition` | Majority freshness before and after isolation |
+| `review` | Admission during drain, changed inventory and a missing final confirmation |
+| `handles` | Cold read after A exits, renamed and unlinked files, offsets, locks and on-disk checks |
+| `pairs` | Two wait owners, opposite key orders, lost receipts and repeated requeue requests |
+
+## One application trial
+
+Reuse the four native init programs and launcher produced above. For application workloads
+the isolated PCI fabric is needed even on profile 0. Only A and B map the application window.
+With `--profile 1 --allow-isolated-rc`, movement supports `--transfer 1` (inline),
+`2` (WRITE) and `3` (READ). Keep every run in a separate directory.
+
+```sh
+python3 -B tests/cluster/run.py aarch64 --workload move-claim --cold-only \
+  --glenda "$work/dual/glenda" --root "$work/dual/root" --rxe "$rxe" \
+  --timeout 350 --report "$work/claim"
+python3 -B tests/cluster/move_report.py "$work/claim"
+```
+
+For the web matrix see [Native Nginx](../../docs/implementation/native-nginx.md)
+and [Linux Persona](../../docs/implementation/linux-persona.md). Use
+`matrix.py verify` for the 32 Native Nginx measurements and `web_report.py --matrix`
+for the 16 A-off trials. A subset is diagnostic only. The evidence describes emulated guests
+and virtual networking. Hardware DMA isolation, physical cache coherence and production latency
+require separate measurements.
