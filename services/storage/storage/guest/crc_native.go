@@ -14,7 +14,7 @@ func (d volume) checksum() uint32 {
 	// Probe on the resident CPU before lending the pinned superblock
 	// through the byte preceding s_checksum. ext4 uses the raw CRC state.
 	if haveCRC() != 0 {
-		return extendCRC(^uint32(0), unsafe.Add(d.base, super), 1020)
+		return extendCRC(^uint32(0), d.ptr(super), 1020)
 	}
 	return d.softwareChecksum()
 }

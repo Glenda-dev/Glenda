@@ -80,11 +80,11 @@ func (d region) recoverOrphans(time uint64) uint64 {
 }
 
 func (d region) putInode(num, i, time uint64) uint64 {
-	if holds[num] == 0 {
+	if d.refs()[num] == 0 {
 		return invalid
 	}
-	if holds[num] > 1 || d.short(i+26) != 0 {
-		holds[num]--
+	if d.refs()[num] > 1 || d.short(i+26) != 0 {
+		d.refs()[num]--
 		return 0
 	}
 	if d.marks == nil || !d.allocatorValid() {
@@ -115,6 +115,6 @@ func (d region) putInode(num, i, time uint64) uint64 {
 		d.sealInode(prev, record)
 	}
 	d.release(num, i, h, time)
-	holds[num] = 0
+	d.refs()[num] = 0
 	return 0
 }

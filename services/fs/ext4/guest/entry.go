@@ -25,6 +25,7 @@ const (
 // The loader supplies aligned, stable little-endian mappings. Only the loader
 // may supply addresses. The disk, page and buffer grants must be disjoint.
 type region struct {
+	mapping
 	base, marks unsafe.Pointer
 	count       *uint64
 	units       uint64
@@ -39,18 +40,19 @@ func (d region) limit() uint64 {
 	return blocks
 }
 func (d region) ipg() uint64 {
-	if d.limit() == blocks {
+	if d.limit() <= blocks {
 		return 32768
 	}
 	return 8192
 }
-func (d region) inodeCount() uint64          { return d.limit() / 32768 * d.ipg() }
-func address(a uint64) region                { return region{base: *(*unsafe.Pointer)(unsafe.Pointer(&a))} }
-func (r region) ptr(i uint64) unsafe.Pointer { return unsafe.Add(r.base, i) }
-func (r region) byteAt(i uint64) byte        { return *(*byte)(r.ptr(i)) }
-func (r region) put(i uint64, b byte)        { *(*byte)(r.ptr(i)) = b }
-func (r region) short(i uint64) uint64       { return uint64(*(*uint16)(r.ptr(i))) }
-func (r region) word(i uint64) uint64        { return uint64(*(*uint32)(r.ptr(i))) }
+func (d region) groups() uint64     { return (d.limit() + 32767) / 32768 }
+func (d region) inodeCount() uint64 { return d.groups() * d.ipg() }
+func address(a uint64) region       { return region{base: *(*unsafe.Pointer)(unsafe.Pointer(&a))} }
+
+func (r region) byteAt(i uint64) byte  { return *(*byte)(r.ptr(i)) }
+func (r region) put(i uint64, b byte)  { *(*byte)(r.ptr(i)) = b }
+func (r region) short(i uint64) uint64 { return uint64(*(*uint16)(r.ptr(i))) }
+func (r region) word(i uint64) uint64  { return uint64(*(*uint32)(r.ptr(i))) }
 
 // Entry borrows a 4096-byte call page at arg for one synchronous operation.
 // Little-endian words [0..6] are disk address, disk bytes, buffer address,
@@ -115,12 +117,12 @@ func CallVolume(op uint64, p *[512]uint64, disk, buf, marks []byte) uint64 {
 }
 
 func dispatch(op uint64, p *[512]uint64, d region, length uint64, b region, capacity uint64) uint64 {
-	if op == 1 {
+	if op == 1 && !d.paged() {
 		clear(leaves[:])
 		checkedMount = 0
 		nextLeaf = 0
 	}
-	if length != blocks*block && length != 512<<20 && length != 1<<30 && length != 2<<30 &&
+	if !(d.paged() && length == 224<<20) && length != blocks*block && length != 512<<20 && length != 1<<30 && length != 2<<30 &&
 		length != 4<<30 && length != 6<<30 && length != 8<<30 {
 		return invalid
 	}
@@ -138,7 +140,7 @@ func dispatch(op uint64, p *[512]uint64, d region, length uint64, b region, capa
 		return unsupported
 	}
 	head := d.word(orphanHead)
-	if op != 1 && head != 0 && (head > d.inodeCount() || holds[head] == 0) {
+	if op != 1 && head != 0 && (head > d.inodeCount() || d.refs()[head] == 0) {
 		return dirty
 	}
 	num := p[4]
@@ -160,6 +162,11 @@ func dispatch(op uint64, p *[512]uint64, d region, length uint64, b region, capa
 		if d.limit() != blocks && !d.checkGroups() {
 			return ioError
 		}
+		if d.paged() {
+			// MountPaged validates all retained references before publication.
+			d.stat(p, num, i)
+			return num
+		}
 		if d.count != nil {
 			checkedMount = uintptr(d.base)
 		}
@@ -174,10 +181,10 @@ func dispatch(op uint64, p *[512]uint64, d region, length uint64, b region, capa
 		d.stat(p, num, i)
 		return num
 	case 19:
-		if holds[num] == 65535 {
+		if d.refs()[num] == 65535 {
 			return tooManyLinks
 		}
-		holds[num]++
+		d.refs()[num]++
 		return 0
 	case 20:
 		return d.putInode(num, i, p[19])

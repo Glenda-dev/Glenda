@@ -5,7 +5,7 @@ package guest
 // of the superblock are word aligned on both little-endian targets.
 var crcTable [4][256]uint32
 
-func (d volume) softwareChecksum() uint32 {
+func prepareChecksum() {
 	if crcTable[0][1] == 0 {
 		for i := 0; i < 256; i++ {
 			v := uint32(i)
@@ -17,6 +17,9 @@ func (d volume) softwareChecksum() uint32 {
 			}
 		}
 	}
+}
+func (d volume) softwareChecksum() uint32 {
+	prepareChecksum()
 	c := ^uint32(0)
 	for j := uint64(super); j < super+1020; j += 4 {
 		x := d.le(j) ^ c
@@ -37,7 +40,12 @@ func (d volume) validate() uint64 {
 		return unsupported
 	}
 	// Noncompact volumes have two groups per flex and 256-byte inodes.
-	if d.blocks != blocks && (uint64(d.le(super)) != d.blocks/4 ||
+	if d.paged() && (d.le(super) != blocks || d.le(super+32) != 32768 || d.le(super+40) != 32768 ||
+		d.le(super+88)&0xffff != 256 || d.le(super+252)>>16 != 64 || d.le(super+372)&255 != 1 ||
+		d.le(super+204)>>16 != 27) {
+		return unsupported
+	}
+	if !d.paged() && d.blocks != blocks && (uint64(d.le(super)) != d.blocks/4 ||
 		d.le(super+32) != 32768 || d.le(super+40) != 8192 || d.le(super+88)&0xffff != 256 ||
 		d.le(super+252)>>16 != 64 || d.le(super+372)&255 != 1 ||
 		uint64(d.le(super+204)>>16) != d.blocks/2048-1) {
@@ -51,7 +59,7 @@ func (d volume) validate() uint64 {
 	// ext4 validates the complete chain before reclaiming any inode on mount.
 	if head := d.le(super + 232); head != 0 {
 		limit := d.blocks / 4
-		if d.blocks == blocks {
+		if d.blocks == blocks || d.paged() {
 			limit = blocks
 		}
 		if head < 12 || head > d.le(super) || uint64(head) > limit {

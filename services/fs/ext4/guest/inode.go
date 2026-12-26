@@ -63,7 +63,7 @@ func (d region) seed(num uint64) uint32 {
 // Profile geometry bounds the descriptor to block one and each inode
 // table to 2048 blocks. flex_bg allows both tables in the first group.
 func (d region) inode(num uint64) uint64 {
-	return d.inodeRecord(num, num <= d.inodeCount() && holds[num] != 0)
+	return d.inodeRecord(num, num <= d.inodeCount() && d.refs()[num] != 0)
 }
 func (d region) inodeRecord(num uint64, allowUnlinked bool) uint64 {
 	if num == 0 || num > d.inodeCount() {

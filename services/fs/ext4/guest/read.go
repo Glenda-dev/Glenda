@@ -255,6 +255,9 @@ var leaves [8]struct {
 var nextLeaf int
 
 func (d region) validLeaf(seed uint32, pos uint64) bool {
+	if d.paged() {
+		return uint64(d.crc(seed, pos, block-12)) == d.word(pos+block-4)
+	}
 	src := (*[block / 8]uint64)(d.ptr(pos))
 	slot := nextLeaf
 	for j := 0; j < len(leaves); j++ {

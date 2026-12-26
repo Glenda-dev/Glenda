@@ -26,6 +26,18 @@ func (d region) mark(pos uint64) {
 func (d region) set16(pos, v uint64) { *(*uint16)(d.ptr(pos)) = uint16(v) }
 func (d region) set32(pos, v uint64) { *(*uint32)(d.ptr(pos)) = uint32(v) }
 func (d region) clear(pos, n uint64) {
+	if d.paged() {
+		for n > 0 {
+			take := block - pos%block
+			if take > n {
+				take = n
+			}
+			clear(unsafe.Slice((*byte)(d.ptr(pos)), take))
+			pos += take
+			n -= take
+		}
+		return
+	}
 	clear(unsafe.Slice((*byte)(d.ptr(pos)), n))
 }
 
@@ -34,6 +46,22 @@ func (d region) clear(pos, n uint64) {
 // runs into 64-byte batches. Both unsigned distances must cover n so either
 // address can come first. Keep copy's overlap semantics for all other moves.
 func (d region) copyFrom(pos uint64, b region, off, n uint64) {
+	if d.paged() || b.paged() {
+		for n > 0 {
+			take := n
+			if d.paged() && take > block-pos%block {
+				take = block - pos%block
+			}
+			if b.paged() && take > block-off%block {
+				take = block - off%block
+			}
+			copy(unsafe.Slice((*byte)(d.ptr(pos)), take), unsafe.Slice((*byte)(b.ptr(off)), take))
+			n -= take
+			pos += take
+			off += take
+		}
+		return
+	}
 	dst, src := d.ptr(pos), b.ptr(off)
 	if n >= 256 && (uintptr(dst)|uintptr(src))&7 == 0 &&
 		uintptr(dst)-uintptr(src) >= uintptr(n) && uintptr(src)-uintptr(dst) >= uintptr(n) {
@@ -96,6 +124,8 @@ func (d region) dataRange(n, size uint64) bool {
 	}
 	var log uint64
 	switch d.limit() {
+	case 57344:
+		log = 4135
 	case blocks:
 		log = 32801
 	case 1 << 17:
@@ -132,7 +162,7 @@ func (d region) checkGroups() bool {
 	if d.short(1024+206) != d.limit()/2048-1 || (d.limit() != blocks && d.byteAt(1024+372) != 1) {
 		return false
 	}
-	for group := uint64(0); group < d.limit()/32768; group++ {
+	for group := uint64(0); group < d.groups(); group++ {
 		g := block + group*64
 		meta := d.meta(group)
 		flags := d.short(g + 18)
@@ -226,7 +256,7 @@ func (d region) claim(inode, dir bool) uint64 {
 
 // Preserve first-fit order. Never skip a busy bit to obtain a longer run.
 func (d region) claimRun(inode, dir bool, limit uint64) (uint64, uint64) {
-	for group := uint64(0); group < d.limit()/32768; group++ {
+	for group := uint64(0); group < d.groups(); group++ {
 		g := block + group*64
 		items, shift, flag := uint64(32768), uint64(0), uint64(2)
 		start := d.reserved(group)

@@ -44,7 +44,7 @@ func (d region) reclaimLeaf(num, i uint64, dir bool) uint64 {
 
 func (d region) dropLink(num, i, h, time uint64) {
 	if d.short(i)&0xf000 == directory || d.short(i+26) == 1 {
-		if holds[num] != 0 {
+		if d.refs()[num] != 0 {
 			d.orphan(num, i, time)
 		} else {
 			d.release(num, i, h, time)

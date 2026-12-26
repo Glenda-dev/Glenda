@@ -32,16 +32,17 @@ const (
 )
 
 type volume struct {
+	mapping
 	count                            *uint64
 	base, marks                      unsafe.Pointer
 	gate, blocks, journal, js, table uint64
 }
 
 func address(v uint64) unsafe.Pointer       { return *(*unsafe.Pointer)(unsafe.Pointer(&v)) }
-func (d volume) byteAt(pos uint64) byte     { return *(*byte)(unsafe.Add(d.base, pos)) }
-func (d volume) put(pos uint64, v byte)     { *(*byte)(unsafe.Add(d.base, pos)) = v }
-func (d volume) le(pos uint64) uint32       { return *(*uint32)(unsafe.Add(d.base, pos)) }
-func (d volume) putLE(pos uint64, v uint32) { *(*uint32)(unsafe.Add(d.base, pos)) = v }
+func (d volume) byteAt(pos uint64) byte     { return *(*byte)(d.ptr(pos)) }
+func (d volume) put(pos uint64, v byte)     { *(*byte)(d.ptr(pos)) = v }
+func (d volume) le(pos uint64) uint32       { return *(*uint32)(d.ptr(pos)) }
+func (d volume) putLE(pos uint64, v uint32) { *(*uint32)(d.ptr(pos)) = v }
 func (d volume) be(pos uint64) uint32 {
 	return uint32(d.byteAt(pos))<<24 | uint32(d.byteAt(pos+1))<<16 | uint32(d.byteAt(pos+2))<<8 | uint32(d.byteAt(pos+3))
 }
@@ -55,7 +56,7 @@ func (d volume) putBE(pos uint64, v uint32) {
 // Callers bound whole blocks within the pinned volume. Copies always
 // cross between disjoint home and journal ranges.
 func (d volume) blockAt(pos uint64) []byte {
-	return unsafe.Slice((*byte)(unsafe.Add(d.base, pos)), block)
+	return unsafe.Slice((*byte)(d.ptr(pos)), block)
 }
 func (d volume) copyBlock(dst, src uint64) {
 	copy(d.blockAt(dst), d.blockAt(src))
@@ -153,6 +154,11 @@ func dispatch(op uint64, d volume, length uint64) uint64 {
 	// The on-disk layout is fixed by the image profile. In particular, a
 	// corrupt journal inode cannot redirect recovery to arbitrary blocks.
 	switch length {
+	case 224 << 20:
+		if !d.paged() {
+			return fault
+		}
+		d.table, d.journal = 33, 4135
 	case volumeBytes:
 		d.table, d.journal = 37, 32801
 	case 512 << 20:
@@ -171,8 +177,9 @@ func dispatch(op uint64, d volume, length uint64) uint64 {
 		return fault
 	}
 	d.js, d.blocks = d.journal*block, length/block
+	blocked, pending := d.flags()
 	if op == 1 {
-		frozen = true
+		*blocked = true
 		if r := d.validate(); r != 0 {
 			return r
 		}
@@ -180,14 +187,14 @@ func dispatch(op uint64, d volume, length uint64) uint64 {
 			return r
 		}
 		d.clearMarks()
-		pendingClean = false
-		frozen = false
+		*pending = false
+		*blocked = false
 		return 0
 	}
 	if op != 2 && op != 3 && op != 4 {
 		return invalid
 	}
-	if frozen {
+	if *blocked {
 		return ioError
 	}
 	// Admission is constant time on the serialized ext4 fast path.
@@ -245,15 +252,15 @@ func dispatch(op uint64, d volume, length uint64) uint64 {
 	if d.be(d.js+28) != 0 || d.le(super+96)&recoverFlag != 0 {
 		return corrupt
 	}
-	frozen = true
+	*blocked = true
 	if count == 1 && !d.dirty(0) {
-		if op == 2 && pendingClean {
+		if op == 2 && *pending {
 			// No new writes since the last mounted checkpoint. Its clean
 			// superblock is still in the resident window.
 			if r := d.persist(0, block); r != 0 {
 				return r
 			}
-			pendingClean = false
+			*pending = false
 		} else if r := d.flush(); r != 0 {
 			return r
 		}
@@ -261,10 +268,10 @@ func dispatch(op uint64, d volume, length uint64) uint64 {
 		if r := d.sync(count, op == 4); r != 0 {
 			return r
 		}
-		pendingClean = op == 4
+		*pending = op == 4
 	}
 	d.clearMarks()
-	frozen = false
+	*blocked = false
 	return 0
 }
 
@@ -274,7 +281,7 @@ func (d volume) transfer(op, pos, n uint64) uint64 {
 		if amount > 4<<20 {
 			amount = 4 << 20
 		}
-		r := call(d.gate, 6, op, pos, amount, 0, 0)
+		r := d.io(op, pos, amount)
 		if int64(r) < 0 {
 			return r
 		}
@@ -287,7 +294,7 @@ func (d volume) transfer(op, pos, n uint64) uint64 {
 	return 0
 }
 func (d volume) flush() uint64 {
-	r := call(d.gate, 6, 6, 0, 0, 0, 0)
+	r := d.io(6, 0, 0)
 	if int64(r) > 0 {
 		return ioError
 	}

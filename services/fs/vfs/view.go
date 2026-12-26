@@ -1,5 +1,6 @@
-// Package vfs owns immutable mount views and shared open descriptions for
-// read-only volumes. Session bindings supply authenticated credentials.
+// Package vfs owns immutable mount views and open file descriptions.
+// Writable mounts require an exclusive disk grant. Session bindings supply
+// authenticated credentials.
 package vfs
 
 import (
