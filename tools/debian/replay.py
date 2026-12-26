@@ -25,7 +25,7 @@ def signed_source(source, folder, cache):
     require(info["machine"] == machine and info["debian_arch"] == deb
             and all(info[key] == value for key, value in release.items()), "release mismatch")
     packages = prepare.closure(index, deb, ("cron", "dropbear-bin", "hello"))
-    prepare.download(offline, packages)
+    prepare.download(offline, packages, deb)
     fixture = packages.pop("hello")
     require(info["stage"] == "guest" and packages == read(base/"packages.json")
             and info["packages"] == {k: r["Version"] for k, r in packages.items()}

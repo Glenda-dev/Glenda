@@ -31,3 +31,7 @@ python3 -B tests/debian/loopback.py \
 ```
 
 [GNU binutils 验证](binutils.md)在私有卷里用 apt 安装 Debian 签名索引对应的工具，检查现有 glibc ELF 的读写、重启后的产物和程序执行结果。此项不编译应用源码。
+
+## LoongArch64 补充验收
+
+按[制卷说明](../../tools/debian/README.md)准备独立的 Debian forky/testing 卷。将首个参数设为 `loongarch64`，并指定对应的服务卷和四架构启动镜像。该模式要求 loong64、ELF 258、LP64D 动态加载器和 forky 清单，`--live` 校验 forky 源与签名正文中的发行代号。三架构 trixie 的命令和回放格式保持不变。

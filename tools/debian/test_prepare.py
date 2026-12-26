@@ -21,6 +21,36 @@ class Inputs(unittest.TestCase):
         self.path = Path(directory.name) / "test"
         self.args = Namespace(offline=True)
 
+    def test_testing_isolated(self):
+        self.args.dest = self.path
+        cache = self.path / "cache/forky"
+        cache.mkdir(parents=True)
+        data = b"index"
+        index = cache / "loong64.xz"
+        index.write_bytes(data)
+        release = cache / "InRelease"
+        text = ("header\nOrigin: Debian\nCodename: forky\nSuite: testing\nArchitectures: loong64\n"
+                "Valid-Until: Thu, 01 Jan 1970 00:00:00 UTC\nSHA256:\n"
+                f" {hashlib.sha256(data).hexdigest()} 5 main/binary-loong64/Packages.xz\n")
+        release.write_text(text)
+        self.assertEqual(prepare.cache_for(self.path, "arm64"), self.path / "cache")
+        with patch.object(prepare.sp, "run", side_effect=lambda *a, **kw: Namespace(
+                stdout=release.read_text(), stderr="[GNUPG:] VALIDSIG A0 data")):
+            path, meta = prepare.index(self.args, "loong64")
+            self.assertEqual((path, meta["suite"], meta["version"]), (index, "forky", "forky/sid"))
+            for a, b in (("testing", "unstable"), ("forky", "trixie"), ("loong64", "arm64")):
+                release.write_text(text.replace(a, b))
+                with self.assertRaises(ValueError):
+                    prepare.index(self.args, "loong64")
+            release.write_text(text)
+            self.args.offline = False
+            with self.assertRaisesRegex(ValueError, "expired"):
+                prepare.index(self.args, "loong64")
+            self.args.offline = True
+            index.write_bytes(b"wrong")
+            with self.assertRaisesRegex(ValueError, "digest"):
+                prepare.index(self.args, "loong64")
+
     def test_guest_memory_and_recovery_flag(self):
         for size, ram in [(512, 3072), (1024, 4096), (2048, 8192), (4096, 8192)]:
             self.assertEqual(guest.memory("x86_64", size), ram)

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Build a Debian 13 SysV root from signed trixie packages, without host mounts."""
+"""Build Debian SysV roots from signed release indexes, without host mounts."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 import hashlib
 import json
 import lzma
@@ -16,8 +18,19 @@ import tarfile
 ROOT = Path(__file__).resolve().parents[2]
 DEST = ROOT / "target/debian"
 KEYRING = Path("/usr/share/keyrings/debian-archive-keyring.gpg")
-TARGETS = {"x86_64": ("amd64", 62), "aarch64": ("arm64", 183), "riscv64": ("riscv64", 243)}
+TARGETS = {"x86_64": ("amd64", 62), "aarch64": ("arm64", 183), "riscv64": ("riscv64", 243),
+           "loongarch64": ("loong64", 258)}
 SUITE = "trixie"
+
+
+def suite_for(deb):
+    return "forky" if deb == "loong64" else SUITE
+
+
+def cache_for(dest, deb):
+    return dest / "cache/forky" if deb == "loong64" else dest / "cache"
+
+
 TOOLS = """sysvinit-core sysv-rc initscripts login passwd bash dash coreutils util-linux apt dpkg
 iproute2 iputils-ping netbase ifupdown ca-certificates procps net-tools curl wget file
 diffutils grep sed findutils tar gzip xz-utils bzip2 jq sqlite3 python3-minimal""".split()
@@ -55,22 +68,37 @@ def fetch(args, relative, path, expected=None, size=None):
 
 
 def index(args, deb):
-    cache = args.dest / "cache"
+    cache = cache_for(args.dest, deb)
+    suite = suite_for(deb)
     release = cache / "InRelease"
-    fetch(args, "dists/trixie/InRelease", release)
-    result = sp.run(["gpgv", "--keyring", KEYRING, "--status-fd", "1", release], check=True,
+    fetch(args, f"dists/{suite}/InRelease", release)
+    result = sp.run(["gpgv", "--keyring", KEYRING, "--status-fd", "2", "--output", "-", release], check=True,
                     stdout=sp.PIPE, stderr=sp.PIPE, text=True)
-    signatures = re.findall(r"^\[GNUPG:\] VALIDSIG ([0-9A-F]+) ", result.stdout, re.M)
-    text = release.read_text()
-    require(signatures and "\nOrigin: Debian\n" in text and "\nCodename: trixie\n" in text,
+    signatures = re.findall(r"^\[GNUPG:\] VALIDSIG ([0-9A-F]+) ", result.stderr, re.M)
+    text = "\n" + result.stdout
+    require(signatures and "\nOrigin: Debian\n" in text and f"\nCodename: {suite}\n" in text,
             "unexpected Debian release")
-    version = re.search(r"^Version: (13\.\d+)$", text, re.M)[1]
+    architectures = re.search(r"^Architectures: (.+)$", text, re.M)
+    require(architectures and deb in architectures[1].split(), "ISA absent from release")
+    if suite == "forky":
+        require("\nSuite: testing\n" in text, "expected Debian testing")
+        if not args.offline:
+            expiry = re.search(r"^Valid-Until: (.+)$", text, re.M)
+            require(expiry and parsedate_to_datetime(expiry[1]) > datetime.now(timezone.utc), "expired testing index")
+        version = "forky/sid"  # base-files /etc/debian_version, checked in the guest
+    else:
+        version = re.search(r"^Version: (13\.\d+)$", text, re.M)[1]
     relative = f"main/binary-{deb}/Packages.xz"
     digest, size = re.findall(r"^ ([a-f0-9]{64})\s+(\d+) " + re.escape(relative) + "$", text, re.M)[0]
     path = cache / (deb + ".xz")
-    fetch(args, "dists/trixie/" + relative, path, digest, int(size))
-    return path, dict(distribution="Debian", version=version, release_sha256=sha(release),
-                      signers=signatures, index_sha256=digest)
+    if suite == "forky":
+        relative = f"main/binary-{deb}/by-hash/SHA256/{digest}"
+    fetch(args, f"dists/{suite}/" + relative, path, digest, int(size))
+    info = dict(distribution="Debian", version=version, release_sha256=sha(release),
+                signers=signatures, index_sha256=digest)
+    if suite == "forky":
+        info["suite"] = suite
+    return path, info
 
 
 def closure(path, deb, extra=()):
@@ -118,9 +146,9 @@ def closure(path, deb, extra=()):
     return {name: packages[name] for name in sorted(selected)}
 
 
-def download(args, packages):
+def download(args, packages, deb):
     def get(row):
-        path = args.dest / "cache" / row["Filename"]
+        path = cache_for(args.dest, deb) / row["Filename"]
         require(row["Filename"].startswith("pool/main/") and path.suffix == ".deb", "unexpected pool path")
         fetch(args, row["Filename"], path, row["SHA256"], int(row["Size"]))
         return path
@@ -152,7 +180,7 @@ def prepare(args):
     services = args.configure or args.guest
     packages = closure(path, deb, ("cron", "dropbear-bin", "hello") if services else ())
     print(args.arch, info["version"], len(packages), "packages", flush=True)
-    paths = download(args, packages)
+    paths = download(args, packages, deb)
     if args.download_only:
         return
     target = (args.output or args.dest) / args.arch
@@ -193,7 +221,7 @@ def prepare(args):
             cmd = ["unshare", "-Ur", *cmd, args.fakeroot_lib.resolve(strict=True)]
         with (evidence / "stage.log").open("wb") as log:
             result = sp.run(cmd, stdout=log, stderr=sp.STDOUT, env=dict(
-                PATH=os.environ["PATH"], LC_ALL="C", FAKEROOTDONTTRYCHOWN="1"))
+                PATH=os.environ["PATH"], LC_ALL="C", GLENDA_SUITE=suite_for(deb), FAKEROOTDONTTRYCHOWN="1"))
         if result.returncode:
             shutil.copyfile(evidence / "stage.log", target.parent / (args.arch + ".failed.log"))
             raise ValueError("Debian staging failed, see " + str(target.parent / (args.arch + ".failed.log")))
@@ -220,7 +248,7 @@ def prepare(args):
                 if "\nStatus: install ok installed\n" in entry:
                     installed[entry.splitlines()[0].split(": ")[1]] = re.search(r"^Version: (.+)$", entry, re.M)[1]
             require(installed == {k: v["Version"] for k, v in packages.items()}, "unconfigured packages")
-        shutil.copyfile(args.dest / "cache/InRelease", evidence / "InRelease")
+        shutil.copyfile(path.parent / "InRelease", evidence / "InRelease")
         (evidence / "packages.json").write_text(json.dumps(packages, indent=2) + "\n")
         info.update(arch=args.arch, debian_arch=deb, machine=machine, stage=mode, size_mib=size_mib,
                     initial_sha256=sha(disk),

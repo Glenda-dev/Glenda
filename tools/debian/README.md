@@ -67,3 +67,17 @@ python3 -B tools/debian/replay.py "$source" "$image" "$out"
 重放不启动虚拟机。它重新核对归档签名、包摘要、镜像和根卷来源，从串口命令边界复核退出码与关机刷新，再读回软件包状态、版本和 hello 测试包，复查 ext4。使用 `--disk` 时传入已配置目录或其中的 system.ext4。若目录下按架构各有一份完整产物，也可以传入它们的公共父目录。
 
 新制备的来宾配置卷在清单中记录 `ssh_template=absent-v1`。工具先核实初始卷不存在 `/root/.ssh`。Debian 的 systemd 在配置时可能通过 provision.conf 创建此目录。配置全部成功后，仅对非符号链接、root 所有的目录调用 `rmdir`，由它原子检查目录为空。文件、链接、非空或异常所有者都会使制备失败。重放会校验此次命令的次序、退出码和初始、最终两份卷的目录状态。此前未记录该字段的卷沿用旧版重放校验，不能据此认定可用于 SSH 注入。
+
+## LoongArch64 的独立 testing 卷
+
+Debian 13.8 trixie 的签名架构表不含 loong64。仅用显式的 `loongarch64` 选择 Debian forky/testing，清单带 `suite=forky`，来宾版本文件预期为 `forky/sid`。原三架构继续使用 trixie 和原缓存。testing 的 InRelease、按 SHA-256 定位的索引和全部包保存在 `cache/forky/`。联网时检查 Valid-Until，过期后请选择新的工作目录。离线重验允许历史快照，仍验证归档签名和全部摘要。
+
+```sh
+python3 -B tools/debian/prepare.py loongarch64 --guest --size-mib 512
+src=target/debian/loongarch64/system.ext4
+out=target/debian/services/loongarch64
+python3 -B tools/debian/guest.py "$src" "$image" "$out"
+python3 -B tools/debian/replay.py "$src" "$image" "$out"
+```
+
+`image` 指向含 LoongArch64 的启动镜像目录。512 MiB 卷使用 3072 MiB 来宾内存。

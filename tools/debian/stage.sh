@@ -22,7 +22,7 @@ printf 'path-exclude=/usr/share/locale/*\npath-exclude=/usr/share/man/*\n' >etc/
 printf 'glenda\n' >etc/hostname
 printf '127.0.0.1 localhost glenda\n::1 localhost\n' >etc/hosts
 printf 'nameserver 10.0.2.3\n' >etc/resolv.conf
-printf 'deb https://deb.debian.org/debian trixie main\n' >etc/apt/sources.list
+printf 'deb https://deb.debian.org/debian %s main\n' "$GLENDA_SUITE" >etc/apt/sources.list
 touch etc/fstab
 if [[ $2 == guest ]]; then
     mkdir -p var/cache/glenda/debs

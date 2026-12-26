@@ -4,14 +4,12 @@ import argparse
 import json
 import os
 from pathlib import Path
-import re
 import shlex
-import subprocess as sp
 import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from check import ARCH, launch, read, validate
+import check as c
 from console import Guest, copy_layer, digest, require
 
 # Same ifinfomsg as Debian iproute2. Check both inherited and fresh sockets
@@ -33,57 +31,59 @@ print("PERM",7*9)
 """
 
 
-def exercise(g):
-    def run(cmd, expected=0):
-        g.expect("# ", 180)
-        rc, out = g.command(cmd, status=None, timeout=120)
-        require(rc == expected, "unexpected exit for " + cmd.split()[0])
-        return out
-
-    def state():
-        text = run("ip addr show lo")
-        require(re.search(r"^1: lo: <LOOPBACK,UP,LOWER_UP>", text, re.M)
-                and "inet 127.0.0.1/8 scope host lo" in text, "wrong loopback state")
-
-    run("export PATH=/usr/sbin:/usr/bin:/sbin:/bin; mkdir -p /run/network")
-    state()
-    out = run("ifup -a -v")
-    require("ip link set dev lo up" in out and "RTNETLINK answers" not in out, "ifup did not run")
-    run("ifup -a")
-    run("ip link set dev lo up")
-    require("PERM 63" in run("python3 -c " + shlex.quote("exec(" + repr(AUTH) + ")")), "permission check")
-    for op in ("link set dev lo down", "link set dev eth0 up", "addr add 127.0.0.1/8 dev lo"):
-        require("RTNETLINK answers" in run("ip " + op, 2), "expected netlink rejection")
-    require("Operation not permitted" in run("ip route add 192.0.2.0/24 dev lo", 2), "route write")
-    state()
-    g.expect("# ")
-    g.send("exit 0")
-    g.finish(120)
-    require(b"GLENDA:FLUSH status=0" in g.serial and not any(
-        b"GLENDA:" + tag in g.serial for tag in (b"BLOCK_ERROR", b"FAIL", b"FAULT", b"STOP_FAILED")),
-        "shutdown failed")
+def steps():
+    state = r"1: lo: <LOOPBACK,UP,LOWER_UP>.*[\s\S]*inet 127\.0\.0\.1/8 scope host lo.*"
+    yield "env", "export PATH=/usr/sbin:/usr/bin:/sbin:/bin; mkdir -p /run/network", None, 0
+    yield "initial", "ip addr show lo", state, 0
+    yield "ifup", "ifup -a -v", r"\A(?![\s\S]*RTNETLINK answers)[\s\S]*ip link set dev lo up[\s\S]*", 0
+    yield "repeat", "ifup -a", None, 0
+    yield "link", "ip link set dev lo up", None, 0
+    yield "permissions", "python3 -c " + shlex.quote("exec(" + repr(AUTH) + ")"), "PERM 63", 0
+    for name, op in (("lo-down", "link set dev lo down"), ("eth0-up", "link set dev eth0 up"),
+                     ("addr-add", "addr add 127.0.0.1/8 dev lo")):
+        yield name, "ip " + op, ".*RTNETLINK answers.*", 2
+    yield "route-add", "ip route add 192.0.2.0/24 dev lo", ".*Operation not permitted.*", 2
+    yield "final", "ip addr show lo", state, 0
 
 
-def check(image, source):
-    arch = read(source.parent/"system/manifest.json")["arch"]
-    require(arch in ARCH, "unsupported Debian architecture")
-    before = validate(arch, source, full=True)["initial_sha256"]
+def check(image, source, output=None, replay=False):
+    arch = c.read(source.parent/"system/manifest.json")["arch"]
+    require(arch in c.ARCH, "unsupported Debian architecture")
+    before = c.validate(arch, source, full=True)["initial_sha256"]
+    require(not replay or output is not None, "replay requires --output")
+    commands = list(steps())
     with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        disk = root/"root.ext4"
-        copy_layer(source, disk)
-        with Guest(arch, root/"boot", disk, image=image, cmd_builder=launch,
-                   cmdline="glenda.log=audit init=/bin/sh") as g:
-            record = read(root/"boot/launch.json")
-            require(record["image"] == digest(image/"glenda.img") and record["layer"] == before
-                    and record["manifest"] == digest(image/"boot.index"), "media identity")
-            exercise(g)
-        sp.run(["e2fsck", "-fn", disk], check=True, capture_output=True)
-    require(digest(source) == before, "source changed")
-    return dict(arch=arch, image=record["image"], manifest=record["manifest"], source=before,
-                probe=digest(Path(__file__)), ifup_exits=[0, 0], root_ack=0, uid=65534,
-                inherited_ack=-1, fresh_ack=-1, rejected=["lo-down", "eth0-up", "addr-add", "route-add"],
-                loopback="127.0.0.1/8", fsck=0, status="pass")
+        root = output or Path(tmp)
+        disk = Path(tmp)/"root.ext4"
+        if not replay:
+            if output:
+                output.mkdir(mode=0o700, parents=True, exist_ok=False)
+            copy_layer(source, disk)
+            with Guest(arch, root/"boot", disk, image=image, cmd_builder=c.launch,
+                       cmdline=c.cmdline("A", False)) as g:
+                c.boot_prompt(g, "# ", 240)
+                for _, command, _, expected in commands:
+                    g.command(c.wrapped(command), timeout=120, status=expected)
+                g.send("exit 0")
+                g.finish(120)
+            c.check_fs(disk, root/"fsck.log")
+        c.verify_fs((root/"fsck.log").read_bytes())
+        report = dict(arch=arch, image=digest(image/"glenda.img"), manifest=digest(image/"boot.index"),
+                      source=before, probe=digest(Path(__file__)), ifup_exits=[0, 0], root_ack=0, uid=65534,
+                      inherited_ack=-1, fresh_ack=-1, rejected=["lo-down", "eth0-up", "addr-add", "route-add"],
+                      loopback="127.0.0.1/8", fsck=0, status="pass")
+        evidence = c.inspect(root/"boot", "A", commands, arch, before, report["image"], report["manifest"],
+                             source.stat().st_size, False)
+        require(all(value == "pass" for value in evidence["checks"].values()), "loopback checks failed")
+        require(digest(source) == before, "source changed")
+        if output:
+            report["evidence"] = evidence
+            if replay:
+                require(report == c.read(output/"report.json"), "replay mismatch")
+            else:
+                require(digest(disk) == evidence["after"], "changed volume")
+                c.record(output/"report.json", report)
+        return report
 
 
 if __name__ == "__main__":
@@ -91,5 +91,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", required=True, type=Path)
     parser.add_argument("--disk", required=True, type=Path)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--replay", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(check(args.image.resolve(), args.disk.resolve()), indent=2))
+    print(json.dumps(check(args.image.resolve(), args.disk.resolve(), args.output, args.replay), indent=2))

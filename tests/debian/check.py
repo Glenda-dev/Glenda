@@ -25,10 +25,18 @@ from selfhost.run import command as qemu_command
 
 ARCH = {"x86_64": ("amd64", 62, "/lib64/ld-linux-x86-64.so.2"),
         "aarch64": ("arm64", 183, "/lib/ld-linux-aarch64.so.1"),
-        "riscv64": ("riscv64", 243, "/lib/ld-linux-riscv64-lp64d.so.1")}
+        "riscv64": ("riscv64", 243, "/lib/ld-linux-riscv64-lp64d.so.1"),
+        "loongarch64": ("loong64", 258, "/lib64/ld-linux-loongarch-lp64d.so.1")}
 DEB = "/var/cache/glenda/hello.deb"
 FILE = "/root/glenda-test"
-INRELEASE = "https://deb.debian.org/debian/dists/trixie/InRelease"
+
+
+def codename(arch):
+    return "forky" if arch == "loongarch64" else "trixie"
+
+
+def inrelease(arch):
+    return f"https://deb.debian.org/debian/dists/{codename(arch)}/InRelease"
 
 
 def read(path):
@@ -55,9 +63,15 @@ def verify_packages(status, info):
 
 def validate(arch, source, full):
     info = read(source.parent/"system/manifest.json")
+    if arch == "loongarch64":
+        require(info.get("suite") == "forky" and info["version"] == "forky/sid"
+                and info["debian_arch"] == "loong64", "expected Debian forky loong64")
+    else:
+        require(info.get("suite", "trixie") == "trixie" and re.fullmatch(r"13\.\d+", info["version"]),
+                "expected Debian 13 trixie")
     require(source.is_file() and not source.is_symlink() and digest(source) == info["initial_sha256"]
             and info["arch"] == arch and info["machine"] == ARCH[arch][1]
-            and info["distribution"] == "Debian" and re.fullmatch(r"13\.\d+", info["version"])
+            and info["distribution"] == "Debian"
             and info["signers"], "wrong Debian image, version or architecture")
     if full:
         require(info["stage"] == "configured" and info["debian_arch"] == ARCH[arch][0],
@@ -207,19 +221,20 @@ print('recverr ok')
 """
 
 
-def online():
+def online(arch):
     """Use the distribution TLS and signing trust stores without changing APT state."""
+    name = codename(arch)
     yield "udp-errors", python_command(UDP_ERRORS), "recverr ok", 0
     yield "dns", "getent ahostsv4 deb.debian.org", r"(?:[0-9]{1,3}\.){3}[0-9]{1,3}\s+STREAM.*", 0
-    yield "sources", "cat /etc/apt/sources.list", r"deb https://deb\.debian\.org/debian trixie main", 0
+    yield "sources", "cat /etc/apt/sources.list", rf"deb https://deb\.debian\.org/debian {name} main", 0
     curl = ("curl -qfsS --proto =https --connect-timeout 20 --max-time 90 --max-filesize 4194304 "
             "-w 'TLS %{ssl_verify_result} HTTP %{response_code} bytes %{size_download}\\n' "
             "-o /run/InRelease ")
-    yield "inrelease", "test ! -e /run/InRelease && " + curl + INRELEASE, r"TLS 0 HTTP 200 bytes [1-9]\d+", 0
+    yield "inrelease", "test ! -e /run/InRelease && " + curl + inrelease(arch), r"TLS 0 HTTP 200 bytes [1-9]\d+", 0
     keyring = "/usr/share/keyrings/debian-archive-keyring.gpg"
     yield "signature", f"sqv --keyring={keyring} --output=/run/Release --cleartext /run/InRelease", None, 0
     yield "origin", "grep -Fx 'Origin: Debian' /run/Release", "Origin: Debian", 0
-    yield "codename", "grep -Fx 'Codename: trixie' /run/Release", "Codename: trixie", 0
+    yield "codename", f"grep -Fx 'Codename: {name}' /run/Release", f"Codename: {name}", 0
     yield "signed-digest", "sha256sum /run/InRelease", r"[0-9a-f]{64}  /run/InRelease", 0
 
 
@@ -273,7 +288,7 @@ def suite(phase, info, token, port, full, legacy, live=False):
                        "apt-get -y -o Dir::Etc::sourcelist=/run/empty.list -o Dir::Etc::sourceparts=/run/no-sources")
             yield "install", offline + " install " + DEB, ".*Setting up hello .*", 0
         if live:
-            yield from online()
+            yield from online(arch)
         if full and legacy:
             yield "selector", "echo all > /etc/glenda.trace && echo init > /etc/glenda.boot", None, 0
     else:
@@ -309,24 +324,28 @@ def protected_reader(raw, arch):
     require(len(login) == 1, "multiple login attempts")
     slot, pid = int(login[0][1]), int(login[0][2])
     ioctl, read_nr = (16, 0) if arch == "x86_64" else (29, 63)
-    disabled = None
+    setters = (0x5402, 0x5403, 0x5404, 0x402C542B, 0x402C542C, 0x402C542D)
+    pending = None
     confirmed = waiting = False
     for event in TRACE.finditer(raw, login[0].end()):
         if int(event[1]) != slot:
             continue
         op = int(event[2])
         a, b, c = (int(event[i], 16) for i in (3, 4, 5))
+        # An echo trace is emitted inside ioctl, immediately before its return
+        # on this slot. Never associate a stale echo bit with a later setter.
+        previous, pending = pending, None
+        waiting = False
         if op == 1014:
-            disabled = a if b == pid and c == 0 else None
-            confirmed = waiting = False
-        elif op == ioctl and b in (0x5402, 0x5403, 0x5404):
-            confirmed = disabled == a and c == 0
-            disabled = None
-            waiting = False
+            pending = a if b == pid and c == 0 else None
+            confirmed = False
+        elif op == ioctl and b in setters:
+            confirmed = previous == a and c == 0
         elif op == 1013:
-            waiting = confirmed and a == read_nr and b == pid
+            waiting = (confirmed and a == read_nr and b == pid
+                       and b"Password:" in raw[login[0].end():event.start()])
         elif op == read_nr:
-            waiting = False
+            confirmed = False
     return waiting
 
 
@@ -476,7 +495,7 @@ def inspect(folder, phase, steps, arch, before, image, manifest, size, legacy):
             if name in ("address", "loopback", "mac", "route", "neighbour"):
                 require("failed:" not in body, "iproute2 ioctl failure")
             if name == "signed-digest":
-                release = {"url": INRELEASE, "sha256": body.split()[0]}
+                release = {"url": inrelease(arch), "sha256": body.split()[0]}
             if name == "install":
                 require("E: " not in body and "dpkg: error:" not in body, "package manager error")
             if name == "proc-stat":
@@ -615,7 +634,7 @@ if __name__ == "__main__":
     parser.add_argument("--disk", type=Path, required=True, help="sealed system.ext4 with adjacent system/manifest.json")
     parser.add_argument("--image", type=Path, required=True, help="directory containing glenda.img and boot.index")
     parser.add_argument("--output", type=Path, help="new private report directory")
-    parser.add_argument("--live", action="store_true", help="fetch and verify trixie InRelease from Debian over HTTPS")
+    parser.add_argument("--live", action="store_true", help="fetch and verify the selected InRelease from Debian over HTTPS")
     parser.add_argument("--replay", action="store_true", help="recheck an existing --output without booting")
     parser.add_argument("--shell-only", action="store_true", help="skip login, package installation and reboot")
     parser.add_argument("--legacy", action="store_true", help="for pre-command-line images such as net40")

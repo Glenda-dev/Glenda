@@ -47,7 +47,7 @@ def payload(args, info):
     require(hello["SHA256"] == info["fixture"]["sha256"]
             and hello["Version"] == info["fixture"]["version"] and "binutils" in selection,
             "unexpected Debian fixture")
-    files = prepare.download(args, {k: v for k, v in selection.items() if k != "hello"})
+    files = prepare.download(args, {k: v for k, v in selection.items() if k != "hello"}, deb)
     inputs = {name+".deb": path.read_bytes() for name, path in files.items()}
     inputs["probe.sh"] = (HERE/"probe.sh").read_bytes()
     inputs["tools.sh"] = (ROOT/"tests/apps/binutils.sh").read_bytes()

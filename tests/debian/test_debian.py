@@ -22,11 +22,59 @@ class DebianTests(unittest.TestCase):
                     raw.replace(b"t=7 a=1013", b"t=8 a=1013"), raw + disabled):
             self.assertFalse(check.protected_reader(bad, "x86_64"))
 
+    def test_termios2_read_order(self):
+        login = b"GLENDA:IMAGE slot=7 pid=19 kind=0 path=/usr/bin/login detail=\n"
+        echo = b"GLENDA:TRACE t=7 a=1014 b=0x3 c=0x13 d=0x0\n"
+        apply = b"GLENDA:TRACE t=7 a=29 b=0x3 c=0x402c542b d=0x0\n"
+        prompt = b"Password: "
+        wait = b"GLENDA:TRACE t=7 a=1013 b=0x3f c=0x13 d=0x0\n"
+        read = b"GLENDA:TRACE t=7 a=63 b=0x3 c=0x1 d=0x1\n"
+        raw = login + echo + apply + prompt + wait
+        for setter in (b"402c542b", b"402c542c", b"402c542d"):
+            self.assertTrue(check.protected_reader(raw.replace(b"402c542b", setter), "loongarch64"))
+        for bad in (raw.replace(echo, echo.replace(b"d=0x0", b"d=0x8")),
+                    raw.replace(apply, apply.replace(b"d=0x0", b"d=0xfffffffffffffff2")),
+                    raw.replace(apply, apply.replace(b"b=0x3", b"b=0x4")),
+                    raw.replace(b"402c542b", b"802c542a"), raw.replace(wait, wait.replace(b"0x13", b"0x12")),
+                    raw.replace(echo, echo + read), raw.replace(prompt + wait, wait + prompt),
+                    raw + read, raw + echo, raw + apply, raw.replace(wait, b"")):
+            with self.assertRaisesRegex(RuntimeError, "no protected Debian login read"):
+                class Unprotected:
+                    arch = "loongarch64"
+                    serial = bad
+                    sent = [{"offset": 0}]
+                    def expect(self, *args):
+                        pass
+                    def send(self, line, secret=False):
+                        if secret or line != "root":
+                            raise AssertionError("unexpected credential send")
+                    def receive(self, timeout):
+                        return False
+                check.login(Unprotected(), "unused")
+
     def test_echo_is_not_guest_output(self):
         self.assertEqual(check.result("input\nDT_BEGIN\nGLENDA:IMAGE pid=1\nactual\n", "actual"), "actual")
         for bad in ("actual\nDT_BEGIN\n", "actual\n", "DT_BEGIN\nactual", "x\nDT_BEGIN\nactual\nDT_BEGIN\n"):
             with self.assertRaises(RuntimeError):
                 check.result(bad, "actual")
+
+    def test_forky_only_for_loongarch(self):
+        with tempfile.TemporaryDirectory() as td:
+            disk = Path(td)/"system.ext4"
+            disk.write_bytes(b"example")
+            info = dict(stage="unpacked", distribution="Debian", arch="loongarch64", machine=258,
+                        version="forky/sid", suite="forky", debian_arch="loong64",
+                        initial_sha256=check.digest(disk), signers=["example"])
+            with patch.object(check, "read", return_value=info):
+                self.assertEqual(check.validate("loongarch64", disk, False), info)
+            for key, value in (("suite", "trixie"), ("debian_arch", "arm64"), ("version", "13.8")):
+                with patch.object(check, "read", return_value={**info, key: value}), self.assertRaises(RuntimeError):
+                    check.validate("loongarch64", disk, False)
+            for arch in check.ARCH:
+                suite = "forky" if arch == "loongarch64" else "trixie"
+                commands = {name: cmd for name, cmd, _, _ in check.online(arch)}
+                self.assertIn("/dists/" + suite + "/InRelease", commands["inrelease"])
+                self.assertIn("Codename: " + suite, commands["codename"])
 
     def test_manifest_binding(self):
         with tempfile.TemporaryDirectory() as td:
