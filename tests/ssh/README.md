@@ -5,9 +5,9 @@
 准备[宿主工具和 Alpine 基线卷](../../README.md#host-setup)后，直接选择一个架构构建和启动。第一条命令通过 Alpine 公网源获取 Dropbear。后两条需要已准备的[签名软件包镜像](../../tools/selfhost/README.md#准备外部依赖)。
 
 ```sh
-cargo xtask --config aarch64-alpine run --alpine --ssh
-cargo xtask --offline --config riscv64-alpine run --alpine --ssh
-cargo xtask --offline --config x86_64-alpine run --alpine --ssh
+cargo xtask --config aarch64-alpine run --disk target/alpine --ssh
+cargo xtask --offline --config riscv64-alpine run --disk target/alpine --ssh
+cargo xtask --offline --config x86_64-alpine run --disk target/alpine --ssh
 ```
 
 每次使用新建的临时卷，来宾退出后删除。保留串口用于建立首次授权和关机。通过回环端口登录后，标准终端和退出码交给前台 SSH 会话。AMD64 复用 `GLENDA_X86_ACCEL`，默认 TCG。此处三台虚拟机均实测 TCG，未实测 KVM。
@@ -18,18 +18,38 @@ cargo xtask --offline --config x86_64-alpine run --alpine --ssh
 python3 -B tests/ssh/xtask.py --output target/reports/xtask-ssh
 ```
 
+### LoongArch64
+
+准备 LoongArch64 的 Alpine 基线卷和对应 UEFI 固件后，可在线安装 Dropbear。选择国内镜像时可在命令前加 `GLENDA_ALPINE_MIRROR=tuna`。
+
+```sh
+cargo xtask --config loongarch64-linux run --disk target/alpine --ssh
+```
+
+要离线启动，先用宿主机准备四个已签名的 Dropbear 软件包。此操作复用 Alpine 基线的 Mini 和宿主 apk 缓存，无需下载自举工具链。已有完整工具链镜像时直接使用，跳过前两条命令。
+
+```sh
+python3 -B tools/selfhost/packages.py --arch loongarch64 --ssh-only
+python3 -B tools/selfhost/packages.py --arch loongarch64 --ssh-only --offline
+cargo xtask --offline --config loongarch64-linux run --disk target/alpine --ssh
+```
+
+打包四架构试用包时，用 `--ssh-mirror target/selfhost-apk` 指向备齐四架构软件包的目录。解包后可运行 `python3 run.py loongarch64 --ssh-command 'uname -m'`。需安装 QEMU 和 LoongArch64 固件，或令 `GLENDA_EDK2` 指向包含 `loongarch64/QEMU_EFI.fd` 与 `loongarch64/QEMU_VARS.fd` 的目录。旧三架构归档仍按各自的验收摘要运行。
+
 ## 使用现成镜像
 
 常用入口分三种。已有[独立试用包](#独立试用包)可直接执行 `python3 run.py aarch64 --ssh`。仓库内的 [ssh.py](../../tools/selfhost/ssh.py) 用 `--shell` 直接打开交互终端，`--command` 运行一条命令，省略两者才执行四次连接自检。使用[独立的大工作卷](../../tools/selfhost/README.md#独立启动大工作卷)时由 `run.py --ssh` 登录。正在自举时使用构建器 `--show-ssh` 输出的本次登录命令，避免重复挂载。
 
 ### 工作卷与终端回归
 
-在已备齐三架构 Alpine 基线和签名软件包的环境中，以下命令使用全新的私有目录。设置 `IMAGE` 指向本次的通用启动盘目录。每个 `checkout.py` 进程只启动一台虚拟机。Dropbear 从本地镜像安装，OpenSSH 通过 Alpine 公网仓库安装。
+在已备齐三架构 Alpine 基线和签名软件包的环境中，以下命令使用全新的私有目录。设置 `IMAGE` 指向本次的通用启动盘目录，`REVISION` 填写该镜像的 40 位 Git 提交号。每个 `checkout.py` 进程只启动一台虚拟机。Dropbear 从本地镜像安装，OpenSSH 通过 Alpine 公网仓库安装。
 
 ```bash
 set -euo pipefail
 umask 077
 OUT=$(mktemp -d)
+mkdir "$OUT/cli" "$OUT/large"
+declare -A sizes=([aarch64]=4 [riscv64]=6 [x86_64]=8)
 for arch in aarch64 riscv64 x86_64; do
     for server in dropbear openssh; do
         opts=(--mirror target/selfhost-apk)
@@ -38,16 +58,23 @@ for arch in aarch64 riscv64 x86_64; do
             flags=()
             if [[ $mode != binary ]]; then flags+=("--$mode"); fi
             python3 -B tests/ssh/checkout.py "$arch" --image "$IMAGE" "${opts[@]}" "${flags[@]}" \
-                --output "$OUT/$mode/$server/$arch"
+                --output "$OUT/cli/$mode/$server/$arch" >"$OUT/cli/$mode-$server-$arch.log"
         done
     done
-    python3 -B tests/selfhost/large_ssh.py "$arch" --size 4 --image "$IMAGE" --output "$OUT/large/$arch"
+    python3 -B tests/selfhost/large_ssh.py "$arch" --size "${sizes[$arch]}" --image "$IMAGE" \
+        --output "$OUT/large/$arch" >"$OUT/large/$arch.log"
 done
+python3 -B tests/ssh/cli_summary.py --cli "$OUT/cli" --large "$OUT/large" --image "$IMAGE" \
+    --revision "$REVISION" --sizes aarch64=4 riscv64=6 x86_64=8
 ```
 
 终端检查通过真实 PTY 读取 `tty`、架构和算术结果并核对退出码 23。挂断检查在客户端已进入原始模式后发送 SIGHUP，要求启动器退出 130 并还原宿主终端，删除临时工作层。中断的 SSH 会话本身保留失败状态。命令模式逐字节比对 65,537 字节的输入和输出、单独的标准错误以及退出码 37。
 
 大卷回归可用 `--size 4`、`6` 或 `8`，对应 12、16、20 GiB 来宾内存。它只创建临时卷。五次引导依次核验离线安装及持久化、快照隔离、SIGTERM 后的授权撤销、退出时保护替换过的授权和下次登录时拒绝接管。每次关机均独立运行只读 e2fsck。
+
+汇总时，`--sizes` 必须列出全部三种架构各一次，顺序不限。每种架构独立核对预期卷大小、内存、暂存记录和五份 fsck 日志。若三架构容量相同，可改用 `--size 4`、`--size 6` 或 `--size 8`。两种参数互斥，都不指定时仍按每卷 4 GiB 验收。
+
+OpenSSH 默认使用官方仓库，保留旧报告格式。若改用[国内镜像](../../docs/implementation/alpine-mirrors.md)，须在运行和汇总时设置同一个 `GLENDA_ALPINE_MIRROR`，例如 `export GLENDA_ALPINE_MIRROR=tuna`。汇总按所选站核对每份 OpenSSH 报告中的 `repository` 完整地址。离线 Dropbear 报告不应含此字段。
 
 ### b7b50b5 的终端记录
 

@@ -36,7 +36,7 @@ tests/alpine/verify.sh
 缓存齐全后可用 `tests/alpine/verify.sh --offline`。脚本仍传入 `--live`，N2 始终使用真实公网。下面的命令单独运行主矩阵，去掉 `--live` 只会得到不完整报告。
 
 ```sh
-CARGO_NET_OFFLINE=true cargo xtask --offline media riscv64-alpine aarch64-alpine --test --alpine --live
+CARGO_NET_OFFLINE=true cargo xtask --offline media riscv64-alpine aarch64-alpine --test --disk target/alpine --live
 ```
 
 [运行器](../../tests/alpine/accept.py)从 GPT 和 FAT32 ESP 读回两个 UEFI 文件、内核和全部模块，将切片与各自 ELF 逐字节比对。每次启动均核对签名目录、24 个句柄、绑定摘要和 27 条连接。每架构 7 个独立任务共 21 次启动，双架构合计 42 次。任一缺项、未完成、来源变化、审核失败或公网受阻均不能取得完整通过。

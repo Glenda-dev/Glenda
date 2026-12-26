@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "tools/alpine"))
 from ssh_session import Client, Forward, interactive, offline_inputs, stop_on_disconnect, storage_fault
 from console import Guest, TARGET, IMAGE, TRACE, check_fixture_fsck, digest, require
-from media import devices, firmware
+from media import PLATFORMS, devices, firmware
 from network.disks import prepare_layer
 from apps.run import command, apk_online, guest_repository, require_index, REPO
 
@@ -42,7 +42,7 @@ def exercise(client, arch, report):
     report['terminal_exit'] = 23
 
 
-def session(arch, image, directory, report, shell, server, mirror, forward, remote=None):
+def session(arch, image, directory, report, shell, server, mirror, forward, remote=None, cmdline="glenda.log=audit init=/bin/sh"):
     extras = {}
     if server == 'openssh':
         require(mirror is None, 'OpenSSH probe requires the public repository')
@@ -68,7 +68,7 @@ PidFile /run/trial.pid
     def launch(arch, image, disk, directory):
         return forward.forward(firmware(arch, image / 'glenda.img', directory, 1) + devices(arch, disk))
 
-    with Guest(arch, directory / 'boot', disk, image=image, cmd_builder=launch) as g:
+    with Guest(arch, directory / 'boot', disk, image=image, cmd_builder=launch, cmdline=cmdline) as g:
         launch_info = json.loads((g.directory / 'launch.json').read_text())
         require(layer['initial_sha256'] == launch_info['layer'], 'unexpected SSH disk')
         report.update(image=launch_info['image'], manifest=launch_info['manifest'])
@@ -115,7 +115,7 @@ PidFile /run/trial.pid
     report['fsck'] = 0
 
 
-def check(arch, image, directory, shell=False, server='dropbear', mirror=None, remote=None):
+def check(arch, image, directory, shell=False, server='dropbear', mirror=None, remote=None, cmdline="glenda.log=audit init=/bin/sh"):
     require(server in ('openssh', 'dropbear'), 'unsupported SSH server')
     require(remote is None or (not shell and remote.strip()), 'invalid SSH command')
     directory = Path(directory).resolve()
@@ -123,7 +123,7 @@ def check(arch, image, directory, shell=False, server='dropbear', mirror=None, r
     report = dict(status='fail', arch=arch, server=server)
     try:
         with tempfile.TemporaryDirectory(dir=directory) as tmp, Forward() as forward:
-            session(arch, Path(image).resolve(), Path(tmp), report, shell, server, mirror, forward, remote)
+            session(arch, Path(image).resolve(), Path(tmp), report, shell, server, mirror, forward, remote, cmdline)
         require(not Path(tmp).exists(), 'temporary disk cleanup')
         report.update(cleanup={'guest_key_removed': True, 'guest_authorization_removed': True,
                                'host_key_directory_removed': True, 'temporary_volume_removed': True})
@@ -143,7 +143,8 @@ def main(argv=None):
 
 def launch(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('arch', choices=['aarch64','riscv64','x86_64'])
+    parser.add_argument('arch', choices=PLATFORMS)
+    parser.add_argument("--cmdline",default="glenda.log=audit init=/bin/sh")
     parser.add_argument('--image', type=Path, default=IMAGE)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--shell", action="store_true", help="open an interactive SSH terminal")
@@ -162,10 +163,10 @@ def launch(argv):
         # the original descriptors directly, including binary input/output.
         with open(os.devnull, 'w') as quiet, redirect_stdout(quiet):
             report = check(args.arch, args.image, output, server=args.server, mirror=args.mirror,
-                           remote=args.command)
+                           remote=args.command, cmdline=args.cmdline)
         return report['remote_exit']
     print(output, flush=True)
-    report = check(args.arch, args.image, output, args.shell, args.server, args.mirror)
+    report = check(args.arch, args.image, output, args.shell, args.server, args.mirror, cmdline=args.cmdline)
     print(json.dumps(report, indent=2))
     return report.get('remote_exit', 0)
 

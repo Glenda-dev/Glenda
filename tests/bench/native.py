@@ -16,10 +16,11 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests/boot"))
 from media import USER_CALL, USER_SHORT, media_arches
-from qemu_platform import PLATFORMS, check, firmware, firmware_paths, qemu_command
+from qemu_platform import check, firmware, firmware_paths, qemu_command
 
 IMAGE = ROOT / "target/image/glenda-ipc-bench/release/universal"
-ARCHES = tuple(PLATFORMS)
+# The native IPC workload has assembly entry points for these three ABIs.
+ARCHES = ("x86_64", "aarch64", "riscv64")
 MODES = ("short", "call", "call", "short")
 HEADER = re.compile(r"GLENDA:IPC_BENCH hz=([1-9][0-9]*) warmup=16 samples=128 rounds=145")
 ROW = re.compile(r"GLENDA:IPC_TICKS block=(\d+) mode=(short|call) row=(\d+) ticks=([0-9,]+)")

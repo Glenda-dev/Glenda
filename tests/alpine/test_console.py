@@ -42,3 +42,11 @@ class CommandIntervalTests(unittest.TestCase):
         self.assertEqual(clean_interval(b"abpartial", 2), b"partial")
         with self.assertRaisesRegex(RuntimeError, "invalid serial interval"):
             clean_interval(self.trace, -1)
+
+    def test_cursor_report_split_at_prompt(self):
+        for sequence in (b"\x1b[6n", b"\x1b[?25h", b"\x1b[12;34H"):
+            for i in range(len(sequence)+1):
+                raw = b"/ # " + sequence + b"uname -m"
+                self.assertEqual(clean_interval(raw, 0, i+4), b"/ # ")
+                self.assertEqual(clean_interval(raw, i+4), b"uname -m")
+        self.assertEqual(clean_interval(b"\x1b[6", 1), b"[6")

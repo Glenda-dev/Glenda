@@ -408,8 +408,8 @@ def reboot(arch, image, output, product):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("arch", choices=alpine.SUPPORTED)
-    parser.add_argument("--targets", nargs="+", choices=alpine.SUPPORTED, default=list(alpine.SUPPORTED))
+    parser.add_argument("arch", choices=alpine.THREE)
+    parser.add_argument("--targets", nargs="+", choices=alpine.THREE, default=list(alpine.THREE))
     parser.add_argument("--commit", required=True, help="full published commit on next")
     parser.add_argument("--image", type=Path, default=IMAGE)
     parser.add_argument("--disk", type=Path, required=True, help="private writable volume.py disk")

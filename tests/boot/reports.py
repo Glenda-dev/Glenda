@@ -58,7 +58,7 @@ def verify(target, arch, profile, image, metadata):
         "result": "boot-passed",
         "esp_sha256": image,
         "serial_sha256": sha256(log),
-        "attached_alpine_base": sha256(root),
+        "attached_disk_sha256": sha256(root),
         "verified_block_sha256": block,
     }
     for key, value in expected.items():

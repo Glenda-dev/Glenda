@@ -11,7 +11,25 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/"tools/alpine"))
 import try_glenda
-from qemu_platform import devices, firmware, terminal_serial
+from qemu_platform import devices, firmware, kernel_args, terminal_serial
+
+
+class KernelArguments(unittest.TestCase):
+    def test_fw_cfg_and_init(self):
+        self.assertEqual(kernel_args(), [])
+        args = kernel_args("console=ttyS0,115200n8 root=/dev/vda x=1,2", verbose=True, shell=True)
+        self.assertEqual(args, ["-fw_cfg", "name=opt/glenda/cmdline,string=console=ttyS0,,115200n8 "
+                                "root=/dev/vda x=1,,2 -v init=/bin/sh"])
+        self.assertEqual(kernel_args("x" * 1023)[0], "-fw_cfg")
+        for invalid in ("x" * 1024, "x\n", "中文", "init=.", "init=/", "init=//bin/sh",
+                        "init=/bin/../sh", "init=/bin/sh init=/sbin/init", "init=/" + "x" * 255,
+                        "console=tty0", "loglevel=unknown", "glenda.log=debug", "root=/dev/vdb"):
+            with self.subTest(invalid=invalid), self.assertRaises(RuntimeError):
+                kernel_args(invalid)
+        with self.assertRaises(RuntimeError):
+            kernel_args("init=/sbin/init", shell=True)
+        with self.assertRaises(RuntimeError):
+            kernel_args("x" * 1022, verbose=True)
 
 
 class Bundle(unittest.TestCase):
@@ -25,6 +43,10 @@ class Bundle(unittest.TestCase):
 
     def test_authentic_summaries(self):
         self.assertEqual(try_glenda.summaries(self.path)["status"], "pass")
+
+    def test_shell_and_ssh_conflict(self):
+        with self.assertRaisesRegex(RuntimeError, "--shell"):
+            try_glenda.launch("x86_64", False, shell=True, ssh_command="true")
 
     def test_interactive_uart(self):
         cmd = ["qemu", "-serial", "stdio", "-monitor", "none"]

@@ -49,7 +49,7 @@ python3 -B tests/bench/test_report.py
 # Keep both summaries beside their original evidence and bind this invocation
 # to its own directory even when other test runs finish at the same time.
 batch=$(mktemp -d "$PWD/target/reports/alpine/$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX")
-GLENDA_ALPINE_OUTPUT="$batch/main" cargo xtask "${args[@]}" media "${arches[@]/%/-alpine}" --test --alpine --live "${sealed[@]}"
+GLENDA_ALPINE_OUTPUT="$batch/main" cargo xtask "${args[@]}" media "${arches[@]/%/-alpine}" --test --disk target/alpine --live "${sealed[@]}"
 public="$batch/main-public.json"
 anchor=$(sha256sum "$public" | cut -d' ' -f1)
 

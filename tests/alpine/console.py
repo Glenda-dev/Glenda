@@ -17,6 +17,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests/boot"))
 from media import devices, firmware, TARGET, PLATFORMS  # noqa: E402
+from qemu_platform import kernel_args  # noqa: E402
 
 IMAGE = TARGET / "image/glenda-alpine/release/universal"
 TRACE = re.compile(rb"GLENDA:TRACE t=(\d+) a=(\d+) b=0x([\da-f]+) c=0x([\da-f]+) d=0x([\da-f]+)\r?\n")
@@ -72,8 +73,20 @@ def spanning_trace(raw, offset):
     return None
 
 
+def terminal_record(raw, offset):
+    """Recognize only a whole, verified control sequence crossing the cut."""
+    if trace := spanning_trace(raw, offset):
+        return trace
+    start = raw.rfind(b"\x1b", raw.rfind(b"\n", 0, offset) + 1, offset)
+    if start >= 0:
+        sequence = ANSI.match(raw, start)
+        if sequence and offset < sequence.end():
+            return sequence
+    return None
+
+
 def clean_interval(raw, start, end=None):
-    """Strip whole traces overlapping an input interval, even at its edges."""
+    """Strip complete trace and terminal records, including across edges."""
     if end is None:
         end = len(raw)
     require(type(start) is int and type(end) is int and 0 <= start < end <= len(raw),
@@ -81,9 +94,9 @@ def clean_interval(raw, start, end=None):
     # The sender records the receive buffer length, which can fall anywhere
     # inside a trace. Live command output strips that trace as a single record.
     # Never extend either boundary or discard a partial, unrecognized line.
-    if trace := spanning_trace(raw, start):
+    if trace := terminal_record(raw, start):
         start = trace.end()
-    if trace := spanning_trace(raw, end):
+    if trace := terminal_record(raw, end):
         end = trace.start()
     return clean(raw[start:end])
 
@@ -163,7 +176,7 @@ class Guest:
     """Only the serial cable conveys input. Disk access stops before boot."""
 
     def __init__(self, arch, directory, disk, image=IMAGE, fixture=None, capture=False, extra=(), link=None,
-                 cmd_builder=None, *, cpus=1):
+                 cmd_builder=None, *, cpus=1, cmdline="glenda.log=audit init=/bin/sh"):
         require(cpus == 1 or (cpus in (4, 8) and cmd_builder is None), "invalid SMP launch")
         self.cpus = cpus
         self.arch = arch
@@ -175,6 +188,7 @@ class Guest:
         self.extra = extra
         self.link = link
         self.cmd_builder = cmd_builder
+        self.cmdline = cmdline
         self.serial = bytearray()
         self.pos = 0
         self.sent = []
@@ -203,6 +217,8 @@ class Guest:
         if self.capture:
             cmd += ["-object", f"filter-dump,id=dump,netdev=net0,file={self.directory/'wire.pcap'}"]
         cmd.extend(self.extra)
+        if not any(arg.startswith("name=opt/glenda/cmdline,") for arg in cmd):
+            cmd.extend(kernel_args(self.cmdline))
         if self.fixture:
             cmd = [sys.executable, str(ROOT/"tests/alpine/network/fixture.py"),
                    "run", self.fixture, "--", *cmd]

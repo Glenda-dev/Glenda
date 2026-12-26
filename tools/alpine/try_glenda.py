@@ -15,7 +15,8 @@ sys.dont_write_bytecode = True
 BASE = Path(__file__).resolve().parent
 if not (BASE / "qemu_platform.py").is_file():
     sys.path.insert(0, str(BASE.parents[1] / "tests/boot"))
-from qemu_platform import PLATFORMS, check, devices, firmware, firmware_paths, qemu_command, terminal_serial
+from prepare_launch import prepare
+from qemu_platform import PLATFORMS, check, devices, firmware, firmware_paths, qemu_command, terminal_serial, kernel_args
 
 
 def sha(path):
@@ -42,13 +43,15 @@ def summaries(base):
     return main
 
 
-def launch(arch, check_only, ssh=False, ssh_command=None):
+def launch(arch, check_only, ssh=False, ssh_command=None, shell=False, cmdline="", verbose=False):
     ssh = ssh or ssh_command is not None
     check(not (check_only and ssh), "--check cannot start SSH")
+    check(not (shell and ssh), "--shell cannot start SSH")
     if ssh:
         check((BASE/"ssh_session.py").is_file() and (BASE/"ssh").is_dir(),
               "this bundle was built without --ssh-mirror")
         check(ssh_command != "", "empty SSH command")
+    options = kernel_args(cmdline, verbose=verbose, shell=shell or ssh)
     main = summaries(BASE)
     check(arch in main["results"], "architecture missing from the audited image")
     shared, root = BASE/"glenda.img", BASE/(arch + ".ext4")
@@ -71,11 +74,14 @@ def launch(arch, check_only, ssh=False, ssh_command=None):
         tmp = Path(td)
         layer = tmp/"root.ext4"
         shutil.copyfile(root, layer)
+        layer.chmod(0o600)
         check(sha(layer) == result["root"], "bad temporary root copy")
-        args = firmware(arch, shared, tmp, 1) + devices(arch, layer)
+        args = firmware(arch, shared, tmp, 1) + devices(arch, layer) + options
         if ssh:
             from ssh_session import trial
             return trial(arch, BASE/"ssh", layer, args, ssh_command)
+        if not shell and not any(x.startswith("init=") and x != "init=/sbin/init" for x in cmdline.split()):
+            prepare(layer)
         if sys.stdin.isatty():
             args = terminal_serial(args)
         return sp.run(args).returncode
@@ -84,18 +90,21 @@ def launch(arch, check_only, ssh=False, ssh_command=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("arch", choices=PLATFORMS)
+    parser.add_argument("--cmdline", default="", help="additional kernel command line")
+    parser.add_argument("-v", "--verbose", action="store_true", help="verbose kernel initialization")
     parser.add_argument("--check", action="store_true", help="check files without starting a VM")
+    parser.add_argument("--shell", action="store_true", help="boot a diagnostic root shell without init")
     parser.add_argument("--ssh", action="store_true", help="open a private loopback SSH terminal")
     parser.add_argument("--ssh-command", help="execute one command over SSH and return its exit status")
     opts = parser.parse_args()
     os.umask(0o077)
-    if opts.ssh or opts.ssh_command is not None:
+    if not opts.check:
         def interrupted(number, frame):
             raise SystemExit(128 + number)
 
         for number in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
             signal.signal(number, interrupted)
     try:
-        sys.exit(launch(opts.arch, opts.check, opts.ssh, opts.ssh_command))
+        sys.exit(launch(opts.arch, opts.check, opts.ssh, opts.ssh_command, opts.shell, opts.cmdline, opts.verbose))
     except (ValueError, KeyError, RuntimeError, OSError, sp.SubprocessError) as error:
         parser.exit(1, f"Cannot launch Glenda: {error}\n")

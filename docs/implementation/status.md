@@ -37,7 +37,7 @@
 
 [同批补充验收](alpine-supplement.json)另有 20 次启动。两种架构各完成浮点和信号现场、地址转换、向量 I/O 三项探针，按预期拒绝三种启动内容篡改和两种根卷故障，并在同步成功后用两次启动检查断电与重启。全部原始记录重新审核后，两个公开摘要均与首次输出逐字节相同。重建 GPT 启动盘的结果也与本轮对照二进制相同。
 
-除此之外，两个单架构的 `cargo xtask … run --alpine` 入口和[本地试用包](../../target/bundles/glenda-alpine-3.25.1-baec4ef62d3b/README.md)分别从实际串口核对了架构、PID 1、Alpine 版本和环境退出。试用包复用了同一张已经审核的 GPT 盘。ARM64 的常规验收使用 Cortex-A72。额外换成 QEMU `max` CPU 运行浮点、地址转换和向量 I/O 三个探针，也均通过。这三次只覆盖探针工作负载。
+除此之外，两个单架构的 `cargo xtask … run --disk target/alpine` 入口和[本地试用包](../../target/bundles/glenda-alpine-3.25.1-baec4ef62d3b/README.md)分别从实际串口核对了架构、PID 1、Alpine 版本和环境退出。试用包复用了同一张已经审核的 GPT 盘。ARM64 的常规验收使用 Cortex-A72。额外换成 QEMU `max` CPU 运行浮点、地址转换和向量 I/O 三个探针，也均通过。这三次只覆盖探针工作负载。
 
 另有 74 项 Rust 工作区测试、四个包的 47 项 AddressSanitizer 测试、72 次 Go 竞态检测下的测试、7 项有限状态对照及 6 项 Z3 反例查询。开启额外检查后复跑的用例可能与常规用例相同。六项查询均为 unsat，[验证边界](../../verify/kernel/core/README.md)只覆盖相应模型和引理。
 

@@ -22,6 +22,39 @@ def check(condition, message):
         raise RuntimeError(message)
 
 
+def kernel_args(line="", *, verbose=False, shell=False):
+    """Pass one printable command line as a single QEMU fw_cfg value."""
+    check(len(line) <= 1023 and all(" " <= c <= "~" for c in line),
+          "kernel command line must be printable ASCII (at most 1023 bytes)")
+    # Mirror boot/options so both launchers reject bad inputs before QEMU
+    # opens a terminal or starts firmware.
+    seen_init = False
+    for token in line.split():
+        key, sep, value = token.partition("=")
+        if not sep:
+            continue
+        if key == "init":
+            check(not seen_init and not shell, "conflicting init selection")
+            check(value.startswith("/") and len(value) <= 255 and
+                  all(part not in ("", ".", "..") for part in value[1:].split("/")),
+                  "init requires an absolute executable path")
+            seen_init = True
+        elif key == "root":
+            check(value == "/dev/vda", "only root=/dev/vda is supported")
+        elif key == "console":
+            check(value in ("ttyS0", "ttyS0,115200", "ttyS0,115200n8"),
+                  "only the ttyS0 console is supported")
+        elif key == "loglevel":
+            check(value in ("quiet", "info", "debug"), "unsupported kernel log level")
+        elif key == "glenda.log":
+            check(value == "audit", "unsupported kernel log level")
+    for option in ("-v" if verbose else "", "init=/bin/sh" if shell else ""):
+        if option:
+            line += (" " if line else "") + option
+    check(len(line) <= 1023, "kernel command line too long")
+    return ["-fw_cfg", "name=opt/glenda/cmdline,string=" + line.replace(",", ",,")] if line else []
+
+
 def terminal_serial(args):
     """Let the guest handle Ctrl-C when a terminal is attached to the UART."""
     index = args.index("-serial")
@@ -35,7 +68,7 @@ def terminal_serial(args):
 def qemu_command(arch):
     binary = "qemu-system-" + arch
     local = X86_HOST / "bin" / binary
-    if arch == "x86_64" and local.is_file():
+    if arch == "x86_64" and local.is_file() and (os.getenv("GLENDA_X86_HOST") or not shutil.which(binary)):
         return [str(local), "-L", str(X86_HOST / "share/qemu")]
     return [binary]
 
@@ -47,7 +80,13 @@ def firmware_paths(arch):
         fw = Path(os.getenv("GLENDA_EDK2", default)) / "x64"
         return (Path(os.getenv("GLENDA_OVMF_CODE", fw / code)),
                 Path(os.getenv("GLENDA_OVMF_VARS", fw / variables)))
-    return EDK / arch / code, EDK / arch / variables
+    fw = EDK / arch
+    if arch == "loongarch64" and "GLENDA_EDK2" not in os.environ:
+        choices = [fw, Path("/usr/share/qemu-efi-loongarch64")]
+        if _HERE.name == "boot":
+            choices.append(_HERE.parents[1] / "target/host/firmware" / arch)
+        fw = next((d for d in choices if (d / code).is_file() and (d / variables).is_file()), fw)
+    return fw / code, fw / variables
 
 
 def drive_name(path):

@@ -10,7 +10,7 @@ use std::{
     fs::{self, File},
     io::{BufRead, BufReader, Write},
     net::TcpListener,
-    os::unix::net::UnixStream,
+    os::unix::{fs::PermissionsExt, net::UnixStream},
     path::Path,
     process::{Child, Command, Stdio},
     sync::atomic::{AtomicBool, Ordering},
@@ -46,6 +46,14 @@ fn block(cmd: &mut Command, id: &str, path: &Path, readonly: bool) {
         })
         .to_string(),
     );
+}
+
+fn copy_vars(template: &Path, vars: &Path) -> Result<()> {
+    // fs::copy preserves the mode of immutable firmware templates. QEMU
+    // opens the per-boot variable store read/write, even for a read-only ESP.
+    fs::copy(template, vars)?;
+    fs::set_permissions(vars, fs::Permissions::from_mode(0o600))?;
+    Ok(())
 }
 
 fn paused(child: &mut Child, socket: &Path) -> Result<()> {
@@ -91,7 +99,7 @@ fn paused(child: &mut Child, socket: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Result<()> {
+pub fn launch(plan: &Plan, media: &Media, action: Action, cli: &crate::Cli) -> Result<()> {
     let isa = plan.isa();
     let reports = plan.output("reports");
     fs::create_dir_all(&reports)?;
@@ -103,9 +111,27 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Resul
     }
     let platform = isa.platform()?;
     let cfg = plan.config.qemu.as_ref();
+    let system = plan.config.modules.contains_key("linux-persona");
+    let source = cli
+        .disk
+        .as_deref()
+        .map(|p| crate::disk::resolve(p, isa, system))
+        .transpose()?;
+    let mut memory_mib = cfg.and_then(|c| c.memory_mib).unwrap_or(2048);
+    if system {
+        let volume = source.as_ref().context("this product requires --disk")?;
+        memory_mib = memory_mib.max(volume.memory_mib()?);
+    }
     let x86 = isa == Isa::X86_64;
-    let local = plan.root.join("target/x86-host/usr");
-    let bundled = x86 && local.join("bin/qemu-system-x86_64").is_file();
+    let explicit = env::var_os("GLENDA_X86_HOST");
+    let local = explicit
+        .as_ref()
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| plan.root.join("target/x86-host/usr"));
+    let installed = env::var_os("PATH")
+        .is_some_and(|v| env::split_paths(&v).any(|d| d.join("qemu-system-x86_64").is_file()));
+    let bundled =
+        x86 && (explicit.is_some() || !installed) && local.join("bin/qemu-system-x86_64").is_file();
     let edk = env::var_os("GLENDA_EDK2")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| {
@@ -121,8 +147,22 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Resul
         }
         edk.join(fallback)
     };
-    let firmware = ovmf("GLENDA_OVMF_CODE", platform.firmware);
-    let template = ovmf("GLENDA_OVMF_VARS", platform.vars);
+    let (firmware, template) = if isa == Isa::Loongarch64 && env::var_os("GLENDA_EDK2").is_none() {
+        [
+            edk.join("loongarch64"),
+            "/usr/share/qemu-efi-loongarch64".into(),
+            plan.root.join("target/host/firmware/loongarch64"),
+        ]
+        .into_iter()
+        .map(|dir| (dir.join("QEMU_EFI.fd"), dir.join("QEMU_VARS.fd")))
+        .find(|(code, vars)| code.is_file() && vars.is_file())
+        .context("missing LoongArch64 UEFI firmware, run tools/prepare-loongarch64-uefi.sh")?
+    } else {
+        (
+            ovmf("GLENDA_OVMF_CODE", platform.firmware),
+            ovmf("GLENDA_OVMF_VARS", platform.vars),
+        )
+    };
     ensure!(
         template.is_file() && firmware.is_file(),
         "{} requires {} and {}",
@@ -132,7 +172,7 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Resul
     );
     let temp = tempfile::tempdir_in(&reports)?;
     let vars = temp.path().join("vars.fd");
-    fs::copy(template, &vars)?;
+    copy_vars(&template, &vars)?;
     let mut cmd = if bundled {
         let mut cmd = Command::new(local.join("bin/qemu-system-x86_64"));
         cmd.arg("-L").arg(local.join("share/qemu"));
@@ -168,26 +208,43 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Resul
         "-monitor",
         "none",
         "-no-reboot",
-        "-serial",
-        "stdio",
-    ])
-    .arg("-smp")
-    .arg(
-        if matches!(
-            action,
-            Action::Debug {
-                uniprocessor: true,
-                ..
+    ]);
+    use std::io::IsTerminal;
+    if std::io::stdin().is_terminal() && !matches!(action, Action::Test) {
+        cmd.args([
+            "-chardev",
+            "stdio,id=glenda-console,signal=off",
+            "-serial",
+            "chardev:glenda-console",
+        ]);
+    } else {
+        cmd.args(["-serial", "stdio"]);
+    }
+    let line = cli.boot_args()?;
+    if !line.is_empty() {
+        cmd.arg("-fw_cfg").arg(format!(
+            "name={},string={}",
+            glenda_boot_options::KEY,
+            line.replace(',', ",,")
+        ));
+    }
+    cmd.arg("-smp")
+        .arg(
+            if matches!(
+                action,
+                Action::Debug {
+                    uniprocessor: true,
+                    ..
+                }
+            ) {
+                1
+            } else {
+                cfg.and_then(|c| c.cpus).unwrap_or(if x86 { 1 } else { 4 })
             }
-        ) {
-            1
-        } else {
-            cfg.and_then(|c| c.cpus).unwrap_or(if x86 { 1 } else { 4 })
-        }
-        .to_string(),
-    )
-    .arg("-m")
-    .arg(cfg.and_then(|c| c.memory_mib).unwrap_or(2048).to_string());
+            .to_string(),
+        )
+        .arg("-m")
+        .arg(memory_mib.to_string());
     block(&mut cmd, "code", &firmware, true);
     block(&mut cmd, "vars", &vars, false);
     block(&mut cmd, "esp", &media.disk, true);
@@ -195,8 +252,7 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Resul
         "-device",
         "virtio-blk-pci,drive=esp,disable-legacy=on,bootindex=1",
     ]);
-    if plan.config.modules.contains_key("linux-persona") {
-        ensure!(alpine, "this product requires --alpine");
+    if system {
         cmd.args([
             "-object",
             "rng-random,id=entropy,filename=/dev/urandom",
@@ -220,39 +276,29 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Resul
             },
         ]);
     }
-    let (root_hash, first_block) = if alpine {
-        use sha2::Digest;
-        use std::io::Read;
-        use std::os::unix::fs::PermissionsExt;
-        let dir = plan.root.join("target/alpine").join(isa.name());
-        let (manifest, base, expected) = if plan.config.modules.contains_key("linux-persona") {
-            ("system/manifest.json", "system.ext4", "initial_sha256")
-        } else {
-            ("manifest.json", "base.ext4", "base_sha256")
-        };
-        let info: serde_json::Value =
-            serde_json::from_slice(&fs::read(dir.join(manifest)).with_context(|| {
-                format!(
-                    "prepare the baseline with python3 tools/alpine/fixtures.py {}",
-                    isa.name()
-                )
-            })?)?;
-        ensure!(
-            info["arch"] == isa.name()
-                && info["machine"] == isa.machine()
-                && info["version"] == "3.25.1",
-            "incorrect Alpine root"
-        );
-        let disk = temp.path().join("root.ext4");
-        fs::copy(dir.join(base), &disk)?;
-        let mut hasher = sha2::Sha256::new();
-        std::io::copy(&mut File::open(&disk)?, &mut hasher)?;
-        let hash = format!("{:x}", hasher.finalize());
-        ensure!(info[expected] == hash, "damaged Alpine base volume");
-        let mut first = [0; 4096];
-        File::open(&disk)?.read_exact(&mut first)?;
-        ensure!(first[1080..1082] == [0x53, 0xef], "missing ext4 superblock");
-        fs::set_permissions(&disk, fs::Permissions::from_mode(0o600))?;
+    let (root_hash, first_block) = if let Some(source) = source {
+        let (disk, hash, first) = source.copy(temp.path())?;
+        // Only disposable, provisioned login fixtures get a session
+        // password. Never rewrite an arbitrary user-provided root.
+        let selected = glenda_boot_options::Options::parse(line.as_bytes())
+            .map_err(anyhow::Error::msg)?
+            .init;
+        if system
+            && (source.prepared_for(&plan.root.join("target/alpine"), isa)
+                || source.distribution.as_deref() == Some("Debian"))
+            && selected.is_none_or(|init| init == "/sbin/init")
+            && matches!(action, Action::Run)
+        {
+            let mut prepare = Command::new("python3");
+            prepare
+                .arg("-B")
+                .arg(plan.root.join("tools/alpine/prepare_launch.py"))
+                .arg(&disk);
+            if source.distribution.as_deref() == Some("Debian") {
+                prepare.arg("--debian");
+            }
+            crate::exec(&mut prepare)?;
+        }
         block(&mut cmd, "root", &disk, false);
         if x86 || isa == Isa::Loongarch64 {
             cmd.args([
@@ -268,10 +314,10 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Resul
             ]);
         }
         println!(
-            "Attached temporary {} Alpine disk, base SHA-256 {hash}",
+            "Attached temporary {} root disk, base SHA-256 {hash}",
             isa.name()
         );
-        (Some(hash), Some(crate::digest(&first)))
+        (Some(hash), Some(first))
     } else {
         (None, None)
     };
@@ -423,7 +469,7 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Resul
             &reports.join("boot.json"),
             &serde_json::to_vec_pretty(&serde_json::json!({
                 "isa":isa,"cpus":cpus,"markers":required,"serial_sha256":crate::digest(&data),
-                "attached_alpine_base":root_hash,"verified_block_sha256":first_block,
+                "attached_disk_sha256":root_hash,"verified_block_sha256":first_block,
                 "esp_sha256":crate::digest(&fs::read(&media.disk)?),"result":"boot-passed"
             }))?,
         )?;
@@ -435,4 +481,25 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Resul
 pub fn handle_interrupts() -> Result<()> {
     ctrlc::set_handler(|| INTERRUPTED.store(true, Ordering::Relaxed))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn immutable_template_gives_each_boot_private_writable_vars() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let template = dir.path().join("QEMU_VARS.fd");
+        let vars = dir.path().join("vars.fd");
+        fs::write(&template, b"factory")?;
+        fs::set_permissions(&template, fs::Permissions::from_mode(0o444))?;
+        copy_vars(&template, &vars)?;
+        assert_eq!(fs::metadata(&vars)?.permissions().mode() & 0o777, 0o600);
+        assert_eq!(fs::read(&vars)?, b"factory");
+        fs::write(&vars, b"boot")?;
+        assert_eq!(fs::metadata(&template)?.permissions().mode() & 0o777, 0o444);
+        assert_eq!(fs::read(template)?, b"factory");
+        Ok(())
+    }
 }

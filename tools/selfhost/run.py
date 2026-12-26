@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Boot a large Alpine root on Glenda with a serial console or loopback SSH."""
+"""Boot an ext4 Linux root on Glenda with a serial console or loopback SSH."""
 
 import argparse
 from pathlib import Path
@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "tests/boot"))
 sys.path.insert(0, str(ROOT / "tools/alpine"))
 import ssh_session as ssh
 from media import PLATFORMS, devices, firmware  # noqa: E402
-from qemu_platform import terminal_serial  # noqa: E402
+from qemu_platform import terminal_serial, kernel_args  # noqa: E402
 
 
 class ExistingAuthorization(RuntimeError):
@@ -34,10 +34,10 @@ class BootError(RuntimeError):
         self.detail = guest_diagnostic(pending)
 
 
+# MiB. The launcher's default is still the larger self-hosting VM.
+RAM = {256: 2048, 512: 3072, 1024: 4096, 2048: 8192, 4096: 10240, 6144: 14336, 8192: 16384}
 _STAGES = {
-    b"ROOT_DEVICE bytes=4294967296": "ROOT_DEVICE",
-    b"ROOT_DEVICE bytes=6442450944": "ROOT_DEVICE",
-    b"ROOT_DEVICE bytes=8589934592": "ROOT_DEVICE",
+    **{f"ROOT_DEVICE bytes={size << 20}".encode(): "ROOT_DEVICE" for size in RAM},
     b"JOURNAL status=0": "JOURNAL",
     b"MOUNT root=2": "MOUNT",
     b"ROOT_AUTHORIZED epoch=1": "ROOT_AUTHORIZED",
@@ -79,8 +79,8 @@ def command(arch, image, disk, temporary, memory_mib=16384, persist=False, trace
     """Build QEMU argv with a private vars file. TCG tracing is off by default."""
     media = (image / "glenda.img").resolve(strict=True)
     disk = disk.resolve(strict=True)
-    if not disk.is_file() or disk.stat().st_size not in (4 << 30, 6 << 30, 8 << 30):
-        raise ValueError("expected a 4, 6 or 8 GiB raw ext4 disk")
+    if not disk.is_file() or disk.stat().st_size not in {mib << 20 for mib in RAM}:
+        raise ValueError("expected a 256 or 512 MiB, or 1, 2, 4, 6 or 8 GiB raw ext4 disk")
     # Physical minimum for one contiguous grant. Firmware may split RAM,
     # so the total required guest RAM can be larger.
     if memory_mib < (disk.stat().st_size >> 20) + 832:
@@ -145,7 +145,12 @@ def _ssh_session(cmd, arch, remote):
         try:
             guest = ssh.Bootstrap(proc)
             try:
-                guest.expect("/ # ", 480)
+                banner = guest.expect("# ", 480)
+                if not banner.endswith("/ "):
+                    # dash defaults to "# ". Use the same prompt for the
+                    # subsequent private console commands on both shells.
+                    guest.command("PS1='/ # '; export PS1")
+                    guest.expect("/ # ")
             except (RuntimeError, OSError):
                 raise BootError(guest.pending, exited=proc.poll() is not None) from None
             monitor_exit = True
@@ -186,7 +191,7 @@ def main(argv=None):
     parser.add_argument("arch", choices=PLATFORMS)
     parser.add_argument("--image", type=Path, default=ROOT / "target/image/glenda-alpine/release/universal",
                         help="directory containing the universal glenda.img")
-    parser.add_argument("--disk", required=True, type=Path, help="large raw Alpine root for this ISA")
+    parser.add_argument("--disk", required=True, type=Path, help="raw ext4 root for this ISA")
     parser.add_argument("--memory-mib", type=int, default=16384, help="guest RAM in MiB (default 16384)")
     parser.add_argument("--trace-events", type=Path,
                         help="optional QEMU events file (default leaves TCG tracing off)")
@@ -195,8 +200,14 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--ssh", action="store_true", help="interactive loopback SSH with a temporary key")
     mode.add_argument("--ssh-command", metavar="COMMAND", help="run a guest shell command over SSH without a PTY")
+    parser.add_argument("--cmdline", default="", help="kernel command line")
+    parser.add_argument("-v", "--verbose", action="store_true")
+    mode.add_argument("--shell", action="store_true", help="start a diagnostic shell as PID 1")
     args = parser.parse_args(argv)
     options = vars(args).copy()
+    cmdline = options.pop("cmdline")
+    shell = options.pop("shell")
+    verbose = options.pop("verbose")
     interactive = options.pop("ssh")
     remote = options.pop("ssh_command")
     if interactive and not (sys.stdin.isatty() and sys.stdout.isatty()):
@@ -206,6 +217,7 @@ def main(argv=None):
     with tempfile.TemporaryDirectory() as tmp:
         try:
             cmd = command(temporary=Path(tmp), **options)
+            cmd += kernel_args(cmdline, verbose=verbose, shell=shell or interactive or remote is not None)
             if interactive or remote is not None:
                 try:
                     return ssh_session(cmd, args.arch, remote)

@@ -56,7 +56,7 @@ three signed fixtures. Offline mode applies to build inputs. The live
 network gate still contacts the Alpine repository.
 
 ```sh
-cargo xtask --offline media riscv64-alpine aarch64-alpine x86_64-alpine --test --alpine --live
+cargo xtask --offline media riscv64-alpine aarch64-alpine x86_64-alpine --test --disk target/alpine --live
 ```
 
 Run `python3 -B tests/boot/abort.py --arena` separately to test insufficient

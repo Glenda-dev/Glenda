@@ -25,7 +25,7 @@ def run(arch, out):
     fixture = TARGET / "alpine" / arch / "system.ext4"
     before = digest(fixture)
     existing = set(base.glob("ssh-" + arch + "-*"))
-    interactive([*command, "run", "--alpine", "--ssh"], arch)
+    interactive([*command, "run", "--disk", "target/alpine", "--ssh"], arch)
     directory, = set(base.glob("ssh-" + arch + "-*")) - existing
     report = directory / "report.json"
     require(not directory.is_symlink() and not report.is_symlink()

@@ -65,6 +65,12 @@ class RunTests(unittest.TestCase):
             proc.return_value.__enter__.return_value = self.proc
             return run.ssh_session(["qemu"], "aarch64", remote)
 
+    def test_dash_prompt(self):
+        self.guest.expect.return_value = "Debian\n"
+        self.assertEqual(self.session(), 37)
+        self.guest.command.assert_any_call("PS1='/ # '; export PS1")
+        self.guest.expect.assert_any_call("/ # ")
+
     def test_reuse_and_isolation(self):
         self.assertEqual(self.session(), 37)
         self.client.execute.assert_called_once_with("secret\nexit 37")
@@ -224,7 +230,7 @@ sys.exit(client.execute('unused'))
                       errors.getvalue())
         for sensitive in ("secret", "18446744073709551615", "0xdead", "ssh-ed25519"):
             self.assertNotIn(sensitive, errors.getvalue())
-        self.guest.expect.assert_called_once_with("/ # ", 480)
+        self.guest.expect.assert_called_once_with("# ", 480)
         self.proc.kill.assert_not_called()
 
     def test_shutdown_error_preserves_only_known_guest_tags(self):

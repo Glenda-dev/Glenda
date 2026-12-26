@@ -25,14 +25,14 @@ for arch in "${arches[@]}"; do
     fi
     cargo xtask --offline --config "$arch-uefi-base" build
 done
-cargo xtask --offline media "${debug[@]}" --test --alpine
+cargo xtask --offline media "${debug[@]}" --test --disk target/alpine
 # Reassemble with the opposite argument order after a real firmware run.
 # The whole GPT/ESP, including FAT directory timestamps, must be identical.
 expected=$(sha256sum target/image/glenda-uefi/debug/universal/glenda.img)
 cargo xtask --offline media "${reverse[@]}"
 sha256sum --check - <<<"$expected"
 python3 tests/boot/media.py --negative --topology
-cargo xtask --offline media "${release[@]}" --test --alpine
+cargo xtask --offline media "${release[@]}" --test --disk target/alpine
 python3 -B -m unittest discover -s tests/boot -p 'test_*.py'
 python3 tests/boot/debug.py "${arches[@]}"
 python3 tests/boot/reports.py

@@ -17,12 +17,33 @@ class LinuxPackages(unittest.TestCase):
             with self.subTest(arch=arch):
                 full = packages.tool_names(arch)
                 linux = packages.tool_names(arch, linux=True)
-                self.assertEqual(full, packages.TOOLS + ([] if arch == "riscv64" else ["rust-uefi"]))
+                self.assertEqual(full, packages.TOOLS + (["rust-uefi"] if arch in ("aarch64", "x86_64") else []))
                 self.assertLess(set(linux), set(full))
                 self.assertEqual(len(set(linux)), len(linux))
                 self.assertFalse(set(linux) & {"rust", "cargo", "rust-src", "rust-uefi", "go", "cmake"})
                 self.assertTrue({"llvm", "clang23", "lld23", "build-base", "bash", "git", "python3",
                                  "xz", "gzip", "dropbear", "bc", "flex", "bison"} <= set(linux))
+
+    def test_ssh_only(self):
+        self.assertEqual(set(packages.BUILD_ARCHES), {"x86_64", "aarch64", "riscv64"})
+        arch = "loongarch64"
+        root = self.repo
+        index = root/"main"/arch/packages.INDEX
+        index.parent.mkdir(parents=True)
+        index.write_bytes(b"index")
+        names = ("dropbear", "dropbear-openrc", "skalibs-libs", "utmps-libs")
+        rows = [dict(P=name, V="1", A=arch, S="10", I="20") for name in (*names, "rust")]
+        paths = "".join(str(index.parent/(name+"-1.apk"))+"\n" for name in names)
+        with patch.object(packages, "verify", return_value=b"") as verify, \
+                patch.object(packages, "records", return_value=rows), \
+                patch.object(packages, "run", return_value=paths.encode()) as solve:
+            info, _ = packages.resolve(root, arch, ["apk"], True, ssh_only=True)
+            verify.assert_called_once_with(["apk", "-X", index.parent.parent], [index])
+            self.assertNotIn("--recursive", solve.call_args.args)
+            self.assertEqual(set(info["packages"]), set(names))
+            self.assertEqual(info["download_bytes"], 40)
+        with self.assertRaisesRegex(ValueError, "refusing to replace"):
+            packages.prepare(root, self.arch, [], packages.argparse.Namespace(ssh_only=True))
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

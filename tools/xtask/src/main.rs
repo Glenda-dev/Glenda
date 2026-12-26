@@ -5,6 +5,7 @@ mod archive;
 mod build;
 mod chain;
 mod config;
+mod disk;
 mod loong_pe;
 mod media;
 mod pack;
@@ -65,11 +66,20 @@ struct Cli {
     config: Option<String>,
     #[arg(long, global = true)]
     offline: bool,
-    /// Attach a private writable copy of the verified per-ISA Alpine base disk.
-    #[arg(long, global = true)]
-    alpine: bool,
-    /// Include the N2 live Alpine repository test. --offline only affects build inputs.
-    #[arg(long, global = true, requires = "alpine")]
+    /// Attach a private copy of an ext4 file or a directory of ISA volumes.
+    #[arg(long, global = true, value_name = "FILE_OR_DIR")]
+    disk: Option<PathBuf>,
+    /// Kernel options (for example --cmdline 'console=ttyS0 init=/bin/sh').
+    #[arg(long, global = true, allow_hyphen_values = true)]
+    cmdline: Option<String>,
+    /// Include verbose kernel initialization and device logs.
+    #[arg(long, short = 'v', global = true)]
+    verbose: bool,
+    /// Start a diagnostic root shell instead of the distribution's init.
+    #[arg(long, global = true, requires = "disk")]
+    shell: bool,
+    /// Exercise the distribution's live repository. --offline only affects build inputs.
+    #[arg(long, global = true, requires = "disk")]
     live: bool,
     #[command(subcommand)]
     command: Action,
@@ -110,9 +120,9 @@ enum Action {
     Image,
     /// Boot the product in QEMU.
     Run {
-        /// Open an interactive Dropbear shell on the selected Alpine system.
+        /// Open an interactive Dropbear shell on the selected root disk.
         /// With --offline, use the signed packages in target/selfhost-apk.
-        #[arg(long, requires = "alpine", conflicts_with = "live")]
+        #[arg(long, requires = "disk", conflicts_with_all=["live","shell"])]
         ssh: bool,
     },
     /// Pause at firmware reset and report a loopback GDB endpoint.
@@ -195,6 +205,33 @@ fn prepare_alpine(root: &Path, arches: &[&str], offline: bool) -> Result<()> {
 }
 
 fn acceptance(root: &Path, media: &media::Media, cli: &Cli) -> Result<()> {
+    if !media
+        .symbols
+        .keys()
+        .all(|isa| cli.alpine_fixture(root, *isa))
+    {
+        let selected = cli.disk.as_deref().context("test requires a root volume")?;
+        for isa in media.symbols.keys() {
+            let disk = disk::resolve(selected, *isa, true)?;
+            disk.verify(&disk.path)?;
+            let check = if disk.distribution.as_deref() == Some("Debian") {
+                "tests/debian/check.py"
+            } else {
+                ensure!(!cli.live, "this root disk has no live repository test");
+                "tests/boot/rootfs.py"
+            };
+            exec(
+                Command::new("python3")
+                    .current_dir(root)
+                    .args(["-B", check, isa.name(), "--disk"])
+                    .arg(disk.path.canonicalize()?)
+                    .arg("--image")
+                    .arg(media.disk.parent().context("media directory")?)
+                    .args(cli.live.then_some("--live")),
+            )?;
+        }
+        return Ok(());
+    }
     let mut cmd = Command::new("python3");
     cmd.current_dir(root)
         .arg("tests/alpine/accept.py")
@@ -343,18 +380,20 @@ fn require_block_driver(plan: &Plan) -> Result<()> {
     ensure!(
         plan.config.product.kind == config::Kind::System
             && plan.config.modules.get("virtio-blk") == Some(&Mode::Kernel),
-        "--alpine requires a system with a kernel virtio-blk driver"
+        "--disk requires a system with a kernel virtio-blk driver"
     );
     Ok(())
 }
 
 fn check_ssh(plan: &Plan, accel: Option<&std::ffi::OsStr>) -> Result<()> {
     ensure!(
-        matches!(plan.isa(), Isa::X86_64 | Isa::Aarch64 | Isa::Riscv64)
-            && ["linux-persona", "virtio-net", "network", "unix-socket"]
-                .iter()
-                .all(|name| plan.config.modules.get(*name) == Some(&Mode::Kernel)),
-        "--ssh requires an Alpine system with networking (x86_64, aarch64 or riscv64)"
+        matches!(
+            plan.isa(),
+            Isa::X86_64 | Isa::Aarch64 | Isa::Riscv64 | Isa::Loongarch64
+        ) && ["linux-persona", "virtio-net", "network", "unix-socket"]
+            .iter()
+            .all(|name| plan.config.modules.get(*name) == Some(&Mode::Kernel)),
+        "--ssh requires a Linux system with networking (x86_64, aarch64, riscv64 or loongarch64)"
     );
     ensure!(
         plan.isa() != Isa::X86_64 || accel.is_none_or(|value| value == "tcg" || value == "kvm"),
@@ -377,6 +416,71 @@ fn ssh_command(plan: &Plan, media: &media::Media, offline: bool) -> Result<Comma
     Ok(cmd)
 }
 
+impl Cli {
+    fn alpine_fixture(&self, root: &Path, isa: Isa) -> bool {
+        let prepared = root.join("target/alpine");
+        self.disk.as_deref().is_some_and(|p| {
+            p == prepared
+                || (p == Path::new("target/alpine")
+                    && std::env::current_dir().is_ok_and(|cwd| cwd == root))
+                || p.canonicalize()
+                    .is_ok_and(|path| prepared.canonicalize().is_ok_and(|known| path == known))
+                || disk::resolve(p, isa, true).is_ok_and(|disk| disk.prepared_for(&prepared, isa))
+        })
+    }
+    fn check_disk(&self, plan: &Plan) -> Result<()> {
+        let resident = plan.config.modules.contains_key("linux-persona")
+            && plan.config.product.kind == config::Kind::System;
+        let launch = matches!(self.command, Action::Run { .. } | Action::Debug { .. });
+        let test = matches!(
+            self.command,
+            Action::Test(_) | Action::Media { test: true, .. }
+        );
+        ensure!(!self.live || resident, "--live needs a Linux system");
+        ensure!(!self.shell || resident, "--shell needs a Linux system");
+        ensure!(
+            !(resident && (launch || test)) || self.disk.is_some(),
+            "a Linux system needs --disk FILE_OR_DIR"
+        );
+        let Some(selected) = &self.disk else {
+            return Ok(());
+        };
+        require_block_driver(plan)?;
+        // The provisioned lab directory may be created during host tests.
+        if test && self.alpine_fixture(&plan.root, plan.isa()) {
+            return Ok(());
+        }
+        let volume = disk::resolve(selected, plan.isa(), resident)?;
+        volume.check_header()?;
+        if resident {
+            volume.memory_mib()?;
+        }
+        ensure!(
+            !self.live || volume.distribution.as_deref() == Some("Debian"),
+            "this root disk has no live repository test"
+        );
+        Ok(())
+    }
+    fn boot_args(&self) -> Result<String> {
+        let mut args = self.cmdline.clone().unwrap_or_default();
+        let ssh = matches!(self.command, Action::Run { ssh: true });
+        for extra in [
+            self.verbose.then_some("-v"),
+            (self.shell || ssh).then_some("init=/bin/sh"),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if !args.is_empty() {
+                args.push(' ')
+            }
+            args.push_str(extra);
+        }
+        glenda_boot_options::Options::parse(args.as_bytes()).map_err(anyhow::Error::msg)?;
+        Ok(args)
+    }
+}
+
 fn run(cli: Cli) -> Result<()> {
     let root = stage(2, config::locate(cli.manifest_path.as_deref()))?;
     if !matches!(
@@ -385,15 +489,21 @@ fn run(cli: Cli) -> Result<()> {
     ) {
         install_host_tool(&root)?;
     }
+    if (cli.shell || cli.verbose || cli.cmdline.is_some())
+        && !matches!(cli.command, Action::Run { .. } | Action::Debug { .. })
+    {
+        return Err(anyhow::anyhow!("kernel options require run or debug").context(Stage(2)));
+    }
+    stage(2, cli.boot_args())?;
     if cli.live
         && !matches!(
             cli.command,
             Action::Test(_) | Action::Media { test: true, .. }
         )
     {
-        return Err(anyhow::anyhow!("--live requires an Alpine test").context(Stage(2)));
+        return Err(anyhow::anyhow!("--live requires a Linux test").context(Stage(2)));
     }
-    if cli.alpine
+    if cli.disk.is_some()
         && !matches!(
             cli.command,
             Action::Test(_)
@@ -402,7 +512,7 @@ fn run(cli: Cli) -> Result<()> {
                 | Action::Media { test: true, .. }
         )
     {
-        return Err(anyhow::anyhow!("--alpine needs a QEMU launch").context(Stage(2)));
+        return Err(anyhow::anyhow!("--disk needs a QEMU launch").context(Stage(2)));
     }
     if let Action::Defconfig { name, force } = &cli.command {
         stage(2, check_defconfig(&cli))?;
@@ -504,17 +614,9 @@ fn run(cli: Cli) -> Result<()> {
                 stage(2, validate_media(plan, other))?;
             }
         }
-        if cli.alpine {
-            stage(2, require_block_driver(a))?;
-        }
         let resident = a.config.modules.contains_key("linux-persona");
-        if cli.live && !resident || *test && resident && !cli.alpine {
-            return Err(anyhow::anyhow!(
-                "use an Alpine product and --alpine for the resident test"
-            )
-            .context(Stage(2)));
-        }
         for plan in &plans {
+            stage(2, cli.check_disk(plan))?;
             stage(3, build::check(plan))?;
         }
         let rev = stage(3, build::resolve(a, cli.offline))?;
@@ -526,10 +628,20 @@ fn run(cli: Cli) -> Result<()> {
                 .join(" ");
             stage(
                 6,
-                tests(a, cli.offline, rev.as_deref(), cli.alpine, &arches),
+                tests(
+                    a,
+                    cli.offline,
+                    rev.as_deref(),
+                    plans.iter().all(|p| cli.alpine_fixture(&root, p.isa())),
+                    &arches,
+                ),
             )?;
         }
         if !sealed.is_empty() {
+            ensure!(
+                plans.iter().all(|p| cli.alpine_fixture(&root, p.isa())),
+                "the exported builder evidence must match the staged acceptance disks"
+            );
             // Keep the host tests and fixture preparation above. The guest
             // already assembled and signed this product on its own work disk.
             let mut cmd = Command::new("python3");
@@ -559,7 +671,7 @@ fn run(cli: Cli) -> Result<()> {
             qemu::handle_interrupts()?;
             let mut failures = Vec::new();
             for p in &plans {
-                if let Err(err) = qemu::launch(p, &media, qemu::Action::Test, cli.alpine) {
+                if let Err(err) = qemu::launch(p, &media, qemu::Action::Test, &cli) {
                     failures.push(format!("{}: {err:#}", p.isa().name()));
                 }
             }
@@ -604,9 +716,7 @@ fn run(cli: Cli) -> Result<()> {
         }
         _ => (),
     }
-    if cli.alpine {
-        stage(2, require_block_driver(&plan))?;
-    }
+    stage(2, cli.check_disk(&plan))?;
     if matches!(cli.command, Action::Run { ssh: true }) {
         stage(
             2,
@@ -615,12 +725,6 @@ fn run(cli: Cli) -> Result<()> {
     }
     let resident = plan.config.modules.contains_key("linux-persona")
         && plan.config.product.kind == config::Kind::System;
-    if cli.live && !resident || resident && matches!(cli.command, Action::Test(_)) && !cli.alpine {
-        return Err(
-            anyhow::anyhow!("use an Alpine product and --alpine for the resident test")
-                .context(Stage(2)),
-        );
-    }
     stage(3, build::check(&plan))?;
     println!(
         "{} / {} / {} from {}",
@@ -650,7 +754,7 @@ fn run(cli: Cli) -> Result<()> {
                 &plan,
                 cli.offline,
                 rev.as_deref(),
-                cli.alpine,
+                cli.alpine_fixture(&root, plan.isa()),
                 plan.isa().name(),
             ),
         )?;
@@ -672,7 +776,42 @@ fn run(cli: Cli) -> Result<()> {
         Action::Run { ssh: true } => {
             use std::os::unix::process::CommandExt;
             // Replace xtask so the helper owns the terminal, signals and exit status.
-            let mut cmd = stage(7, ssh_command(&plan, &media, cli.offline))?;
+            let disk = stage(
+                7,
+                disk::resolve(
+                    cli.disk.as_deref().context("missing disk")?,
+                    plan.isa(),
+                    true,
+                ),
+            )?;
+            stage(7, disk.verify(&disk.path))?;
+            let mut cmd = if disk.prepared_for(&root.join("target/alpine"), plan.isa()) {
+                let mut cmd = stage(7, ssh_command(&plan, &media, cli.offline))?;
+                cmd.arg(format!("--cmdline={}", cli.boot_args()?));
+                cmd
+            } else {
+                let mut cmd = Command::new("python3");
+                cmd.current_dir(&root)
+                    .args([
+                        "-B",
+                        "tools/selfhost/run.py",
+                        plan.isa().name(),
+                        "--ssh",
+                        "--disk",
+                    ])
+                    .arg(disk.path.canonicalize()?)
+                    .arg("--image")
+                    .arg(media.disk.parent().context("media directory")?)
+                    .arg(format!(
+                        "--cmdline={}",
+                        cli.cmdline.as_deref().unwrap_or_default()
+                    ));
+                if cli.verbose {
+                    cmd.arg("-v");
+                }
+                cmd.arg("--memory-mib").arg(disk.memory_mib()?.to_string());
+                cmd
+            };
             return stage(7, Err(cmd.exec()).context("launch tools/selfhost/ssh.py"));
         }
         Action::Run { ssh: false } => qemu::Action::Run,
@@ -685,7 +824,7 @@ fn run(cli: Cli) -> Result<()> {
         } else {
             7
         },
-        qemu::launch(&plan, &media, action, cli.alpine),
+        qemu::launch(&plan, &media, action, &cli),
     )
 }
 fn check_defconfig(cli: &Cli) -> Result<()> {
@@ -841,17 +980,111 @@ mod tests {
     }
 
     #[test]
-    fn ssh_only_runs_interactive_alpine() {
+    fn generic_linux_disk_and_boot_options() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .unwrap();
+        for arch in ["x86_64", "aarch64", "riscv64", "loongarch64"] {
+            let plan = inputs(&root, Some(&format!("{arch}-linux"))).unwrap();
+            let tmp = tempfile::tempdir().unwrap();
+            let path = tmp.path().join("my root.ext4");
+            let cli = Cli::try_parse_from([
+                "glenda",
+                "run",
+                "--disk",
+                path.to_str().unwrap(),
+                "-v",
+                "--cmdline",
+                "console=ttyS0,115200n8 extra=a,b",
+                "--shell",
+            ])
+            .unwrap();
+            assert!(cli.check_disk(&plan).is_err());
+            let f = fs::File::create(&path).unwrap();
+            assert!(cli.check_disk(&plan).is_err());
+            f.set_len(256 << 20).unwrap();
+            assert!(cli.check_disk(&plan).is_err());
+            use std::os::unix::fs::FileExt;
+            f.write_all_at(&65536_u32.to_le_bytes(), 1028).unwrap();
+            f.write_all_at(&2_u32.to_le_bytes(), 1048).unwrap();
+            f.write_all_at(&0xef53_u16.to_le_bytes(), 1080).unwrap();
+            cli.check_disk(&plan).unwrap();
+            assert!(!cli.alpine_fixture(&root, plan.isa()));
+            assert_eq!(
+                cli.boot_args().unwrap(),
+                "console=ttyS0,115200n8 extra=a,b -v init=/bin/sh"
+            );
+            let live =
+                Cli::try_parse_from(["glenda", "test", "--disk", path.to_str().unwrap(), "--live"])
+                    .unwrap();
+            assert!(live.check_disk(&plan).is_err());
+        }
+        let normal = Cli::try_parse_from(["glenda", "--disk", "root.ext4", "run"]).unwrap();
+        assert_eq!(normal.boot_args().unwrap(), "");
+        for value in [
+            "init=relative",
+            "init=/bin/../sh",
+            "init=/sbin/init init=/bin/sh",
+            "root=/dev/vdb",
+            "console=tty1",
+            "loglevel=trace",
+        ] {
+            let cli =
+                Cli::try_parse_from(["glenda", "run", "--disk", "fs", "--cmdline", value]).unwrap();
+            assert!(cli.boot_args().is_err(), "{value}");
+        }
+        for flag in ["--shell", "--ssh"] {
+            let cli = Cli::try_parse_from([
+                "glenda",
+                "run",
+                "--disk",
+                "fs",
+                flag,
+                "--cmdline",
+                "init=/sbin/init",
+            ])
+            .unwrap();
+            assert!(cli.boot_args().is_err());
+        }
+    }
+
+    #[test]
+    fn fixture_recognition_follows_the_selected_volume() {
+        let tmp = tempfile::tempdir().unwrap();
+        let lab = tmp.path().join("target/alpine");
+        let arch = lab.join("x86_64");
+        fs::create_dir_all(&arch).unwrap();
+        let image = arch.join("system.ext4");
+        fs::write(&image, b"").unwrap();
+        for path in [&lab, &arch, &image] {
+            let cli =
+                Cli::try_parse_from(["glenda", "test", "--disk", path.to_str().unwrap()]).unwrap();
+            assert!(cli.alpine_fixture(tmp.path(), Isa::X86_64));
+            assert_eq!(cli.alpine_fixture(tmp.path(), Isa::Aarch64), path == &lab);
+        }
+    }
+
+    #[test]
+    fn ssh_only_runs_with_an_interactive_disk() {
         for args in [
             vec!["run", "--ssh"],
-            vec!["run", "--alpine", "--ssh", "--live"],
-            vec!["debug", "--alpine", "--ssh"],
-            vec!["test", "--alpine", "--ssh"],
-            vec!["media", "a", "b", "--test", "--alpine", "--ssh"],
+            vec!["run", "--disk", "target/alpine", "--ssh", "--live"],
+            vec!["debug", "--disk", "target/alpine", "--ssh"],
+            vec!["test", "--disk", "target/alpine", "--ssh"],
+            vec![
+                "media",
+                "a",
+                "b",
+                "--test",
+                "--disk",
+                "target/alpine",
+                "--ssh",
+            ],
         ] {
             assert!(Cli::try_parse_from(["glenda"].into_iter().chain(args)).is_err());
         }
-        let cli = Cli::try_parse_from(["glenda", "run", "--alpine"]).unwrap();
+        let cli = Cli::try_parse_from(["glenda", "run", "--disk", "target/alpine"]).unwrap();
         assert!(matches!(cli.command, Action::Run { ssh: false }));
     }
 
@@ -865,11 +1098,22 @@ mod tests {
             disk: root.join("some image/glenda.img"),
             symbols: Default::default(),
         };
-        for arch in ["x86_64", "aarch64", "riscv64"] {
-            let preset = format!("{arch}-alpine");
-            let cli =
-                Cli::try_parse_from(["glenda", "--config", &preset, "run", "--alpine", "--ssh"])
-                    .unwrap();
+        for (arch, preset) in ["x86_64", "aarch64", "riscv64", "loongarch64"]
+            .into_iter()
+            .flat_map(|arch| {
+                ["linux", "alpine"].map(move |variant| (arch, format!("{arch}-{variant}")))
+            })
+        {
+            let cli = Cli::try_parse_from([
+                "glenda",
+                "--config",
+                &preset,
+                "run",
+                "--disk",
+                "target/alpine",
+                "--ssh",
+            ])
+            .unwrap();
             assert!(matches!(cli.command, Action::Run { ssh: true }));
             let plan = inputs(&root, cli.config.as_deref()).unwrap();
             check_ssh(&plan, None).unwrap();
@@ -948,11 +1192,14 @@ mod tests {
             "aarch64-alpine",
             "x86_64-alpine",
             "--test",
-            "--alpine",
+            "--disk",
+            "target/alpine",
             "--live",
         ])
         .unwrap();
-        assert!(live.offline && live.alpine && live.live);
+        assert!(
+            live.offline && live.disk.as_deref() == Some(Path::new("target/alpine")) && live.live
+        );
         assert!(
             matches!(live.command, Action::Media { test: true, presets, sealed } if presets.len() == 3 && sealed.is_empty())
         );
@@ -965,13 +1212,22 @@ mod tests {
             "glenda", "media", "a", "b", "c", "--sealed", "image", "report", "pin",
         ];
         let parse = |flags: &[&str]| Cli::try_parse_from(args.iter().chain(flags));
-        assert!(parse(&["--test", "--alpine", "--live"]).is_ok());
-        assert!(parse(&["--alpine", "--live"]).is_err());
-        assert!(parse(&["--test", "--alpine"]).is_err());
+        assert!(parse(&["--test", "--disk", "target/alpine", "--live"]).is_ok());
+        assert!(parse(&["--disk", "target/alpine", "--live"]).is_err());
+        assert!(parse(&["--test", "--disk", "target/alpine"]).is_err());
         assert!(parse(&["--test", "--live"]).is_err());
         assert!(
             Cli::try_parse_from([
-                "glenda", "media", "a", "b", "--test", "--alpine", "--live", "--sealed", "image",
+                "glenda",
+                "media",
+                "a",
+                "b",
+                "--test",
+                "--disk",
+                "target/alpine",
+                "--live",
+                "--sealed",
+                "image",
                 "report"
             ])
             .is_err()

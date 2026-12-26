@@ -21,6 +21,9 @@ from mirrors import download_url
 from prepare_base import HOST_SHA, native_apk, packages
 from rootfs import DEFAULT, TARGETS, require, run, sha, sources
 
+# An Alpine SSH target does not imply a self-hosting toolchain.
+BUILD_ARCHES = ("x86_64", "aarch64", "riscv64")
+
 BASE = "https://dl-cdn.alpinelinux.org/alpine/v3.25/"
 REPOS = ("main", "community")
 INDEX = "APKINDEX.tar.gz"
@@ -67,8 +70,8 @@ def records(index):
         yield dict(line.split(":", 1) for line in block.splitlines())
 
 
-def resolve(root, arch, apk, offline, *, linux=False):
-    indexes = [root/repo/arch/INDEX for repo in REPOS]
+def resolve(root, arch, apk, offline, *, linux=False, ssh_only=False):
+    indexes = [root/repo/arch/INDEX for repo in (("main",) if ssh_only else REPOS)]
     for index in indexes:
         index.parent.mkdir(parents=True, exist_ok=True)
         acquire(root, index, offline)
@@ -80,9 +83,15 @@ def resolve(root, arch, apk, offline, *, linux=False):
             catalog[path] = row
         apk.extend(["-X", index.parent.parent])
     names = {row["P"] for row in catalog.values()}
-    tools = tool_names(arch, linux)
+    if ssh_only:
+        from ssh_session import PACKAGES
+        tools = list(PACKAGES)
+    else:
+        tools = tool_names(arch, linux)
     require(not set(tools)-names, f"missing {arch} packages: {sorted(set(tools)-names)}")
-    paths = run(*apk, "fetch", "--recursive", "--url", "--simulate", *tools).decode().splitlines()
+    # The verified Alpine base already supplies musl and zlib.
+    recursion = [] if ssh_only else ["--recursive"]
+    paths = run(*apk, "fetch", *recursion, "--url", "--simulate", *tools).decode().splitlines()
     selected = {}
     for line in paths:
         path = Path(line)
@@ -97,8 +106,9 @@ def resolve(root, arch, apk, offline, *, linux=False):
                 indexes={idx.relative_to(root).as_posix():sha(idx) for idx in indexes},
                 packages=selected, download_bytes=sum(row["bytes"] for row in selected.values()),
                 installed_bytes=sum(row["installed"] for row in selected.values()))
-    print(arch, len(selected), "packages,", info["download_bytes"] >> 20, "MiB compressed,",
-          info["installed_bytes"] >> 20, "MiB installed", flush=True)
+    shift, unit = (10, "KiB") if ssh_only else (20, "MiB")
+    print(arch, len(selected), "packages,", info["download_bytes"] >> shift, unit, "compressed,",
+          info["installed_bytes"] >> shift, unit, "installed", flush=True)
     print(" ".join(name+"="+selected[name]["version"] for name in tools), flush=True)
     return info, log
 
@@ -151,6 +161,9 @@ def tool_paths(root, arch):
 def prepare(root, arch, host, args):
     dest = root/arch
     dest.mkdir(exist_ok=True)
+    if args.ssh_only and (dest/"manifest.json").exists():
+        prior = json.loads((dest/"manifest.json").read_text())
+        require(prior.get("ssh_only") is True, "refusing to replace a full toolchain mirror")
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
         stage = Path(tmp)
         archive, _ = sources(arch, stage/"source", DEFAULT/arch/"source")
@@ -159,7 +172,7 @@ def prepare(root, arch, host, args):
         run("tar", "-xzf", archive, "-C", trust, "./etc/apk/keys")
         apk = [*host, "--root", trust, "--arch", arch, "--no-network", "--no-cache",
                "--repositories-file", "/dev/null"]
-        info, log = resolve(root, arch, apk, args.offline)
+        info, log = resolve(root, arch, apk, args.offline, ssh_only=args.ssh_only)
         info["mini_sha256"] = sha(archive)
         rows = info["packages"]
         if args.plan:
@@ -180,6 +193,13 @@ def prepare(root, arch, host, args):
         paths = [download(row) for row in sorted(rows.values(), key=lambda r:-r["bytes"])]
         log += verify(apk, paths)
         (stage/"signatures.log").write_bytes(log.replace(str(root).encode()+b"/", b""))
+        if args.ssh_only:
+            require(set(rows) == set(info["tools"]), "unexpected SSH package set")
+            info["ssh_only"] = True
+            (stage/"manifest.json").write_text(json.dumps(info, indent=2, sort_keys=True)+"\n")
+            for name in ("signatures.log", "manifest.json"):
+                (stage/name).replace(dest/name)
+            return
         tools = [name+"="+rows[name]["version"] for name in info["tools"]]
         (stage/"packages.txt").write_text("\n".join(tools)+"\n")
         # Preserve fakeroot's LD_LIBRARY_PATH when supplying libapk. Never run
@@ -208,12 +228,15 @@ def main():
     parser.add_argument("--output", type=Path, default=DEFAULT.parent/"selfhost-apk")
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--plan", action="store_true")
+    parser.add_argument("--ssh-only", action="store_true", help="verify only the offline Dropbear packages for one prepared Alpine root")
     args = parser.parse_args()
+    if args.ssh_only and not args.arch:
+        parser.error("--ssh-only requires --arch")
     root = args.output.resolve()
     root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=root) as tmp:
         host = native_apk(DEFAULT/"packages", Path(tmp), root, offline=True)
-        for arch in ([args.arch] if args.arch else TARGETS):
+        for arch in ([args.arch] if args.arch else BUILD_ARCHES):
             prepare(root, arch, host, args)
 
 

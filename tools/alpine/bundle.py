@@ -39,6 +39,7 @@ def pack(batch, image, roots, output, ssh_mirror=None):
         check(summaries(dest) == main, "acceptance changed during packaging")
         shutil.copyfile(ROOT/"tests/boot/qemu_platform.py", dest/"qemu_platform.py")
         shutil.copyfile(Path(__file__).with_name("try_glenda.py"), dest/"run.py")
+        shutil.copyfile(Path(__file__).with_name("prepare_launch.py"), dest/"prepare_launch.py")
         firmware = {}
         files = [(image/"glenda.img", "glenda.img", main["image"])]
         for arch, result in main["results"].items():
@@ -72,11 +73,14 @@ Only a random port on 127.0.0.1 is forwarded. Run e.g.
         (dest/"README.md").write_text(f"""# Glenda with Alpine {main['alpine']}
 
 Keep this directory private. The disks include test account password hashes.
-The shell has root privileges and outbound access via QEMU user networking.
-Run one architecture at a time. Type `exit 0` to shut down. Each invocation
-discards its writable layer and private UEFI variables.
+Run one architecture at a time. The VM has outbound QEMU user networking.
+The default boots Alpine init and OpenRC. Log in as root using the fresh
+password in the private file named at startup. Read it in another terminal.
+Use `poweroff` to shut down. Each invocation discards the password file,
+writable layer and private UEFI variables. For an unauthenticated diagnostic
+root shell use `--shell` and type `exit 0` to shut down.
 
-Use Linux with Python 3.11+, QEMU system emulation, EDK II and OpenSBI for RV64.
+Use Linux with Python 3.11+, OpenSSL, e2fsprogs (debugfs, e2fsck), QEMU system emulation, EDK II and OpenSBI for RV64.
 Set GLENDA_EDK2 to the directory containing per-platform firmware. For AMD64
 you can set GLENDA_OVMF_CODE and GLENDA_OVMF_VARS to matching 4 MiB OVMF files.
 GLENDA_X86_ACCEL defaults to tcg. Use kvm on an enabled AMD64 host.

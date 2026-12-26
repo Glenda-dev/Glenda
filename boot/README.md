@@ -14,7 +14,7 @@ cargo clippy -p glenda-loader --release --target riscv64imac-unknown-none-elf --
 cargo clippy -p glenda-loader --release --target x86_64-unknown-uefi -- -D warnings
 python3 -B tests/boot/loader_repro.py
 cargo xtask media riscv64-uefi aarch64-uefi x86_64-uefi --test
-cargo xtask media riscv64-alpine aarch64-alpine x86_64-alpine --test --alpine --live
+cargo xtask media riscv64-alpine aarch64-alpine x86_64-alpine --test --disk target/alpine --live
 ```
 
 第一条 `media` 命令运行双模块诊断，第二条运行[常驻系统和 Alpine 验收](../docs/implementation/three-isa.md)。两种产品使用相同的加载器和交接结构。常驻产品另有三个按 ISA 选择的 ext4 数据卷，每台机器挂载自己的可写副本。

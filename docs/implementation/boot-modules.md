@@ -7,7 +7,7 @@
 | UEFI 诊断（含 base） | execution 与 virtio-blk 各自可缺省，无绑定 | [leaf.rs](../../kernel/arch/src/leaf.rs) 逐个装入、调用、擦除，然后返回启动流程 |
 | Alpine 常驻 | 全部 24 个角色和 27 条显式绑定 | 检出 linux-persona 后直接进入 [resident.rs](../../kernel/arch/src/resident.rs)，共同驻留至关机 |
 
-两条路径共用文件装载器，常驻产品跳过逐个诊断。诊断命令的 `--alpine` 只为测试挂上根盘。选择常驻产品要使用 `*-alpine` 配置。两者都没有开放用户模式模块、第三方二进制或异步回调。
+两条路径共用文件装载器，常驻产品跳过逐个诊断。诊断命令的 `--disk target/alpine` 只为测试挂上根盘。选择常驻产品要使用 `*-alpine` 配置。两者都没有开放用户模式模块、第三方二进制或异步回调。
 
 ## 容器和身份
 
@@ -100,7 +100,7 @@ Q35 的第 4 号 PCI 设备使用现代 VirtIO 块控制器。UEFI 校验配置�
 
 只有批准的块驱动例程获得临时设备映射。virt 使用 `0xffffffffe1000000` 的 MMIO 页。三个架构统一使用 `0xffffffffe1001000` 和 `0xffffffffe1002000` 存放队列和数据，均不可执行。两个物理页连续、独占、清零，取自 CorePool，在关机前不回收，独立于可清零的模块区。QEMU 测试总线使用一致内存和直连地址，未声明 IOMMU 隔离。驱动不取得普通内存池的映射。这里信任同特权模块和虚拟设备。
 
-驱动协商现代 VirtIO、建立深度为 32 的 split ring，提交偏移 0 的一次 4096 字节读，检查完成长度、状态和 cookie，确认复位后返回。核心对整页计算 SHA-256。开启 `--alpine` 时，验收器要求 `GLENDA:BLOCK_READ` 与宿主从已校验根盘独立读取的首块摘要一致，随后才接受卸载标记。错误码 2 到 4 分别表示 DMA 参数、魔数和设备身份错误，5 表示复位失败，6 到 13 表示提交、通知、超时、完成格式、I/O、不支持、cookie 和设备就绪错误。其他初始化失败返回 16 加 StartResult 编号。失败会终止启动。
+驱动协商现代 VirtIO、建立深度为 32 的 split ring，提交偏移 0 的一次 4096 字节读，检查完成长度、状态和 cookie，确认复位后返回。核心对整页计算 SHA-256。开启 `--disk target/alpine` 时，验收器要求 `GLENDA:BLOCK_READ` 与宿主从已校验根盘独立读取的首块摘要一致，随后才接受卸载标记。错误码 2 到 4 分别表示 DMA 参数、魔数和设备身份错误，5 表示复位失败，6 到 13 表示提交、通知、超时、完成格式、I/O、不支持、cookie 和设备就绪错误。其他初始化失败返回 16 加 StartResult 编号。失败会终止启动。
 
 ## Alpine 常驻产品
 
@@ -174,4 +174,4 @@ cargo xtask media riscv64-alpine aarch64-alpine
 python3 tests/boot/bindings.py
 ```
 
-bindings.py 默认读取 `target/image/glenda-alpine/release/universal`，可用 `--image 目录` 指定另一份通用镜像。它在副本中分别改动 catalog、删去一项 VFS 方法、扩大块驱动掩码。两架构均应在 ENTRY 后、APPROVED 前失败，前两项报 `unapproved module catalog`，最后一项报 `invalid privileged method set`。这些是拒绝测试。准备两架构 Alpine 根盘后可用 `cargo xtask media riscv64-alpine aarch64-alpine --test --alpine --live` 复核正常启动。
+bindings.py 默认读取 `target/image/glenda-alpine/release/universal`，可用 `--image 目录` 指定另一份通用镜像。它在副本中分别改动 catalog、删去一项 VFS 方法、扩大块驱动掩码。两架构均应在 ENTRY 后、APPROVED 前失败，前两项报 `unapproved module catalog`，最后一项报 `invalid privileged method set`。这些是拒绝测试。准备两架构 Alpine 根盘后可用 `cargo xtask media riscv64-alpine aarch64-alpine --test --disk target/alpine --live` 复核正常启动。

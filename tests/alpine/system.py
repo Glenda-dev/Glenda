@@ -357,7 +357,7 @@ def check(arch, directory, image=IMAGE, offline=True, *, cpus=1):
     report["A2"] = dict(wait=[37,143], interrupted_read=True, short_write=short)
     report["A3"] = dict(file=identity, after=after_a)
     record(directory/"A/gates.json",report)
-    with Guest(arch, directory/"B", disk, image, cpus=cpus) as guest:
+    with Guest(arch, directory/"B", disk, image, cpus=cpus, cmdline="glenda.log=audit") as guest:
         require(read(directory/"B/launch.json")["layer"] == after_a, "reboot on wrong root")
         b1, b2 = initialize(guest, token, identity)
     b, images, events, exits = boot(arch, directory/"B", "/sbin/init")

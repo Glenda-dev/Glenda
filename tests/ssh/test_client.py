@@ -38,7 +38,8 @@ class CommandTests(unittest.TestCase):
 
     def test_shell_returns_guest_status(self):
         with patch.object(ssh, "check", return_value={"remote_exit": 23}), redirect_stdout(io.StringIO()):
-            self.assertEqual(ssh.main(["x86_64", "--shell"]), 23)
+            for arch in ("x86_64", "loongarch64"):
+                self.assertEqual(ssh.main([arch, "--shell"]), 23)
 
     def test_stop_unwinds_launcher_and_restores_signal_handlers(self):
         for sig in (signal.SIGHUP, signal.SIGTERM):

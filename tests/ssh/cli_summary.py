@@ -7,7 +7,11 @@ from pathlib import Path
 import re
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/alpine"))
+from mirrors import guest_repository
+
 ARCHES = ("aarch64", "riscv64", "x86_64")
+SIZES = (4, 6, 8)
 SERVERS = {"dropbear": ("dropbear", "2026.95-r0"), "openssh": ("openssh-server", "10.6_p2-r0")}
 MODES = {"binary": "65537 binary bytes, stderr and status passed", "terminal": "PTY passed",
          "hangup": "SIGHUP restored terminal and removed temporary volume"}
@@ -66,6 +70,10 @@ def cli_case(root, arch, server, mode, image, manifest, source):
     expected = dict(arch=arch, server=server, package=package, version=version, image=image, manifest=manifest,
                     source=source, bind="127.0.0.1", offline=server == "dropbear", enosys=[])
     public = dict(report_sha256=sha(raw), driver_sha256=sha(log))
+    if server == "openssh":
+        repository = guest_repository()
+        if repository != guest_repository("official"):
+            expected["repository"] = public["repository"] = repository
     if mode == "hangup":
         expected.update(status="fail")
         public.update(status="fail", expected_signal="SIGHUP", driver_expected_exit=130,
@@ -118,8 +126,25 @@ def large_case(root, arch, image, size):
                 fsck_sha256=checks, fsck_hashes_in_original_report=bound)
 
 
-def summary(cli, large, image, revision, size=4):
-    require(re.fullmatch("[0-9a-f]{40}", revision) and size in (4, 6, 8), "invalid revision or size")
+def volume_sizes(size=None, sizes=None):
+    if sizes is None:
+        size = 4 if size is None else size
+        require(type(size) is int and size in SIZES, "invalid size")
+        return dict.fromkeys(ARCHES, size)
+    require(size is None, "choose either --size or --sizes")
+    result = {}
+    for spec in sizes:
+        arch, _, value = spec.partition("=")
+        require(arch in ARCHES and arch not in result and value in map(str, SIZES),
+                "expected each architecture once with a size of 4, 6 or 8 GiB")
+        result[arch] = int(value)
+    require(set(result) == set(ARCHES), "missing architecture size")
+    return result
+
+
+def summary(cli, large, image, revision, size=None, sizes=None):
+    require(re.fullmatch("[0-9a-f]{40}", revision), "invalid revision")
+    expected_sizes = volume_sizes(size, sizes)
     cli, large = cli.resolve(strict=True), large.resolve(strict=True)
     media, manifest = digest(image / "glenda.img"), digest(image / "boot.index")
     roots = Path(__file__).resolve().parents[2] / "target/alpine"
@@ -139,7 +164,7 @@ def summary(cli, large, image, revision, size=4):
     for arch in ARCHES:
         source = digest(roots / arch / "system.ext4")
         sessions = {s: {m: cli_case(cli, arch, s, m, media, manifest, source) for m in MODES} for s in SERVERS}
-        runs[arch] = dict(source_sha256=source, cli=sessions, large=large_case(large, arch, media, size))
+        runs[arch] = dict(source_sha256=source, cli=sessions, large=large_case(large, arch, media, expected_sizes[arch]))
     require(len({r["large"]["fsck_hashes_in_original_report"] for r in runs.values()}) == 1
             and all(len({r["large"][k] for r in runs.values()}) == 3 for k in ("persisted", "snapshot")),
             "mixed or repeated large-volume runs")
@@ -155,7 +180,10 @@ if __name__ == "__main__":
     for key in ("cli", "large", "image"):
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--revision", required=True)
-    parser.add_argument("--size", type=int, choices=(4, 6, 8), default=4)
+    volumes = parser.add_mutually_exclusive_group()
+    volumes.add_argument("--size", type=int, choices=SIZES, help="GiB for all architectures (default 4)")
+    volumes.add_argument("--sizes", action="extend", nargs=len(ARCHES), metavar="ARCH=GiB",
+                         help="expected size per architecture, e.g. aarch64=4 riscv64=6 x86_64=8")
     try:
         print(json.dumps(summary(**vars(parser.parse_args())), indent=2))
     except (ValueError, KeyError, OSError, TypeError, AttributeError):

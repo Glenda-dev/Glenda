@@ -1,14 +1,16 @@
 # Glenda
 
-Glenda runs Alpine Linux user space on its Rust kernel on QEMU virt
-(RV64 and ARM64) and Q35 (AMD64). A single GPT disk carries three native UEFI applications,
-one FatELF kernel and 24 FatELF modules. Each VM attaches its own writable
-ext4 data disk. Alpine's dynamic BusyBox, musl, OpenRC, login and apk run as
-guest code through the Linux persona.
+Glenda boots a Linux user space on its Rust kernel using one UEFI GPT
+image for RV64, ARM64, AMD64 and LoongArch64. Each architecture has a native
+EFI loader. The kernel and 24 modules are FatELF files. The Linux persona
+runs programs directly from an architecture-specific ext4 root. The supplied
+roots use Alpine with musl and OpenRC, or Debian with glibc and SysV init.
+See the [boot guide](docs/implementation/linux-boot.md) for the root disk
+format, kernel arguments, normal login and diagnostic shell.
 
 The [implementation matrix](docs/implementation/status.md) distinguishes
-the Alpine system from the SMP and module diagnostics. The system presets
-use one virtual CPU, 2 GiB RAM and mutually trusted resident services.
+the Linux systems from the SMP and module diagnostics. The system presets
+use one virtual CPU, mutually trusted resident services and at least 2 GiB RAM.
 See the [designs](docs/design/README.md), [UEFI handoff](boot/README.md),
 [in-tree module contract](docs/implementation/boot-modules.md) and
 [Alpine evidence guide](docs/implementation/alpine.md).
@@ -33,11 +35,10 @@ and the [multi-CPU startup protocol](docs/implementation/alpine-smp.md).
 ## Interact over SSH
 
 With the [host tools and Alpine fixtures](#host-setup) installed, build one
-preset and open an interactive SSH terminal. Use `riscv64-alpine`,
-`aarch64-alpine` or `x86_64-alpine`.
+preset and open an interactive SSH terminal on the selected root.
 
 ```sh
-cargo xtask --config aarch64-alpine run --alpine --ssh
+cargo xtask --config aarch64-linux run --disk target/alpine --ssh
 ```
 
 For offline use, prepare the [signed apk mirror](tools/selfhost/README.md)
@@ -108,10 +109,12 @@ The guest uses apk to install the bundled Dropbear packages offline. The
 launcher forwards one random loopback port, pins the server key and removes
 the session keys on exit. Omit both SSH options for the serial console.
 Run one command at a time. Each uses the verified universal disk and a
-temporary copy of the corresponding initial root volume. Type `exit 0`
-at each shell to shut down. Changes to that copy disappear on exit.
-The guest opens a local root shell and uses QEMU user-mode networking
-with outbound access. The volumes contain test account password hashes.
+temporary copy of the corresponding initial root volume. Serial boot starts
+OpenRC through the guest's `/sbin/init`. Log in as `root` with the one-time
+password in the local file named by the launcher. Run `poweroff` to shut
+down. Use `--shell` for a diagnostic shell and `exit 0` to end that session.
+SSH sessions exit with `exit`. Changes to disposable roots disappear on exit.
+The guest uses QEMU user-mode networking with outbound access. The volumes contain test account password hashes.
 Keep the bundle private. It excludes plaintext credentials, development
 signing keys, captures and raw acceptance logs. For an unpacked AMD64
 QEMU installation, point `GLENDA_X86_HOST` at its `usr` directory. To produce
@@ -120,42 +123,59 @@ a private SSH archive from a complete local batch and prepared
 `python3 -B tools/alpine/bundle.py "$BATCH" --ssh-mirror target/selfhost-apk`
 before rebuilding the media. Omit the mirror for a serial-only archive.
 
-## Build a universal disk and open a shell
+## Build a universal image and choose a root
 
 Run from the repository root. Named presets leave a local `config.toml`
-untouched. The first build needs network access for dependencies. The
+untouched. The first build needs network access for dependencies. Each
 fixture builder authenticates the distribution and creates per-ISA roots.
 
 ```sh
-cargo xtask media riscv64-alpine aarch64-alpine x86_64-alpine
-python3 tools/alpine/fixtures.py riscv64 aarch64 x86_64
-cargo xtask --config riscv64-alpine run --alpine
-cargo xtask --config aarch64-alpine run --alpine
-cargo xtask --config x86_64-alpine run --alpine
+cargo xtask media riscv64-linux aarch64-linux x86_64-linux loongarch64-linux
+python3 -B tools/alpine/fixtures.py riscv64 aarch64 x86_64 loongarch64
+cargo xtask --config riscv64-linux run --disk target/alpine
+cargo xtask --config aarch64-linux run --disk target/alpine/aarch64 -v
+cargo xtask --config x86_64-linux run --disk target/alpine/x86_64/system.ext4 --shell
+cargo xtask --config loongarch64-linux run --disk target/alpine
 ```
 
-The media command writes
-[glenda.img](target/image/glenda-alpine/release/universal/glenda.img).
-The three `run` commands build individual images for interactive use. Each
-attaches a disposable copy of the corresponding authenticated `system.ext4`.
-Enter `uname -m`, `cat /etc/alpine-release` and `exit 0` at the serial shell.
-The automated tests below boot all selected architectures from the **same universal
-disk** and reuse a written layer across reboots.
+`media` writes [glenda.img](target/image/glenda-alpine/release/universal/glenda.img).
+Each `run` builds a separate single-ISA image and attaches a private copy of
+the selected disk. The [LoongArch64 firmware helper](tools/prepare-loongarch64-uefi.sh)
+installs a verified EDK II pair under `target/host/firmware` if the host has
+none. The serial console starts the guest's init by default. Use `ip a`,
+`cat /proc/cmdline`, `readlink /proc/1/exe` and `dmesg` to inspect a boot.
+
+On an AMD64 host, prepare a signed Debian 13 root and use the same launcher.
+See [Debian preparation](tools/debian/README.md) for ARM64 and RV64, and
+[Debian checks](tests/debian/README.md) for the glibc and package tests.
+
+```sh
+python3 -B tools/debian/prepare.py x86_64 --configure --output target/debian/services
+cargo xtask --config x86_64-linux run --disk target/debian/services
+cargo xtask --config x86_64-linux run --disk target/debian/services --ssh
+cargo xtask --config x86_64-linux test --disk target/debian/services --live
+```
+
+For a raw root, use `--disk /path/to/system.ext4`. Check the
+[ext4 geometry and memory limits](docs/implementation/linux-boot.md)
+before preparing it. Arbitrary private images keep their own login settings.
 
 ## Full guest acceptance
 
 ```sh
-tests/alpine/verify.sh --amd64
+tests/alpine/verify.sh --amd64 --loongarch64
 # With all host dependencies and signed fixtures already cached
-tests/alpine/verify.sh --offline --amd64
+tests/alpine/verify.sh --offline --amd64 --loongarch64
 ```
 
 Both invocations include a live external connection from the guest to
 Alpine's official HTTPS repository. They run A1–A3, B1–B2, N1–N2, power
 loss and failed package deployments. The runner checks the image, kernel,
 drivers, signed service routes, disk continuity, syscall traces, packet
-captures and return codes, then reopens all 63 boot records for audit.
-Omit `--amd64` to select the original RV64 and ARM64 pair (42 main boots).
+captures and return codes, then reopens all 84 main boot records for audit.
+The four-ISA suite adds 40 supplemental boots. Omit `--loongarch64` for
+63 main boots. Omit both architecture flags for the original RV64 and
+ARM64 pair (42 main boots).
 It prints the private run directory and a separate shareable JSON summary.
 Additional boots check FP state, address translation, vector I/O, rejected
 service policies, bad root volumes and a power cut after a successful sync.
@@ -168,7 +188,7 @@ It contains private `main/` and `supplement/` evidence and their shareable
 the former by SHA-256. The script fails if the source changes during the run.
 
 ```sh
-cargo xtask media riscv64-alpine aarch64-alpine x86_64-alpine --test --alpine --live
+cargo xtask media riscv64-linux aarch64-linux x86_64-linux --test --disk target/alpine --live
 ```
 
 This shorter entry runs the main matrix. Omitting `--live` skips N2 and the
@@ -209,7 +229,7 @@ For AMD64, `GLENDA_OVMF_CODE` and `GLENDA_OVMF_VARS` select matching firmware
 files. Q35 boots via UEFI with modern-only PCI virtio devices. The boot tests
 exercise 1, 4 and 8 vCPUs. After the startup handshake only the bootstrap
 CPU schedules resident services and Alpine processes. TCG is the default. On an AMD64 Linux host with accessible `/dev/kvm`,
-use `GLENDA_X86_ACCEL=kvm cargo xtask --config x86_64-alpine run --alpine`.
+use `GLENDA_X86_ACCEL=kvm cargo xtask --config x86_64-linux run --disk target/alpine`.
 KVM requests host CPU features. The published timing samples use TCG.
 
 RV64 builds prepare GenFw from a digest-checked EDK II source archive.
@@ -233,7 +253,7 @@ catalogs. The firmware and kernel image are trusted inputs for these tests.
 ```sh
 cargo xtask --config riscv64-uefi check
 cargo xtask --config aarch64-uefi plan
-cargo xtask media riscv64-uefi aarch64-uefi --test --alpine
+cargo xtask media riscv64-uefi aarch64-uefi --test --disk target/alpine
 tests/boot/verify.sh --amd64
 cargo xtask --offline go-diagnostic
 ```

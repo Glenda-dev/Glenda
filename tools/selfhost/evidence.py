@@ -22,7 +22,7 @@ from rebuild import alpine, digest, linux, linux_product, require, verify_inputs
 from console import command_interval
 
 HEX = re.compile(r"[0-9a-f]{64}")
-ARCHES = frozenset(alpine.SUPPORTED)
+ARCHES = frozenset(alpine.THREE)
 
 
 def hashed(path, expected):
