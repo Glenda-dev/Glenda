@@ -13,6 +13,7 @@ const (
 )
 
 type process struct {
+	lockedPages uint64
 	// The executable basename belongs to unix-files. A PR_SET_NAME override
 	// belongs to this thread, survives fork and is cleared on exec.
 	named                            bool
@@ -395,6 +396,7 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 			return -22
 		}
 		t.exec = true
+		t.lockedPages = 0
 		t.named, t.comm = false, [2]uint64{}
 		t.noDump = a != 0 || t.uid != t.euid || t.gid != t.egid
 		return 0
@@ -413,14 +415,20 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 		p[8], p[9], p[10], p[11] = v.pid, v.ppid, v.pgid, v.sid
 		p[12], p[13], p[14], p[15], p[16] = v.uid, v.gid, v.euid, v.egid, v.ticks
 		p[18] = uint64(int64(v.nice))
-		p[17] = 0
+		p[17] = s.memoryOwner(v).lockedPages << 32
 		if s.memoryOwner(v).noDump {
-			p[17] = 1
+			p[17] |= 1
 		}
 		if v.named {
 			p[17] |= 2
 		}
 		return int64(v.state)
+	case 27:
+		if a > 1<<26 {
+			return -22
+		}
+		s.memoryOwner(t).lockedPages = a
+		return 0
 	case 25:
 		if b>>56 != 0 {
 			return -22

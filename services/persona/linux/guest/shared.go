@@ -173,6 +173,9 @@ func (p *page) writeViews(owner, start, end, inode, fileStart, fileEnd uint64) i
 // Reserve space for the single extra record a middle cut may require.
 // Do this and the writeback before modifying either the PTEs or the list.
 func (p *page) beforeCut(owner, start, end uint64, need int) int64 {
+	if rc := memoryLocks[owner].edit(start, end, false, false, 0); rc < 0 {
+		return rc
+	}
 	if rc := checkShm(owner, start, end, false); rc < 0 {
 		return rc
 	}
@@ -191,6 +194,9 @@ func (p *page) beforeCut(owner, start, end uint64, need int) int64 {
 	return p.syncViews(owner, start, end)
 }
 func (p *page) cutViews(owner, start, end uint64) int64 {
+	if rc := p.forgetLocks(owner, start, end); rc < 0 {
+		return rc
+	}
 	p.cutRings(owner, start, end)
 	if rc := p.cutShm(owner, start, end); rc < 0 {
 		return rc

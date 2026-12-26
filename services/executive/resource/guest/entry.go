@@ -55,7 +55,7 @@ func policy(provider, target uint64) uint64 {
 	case 1<<8 | 16:
 		return 1 << 1 // execution
 	case 8<<8 | 16:
-		return through(19) | 1<<22 | 1<<23 | 1<<24 | 1<<25 // process, parent death signal, dump policy, nice and comm
+		return through(19) | 1<<22 | 1<<23 | 1<<24 | 1<<25 | 1<<27 // process and Linux persona metadata
 	case 9<<8 | 16: // unix-files
 		return through(62)
 	case 10<<8 | 16:
@@ -67,7 +67,7 @@ func policy(provider, target uint64) uint64 {
 	case 8<<8 | 9:
 		return 1<<17 | 1<<18 | 1<<20 | 1<<21 // snapshots, SIGIO and signalfd
 	case 10<<8 | 9:
-		return through(14) &^ (1 << 5) // terminal
+		return through(14)&^(1<<5) | 1<<16 // terminal, including controlling tty hangup
 	case 11<<8 | 9:
 		return through(10) // pipes and FIFO rendezvous
 	case 13<<8 | 9:

@@ -67,7 +67,7 @@ func (p *page) mayInspect(slot uint64) bool {
 	if slot == p[21] || p[28] == 0 {
 		return true
 	}
-	return int64(p.process(slot)) > 0 && p[17]&^uint64(2) == 0 &&
+	return int64(p.process(slot)) > 0 && uint32(p[17])&^uint32(2) == 0 &&
 		p[28] == p[12] && p[28] == p[14] && p[29] == p[13] && p[29] == p[15]
 }
 

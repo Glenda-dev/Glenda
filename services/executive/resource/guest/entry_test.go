@@ -33,6 +33,9 @@ func TestGrant(t *testing.T) {
 
 func TestAsyncRoles(t *testing.T) {
 	for consumer := uint64(1); consumer <= 24; consumer++ {
+		if (policy(8, consumer)&(1<<27) != 0) != (consumer == 16) {
+			t.Fatal("locked memory accounting authority", consumer)
+		}
 		if (policy(8, consumer)&(1<<22) != 0) != (consumer == 16) {
 			t.Fatal("parent death signal authority", consumer)
 		}
@@ -53,6 +56,9 @@ func TestAsyncRoles(t *testing.T) {
 		}
 		if (policy(9, consumer)&(1<<61) != 0) != (consumer == 16) || (policy(13, consumer)&(1<<23) != 0) != (consumer == 16) {
 			t.Fatal("pathname or peer credential authority", consumer)
+		}
+		if (policy(10, consumer)&(1<<16) != 0) != (consumer == 9) || (policy(9, consumer)&(1<<22) != 0) != (consumer == 16) {
+			t.Fatal("controlling terminal hangup authority", consumer)
 		}
 		if (policy(9, consumer)&(1<<62) != 0) != (consumer == 16) {
 			t.Fatal("transfer authority", consumer)

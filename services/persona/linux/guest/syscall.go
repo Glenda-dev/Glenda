@@ -235,7 +235,7 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 			if t.euid == 0 && t.capBound&(1<<23) != 0 {
 				mode = 2
 			}
-			limit := t.soft[13]
+			limit := t.shared().soft[13]
 			if limit > 40 {
 				limit = 40
 			}
@@ -279,6 +279,19 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		return p.openAt(t, a, b, c, d)
 	case 57:
 		return p.files(2, a, 0, 0, 0)
+	case 58: // vhangup
+		if t.euid != 0 || t.capBound&(1<<26) == 0 { // CAP_SYS_TTY_CONFIG
+			return -1
+		}
+		r := p.files(22, 0, 0x5437, 0, 1)
+		if r <= 0 {
+			return r
+		}
+		// The controlling session leader's process group is named by
+		// the SID, even if a different job currently has the foreground.
+		p.proc(11, p[25], 1, 1, 0)
+		p.proc(11, p[25], 18, 1, 0)
+		return 0
 	case 59:
 		r := p.files(20, b, 0, 0, 0)
 		if r < 0 {
@@ -480,6 +493,9 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		if r := p.core(23, a, round(b), 0, 0); r < 0 {
 			return -12
 		}
+		if c&2 != 0 && memoryLocks[p.groupSlot(t)].overlaps(a, a+round(b)) {
+			return -16
+		}
 		if r := p.syncViews(p.groupSlot(t), a, a+round(b)); r < 0 {
 			return r
 		}
@@ -487,6 +503,8 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 			return p.core(19, 0, 0, 0, 0)
 		}
 		return 0
+	case 228, 229, 230, 231, 284:
+		return p.lockPages(t, n, a, b, c)
 	case 232:
 		return p.mincore(a, b, c)
 	case 233:
@@ -497,6 +515,9 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		case 0, 1, 2, 3, 4, 8, 14, 15, 16, 17:
 			if b == 0 {
 				return 0
+			}
+			if (c == 4 || c == 8) && memoryLocks[p.groupSlot(t)].overlaps(a, a+round(b)) {
+				return -22
 			}
 			if c == 8 {
 				return p.core(23, a, round(b), 8, 0)

@@ -1177,6 +1177,14 @@ impl Host {
                 let out = unsafe { core::slice::from_raw_parts_mut(LOAN as *mut u8, b as usize) };
                 self.vm.lock().smaps(a, out)
             }
+            23 if c == 16 && a == 0 && b == 0 && d == 0 => {
+                // SAFETY: The Linux persona exclusively owns this page for
+                // the duration of the gate call, as in residency above.
+                let pairs = unsafe {
+                    core::slice::from_raw_parts_mut(LOAN as *mut [u64; 2], PAGE as usize / 16)
+                };
+                self.vm.lock().mapped_ranges(pairs)
+            }
             23 if c == 8 => self.vm.lock().lazy_free(a, b).map(|()| 0),
             23 if c == 4 => self.vm.lock().discard(a, b).map(|()| 0),
             23 => self.vm.lock().protection(a, b),

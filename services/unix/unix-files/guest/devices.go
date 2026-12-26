@@ -38,6 +38,33 @@ func (t *task) openDevice(p *page, fd, node, flags uint64) uint64 {
 	}
 	return t.install(fd, kind, node, flags, p[21])
 }
+
+// The terminal and file services serialize this operation. Revoke all
+// existing open descriptions, including aliases held by other sessions.
+// /dev/console retains the console writer, as on Linux. A PTY master
+// and the slave's close accounting remain live across a virtual hangup.
+func (p *page) hangupTerminal() uint64 {
+	id := call(p[0], terminal, 16, 0, 0, 0, 0)
+	if id == 0 || int64(id) < 0 {
+		return id
+	}
+	if id > 17 {
+		return ^uint64(4)
+	}
+	for j := 1; j < len(objects); j++ {
+		o := &objects[j]
+		if o.refs == 0 || o.kind != console {
+			continue
+		}
+		node := baseNode(o.inode)
+		if id == 1 && (node == devSerial || node == devTTYOne || node == devTTY) ||
+			id >= 2 && node == ptsSlave && number(o.inode) == id-2 {
+			o.revoked = true
+		}
+	}
+	return 1
+}
+
 func (o *description) pty() bool {
 	return o.kind == console && (baseNode(o.inode) == ptsMaster || baseNode(o.inode) == ptsSlave)
 }

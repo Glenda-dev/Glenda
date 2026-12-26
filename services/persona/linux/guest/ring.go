@@ -104,7 +104,7 @@ func (p *page) ringMap(addr, n, prot, flags, offset uint64) int64 {
 	if ctx.revoked {
 		return -9
 	}
-	if prot != 3 || flags & ^uint64(0x8000) != 1 || addr == 0 || addr >= userLimit || addr&4095 != 0 || n > 4096 {
+	if prot != 3 || flags & ^uint64(0x8000|mapLocked) != 1 || addr == 0 || addr >= userLimit || addr&4095 != 0 || n > 4096 {
 		return -22
 	}
 	switch offset {
@@ -125,11 +125,18 @@ func (p *page) ringMap(addr, n, prot, flags, offset uint64) int64 {
 	default:
 		return -22
 	}
+	owner := p.groupSlot(&tasks[p[21]])
+	if rc := p.lockMapping(owner, addr, 4096, flags, false); rc < 0 {
+		return rc
+	}
 	if rc := p.core(1, addr, 4096, 3, 2); rc < 0 {
 		return rc
 	}
 	if offset == ringSQEs {
 		ctx.sqes = addr
+		if rc := p.lockMapping(owner, addr, 4096, flags, true); rc < 0 {
+			return rc
+		}
 		return int64(addr)
 	}
 	p.zero(64)
@@ -140,6 +147,9 @@ func (p *page) ringMap(addr, n, prot, flags, offset uint64) int64 {
 		return -14
 	}
 	ctx.ring = addr
+	if rc := p.lockMapping(owner, addr, 4096, flags, true); rc < 0 {
+		return rc
+	}
 	return int64(addr)
 }
 

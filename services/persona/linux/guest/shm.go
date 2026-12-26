@@ -153,6 +153,9 @@ func (p *page) shmat(t *task, id, addr, flags uint64) int64 {
 	if addr >= userLimit || n > userLimit-addr {
 		return -22
 	}
+	if rc := p.lockMapping(owner, addr, n, 0, false); rc < 0 {
+		return rc
+	}
 	if rc := p.core(29, 1, id&31, addr, perm); rc < 0 {
 		if rc == -17 {
 			return -22
@@ -163,6 +166,9 @@ func (p *page) shmat(t *task, id, addr, flags uint64) int64 {
 	attached[owner]++
 	s.users++
 	s.attached, s.lpid = p[19], p.getpid(t)
+	if rc := p.lockMapping(owner, addr, n, 0, true); rc < 0 {
+		return rc
+	}
 	return int64(addr)
 }
 

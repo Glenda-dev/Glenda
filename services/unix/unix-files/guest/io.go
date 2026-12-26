@@ -81,6 +81,12 @@ func (o *description) transfer(p *page, op, count, position, appendFlags uint64)
 	if explicit && int64(position) < 0 {
 		return invalid
 	}
+	if o.revoked {
+		if writing && count != 0 {
+			return ^uint64(4) // EIO
+		}
+		return 0
+	}
 	if o.kind == epollKind || o.kind == pidKind || o.kind == ringKind {
 		return invalid
 	}
@@ -242,6 +248,12 @@ func (o *description) ioctl(p *page, request, size uint64) uint64 {
 	}
 	if size > p[3] {
 		return fault
+	}
+	if o.revoked {
+		if request == 0x5410 { // TIOCSPGRP
+			return ^uint64(24)
+		}
+		return ^uint64(4)
 	}
 	if request == 0x5452 {
 		if size < 4 {

@@ -47,7 +47,10 @@ type fd struct {
 	index   uint16
 	cloexec bool
 }
-type description struct{ generation, refs, kind, inode, offset, flags, owner, parent, lock, pathNode uint64 }
+type description struct {
+	generation, refs, kind, inode, offset, flags, owner, parent, lock, pathNode uint64
+	revoked                                                                     bool
+}
 type task struct {
 	cwd, root uint64
 	files     [limit]fd
@@ -153,6 +156,7 @@ func (t *task) install(num, kind, inode, flags, owner uint64) uint64 {
 		if o.refs == 0 && o.generation < (1<<48)-1 {
 			edgeSets[i] = 0
 			o.generation++
+			o.revoked = false
 			o.refs = 1
 			o.kind = kind
 			o.inode = inode
@@ -376,6 +380,12 @@ func (t *task) control(p *page, num, cmd, arg uint64) uint64 {
 // Only the group leader drops the table and its inode references.
 var tableOwner [65]uint64
 
+// A borrowed table belongs to the thread group. Keep its PID alongside
+// the leader slot so /proc/self and PID-bound open files agree, even
+// when another worker creates the thread. The resident header otherwise
+// supplies the caller's TID. Neither value outlives the borrowed table.
+var tablePID [65]uint64
+
 //export glenda_entry
 func Entry(op, arg uint64) uint64 {
 	if arg == 0 || arg&7 != 0 || arg > ^uint64(0)-4095 {
@@ -406,20 +416,20 @@ func Entry(op, arg uint64) uint64 {
 	}
 	if owner := tableOwner[slot]; owner != 0 {
 		if op == 16 {
-			tableOwner[slot] = 0
+			tableOwner[slot], tablePID[slot] = 0, 0
 			return 0
 		}
-		slot = owner
 		if !recheck {
-			p[21] = owner
+			p[21], p[22] = owner, tablePID[slot]
 		}
+		slot = owner
 	}
 	if op == 38 {
 		target := p[4]
 		if target < 2 || target >= uint64(len(tasks)) || target == slot || tasks[target].cwd != 0 || tableOwner[target] != 0 {
 			return invalid
 		}
-		tableOwner[target] = slot
+		tableOwner[target], tablePID[target] = slot, p.pid()
 		return 0
 	}
 	t := &tasks[slot]
@@ -437,6 +447,14 @@ func Entry(op, arg uint64) uint64 {
 		if b == resumeFIFO {
 			return t.resumeFIFO(p, waiter)
 		}
+	}
+	// Only the persona can select the controlling terminal. Ordinary ioctl
+	// always passes d=0, even for a user-supplied TIOCVHANGUP.
+	if op == 22 && d != 0 {
+		if d != 1 || a != 0 || b != 0x5437 || c != 0 {
+			return invalid
+		}
+		return p.hangupTerminal()
 	}
 	if op == transferMethod {
 		if a&spliceBit != 0 {

@@ -115,6 +115,8 @@ protocol UnixProcess {
     15 mark_exec(unreadable u64) -> u64
     16 set_credentials(uid u64, euid u64, gid u64, egid u64) -> u64
     17 find_slot(pid u64) -> u64
+    // In addition to flags in bits 0..1, word 17 carries the memory
+    // owner's count of locked 4 KiB pages in the high 32 bits.
     18 snapshot(slot u64) -> u64
     19 drop_thread(slot u64) -> u64
     20 async_io(owner_pid u64, real_uid u64, effective_uid u64) -> u64
@@ -124,12 +126,13 @@ protocol UnixProcess {
     24 priority(mode u64, which u64, who u64, value u64) -> u64
     25 set_task_name(low u64, high u64) -> u64
     26 task_name(slot u64, pid u64) -> u64
+    27 locked_pages(count u64) -> u64
 }
 
 rights UnixProcess.linux-persona = {
     initialize, reserve_child, cancel_child, exit_task, wait_child, identity,
     new_session, set_group, get_group, get_session, signal, dequeue, probe, stop_task,
-    mark_exec, set_credentials, find_slot, snapshot, drop_thread, parent_death, dump_policy, priority, set_task_name
+    mark_exec, set_credentials, find_slot, snapshot, drop_thread, parent_death, dump_policy, priority, set_task_name, locked_pages
 }
 rights UnixProcess.unix-files = {
     find_slot, snapshot, async_io, fd_signal
@@ -163,7 +166,7 @@ protocol UnixFiles {
     19 write_at(fd u64, count u64, offset u64, append_flags u64) -> u64
     20 pipe(flags u64) -> u64
     21 poll(fd u64, events u64, slot u64, generation_key u64) -> u64
-    22 ioctl(fd u64, request u64, size u64) -> u64
+    22 ioctl(fd u64, request u64, size u64, controlling u64) -> u64
     23 resolve_parent(dir_fd u64, path_len u64) -> u64
     24 change_dir_fd(fd u64) -> u64
     25 writable_stat(fd u64) -> u64
@@ -244,6 +247,7 @@ protocol UnixTerminal {
     13 master_live(id u64) -> u64
     14 acquire_console(no_ctty u64) -> u64
     15 release_session(sid u64) -> u64
+    16 hangup_current() -> u64
 }
 
 rights UnixTerminal.linux-persona = {
@@ -251,7 +255,7 @@ rights UnixTerminal.linux-persona = {
 }
 rights UnixTerminal.unix-files = {
     read, write, ioctl, poll, open_master, close_pty, open_slave, read_pty, write_pty,
-    poll_pty, ioctl_pty, master_live, acquire_console
+    poll_pty, ioctl_pty, master_live, acquire_console, hangup_current
 }
 
 protocol Communication {

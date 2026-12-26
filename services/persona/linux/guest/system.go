@@ -193,13 +193,14 @@ func (p *page) sysinfo(ptr uint64) int64 {
 }
 
 func (p *page) rlimit(t *task, pid, kind, src, dst uint64) int64 {
-	if pid != 0 && pid != p[22] {
+	if pid != 0 && pid != p[22] && pid != p.getpid(t) {
 		return -3
 	}
 	if kind > 15 {
 		return -22
 	}
-	soft, hard := t.soft[kind], t.hard[kind]
+	limits := t.shared()
+	soft, hard := limits.soft[kind], limits.hard[kind]
 	if src != 0 {
 		if p.copyin(src, 0, 16) < 0 {
 			return -14
@@ -211,7 +212,7 @@ func (p *page) rlimit(t *task, pid, kind, src, dst uint64) int64 {
 		if max > hard && (t.euid != 0 || kind == 7 || kind == 6 || kind == 3) {
 			return -1
 		}
-		t.soft[kind], t.hard[kind] = next, max
+		limits.soft[kind], limits.hard[kind] = next, max
 	}
 	if dst != 0 {
 		p.set(0, soft)
@@ -229,7 +230,8 @@ func (t *task) limits() {
 	t.soft[4] = 0
 	t.soft[6], t.hard[6] = 64, 64
 	t.soft[7], t.hard[7] = 128, 128
-	t.soft[13], t.hard[13] = 0, 0 // RLIMIT_NICE
+	t.soft[8], t.hard[8] = 8<<20, 8<<20 // RLIMIT_MEMLOCK
+	t.soft[13], t.hard[13] = 0, 0       // RLIMIT_NICE
 }
 
 func (p *page) klog(t *task, action, user, size uint64) int64 {

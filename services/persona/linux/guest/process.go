@@ -136,6 +136,8 @@ func (p *page) cloneTask(t *task, flags, stack, ptid, tls, ctid uint64, resetHan
 		leader := t.shared()
 		child.actions = leader.actions
 		child.mmap, child.brk = leader.mmap, leader.brk
+		// Worker slots can hold stale copies after a process-wide setrlimit.
+		child.soft, child.hard = leader.soft, leader.hard
 	}
 	if resetHandlers {
 		for i := 1; i <= 64; i++ {

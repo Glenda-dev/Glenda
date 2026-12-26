@@ -179,7 +179,7 @@ func TestPublishedEdges(t *testing.T) {
 	// The Linux persona controls the signalfd description through op 59.
 	const filesFromLinux = 1<<63 - 2
 	const processFromFiles = 1<<17 | 1<<18 | 1<<20 | 1<<21
-	const processFromLinux = 1<<20 - 2 | 1<<22 | 1<<23 | 1<<24 | 1<<25
+	const processFromLinux = 1<<20 - 2 | 1<<22 | 1<<23 | 1<<24 | 1<<25 | 1<<27
 	if cache[16][13] != (1<<21-2|1<<23) || cache[16][9] != filesFromLinux || cache[9][8] != processFromFiles || cache[16][8] != processFromLinux {
 		t.Fatalf("file and process permissions: linux/files=%#x files/process=%#x linux/process=%#x",
 			cache[16][9], cache[9][8], cache[16][8])

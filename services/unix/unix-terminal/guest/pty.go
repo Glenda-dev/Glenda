@@ -58,6 +58,18 @@ func (t *terminal) acquire(p *page, explicit bool) uint64 {
 	return 0
 }
 
+// Leave the transport and existing master intact. Do not carry input,
+// pending echoes, read timers or flow control into a new login.
+func (t *terminal) hangup(g uint64) {
+	t.detach()
+	t.flush(g)
+	t.echoCount, t.rxCount = 0, 0
+	t.paused = false
+	for j := 0; j < len(t.observed); j++ {
+		t.observed[j] = 0
+	}
+}
+
 func releaseSession(sid uint64) {
 	if tty.session == sid {
 		tty.detach()
@@ -75,17 +87,28 @@ func releaseSession(sid uint64) {
 // open creates a reference. Close once per final open-description release.
 //
 //  6. Allocate a locked PTY and return its id.
+//
 //  7. Close (id,side). Master hangup signals the slave foreground group.
+//
 //  8. Open slave (id,noctty). A nonzero noctty suppresses acquisition.
+//
 //  9. Read (id,side,count,nonblock).
 //
 //  10. Write (id,side,count,nonblock).
+//
 //  11. Poll (id,side,events), including HUP and ERR independent of mask.
+//
 //  12. Ioctl (id,side,request,size) with the same loan rules as UART.
+//
 //  13. Test whether a master exists (id). The locked slave is still listed.
+//
 //  14. Open UART (0 permits acquisition, 1 suppresses it), or resolve
 //     /dev/tty (2) to the caller's existing UART (0) or PTY (index+1).
+//
 //  15. Release controlling terminal at session leader exit (sid).
+//
+//  16. Hang up the current controlling tty. Zero means no controlling
+//     terminal. UART returns 1 and a slave returns 2 + its PTY id.
 func pseudo(op uint64, p *page, b loan) uint64 {
 	id, side, a, n := p[4], p[5], p[6], p[7]
 	switch op {
@@ -124,6 +147,22 @@ func pseudo(op uint64, p *page, b loan) uint64 {
 		}
 		if id == 0 {
 			tty.acquire(p, false)
+		}
+		return 0
+	case 16:
+		sid := p[25]
+		if sid == 0 {
+			return 0
+		}
+		if tty.session == sid {
+			tty.hangup(p[0])
+			return 1
+		}
+		for j := 0; j < len(pairs); j++ {
+			if pairs[j].line.session == sid {
+				pairs[j].line.hangup(p[0])
+				return uint64(j + 2)
+			}
 		}
 		return 0
 	case 15:

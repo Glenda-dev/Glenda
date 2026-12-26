@@ -22,6 +22,28 @@ impl Write for Window<'_> {
 }
 
 impl Vm {
+    /// Snapshot populated user ranges for MCL_CURRENT. Unlike smaps this
+    /// neither classifies backing frames nor starts dirty-page tracking.
+    /// Each pair denotes [start, end) in bytes and includes PROT_NONE.
+    pub fn mapped_ranges(&self, pairs: &mut [[u64; 2]]) -> Result<u64, i64> {
+        let mut addr = FIRST;
+        let mut used = 0;
+        while addr < LIMIT {
+            let (value, next) = self.tables.lookup(self.current, addr)?;
+            let end = next.min(LIMIT);
+            if value != 0 {
+                if used != 0 && pairs[used - 1][1] == addr {
+                    pairs[used - 1][1] = end;
+                } else {
+                    *pairs.get_mut(used).ok_or(-12)? = [addr, end];
+                    used += 1;
+                }
+            }
+            addr = end;
+        }
+        Ok(used as u64)
+    }
+
     /// Report only this stopped task's backing, without faulting in pages or
     /// enabling dirty tracking. Return an initialized prefix up to a hole.
     pub fn residency(&self, va: u64, out: &mut [u8]) -> Result<u64, i64> {

@@ -99,7 +99,7 @@ func dispatch(op uint64, p *page, b loan) uint64 {
 		t.init(p)
 	}
 
-	if op >= 6 && op <= 15 {
+	if op >= 6 && op <= 16 {
 		return pseudo(op, p, b)
 	}
 	return t.operate(op, p, b, p[4], p[5])

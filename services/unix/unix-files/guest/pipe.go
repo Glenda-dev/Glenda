@@ -52,6 +52,9 @@ func (t *task) poll(p *page, num, events, slot uint64) uint64 {
 func (o *description) level(p *page, events, slot uint64) uint64 {
 	count := events >> 16
 	events &= 65535
+	if o.revoked {
+		return 0x18 | (events & 0x145) // ERR | HUP plus requested read/write bits
+	}
 	if count != 0 && o.flags&nonblock != 0 {
 		return events
 	}

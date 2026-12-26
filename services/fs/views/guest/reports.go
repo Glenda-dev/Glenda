@@ -218,7 +218,8 @@ func (p *page) status(base, state, length uint64) uint64 {
 					i = b.decimal(b.text(i, "\t"), p[k+2])
 				}
 			}
-			i = b.text(i, "\nThreads:\t1\n")
+			i = b.decimal(b.text(i, "\nVmLck:\t"), (p[17]>>32)*4)
+			i = b.text(i, " kB\nThreads:\t1\n")
 		}
 	default:
 		return ^uint64(94)

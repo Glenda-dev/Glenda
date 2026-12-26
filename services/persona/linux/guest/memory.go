@@ -43,8 +43,15 @@ func (p *page) heap(t *task, addr uint64) int64 {
 	if addr < heapStart || addr > heapStart+(64<<20) {
 		return int64(t.brk)
 	}
-	if next > old && p.core(1, old, next-old, 3, 0) < 0 {
-		return int64(t.brk)
+	if next > old {
+		owner := p.groupSlot(&tasks[p[21]])
+		if p.lockMapping(owner, old, next-old, 0, false) < 0 || p.core(1, old, next-old, 3, 0) < 0 {
+			return int64(t.brk)
+		}
+		if p.lockMapping(owner, old, next-old, 0, true) < 0 {
+			p.core(2, old, next-old, 0, 0)
+			return int64(t.brk)
+		}
 	}
 	if next < old && p.unmapViews(p.groupSlot(&tasks[p[21]]), next, old-next) < 0 {
 		return int64(t.brk)
@@ -54,6 +61,10 @@ func (p *page) heap(t *task, addr uint64) int64 {
 }
 
 func (p *page) mmapFile(t *task, addr, n, prot, flags, fd, offset uint64) int64 {
+	return p.mapRegion(t, addr, n, prot, flags, fd, offset, false)
+}
+
+func (p *page) mapRegion(t *task, addr, n, prot, flags, fd, offset uint64, moving bool) int64 {
 	if n == 0 || n > 160<<30 || offset&4095 != 0 || (flags&3) != 1 && (flags&3) != 2 {
 		return -22
 	}
@@ -100,6 +111,11 @@ func (p *page) mmapFile(t *task, addr, n, prot, flags, fd, offset uint64) int64 
 		return -22
 	}
 	owner := p.groupSlot(&tasks[p[21]])
+	if !moving {
+		if rc := p.lockMapping(owner, addr, size, flags, false); rc < 0 {
+			return rc
+		}
+	}
 	// A shared anonymous region must stay shared through fork. Allocate
 	// real shared frames first, then restrict access before returning.
 	sharedAnon := anon && flags&1 != 0
@@ -188,6 +204,11 @@ func (p *page) mmapFile(t *task, addr, n, prot, flags, fd, offset uint64) int64 
 			return r
 		}
 	}
+	if !moving {
+		if rc := p.lockMapping(owner, addr, size, flags, true); rc < 0 {
+			return rc
+		}
+	}
 	return int64(addr)
 }
 
@@ -215,13 +236,26 @@ func (p *page) remap(t *task, old, oldSize, size, flags, dest uint64) int64 {
 	if prot < 0 {
 		return prot
 	}
+	s := &memoryLocks[owner]
+	locked := s.overlaps(old, old+oldSize)
+	if locked && !s.contains(old, old+oldSize) {
+		return -14
+	}
 	if size < oldSize {
-		if r := p.core(2, old+size, oldSize-size, 0, 0); r < 0 {
+		if r := p.unmapViews(owner, old+size, oldSize-size); r < 0 {
 			return r
 		}
 		return int64(old)
 	}
+	if locked && size > oldSize && s.pages+((size-oldSize)>>12) > t.lockBudget() {
+		return -11
+	}
 	if size == oldSize || p.core(1, old+oldSize, size-oldSize, uint64(prot), 0) == 0 {
+		if locked && size > oldSize {
+			if rc := p.lockMapping(owner, old+oldSize, size-oldSize, mapLocked, true); rc < 0 {
+				return rc
+			}
+		}
 		if old+size > t.mmap && old < t.mmap {
 			t.mmap = old + size
 		}
@@ -230,11 +264,17 @@ func (p *page) remap(t *task, old, oldSize, size, flags, dest uint64) int64 {
 	if flags&1 == 0 || prot&1 == 0 {
 		return -12
 	}
-	r := p.mmapFile(t, 0, size, 3, 0x22, ^uint64(0), 0)
+	// Moving an existing mapping transfers its lock, without charging a
+	// second temporary copy against RLIMIT_MEMLOCK.
+	r := p.mapRegion(t, 0, size, 3, 0x22, ^uint64(0), 0, true)
 	if r < 0 {
 		return r
 	}
 	dest = uint64(r)
+	if locked && !s.canMove(old, old+oldSize, dest, dest+size) {
+		p.core(2, dest, size, 0, 0)
+		return -12
+	}
 	for i := uint64(0); i < oldSize; {
 		n := oldSize - i
 		if n > p[3] {
@@ -253,5 +293,14 @@ func (p *page) remap(t *task, old, oldSize, size, flags, dest uint64) int64 {
 	if p.core(2, old, oldSize, 0, 0) < 0 {
 		return -14
 	}
+	if locked {
+		prev := s.pages
+		s.edit(old, old+oldSize, false, true, 0)
+		s.edit(dest, dest+size, true, true, ^uint64(0))
+		if rc := p.publishLocks(s, prev); rc < 0 {
+			return rc
+		}
+	}
+	p.cutRings(owner, old, old+oldSize)
 	return r
 }
