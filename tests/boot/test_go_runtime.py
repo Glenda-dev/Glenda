@@ -1,7 +1,7 @@
 """Host-only checks for the versioned boot diagnostic transcript."""
 import unittest
 
-from go_runtime import NOTIFY_EDGE, NOTIFY_WAKE, WATCH, WAKE, TICKETS, ENTRY, POLICY, EVENTS, MARK, PINS, MARKERS, SCAN, DECISION, verify
+from go_runtime import NOTIFY_EDGE, NOTIFY_WAKE, WATCH, WAKE, TICKETS, ENTRY, POLICY, EVENTS, MARK, PINS, LOAD, MARKERS, SCAN, DECISION, verify
 
 INDEX = "1" * 64
 TIMING = " n=1000 ticks=1000 p50=1 p99=1 p999=1 max=1"
@@ -90,7 +90,49 @@ class DiagnosticTranscript(unittest.TestCase):
 
     def test_complete(self):
         metrics = verify(self.serial(MARKERS), "aarch64", INDEX)
-        self.assertEqual([m["kind"] for m in metrics], ["immediate", "suspend", "gc"] * 2)
+        self.assertEqual([m["kind"] for m in metrics], ["immediate", "suspend", "repark", "wave", "gc"] * 2)
+
+    def test_wait_load_and_rate(self):
+        added = LOAD + ("GLENDA:GO_METRIC repark", "GLENDA:GO_METRIC wave")
+        self.assertEqual(tuple(line for line in MARKERS if line not in added), EVENTS[19])
+        self.assertEqual(len(LOAD), 4)
+        serial = self.serial(MARKERS)
+        metrics = verify(serial, "aarch64", INDEX)
+        for row in metrics:
+            self.assertEqual(row["hz"], 10**9)
+            if row["kind"] == "gc":
+                self.assertNotIn("completions", row)
+            else:
+                width = 16 if row["kind"] == "wave" else 1
+                self.assertEqual(row["completions"], 1000*width)
+                self.assertEqual(row["completions_per_second"], width*10**9)
+        old = verify(self.serial(EVENTS[19]), "aarch64", INDEX, version=19)
+        self.assertEqual(len(old), 6)
+        self.assertTrue(all("hz" not in row for row in old))
+
+    def test_reject_changed_wait_load(self):
+        for i, line in enumerate(LOAD):
+            index = MARKERS.index(line)
+            self.assertEqual(MARKERS[index-1], "GLENDA:GO_METRIC " + line.split()[1])
+            for j in (index-1, index+1, MARKERS.index(LOAD[(i+2) % 4])):
+                events = list(MARKERS)
+                events[index], events[j] = events[j], events[index]
+                with self.subTest(line=line, swap=j), self.assertRaises(RuntimeError):
+                    verify(self.serial(events), "aarch64", INDEX)
+            for field in line.split()[2:]:
+                key, value = field.split("=")
+                events = list(MARKERS)
+                events[index] = line.replace(field, f"{key}={int(value)+1}")
+                with self.subTest(line=line, field=field), self.assertRaises(RuntimeError):
+                    verify(self.serial(events), "aarch64", INDEX)
+        for kind in ("repark", "wave"):
+            old = ("GLENDA:GO_METRIC " + kind + TIMING).encode()
+            serial = self.serial(MARKERS)
+            self.assertIn(old, serial)
+            for wrong in (old.replace(b"ticks=1000", b"ticks=0"),
+                          old.replace(b"p999=1", b"p999=2")):
+                with self.assertRaises(RuntimeError):
+                    verify(serial.replace(old, wrong, 1), "aarch64", INDEX)
 
     def test_native_deadlines(self):
         serial = self.serial(MARKERS)
@@ -277,7 +319,7 @@ class DiagnosticTranscript(unittest.TestCase):
                 verify(self.serial(events), "aarch64", INDEX)
 
     def test_external_pins_per_generation(self):
-        self.assertEqual(tuple(line for line in MARKERS if line not in PINS), EVENTS[18])
+        self.assertEqual(tuple(line for line in EVENTS[19] if line not in PINS), EVENTS[18])
         self.assertEqual(len(PINS), 16)
         for n, marker in enumerate(PINS, 1):
             i = MARKERS.index(marker)

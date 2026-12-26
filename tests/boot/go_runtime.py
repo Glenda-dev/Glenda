@@ -21,11 +21,11 @@ LEGACY = (
 )
 
 
-VERSION = 19
+VERSION = 20
 SCHEMA = f"glenda-go-runtime-v{VERSION}"
 RETIRE = re.compile(r"GLENDA:GO_RETIRE generation=([0-9]+) tables=([0-9]+) scrubbed=([0-9]+)")
 TRANSFER = "GLENDA:GO_TRANSFER tasks=2 stacks=2 guards=3 tls=2 replies=1 ack=1"
-METRIC = re.compile(r"GLENDA:GO_METRIC (immediate|suspend|gc) n=1000 ticks=([0-9]+)"
+METRIC = re.compile(r"GLENDA:GO_METRIC (immediate|suspend|gc|repark|wave) n=1000 ticks=([0-9]+)"
                     r" p50=([0-9]+) p99=([0-9]+) p999=([0-9]+) max=([0-9]+)")
 
 
@@ -199,9 +199,28 @@ def pinned_events():
             yield next(pins)
 
 
-MARKERS = tuple(pinned_events())
+V19 = tuple(pinned_events())
+# Per-G sizes are checked against the LP64 Rust layout used by this diagnostic.
+# The frame pair and outstanding ticket are separate from the task table.
+LOAD = tuple(f"GLENDA:GO_LOAD {kind} generation={generation} width={width} "
+             f"task_bytes=104 frame_bytes=64 ticket_bytes=64 roots={width*1000} "
+             f"allocated={width*1000} reparks={reparks} released={width*1000}"
+             for generation in (1, 2) for kind, width, reparks in (("repark", 1, 8000), ("wave", 16, 0)))
+
+
+def loaded_events():
+    loads = iter(LOAD)
+    for event in V19:
+        yield event
+        if event == "GLENDA:GO_METRIC suspend":
+            for kind in ("repark", "wave"):
+                yield "GLENDA:GO_METRIC " + kind
+                yield next(loads)
+
+
+MARKERS = tuple(loaded_events())
 EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: V10,
-          11: V11, 12: V12, 13: V13, 14: V14, 15: V15, 16: V16, 17: V17, 18: V18, 19: MARKERS}
+          11: V11, 12: V12, 13: V13, 14: V14, 15: V15, 16: V16, 17: V17, 18: V18, 19: V19, 20: MARKERS}
 
 
 def progress(line, previous, clock, owner):
@@ -439,6 +458,14 @@ def verify(serial, arch, index, *, version=VERSION, slices=None):
                   "impossible timing summary")
             metrics.append(dict(kind=kind, n=1000, ticks=total, p50=median, p99=p99,
                                 p999=p999, max=maximum))
+            if version >= 20:
+                check(clock is not None and clock > 0, "missing machine clock")
+                metrics[-1]["hz"] = clock
+                if kind != "gc":
+                    # Quantiles cover one full sample. A wave includes all
+                    # sixteen tasks. Report only the aggregate completion rate.
+                    count = 16000 if kind == "wave" else 1000
+                    metrics[-1].update(completions=count, completions_per_second=count*clock//total)
             seen.append("GLENDA:GO_METRIC " + kind)
         elif line.startswith("GLENDA:GO_RETIRE"):
             match = RETIRE.fullmatch(line)

@@ -2,7 +2,7 @@
 import unittest
 
 from go_chain import BOUND, CARRIER, LEGACY, RESUMED, REVOKED, SHADOW, STACK, SCHEMA, events, verify
-from go_runtime import MARK, PINS, SELECT
+from go_runtime import LOAD, MARK, PINS, SELECT
 
 INDEX = "1" * 64
 
@@ -42,7 +42,7 @@ class ChainTranscript(unittest.TestCase):
                 self.check(self.lines[:2] + [marker] + self.lines[2:])
 
     def test_reject_select_mark_and_pin_evidence(self):
-        for marker in SELECT + MARK + PINS:
+        for marker in SELECT + MARK + PINS + LOAD:
             with self.subTest(marker=marker), self.assertRaises(RuntimeError):
                 self.check(self.lines[:2] + [marker] + self.lines[2:])
 

@@ -9,6 +9,7 @@ use glenda_go_runtime::{
     lifecycle::{Delivery, Executor, Phase, Task, Wait},
 };
 
+mod load;
 mod mark;
 mod pins;
 mod select;
@@ -122,13 +123,18 @@ impl Carrier<'_, '_> {
         self.child = child.as_mut_ptr() as u64;
     }
 
-    fn start(&mut self, e: &mut Executor<'_, 2>, entry: u64, immediate: bool) -> (Task, Delivery) {
+    fn start<const N: usize>(
+        &mut self,
+        e: &mut Executor<'_, N>,
+        entry: u64,
+        immediate: bool,
+    ) -> (Task, Delivery) {
         self.start_before_park(e, entry, immediate, |_| None)
     }
 
-    fn start_before_park(
+    fn start_before_park<const N: usize>(
         &mut self,
-        e: &mut Executor<'_, 2>,
+        e: &mut Executor<'_, N>,
         entry: u64,
         immediate: bool,
         submit: impl FnOnce(Wait) -> Option<u64>,
@@ -159,7 +165,13 @@ impl Carrier<'_, '_> {
         (task, start)
     }
 
-    fn resume(&mut self, e: &mut Executor<'_, 2>, entry: u64, task: Task, ready: bool) -> Delivery {
+    fn resume<const N: usize>(
+        &mut self,
+        e: &mut Executor<'_, N>,
+        entry: u64,
+        task: Task,
+        ready: bool,
+    ) -> Delivery {
         e.resume_receive(task, self.resume_call(entry, ready))
             .unwrap()
     }
@@ -183,7 +195,7 @@ impl Carrier<'_, '_> {
 
     fn measure(&mut self, e: &mut Executor<'_, 2>, entry: u64) {
         for immediate in [true, false] {
-            sample(if immediate { "immediate" } else { "suspend" }, || {
+            sample(if immediate { "immediate" } else { "suspend" }, |_| {
                 let before = machine::ticks();
                 let (task, result) = self.start(e, entry, immediate);
                 match (immediate, result) {
@@ -315,15 +327,15 @@ extern "C" fn deliver(tls: u64, child: u64, result: u64) -> i32 {
     0
 }
 
-fn sample(kind: &str, mut work: impl FnMut() -> u64) {
+fn sample(kind: &str, mut work: impl FnMut(bool) -> u64) {
     const N: usize = 1000;
     const _: () = assert!(PAGE + size_of::<[u64; N]>() as u64 <= DATA);
     // SAFETY: Exclusive scratch on the second and third mapped pages.
     // Only the boot CPU is active and the timed closure does not reenter.
     let samples = unsafe { &mut *((STACK + PAGE) as *mut [u64; N]) };
-    work();
+    work(false);
     for value in &mut *samples {
-        *value = work();
+        *value = work(true);
     }
     samples.sort_unstable();
     let total: u64 = samples.iter().sum();
@@ -370,9 +382,10 @@ pub(super) fn run(image: &Image, table_bytes: u64, old: Option<&Retired>) -> Ret
     let measure = generation <= 2;
     log(format_args!("GLENDA:GO_GENERATION {generation}"));
     // SAFETY: The temporary diagnostic root maps three private RW pages
-    // below the stack guard. The first page belongs to this stopped heap.
-    let span = unsafe { &mut *(STACK as *mut [[u64; 2]; 4]) };
-    let mut heap = Heap::new(span, generation).unwrap();
+    // below the stack guard. The first page holds disjoint integer arrays
+    // for the stopped heap and timed frame pool. The other two hold samples.
+    let workspace = unsafe { &mut *(STACK as *mut load::Workspace) };
+    let mut heap = Heap::new(&mut workspace.span, generation).unwrap();
     let root = heap.allocate(NODE).unwrap();
     let live_child = heap.allocate(NODE).unwrap();
     let dead = heap.allocate(NODE).unwrap();
@@ -400,6 +413,13 @@ pub(super) fn run(image: &Image, table_bytes: u64, old: Option<&Retired>) -> Ret
     e.bind_channel(deliver as *const () as u64).unwrap();
     if measure {
         c.measure(&mut e, image.entry);
+        load::measure(
+            &mut c,
+            &mut workspace.frames,
+            generation,
+            resume,
+            image.entry,
+        );
     }
     c.garbage = Some(dead);
     for immediate in [true, false] {
@@ -442,7 +462,7 @@ pub(super) fn run(image: &Image, table_bytes: u64, old: Option<&Retired>) -> Ret
             for ready in [false, true] {
                 c.check_roots(e.roots(&mut [0]).unwrap(), usize::from(!ready));
                 if !ready && measure {
-                    sample("gc", || {
+                    sample("gc", |_| {
                         let a = c.heap.allocate(NODE).unwrap();
                         let b = c.heap.allocate(NODE).unwrap();
                         c.heap.link(a, 0, Some(b)).unwrap();

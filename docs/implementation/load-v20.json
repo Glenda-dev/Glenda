@@ -1,0 +1,1050 @@
+{
+  "version": 20,
+  "base": "ad0dc1b077b5ea1705aff14f4ad95ab7e72ff9a9",
+  "sources": {
+    "kernel/arch/src/leaf/receive.rs": "398ba5bfd3f3c17627552edb9c408fa7d17f0d40be91ed7a4781fa3058bad78e",
+    "kernel/arch/src/leaf/receive/load.rs": "61a13d8f0efa452b270f480a6a972458cfffde77d0f0261e7d332f3a8899eaf8",
+    "tests/boot/go_runtime.py": "107dcb6567b8d532d15d810f4638fe2aaa6ff8c85045f0dc7635e794f42cb6a2",
+    "tests/boot/test_go_runtime.py": "f15dc4ca8e7c77c94a1daa124e9fecabe501d169fc8c36e401510c3dd48020e8",
+    "tests/boot/test_go_chain.py": "5d26b8ec857d1e64ab21d0bf3acad6b78151e4762f10322e538ba0056752c6ff"
+  },
+  "tree_files": 821,
+  "tree_manifest_sha256": "12721b3d08f46b15ee0eb35b857c99738d93ab8c714332d2a0917a9e4e9b21fa",
+  "schema": "glenda-go-runtime-v20",
+  "profile": "release",
+  "accelerator": "TCG",
+  "vcpu": 1,
+  "memory_mib": 2048,
+  "date": "2026-12-26",
+  "images": {
+    "ordinary": {
+      "disk": "85d917cb246fd576048d63d1f02342c7b1b12828614854fb1d2d103137ce32e8",
+      "esp": "6c0b6ae8160268e90aec4db6730d81e169507ac4434d6caccf672d48a9a87a03",
+      "kernel": "0dcad3e27056d9c7a1200e503af467c0811e23cd80311d79bd1c17883501d871",
+      "index": "71bed63c9c5f544183c608e0ff3846757381d787cf7285732146cf1c0a05e0eb"
+    },
+    "go_runtime": {
+      "disk": "9a6ca54f7ebda0a8e6fd8914518a9a4eed19f59b066d126750a02ac006919af1",
+      "esp": "fefd815b88330597f3df3d93da9245f160fa675062a175180fe447619ec1c859",
+      "kernel": "0dcad3e27056d9c7a1200e503af467c0811e23cd80311d79bd1c17883501d871",
+      "index": "12147d5d9c6ca24ddab533859bb08540b02e4c1e498650ced73b260bae1892a0"
+    },
+    "go_chain": {
+      "disk": "0e3cc3c87708e302a8d82484e0877696edecfc7fb5d126c2527256661622d160",
+      "esp": "d60ac7f485d69808aca4987bd97133825aedf9fff382a70d6296d1ba1b1c6a87",
+      "kernel": "0dcad3e27056d9c7a1200e503af467c0811e23cd80311d79bd1c17883501d871",
+      "index": "e880685df38740c43462e137bd02ce5037d476645fc18fbe2cf33286e2456436"
+    }
+  },
+  "host_cpus": {
+    "receive": 37,
+    "chain": 37,
+    "ordinary": 39
+  },
+  "exclusive": false,
+  "fat_checks": 3,
+  "receive_module_sha256": "9e832b7c9bb72014f5ba2228e186b5b15b55dde8f547d2bead28c7fbffb7cdcc",
+  "previous_module_sha256": "9e832b7c9bb72014f5ba2228e186b5b15b55dde8f547d2bead28c7fbffb7cdcc",
+  "legacy_v19": {
+    "reviewed": 3,
+    "strict_rejected": 3
+  },
+  "boots": [
+    {
+      "group": "receive",
+      "arch": "aarch64",
+      "serial": "6d12c2ed6e87ee86b9d6a9b1a23190c0b4894b0303f45e68c16fcba6b12e9408",
+      "status": "pass",
+      "native_slices": 38,
+      "metrics": [
+        {
+          "kind": "immediate",
+          "n": 1000,
+          "ticks": 2475890,
+          "p50": 196,
+          "p99": 536,
+          "p999": 568743,
+          "max": 570300,
+          "hz": 62500000,
+          "completions": 1000,
+          "completions_per_second": 25243
+        },
+        {
+          "kind": "suspend",
+          "n": 1000,
+          "ticks": 5627370,
+          "p50": 482,
+          "p99": 3285,
+          "p999": 569065,
+          "max": 569082,
+          "hz": 62500000,
+          "completions": 1000,
+          "completions_per_second": 11106
+        },
+        {
+          "kind": "repark",
+          "n": 1000,
+          "ticks": 29014114,
+          "p50": 2711,
+          "p99": 571642,
+          "p999": 577556,
+          "max": 591883,
+          "hz": 62500000,
+          "completions": 1000,
+          "completions_per_second": 2154
+        },
+        {
+          "kind": "wave",
+          "n": 1000,
+          "ticks": 116220728,
+          "p50": 10319,
+          "p99": 580422,
+          "p999": 582525,
+          "max": 598628,
+          "hz": 62500000,
+          "completions": 16000,
+          "completions_per_second": 8604
+        },
+        {
+          "kind": "gc",
+          "n": 1000,
+          "ticks": 1880854,
+          "p50": 177,
+          "p99": 268,
+          "p999": 567620,
+          "max": 568303,
+          "hz": 62500000
+        },
+        {
+          "kind": "immediate",
+          "n": 1000,
+          "ticks": 1900778,
+          "p50": 194,
+          "p99": 362,
+          "p999": 567384,
+          "max": 568719,
+          "hz": 62500000,
+          "completions": 1000,
+          "completions_per_second": 32881
+        },
+        {
+          "kind": "suspend",
+          "n": 1000,
+          "ticks": 5602941,
+          "p50": 475,
+          "p99": 2077,
+          "p999": 569043,
+          "max": 569343,
+          "hz": 62500000,
+          "completions": 1000,
+          "completions_per_second": 11154
+        },
+        {
+          "kind": "repark",
+          "n": 1000,
+          "ticks": 30751555,
+          "p50": 2713,
+          "p99": 572102,
+          "p999": 574230,
+          "max": 594114,
+          "hz": 62500000,
+          "completions": 1000,
+          "completions_per_second": 2032
+        },
+        {
+          "kind": "wave",
+          "n": 1000,
+          "ticks": 118679771,
+          "p50": 10342,
+          "p99": 581706,
+          "p999": 586485,
+          "max": 598644,
+          "hz": 62500000,
+          "completions": 16000,
+          "completions_per_second": 8426
+        },
+        {
+          "kind": "gc",
+          "n": 1000,
+          "ticks": 1881569,
+          "p50": 177,
+          "p99": 198,
+          "p999": 567499,
+          "max": 568014,
+          "hz": 62500000
+        }
+      ],
+      "events": [
+        "GLENDA:GO_LOAD repark generation=1 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+        "GLENDA:GO_LOAD wave generation=1 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000",
+        "GLENDA:GO_LOAD repark generation=2 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+        "GLENDA:GO_LOAD wave generation=2 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000"
+      ]
+    },
+    {
+      "group": "receive",
+      "arch": "riscv64",
+      "serial": "0374f78ee9f28c88da613ffef3c34ea5c901c7d4a2f7dac5c055e1bec370ec2e",
+      "status": "pass",
+      "native_slices": 38,
+      "metrics": [
+        {
+          "kind": "immediate",
+          "n": 1000,
+          "ticks": 394729,
+          "p50": 31,
+          "p99": 47,
+          "p999": 90742,
+          "max": 91355,
+          "hz": 10000000,
+          "completions": 1000,
+          "completions_per_second": 25333
+        },
+        {
+          "kind": "suspend",
+          "n": 1000,
+          "ticks": 994833,
+          "p50": 85,
+          "p99": 218,
+          "p999": 90870,
+          "max": 90913,
+          "hz": 10000000,
+          "completions": 1000,
+          "completions_per_second": 10051
+        },
+        {
+          "kind": "repark",
+          "n": 1000,
+          "ticks": 4748849,
+          "p50": 458,
+          "p99": 91568,
+          "p999": 91772,
+          "max": 181446,
+          "hz": 10000000,
+          "completions": 1000,
+          "completions_per_second": 2105
+        },
+        {
+          "kind": "wave",
+          "n": 1000,
+          "ticks": 20254020,
+          "p50": 1748,
+          "p99": 93180,
+          "p999": 94809,
+          "max": 363149,
+          "hz": 10000000,
+          "completions": 16000,
+          "completions_per_second": 7899
+        },
+        {
+          "kind": "gc",
+          "n": 1000,
+          "ticks": 394246,
+          "p50": 30,
+          "p99": 48,
+          "p999": 90895,
+          "max": 91247,
+          "hz": 10000000
+        },
+        {
+          "kind": "immediate",
+          "n": 1000,
+          "ticks": 394839,
+          "p50": 31,
+          "p99": 63,
+          "p999": 90865,
+          "max": 90872,
+          "hz": 10000000,
+          "completions": 1000,
+          "completions_per_second": 25326
+        },
+        {
+          "kind": "suspend",
+          "n": 1000,
+          "ticks": 998620,
+          "p50": 85,
+          "p99": 317,
+          "p999": 91113,
+          "max": 91202,
+          "hz": 10000000,
+          "completions": 1000,
+          "completions_per_second": 10013
+        },
+        {
+          "kind": "repark",
+          "n": 1000,
+          "ticks": 5377837,
+          "p50": 460,
+          "p99": 91497,
+          "p999": 91719,
+          "max": 181646,
+          "hz": 10000000,
+          "completions": 1000,
+          "completions_per_second": 1859
+        },
+        {
+          "kind": "wave",
+          "n": 1000,
+          "ticks": 19766100,
+          "p50": 1747,
+          "p99": 93016,
+          "p999": 182700,
+          "max": 183217,
+          "hz": 10000000,
+          "completions": 16000,
+          "completions_per_second": 8094
+        },
+        {
+          "kind": "gc",
+          "n": 1000,
+          "ticks": 303120,
+          "p50": 30,
+          "p99": 33,
+          "p999": 90914,
+          "max": 90915,
+          "hz": 10000000
+        }
+      ],
+      "events": [
+        "GLENDA:GO_LOAD repark generation=1 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+        "GLENDA:GO_LOAD wave generation=1 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000",
+        "GLENDA:GO_LOAD repark generation=2 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+        "GLENDA:GO_LOAD wave generation=2 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000"
+      ]
+    },
+    {
+      "group": "receive",
+      "arch": "x86_64",
+      "serial": "5f31f47f10d7635abae82fec0b6f6b094f5327b4c57a6d78ec51f8938f11f1f0",
+      "status": "pass",
+      "native_slices": 38,
+      "metrics": [
+        {
+          "kind": "immediate",
+          "n": 1000,
+          "ticks": 45730063,
+          "p50": 3585,
+          "p99": 4183,
+          "p999": 20990326,
+          "max": 21045000,
+          "hz": 2304606900,
+          "completions": 1000,
+          "completions_per_second": 50395
+        },
+        {
+          "kind": "suspend",
+          "n": 1000,
+          "ticks": 137227556,
+          "p50": 11261,
+          "p99": 32162,
+          "p999": 21026221,
+          "max": 21057239,
+          "hz": 2304606900,
+          "completions": 1000,
+          "completions_per_second": 16794
+        },
+        {
+          "kind": "repark",
+          "n": 1000,
+          "ticks": 756428835,
+          "p50": 62054,
+          "p99": 21062224,
+          "p999": 21094827,
+          "max": 21114092,
+          "hz": 2304606900,
+          "completions": 1000,
+          "completions_per_second": 3046
+        },
+        {
+          "kind": "wave",
+          "n": 1000,
+          "ticks": 2877992997,
+          "p50": 249277,
+          "p99": 21336916,
+          "p999": 21412537,
+          "max": 22472061,
+          "hz": 2304606900,
+          "completions": 16000,
+          "completions_per_second": 12812
+        },
+        {
+          "kind": "gc",
+          "n": 1000,
+          "ticks": 68254714,
+          "p50": 4876,
+          "p99": 7596,
+          "p999": 21019734,
+          "max": 21246514,
+          "hz": 2304606900
+        },
+        {
+          "kind": "immediate",
+          "n": 1000,
+          "ticks": 45650802,
+          "p50": 3617,
+          "p99": 4255,
+          "p999": 20955389,
+          "max": 21011032,
+          "hz": 2304606900,
+          "completions": 1000,
+          "completions_per_second": 50483
+        },
+        {
+          "kind": "suspend",
+          "n": 1000,
+          "ticks": 116170325,
+          "p50": 11227,
+          "p99": 37731,
+          "p999": 21000687,
+          "max": 21008125,
+          "hz": 2304606900,
+          "completions": 1000,
+          "completions_per_second": 19838
+        },
+        {
+          "kind": "repark",
+          "n": 1000,
+          "ticks": 714781489,
+          "p50": 62382,
+          "p99": 21048312,
+          "p999": 21096267,
+          "max": 21182580,
+          "hz": 2304606900,
+          "completions": 1000,
+          "completions_per_second": 3224
+        },
+        {
+          "kind": "wave",
+          "n": 1000,
+          "ticks": 2949058480,
+          "p50": 248880,
+          "p99": 21397708,
+          "p999": 21574040,
+          "max": 42343972,
+          "hz": 2304606900,
+          "completions": 16000,
+          "completions_per_second": 12503
+        },
+        {
+          "kind": "gc",
+          "n": 1000,
+          "ticks": 46920981,
+          "p50": 4876,
+          "p99": 6167,
+          "p999": 20903636,
+          "max": 20962188,
+          "hz": 2304606900
+        }
+      ],
+      "events": [
+        "GLENDA:GO_LOAD repark generation=1 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+        "GLENDA:GO_LOAD wave generation=1 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000",
+        "GLENDA:GO_LOAD repark generation=2 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+        "GLENDA:GO_LOAD wave generation=2 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000"
+      ]
+    },
+    {
+      "group": "chain",
+      "arch": "aarch64",
+      "serial": "38ba584d1be5ae4bf9196fc685345e233f4b99726d8b4be459cd338a27eca75a",
+      "status": "pass"
+    },
+    {
+      "group": "chain",
+      "arch": "riscv64",
+      "serial": "a780a69605ea4fede1943cb2f5c851362ac6a91f7ffe5ce9f7a9829bbf4a92be",
+      "status": "pass"
+    },
+    {
+      "group": "chain",
+      "arch": "x86_64",
+      "serial": "fcc55437725a756642a342b33f3bc31af28c8f4414e07c8273abf9982aa86104",
+      "status": "pass"
+    },
+    {
+      "group": "ordinary",
+      "arch": "aarch64",
+      "serial": "339622b36ddad4de71ce9e8d47f28e006bc05e864901cae4cb0e6ae75c63b13d",
+      "status": "pass"
+    },
+    {
+      "group": "ordinary",
+      "arch": "riscv64",
+      "serial": "93c9d3972883e515f674607cc42c94c8c4f80b150aebe165076e1ef6124219ac",
+      "status": "pass"
+    },
+    {
+      "group": "ordinary",
+      "arch": "x86_64",
+      "serial": "6bf808fd98e9641a0517376881ac0c5b113eab5d528cf71c6e636a9dfe4e4dc6",
+      "status": "pass"
+    }
+  ],
+  "receive_rounds": [
+    {
+      "round": 1,
+      "status": "pass",
+      "index_sha256": "12147d5d9c6ca24ddab533859bb08540b02e4c1e498650ced73b260bae1892a0",
+      "diagnostic_sha256": "35cef5da24394aaadfb49627aabac9a1734d96d3b4951b3c0f083fc6639cf022",
+      "boots_ref": [
+        "#/boots/0",
+        "#/boots/1",
+        "#/boots/2"
+      ]
+    },
+    {
+      "round": 2,
+      "status": "fail",
+      "index_sha256": "12147d5d9c6ca24ddab533859bb08540b02e4c1e498650ced73b260bae1892a0",
+      "diagnostic_sha256": null,
+      "boots": [
+        {
+          "arch": "aarch64",
+          "serial": "c37caffcc3e9df891c309bd7fb4af29a7ca2ee113d2c4fc6024728d42e0561e6",
+          "status": "pass",
+          "native_slices": 38,
+          "metrics": [
+            {
+              "kind": "immediate",
+              "n": 1000,
+              "ticks": 1892693,
+              "p50": 191,
+              "p99": 264,
+              "p999": 566179,
+              "max": 567580,
+              "hz": 62500000,
+              "completions": 1000,
+              "completions_per_second": 33021
+            },
+            {
+              "kind": "suspend",
+              "n": 1000,
+              "ticks": 5011791,
+              "p50": 458,
+              "p99": 1330,
+              "p999": 568739,
+              "max": 568989,
+              "hz": 62500000,
+              "completions": 1000,
+              "completions_per_second": 12470
+            },
+            {
+              "kind": "repark",
+              "n": 1000,
+              "ticks": 30619954,
+              "p50": 2711,
+              "p99": 570787,
+              "p999": 571575,
+              "max": 573808,
+              "hz": 62500000,
+              "completions": 1000,
+              "completions_per_second": 2041
+            },
+            {
+              "kind": "wave",
+              "n": 1000,
+              "ticks": 111254686,
+              "p50": 10120,
+              "p99": 579534,
+              "p999": 597430,
+              "max": 599817,
+              "hz": 62500000,
+              "completions": 16000,
+              "completions_per_second": 8988
+            },
+            {
+              "kind": "gc",
+              "n": 1000,
+              "ticks": 1881565,
+              "p50": 175,
+              "p99": 336,
+              "p999": 566916,
+              "max": 568709,
+              "hz": 62500000
+            },
+            {
+              "kind": "immediate",
+              "n": 1000,
+              "ticks": 2457333,
+              "p50": 189,
+              "p99": 241,
+              "p999": 567509,
+              "max": 568543,
+              "hz": 62500000,
+              "completions": 1000,
+              "completions_per_second": 25434
+            },
+            {
+              "kind": "suspend",
+              "n": 1000,
+              "ticks": 4998303,
+              "p50": 457,
+              "p99": 1083,
+              "p999": 567472,
+              "max": 567623,
+              "hz": 62500000,
+              "completions": 1000,
+              "completions_per_second": 12504
+            },
+            {
+              "kind": "repark",
+              "n": 1000,
+              "ticks": 30024252,
+              "p50": 2677,
+              "p99": 570679,
+              "p999": 571854,
+              "max": 590928,
+              "hz": 62500000,
+              "completions": 1000,
+              "completions_per_second": 2081
+            },
+            {
+              "kind": "wave",
+              "n": 1000,
+              "ticks": 109548440,
+              "p50": 10077,
+              "p99": 579302,
+              "p999": 580484,
+              "max": 597995,
+              "hz": 62500000,
+              "completions": 16000,
+              "completions_per_second": 9128
+            },
+            {
+              "kind": "gc",
+              "n": 1000,
+              "ticks": 2451747,
+              "p50": 175,
+              "p99": 488,
+              "p999": 567718,
+              "max": 570453,
+              "hz": 62500000
+            }
+          ],
+          "events": [
+            "GLENDA:GO_LOAD repark generation=1 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+            "GLENDA:GO_LOAD wave generation=1 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000",
+            "GLENDA:GO_LOAD repark generation=2 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+            "GLENDA:GO_LOAD wave generation=2 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000"
+          ]
+        },
+        {
+          "arch": "riscv64",
+          "serial": "450896380cecea639ce18c86086966d6d56dc41502f3667fd8e41dbcca371bf8",
+          "status": "fail",
+          "native_slices": 0,
+          "metrics": [],
+          "failure": "native time limit",
+          "carrier_timeout": {
+            "principal": 16384,
+            "used": 5524,
+            "limit": 160000,
+            "wall": true
+          }
+        },
+        {
+          "arch": "x86_64",
+          "status": "not-run"
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "status": "pass",
+      "index_sha256": "12147d5d9c6ca24ddab533859bb08540b02e4c1e498650ced73b260bae1892a0",
+      "diagnostic_sha256": "296fe12aaa6c234c933e59e041518eede6008875062f4d9f58f327b1950ee120",
+      "boots": [
+        {
+          "arch": "aarch64",
+          "serial": "dade3769b444ccc48638e51a9675f4854d29ef41f42cc42e5ccb6fe23f8c2454",
+          "status": "pass",
+          "native_slices": 38,
+          "metrics": [
+            {
+              "kind": "immediate",
+              "n": 1000,
+              "ticks": 1903872,
+              "p50": 193,
+              "p99": 488,
+              "p999": 567373,
+              "max": 569493,
+              "hz": 62500000,
+              "completions": 1000,
+              "completions_per_second": 32827
+            },
+            {
+              "kind": "suspend",
+              "n": 1000,
+              "ticks": 4446294,
+              "p50": 463,
+              "p99": 1555,
+              "p999": 568084,
+              "max": 568817,
+              "hz": 62500000,
+              "completions": 1000,
+              "completions_per_second": 14056
+            },
+            {
+              "kind": "repark",
+              "n": 1000,
+              "ticks": 25423646,
+              "p50": 2627,
+              "p99": 569684,
+              "p999": 571051,
+              "max": 571279,
+              "hz": 62500000,
+              "completions": 1000,
+              "completions_per_second": 2458
+            },
+            {
+              "kind": "wave",
+              "n": 1000,
+              "ticks": 112573920,
+              "p50": 10241,
+              "p99": 580132,
+              "p999": 582758,
+              "max": 620984,
+              "hz": 62500000,
+              "completions": 16000,
+              "completions_per_second": 8883
+            },
+            {
+              "kind": "gc",
+              "n": 1000,
+              "ticks": 2450152,
+              "p50": 176,
+              "p99": 351,
+              "p999": 568079,
+              "max": 568131,
+              "hz": 62500000
+            },
+            {
+              "kind": "immediate",
+              "n": 1000,
+              "ticks": 1291294,
+              "p50": 193,
+              "p99": 404,
+              "p999": 524931,
+              "max": 569089,
+              "hz": 62500000,
+              "completions": 1000,
+              "completions_per_second": 48401
+            },
+            {
+              "kind": "suspend",
+              "n": 1000,
+              "ticks": 5573709,
+              "p50": 464,
+              "p99": 1319,
+              "p999": 567662,
+              "max": 568505,
+              "hz": 62500000,
+              "completions": 1000,
+              "completions_per_second": 11213
+            },
+            {
+              "kind": "repark",
+              "n": 1000,
+              "ticks": 33081169,
+              "p50": 2626,
+              "p99": 570492,
+              "p999": 602886,
+              "max": 3067224,
+              "hz": 62500000,
+              "completions": 1000,
+              "completions_per_second": 1889
+            },
+            {
+              "kind": "wave",
+              "n": 1000,
+              "ticks": 111844358,
+              "p50": 10090,
+              "p99": 580041,
+              "p999": 620883,
+              "max": 621574,
+              "hz": 62500000,
+              "completions": 16000,
+              "completions_per_second": 8940
+            },
+            {
+              "kind": "gc",
+              "n": 1000,
+              "ticks": 1878999,
+              "p50": 174,
+              "p99": 198,
+              "p999": 567450,
+              "max": 568001,
+              "hz": 62500000
+            }
+          ],
+          "events": [
+            "GLENDA:GO_LOAD repark generation=1 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+            "GLENDA:GO_LOAD wave generation=1 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000",
+            "GLENDA:GO_LOAD repark generation=2 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+            "GLENDA:GO_LOAD wave generation=2 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000"
+          ]
+        },
+        {
+          "arch": "riscv64",
+          "serial": "f7a064f1070e73cf9711fb86293055dbb93761a15878beae42a4c7c80d5f4e62",
+          "status": "pass",
+          "native_slices": 38,
+          "metrics": [
+            {
+              "kind": "immediate",
+              "n": 1000,
+              "ticks": 393926,
+              "p50": 31,
+              "p99": 46,
+              "p999": 90651,
+              "max": 90931,
+              "hz": 10000000,
+              "completions": 1000,
+              "completions_per_second": 25385
+            },
+            {
+              "kind": "suspend",
+              "n": 1000,
+              "ticks": 901248,
+              "p50": 84,
+              "p99": 187,
+              "p999": 90816,
+              "max": 90884,
+              "hz": 10000000,
+              "completions": 1000,
+              "completions_per_second": 11095
+            },
+            {
+              "kind": "repark",
+              "n": 1000,
+              "ticks": 4909656,
+              "p50": 450,
+              "p99": 91187,
+              "p999": 91710,
+              "max": 95875,
+              "hz": 10000000,
+              "completions": 1000,
+              "completions_per_second": 2036
+            },
+            {
+              "kind": "wave",
+              "n": 1000,
+              "ticks": 18925926,
+              "p50": 1753,
+              "p99": 92969,
+              "p999": 93607,
+              "max": 97241,
+              "hz": 10000000,
+              "completions": 16000,
+              "completions_per_second": 8454
+            },
+            {
+              "kind": "gc",
+              "n": 1000,
+              "ticks": 211218,
+              "p50": 30,
+              "p99": 36,
+              "p999": 90637,
+              "max": 90652,
+              "hz": 10000000
+            },
+            {
+              "kind": "immediate",
+              "n": 1000,
+              "ticks": 304020,
+              "p50": 31,
+              "p99": 47,
+              "p999": 91026,
+              "max": 91077,
+              "hz": 10000000,
+              "completions": 1000,
+              "completions_per_second": 32892
+            },
+            {
+              "kind": "suspend",
+              "n": 1000,
+              "ticks": 998086,
+              "p50": 84,
+              "p99": 516,
+              "p999": 91024,
+              "max": 95768,
+              "hz": 10000000,
+              "completions": 1000,
+              "completions_per_second": 10019
+            },
+            {
+              "kind": "repark",
+              "n": 1000,
+              "ticks": 5460903,
+              "p50": 452,
+              "p99": 91321,
+              "p999": 91584,
+              "max": 96048,
+              "hz": 10000000,
+              "completions": 1000,
+              "completions_per_second": 1831
+            },
+            {
+              "kind": "wave",
+              "n": 1000,
+              "ticks": 20432750,
+              "p50": 1811,
+              "p99": 93182,
+              "p999": 97768,
+              "max": 98743,
+              "hz": 10000000,
+              "completions": 16000,
+              "completions_per_second": 7830
+            },
+            {
+              "kind": "gc",
+              "n": 1000,
+              "ticks": 392720,
+              "p50": 30,
+              "p99": 63,
+              "p999": 90704,
+              "max": 90865,
+              "hz": 10000000
+            }
+          ],
+          "events": [
+            "GLENDA:GO_LOAD repark generation=1 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+            "GLENDA:GO_LOAD wave generation=1 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000",
+            "GLENDA:GO_LOAD repark generation=2 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+            "GLENDA:GO_LOAD wave generation=2 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000"
+          ]
+        },
+        {
+          "arch": "x86_64",
+          "serial": "23e7f03acd1d2139fb5508fcf119578ad329726b3e71d827549375537ed5eedf",
+          "status": "pass",
+          "native_slices": 38,
+          "metrics": [
+            {
+              "kind": "immediate",
+              "n": 1000,
+              "ticks": 46385814,
+              "p50": 3625,
+              "p99": 7475,
+              "p999": 21123381,
+              "max": 21217247,
+              "hz": 2302663100,
+              "completions": 1000,
+              "completions_per_second": 49641
+            },
+            {
+              "kind": "suspend",
+              "n": 1000,
+              "ticks": 138674790,
+              "p50": 10655,
+              "p99": 81978,
+              "p999": 21205186,
+              "max": 21209053,
+              "hz": 2302663100,
+              "completions": 1000,
+              "completions_per_second": 16604
+            },
+            {
+              "kind": "repark",
+              "n": 1000,
+              "ticks": 737076326,
+              "p50": 61617,
+              "p99": 21078000,
+              "p999": 21219892,
+              "max": 21610711,
+              "hz": 2302663100,
+              "completions": 1000,
+              "completions_per_second": 3124
+            },
+            {
+              "kind": "wave",
+              "n": 1000,
+              "ticks": 2793948011,
+              "p50": 246146,
+              "p99": 21324930,
+              "p999": 22425716,
+              "max": 42280564,
+              "hz": 2302663100,
+              "completions": 16000,
+              "completions_per_second": 13186
+            },
+            {
+              "kind": "gc",
+              "n": 1000,
+              "ticks": 46678011,
+              "p50": 4574,
+              "p99": 5707,
+              "p999": 20938200,
+              "max": 21036272,
+              "hz": 2302663100
+            },
+            {
+              "kind": "immediate",
+              "n": 1000,
+              "ticks": 45639931,
+              "p50": 3628,
+              "p99": 3683,
+              "p999": 20960978,
+              "max": 21020344,
+              "hz": 2302663100,
+              "completions": 1000,
+              "completions_per_second": 50452
+            },
+            {
+              "kind": "suspend",
+              "n": 1000,
+              "ticks": 136449513,
+              "p50": 10626,
+              "p99": 30653,
+              "p999": 20982150,
+              "max": 21027230,
+              "hz": 2302663100,
+              "completions": 1000,
+              "completions_per_second": 16875
+            },
+            {
+              "kind": "repark",
+              "n": 1000,
+              "ticks": 734952636,
+              "p50": 61605,
+              "p99": 21041521,
+              "p999": 21104032,
+              "max": 21129597,
+              "hz": 2302663100,
+              "completions": 1000,
+              "completions_per_second": 3133
+            },
+            {
+              "kind": "wave",
+              "n": 1000,
+              "ticks": 2808503027,
+              "p50": 246741,
+              "p99": 21284718,
+              "p999": 21326658,
+              "max": 21331865,
+              "hz": 2302663100,
+              "completions": 16000,
+              "completions_per_second": 13118
+            },
+            {
+              "kind": "gc",
+              "n": 1000,
+              "ticks": 46715692,
+              "p50": 4583,
+              "p99": 4865,
+              "p999": 20956976,
+              "max": 21009083,
+              "hz": 2302663100
+            }
+          ],
+          "events": [
+            "GLENDA:GO_LOAD repark generation=1 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+            "GLENDA:GO_LOAD wave generation=1 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000",
+            "GLENDA:GO_LOAD repark generation=2 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+            "GLENDA:GO_LOAD wave generation=2 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000"
+          ]
+        }
+      ]
+    }
+  ]
+}
