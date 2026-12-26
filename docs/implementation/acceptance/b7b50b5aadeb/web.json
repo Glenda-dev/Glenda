@@ -1,0 +1,289 @@
+{
+  "image_revision": "b7b50b5aadebe64c69b9a794e846cd69b523bb31",
+  "image_sha256": "65c9cf30ad96a6cc3d754b90bc655d47178b87e134eb64c7c3c274ca1a5a1a85",
+  "runs": {
+    "aarch64": {
+      "openssh": "10.6_p2-r0",
+      "logins": {
+        "upload": {
+          "exit": 0,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "download": {
+          "exit": 37,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "merged-log": {
+          "exit": 12,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "pty": {
+          "exit": 23,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0,
+          "device": "/dev/pts/0",
+          "terminal_value": 42,
+          "sendmsg_one_byte": 2,
+          "recvmsg_one_byte": 2
+        }
+      },
+      "bytes": 1024,
+      "enosys": [],
+      "fsck": 0,
+      "authorization_removed": true,
+      "temporary_files_removed": true,
+      "rights": "pass",
+      "abi_report_sha256": "48ba0c5e4fdf725fef2a47626a11f219704a419060bddb5bf9daf518ee73a932",
+      "ssh_report_sha256": "cc3d799a41734595aa95bafbc8ea306a4a7db70786dbc8ab0d414cae35c7f2a5",
+      "sigio": "pass",
+      "counter": "pass",
+      "workloads": [
+        {
+          "arch": "aarch64",
+          "versions": {
+            "python3": "3.14.11-r0",
+            "nginx": "1.30.9-r0"
+          },
+          "image": "65c9cf30ad96a6cc3d754b90bc655d47178b87e134eb64c7c3c274ca1a5a1a85",
+          "source": "f4257aef43497c02801ac85014694b5665489119eeec6d797cadd3b46aa18bf2",
+          "index": "1929289d35876080211d46da104843cbbf095e8bd9af84b9764e3f9e190b1da5",
+          "install": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": [
+              0
+            ]
+          },
+          "reboot": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": [
+              0
+            ]
+          },
+          "report_sha256": "698c1e73691604dc4605e2498ce5ada6f72f78dcaeee3d1dca4119146efd21ed"
+        },
+        {
+          "arch": "aarch64",
+          "versions": {
+            "nodejs": "26.15.1-r0"
+          },
+          "image": "65c9cf30ad96a6cc3d754b90bc655d47178b87e134eb64c7c3c274ca1a5a1a85",
+          "source": "f4257aef43497c02801ac85014694b5665489119eeec6d797cadd3b46aa18bf2",
+          "index": "1929289d35876080211d46da104843cbbf095e8bd9af84b9764e3f9e190b1da5",
+          "node_mode": "jitless",
+          "install": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": [
+              425
+            ]
+          },
+          "reboot": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": [
+              425
+            ]
+          },
+          "report_sha256": "661449ede70b4d926ecad1d27e382477295d6e8942c477cc64e1e256244106ac"
+        }
+      ]
+    },
+    "riscv64": {
+      "openssh": "10.6_p2-r0",
+      "logins": {
+        "upload": {
+          "exit": 0,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "download": {
+          "exit": 37,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "merged-log": {
+          "exit": 12,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "pty": {
+          "exit": 23,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0,
+          "device": "/dev/pts/0",
+          "terminal_value": 42,
+          "sendmsg_one_byte": 2,
+          "recvmsg_one_byte": 2
+        }
+      },
+      "bytes": 1024,
+      "enosys": [],
+      "fsck": 0,
+      "authorization_removed": true,
+      "temporary_files_removed": true,
+      "rights": "pass",
+      "abi_report_sha256": "c347c5f7a00773d60c3807967dd44636ca2d2b4702d64825c0626fa590009edf",
+      "ssh_report_sha256": "5af56bebae40786a6d9f2652e3474ecfc8a119c71fd99d211fbdca76fe3785d3",
+      "sigio": "pass",
+      "workloads": [
+        {
+          "arch": "riscv64",
+          "versions": {
+            "python3": "3.14.11-r0",
+            "nginx": "1.30.9-r0"
+          },
+          "image": "65c9cf30ad96a6cc3d754b90bc655d47178b87e134eb64c7c3c274ca1a5a1a85",
+          "source": "a8068d40918802b2c67377721a852ac2d432b86976c401b8204d7546f6b348f6",
+          "index": "a17170f42e2343de18605b935a3f31d1ab202bcb483b9be8b2d8643cb0a9c4f7",
+          "install": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": [
+              0
+            ]
+          },
+          "reboot": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": [
+              0
+            ]
+          },
+          "report_sha256": "0c5a8cf8b95203c8cd48246df72293cb3cd4cb6a65c8749fd655b7a5dd888648"
+        },
+        {
+          "arch": "riscv64",
+          "versions": {
+            "nodejs": "26.15.1-r0"
+          },
+          "image": "65c9cf30ad96a6cc3d754b90bc655d47178b87e134eb64c7c3c274ca1a5a1a85",
+          "source": "a8068d40918802b2c67377721a852ac2d432b86976c401b8204d7546f6b348f6",
+          "index": "a17170f42e2343de18605b935a3f31d1ab202bcb483b9be8b2d8643cb0a9c4f7",
+          "node_mode": "jitless",
+          "install": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": [
+              425
+            ]
+          },
+          "reboot": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": [
+              425
+            ]
+          },
+          "report_sha256": "21d0ee94b8fc8172f3ec63ed54e40811462d7e8adae6624ee47008f4b1d9d7e2"
+        }
+      ]
+    },
+    "x86_64": {
+      "openssh": "10.6_p2-r0",
+      "logins": {
+        "upload": {
+          "exit": 0,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "download": {
+          "exit": 37,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "merged-log": {
+          "exit": 12,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0
+        },
+        "pty": {
+          "exit": 23,
+          "chroot": 0,
+          "no_new_privs": 0,
+          "seccomp_filter": 0,
+          "device": "/dev/pts/0",
+          "terminal_value": 42,
+          "sendmsg_one_byte": 2,
+          "recvmsg_one_byte": 2
+        }
+      },
+      "bytes": 1024,
+      "enosys": [],
+      "fsck": 0,
+      "authorization_removed": true,
+      "temporary_files_removed": true,
+      "rights": "pass",
+      "abi_report_sha256": "b8952112fb1d3302fe8c20002469e5fdc7a1ff94ffcc2c9c2469f688fb837c56",
+      "ssh_report_sha256": "23d96c04d9fa1eff2d9b3000a20c612f065d7e6b139706e648de26643e06676c",
+      "sigio": "pass",
+      "workloads": [
+        {
+          "arch": "x86_64",
+          "versions": {
+            "python3": "3.14.11-r0",
+            "nginx": "1.30.9-r0"
+          },
+          "image": "65c9cf30ad96a6cc3d754b90bc655d47178b87e134eb64c7c3c274ca1a5a1a85",
+          "source": "09e9ba5ba8dc6d7cec89fb6917b5789a86d0b0d974493b941b3f3734b071ccba",
+          "index": "08967caab1901336c6c3378bb9130cb275f2bcebe99ba616685adef7dfd469da",
+          "install": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": [
+              206
+            ]
+          },
+          "reboot": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": [
+              206
+            ]
+          },
+          "report_sha256": "0b91c664ff5facb13c55eae19ad295344700cf93bb16eda036c5001db4b27178"
+        },
+        {
+          "arch": "x86_64",
+          "versions": {
+            "nodejs": "26.15.1-r0"
+          },
+          "image": "65c9cf30ad96a6cc3d754b90bc655d47178b87e134eb64c7c3c274ca1a5a1a85",
+          "source": "09e9ba5ba8dc6d7cec89fb6917b5789a86d0b0d974493b941b3f3734b071ccba",
+          "index": "08967caab1901336c6c3378bb9130cb275f2bcebe99ba616685adef7dfd469da",
+          "node_mode": "jitless",
+          "install": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": [
+              425
+            ]
+          },
+          "reboot": {
+            "workload": "pass",
+            "fsck": 0,
+            "enosys": [
+              425
+            ]
+          },
+          "report_sha256": "bf69052a4e717c4716eabc650df294e9e7effe15366d797754fac7a3e2246319"
+        }
+      ]
+    }
+  }
+}

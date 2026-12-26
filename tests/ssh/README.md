@@ -29,6 +29,20 @@ done
 
 大卷回归可用 `--size 4`、`6` 或 `8`，对应 12、16、20 GiB 来宾内存。它只创建临时卷。五次引导依次核验离线安装及持久化、快照隔离、SIGTERM 后的授权撤销、退出时保护替换过的授权和下次登录时拒绝接管。每次关机均独立运行只读 e2fsck。
 
+### b7b50b5 的终端记录
+
+镜像 `65c9cf30ad96` 上三种架构分别执行两种服务端和三种客户端场景，18 次均符合预期。主动挂断的六份报告如实保留失败状态，启动器退出 130，原始终端状态已恢复。另用 4 GiB 工作卷、12 GiB 来宾内存完成三组各五次启动。[受限摘要](../../docs/implementation/acceptance/b7b50b5aadeb/ssh.json)只记录受核验字段和摘要。旧版大卷报告缺少五份文件系统日志的哈希，回放器只为已固定整组摘要的历史记录保留兼容。原临时卷已删除。
+
+```bash
+set -euo pipefail
+python3 -B tests/ssh/cli_summary.py --cli target/reports/ssh-cli36 \
+    --large target/reports/large-ssh36 --image target/selfhost-dev/g36 \
+    --revision b7b50b5aadebe64c69b9a794e846cd69b523bb31 |
+    cmp - docs/implementation/acceptance/b7b50b5aadeb/ssh.json
+```
+
+后续扩容测试的一次 ARM64 启动在进入 shell 前退出 255。旧程序只保存了输出长度，无法据此判定原因。新版启动器只报告已识别的启动阶段及受限错误字段，保留原始 SSH 标准流的分离。
+
 ## 独立试用包
 
 打包时可选 `--ssh-mirror`。需要已验收的批次、匹配的通用镜像和三套只读基线卷。以下示例使用本地 G31，输出到新建的私有目录。使用其他批次时应同时替换批次和镜像路径。

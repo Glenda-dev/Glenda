@@ -1,0 +1,271 @@
+{
+  "revision": "b7b50b5aadebe64c69b9a794e846cd69b523bb31",
+  "image_sha256": "65c9cf30ad96a6cc3d754b90bc655d47178b87e134eb64c7c3c274ca1a5a1a85",
+  "manifest_sha256": "5679fe28f9fe4c38bccb97cc137253b65e93d58dbc621d4dcd9df58a5f254667",
+  "scope": "Retained reports and driver logs only. Deleted volumes were not reread.",
+  "hangup": "Expected launcher failure on SIGHUP. No remote exit or successful shutdown claim.",
+  "large_binding": "The large-volume reports record the image only. The CLI reports also bind the manifest.",
+  "binary_bytes": 65537,
+  "separate_stderr": true,
+  "versions": {
+    "dropbear": "2026.95-r0",
+    "openssh": "10.6_p2-r0"
+  },
+  "runs": {
+    "aarch64": {
+      "source_sha256": "f4257aef43497c02801ac85014694b5665489119eeec6d797cadd3b46aa18bf2",
+      "cli": {
+        "dropbear": {
+          "binary": {
+            "report_sha256": "18a7d4f1bce9ee9b1a2fa8774455e25289c0470d5b197479b97a6b450f2298bb",
+            "driver_sha256": "954b8a5b04a807e96c5637053324c9e97a45a7f0702e86622a72eca804f1072a",
+            "status": "pass",
+            "remote_exit": 37,
+            "fsck": 0,
+            "cleanup_verified_by_driver": true
+          },
+          "terminal": {
+            "report_sha256": "6c00d5bd2d6fdecfe21152b695d9d61bf81bc46b04343cf67798973434644444",
+            "driver_sha256": "722a027f831cbf3f7ec6e7a66de2fccb278cade170a6b3b3cff64a0914eab17a",
+            "status": "pass",
+            "remote_exit": 23,
+            "fsck": 0,
+            "cleanup_verified_by_driver": true
+          },
+          "hangup": {
+            "report_sha256": "962ea1804a48c4cb37a84ce0c20ba0b2ea2dcb382d2c3ca9c17806b7d08c3c55",
+            "driver_sha256": "57b4b2a8fe731f20bc61d2965018d75f542779dfd94af5ba5165e8943f0e07d2",
+            "status": "fail",
+            "expected_signal": "SIGHUP",
+            "driver_expected_exit": 130,
+            "terminal_restored": true,
+            "temporary_volume_removed": true
+          }
+        },
+        "openssh": {
+          "binary": {
+            "report_sha256": "d16e209d1acc79acb03d8e10097c80de131a5ffe061230a7a2f3f8fccfee103f",
+            "driver_sha256": "852786b3e5972dabaa7200acd756c116faeb888a0aa46616babf425f792f70c1",
+            "status": "pass",
+            "remote_exit": 37,
+            "fsck": 0,
+            "cleanup_verified_by_driver": true
+          },
+          "terminal": {
+            "report_sha256": "6c430673281921170a32d7bec84bc66fc78294d10b13e0d86c68f88399aab5c8",
+            "driver_sha256": "a47108802065ac91fb585069ee3ae902f8f891d4ff635b4de7a1992595c6d207",
+            "status": "pass",
+            "remote_exit": 23,
+            "fsck": 0,
+            "cleanup_verified_by_driver": true
+          },
+          "hangup": {
+            "report_sha256": "566230d7551153cc38956fa8797e8d13b0596c4a17ed5e842a7e1a796e62042f",
+            "driver_sha256": "2b00f794ec725a2ffaed06f4cc33ac0473f9181c3a486dda677c2e41d608e578",
+            "status": "fail",
+            "expected_signal": "SIGHUP",
+            "driver_expected_exit": 130,
+            "terminal_restored": true,
+            "temporary_volume_removed": true
+          }
+        }
+      },
+      "large": {
+        "arch": "aarch64",
+        "image": "65c9cf30ad96a6cc3d754b90bc655d47178b87e134eb64c7c3c274ca1a5a1a85",
+        "memory_mib": 12288,
+        "disk_bytes": 4294967296,
+        "bytes": 65537,
+        "persisted": "1abf1c21793b6b8eaa482ceb48a85e1d488a50fbe6022d7ab6127a8beb98aee5",
+        "snapshot": "da49d8a39090f44309d17753cf90280b450e43bd44c8d381eb8a92f4eee4282a",
+        "command_exit": 37,
+        "shell_exit": 23,
+        "interrupted_exit": 130,
+        "replacement_exit": 255,
+        "refused_exit": 255,
+        "fsck": 5,
+        "report_sha256": "751a1b0a70ac704a0d5eaa6157987380c646980721b2473e5df049911354803a",
+        "driver_sha256": "a6a480f034c2bbf7ef7a58fff8ba790ff08eb78d4920c2c7cd456c6a911f0d4b",
+        "stage_sha256": "6153c8f8820bf6c44a59590e9f4277cc5c09ec3942f6e782938d833d079d6d7c",
+        "fsck_sha256": {
+          "persist": "14cda292a0ebf67d850148239d3e4bec88871b3a3d8e8ac3fd0d640d18dacc0b",
+          "snapshot": "14cda292a0ebf67d850148239d3e4bec88871b3a3d8e8ac3fd0d640d18dacc0b",
+          "interrupt": "797f46aa4748d8dd0eb32ca7b26ef3999aa282adee21fc0f5577001a9d054e17",
+          "replacement": "9845b9635a893c104f6cb386af60b57cb1875c7ca943921bf90a5ffcf26c240b",
+          "refuse": "9845b9635a893c104f6cb386af60b57cb1875c7ca943921bf90a5ffcf26c240b"
+        },
+        "fsck_hashes_in_original_report": false
+      }
+    },
+    "riscv64": {
+      "source_sha256": "a8068d40918802b2c67377721a852ac2d432b86976c401b8204d7546f6b348f6",
+      "cli": {
+        "dropbear": {
+          "binary": {
+            "report_sha256": "a701c3a18740febbc521531eb152d52ca976dc778191f19f90b794c4cc18bb57",
+            "driver_sha256": "b5608ac2b8ffa477498f9e43578336a5a0d762a0bd63f9e2e4015331690b4aad",
+            "status": "pass",
+            "remote_exit": 37,
+            "fsck": 0,
+            "cleanup_verified_by_driver": true
+          },
+          "terminal": {
+            "report_sha256": "8ebb06bba360dee4e966b0bdae43db027332aa0629059ec12c34a84a9ca89fac",
+            "driver_sha256": "3da5091ea20773586d255f406b7963f15a8df3a4716b22c6e528da59fb2766a7",
+            "status": "pass",
+            "remote_exit": 23,
+            "fsck": 0,
+            "cleanup_verified_by_driver": true
+          },
+          "hangup": {
+            "report_sha256": "99b2dd1e7627ae55cd3f174dc2e10aba3cb9cb04983ffdda4356d04ec8d636ad",
+            "driver_sha256": "13bc8b6d77466216e6c646e5f04644201509d12a45ed20e8ea063e986d6f3a34",
+            "status": "fail",
+            "expected_signal": "SIGHUP",
+            "driver_expected_exit": 130,
+            "terminal_restored": true,
+            "temporary_volume_removed": true
+          }
+        },
+        "openssh": {
+          "binary": {
+            "report_sha256": "f1b21f7d5234b592b862b7b88a01dcfc4785b66075230cdb49afeead08c78bcb",
+            "driver_sha256": "e020fb7901fea389ca1046a2b51d19e9489b79078448f6f4f9fa62ba7d0c2d0f",
+            "status": "pass",
+            "remote_exit": 37,
+            "fsck": 0,
+            "cleanup_verified_by_driver": true
+          },
+          "terminal": {
+            "report_sha256": "5ae7757a30c23ffcf34238d60a13d551230421dfb70384b628238ff79c0e24a4",
+            "driver_sha256": "8fbb80910e68d671b6e30c590a6b7d4869bf4306f9cf102abdc8d36ae991808e",
+            "status": "pass",
+            "remote_exit": 23,
+            "fsck": 0,
+            "cleanup_verified_by_driver": true
+          },
+          "hangup": {
+            "report_sha256": "4461720a691da0f6d137531138058aab7acd150ad72e5d93fdbb5599026e6102",
+            "driver_sha256": "00a29089a9e86821a221e98de26ccd768f0edc501601e2bbc420446199ae9a7a",
+            "status": "fail",
+            "expected_signal": "SIGHUP",
+            "driver_expected_exit": 130,
+            "terminal_restored": true,
+            "temporary_volume_removed": true
+          }
+        }
+      },
+      "large": {
+        "arch": "riscv64",
+        "image": "65c9cf30ad96a6cc3d754b90bc655d47178b87e134eb64c7c3c274ca1a5a1a85",
+        "memory_mib": 12288,
+        "disk_bytes": 4294967296,
+        "bytes": 65537,
+        "persisted": "47aae00bf60b83e5727e6ef5fb44a8db4cd2da407612a06a3565327677b67f7b",
+        "snapshot": "814adf99a7ab4eed5d3d66c3d0285d0916f570710e8715e806bb382f1685f63b",
+        "command_exit": 37,
+        "shell_exit": 23,
+        "interrupted_exit": 130,
+        "replacement_exit": 255,
+        "refused_exit": 255,
+        "fsck": 5,
+        "report_sha256": "0a94b1fe36654133a0fb54958e88c229d10e8aba6aedbdef1b3737869bdfb51c",
+        "driver_sha256": "0e47816cf6d33c01f16298e05fac94306be1ecf576834ec5bad8be0685d5a039",
+        "stage_sha256": "0cb10605ff302db6a6a7b9c22e18100c855eaeb0068e5c5cf5366b236f41fe14",
+        "fsck_sha256": {
+          "persist": "855f61e19706d1018976818b394c95c32841017e453442fc9b7215852b238c12",
+          "snapshot": "855f61e19706d1018976818b394c95c32841017e453442fc9b7215852b238c12",
+          "interrupt": "898528d971e5e8b2ca456a2e6519c122a8f790cbcdad0a2e690bafa2899241aa",
+          "replacement": "ecc5380f94a90c59cf7ab784f1e1618f6d2f40a0554ef12df4797dbb1b90e5db",
+          "refuse": "ecc5380f94a90c59cf7ab784f1e1618f6d2f40a0554ef12df4797dbb1b90e5db"
+        },
+        "fsck_hashes_in_original_report": false
+      }
+    },
+    "x86_64": {
+      "source_sha256": "09e9ba5ba8dc6d7cec89fb6917b5789a86d0b0d974493b941b3f3734b071ccba",
+      "cli": {
+        "dropbear": {
+          "binary": {
+            "report_sha256": "5a0173733bd251aacbbc37ee93ffb924e555c659d158270e45c976f3da4ee5d5",
+            "driver_sha256": "858d7ed4a20efcdf707f3462d33c14e48c8e7c44dce4e5568172b55fbeb88703",
+            "status": "pass",
+            "remote_exit": 37,
+            "fsck": 0,
+            "cleanup_verified_by_driver": true
+          },
+          "terminal": {
+            "report_sha256": "89d543f7dd2600d1da10c853785399a20f5b2fcffd50b992786a9293dd1f2f05",
+            "driver_sha256": "9ea71af64da68ddc88caeafce58790ceb869719167bde76c3bc40acaa15d755c",
+            "status": "pass",
+            "remote_exit": 23,
+            "fsck": 0,
+            "cleanup_verified_by_driver": true
+          },
+          "hangup": {
+            "report_sha256": "268619983052e0adbf776427435501fa43bf87ee1943df72b8703e8257d563fd",
+            "driver_sha256": "b2cd9d1dc46c4d3dee398f92d2acab86393f07e9f620ab34e153e88a4ce1955c",
+            "status": "fail",
+            "expected_signal": "SIGHUP",
+            "driver_expected_exit": 130,
+            "terminal_restored": true,
+            "temporary_volume_removed": true
+          }
+        },
+        "openssh": {
+          "binary": {
+            "report_sha256": "63ef5d0d3f9e3b45420e217614cdc21428317545e8b4abadf3f07ae4dff434dd",
+            "driver_sha256": "c8f9ea8e8b06483d8bf3b79ddc216cb7d48f098707c8848fb39874c21588c150",
+            "status": "pass",
+            "remote_exit": 37,
+            "fsck": 0,
+            "cleanup_verified_by_driver": true
+          },
+          "terminal": {
+            "report_sha256": "12522068774b438a229468ff02be43ded0c2e79bcd50fa40f68ee7bfe5e9a88f",
+            "driver_sha256": "2a6c3f043f6cf5eb055550af17dcb2da623dc611e35d9511bebc5ff5f3700cc6",
+            "status": "pass",
+            "remote_exit": 23,
+            "fsck": 0,
+            "cleanup_verified_by_driver": true
+          },
+          "hangup": {
+            "report_sha256": "3e6d493a6edbd0b8bcd64e0e42a358eb3ec7afc4daa18c9cb6f346c898a7ad9c",
+            "driver_sha256": "98eb4a67739b0610c0c238cde20b52b775f5018934acb9b86fcd707b27f938a4",
+            "status": "fail",
+            "expected_signal": "SIGHUP",
+            "driver_expected_exit": 130,
+            "terminal_restored": true,
+            "temporary_volume_removed": true
+          }
+        }
+      },
+      "large": {
+        "arch": "x86_64",
+        "image": "65c9cf30ad96a6cc3d754b90bc655d47178b87e134eb64c7c3c274ca1a5a1a85",
+        "memory_mib": 12288,
+        "disk_bytes": 4294967296,
+        "bytes": 65537,
+        "persisted": "3d66e79a03db5017b8718bd89d62a37258e96068f7250fe74b05bab76a513290",
+        "snapshot": "0ff5b554cfcb27e82b95543c13f406a8279de3080e4efb193aef3edf5a0702bd",
+        "command_exit": 37,
+        "shell_exit": 23,
+        "interrupted_exit": 130,
+        "replacement_exit": 255,
+        "refused_exit": 255,
+        "fsck": 5,
+        "report_sha256": "e201730c233a41ced6b38c236deefaa372829d46d61facd2de8feb330da4bf6d",
+        "driver_sha256": "ab4ed58e4851fbae564d1ba5d46b3078ba71d27228a3271c73741138794c4f41",
+        "stage_sha256": "eaf0702442f098182b59ce4d731af05cd0c4e0e5feef48ed8da8ce50479beb18",
+        "fsck_sha256": {
+          "persist": "abf847ca145a4f03bb1e65933adecc338437a00bfaadac8e783e85e79370aa7e",
+          "snapshot": "abf847ca145a4f03bb1e65933adecc338437a00bfaadac8e783e85e79370aa7e",
+          "interrupt": "131a51c66000c824016d1b1dd914a8854eb64151b7004613f46126de2a652185",
+          "replacement": "7d33150f4d513481a453c3b85a8fb31a7f01b93bd859b16937aef4e232af7326",
+          "refuse": "7d33150f4d513481a453c3b85a8fb31a7f01b93bd859b16937aef4e232af7326"
+        },
+        "fsck_hashes_in_original_report": false
+      }
+    }
+  }
+}

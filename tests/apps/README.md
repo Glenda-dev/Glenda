@@ -132,6 +132,10 @@ python3 -B tests/apps/web_summary.py "$OUT/aarch64" "$OUT/riscv64" "$OUT/x86_64"
 
 ## 同一镜像的三架构复核
 
+[b7b50b5 的复核](../../docs/implementation/acceptance/b7b50b5aadeb/web.json)使用镜像 `65c9cf30ad96`，在三个架构上分别验证了 Python 3.14.11、nginx 1.30.9、Node.js 26.15.1 的 `--jitless` 模式、OpenSSH 10.6_p2 和动态 ABI。HTTP 工作负载在安装后和同盘重启后均通过。OpenSSH 每架构各有四次独立会话，核验传输、合并日志、终端、退出状态和权限分离。跟踪中的 ENOSYS 仍有两种，分别为 Python 与 nginx 合用启动记录中的 `io_setup`（ARM64、RV64 为 0，AMD64 为 206）及 Node.js 的 `io_uring_setup`（425）。
+
+首次执行时，RV64 的 Node.js 用例在从 Alpine 公网更新 APKINDEX 时报告 TLS 错误。第二次重新运行所有 12 组并回放，摘要逐字节一致。复核现有记录可使用 `OUT=target/reports/web36b`、`IMAGE=target/selfhost-dev/g36` 和摘要中的完整提交。
+
 [G18 脱敏摘要](integration-results.json)对应提交 `f2ab93d3de226c2c9d15f392404220a722a43a91`，镜像 SHA-256 为 `c93b8b57f03b705766d9ffe7a1df35051f6b28ff06a6bf518ad183fa17d29936`。三个架构的 Python 3.14.11-r0、nginx 1.30.9-r0、Node.js 26.15.1-r0（显式禁用 JIT）和 OpenSSH 10.6_p2-r0 均通过。各架构有两组安装及重启、一轮 SSH、一轮 ABI，共 18 次来宾启动和 18 次只读卷检查。历史批次的结果单独保存，不重复累计。
 
 G18 的 nginx 仍报告 PR_SET_DUMPABLE 返回 EINVAL 和 io_setup 返回 ENOSYS。Node.js 运行中观察到 capget、sched_getparam、io_uring_setup 返回 ENOSYS，具体编号与轮次见摘要。同卷的 Python 与 nginx 共用启动记录，ENOSYS 列表随启动记录汇总，不按软件重复记数。
