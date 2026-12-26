@@ -1,0 +1,433 @@
+{
+  "reference": "63542671dd4cdb4993dfd6e0a5fff6001e9fa5c7",
+  "scope": "Network buffer copy experiment, QEMU TCG, live host builds, results in ns/op",
+  "images": {
+    "before": "10b3c0ef49f9a731dc4b7cf7597015afff5b281525ae3f78fbe01f74df3a5a88",
+    "after": "727274d116bb5bc234d52fb91f913702a869664ff9d37837d3b89f68a59f38db"
+  },
+  "changed": [
+    "bin/glenda-aarch64-alpine/release/aarch64/kernel/network/module.elf",
+    "bin/glenda-riscv64-alpine/release/riscv64/kernel/network/module.elf",
+    "bin/glenda-x86_64-alpine/release/x86_64/kernel/network/module.elf",
+    "boot.index",
+    "glenda.img",
+    "m0000011.fat"
+  ],
+  "network_source": {
+    "before": "e22f39518839f08fda07a383626227823686851e245036505e133ddc2ad14cf3",
+    "after": "4706f13b7c6fdf395b12892756d9ee7d3ba478755aa2295f68300d83708b2aec"
+  },
+  "candidate_delta_sha256": "770610b38e406ddf93eb0670bf1c6e6bdb1e594b8d4c033ca6dfe438cff4cd6a",
+  "batches": [
+    {
+      "repetitions": 4,
+      "comparison_sha256": "628b196af7b99761cf3364c7f15ae3e22105415f2726744ba0efda3355f22970",
+      "replay_sha256": "a7389ef399a909e51c2686199e356e097a490b42643d10a151670d4b0165330c",
+      "arches": {
+        "aarch64": {
+          "identity": {
+            "backend": "QEMU TCG virt 1 vCPU 2048 MiB",
+            "clock": "CLOCK_MONOTONIC",
+            "qemu": "QEMU emulator version 11.2.0",
+            "binary_sha256": "a8d49459a36fed9620fb25908063e247f4ef8bd753a73937cf12eff7c345816a",
+            "fixture_sha256": "f4257aef43497c02801ac85014694b5665489119eeec6d797cadd3b46aa18bf2",
+            "uefi": "BOOTAA64.EFI",
+            "clk_tck": 100,
+            "cpu": "cortex-a72"
+          },
+          "workloads": {
+            "udp_local_1k": {
+              "operations": 100,
+              "bytes_per_op": 1024,
+              "before": [
+                316213.12,
+                330796.16,
+                338028.8,
+                308866.88
+              ],
+              "after": [
+                318218.08,
+                305569.12,
+                311508.8,
+                319279.84
+              ],
+              "faster_pairs": 2,
+              "change_percent": -2.6711
+            },
+            "tcp_local_512x2": {
+              "operations": 80,
+              "bytes_per_op": 1024,
+              "before": [
+                639153.6,
+                652855.6,
+                657900.2,
+                626679.8
+              ],
+              "after": [
+                659743.0,
+                615957.2,
+                633110.0,
+                833057.8
+              ],
+              "faster_pairs": 2,
+              "change_percent": 0.0653
+            }
+          }
+        },
+        "riscv64": {
+          "identity": {
+            "backend": "QEMU TCG virt 1 vCPU 2048 MiB",
+            "clock": "CLOCK_MONOTONIC",
+            "qemu": "QEMU emulator version 11.2.0",
+            "binary_sha256": "73b62bdac87beec00267683ea1ccbf738a7624874beda8605fca2fce0773bf81",
+            "fixture_sha256": "a8068d40918802b2c67377721a852ac2d432b86976c401b8204d7546f6b348f6",
+            "uefi": "BOOTRISCV64.EFI",
+            "clk_tck": 100,
+            "cpu": "rv64"
+          },
+          "workloads": {
+            "udp_local_1k": {
+              "operations": 100,
+              "bytes_per_op": 1024,
+              "before": [
+                160350.0,
+                144707.0,
+                147237.0,
+                147013.0
+              ],
+              "after": [
+                154744.0,
+                155145.0,
+                156031.0,
+                151176.0
+              ],
+              "faster_pairs": 1,
+              "change_percent": 5.3149
+            },
+            "tcp_local_512x2": {
+              "operations": 80,
+              "bytes_per_op": 1024,
+              "before": [
+                312196.25,
+                300568.75,
+                299765.0,
+                303887.5
+              ],
+              "after": [
+                302517.5,
+                298562.5,
+                302885.0,
+                291350.0
+              ],
+              "faster_pairs": 3,
+              "change_percent": -0.5586
+            }
+          }
+        },
+        "x86_64": {
+          "identity": {
+            "backend": "QEMU TCG q35 1 vCPU 2048 MiB",
+            "clock": "CLOCK_MONOTONIC",
+            "qemu": "QEMU emulator version 11.2.0",
+            "binary_sha256": "13b1352842df572d17be7537f440eef4c41774ded50426cb6ff90834b3da3bbd",
+            "fixture_sha256": "09e9ba5ba8dc6d7cec89fb6917b5789a86d0b0d974493b941b3f3734b071ccba",
+            "uefi": "BOOTX64.EFI",
+            "clk_tck": 100,
+            "cpu": "max"
+          },
+          "workloads": {
+            "udp_local_1k": {
+              "operations": 100,
+              "bytes_per_op": 1024,
+              "before": [
+                267336.78,
+                266819.02,
+                259330.64,
+                263970.78
+              ],
+              "after": [
+                270943.03,
+                270748.07,
+                263312.91,
+                269723.53
+              ],
+              "faster_pairs": 0,
+              "change_percent": 1.824
+            },
+            "tcp_local_512x2": {
+              "operations": 80,
+              "bytes_per_op": 1024,
+              "before": [
+                546576.9625,
+                546133.8,
+                529407.1125,
+                546517.15
+              ],
+              "after": [
+                563283.5875,
+                552433.475,
+                554464.5625,
+                557595.1375
+              ],
+              "faster_pairs": 0,
+              "change_percent": 1.7763
+            }
+          }
+        }
+      }
+    },
+    {
+      "repetitions": 12,
+      "comparison_sha256": "0546750b5e46e6ff3cb2b859e8b9a0a088eb489d932f5608ddb6b8ec1ca10522",
+      "replay_sha256": "454c2fcc7498b3dc2f1983be41d9563ca1996aa4c38af4d47f1cdbf72f99bfd7",
+      "arches": {
+        "aarch64": {
+          "identity": {
+            "backend": "QEMU TCG virt 1 vCPU 2048 MiB",
+            "clock": "CLOCK_MONOTONIC",
+            "qemu": "QEMU emulator version 11.2.0",
+            "binary_sha256": "a8d49459a36fed9620fb25908063e247f4ef8bd753a73937cf12eff7c345816a",
+            "fixture_sha256": "f4257aef43497c02801ac85014694b5665489119eeec6d797cadd3b46aa18bf2",
+            "uefi": "BOOTAA64.EFI",
+            "clk_tck": 100,
+            "cpu": "cortex-a72"
+          },
+          "workloads": {
+            "udp_local_1k": {
+              "operations": 100,
+              "bytes_per_op": 1024,
+              "before": [
+                601736.8,
+                320877.92,
+                361504.0,
+                320479.84,
+                325463.2,
+                320972.96,
+                330406.08,
+                330567.52,
+                329734.4,
+                330787.52,
+                327627.2,
+                323100.8
+              ],
+              "after": [
+                318099.84,
+                594998.88,
+                332270.24,
+                316437.6,
+                317331.52,
+                317490.88,
+                313852.16,
+                332895.2,
+                316623.2,
+                318334.56,
+                334024.16,
+                318613.6
+              ],
+              "faster_pairs": 9,
+              "change_percent": -3.1835
+            },
+            "tcp_local_512x2": {
+              "operations": 80,
+              "bytes_per_op": 1024,
+              "before": [
+                668939.4,
+                654026.8,
+                712211.4,
+                649572.6,
+                656356.2,
+                656510.6,
+                663610.6,
+                665258.6,
+                662317.2,
+                649894.0,
+                660064.6,
+                644604.8
+              ],
+              "after": [
+                647241.2,
+                659339.8,
+                664228.0,
+                640595.6,
+                648754.8,
+                636542.2,
+                647810.6,
+                673754.8,
+                645305.0,
+                651009.0,
+                658886.6,
+                647205.6
+              ],
+              "faster_pairs": 8,
+              "change_percent": -1.5198
+            }
+          }
+        },
+        "riscv64": {
+          "identity": {
+            "backend": "QEMU TCG virt 1 vCPU 2048 MiB",
+            "clock": "CLOCK_MONOTONIC",
+            "qemu": "QEMU emulator version 11.2.0",
+            "binary_sha256": "73b62bdac87beec00267683ea1ccbf738a7624874beda8605fca2fce0773bf81",
+            "fixture_sha256": "a8068d40918802b2c67377721a852ac2d432b86976c401b8204d7546f6b348f6",
+            "uefi": "BOOTRISCV64.EFI",
+            "clk_tck": 100,
+            "cpu": "rv64"
+          },
+          "workloads": {
+            "udp_local_1k": {
+              "operations": 100,
+              "bytes_per_op": 1024,
+              "before": [
+                145954.0,
+                154081.0,
+                147751.0,
+                292530.0,
+                149645.0,
+                145527.0,
+                146917.0,
+                151606.0,
+                149356.0,
+                147584.0,
+                143138.0,
+                150463.0
+              ],
+              "after": [
+                154990.0,
+                158137.0,
+                171954.0,
+                147033.0,
+                151458.0,
+                153119.0,
+                161444.0,
+                162937.0,
+                154692.0,
+                155109.0,
+                154438.0,
+                160350.0
+              ],
+              "faster_pairs": 1,
+              "change_percent": 4.3728
+            },
+            "tcp_local_512x2": {
+              "operations": 80,
+              "bytes_per_op": 1024,
+              "before": [
+                294003.75,
+                312838.75,
+                306980.0,
+                581248.75,
+                308142.5,
+                301515.0,
+                294277.5,
+                305010.0,
+                305778.75,
+                306837.5,
+                293402.5,
+                305100.0
+              ],
+              "after": [
+                310825.0,
+                305252.5,
+                325972.5,
+                286261.25,
+                298297.5,
+                296442.5,
+                325538.75,
+                320445.0,
+                303793.75,
+                305511.25,
+                301555.0,
+                310341.25
+              ],
+              "faster_pairs": 6,
+              "change_percent": -0.0188
+            }
+          }
+        },
+        "x86_64": {
+          "identity": {
+            "backend": "QEMU TCG q35 1 vCPU 2048 MiB",
+            "clock": "CLOCK_MONOTONIC",
+            "qemu": "QEMU emulator version 11.2.0",
+            "binary_sha256": "13b1352842df572d17be7537f440eef4c41774ded50426cb6ff90834b3da3bbd",
+            "fixture_sha256": "09e9ba5ba8dc6d7cec89fb6917b5789a86d0b0d974493b941b3f3734b071ccba",
+            "uefi": "BOOTX64.EFI",
+            "clk_tck": 100,
+            "cpu": "max"
+          },
+          "workloads": {
+            "udp_local_1k": {
+              "operations": 100,
+              "bytes_per_op": 1024,
+              "before": [
+                287565.84,
+                267647.01,
+                272100.52,
+                283617.41,
+                272276.52,
+                270899.15,
+                267065.65,
+                267294.0,
+                264565.26,
+                259150.22,
+                262472.88,
+                497901.54
+              ],
+              "after": [
+                258481.81,
+                264714.36,
+                260669.96,
+                271043.56,
+                274403.13,
+                270209.53,
+                268282.06,
+                262522.43,
+                274405.2,
+                263829.81,
+                267214.75,
+                265997.07
+              ],
+              "faster_pairs": 7,
+              "change_percent": -0.9905
+            },
+            "tcp_local_512x2": {
+              "operations": 80,
+              "bytes_per_op": 1024,
+              "before": [
+                600285.65,
+                557685.0375,
+                574008.6875,
+                585078.525,
+                567536.0625,
+                555433.525,
+                551951.925,
+                552810.275,
+                549468.075,
+                533503.1625,
+                545835.8375,
+                545786.875
+              ],
+              "after": [
+                533794.875,
+                578921.5125,
+                548667.975,
+                566439.3,
+                574282.525,
+                558850.825,
+                550461.425,
+                550355.25,
+                566709.675,
+                548228.75,
+                552866.075,
+                552984.125
+              ],
+              "faster_pairs": 5,
+              "change_percent": -0.216
+            }
+          }
+        }
+      }
+    }
+  ]
+}

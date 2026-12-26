@@ -3,6 +3,9 @@
 The [three-ISA file service measurements](../../docs/implementation/persona-performance.md)
 include two isolated source changes, their replay commands and all 72 boot records.
 
+The [network service experiment](../../docs/implementation/network-performance.md)
+compares buffer copies across 96 boots and records the RV64 UDP regression.
+
 The [three-round baseline](rounds.md) includes an independent replay of 585 samples
 from nine boots, with host contention and per-round timings recorded separately.
 
