@@ -17,6 +17,10 @@ import (
 const subnet = 0x0a410000
 const firstPort = 16000
 
+// Native TCP option 4 uses whole seconds. It enables probes at one third
+// of the timeout, including when the application is using a separate RC QP.
+const defaultPeerTimeout = 9 * time.Second
+
 // Network owns a listener for each remote node and lane. A new connection
 // still needs TLS and verified peer credentials even on this isolated link.
 type Network struct {
@@ -153,7 +157,7 @@ func connected(handle uintptr, expected uint64) (net.Conn, error) {
 	if err == nil && expected != 0 {
 		// A lost test machine often sends neither FIN nor RST. Discard
 		// a stale transport so that the two surviving members can reconnect.
-		_, err = socket(16, handle, 4, 9)
+		_, err = socket(16, handle, 4, uintptr(defaultPeerTimeout/time.Second))
 	}
 	if err != nil {
 		socket(2, handle, 0, 0)
@@ -171,6 +175,21 @@ type conn struct {
 
 func (c *conn) LocalAddr() net.Addr  { return c.local }
 func (c *conn) RemoteAddr() net.Addr { return c.peer }
+
+// SetPeerTimeout bounds how long this TCP association tolerates silence.
+// Unlike SetDeadline, live traffic and keepalive replies refresh the timer.
+func (c *conn) SetPeerTimeout(d time.Duration) error {
+	if d < 3*time.Second || d > 600*time.Second || d%time.Second != 0 {
+		return syscall.EINVAL
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.h == 0 {
+		return net.ErrClosed
+	}
+	_, err := socket(16, c.h, 4, uintptr(d/time.Second))
+	return err
+}
 
 // SetNoDelay uses the network service's TCP_NODELAY socket option.
 func (c *conn) SetNoDelay(enabled bool) error {

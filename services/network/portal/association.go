@@ -84,6 +84,24 @@ func (a *Association) Peer() Peer            { return a.cfg.Remote }
 func (a *Association) MemberVersion() uint64 { return a.version }
 func (a *Association) RecoveryOnly() bool    { return a.recovery }
 func (a *Association) Done() <-chan struct{} { return a.ctx.Done() }
+
+// SetPeerTimeout tunes the live control transport of this boot pair only.
+// The TLS control socket remains open on RC and its closure also retires
+// the QPs. Losing a transport conveys no membership or ownership decision.
+func (a *Association) SetPeerTimeout(d time.Duration) error {
+	if a.recovery {
+		return ErrDenied
+	}
+	if a.ctx.Err() != nil {
+		return ErrClosed
+	}
+	t, ok := a.lanes[ControlLane].raw.(interface{ SetPeerTimeout(time.Duration) error })
+	if !ok {
+		return errors.ErrUnsupported
+	}
+	return t.SetPeerTimeout(d)
+}
+
 func (a *Association) Close() error {
 	a.once.Do(func() {
 		a.cancel()

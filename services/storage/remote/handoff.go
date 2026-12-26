@@ -255,6 +255,15 @@ func (x *Exercise) target(ctx context.Context) error {
 	} else if s.Phase != control.Settled {
 		return control.ErrDenied
 	}
+	// Only the old source's control transport needs faster probes. Change
+	// it after COMMIT and activation, leaving B/C and later boots alone.
+	// This is an optional latency hint. Quorum and both original results
+	// must still be confirmed below even after a transport failure.
+	if a := x.node().Association(1); a != nil && control.Peer(a.Peer()) == x.peers[1] {
+		if a.SetPeerTimeout(3*time.Second) == nil {
+			x.logf("GLENDA:HANDOFF B source=%d peer-timeout-ms=3000", a.Peer().Boot)
+		}
+	}
 	x.logf("GLENDA:HANDOFF B active mount=8 volume=42 waiting-for-A")
 	close(x.transferred)
 	if err = x.wait(ctx, func() bool { return x.node().Association(1) == nil && x.node().Status().Valid }); err != nil {

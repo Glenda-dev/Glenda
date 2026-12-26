@@ -128,6 +128,46 @@ func pair(t *testing.T, a, b Config) (*Association, *Association, error) {
 	}
 	return first, second, errors.Join(err, e)
 }
+
+type timedPipe struct {
+	net.Conn
+	timeout time.Duration
+}
+
+func (p *timedPipe) SetPeerTimeout(d time.Duration) error {
+	p.timeout = d
+	return nil
+}
+
+func TestPeerTimeoutScope(t *testing.T) {
+	control, business := new(timedPipe), new(timedPipe)
+	a := &Association{}
+	a.ctx, a.cancel = context.WithCancel(t.Context())
+	defer a.cancel()
+	a.lanes[ControlLane] = &lane{raw: control}
+	a.lanes[BusinessLane] = &lane{raw: business}
+	if err := a.SetPeerTimeout(3 * time.Second); err != nil || control.timeout != 3*time.Second || business.timeout != 0 {
+		t.Fatal(err, control.timeout, business.timeout)
+	}
+	a.recovery = true
+	if err := a.SetPeerTimeout(time.Second); err != ErrDenied || control.timeout != 3*time.Second {
+		t.Fatal(err, control.timeout)
+	}
+	a.recovery = false
+	a.cancel()
+	if err := a.SetPeerTimeout(time.Second); err != ErrClosed || control.timeout != 3*time.Second {
+		t.Fatal(err, control.timeout)
+	}
+	left, right := configs(t)
+	x, _, err := pair(t, left, right)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = x.SetPeerTimeout(3 * time.Second); !errors.Is(err, errors.ErrUnsupported) || x.ctx.Err() != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestTLSAndCredit(t *testing.T) {
 	a, b := configs(t)
 	b.Credits = Credits{1, 2, 2}
