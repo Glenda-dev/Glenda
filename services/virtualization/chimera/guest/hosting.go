@@ -44,7 +44,7 @@ func bootHosted(p []uint64) bool {
 	machine = vm{ram: ram, cpus: 1, gate: p[9], capacity: p[10], readonly: p[11] != 0}
 	machine.kh = hosting{catalog: 1, backend: backend, event: 1, deadline: ^uint64(0)}
 	if machine.gate != 0 {
-		for i := range machine.devices {
+		for i := 0; i < tunnel; i++ {
 			if i != block || machine.capacity != 0 {
 				machine.devices[i] = device{binding: 1, state: 1, irqSeq: 1}
 			}
@@ -310,6 +310,9 @@ func (m *vm) control(req [64]byte, out []byte) int64 {
 				for i := range m.devices {
 					if m.devices[i].irq != 0 {
 						k.pending |= 2
+						if i >= tunnel {
+							k.pending |= 128
+						}
 					}
 				}
 			}

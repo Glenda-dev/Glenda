@@ -238,7 +238,11 @@ func (m *vm) pump(index, number int) {
 			used, ok = m.blockRequest()
 		} else {
 			var completed bool
-			used, completed, ok = m.streamRequest(index, number)
+			if index >= tunnel {
+				used, completed, ok = m.channelRequest(index, number)
+			} else {
+				used, completed, ok = m.streamRequest(index, number)
+			}
 			if ok && !completed {
 				m.releaseRequest(q, false)
 				return

@@ -253,6 +253,7 @@ def main():
                         help="functional tests only, use the fixed instruction clock and single-threaded TCG")
     parser.add_argument("--move-probe", action="store_true")
     parser.add_argument("--access-probe", action="store_true")
+    parser.add_argument("--channels", action="store_true")
     parser.add_argument("--tool", action="store_true")
     parser.add_argument("--placement", choices=("kernel", "user", "both"), default="kernel")
     parser.add_argument("--offline", action="store_true")
@@ -305,6 +306,10 @@ def main():
             parser.error("--move-probe requires Mach")
         policy = root/"etc/glenda/chimera.mode"
         policy.parent.mkdir(parents=True)
+        if any(image.get("exports", False) is not args.channels for image in images.values()):
+            parser.error("build both carriers with KHI_CHANNELS=1 exactly when --channels is selected")
+        if args.channels:
+            (policy.parent/"chimera.channels").write_text("probe-v1\n")
         if args.tool:
             subprocess.run([str(Path(__file__).resolve().parent.parent/"tool/build.sh"),str(root/"guest.elf")],check=True)
             (policy.parent/"chimera.client").write_text("tool-v2\n")
@@ -335,6 +340,12 @@ def main():
                         raise RuntimeError("incorrect functional timing configuration")
                     calls = markers(data, mode, workload, wrap, slow)
                     proof = evidence(data, mode, args.dev_slice)
+                    channel = b"GLENDA:KHR1 transport frames=5 tunnel=1 blocked=1 file=19 agent=20 closed=2"
+                    guest_done = b"KHI tunnel echoed KHR1 file closed program 1 exited"
+                    if (data.count(channel)!=int(args.channels) or data.count(guest_done)!=int(args.channels)
+                            or args.channels and data.index(guest_done)>data.index(channel)):
+                        raise RuntimeError("incomplete channel transport")
+                    proof["channels"] = args.channels
                     proof["clients"] = clients(data, (root/"guest.elf").read_bytes() if args.tool else None)
                     probe = b"GLENDA:RESOURCE virtual_volume=1 owners=2 versions=4 conflict=3 blocked=2 late=2 view=alive"
                     if data.count(probe)!=int(args.resource_probe):

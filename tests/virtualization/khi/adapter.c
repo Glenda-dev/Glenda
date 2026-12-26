@@ -372,6 +372,9 @@ static int cross_wrap(uint64_t *frame) {
 }
 #endif
 
+#ifdef KHI_CHANNELS
+#include "exports.h"
+#endif
 static int step(uint64_t *frame, uintptr_t ram, const void *block,
                 uint64_t size) {
   struct khi_event event;
@@ -396,6 +399,15 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
   if (phase == 14 && releasing < 134)
 #endif
     return free_records(frame);
+#ifdef KHI_CHANNELS
+#ifdef KHI_MACH
+  if ((phase == 16 || phase == 17) && which < 3 &&
+      !(phase == 16 && stage == 9 && which == 2))
+#else
+  if (phase == 14 && which < 3)
+#endif
+    return drive_exports(frame);
+#endif
   if (phase == 7 && pressure < 7)
     return full_ring(frame);
 #ifdef KHI_WRAP

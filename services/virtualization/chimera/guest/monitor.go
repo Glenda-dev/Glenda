@@ -36,7 +36,7 @@ type vm struct {
 	indirect, fault           bool
 	ram, cpus, gate, capacity uint64
 	readonly                  bool
-	devices                   [3]device
+	devices                   [6]device
 }
 
 var machine vm
@@ -80,6 +80,10 @@ func Dispatch(p []uint64) {
 		return
 	}
 	switch op {
+	case 12:
+		if !machine.installExports(p) {
+			return
+		}
 	case 11:
 		if !machine.consumeBells(p[2], p[3]) {
 			return
@@ -139,6 +143,9 @@ func Dispatch(p []uint64) {
 }
 
 func (m *vm) advertised(index int) uint64 {
+	if index >= tunnel {
+		return 0
+	}
 	switch index {
 	case block:
 		features := versionOne | 1<<9

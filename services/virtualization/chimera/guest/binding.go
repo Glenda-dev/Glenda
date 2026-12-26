@@ -13,6 +13,10 @@ func (m *vm) allowed(index int, addr, n uint64) bool {
 	if m.kh.backend == 0 {
 		return true
 	}
+	if index >= tunnel {
+		base := uint64(dataBase + tunnel*dataExtent + (index-tunnel)*channelExtent)
+		return index < len(m.devices) && addr >= base && n > 0 && addr+n <= base+channelExtent
+	}
 	base := uint64(dataBase + index*dataExtent)
 	return addr >= base && addr+n <= base+dataExtent
 }
@@ -24,7 +28,15 @@ func (m *vm) deviceNext(after uint64, out []byte) int64 {
 		if id <= after || d.binding == 0 || d.state == 5 {
 			continue
 		}
-		words(out, id, d.binding, uint64(3-index), 1)
+		if index >= tunnel {
+			kind := uint64(2)
+			if index == tunnel {
+				kind = 1
+			}
+			words(out, id, d.binding, kind, 3)
+		} else {
+			words(out, id, d.binding, uint64(3-index), 1)
+		}
 		store64(out[32:], uint64(queueCount(index)))
 		store64(out[40:], m.advertised(index))
 		break
@@ -33,7 +45,7 @@ func (m *vm) deviceNext(after uint64, out []byte) int64 {
 }
 
 func (m *vm) deviceCommand(op uint32, seq, id, gen, a, b, c, e uint64, out []byte) int64 {
-	if id == 0 || id > 3 {
+	if id == 0 || id > uint64(len(m.devices)) {
 		return -3
 	}
 	index := int(id - 1)
@@ -55,6 +67,13 @@ func (m *vm) deviceCommand(op uint32, seq, id, gen, a, b, c, e uint64, out []byt
 		store64(out, 1)
 		if a == 0 {
 			switch index {
+			case tunnel, files, agent:
+				store64(out[8:], 32)
+				limit := uint64(channelLimit)
+				if index == tunnel {
+					limit = 65536
+				}
+				words(out[16:], d.binding, 0, limit, limit)
 			case block:
 				store64(out[8:], 8)
 				store64(out[16:], m.capacity/512)
@@ -67,7 +86,7 @@ func (m *vm) deviceCommand(op uint32, seq, id, gen, a, b, c, e uint64, out []byt
 		if d.state != 1 {
 			return -5
 		}
-		if a&^m.advertised(index) != 0 || a&versionOne == 0 {
+		if a&^m.advertised(index) != 0 || index < tunnel && a&versionOne == 0 {
 			return -1
 		}
 		d.state = 2
@@ -103,6 +122,9 @@ func (m *vm) deviceCommand(op uint32, seq, id, gen, a, b, c, e uint64, out []byt
 			d.state = 3
 			d.status = 15
 		case 2, 3:
+			if index >= tunnel {
+				return -1
+			}
 			return m.deferReset(seq, id, a, out)
 		default:
 			return -2
@@ -125,7 +147,7 @@ func (m *vm) deviceCommand(op uint32, seq, id, gen, a, b, c, e uint64, out []byt
 }
 
 func (m *vm) notifyDevice(id, gen, index, qgen uint64) int64 {
-	if !m.kh.accepted || id == 0 || id > 3 {
+	if !m.kh.accepted || id == 0 || id > uint64(len(m.devices)) {
 		return -3
 	}
 	d := &m.devices[id-1]
@@ -152,5 +174,9 @@ func (m *vm) signal(d *device) {
 		return
 	}
 	d.irqSeq++
-	m.publish(2, true)
+	if d == &m.devices[tunnel] || d == &m.devices[files] || d == &m.devices[agent] {
+		m.publish(130, true)
+	} else {
+		m.publish(2, true)
+	}
 }

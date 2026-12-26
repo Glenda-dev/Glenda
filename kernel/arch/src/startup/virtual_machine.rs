@@ -5,6 +5,7 @@ mod external;
 mod guest_ram;
 mod hosted;
 mod manager;
+mod channels;
 use crate::machine::hypervisor::{self, Config};
 use glenda_core::carrier::{Hosted, HostedConfig};
 use spin::Once;
@@ -18,6 +19,7 @@ struct Devices {
     monitor: Service,
     volume: u64,
     serial_peer: bool,
+    exports:bool,
 }
 static DEVICES: Once<Devices> = Once::new();
 // The launch profile is synchronous and confined to the boot CPU. Gate
@@ -40,6 +42,7 @@ fn authorize(op: u64) -> bool {
         3..=5 => mask & 2 != 0,
         6 | 7 => mask & 4 != 0,
         8..=10 => mask == 7,
+        11|12=>mask==7 && DEVICES.get().is_some_and(|io|io.exports),
         _ => false,
     }
 }
@@ -117,6 +120,7 @@ extern "C" fn gate(h: u64, op: u64, addr: u64, n: u64, offset: u64, reserved: u6
             manager::capture(data);
             n
         }
+        11|12=>channels::transfer(op,offset,data),
         3..=7 if io.serial_peer => exchange(op, offset, data),
         3 | 4 if offset.checked_add(n).is_some_and(|end| end <= VOLUME_BYTES) => {
             // SAFETY: This range belongs only to the VM's private,
@@ -186,6 +190,11 @@ pub(super) fn run(
         Ok(_) => return Err("invalid management tool policy"),
         Err(_) => None,
     };
+    let exports=match root.get(b"etc/glenda/chimera.channels"){
+        Ok(b"probe-v1\n") if khi=>true,
+        Ok(_)=>return Err("invalid channel policy"),
+        Err(_)=>false,
+    };
     let ram_pa = ram.take(VM_BYTES, BIG)?;
     let direct = machine::DIRECT + ram_pa;
     let tables_pa = ram.take(hypervisor::RESERVE_BYTES, PAGE)?;
@@ -195,6 +204,7 @@ pub(super) fn run(
         monitor: service,
         volume,
         serial_peer,
+        exports,
     });
     let mut binding = if hosted {
         Some(Binding::prepare(boot, image, ram, ram_pa)?)
@@ -233,6 +243,11 @@ pub(super) fn run(
         service.call(&mut start)?;
         if start[0] != 0 {
             return Err("Chimera rejected boot configuration");
+        }
+        if exports{
+            let mut plan=[0;16];plan[0]=12;plan[2]=7;plan[3..6].copy_from_slice(&channels::GENERATIONS);
+            service.call(&mut plan)?;
+            if plan[0]!=0{return Err("channel installation")}
         }
         let entry = start[1];
         let rx_bytes = if khi { start[4] } else { 0 };
@@ -343,7 +358,8 @@ pub(super) fn run(
             }
         }
         if let Some((elf,pa))=client { management.tool(boot,elf,pa,tables,1)?; management.tool(boot,elf,pa,tables,2)?; }
-        if LIVE.swap(0, Ordering::AcqRel) != 7 || (1..=10).any(authorize) {
+        if exports {channels::finish()?;}
+        if LIVE.swap(0, Ordering::AcqRel) != 7 || (1..=12).any(authorize) {
             return Err("Chimera device retirement");
         }
         drop(device_lease.take().ok_or("missing Chimera lease")?);

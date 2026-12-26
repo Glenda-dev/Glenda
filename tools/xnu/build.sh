@@ -52,6 +52,7 @@ flags=("-ffile-prefix-map=$work=/xnu-khi" "-ffile-prefix-map=$src=/xnu" "-ffile-
     -DIMPORTANCE_INHERITANCE -DCONFIG_MEMORYSTATUS -DCONFIG_DEFERRED_RECLAIM
     -I"$work/inc" -Iosfmk -Ibsd -Iosfmk/libsa -Ilibkern -Ipexpert -Iiokit -IEXTERNAL_HEADERS
     -I. -include "$root/runtime/xnu/config.h" -O2)
+if [[ ${KHI_CHANNELS:-0} == 1 ]]; then flags+=(-DKHI_CHANNELS); fi
 sed -n '/^const struct page_table_level_info pmap_table_level_info_4k\[\] =/,/^};/p' \
     osfmk/arm/pmap/pmap.c > "$work/inc/geometry.inc"
 python3 "$root/tools/xnu/vm.py" "$work"
