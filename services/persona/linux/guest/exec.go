@@ -153,6 +153,7 @@ func (p *page) execveat(t *task, dir, pathname, argv, envp, flags uint64) int64 
 	if p.core(15, 1, 0, 0, 0) < 0 {
 		return -5
 	}
+	p.dropAIO(p[21], aioExec)
 	if p.cutViews(p[21], 0, userLimit) < 0 || !p.dropSiblings() {
 		return -5
 	}

@@ -1,0 +1,71 @@
+{
+  "aarch64": {
+    "arch": "aarch64",
+    "image": "10b3c0ef49f9a731dc4b7cf7597015afff5b281525ae3f78fbe01f74df3a5a88",
+    "manifest": "35b9d5e4b4cf9f6335d28f38c50a7a5f7cc86a1e77c51d0ea10c7146af1d19a9",
+    "base": "f4257aef43497c02801ac85014694b5665489119eeec6d797cadd3b46aa18bf2",
+    "binary": "97ae4d047a6b6ac1d4bee81115282952aeaeaddb4709bf06a8194749de581e4f",
+    "calls": {
+      "io_setup": 54,
+      "io_destroy": 4,
+      "io_submit": 10,
+      "io_cancel": 1,
+      "io_getevents": 9
+    },
+    "fsck": 0,
+    "status": "pass",
+    "waits": 4,
+    "interrupted": 2,
+    "exit_cleanup": 32,
+    "exec_cleanup": 16,
+    "serial": "832dc1d508ce7ab3b8f2d72b97b80fa54d343604df7d1ea71ffdcf583184832d",
+    "initial": "ddc160af250b69bcac2f9f71528af64e618014f9cb97d07e8ebc836f5ca27f04",
+    "final": "fd60a899baf4cad16e476a45bf5ef89a6156890cfe791a6722271d00461aa06c"
+  },
+  "riscv64": {
+    "arch": "riscv64",
+    "image": "10b3c0ef49f9a731dc4b7cf7597015afff5b281525ae3f78fbe01f74df3a5a88",
+    "manifest": "35b9d5e4b4cf9f6335d28f38c50a7a5f7cc86a1e77c51d0ea10c7146af1d19a9",
+    "base": "a8068d40918802b2c67377721a852ac2d432b86976c401b8204d7546f6b348f6",
+    "binary": "d9aac6cbc8851dda90de615c863b9e65bb0aee8b8704f489da405aab3bf94050",
+    "calls": {
+      "io_setup": 54,
+      "io_destroy": 4,
+      "io_submit": 10,
+      "io_cancel": 1,
+      "io_getevents": 9
+    },
+    "fsck": 0,
+    "status": "pass",
+    "waits": 3,
+    "interrupted": 2,
+    "exit_cleanup": 32,
+    "exec_cleanup": 16,
+    "serial": "353800bc7682eeb9d716f1e3abf9aef5c04373870ec82c08db035407215fe309",
+    "initial": "ad2c2211eafecedbd0f6f446deb72f54bc04da1cb360b87693d6133a31eae6e1",
+    "final": "9f25ed4b7817b5a6a39c40b91497a1f90d8d7e8a23354e5fe2f06143c92fcca2"
+  },
+  "x86_64": {
+    "arch": "x86_64",
+    "image": "10b3c0ef49f9a731dc4b7cf7597015afff5b281525ae3f78fbe01f74df3a5a88",
+    "manifest": "35b9d5e4b4cf9f6335d28f38c50a7a5f7cc86a1e77c51d0ea10c7146af1d19a9",
+    "base": "09e9ba5ba8dc6d7cec89fb6917b5789a86d0b0d974493b941b3f3734b071ccba",
+    "binary": "64a9ad7c7cae5f2f5afc53d532bffff81d35ef9e71516982c9f09b28331bc81f",
+    "calls": {
+      "io_setup": 54,
+      "io_destroy": 4,
+      "io_submit": 10,
+      "io_cancel": 1,
+      "io_getevents": 9
+    },
+    "fsck": 0,
+    "status": "pass",
+    "waits": 4,
+    "interrupted": 2,
+    "exit_cleanup": 32,
+    "exec_cleanup": 16,
+    "serial": "a83178cefafe4f62882dd2d1726a4898ea8ee36812af9b7cfccb3089a7e02908",
+    "initial": "52d19c9f773abad140098bb34bede98aaa974a2bf153465858054c22b0207f74",
+    "final": "802de7a76f23df0ca923417841090046ed608d2dd2746774fa7a5a897e43dda7"
+  }
+}

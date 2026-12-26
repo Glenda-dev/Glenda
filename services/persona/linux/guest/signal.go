@@ -85,13 +85,19 @@ func (p *page) signalFrame(t *task, sig, sender, fault uint64, info *syscallTrap
 	// register file can restart after the handler where SA_RESTART applies.
 	if t.blocked {
 		p.interruptWait(t)
-		if act[1]&0x10000000 == 0 || t.waitnr == 73 || t.waitnr == 72 || t.waitnr == 101 || t.waitnr == 115 || t.waitnr == 133 || t.waitnr == 22 || t.waitnr == x86Legacy+7 || t.waitnr == x86Legacy+23 || t.waitnr == x86Legacy+34 {
+		if act[1]&0x10000000 == 0 || t.waitnr == 4 || t.waitnr == 73 || t.waitnr == 72 || t.waitnr == 101 || t.waitnr == 115 || t.waitnr == 133 || t.waitnr == 22 || t.waitnr == x86Legacy+7 || t.waitnr == x86Legacy+23 || t.waitnr == x86Legacy+34 {
 			if p[1] == 62 {
 				p[64] += 2
 			} else {
 				p[64] += 4
 			}
 			p[p.argreg()] = ^uint64(3)
+			if t.waitnr == 4 {
+				if t.aioDone != 0 {
+					p[p.argreg()] = t.aioDone
+				}
+				t.aioWait, t.aioDone = 0, 0
+			}
 			t.deadline = 0
 		}
 		t.blocked = false

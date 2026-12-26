@@ -149,6 +149,10 @@ done
 python3 -B tests/apps/web_summary.py "$OUT/aarch64" "$OUT/riscv64" "$OUT/x86_64"
 ```
 
+### nginx 文件 AIO
+
+[文件 AIO 回归](aio.md)在三种架构分别验证了 Linux 原始接口，以及原厂 nginx 的 sendfile 和 AIO 响应。每轮用完整请求和非对齐范围请求核对 389,168 字节，并检查 worker 退出后回收的完成队列。
+
 ## Node.js 的执行模式与计数器
 
 Node.js 26.15.1-r0 的测试启动同一进程内的回环 HTTP 服务器，使用四个独立连接并发请求不同路径，逐个核对状态码和响应正文，关闭服务器并检查进程正常退出。复核时使用原版 Alpine 包和显式 `--jitless`。成功摘要中的 `node_mode` 记录执行模式。

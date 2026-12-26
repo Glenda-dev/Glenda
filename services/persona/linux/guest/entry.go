@@ -84,6 +84,7 @@ type task struct {
 	exitCode                                                       uint64
 	futexAddr, futexMask                                           uint64
 	awoken, futexShared                                            bool
+	aioWait, aioDone                                               uint64
 	childEpoch, waitTarget, waitFlags, ioCount                     uint64
 	name                                                           [16]byte
 	capBound                                                       uint64

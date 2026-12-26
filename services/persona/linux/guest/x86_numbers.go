@@ -2,7 +2,7 @@ package guest
 
 // Linux x86-64 syscall numbers (asm/unistd_64.h) mapped by name to the
 // asm-generic numbers used internally by the persona. Zero is a hole:
-// io_setup (generic 0) is not supported. Legacy x86 calls with different
+// io_setup (generic 0) needs an explicit mapping. Legacy calls with different
 // signatures are translated explicitly before this lookup.
 var x86Numbers = [...]uint16{
 	0:   63,  // read
@@ -286,6 +286,9 @@ var x86Numbers = [...]uint16{
 }
 
 func x86Number(n uint64) uint64 {
+	if n == 206 { // io_setup
+		return 0
+	}
 	if n < uint64(len(x86Numbers)) && x86Numbers[n] != 0 {
 		return uint64(x86Numbers[n])
 	}

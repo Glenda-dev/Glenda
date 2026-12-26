@@ -120,6 +120,8 @@ func (p *page) sigmask(t *task, how, set, old, size uint64) int64 {
 
 func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 	switch n {
+	case 0, 1, 2, 3, 4:
+		return p.aio(t, n, a, b, c, d, e)
 	case 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 33, 34, 35, 36, 37, 38, 43, 44, 45, 48, 50, 52, 53, 54, 55, 78, 79, 80, 88, 276, 291, 439, 452:
 		return p.fsops(n, a, b, c, d, e, f)
 	case 17:

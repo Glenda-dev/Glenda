@@ -1,8 +1,13 @@
 #!/bin/sh
 set -eu
 rm -f /tmp/static.access /tmp/static.error /tmp/static.bin /run/static.pid
-nginx -t -c /root/nginx_static.conf
-nginx -g 'daemon off;' -c /root/nginx_static.conf &
+case "${1-static}" in
+    static|aio) mode=${1-static} ;;
+    *) exit 2 ;;
+esac
+conf="/root/nginx_${mode}.conf"
+nginx -t -c "$conf"
+nginx -g 'daemon off;' -c "$conf" &
 master=$!
 cleanup() {
     kill -TERM "$master" 2>/dev/null || true
@@ -20,4 +25,4 @@ kill -QUIT "$master"
 wait "$master"
 trap - EXIT
 cat /tmp/static.error
-echo nginx-static-ok
+echo "nginx-$mode-ok"

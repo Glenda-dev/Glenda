@@ -18,7 +18,7 @@ ARCHES = ("aarch64", "riscv64", "x86_64")
 GROUPS = {"web": ["python3", "nginx"], "node": ["nodejs"]}
 
 
-def run(base, image, arch, group, nginx_static=False):
+def run(base, image, arch, group, nginx_static=False, nginx_aio=False):
     dest = base / group / arch
     dest.parent.mkdir(parents=True, exist_ok=True)
     require(not dest.exists(), "use a fresh output directory")
@@ -31,6 +31,8 @@ def run(base, image, arch, group, nginx_static=False):
                 cmd.append("--jitless")
             elif nginx_static:
                 cmd.append("--nginx-static")
+                if nginx_aio:
+                    cmd.append("--nginx-aio")
         elif group == "openssh":
             cmd = [HERE.parent / "ssh/openssh.py", arch, "--output", dest]
         else:
@@ -48,7 +50,7 @@ def run(base, image, arch, group, nginx_static=False):
                 shutil.copytree(work, dest, ignore=shutil.ignore_patterns("*.ext4"))
 
 
-def replay(base, image, revision, nginx_static=False):
+def replay(base, image, revision, nginx_static=False, nginx_aio=False):
     sha = digest(image / "glenda.img")
     command = [sys.executable, "-B", HERE.parent / "ssh/summarize.py", base,
                "--image", image, "--revision", revision]
@@ -81,6 +83,7 @@ def replay(base, image, revision, nginx_static=False):
                 require(record["node_mode"] == "jitless", "node mode")
             else:
                 require(("nginx_static" in record) == nginx_static, "wrong static HTTP test selection")
+                require(("nginx_aio" in record) == nginx_aio, "wrong AIO test selection")
             item["workloads"].append(record)
     return result
 
@@ -94,7 +97,11 @@ if __name__ == "__main__":
     parser.add_argument("--replay", action="store_true")
     parser.add_argument("--nginx-static", action="store_true",
                         help="require paced full, range and conditional HTTP responses before and after reboot")
+    parser.add_argument("--nginx-aio", action="store_true",
+                        help="also require file AIO in both nginx boots (requires --nginx-static)")
     args = parser.parse_args()
+    if args.nginx_aio and not args.nginx_static:
+        parser.error("--nginx-aio requires --nginx-static")
     require(re.fullmatch("[0-9a-f]{40}", args.revision), "full source revision required")
     if not args.replay:
         args.base.mkdir(parents=True, exist_ok=False)
@@ -102,11 +109,11 @@ if __name__ == "__main__":
         for arch in ARCHES:
             for group in (*GROUPS, "openssh", "abi"):
                 try:
-                    run(args.base, args.image, arch, group, args.nginx_static)
+                    run(args.base, args.image, arch, group, args.nginx_static, args.nginx_aio)
                 except subprocess.CalledProcessError:
                     failures.append((arch, group))
         require(not failures, f"failed runs {failures}")
-    result = replay(args.base, args.image, args.revision, args.nginx_static)
+    result = replay(args.base, args.image, args.revision, args.nginx_static, args.nginx_aio)
     if args.replay:
         print(json.dumps(result, indent=2))
     else:

@@ -9,6 +9,67 @@ from run import TRACE, digest, require
 from console import PLATFORMS, check_fixture_fsck, clean, command_interval
 
 
+AIO_COMMAND = 'sh /root/nginx_static.sh aio'
+
+
+def aio_evidence(arch, inputs, raw):
+    from nginx_static import SIZE, PART
+    text, result = command_interval(inputs, raw, AIO_COMMAND)
+    lines = text[:result.start()].splitlines()
+    require(result[1] == '0' and lines.count('nginx-static-responses-ok') == 1 and
+            lines.count('nginx-aio-ok') == 1, 'missing AIO HTTP results')
+    i, = [i for i, row in enumerate(inputs) if row['data'].startswith(AIO_COMMAND + ';')]
+    start = inputs[i]['offset']
+    end = inputs[i+1]['offset'] if i+1 < len(inputs) else len(raw)
+    setup, destroy, submit, getevents, sendfile = ((206, 207, 209, 208, 40) if arch == 'x86_64'
+                                                  else (0, 1, 2, 4, 71))
+    worker = ctx = None
+    submitted = completed = reads = file_bytes = 0
+    pending = destroyed = released = exited = False
+    for m in TRACE.finditer(raw, start, end):
+        slot, nr = int(m[1]), int(m[2])
+        first, second, rc = (int(m[j], 16) for j in (3, 4, 5))
+        if nr == sendfile and first > 2:
+            raise RuntimeError('unexpected sendfile during AIO')
+        if nr == setup:
+            require(worker is None and first == 32 and second and rc == 0, 'nginx io_setup')
+            worker = slot
+        if nr == 1003 and slot == worker:
+            require((destroyed or released) and not exited and second == 0, 'unclean nginx worker exit')
+            exited = True
+        if nr == 1004:
+            raise RuntimeError('missed AIO eventfd notification')
+        if nr not in (submit, getevents, destroy, 1005, 1006):
+            continue
+        require(slot == worker and first and not (destroyed or released), 'wrong AIO worker or lifetime')
+        if ctx is None:
+            ctx = first
+        require(ctx == first, 'wrong AIO context')
+        if nr == 1006:  # Completed buffered request, before io_submit returns
+            require(not pending and second == 0 and 0 < rc <= SIZE, 'nginx file read')
+            file_bytes += rc
+            pending = True
+        elif nr == submit:
+            require(pending and second == rc == 1, 'nginx io_submit')
+            pending = False
+            submitted += 1
+        elif nr == getevents:
+            require(not pending and second == 1 and 0 < rc <= submitted - completed, 'nginx io_getevents')
+            completed += rc
+            reads += 1
+        elif nr == 1005:  # Process exit released an empty queue
+            require(rc == 1 and second == 0 and submitted == completed, 'nginx AIO exit cleanup')
+            released = True
+        else:
+            require(rc == 0 and submitted == completed, 'nginx io_destroy')
+            destroyed = True
+    require(submitted >= 2 and completed == submitted, 'missing nginx AIO completions')
+    require(exited and not pending and file_bytes == SIZE + PART, 'incomplete nginx file AIO')
+    return dict(io_setup=1, depth=32, io_submit=submitted, io_getevents=reads,
+                completed=completed, pread_bytes=file_bytes, io_destroy=int(destroyed),
+                released_on_exit=int(released))
+
+
 def static_evidence(arch, inputs, raw):
     from nginx_static import SIZE, PART
     command = 'sh /root/nginx_static.sh'
@@ -87,6 +148,15 @@ def summarize(directory, seen=None):
                         and 'nginx-static-ok' in c['output'].splitlines() for c in calls) == 1 and
                     data['nginx_static'][phase] == proof, 'static evidence mismatch')
             summary.setdefault('nginx_static', {})[phase] = proof
+        aio_run = any(row['data'].startswith(AIO_COMMAND + ';') for row in inputs)
+        require(aio_run == ('nginx_aio' in data), 'AIO workload mismatch')
+        if aio_run:
+            proof = aio_evidence(arch, inputs, raw)
+            require(static_run and data[phase + '_tests']['nginx_aio'] == 'pass' and
+                    sum(c['command'] == AIO_COMMAND and c['exit'] == 0
+                        and 'nginx-aio-ok' in c['output'].splitlines() for c in calls) == 1 and
+                    data['nginx_aio'][phase] == proof, 'AIO evidence mismatch')
+            summary.setdefault('nginx_aio', {})[phase] = proof
         enosys = data[phase + "_enosys"]
         require(b"GLENDA:FLUSH status=0" in raw and raw.count(b"GLENDA:ENVIRONMENT_REAPED") == 1
                 and not re.search(rb"GLENDA:(?:FAIL|DENIED|BLOCK_ERROR|STOP_FAILED|FLUSH(?! status=0\s))",

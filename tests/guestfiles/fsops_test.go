@@ -24,6 +24,7 @@ type harness struct {
 	directoryResult         uint64
 	linux, files, vfs, ext4 [512]uint64
 	memory                  [65536]byte
+	now                     uint64
 	marks                   [8192]byte
 	disk, loan              []byte
 	t                       *testing.T
@@ -38,6 +39,10 @@ func gate(g, h, op, a, b, c, d uint64) uint64 {
 		return 0
 	}
 	if h == 0 && g == 1 {
+		if op == 7 {
+			s.now++
+			return s.now
+		}
 		if op == 11 {
 			return 0
 		}
@@ -103,6 +108,7 @@ func gate(g, h, op, a, b, c, d uint64) uint64 {
 // Independent Linux UAPI numbers for the asm-generic calls in this suite.
 // Don't use the persona's decoder to construct its own test inputs.
 var amd64FSNumbers = map[uint64]uint64{
+	0: 206, 1: 207, 2: 209, 3: 210, 4: 208, 19: 290,
 	5: 188, 8: 191, 10: 193, 11: 194, 16: 199, 23: 32,
 	33: 259, 34: 258, 35: 263, 36: 266, 37: 265, 38: 264, 39: 166, 40: 165,
 	43: 137, 44: 138, 45: 76, 46: 77, 48: 269, 52: 91, 53: 268, 54: 260,
@@ -236,6 +242,7 @@ func TestFSOps(t *testing.T) {
 			s.check(0, 34, cwd, dir, 0755)
 			s.check(0, 33, cwd, file, 0100644, 0)
 			s.check(3, 56, cwd, file, 2, 0)
+			s.checkAIO()
 			s.check(0, 46, 3, 37)
 			s.check(0, 80, 3, out)
 			u64 := func(i int) uint64 { return binary.LittleEndian.Uint64(s.memory[out+i:]) }

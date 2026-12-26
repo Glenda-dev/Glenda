@@ -36,7 +36,7 @@ var waiting, changedIO uint64
 // Only registrations already present at publication need an early probe.
 func notifyIO(n uint64) {
 	switch n {
-	case 24, 25, 29, 57, 63, 64, 65, 66, 68, 70, 71, 74, 76, 129, 130, 131, 286, 287, 202, 203, 206, 207, 210, 211, 212, 221, 242, 243, 269:
+	case 2, 24, 25, 29, 57, 63, 64, 65, 66, 68, 70, 71, 74, 76, 129, 130, 131, 286, 287, 202, 203, 206, 207, 210, 211, 212, 221, 242, 243, 269:
 		changedIO |= waiting
 	}
 }
@@ -283,6 +283,18 @@ func (p *page) filterWaits(mask, pending, epoch uint64) (uint64, uint64) {
 		}
 		t := &tasks[i]
 		switch t.waitnr {
+		case 4: // io_getevents: a completion or destruction wakes the waiter.
+			owner := t.leader
+			if owner == 0 {
+				owner = i
+			}
+			ctx := findAIO(owner, t.aioWait)
+			if ctx == nil || ctx.count != 0 {
+				continue
+			}
+			if t.deadline != 0 {
+				sleeping = true
+			}
 		case 101, 115:
 			sleeping = true
 		case 98:

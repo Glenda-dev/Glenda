@@ -111,6 +111,7 @@ func (p *page) clone(t *task, flags, stack, ptid, tls, ctid uint64) int64 {
 	child := &tasks[slot]
 	*child = *t
 	child.usage = accounting{}
+	child.aioWait, child.aioDone = 0, 0
 	child.leader, child.tgid = owner, 0
 	child.futexAddr, child.futexMask, child.awoken = 0, 0, false
 	child.exiting, child.blocked, child.waitnr = false, false, 0
@@ -149,6 +150,7 @@ func (p *page) exit(t *task, status uint64) uint64 {
 		return ^uint64(4)
 	}
 	p.abandonWait(t)
+	p.dropAIO(p[21], aioExit)
 	p.trace(1003, p[22], status, p[64])
 	if t.clearTid != 0 {
 		p.set(0, 0)
@@ -176,6 +178,7 @@ func (p *page) exit(t *task, status uint64) uint64 {
 			}
 			if tasks[i].active {
 				p.abandonWait(&tasks[i])
+				p.dropAIO(i, aioExit)
 				if p.syncViews(i, 0, userLimit) < 0 || p.cutViews(i, 0, userLimit) < 0 {
 					return ^uint64(4)
 				}

@@ -8,7 +8,7 @@ import subprocess as sp
 import tempfile
 
 from run import Guest, TRACE, command, install, prepare_layer, require, digest, ApplicationFailure
-from web_summary import static_evidence
+from web_summary import AIO_COMMAND, aio_evidence, static_evidence
 
 HERE = Path(__file__).resolve().parent
 
@@ -21,6 +21,13 @@ def trial(args, disk, report):
             name = 'nginx_static.' + ext
             extras['/root/' + name] = HERE / name
         report['nginx_static'] = {}
+        if args.nginx_aio:
+            config = (HERE / 'nginx_static.conf').read_text()
+            require(config.count('sendfile on;') == 1, 'unexpected sendfile configuration')
+            aio = disk.parent / 'nginx_aio.conf'
+            aio.write_text(config.replace('sendfile on;', 'sendfile off;\n    aio on;'))
+            extras['/root/nginx_aio.conf'] = aio
+            report['nginx_aio'] = {}
     if args.trace:
         trace = disk.parent / 'trace'
         trace.write_text('all\n')
@@ -61,6 +68,13 @@ def trial(args, disk, report):
                 except ApplicationFailure as error:
                     status['nginx_static'] = 'fail'
                     print(error, flush=True)
+                if args.nginx_aio:
+                    try:
+                        command(g, AIO_COMMAND, 'nginx-aio-ok', timeout=180)
+                        status['nginx_aio'] = 'pass'
+                    except ApplicationFailure as error:
+                        status['nginx_aio'] = 'fail'
+                        print(error, flush=True)
             command(g, "sync")
             g.expect("/ # ")
             g.send("exit 0")
@@ -77,8 +91,10 @@ def trial(args, disk, report):
         if 'fail' in status.values() or report['install']:
             raise RuntimeError("application test failure")
         if args.nginx_static:
-            report['nginx_static'][phase] = static_evidence(
-                args.arch, json.loads((out / 'input.json').read_text()), g.serial)
+            inputs = json.loads((out / 'input.json').read_text())
+            report['nginx_static'][phase] = static_evidence(args.arch, inputs, g.serial)
+            if args.nginx_aio:
+                report['nginx_aio'][phase] = aio_evidence(args.arch, inputs, g.serial)
     report['status'] = 'pass'
 
 
@@ -93,7 +109,11 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--nginx-static', action='store_true',
                         help='also verify nginx sendfile with paced Python clients (requires --trace)')
+    parser.add_argument('--nginx-aio', action='store_true',
+                        help='also require nginx file AIO on the same HTTP workload (requires --nginx-static)')
     args = parser.parse_args()
+    if args.nginx_aio and not args.nginx_static:
+        parser.error('--nginx-aio requires --nginx-static')
     if args.nginx_static and (not args.trace or sorted(args.apps) != ['nginx', 'python3'] or args.jitless):
         parser.error('--nginx-static requires --trace and exactly python3 and nginx')
     args.output.mkdir(parents=True, exist_ok=False)
