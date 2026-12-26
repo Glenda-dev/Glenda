@@ -12,6 +12,10 @@ import time
 
 from media import PLATFORMS, TARGET, check, firmware, media_arches, read
 
+# The diagnostic compiler and assembly bridges have three target ABIs.
+# The Linux system image can independently include LoongArch64.
+DIAGNOSTIC_ARCHES = frozenset(("aarch64", "riscv64", "x86_64"))
+
 LEGACY = (
     "GLENDA:GO_RUNTIME_CHECK", "GLENDA:APPROVED",
     "GLENDA:GO_IMMEDIATE result=42", "GLENDA:GO_SUSPEND frames=2 unload=busy",
@@ -21,7 +25,7 @@ LEGACY = (
 )
 
 
-VERSION = 20
+VERSION = 21
 SCHEMA = f"glenda-go-runtime-v{VERSION}"
 RETIRE = re.compile(r"GLENDA:GO_RETIRE generation=([0-9]+) tables=([0-9]+) scrubbed=([0-9]+)")
 TRANSFER = "GLENDA:GO_TRANSFER tasks=2 stacks=2 guards=3 tls=2 replies=1 ack=1"
@@ -218,9 +222,14 @@ def loaded_events():
                 yield next(loads)
 
 
-MARKERS = tuple(loaded_events())
+V20 = tuple(loaded_events())
+KHANDLE = ("GLENDA:NATIVE_KHANDLE owners=2 copies=2 restricted=1 evicted=1 closed=1 "
+           "reused=1 foreign=denied independent=1 drained=1")
+OWNER_END = V20.index(OWNER[1]) + 1
+MARKERS = V20[:OWNER_END] + (KHANDLE,) + V20[OWNER_END:]
 EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: V10,
-          11: V11, 12: V12, 13: V13, 14: V14, 15: V15, 16: V16, 17: V17, 18: V18, 19: V19, 20: MARKERS}
+          11: V11, 12: V12, 13: V13, 14: V14, 15: V15, 16: V16, 17: V17, 18: V18, 19: V19,
+          20: V20, 21: MARKERS}
 
 
 def progress(line, previous, clock, owner):
@@ -320,7 +329,7 @@ def inspect(target, *, version=VERSION, release=False):
     image = target / "image/glenda-go-diagnostic" / profile / "universal"
     disk = image / "glenda.img"
     arches = media_arches(image)
-    check(set(arches) == set(PLATFORMS), "expected three diagnostic slices")
+    check(set(arches) == DIAGNOSTIC_ARCHES, "expected three diagnostic slices")
     slices = json.loads((image / "slices.json").read_bytes())
     raw = read(disk, "Glenda/boot.index")
     catalog = json.loads(raw)
@@ -358,6 +367,7 @@ def verify(serial, arch, index, *, version=VERSION, slices=None):
     lines = serial.decode(errors="replace").splitlines()
     check(not any(line.startswith(("GLENDA:FAIL", "GLENDA:FAULT", "GLENDA:EXCEPTION",
                                    "GLENDA:CARRIER_TIMEOUT", "GLENDA:CARRIER_INVARIANT",
+                                   "GLENDA:CARRIER_CLOCK", "GLENDA:CARRIER_WINDOW",
                                    "GLENDA:RESIDENT", "GLENDA:CHAIN")) for line in lines), "diagnostic fault")
     check(sum(line.endswith(" cpus=1") for line in lines) == 1, "wrong CPU count")
     seen, metrics = [], []
@@ -492,7 +502,7 @@ def review(directory, evidence, *, version=VERSION):
     check(set(report) == set(expected) | {"boots", "markers"} and
           all(report[k] == v for k, v in expected.items()), "different diagnostic image or version")
     check(tuple(report["markers"]) == EVENTS[version]
-          and set(report["boots"]) == set(PLATFORMS), "incomplete diagnostic matrix")
+          and set(report["boots"]) == DIAGNOSTIC_ARCHES, "incomplete diagnostic matrix")
     for arch, result in report["boots"].items():
         serial = (directory / f"{arch}.log").read_bytes()
         check(result["serial_sha256"] == digest(serial) and result["cpus"] == 1

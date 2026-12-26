@@ -5,7 +5,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from go_runtime import SLICE, boot, digest, members
+from go_runtime import DIAGNOSTIC_ARCHES, SLICE, boot, digest, members
 from media import PLATFORMS, TARGET, check, media_arches, read
 
 ROLES = tuple("go-chain-" + suffix for suffix in "abcd")
@@ -40,7 +40,7 @@ def inspect(target, schema=SCHEMA, *, release=False):
     image = target / "image/glenda-go-chain-diagnostic" / profile / "universal"
     disk = image / "glenda.img"
     arches = media_arches(image)
-    check(set(arches) == set(PLATFORMS), "incomplete architecture matrix")
+    check(set(arches) == DIAGNOSTIC_ARCHES, "incomplete architecture matrix")
     raw = read(disk, "Glenda/boot.index")
     catalog = json.loads(raw)
     check("bindings" not in catalog and len(catalog["modules"]) == 4, "chain catalog")
@@ -122,6 +122,7 @@ def verify(serial, arch, index, *, schema=SCHEMA):
             lines[i] = match.group(1)
     check(sum(line.endswith(" cpus=1") for line in lines) == 1, "wrong CPU count")
     prefixes = ("GLENDA:NATIVE_", "GLENDA:CARRIER_INVARIANT", "GLENDA:CARRIER_TIMEOUT",
+                "GLENDA:CARRIER_CLOCK", "GLENDA:CARRIER_WINDOW",
                 "GLENDA:WATCH_", "GLENDA:NOTIFY_", "GLENDA:PROGRESS_", "GLENDA:WAIT_EXPIRED",
                 "GLENDA:CHAIN", "GLENDA:GO_", "GLENDA:UNLOAD", "GLENDA:MODULE", "GLENDA:FAIL",
                 "GLENDA:FAULT", "GLENDA:EXCEPTION", "GLENDA:RESIDENT")
@@ -132,7 +133,7 @@ def verify(serial, arch, index, *, schema=SCHEMA):
 def review(directory, evidence):
     report = json.loads((directory / "chain.json").read_bytes())
     boots = report.pop("boots")
-    check(report == evidence and set(boots) == set(PLATFORMS), "different chain build")
+    check(report == evidence and set(boots) == DIAGNOSTIC_ARCHES, "different chain build")
     for arch, summary in boots.items():
         serial = (directory / f"{arch}.log").read_bytes()
         check(summary["serial_sha256"] == digest(serial) and summary["cpus"] == 1

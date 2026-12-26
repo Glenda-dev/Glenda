@@ -201,17 +201,31 @@ v16 在 v9 的三轮之后复用同一 0608 绑定，接纳上限从三笔增至
 
 第三轮从 ARM64 起完整重试。以首轮的切片记录和清单中的 release 镜像、索引、模块摘要为基准，用 v20 的 `review` 离线复核第一轮和第三轮。两轮各架构均通过事件顺序、串口摘要、38 次许可和 10 组计时比对。报告中的 `esp_sha256` 由验证器对整个 `glenda.img` 计算，对应清单的 `images.go_runtime.disk`。第三轮通过仍不能确定第二轮超时的原因或排除复发。
 
-#### 复建 v16 至 v20
+### 跨载体的任务句柄与时钟边界（v21）
 
-在具备离线依赖、LLGo 工具和三架构固件的仓库根目录执行。默认以 `git archive ad0dc1b` 为基线，从引入 [v20 清单](load-v20.json) 的提交恢复清单中五个文件。清单尚未提交时使用工作区中通过摘要核对的文件。复建历史版本时将 `version` 改为 19、18、17 或 16，保留相应的历史基线与覆盖文件。CPU 编号沿用实测宿主配置。v19 初始编译使用 35–37，随后收紧至 35–36。下方的普通引导统一使用 37，可按宿主条件调整。
+[逐次记录](load-v21.json)固定基线 acde82b、16 份覆盖文件、908 份常规文件的整树摘要、三张 ESP 和九次引导。ARM64、RV64、AMD64 均以单 vCPU、2 GiB、TCG 运行，宿主同时进行系统自举。每个架构的 Receive 路径都实际完成 38 个原生时间片、16 次退出与十组计时。四模块调用链和普通启动均单独核验。旧版证据用 `--legacy-v20 --review` 显式回放。发布态 Linux 的四架构集合与拥有三个汇编桥的独立 Go 诊断集合分别校验。
 
-v18 至 v20 构建期间使用仓库已有的开发签名目录，下面的命令在构建结束后移除临时链接。v16 和 v17 在隔离目录单独生成开发密钥。更换密钥后，核对新构建与自身报告的一致性，磁盘和内核摘要可能变化。
+引导期 [KHandle 验证](../../kernel/arch/src/leaf/receive/khandle.rs)使用两个任务各自的句柄空间。端点权能在 M1、M2 和 M1 间随任务转移，每次复制仅授予所需权限。覆盖在等待期间保留租约、缓存淘汰、关闭、同槽复用、旧代及外部空间拒绝和最终清空。每次仅允许一个完整的 `GLENDA:NATIVE_KHANDLE` 记录。这条路径仍限于引导诊断中的标量端点，尚未验证并发 GC、完整对象类别和通用终结器。
+
+| 架构 | 同时等待 16 项，每秒完成数，两代 | p50（微秒） | p99（毫秒） |
+| --- | --- | --- | --- |
+| ARM64 | 8375 / 8258 | 169.18 / 168.19 | 9.30 / 9.32 |
+| RV64 | 7312 / 7439 | 195.00 / 196.20 | 9.35 / 9.32 |
+| AMD64 | 12146 / 12900 | 109.65 / 108.75 | 9.34 / 9.26 |
+
+早期复跑出现过 ARM64 时间片超额。现在先结算旧时间窗，再发布新的墙钟截止时间。AMD64 同时处理屏蔽本地 APIC 定时器与过期中断到达的竞争，只有确认到期且没有等待处理的中断才使用过期路径。诊断验证器拒绝 `CARRIER_CLOCK` 和 `CARRIER_WINDOW` 错误标记。保留原先的时间上限，单次九次引导全过仍不能排除宿主抢占下的偶发长尾。
+
+#### 复建 v16 至 v21
+
+在具备离线依赖、LLGo 工具和三架构固件的仓库根目录执行。默认以 `git archive acde82b` 为基线，从引入 [v21 清单](load-v21.json) 的提交恢复清单中十六个文件。清单尚未提交时使用工作区中通过摘要核对的文件。复建历史版本时将 `version` 改为 20、19、18、17 或 16，保留相应的历史基线与覆盖文件。CPU 编号沿用实测宿主配置。v19 初始编译使用 35–37，随后收紧至 35–36。下方的普通引导统一使用 37，可按宿主条件调整。
+
+v18 至 v21 构建期间使用仓库已有的开发签名目录，下面的命令在构建结束后移除临时链接。v16 和 v17 在隔离目录单独生成开发密钥。更换密钥后，核对新构建与自身报告的一致性，磁盘和内核摘要可能变化。
 
 ```bash
 set -eo pipefail
 umask 077
 repo=$PWD
-version=20
+version=21
 work=$(mktemp -d "$repo/target/v$version.XXXXXXXX")
 build_cpus=34-37
 export CARGO_BUILD_JOBS=3
@@ -234,6 +248,13 @@ case "$version" in
         overlay=$(git log -1 --diff-filter=A --format=%H -- "$manifest")
         export GOMEMLIMIT=720MiB CARGO_BUILD_JOBS=2
         build_cpus=35-37
+        ;;
+    21)
+        manifest=docs/implementation/load-v21.json
+        base=acde82b
+        overlay=$(git log -1 --diff-filter=A --format=%H -- "$manifest")
+        export GOMEMLIMIT=500MiB CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0
+        build_cpus=34-36
         ;;
     20)
         manifest=docs/implementation/load-v20.json
@@ -265,7 +286,7 @@ for name, expected in data["sources"].items():
 if data["version"] >= 18:
     work = pathlib.Path(sys.argv[2])
     paths = sorted(p.relative_to(work).as_posix() for p in work.rglob("*") if p.is_file() and not p.is_symlink())
-    assert len(paths) == data["tree_files"] and len(data["sources"]) == (5 if data["version"] == 20 else 7)
+    assert len(paths) == data["tree_files"] and len(data["sources"]) == {18: 7, 19: 7, 20: 5, 21: 16}[data["version"]]
     rows = "".join(f"{hashlib.sha256((work / p).read_bytes()).hexdigest()}  {p}\n" for p in paths)
     assert hashlib.sha256(rows.encode()).hexdigest() == data["tree_manifest_sha256"]
 PY
@@ -740,7 +761,7 @@ v8 以 `f984744` 为隔离基线，包含 AMD64 新 Invoke 约定和 AP 启动�
 | G5 | 单核诊断已验证局部暂停时的 Go 选线程和页、耗尽拒绝与恢复。v11 另验证策略线程独立计费及本期拒绝，v12 验证 0419 排空与共享票据。完整窗口、全系统 STW 和生产分配器尚未验收。 |
 | G6 | 同次启动 16 轮装卸，检查页表高水位、整区清零、入口注销和旧代凭据。v19 在任务全部退出后分别保留 Receive 布局读者或回调，验证单类登记足以阻止退役。尚缺通用回调、并发类型读者及长期压力验证。 |
 | G7 | 已测单载体即时、单次挂起和小堆全停顿。v20 实测八次反复挂起与十六项同时等待的延迟和吞吐。尚缺深链、更大规模等待、多载体调度及生产负载验收。 |
-| G8 | 标量端点的 Rust 授权、缓存淘汰及外部空间拒绝。尚缺跨 M、并发 GC 与完整对象类别。 |
+| G8 | v21 已测两个任务跨 M 的标量端点授权、复制、缓存淘汰、关闭和复用、外部空间拒绝。尚缺并发 GC 与完整对象类别。 |
 | G9 | 两个签名实例使用真实 040A 线程和独占 0608 绑定单核分派。已测同槽四轮，包括早到结果、领取前取消和领取后由原发送端运行时结清迟到回复。尚缺跨核、同步交接、外部服务、原主体退出接管和重装对照。 |
 | G10 | 四模块在 A 的 040A 线程上共用栈、TLS 和授权，经三个 0608 入口逐跳核对来源。已测 A 自身许可在 C 的无锁检查点耗尽后的续行。仍缺完整 G/M/P。 |
 | G11 | 已测 C 内 IRQ、A 耗尽许可后的受控续行、活跃路由 BUSY 和 D 入口撤权后三层 UNKNOWN 逆序清理。已测原链载体在 C 桥接层逐层暂停及旧根退役。尚缺通用 LLGo 栈图、多载体 STW、取消、硬件故障和重装竞争。 |

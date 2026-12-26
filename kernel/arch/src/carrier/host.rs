@@ -299,18 +299,25 @@ impl Backend {
     /// A one-shot limit nested inside the first subject's existing budget.
     /// Only the signed boot driver can issue this, never a service caller.
     pub fn authorize(&mut self, ready: Instance) -> Result<()> {
+        self.authorize_at(ready, None)
+    }
+    pub(super) fn authorize_at(
+        &mut self,
+        ready: Instance,
+        first: Option<admission::Stamp>,
+    ) -> Result<()> {
         if self.reserve.is_some() {
             return Err(DENIED);
         }
-        self.authorize_time(ready)
+        self.authorize_time(ready, first)
     }
     pub(super) fn authorize_reserve(&mut self, ready: Instance) -> Result<()> {
         if self.reserve.is_none() {
             return Err(DENIED);
         }
-        self.authorize_time(ready)
+        self.authorize_time(ready, None)
     }
-    fn authorize_time(&mut self, ready: Instance) -> Result<()> {
+    fn authorize_time(&mut self, ready: Instance, first: Option<admission::Stamp>) -> Result<()> {
         if self.ready != Some(ready) || self.deadline != 0 {
             return Err(STALE);
         }
@@ -320,7 +327,9 @@ impl Backend {
         } else {
             hz.div_ceil(4)
         };
-        let now = machine::ticks();
+        // Start the wall charge at the admission sample, never at a later
+        // retry or after switching page tables.
+        let now = first.map_or_else(machine::ticks, |stamp| stamp.now);
         self.deadline = now.checked_add(wall).ok_or(RANGE)?;
         self.authorized_at = now;
         Ok(())

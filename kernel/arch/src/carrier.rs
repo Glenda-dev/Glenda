@@ -1,6 +1,7 @@
 //! Boot-only native carrier backend for the signed Receive diagnostic.
 //! One physical CPU, one active binding, one immutable CoreImage entry.
 //! No service code may access these scheduler and admission records.
+mod admission;
 pub(super) mod call;
 pub(super) mod direct;
 mod entry;
@@ -81,6 +82,10 @@ struct Worker {
     used: u64,
     elapsed: u64,
     allowance: u64,
+    first: Option<admission::Stamp>,
+    armed_at: u64,
+    irq_count: u64,
+    irq_gap: u64,
 }
 
 #[track_caller]
@@ -131,6 +136,16 @@ impl Worker {
             self.used,
             self.allowance,
             now >= self.host.deadline
+        ));
+        log(format_args!(
+            "GLENDA:CARRIER_CLOCK auth={} first_end={} late={} arm={} irqs={} irq_gap={} now={}",
+            self.host.authorized_at,
+            self.first.map_or(0, |s| s.end),
+            self.first.map_or(0, |s| s.overdue),
+            self.armed_at,
+            self.irq_count,
+            self.irq_gap,
+            now
         ));
         fail("native time limit")
     }
@@ -340,6 +355,8 @@ pub(crate) fn budget(now: u64) -> bool {
         }
         w.charge(now);
         let resumed = machine::ticks();
+        w.irq_count += 1;
+        w.irq_gap += resumed.checked_sub(now).unwrap();
         if w.used < w.allowance && resumed < w.host.deadline {
             w.rearm(resumed);
             return true;
@@ -504,6 +521,12 @@ extern "C" fn glenda_native_body(thread: u64, space: u64, tx: u64, rx: u64, sp: 
                 if owner {
                     // No borrow of the boot job survives the checkpoint.
                     require(crate::leaf::settle(identity.principal, handoff::pause) == 42);
+                    let resumed = RECEIVE.swap(core::ptr::null_mut(), Ordering::AcqRel);
+                    require(!resumed.is_null());
+                    // SAFETY: receive lent the job anew for this activation.
+                    // Never reuse the reference from before the checkpoint.
+                    let resumed = unsafe { &mut *resumed.cast::<crate::leaf::ReceiveJob<'_>>() };
+                    resumed.acknowledged(identity.principal);
                 }
             }
             let _ = call(thread, 0x526);
@@ -570,6 +593,10 @@ fn install(
         start: 0,
         used: 0,
         elapsed: 0,
+        first: None,
+        armed_at: 0,
+        irq_count: 0,
+        irq_gap: 0,
         allowance: (u128::from(boot.clock_hz()) * u128::from(allowance_ns)).div_ceil(1_000_000_000)
             as u64,
     });
@@ -611,7 +638,30 @@ fn install(
     Ok(())
 }
 
-fn authorize(w: &mut Worker) -> Result<Instance, i64> {
+/// Both callers run on the masked boot CPU, off the service stack, after
+/// releasing THREAD and any ready-slot guards. Only a real IRQ can
+/// acknowledge a pending vector. Charge all overrun to the old window.
+fn initial_window() -> Result<admission::Stamp, i64> {
+    require(!ACTIVE.load(Ordering::Acquire));
+    admission::sample(crate::preempt::first_sample, || {
+        #[cfg(target_arch = "x86_64")]
+        if crate::preempt::settle_due_first() {
+            return;
+        }
+        machine::enable_preemption();
+        core::hint::spin_loop();
+        machine::disable_preemption();
+    })
+    .ok_or_else(|| {
+        let (now, end) = crate::preempt::first_sample().unwrap_or_default();
+        log(format_args!("GLENDA:CARRIER_WINDOW now={now} end={end}"));
+        AGAIN
+    })
+}
+
+fn authorize(w: &mut Worker, first: Option<admission::Stamp>) -> Result<Instance, i64> {
+    require(first.is_some() == (w.stop.saved == 0 && !matches!(w.mode, Mode::Wait | Mode::Policy)));
+    w.first = first;
     require(!rescue::paused() || matches!(w.mode, Mode::Policy | Mode::Scan));
     let ready = w.thread.instance();
     require(w.thread.activate(ready, &mut w.host) == Err(STALE));
@@ -622,7 +672,7 @@ fn authorize(w: &mut Worker) -> Result<Instance, i64> {
         w.host.authorize_reserve(ready)?;
         require(w.host.authorize(ready) == Err(DENIED));
     } else {
-        w.host.authorize(ready)?;
+        w.host.authorize_at(ready, first)?;
         require(w.host.authorize(ready) == Err(STALE));
     }
     if w.mode == Mode::Wait {
@@ -642,18 +692,27 @@ fn launch_from(
 ) -> Result<Option<u64>, i64> {
     let previous = tls();
     machine::disable_preemption();
+    let fresh = queued.is_none() && {
+        let state = THREAD.lock();
+        let w = state.as_ref().unwrap();
+        w.stop.saved == 0 && !matches!(w.mode, Mode::Wait | Mode::Policy)
+    };
+    let first = fresh.then(initial_window).transpose()?;
     let (entry, roots, mode, resume, seq) = {
         let mut state = THREAD.lock();
         let w = state.as_mut().unwrap();
         require(!rescue::paused() || matches!(w.mode, Mode::Policy | Mode::Scan));
-        let allowed = match queued {
-            None => authorize(w)?,
+        let allowed = match &queued {
+            None => authorize(w, first)?,
             Some(slot) => {
                 require(job.is_some() && matches!(w.mode, Mode::Exit | Mode::Scan));
-                slot.take().ok_or(STALE)?
+                (**slot).ok_or(STALE)?
             }
         };
         w.thread.activate(allowed, &mut w.host)?;
+        if let Some(slot) = queued {
+            require(slot.take() == Some(allowed));
+        }
         if w.mode == Mode::Chain && w.stop.saved == 0 {
             crate::leaf::chain::register(call::Root::snapshot(w), w.host.local.as_mut().unwrap());
         }
@@ -688,7 +747,10 @@ fn launch_from(
         if let Some(e) = w.host.reserve.as_mut() {
             e.switch(w.thread.instance());
         }
+        w.irq_count = 0;
+        w.irq_gap = 0;
         w.rearm(machine::ticks());
+        w.armed_at = w.start;
     }
     if let Some(job) = job {
         require(matches!(mode, Mode::Exit | Mode::Scan));
@@ -833,7 +895,13 @@ pub(super) fn receive(
             .map_err(|_| "native peer")?
             .is_none(),
     );
-    handoff::resume(job.result()).map_err(|_| "native restore")?;
+    let value = job.result();
+    let p = core::ptr::from_mut(job).cast();
+    require(RECEIVE.swap(p, Ordering::AcqRel).is_null());
+    let restored = handoff::resume(value);
+    let unused = RECEIVE.swap(core::ptr::null_mut(), Ordering::AcqRel);
+    restored.map_err(|_| "native restore")?;
+    require(unused.is_null());
     log(format_args!(
         "GLENDA:NATIVE_OWNER resumed=1 tls=1 replies=1 ack=1 drained=2"
     ));

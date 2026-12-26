@@ -3,6 +3,8 @@
 use super::{AtomicBool, AtomicU64, BootInfo, Ordering, asm, output, read, ticks, write};
 use glenda_core::boot::MMIO;
 
+#[path = "expiry.rs"]
+mod expiry;
 #[path = "startup.rs"]
 mod startup;
 pub use startup::{secondary_id, startup};
@@ -165,6 +167,20 @@ fn pending() -> bool {
         // SAFETY: setup_timer verified this uncached local APIC page.
         unsafe { ((APIC + 0x210) as *const u32).read_volatile() & 1 != 0 }
     }
+}
+
+/// Masked boot CPU, between carriers. The calibrated APIC one-shot
+/// may still be counting after the TSC deadline. Do not wait for its
+/// delivery if cancellation leaves no vector in the local APIC IRR.
+pub(crate) fn cancel_due_first(now: u64, end: u64) -> Result<bool, &'static str> {
+    expiry::cancel_due(
+        now,
+        end,
+        DEADLINE.load(Ordering::Relaxed),
+        BUDGET.load(Ordering::Relaxed),
+        pending,
+        stop_timer,
+    )
 }
 
 /// Cancelling the one-shot timer does not withdraw vector 32 from the

@@ -136,13 +136,24 @@ fn activate(
         let mut guard = slot.lock();
         if guard.as_mut().is_some_and(|w| offer(w, domain) == choice) {
             require(found.is_none());
-            found = guard.take();
+            found = Some(slot);
         }
     }
-    let mut w = found.ok_or(STALE)?;
+    let selected = found.ok_or(STALE)?;
     require(scheduled.is_none());
-    *scheduled = Some(authorize(&mut w)?);
-    require(scheduled.as_ref() == Some(&w.thread.instance()));
+    // The selection is still private. Once queued, launch_from consumes
+    // exactly this permit and never restarts its wall deadline.
+    machine::disable_preemption();
+    let first = initial_window()?;
+    // Only the boot CPU selects READY entries. Keep the worker in its
+    // slot until admission succeeds, without holding a guard across IRQs.
+    let w = {
+        let mut slot = selected.lock();
+        let w = slot.as_mut().ok_or(STALE)?;
+        *scheduled = Some(authorize(w, Some(first))?);
+        require(scheduled.as_ref() == Some(&w.thread.instance()));
+        slot.take().unwrap()
+    };
     require(THREAD.lock().replace(w).is_none());
     INSTALLED.store(true, Ordering::Release);
     require(launch_from(Some(job), Some(scheduled))?.is_none() && scheduled.is_none());

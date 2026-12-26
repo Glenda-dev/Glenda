@@ -1,0 +1,496 @@
+{
+  "version": 21,
+  "base": "acde82bdafa2198ad84c6eafed16b4d143aa294b",
+  "sources": {
+    "kernel/arch/src/carrier.rs": "35813b44db8333c7cccc0479f569e121240d4e7268bf209eda467a153da9cdb5",
+    "kernel/arch/src/leaf/receive.rs": "0d89d61ab7ede1aab331ae0f2074948856d791bbaaa61ae76965eb8c19387da7",
+    "kernel/arch/src/leaf/receive/khandle.rs": "e17e4562ff897fa80c62a58ac5a1d36c24e65e774f81d7187e7ed48c728e691a",
+    "tests/boot/go_runtime.py": "580ead21cfa2748fe5c49c86223ccbace4ffafc0cdc89300a6c988089bddf90c",
+    "tests/boot/go_chain.py": "57293597f2eafa377a9be4f8d16c7cbca743266e5c5fa8b0adf4f27450392066",
+    "tests/boot/test_go_runtime.py": "8fe75881579f16f895a00b29dccc159a03fecd447be7c017e3c0585805f7fc65",
+    "tests/boot/test_go_chain.py": "b2dac27e9235d8ba45aeafdbbe7aa303460f74361725b2e5e12adc6725a5d243",
+    "kernel/arch/Cargo.toml": "e0ac89d8e381da53a1d9fed50be462f2598656b4a5d6dcb68bda79c1fbaa2336",
+    "kernel/arch/src/carrier/admission.rs": "0f164e949aa33ff783e064656e1b44b0994e1eacf58d72ad871f9979184b195d",
+    "kernel/arch/src/carrier/host.rs": "edd633faa1dd98c4fc932f549824bcd19a32f910dc0e13ea66e50389e38e57bc",
+    "kernel/arch/src/carrier/rescue.rs": "5d71feb5d64c6fbfea7c5f2316dc7e9c352e7c45692a942a1916f08947203dc4",
+    "kernel/arch/src/preempt.rs": "28c1074e78c3734afd9a19b71092e0c7931ef3c53b25a5d5621d0cc6d7aaeeae",
+    "kernel/arch/tests/admission.rs": "b6d4fecb55d98a308a83fe0d104f7d8e45aa7d499bb54f5eeb78724eb6c56602",
+    "kernel/arch/src/x86_64/apic.rs": "d30e7e95d740f7242191bf31c36408ca7110b0dd9070850fbad3bb12f63c920d",
+    "kernel/arch/src/x86_64/expiry.rs": "3ffb5fd11a5c19720f344b5e200bdd762fbd268aa99af6b87f3808084f5b0019",
+    "kernel/arch/tests/amd64_expiry.rs": "a1e03b070dc2e3ac5fb5ccbd95e80af5c2377e34ece356518236d28bcfb21d2a"
+  },
+  "tree_files": 908,
+  "tree_manifest_sha256": "44ecb8962ad4e57652d2dfc0a8d5b1d33c93e81c25aa66d7073064779cf5df39",
+  "schema": "glenda-go-runtime-v21",
+  "profile": "release",
+  "accelerator": "TCG",
+  "vcpu": 1,
+  "memory_mib": 2048,
+  "date": "2026-12-26",
+  "images": {
+    "ordinary": {
+      "disk": "89bd6f53b6e4c3a360aaa15d5b7fbf180915d82b00cfc335e04f37719f8bd768",
+      "esp": "0d0d764c6fb53c7712d0080d589e53ed15c4868039b57f9bb129928d45c50e02",
+      "kernel": "2e0d4f9710dc0af9a3cbd1d5472fd3eb6ab45a6cd1ad790e19182769a12ce952",
+      "index": "4468f8dd405dc1b3abcd827e555f893cc1b4416b78c275d233cd69a9738f6654"
+    },
+    "go_runtime": {
+      "disk": "8e9f3505ef42b43672c357ef113685a2f2d0fedb4fe4deb58fb241b9582a7a5a",
+      "esp": "739824ca175f01bd9c8b7f2ef53cfd92e2ab2bec82f5b4d2b1cd47c46c4d21a9",
+      "kernel": "2e0d4f9710dc0af9a3cbd1d5472fd3eb6ab45a6cd1ad790e19182769a12ce952",
+      "index": "f12904ffcf03e48ca759862ee109f936bd49236ea0eac48b6e12a62e96b15c9c"
+    },
+    "go_chain": {
+      "disk": "8b6e79ec66d3eabdea25198dd0515249ac66676484f1a88907ab3d3bb6598669",
+      "esp": "ee92dfe39a94250d357ed43cd23c383f32117e1511ed026fbcdae0ea9cf65474",
+      "kernel": "2e0d4f9710dc0af9a3cbd1d5472fd3eb6ab45a6cd1ad790e19182769a12ce952",
+      "index": "d59ec9d07c1f6701db466c918034827811fc0220498f9e2aa923b790129315b5"
+    }
+  },
+  "host_cpus": {
+    "receive": 40,
+    "chain": 40,
+    "ordinary": 39
+  },
+  "exclusive": false,
+  "fat_checks": 3,
+  "receive_module_sha256": "9e832b7c9bb72014f5ba2228e186b5b15b55dde8f547d2bead28c7fbffb7cdcc",
+  "previous_module_sha256": "9e832b7c9bb72014f5ba2228e186b5b15b55dde8f547d2bead28c7fbffb7cdcc",
+  "legacy_v20": {
+    "reviewed": 3
+  },
+  "boots": [
+    {
+      "group": "receive",
+      "arch": "aarch64",
+      "serial": "c6cf79cb101632fc364490d34875e6cf1381c082665dbd7eca4ee9f3483627c1",
+      "status": "pass",
+      "khandle": "GLENDA:NATIVE_KHANDLE owners=2 copies=2 restricted=1 evicted=1 closed=1 reused=1 foreign=denied independent=1 drained=1",
+      "native_slices": 38,
+      "metrics": [
+        {
+          "kind": "immediate",
+          "n": 1000,
+          "ticks": 1905883,
+          "p50": 188,
+          "p99": 489,
+          "p999": 568187,
+          "max": 568433,
+          "hz": 62500000,
+          "completions": 1000,
+          "completions_per_second": 32793
+        },
+        {
+          "kind": "suspend",
+          "n": 1000,
+          "ticks": 5605929,
+          "p50": 475,
+          "p99": 1477,
+          "p999": 569424,
+          "max": 569702,
+          "hz": 62500000,
+          "completions": 1000,
+          "completions_per_second": 11148
+        },
+        {
+          "kind": "repark",
+          "n": 1000,
+          "ticks": 27853008,
+          "p50": 2742,
+          "p99": 570932,
+          "p999": 572597,
+          "max": 573239,
+          "hz": 62500000,
+          "completions": 1000,
+          "completions_per_second": 2243
+        },
+        {
+          "kind": "wave",
+          "n": 1000,
+          "ticks": 119402733,
+          "p50": 10574,
+          "p99": 581190,
+          "p999": 600633,
+          "max": 1260756,
+          "hz": 62500000,
+          "completions": 16000,
+          "completions_per_second": 8375
+        },
+        {
+          "kind": "gc",
+          "n": 1000,
+          "ticks": 2469702,
+          "p50": 190,
+          "p99": 327,
+          "p999": 567984,
+          "max": 576760,
+          "hz": 62500000
+        },
+        {
+          "kind": "immediate",
+          "n": 1000,
+          "ticks": 1332335,
+          "p50": 188,
+          "p99": 373,
+          "p999": 568297,
+          "max": 570249,
+          "hz": 62500000,
+          "completions": 1000,
+          "completions_per_second": 46910
+        },
+        {
+          "kind": "suspend",
+          "n": 1000,
+          "ticks": 5610576,
+          "p50": 485,
+          "p99": 1569,
+          "p999": 569601,
+          "max": 570863,
+          "hz": 62500000,
+          "completions": 1000,
+          "completions_per_second": 11139
+        },
+        {
+          "kind": "repark",
+          "n": 1000,
+          "ticks": 27242761,
+          "p50": 2734,
+          "p99": 570699,
+          "p999": 573020,
+          "max": 575864,
+          "hz": 62500000,
+          "completions": 1000,
+          "completions_per_second": 2294
+        },
+        {
+          "kind": "wave",
+          "n": 1000,
+          "ticks": 121092115,
+          "p50": 10512,
+          "p99": 582481,
+          "p999": 588077,
+          "max": 595932,
+          "hz": 62500000,
+          "completions": 16000,
+          "completions_per_second": 8258
+        },
+        {
+          "kind": "gc",
+          "n": 1000,
+          "ticks": 2456217,
+          "p50": 188,
+          "p99": 322,
+          "p999": 566813,
+          "max": 567574,
+          "hz": 62500000
+        }
+      ],
+      "events": [
+        "GLENDA:GO_LOAD repark generation=1 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+        "GLENDA:GO_LOAD wave generation=1 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000",
+        "GLENDA:GO_LOAD repark generation=2 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+        "GLENDA:GO_LOAD wave generation=2 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000"
+      ]
+    },
+    {
+      "group": "receive",
+      "arch": "riscv64",
+      "serial": "a6dfe24dd949503043e17f17f09270cd768b7838810824cb97577b6634a51203",
+      "status": "pass",
+      "khandle": "GLENDA:NATIVE_KHANDLE owners=2 copies=2 restricted=1 evicted=1 closed=1 reused=1 foreign=denied independent=1 drained=1",
+      "native_slices": 38,
+      "metrics": [
+        {
+          "kind": "immediate",
+          "n": 1000,
+          "ticks": 306735,
+          "p50": 33,
+          "p99": 81,
+          "p999": 91046,
+          "max": 91109,
+          "hz": 10000000,
+          "completions": 1000,
+          "completions_per_second": 32601
+        },
+        {
+          "kind": "suspend",
+          "n": 1000,
+          "ticks": 999513,
+          "p50": 88,
+          "p99": 334,
+          "p999": 91249,
+          "max": 91404,
+          "hz": 10000000,
+          "completions": 1000,
+          "completions_per_second": 10004
+        },
+        {
+          "kind": "repark",
+          "n": 1000,
+          "ticks": 6782872,
+          "p50": 511,
+          "p99": 92151,
+          "p999": 93041,
+          "max": 100432,
+          "hz": 10000000,
+          "completions": 1000,
+          "completions_per_second": 1474
+        },
+        {
+          "kind": "wave",
+          "n": 1000,
+          "ticks": 21879498,
+          "p50": 1950,
+          "p99": 93531,
+          "p999": 97411,
+          "max": 97648,
+          "hz": 10000000,
+          "completions": 16000,
+          "completions_per_second": 7312
+        },
+        {
+          "kind": "gc",
+          "n": 1000,
+          "ticks": 301381,
+          "p50": 28,
+          "p99": 59,
+          "p999": 90769,
+          "max": 91087,
+          "hz": 10000000
+        },
+        {
+          "kind": "immediate",
+          "n": 1000,
+          "ticks": 396340,
+          "p50": 32,
+          "p99": 76,
+          "p999": 90973,
+          "max": 91001,
+          "hz": 10000000,
+          "completions": 1000,
+          "completions_per_second": 25230
+        },
+        {
+          "kind": "suspend",
+          "n": 1000,
+          "ticks": 1001639,
+          "p50": 89,
+          "p99": 328,
+          "p999": 91229,
+          "max": 91243,
+          "hz": 10000000,
+          "completions": 1000,
+          "completions_per_second": 9983
+        },
+        {
+          "kind": "repark",
+          "n": 1000,
+          "ticks": 6176730,
+          "p50": 517,
+          "p99": 91609,
+          "p999": 91723,
+          "max": 91860,
+          "hz": 10000000,
+          "completions": 1000,
+          "completions_per_second": 1618
+        },
+        {
+          "kind": "wave",
+          "n": 1000,
+          "ticks": 21507520,
+          "p50": 1962,
+          "p99": 93220,
+          "p999": 93402,
+          "max": 97496,
+          "hz": 10000000,
+          "completions": 16000,
+          "completions_per_second": 7439
+        },
+        {
+          "kind": "gc",
+          "n": 1000,
+          "ticks": 392033,
+          "p50": 28,
+          "p99": 44,
+          "p999": 90969,
+          "max": 91046,
+          "hz": 10000000
+        }
+      ],
+      "events": [
+        "GLENDA:GO_LOAD repark generation=1 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+        "GLENDA:GO_LOAD wave generation=1 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000",
+        "GLENDA:GO_LOAD repark generation=2 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+        "GLENDA:GO_LOAD wave generation=2 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000"
+      ]
+    },
+    {
+      "group": "receive",
+      "arch": "x86_64",
+      "serial": "c55b84c6385069ec09a5205687364eac581d7b94a66b8c207c84a51ff48579cb",
+      "status": "pass",
+      "khandle": "GLENDA:NATIVE_KHANDLE owners=2 copies=2 restricted=1 evicted=1 closed=1 reused=1 foreign=denied independent=1 drained=1",
+      "native_slices": 38,
+      "metrics": [
+        {
+          "kind": "immediate",
+          "n": 1000,
+          "ticks": 46936416,
+          "p50": 3732,
+          "p99": 4169,
+          "p999": 21366554,
+          "max": 21761944,
+          "hz": 2302330400,
+          "completions": 1000,
+          "completions_per_second": 49052
+        },
+        {
+          "kind": "suspend",
+          "n": 1000,
+          "ticks": 138188114,
+          "p50": 11940,
+          "p99": 34932,
+          "p999": 21016227,
+          "max": 21075901,
+          "hz": 2302330400,
+          "completions": 1000,
+          "completions_per_second": 16660
+        },
+        {
+          "kind": "repark",
+          "n": 1000,
+          "ticks": 781118552,
+          "p50": 65536,
+          "p99": 21056715,
+          "p999": 21114063,
+          "max": 21143581,
+          "hz": 2302330400,
+          "completions": 1000,
+          "completions_per_second": 2947
+        },
+        {
+          "kind": "wave",
+          "n": 1000,
+          "ticks": 3032689799,
+          "p50": 252448,
+          "p99": 21510813,
+          "p999": 22772337,
+          "max": 22902365,
+          "hz": 2302330400,
+          "completions": 16000,
+          "completions_per_second": 12146
+        },
+        {
+          "kind": "gc",
+          "n": 1000,
+          "ticks": 46956079,
+          "p50": 4485,
+          "p99": 5140,
+          "p999": 20981586,
+          "max": 21375757,
+          "hz": 2302330400
+        },
+        {
+          "kind": "immediate",
+          "n": 1000,
+          "ticks": 45761239,
+          "p50": 3778,
+          "p99": 4117,
+          "p999": 20953897,
+          "max": 21009675,
+          "hz": 2302330400,
+          "completions": 1000,
+          "completions_per_second": 50311
+        },
+        {
+          "kind": "suspend",
+          "n": 1000,
+          "ticks": 138699422,
+          "p50": 12141,
+          "p99": 37263,
+          "p999": 21059850,
+          "max": 21502502,
+          "hz": 2302330400,
+          "completions": 1000,
+          "completions_per_second": 16599
+        },
+        {
+          "kind": "repark",
+          "n": 1000,
+          "ticks": 632144984,
+          "p50": 64535,
+          "p99": 21037671,
+          "p999": 21470037,
+          "max": 40430706,
+          "hz": 2302330400,
+          "completions": 1000,
+          "completions_per_second": 3642
+        },
+        {
+          "kind": "wave",
+          "n": 1000,
+          "ticks": 2855564209,
+          "p50": 250378,
+          "p99": 21324516,
+          "p999": 21784306,
+          "max": 22415233,
+          "hz": 2302330400,
+          "completions": 16000,
+          "completions_per_second": 12900
+        },
+        {
+          "kind": "gc",
+          "n": 1000,
+          "ticks": 67640318,
+          "p50": 4490,
+          "p99": 5344,
+          "p999": 20980965,
+          "max": 21047852,
+          "hz": 2302330400
+        }
+      ],
+      "events": [
+        "GLENDA:GO_LOAD repark generation=1 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+        "GLENDA:GO_LOAD wave generation=1 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000",
+        "GLENDA:GO_LOAD repark generation=2 width=1 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=1000 allocated=1000 reparks=8000 released=1000",
+        "GLENDA:GO_LOAD wave generation=2 width=16 task_bytes=104 frame_bytes=64 ticket_bytes=64 roots=16000 allocated=16000 reparks=0 released=16000"
+      ]
+    },
+    {
+      "group": "chain",
+      "arch": "aarch64",
+      "serial": "6a3cb12abf1533cdbdc2ffd0bb964cccb388443297b671d1613e5a930dd6a968",
+      "status": "pass"
+    },
+    {
+      "group": "chain",
+      "arch": "riscv64",
+      "serial": "76fa549b516757367282162028e2adcee15bcf5847f40972f638be31dac61a41",
+      "status": "pass"
+    },
+    {
+      "group": "chain",
+      "arch": "x86_64",
+      "serial": "b682321fa0034eb6968133c48f83cc641d48ccb4fe2e5fe1a2e2ce431ca4c810",
+      "status": "pass"
+    },
+    {
+      "group": "ordinary",
+      "arch": "aarch64",
+      "serial": "744873b612526fe886b90cc411699b10ef543bbb60485888758c96563eccb013",
+      "status": "pass"
+    },
+    {
+      "group": "ordinary",
+      "arch": "riscv64",
+      "serial": "4ea4c7ee6f8d252829b5e8c0ca635d34a471ea771755b37d58775fc2b10231e5",
+      "status": "pass"
+    },
+    {
+      "group": "ordinary",
+      "arch": "x86_64",
+      "serial": "e60bb6010e2cde0d3568d79fb33780f001d2e0499b740b112b2a20ea63ecaa38",
+      "status": "pass"
+    }
+  ]
+}

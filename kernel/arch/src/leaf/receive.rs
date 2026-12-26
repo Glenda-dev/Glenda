@@ -9,6 +9,7 @@ use glenda_go_runtime::{
     lifecycle::{Delivery, Executor, Phase, Task, Wait},
 };
 
+mod khandle;
 mod load;
 mod mark;
 mod pins;
@@ -617,6 +618,7 @@ pub(crate) struct ReceiveJob<'a> {
     result: Option<u64>,
     keep: bool,
     message: Option<u64>,
+    handles: khandle::Handles,
 }
 
 impl ReceiveJob<'_> {
@@ -705,6 +707,12 @@ impl ReceiveJob<'_> {
         self.result.unwrap()
     }
 
+    pub(crate) fn acknowledged(&mut self, principal: u64) {
+        let (owner, _, tls) = self.first.unwrap();
+        require(principal == owner && tls == crate::carrier::tls() && self.result() == 42);
+        self.handles.release(principal);
+    }
+
     pub(crate) fn execute(&mut self, principal: u64, sp: u64, tls: u64) -> bool {
         const {
             assert!(size_of::<Carrier>() + 64 <= PAGE as usize);
@@ -744,6 +752,9 @@ impl ReceiveJob<'_> {
             };
             require(executor.signal(wait, 99) == Err(Error::Stale) && c.suspended == 0);
             c.check_roots(executor.roots(&mut [0]).unwrap(), 0);
+            let peer = self
+                .keep
+                .then(|| self.handles.peer(principal, task, &executor, c));
             let mut deliver_value = |message| {
                 require(
                     executor.signal(next, message) == Ok(true)
@@ -761,6 +772,9 @@ impl ReceiveJob<'_> {
                 settle(principal, deliver_value)
             };
             require(value == 42);
+            if let Some(lease) = peer {
+                self.handles.delivered(task, lease);
+            }
             executor.exit(task).unwrap();
             require(executor.retire() == Ok(()) && executor.retire() == Err(Error::Stale));
             require(c.heap.sweep(&[]) == Ok(2) && c.heap.live_count() == 0);
@@ -785,6 +799,9 @@ impl ReceiveJob<'_> {
             require(c.garbage.is_none() && c.heap.read(a) == Err(Error::Stale));
             require(executor.roots(&mut [0]).unwrap() == [self.parameter]);
             c.suspended = 0;
+            if self.keep {
+                self.handles.park(principal, task, &executor, c);
+            }
             self.pending = Some((executor, task, wait, resume));
         }
         require(c.invoke(entry, 3) == 0 && c.invoke(entry, 4) == 0 && c.shadow == 0);
@@ -794,7 +811,9 @@ impl ReceiveJob<'_> {
     fn parked_roots(&mut self) {
         let (executor, _, _, _) = self.pending.as_ref().unwrap();
         require(executor.roots(&mut [0]).unwrap() == [self.parameter]);
-        require(self.heap.sweep(&[self.parameter]) == Ok(1) && self.heap.live_count() == 2);
+        // The saved-owner path already swept gate(5)'s garbage while marking.
+        let garbage = usize::from(!self.keep);
+        require(self.heap.sweep(&[self.parameter]) == Ok(garbage) && self.heap.live_count() == 2);
     }
     pub(crate) fn retired(&mut self, last: bool) {
         if last {
@@ -839,6 +858,7 @@ pub(super) fn native(
         result: None,
         keep,
         message: None,
+        handles: khandle::Handles::new(),
     };
     crate::carrier::receive(
         boot,
@@ -850,7 +870,13 @@ pub(super) fn native(
         ram,
         &mut job,
     )?;
+    require(job.handles.drained());
     require(pool == [[0; 4]; 4]);
+    if keep {
+        log(format_args!(
+            "GLENDA:NATIVE_KHANDLE owners=2 copies=2 restricted=1 evicted=1 closed=1 reused=1 foreign=denied independent=1 drained=1"
+        ));
+    }
     Ok(())
 }
 

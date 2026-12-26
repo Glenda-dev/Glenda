@@ -1,7 +1,8 @@
 """Host-only checks for the versioned boot diagnostic transcript."""
 import unittest
 
-from go_runtime import NOTIFY_EDGE, NOTIFY_WAKE, WATCH, WAKE, TICKETS, ENTRY, POLICY, EVENTS, MARK, PINS, LOAD, MARKERS, SCAN, DECISION, verify
+from go_runtime import (NOTIFY_EDGE, NOTIFY_WAKE, WATCH, WAKE, TICKETS, ENTRY, POLICY, EVENTS,
+                        MARK, PINS, LOAD, MARKERS, SCAN, DECISION, KHANDLE, OWNER, SELECT, verify)
 
 INDEX = "1" * 64
 TIMING = " n=1000 ticks=1000 p50=1 p99=1 p999=1 max=1"
@@ -92,9 +93,24 @@ class DiagnosticTranscript(unittest.TestCase):
         metrics = verify(self.serial(MARKERS), "aarch64", INDEX)
         self.assertEqual([m["kind"] for m in metrics], ["immediate", "suspend", "repark", "wave", "gc"] * 2)
 
+    def test_native_khandle_follows_owner_retirement(self):
+        i = MARKERS.index(KHANDLE)
+        self.assertEqual(MARKERS[i-1], OWNER[1])
+        self.assertEqual(MARKERS[:i] + MARKERS[i+1:], EVENTS[20])
+        for misplaced in (MARKERS[:i-1] + (KHANDLE, OWNER[1]) + MARKERS[i+1:],
+                          MARKERS[:i] + (KHANDLE,) + MARKERS[i:],
+                          MARKERS[:i] + MARKERS[i+1:i+2] + (KHANDLE,) + MARKERS[i+2:]):
+            with self.assertRaises(RuntimeError):
+                verify(self.serial(misplaced), "riscv64", INDEX)
+        for field in KHANDLE.split()[1:]:
+            replacement = field.split("=")[0] + "=0"
+            changed = KHANDLE.replace(field, replacement)
+            with self.subTest(field=field), self.assertRaises(RuntimeError):
+                verify(self.serial(MARKERS[:i] + (changed,) + MARKERS[i+1:]), "x86_64", INDEX)
+
     def test_wait_load_and_rate(self):
         added = LOAD + ("GLENDA:GO_METRIC repark", "GLENDA:GO_METRIC wave")
-        self.assertEqual(tuple(line for line in MARKERS if line not in added), EVENTS[19])
+        self.assertEqual(tuple(line for line in EVENTS[20] if line not in added), EVENTS[19])
         self.assertEqual(len(LOAD), 4)
         serial = self.serial(MARKERS)
         metrics = verify(serial, "aarch64", INDEX)
@@ -191,7 +207,7 @@ class DiagnosticTranscript(unittest.TestCase):
         start = MARKERS.index("GLENDA:NATIVE_DISCARD wait=8 reply=1 collect=1 stale=1 resume=0") + 1
         end = MARKERS.index("GLENDA:NATIVE_SLICE principal=16391 seq=37")
         self.assertEqual(end - start, 6)
-        self.assertEqual(EVENTS[17][:start] + EVENTS[17][end:], EVENTS[16])
+        self.assertEqual(tuple(line for line in EVENTS[17] if line not in SELECT), EVENTS[16])
         slices = []
         verify(self.serial(MARKERS), "aarch64", INDEX, slices=slices)
         self.assertEqual(len(slices), 38)
@@ -377,6 +393,8 @@ class DiagnosticTranscript(unittest.TestCase):
     def test_bad_order_or_failure(self):
         for events in [MARKERS[::-1], MARKERS + ("GLENDA:FAIL late",),
                        MARKERS + ("GLENDA:CARRIER_TIMEOUT principal=16387",),
+                       MARKERS + ("GLENDA:CARRIER_WINDOW now=100 end=99",),
+                       MARKERS + ("GLENDA:CARRIER_CLOCK auth=1 first_end=2",),
                        MARKERS + ("GLENDA:CARRIER_INVARIANT line=1",),
                        MARKERS + ("GLENDA:MODULE execution",),
                        MARKERS + ("GLENDA:GO_RETURN result=41 release=1",)]:

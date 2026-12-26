@@ -77,6 +77,11 @@ pub(super) fn first_online() -> bool {
     FIRST_END.load(Ordering::Relaxed) != 0 && !RESERVED.load(Ordering::Relaxed)
 }
 
+/// Read one ordinary window with interrupts masked on the boot CPU.
+pub(super) fn first_sample() -> Option<(u64, u64)> {
+    first_online().then(|| (machine::ticks(), FIRST_END.load(Ordering::Relaxed)))
+}
+
 /// Called on the masked boot CPU only after the exact rescue owner was
 /// admitted. Consume the tail of the ordinary window before changing owner.
 pub(super) fn withhold_first() -> (u64, u64) {
@@ -192,6 +197,29 @@ pub(crate) extern "C" fn glenda_budget_irq() {
         }
         return;
     }
+    let expires = replenish_first(now);
+    if !crate::carrier::budget(now) {
+        machine::arm_timer(expires).unwrap_or_else(|e| fail(e));
+    }
+}
+
+/// No carrier is active and IF is masked. A timer already pending in
+/// the APIC must instead go through the normal budget interrupt path.
+#[cfg(target_arch = "x86_64")]
+pub(super) fn settle_due_first() -> bool {
+    let Some((now, end)) = first_sample() else {
+        return false;
+    };
+    if !machine::cancel_due_first(now, end).unwrap_or_else(|e| fail(e)) {
+        return false;
+    }
+    // Include the full cancellation latency in the previous window.
+    let expires = replenish_first(machine::ticks());
+    machine::arm_timer(expires).unwrap_or_else(|e| fail(e));
+    true
+}
+
+fn replenish_first(now: u64) -> u64 {
     let window = BUDGET
         .try_lock()
         .and_then(|mut state| state.as_mut()?.preempt(now))
@@ -201,7 +229,5 @@ pub(crate) extern "C" fn glenda_budget_irq() {
     }
     REPLENISHMENTS.fetch_add(1, Ordering::Relaxed);
     FIRST_END.store(window.expires, Ordering::Relaxed);
-    if !crate::carrier::budget(now) {
-        machine::arm_timer(window.expires).unwrap_or_else(|e| fail(e));
-    }
+    window.expires
 }
