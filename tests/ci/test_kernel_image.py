@@ -15,6 +15,11 @@ import package
 
 
 class ImageTests(unittest.TestCase):
+    def test_universal_efi_machines(self):
+        self.assertEqual(package.MACHINES, {
+            "aarch64": 0xAA64, "loongarch64": 0x6264, "riscv64": 0x5064, "x86_64": 0x8664,
+        })
+
     def test_efi_machine_and_subsystem(self):
         data = bytearray(256)
         data[:2] = b"MZ"
@@ -44,7 +49,8 @@ class PublicationTests(unittest.TestCase):
         for f in package.ASSETS:
             (self.stage / f).write_text(f)
         self.manifest = self.stage / "manifest.json"
-        self.manifest.write_text(json.dumps(dict(format="glenda-kernel-image-1", revision=self.revision)))
+        self.manifest.write_text(json.dumps(dict(format="glenda-kernel-image-1", revision=self.revision,
+                                                 slices={name: {} for name in package.MACHINES})))
         self.calls = self.stage / "calls"
         gh = self.stage / "gh"
         gh.write_text("""#!/bin/sh
@@ -56,7 +62,7 @@ esac
 """)
         gh.chmod(0o755)
         self.env = dict(PATH=str(self.stage) + os.pathsep + os.environ["PATH"],
-                        GITHUB_REPOSITORY="test/glenda", GITHUB_SHA=self.revision)
+                        GITHUB_REPOSITORY="test/glenda", GITHUB_SHA=self.revision, GITHUB_REF="refs/heads/next")
         self.seal()
 
     def seal(self):
@@ -83,6 +89,18 @@ esac
     def test_tag_collision_and_api_failure(self):
         self.invoke(EXISTING="refs/tags/glenda-" + self.revision)
         self.invoke(API_EXIT="1")
+
+    def test_disallow_tag_or_empty_branch(self):
+        self.invoke(GITHUB_REF="refs/heads/")
+        self.invoke(GITHUB_REF="refs/tags/next")
+
+    def test_wrong_architectures(self):
+        data = json.loads(self.manifest.read_text())
+        del data["slices"]["loongarch64"]
+        for names in (data["slices"], {**data["slices"], "other": {}}):
+            self.manifest.write_text(json.dumps({**data, "slices": names}))
+            self.seal()
+            self.invoke()
 
     def test_wrong_revision(self):
         self.invoke(GITHUB_SHA="b" * 40)

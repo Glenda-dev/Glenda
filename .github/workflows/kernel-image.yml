@@ -38,7 +38,7 @@ jobs:
           GLENDA_BUILD_JOBS: "2"
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          cargo xtask --offline media riscv64-alpine aarch64-alpine x86_64-alpine
+          cargo xtask --offline media riscv64-linux aarch64-linux x86_64-linux loongarch64-linux
           git diff --exit-code -- Cargo.lock go.mod go.sum services/network/network/Cargo.lock
       - name: Verify the ESP, embedded binaries and compressed assets
         id: package

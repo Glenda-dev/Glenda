@@ -27,7 +27,7 @@ sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
 
 export RUSTUP_TOOLCHAIN=nightly-2026-12-24
 rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update \
-    --target riscv64imac-unknown-none-elf,aarch64-unknown-none-softfloat,aarch64-unknown-uefi,x86_64-unknown-none,x86_64-unknown-uefi
+    --target riscv64imac-unknown-none-elf,aarch64-unknown-none-softfloat,aarch64-unknown-uefi,x86_64-unknown-none,x86_64-unknown-uefi,loongarch64-unknown-none-softfloat
 cargo fetch --locked
 cargo fetch --locked --manifest-path services/network/network/Cargo.toml
 

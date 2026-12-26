@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect the three-ISA Alpine release disk and stage only public files."""
+"""Inspect the four-ISA Alpine release disk and stage only public files."""
 import argparse
 import json
 from pathlib import Path
@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "tests/alpine"))
 import accept
 from console import IMAGE, digest, require
 
-MACHINES = {"aarch64": 0xAA64, "riscv64": 0x5064, "x86_64": 0x8664}
+MACHINES = {"aarch64": 0xAA64, "loongarch64": 0x6264, "riscv64": 0x5064, "x86_64": 0x8664}
 ASSETS = ("glenda.img.zst", "kernel.fatelf.zst", "boot.index", "manifest.json")
 
 
@@ -32,7 +32,7 @@ def check_disk(image):
     sp.run(["sfdisk", "--verify", disk], check=True)
     require(set(accept.media.media_arches(image)) == set(MACHINES), "incomplete release disk")
     # An empty emulator list skips host inventory only. inspect still reads the
-    # ESP and compares all 75 ELF slices with the independent build products.
+    # ESP and compares all 100 ELF slices with the independent build products.
     product = accept.inspect(image, [])
     catalog = product["catalog"]
     require(catalog["kernel"] == "kernel.fatelf" and len(catalog["modules"]) == 24
