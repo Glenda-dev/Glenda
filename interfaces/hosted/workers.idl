@@ -1,0 +1,25 @@
+library glenda.execution.hosted@1.0.0
+
+// Supervisor-originated facts from the authenticated execution path.
+// Only opaque identities cross this endpoint. No guest memory or credentials.
+error PolicyError { Stale = 1, Busy = 2, Denied = 3, Exhausted = 4 }
+struct Subject { instance u64, generation u64, thread u64, task u64 }
+struct Decision { decision u64, seen u64, result u64, action u64 }
+
+protocol Workers {
+    1 init(instance u64, generation u64, cpus u64) -> Decision ! PolicyError
+    2 register(subject Subject, cpu u64) -> Decision ! PolicyError
+    3 select(subject Subject, cpu u64) -> Decision ! PolicyError
+    4 returned(subject Subject, decision u64, owner u64, fault u64, work u64) -> Decision ! PolicyError
+    5 complete(subject Subject, owner u64, fault u64, result u64) -> Decision ! PolicyError
+    6 prepare(subject Subject, owner u64, fault u64) -> Decision ! PolicyError
+    7 again(subject Subject, owner u64, fault u64, work u64) -> Decision ! PolicyError
+    8 refresh(subject Subject, owner u64, fault u64, work u64) -> Decision ! PolicyError
+    9 commit(subject Subject, owner u64, fault u64) -> Decision ! PolicyError
+    10 stopped(subject Subject) -> Decision ! PolicyError
+    11 moved(subject Subject, source u64, destination u64) -> Decision ! PolicyError
+    12 exited(subject Subject) -> Decision ! PolicyError
+    13 stop(instance u64, generation u64) -> Decision ! PolicyError
+    14 close(instance u64, generation u64) -> Decision ! PolicyError
+}
+rights Workers.dispatch = { init, register, select, returned, complete, prepare, again, refresh, commit, stopped, moved, exited, stop, close }

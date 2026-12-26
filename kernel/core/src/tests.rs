@@ -449,8 +449,38 @@ fn vm1_boot_authority_geometry_and_checked_entry() {
     assert!(d.settle(r, 111).is_err());
     let exit = d.vm.leave(r, pc, 0, Trap::Budget, 100).unwrap();
     d.complete(r, exit.words[0], 0, 0).unwrap();
+    let wait = |d: &mut crate::hypervisor::Domain, now| {
+        d.begin(r, now).unwrap();
+        assert_eq!(d.vm.recheck(r), Ok(None));
+        let elapsed = d.settle(r, now + 10).unwrap();
+        d.vm.leave(r, pc, 0, Trap::Wait { event: false }, elapsed)
+            .unwrap()
+            .words[0]
+    };
+    let id = wait(&mut d, 120);
+    assert_eq!(d.park_wfi(foreign, id), Err(DENIED));
+    assert_eq!(d.park_wfi(r, id), Ok(true));
+    assert_eq!(d.park_wfi(r, id), Err(crate::cspace::BUSY));
+    assert_eq!(d.poll_wfi(foreign, id), Err(DENIED));
+    assert_eq!(d.poll_wfi(r, id + 1), Err(crate::cspace::STALE));
+    assert_eq!(d.poll_wfi(r, id), Ok(false));
+    assert_eq!(d.complete(r, id, 0, 0), Err(crate::cspace::BUSY));
+    d.vm.timers(0, gen1, true, false).unwrap();
+    d.vm.timers(0, gen1, false, false).unwrap();
+    assert_eq!(d.poll_wfi(r, id), Ok(true));
+    assert_eq!(d.poll_wfi(r, id), Err(crate::cspace::STALE));
+    d.complete(r, id, 0, 0).unwrap();
+    let id = wait(&mut d, 135);
+    assert_eq!(d.park_wfi(r, id), Ok(true));
+    d.gate(3, 0).unwrap();
+    d.gate(2, 150).unwrap();
+    assert_eq!(d.poll_wfi(r, id), Ok(true));
+    d.complete(r, id, 0, 0).unwrap();
+    let id = wait(&mut d, 155);
+    assert_eq!(d.park_wfi(r, id), Ok(true));
     d.gate(3, 0).unwrap();
     d.gate(4, 0).unwrap();
+    assert_eq!(d.poll_wfi(r, id), Err(crate::cspace::STALE));
     lease.release(&mut s).unwrap();
     let mut lease = info.lease_vm(&mut s, b).unwrap();
     s.close(auth).unwrap();
@@ -563,13 +593,27 @@ fn external_faults(
     user.ready(1).unwrap();
     assert!(user.run(0, 1).is_err());
     let state = user.run(l.root, 1).unwrap();
+    assert_eq!(user.request_stop(user.sequence()), Err(BUSY));
     user.save(1, state, false).unwrap();
+    assert_eq!(user.request_stop(1), Err(STALE));
+    let ticket = user.request_stop(user.sequence()).unwrap();
+    assert_eq!(user.run(l.root, 2).err(), Some(BUSY));
+    assert_eq!(user.finish_transfer(ticket + 1, space), Err(STALE));
+    let (seq, stop) = user.finish_transfer(ticket, space).unwrap();
+    assert_ne!(stop, 0);
+    assert_eq!(user.finish_transfer(ticket, space), Err(STALE));
+    assert!(user.move_stopped(seq, 1, space, boot).is_err());
+    assert!(user.run_moved(l.root, 2, 1, space).is_err());
+    user.ready(seq).unwrap();
     assert!(user.run(l.root, 1).is_err());
     let mut state = user.run(l.root, 2).unwrap();
     state.context[1] += 4;
     state.context[8 + 16] = (-89i64) as u64;
     user.save(2, state, true).unwrap();
     assert_eq!(user.run(l.root, 3).err(), Some(BUSY));
+    let pending = user.request_stop(user.sequence()).unwrap();
+    assert_eq!(user.finish_transfer(pending, space), Err(AGAIN));
+    assert_eq!(user.request_stop(user.sequence()), Err(BUSY));
     let mut c = [0; 1024];
     let op = |method, args| Request {
         number: INVOKE,
@@ -615,6 +659,9 @@ fn external_faults(
     set(&mut c, 96, 7);
     assert_eq!(user.invoke(owner, resume, &mut c), Reply(0, 0, 0));
     assert_eq!(user.invoke(owner, resume, &mut c).0, STALE);
+    assert_eq!(user.run(l.root, 3).err(), Some(BUSY));
+    let (seq, _) = user.finish_transfer(pending, space).unwrap();
+    user.ready(seq).unwrap();
     let mut state = user.run(l.root, 3).unwrap();
     assert_eq!((state.context[8], state.extended[0]), (7, 0x55));
     state.context[1] += 4;
@@ -687,4 +734,114 @@ fn reserved_carrier_checks_revocation_and_charges_only_after_handoff() {
         s.install(handle, 0xffff, 2, 1, false),
         Err(crate::cspace::STALE)
     );
+}
+
+#[test]
+fn worker_receipt_rejects_wrong_carrier_and_stale_or_aborted_calls() {
+    use crate::carrier::user_module::{Exports, WorkerLink, WorkerReceiver};
+    use crate::carrier::{Hosted, HostedConfig, Resident};
+    use crate::cspace::BUSY;
+
+    struct Service(Resident, u64);
+    impl WorkerReceiver for Service {
+        fn carrier(&mut self) -> &mut Resident {
+            &mut self.0
+        }
+        fn execute(&mut self, w: &mut [u64; 32]) -> core::result::Result<u64, i64> {
+            assert_ne!(w[1], 0);
+            assert_ne!(w[2], 0);
+            if w[0] == 14 {
+                assert_eq!(w[3..6], [16, 7, 8]);
+            } else {
+                assert_eq!(w[0], 1);
+                assert_eq!(w[3..7], [24, 7, 8, 9]);
+            }
+            w[12..16].copy_from_slice(&[11, 12, 13, 14]);
+            Ok(self.1)
+        }
+    }
+    for abort in [false, true] {
+        let (mut data, mut entry) = fixture(TARGETS[1]);
+        set(&mut data, 16, 1 << 10);
+        set(&mut data, 24, 1 << 10);
+        entry.supported = 1 << 10;
+        let boot = BootInfo::parse(&data, entry).unwrap();
+        let mut s = crate::cspace::Space::new(1);
+        boot.install_first(&mut s).unwrap();
+        let mut register = |i: u64| {
+            let va = V + 0x2000000 + i * 0x2000000;
+            let p = P + 0x1000000 + i * 0x400000;
+            let cfg = HostedConfig {
+                code: [va, 4096],
+                ro: [va + 4096, 4096],
+                data: [va + 8192, 4096],
+                stack: [va + 0x1000000, 65536],
+                tx: va + 0x1100000,
+                rx: va + 0x1101000,
+                entry: va,
+                tls: va + 8192,
+                invoke_va: V + 0x400,
+            };
+            Hosted::register(
+                &mut s,
+                &boot,
+                &cfg,
+                [p, p + 65536, p + 131072],
+                &mut [0; 4096],
+            )
+            .unwrap()
+        };
+        let mut app = register(0);
+        let mut foreign = register(1);
+        let mut provider = register(2);
+        let fake = register(3);
+        let mut service2 = Service(fake.reserve(&s, &boot, 0, 3_000_000).unwrap(), 0);
+        let exports = Exports::install(app.space_mut()).unwrap();
+        let mut link = WorkerLink::install(provider.space_mut()).unwrap();
+        link.bind_kernel(&mut app, &exports).unwrap();
+        assert!(link.bind_kernel(&mut app, &exports).is_err());
+        let mut service = Service(provider.reserve(&s, &boot, 0, 3_000_000).unwrap(), 0);
+        let start = boot.clock_hz() / 100;
+        service.0.enter(&s, start).unwrap();
+        service.0.leave(&s, start + 1).unwrap();
+        let args = [7, 8, 9];
+        assert!(link.call_kernel(&mut app, &mut service2, 1, &args).is_err());
+        assert!(
+            link.call_kernel(&mut foreign, &mut service, 1, &args)
+                .is_err()
+        );
+        assert_eq!(
+            link.call_kernel(&mut app, &mut service, 1, &[]),
+            Err(INVALID)
+        );
+        assert_eq!(
+            link.call_kernel(&mut app, &mut service, 1, &args),
+            Ok((0, [11, 12, 13, 14]))
+        );
+        if abort {
+            service.1 = 5;
+            assert!(link.call_kernel(&mut app, &mut service, 1, &args).is_err());
+            assert_eq!(
+                link.call_kernel(&mut app, &mut service, 1, &args),
+                Err(BUSY)
+            );
+            assert_eq!(link.release_kernel(&mut app, &mut service), Err(BUSY));
+            continue;
+        }
+        service.1 = 4;
+        assert_eq!(
+            link.call_kernel(&mut app, &mut service, 14, &args[..2]),
+            Ok((4, [0; 4]))
+        );
+        service.1 = 0;
+        assert!(
+            link.call_kernel(&mut app, &mut service, 14, &args[..2])
+                .is_ok()
+        );
+        assert_eq!(
+            link.call_kernel(&mut app, &mut service, 1, &args),
+            Err(BUSY)
+        );
+        link.release_kernel(&mut app, &mut service).unwrap();
+    }
 }

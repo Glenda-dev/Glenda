@@ -14,7 +14,8 @@ pub struct Layout{
 struct Patch{offset:usize,bits:u32}
 // A RISC-V CALL needs two independent 32-bit writes. Keep the small
 // resident profile while allowing the ordinary service its own bound.
-const RESIDENT_PATCHES:usize=96;
+// RISC-V Workers has 45 CALL_PLT pairs and 20 address patches.
+const RESIDENT_PATCHES:usize=128;
 const SERVICE_PATCHES:usize=192;
 struct Plan<const N:usize>{
     sections:[usize;64],
@@ -35,10 +36,10 @@ impl<const N:usize> Plan<N> {
    let d=c.details(TargetAbi{machine,osabi:0,version:0,flags},s)?;
    let desc=d.description;
    if manager {
-       check(((c.name=="chimera" && desc.cap_limit==4) || (c.name=="partition" && desc.cap_limit==1)) && desc.required==1024 &&
+       check(((c.name=="chimera" && desc.cap_limit==5) || (c.name=="partition" && desc.cap_limit==1)) && desc.required==1024 &&
            d.slot==256 && d.align==64 && d.init==0 && desc.role==0,"manager geometry")?;
    } else {
-   check(desc.required==1024 && desc.cap_limit==0 && d.slot==256 && d.align==64 && d.init==0 && desc.role>0 && NAMES.get(desc.role as usize-1)==Some(&c.name),"rescue runtime geometry")?;
+   check(desc.required==1024 && (desc.cap_limit==0 || c.name=="execution" && desc.cap_limit==1) && d.slot==256 && d.align==64 && d.init==0 && desc.role>0 && NAMES.get(desc.role as usize-1)==Some(&c.name),"rescue runtime geometry")?;
    }
    let mut r=Reader(d.language);
    check(r.take(4)?==if manager{b"GLC1"}else{b"GLR1"},"rescue language")?;

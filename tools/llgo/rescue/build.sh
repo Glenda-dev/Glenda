@@ -31,12 +31,26 @@ grep -Eq '^define i64 @glenda_entry\(i64 %[^,]+, i64 %[^)]+\)' "$out.ll"
 base=tools/llgo/rescue
 cc=(clang --target="$triple" "${flags[@]}" -ffreestanding -fno-stack-protector -ffunction-sections -fdata-sections -O2 -c)
 "${cc[@]}" "$out.ll" -o "$out.go.o"
+extras=()
+if [[ ${5-} == workers ]]; then
+    [[ $role == 1 ]]
+    export GLENDA_WORKERS=yes
+    tools/llgo/ir.sh "$llgo" -cache-dir "$host/cache/$rev/$isa" -O2 -gc precise -coro stackless \
+        -tags glendaguest,glendaworkers -triple "$triple" -o "$out.workers.ll" "./$package/hosted"
+    grep -Eq '^define i64 @glenda_workers\(i64 %[^)]+\)' "$out.workers.ll"
+    sed -E 's/^(attributes #[0-9]+ = \{)/\1 "no-jump-tables"="true"/' "$out.workers.ll" > "$out.scalar.ll"
+    "${cc[@]}" "$out.scalar.ll" -o "$out.workers.o"
+    extras+=("$out.workers.o")
+    cc+=(-DWORKERS)
+else
+    unset GLENDA_WORKERS
+fi
 "${cc[@]}" -DROLE=$role "$base/adapter.c" -o "$out.c.o"
 python3 "$base/metadata.py" reserve "$out" "$4" "$3" "$role" "$rev" "$triple" "$llgo"
 "${cc[@]}" "$out.S" -o "$out.meta.o"
 ld.lld -r --force-group-allocation --gc-sections -u glenda_boot -u glenda_meta -u glenda_note \
     -u work -u prepare -u activate -u quiesce -u drain -u finish \
-    -o "$out" "$out.go.o" "$out.c.o" "$out.meta.o"
+    -o "$out" "$out.go.o" "$out.c.o" "$out.meta.o" "${extras[@]}"
 [[ -z $(llvm-nm -u "$out") ]]
 python3 "$base/metadata.py" seal "$out" "$4" "$3" "$role" "$rev" "$triple" "$llgo"
 llvm-readelf -hSWrs "$out" >"$out.audit"

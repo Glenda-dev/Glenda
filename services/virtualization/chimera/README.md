@@ -14,7 +14,8 @@ cargo test --offline -p glenda-build -p glenda-module
 GLENDA_KHP="$PWD/target/khi-mach" go test -race -count=1 ./services/virtualization/chimera/...
 python3 -B -m unittest discover -s tests/virtualization/khi
 python3 -B tests/virtualization/khi/check.py target/khi-mach \
-  --glenda target/cargo/debug/glenda --offline --placement both \
+  --glenda target/cargo/debug/glenda --offline --release --placement both \
+  --resource-probe --access-probe --move-probe \
   --report target/khi-management-report --timeout 260
 ```
 
@@ -22,7 +23,7 @@ python3 -B tests/virtualization/khi/check.py target/khi-mach \
 
 ## 正式产品
 
-签名 GMI1 的模块 2 和 3 是 execution 和 memory。二者分别启动并执行实际调度和页分配。模块 4 是 partition，模块 5 是 Chimera。唯一的启动依赖把 Chimera 的 view 输入接到 partition 的第 1 号出口，按 `glenda.chimera.View.reader` 限定。独立批准记录覆盖整个索引与根摘要。加载器和首主体各自复核这份批准，根中仅携带镜像、部署输入、IDL 快照和受信设备桥。单片开发例外由签名索引显式选择。监督者保留常驻服务至系统关停，管理模块和视图在客体离开后分别退役。
+签名 GMI1 的模块 2 和 3 是 execution 和 memory。二者分别启动并执行实际调度和页分配。模块 4 是 partition，模块 5 是 Chimera。GMI1 有两条启动绑定。Chimera 的 view 输入连接 partition 的第 1 号出口，按 `glenda.chimera.View.reader` 限定。workers 输入连接 execution 的第 1 号出口，限于 `glenda.execution.hosted.Workers` 的 14 项操作。独立批准记录覆盖整个索引与根摘要。加载器和首主体各自复核这份批准，根中仅携带镜像、部署输入、IDL 快照和受信设备桥。单片开发例外由签名索引显式选择。监督者保留常驻服务至系统关停，管理模块和视图在客体离开后分别退役。
 
 虚拟化产品的启动预约为每 10 ms 首主体 1 ms、execution 和 memory 各 4 ms。启动期间每个角色使用自己的 reservation、固定栈和 TLS，超时会使整机验收失败。进入独立 VM 运行阶段后结束首主体的启动日历，未验证长期多服务共调度。独立救援产品仍使用各 3 ms。独立回归曾在主机负载下观察到一次真实预约超时，系统按约定停止，同一配置重跑通过。
 
@@ -32,12 +33,18 @@ AArch64 QEMU TCG 使用四片包启动 Apple xnu-12377.121.6 的 Mach 单核移�
 
 | 模式 | KHI 后端 | 管理器执行级 | 登记 | 授予项 | 设备桥调用 |
 |---|---|---|---|---|---|
-| kernel | 硬件 | EL2 | 040A | 4 | 128 |
-| kernel | 托管 | EL1 | 040A | 4 | 123 |
-| user | 硬件 | EL0 | 0520 | 5 | 132 |
-| user | 托管 | EL0 | 0520 | 5 | 117 |
+| kernel | 硬件 | EL2 | 040A | 5 | 159 |
+| kernel | 托管 | EL1 | 040A | 5 | 336 |
+| user | 硬件 | EL0 | 0520 | 6 | 161 |
+| user | 托管 | EL0 | 0520 | 6 | 352 |
 
-每次都核验七条交付记录、GMI1 四模块四实例一条绑定、常驻服务、0510 传输、三个资源、错误版本拒绝及会话关闭。独立 KHI 回绕夹具也在四种组合通过。硬件每轮设备桥收到 4,154 次调用，托管每轮 2,077 次。这些结果覆盖单机启动。多核应用迁移、普通 Go STW 与停止竞争及物理热拔除仍需分别验证。
+这轮使用 release 和普通 TCG 多线程模式，打开三个探针。每次都核验 GMI1 四模块四实例两条绑定、常驻服务、0510 传输、三个资源、错误版本拒绝及会话关闭。曾在宿主竞争时触发保底服务时限，系统按约定停止。表中仅记录另一次完整通过的运行。复验固定步进时请用 `--icount` 替换 `--move-probe`，结果仅衡量确定性功能，不能证明多核并行或时延。
+
+### 执行交接与挂起期间的回收
+
+托管模式经签名的 execution 服务处理 22 次 0510 请求。打开 `--move-probe` 后，受控用户程序 A 的首次 SVC 暂停在 CPU 0，另一地址空间的 B 获得调度。验证错误主体不能接收 A 的故障，Kick 后先处理 AGAIN 再提交，停用旧承载并经 0524 转移至 CPU 1。A 在 CPU 1 实际进入第二次 SVC 并退出。这里的 A、B 是外部用户程序，独立于 XNU 内部的两个 Mach 任务。硬件模式未调用这组调度操作，仍要求通道退役。
+
+硬件运行第一次 0905 交接时，Glenda 的 Go 运行时在挂起状态停下变更堆的执行者，扫描一个根及其关联对象，释放一个旧对象。完成信号在收拢期间到达，恢复必须等收拢结束。恢复时 Go 检查收据，退役后释放最后两个对象，旧回调被拒绝。日志含 `GLENDA:VM1 STW`。此路径使用仓库的 `runtime/go`。标准 Go 的 `runtime.GC()` 只在宿主侧测试执行，无法据此证明托管 XNU 与完整标准 Go 收集器同时运行的行为。物理热拔除仍需独立验证。
 
 ## 资源和授权的复验
 

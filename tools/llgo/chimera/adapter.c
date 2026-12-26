@@ -2,7 +2,7 @@
 // pointer to a host function is linked into the user image.
 typedef unsigned long word;
 extern word glenda_entry(word, word);
-extern const word glenda_start[30] __attribute__((visibility("hidden")));
+extern const word glenda_start[34] __attribute__((visibility("hidden")));
 static inline const word *start(void) {
 #ifdef __loongarch__
     const word *p;
@@ -66,11 +66,11 @@ static int bindings(const word *r) {
 #ifdef provider
     const word n=1;
 #else
-    const word n=4;
+    const word n=5;
 #endif
     if (!r[6] || (r[6]&63) || r[7]!=256) return 0;
 #else
-    const word n=5;
+    const word n=6;
     if (r[6] || r[7]) return 0;
 #endif
     if (r[1] != ((n<<32) | (80+32*n)) || !r[2] || !r[3] || r[9] ||
@@ -79,13 +79,13 @@ static int bindings(const word *r) {
     for (word i=0; i<n; ++i) {
         const word *g=r+10+i*4;
         #ifdef provider
-        word port=3; // View is output 1 of partition.
+        word port=4; // View is output 1 of partition.
 #else
-        word port=i+5-n;
+        word port=i+6-n;
 #endif
-        word kind=port<2 ? port+1 : 3;
-        word index=port<2 ? 0 : port-2;
-        word rights=port==1 ? 1024 : 2048;
+        word kind=port==0 ? 1 : port<3 ? 2 : 3;
+        word index=port<2 ? 0 : port==2 ? 1 : port-3;
+        word rights=kind==2 ? 1024 : 2048;
         if (g[0]!=((index<<32) | (6UL<<16) | kind) ||
             !g[1] || g[2]!=rights || !g[3]) return 0;
     }

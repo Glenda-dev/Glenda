@@ -9,3 +9,4 @@ modes = ["kernel"]
 
 [provides]
 resident = "glenda.resident.Execution@1.0.0"
+workers = "glenda.execution.hosted.Workers@1.0.0"

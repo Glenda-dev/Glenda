@@ -27,7 +27,7 @@ pub fn parse(bytes: &[u8]) -> Result<Index<'_>> {
                 input: 0,
                 provider: 3,
                 output: 1,
-            }]),
+            },Link { consumer:4,input:1,provider:1,output:1 }]),
         "virtual machine binding set",
     )?;
     for (i, m) in index.modules().enumerate() {

@@ -13,7 +13,7 @@ fn user(c: Contract<'_>, s: &[u8], abi: TargetAbi, mut out: Option<&mut [u8]>) -
             && c.mode == 1
             && c.name == "chimera"
             && desc.required == 0
-            && desc.cap_limit == 5
+            && desc.cap_limit == 6
             && desc.role == 0
             && abi.osabi == 0
             && abi.version == 0
@@ -111,9 +111,12 @@ pub fn inspect(
     } else {
         check(c.kind==2 && c.name=="chimera" && c.version=="1.0.0" &&
         c.machines().eq([62,183,243,258]) && c.exports().map(|e|e.name).eq(["access","agent","manager"]) &&
-        c.imports().len()==1 && c.imports().all(|p| p.name=="view" && !p.optional && p.startup &&
-        matches!(p.target,Target::Service(v) if v.selected=="glenda.chimera.View@1.0.0" &&
-        v.rights=="reader" && v.methods().eq([1,2,3]))),"manager service identity")?;
+        c.imports().len()==2 && c.imports().enumerate().all(|(i,p)| !p.optional && p.startup &&
+        matches!(p.target,Target::Service(v) if match i{
+            0=>p.name=="view"&&v.selected=="glenda.chimera.View@1.0.0"&&v.rights=="reader"&&v.methods().eq([1,2,3]),
+            1=>p.name=="workers"&&v.selected=="glenda.execution.hosted.Workers@1.0.0"&&v.rights=="dispatch"&&v.methods().eq(1..=14),
+            _=>false
+        })),"manager service identity")?;
     }
     let mut selected = None;
     let all = [62, 183, 243, 258];

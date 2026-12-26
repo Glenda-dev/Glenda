@@ -10,6 +10,7 @@ pub(super) struct Package<'a> {
     pub fat: &'a [u8],
     pub abi: &'a [u8],
     pub snapshot: &'a [u8],
+    pub workers: &'a [u8],
     pub slices: &'a BTreeMap<Isa, Vec<u8>>,
 }
 
@@ -26,6 +27,7 @@ impl Package<'_> {
         fs::write(dir.join("module.fatelf"), self.fat)?;
         fs::write(dir.join("module.abi"), self.abi)?;
         fs::write(dir.join("glenda.chimera@1.0.0.json"), self.snapshot)?;
+        fs::write(dir.join("glenda.execution.hosted@1.0.0.json"), self.workers)?;
         fs::create_dir(dir.join("symbols"))?;
         let mut records = Vec::new();
         for (isa, data) in self.slices {
@@ -41,7 +43,8 @@ impl Package<'_> {
         let record = serde_json::json!({
             "name":"chimera","version":"1.0.0","mode":self.mode,"abi":1,
             "sha256":digest(self.fat),"contract_sha256":digest(self.abi),
-            "snapshot_sha256":digest(self.snapshot),"slice":records,
+            "snapshot_sha256":digest(self.snapshot),"workers_sha256":digest(self.workers),
+            "slice":records,
             "tools":{"llgo_dev": self.revision},"entry":"glenda_boot","elf_type":kind,
         });
         fs::write(dir.join("package.toml"), toml::to_string_pretty(&record)?)?;

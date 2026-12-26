@@ -14,3 +14,4 @@ agent = "glenda.chimera.Agent@1.0.0"
 
 [requires]
 view = { interface = "glenda.chimera.View@1.0.0", rights = "reader" }
+workers = { interface = "glenda.execution.hosted.Workers@1.0.0", rights = "dispatch" }

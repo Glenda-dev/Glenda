@@ -319,7 +319,15 @@ impl Pool {
     }
 }
 
+// Each 090C binding has one local Notification. Only the scheduling
+// domain can name the 0703 waiter; the monitor never gets its ticket.
+struct Channel {
+    notification: crate::ipc::Notification<1>,
+    sleeper: Option<(Run, u64, u64)>,
+}
+
 pub struct Domain {
+    channels: [Channel; 8],
     pub vm: Vm,
     space: Space<40>,
     host: Host,
@@ -408,6 +416,10 @@ impl Launch {
             space.derive_at(VCPU + i, RUNNER, 0, Some(EXEC + i))?;
         }
         Ok(Domain {
+            channels: core::array::from_fn(|i| Channel {
+                notification: crate::ipc::Notification::new(oid + NOTIFY + i as u64),
+                sleeper: None,
+            }),
             vm: Vm::new(oid, 1)?,
             space,
             host: Host {
@@ -589,6 +601,9 @@ impl Domain {
         Ok(generation)
     }
     pub fn reset(&mut self, id: u64, generation: u64) -> Result<(), i64> {
+        if id < self.count && self.channels[id as usize].sleeper.is_some() {
+            return Err(BUSY);
+        }
         self.done(0x909, id, [generation, 0, 0, 0], &[], 0)?;
         Ok(())
     }
@@ -600,6 +615,22 @@ impl Domain {
             &[],
             counter,
         )?;
+        if action >= 3 {
+            for i in 0..self.count as usize {
+                if let Some((run, _, ticket)) = self.channels[i].sleeper {
+                    if action == 3 {
+                        // A pause wakes the original 0703 but must not steal
+                        // the result before its runner is scheduled again.
+                        self.post_wfi(run)?;
+                    } else {
+                        // Retirement destroys the outstanding exit. No
+                        // continuation will run after this gate.
+                        self.channels[i].notification.resume(ticket, 0, true)?;
+                        self.channels[i].sleeper = None;
+                    }
+                }
+            }
+        }
         Ok(())
     }
     pub fn begin(&mut self, run: Run, now: u64) -> Result<u64, i64> {
@@ -633,9 +664,98 @@ impl Domain {
         if self.runner(r.id, r.generation)? != r {
             return Err(DENIED);
         }
+        if self.channels[r.id as usize].sleeper.is_some() {
+            return Err(BUSY);
+        }
         self.done(0x906, r.id, [exit, action, value, self.vm.version], &[], 0)?;
         Ok(())
     }
+    pub fn blocked_runners(&self) -> u64 {
+        self.channels.iter().filter(|c| c.sleeper.is_some()).count() as u64
+    }
+
+    /// Under the root lock, sample the local sequence first, register
+    /// 090D and recheck its sequence before parking on the bound 0703 bit.
+    pub fn park_wfi(&mut self, r: Run, exit: u64) -> Result<bool, i64> {
+        if self.runner(r.id, r.generation)? != r {
+            return Err(DENIED);
+        }
+        let i = r.id as usize;
+        if self.channels[i].sleeper.is_some() {
+            return Err(BUSY);
+        }
+        let h = NOTIFY + r.id;
+        let observed = self.channels[i].notification.peek(&self.space, h)?.2;
+        let (seq, causes) = self.wake(r, exit, 0, 0)?;
+        if causes != 0 || self.wake(r, exit, seq, 1)? != (seq, 0) {
+            return Ok(false);
+        }
+        match self.channels[i]
+            .notification
+            .wait(&self.space, h, observed, 1 << r.id, u64::MAX, 0)
+        {
+            Ok(crate::ipc::Wait::Sleeping(ticket)) => {
+                self.channels[i].sleeper = Some((r, exit, ticket));
+                Ok(true)
+            }
+            result => {
+                self.wake(r, exit, 0, 2)?;
+                result.map(|_| false)
+            }
+        }
+    }
+
+    /// Publish under the original grant and only then consume the VM
+    /// notice. A short-lived level may have disappeared by this point.
+    pub fn poll_wfi(&mut self, r: Run, exit: u64) -> Result<bool, i64> {
+        if self.runner(r.id, r.generation)? != r {
+            return Err(DENIED);
+        }
+        let i = r.id as usize;
+        let (owner, saved, ticket) = self.channels[i].sleeper.ok_or(STALE)?;
+        if owner != r || saved != exit {
+            return Err(STALE);
+        }
+        let (_, causes) = self.wake(r, exit, 0, 0)?;
+        self.post_wfi(r)?;
+        let channel = &mut self.channels[i];
+        let result = match channel.notification.resume(ticket, 0, false) {
+            Err(AGAIN) if causes == 0 => return Ok(false),
+            other => other?,
+        };
+        channel.sleeper = None;
+        if result.0 != 0
+            || result.1 != 1 << r.id
+            || result.2 != channel.notification.peek(&self.space, NOTIFY + r.id)?.2
+        {
+            return Err(STALE);
+        }
+        Ok(true)
+    }
+
+    fn post_wfi(&mut self, r: Run) -> Result<(), i64> {
+        let Some(binding) = self.vm.notice(r.id) else {
+            return Ok(());
+        };
+        let h = NOTIFY + r.id;
+        if binding.owner != r.caller
+            || binding.mask != 1 << r.id
+            || binding.notify_oid != self.space.lookup(h)?.oid
+        {
+            return Err(DENIED);
+        }
+        self.channels[r.id as usize].notification.signal(
+            &self.space,
+            h,
+            binding.mask,
+            binding.mask,
+        )?;
+        if self.vm.take_notice(r.id) != Some(binding) {
+            return Err(STALE);
+        }
+        Ok(())
+    }
+
     pub fn wake(
         &mut self,
         r: Run,

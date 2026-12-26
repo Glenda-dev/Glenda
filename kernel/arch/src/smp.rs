@@ -3,6 +3,8 @@
 //! retiring that mapping. No initial execution budget is granted to a sibling.
 
 mod rendezvous;
+#[cfg(target_arch = "aarch64")]
+pub(crate) mod hosted;
 
 use crate::{
     machine,
@@ -150,6 +152,10 @@ pub(crate) extern "C" fn glenda_secondary_main(index: usize, hwid: u64) -> ! {
     if cpu.hwid != hwid || cpu.flags != 2 || machine::root() != layout.root || machine::ticks() == 0
     {
         fail("secondary mismatch");
+    }
+    #[cfg(target_arch = "aarch64")]
+    if hosted::selected(index) {
+        hosted::serve(index,hwid,layout.boot);
     }
     ACK[index].store(ONLINE, Ordering::Release);
     rendezvous::serve(index, layout.boot).unwrap_or_else(|_| fail("cross-CPU Call service"));

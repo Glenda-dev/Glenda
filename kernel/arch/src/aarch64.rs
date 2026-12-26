@@ -426,6 +426,17 @@ fn physical_timer() -> IntId {
 }
 
 pub fn setup_timer(boot: &BootInfo<'_>) -> Result<(), &'static str> {
+    configure_timer(boot,boot.boot_cpu())
+}
+
+/// SMP mailbox startup is serialized with the boot CPU. Only the selected
+/// redistributor and this PE's system registers may change on a secondary.
+pub(crate) fn setup_secondary_timer(boot:&BootInfo<'_>, hwid:u64)->Result<(),&'static str>{
+    if hwid==boot.boot_cpu()||at_el2(){return Err("invalid secondary timer")}
+    configure_timer(boot,hwid)
+}
+
+fn configure_timer(boot:&BootInfo<'_>,hwid:u64)->Result<(),&'static str>{
     const DIST: u64 = crate::platform::BASE + 0x7200_0000;
     const REDIST: u64 = crate::platform::BASE + 0x7300_0000;
     let count = boot.cpu_count() as usize;
@@ -447,7 +458,7 @@ pub fn setup_timer(boot: &BootInfo<'_>) -> Result<(), &'static str> {
     }
     // SAFETY: The EFI adapter publishes the distributor and contiguous
     // GICv3 redistributor windows as private Device mappings. None are
-    // granted to services, and secondary processors are parked.
+    // granted to services, and other processors cannot access the GIC MMIO during setup.
     let mut gic = unsafe {
         GicV3::new(
             UniqueMmioPointer::new(NonNull::new(DIST as *mut Gicd).unwrap()),
@@ -473,7 +484,7 @@ pub fn setup_timer(boot: &BootInfo<'_>) -> Result<(), &'static str> {
         {
             return Err("GICv3 topology");
         }
-        if ty.core_mpidr() == boot.boot_cpu() {
+        if ty.core_mpidr() == hwid {
             primary = Some(slot);
         }
     }
@@ -490,9 +501,14 @@ pub fn setup_timer(boot: &BootInfo<'_>) -> Result<(), &'static str> {
     if access.intersects(controls) || !access.contains(CntkctlEl1::EL0VCTEN) {
         return Err("EL0 counter access");
     }
-    gic.enable_all_interrupts(false);
-    gic.gicd_barrier();
-    gic.setup(slot);
+    if hwid == boot.boot_cpu() {
+        gic.enable_all_interrupts(false);
+        gic.gicd_barrier();
+        gic.setup(slot);
+    } else {
+        gic.init_cpu(slot);
+        GicCpuInterface::enable_group1(true);
+    }
     GicCpuInterface::set_priority_mask(0xff);
     gic.set_interrupt_priority(physical_timer(), Some(slot), 0x80)
         .map_err(|_| "timer priority")?;

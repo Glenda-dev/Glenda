@@ -213,6 +213,16 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, cli: &crate::Cli) -> R
     } else {
         Command::new(format!("qemu-system-{}", isa.name()))
     };
+    if let Some(icount) = env::var_os("GLENDA_VM_ICOUNT") {
+        use crate::rootfs::Boot;
+        ensure!(
+            icount == "1" && isa == Isa::Aarch64
+                && matches!(cli.boot(), Some(Boot::Vm1 | Boot::XnuVm | Boot::XnuHosted)),
+            "instruction clock requires an AArch64 VM or KHI functional test"
+        );
+        cmd.args(["-accel", "tcg,thread=single", "-icount", "shift=1,align=off,sleep=off"]);
+        eprintln!("VM functional clock=icount shift=1 tcg=single");
+    }
     let (model, cpu) = match isa {
         Isa::X86_64 => {
             let accel = env::var("GLENDA_X86_ACCEL").unwrap_or_else(|_| "tcg".to_owned());

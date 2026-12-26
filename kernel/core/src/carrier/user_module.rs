@@ -6,6 +6,8 @@ use core::sync::atomic::{AtomicU64, Ordering};
 
 mod lifecycle;
 mod view;
+mod workers;
+pub use workers::{WorkerLink,WorkerReceiver};
 pub use lifecycle::Flight;
 pub use view::ViewLink;
 

@@ -48,7 +48,9 @@ pub fn select<'a>(index:&Index<'_>,id:u32,bytes:&'a[u8],machine:u16)->Result<&'a
     let all=[62,183,243,258];
     let targets=if index.development(){core::slice::from_ref(&machine)}else{&all[..]};
     image::fat(bytes,targets.iter().copied(),|abi,s|{
-        validate(m.contract,s,abi.machine)?;
+        let layout=validate(m.contract,s,abi.machine)?;
+        let worker=index.modules().len()==4 && id==2;
+        check(layout.description.cap_limit==u32::from(worker),"unexpected rescue endpoint capacity")?;
         if abi.machine==machine{selected=Some(s);}
         Ok(())
     })?;

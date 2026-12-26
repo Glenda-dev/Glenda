@@ -17,24 +17,26 @@ func (c *hardwareCarrier) transfer(op uint64, p []uint64) bool {
 	if t.generation == 0 || t.thread == 0 || t.thread != t.principal || t.execution == 0 || t.sequence == 0 {
 		return false
 	}
-	for i := 8; i < 16; i++ {
+	for i := 9; i < 16; i++ {
 		if p[i] != 0 {
 			return false
 		}
 	}
 	switch op {
 	case 8:
-		if c.active.thread != 0 || t.sequence != c.last+1 || p[7] != 0 {
+		if c.active.thread != 0 || t.sequence != c.last+1 || p[7] != 0 || p[8] != 0 {
 			return false
 		}
 		c.active = t
+		p[8] = t.sequence
 	case 9:
 		a := c.active
 		if t.cpu != a.cpu || t.generation != a.generation || t.thread != a.thread ||
 			t.principal != a.principal || t.execution != a.execution || t.sequence != a.sequence ||
-			p[7] == 0 {
+			p[7] == 0 || p[8] != a.sequence {
 			return false
 		}
+		p[8] = 0
 		c.last, c.active = t.sequence, suspendedRun{}
 	default:
 		return false

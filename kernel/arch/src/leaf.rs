@@ -388,7 +388,7 @@ pub fn run(boot: &'static BootInfo<'static>, ram: (u64, u64, u64)) -> Result<(),
             }
             let payload=boot.modules().find(|b|b.id==7 && b.kind==2).ok_or("missing machine root")?;
             let root=deployment::root(file(boot,payload)?,sig)?;
-            log(format_args!("GLENDA:APPROVED GMI1 Chimera modules=4 instances=4 bindings=1"));
+            log(format_args!("GLENDA:APPROVED GMI1 Chimera modules=4 instances=4 bindings=2"));
             return crate::startup::virtual_product(boot,index,root,ram);
         }
         #[cfg(target_arch="aarch64")]

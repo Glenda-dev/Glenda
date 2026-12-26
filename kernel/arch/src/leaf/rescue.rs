@@ -5,6 +5,8 @@ use crate::{machine,paging::{BIG,PAGE,Tables},platform::{INITIAL,fail,log},preem
 use glenda_core::{boot::BootInfo,carrier::{Hosted,HostedConfig,Resident}};
 use glenda_module::assembly::{Index,Start,rescue::{self,Layout}};
 use spin::Mutex;
+use glenda_core::carrier::user_module::{WorkerLink,WorkerReceiver};
+use glenda_module::assembly::{Grant,Installed};
 type Result<T>=core::result::Result<T,&'static str>;
 
 static TABLES:Mutex<Option<Tables>>=Mutex::new(None);
@@ -51,6 +53,7 @@ extern "C" fn bounds(_i:u64,_limit:u64)->!{fail("rescue bounds")}
 extern "C" fn nil(_addr:u64,_unused:u64)->!{fail("rescue nil")}
 
 pub(crate) struct Service {
+    pub(crate) workers:Option<WorkerLink>,
     owner:Resident, cfg:HostedConfig, pa:u64, layout:Layout, id:u64,
     calls:u64, ticks:u64, period:u64, quantum:u64,
 }
@@ -83,14 +86,25 @@ impl Service {
         table[56..].copy_from_slice(&(nil as *const () as u64).to_le_bytes());
         let id=0x100000000+u64::from(n);
         let start=Start{instance:id,generation:1,table:va+l.table as u64,metadata:va+l.metadata as u64,tls_base:va+l.tls as u64,tls_stride:256};
-        start.write(&mut stage[l.start..l.start+80],m,instance,d,&[],|_|None)?;
+
         let cfg=HostedConfig{
             code:[va,l.rx as u64],ro:[va+l.rx as u64,l.ro as u64],data:[va+(l.rx+l.ro) as u64,l.rw as u64],
             stack:[stack,STACK],tx,rx:tx+win,tls:start.tls_base,entry:va+l.entries[0] as u64,invoke_va:denied as *const () as u64,
         };
         // SAFETY: private unpublished RX initialization, disjoint from stage.
         let scratch=unsafe{core::slice::from_raw_parts_mut((direct+2*BIG+win) as *mut u8,win as usize)};
-        let host=Hosted::register(&mut INITIAL.lock(),boot,&cfg,[pa,pa+BIG,pa+2*BIG],scratch).map_err(|_|"rescue 040A")?;
+        let mut host=Hosted::register(&mut INITIAL.lock(),boot,&cfg,[pa,pa+BIG,pa+2*BIG],scratch).map_err(|_|"rescue 040A")?;
+        let workers=if n==1 && index.modules().len()==4 {
+            let link=WorkerLink::install(host.space_mut()).map_err(|_|"execution endpoint")?;
+            let [(kind,index,handle,rights,binding_gen)]=link.grants(host.space_mut()).map_err(|_|"execution grant")?;
+            let grant=Grant{kind,index,handle,rights,binding_gen,class:6};
+            start.write(&mut stage[l.start..l.start+112],m,instance,d,&[grant],|h|
+                (h==handle).then_some(Installed{instance:id,generation:1,grant,admin:false}))?;
+            Some(link)
+        }else{
+            start.write(&mut stage[l.start..l.start+80],m,instance,d,&[],|_|None)?;
+            None
+        };
         machine::publish_code(direct,l.rx as u64);
         machine::disable_preemption();
         for i in 0..3 {tables.withdraw_ram(pa+i*BIG)?;}
@@ -104,7 +118,7 @@ impl Service {
         machine::enable_preemption();
         log(format_args!("GLENDA:RESCUE published role={n}"));
         let owner=host.reserve(&INITIAL.lock(),boot,machine::ticks(),ns).map_err(|_|"rescue reservation")?;
-        Ok(Self{owner,cfg,pa,layout:l,id,calls:0,ticks:0,period:boot.clock_scale().ticks_ceil(boot.first_period()),quantum:boot.clock_scale().ticks_ceil(ns)})
+        Ok(Self{workers,owner,cfg,pa,layout:l,id,calls:0,ticks:0,period:boot.clock_scale().ticks_ceil(boot.first_period()),quantum:boot.clock_scale().ticks_ceil(ns)})
     }
     fn enter(&mut self,kind:usize,mut args:[u64;4],expected:u64)->Result<()>{
         let mut end=self.owner.boundary().map_err(|_|"rescue calendar")?;
@@ -251,4 +265,54 @@ pub(crate) fn residents(boot:&BootInfo<'_>,index:&Index<'_>,tables:&mut Tables,p
     memory.memory(pa+6*BIG)?;
     log(format_args!("GLENDA:RESIDENT execution=online memory=online allocation=ok stale=denied"));
     Ok([exec,memory])
+}
+
+impl WorkerReceiver for Service {
+    fn carrier(&mut self)->&mut Resident{&mut self.owner}
+    fn execute(&mut self,w:&mut[u64;32])->core::result::Result<u64,i64>{
+        self.policy(w).map_err(|e|{
+            log(format_args!("execution policy: {e}"));
+            glenda_core::cspace::STALE
+        })
+    }
+}
+impl Service {
+    fn policy(&mut self,w:&mut[u64;32])->Result<u64>{
+        if self.layout.description.role!=1||self.layout.description.cap_limit!=1{
+            return Err("wrong policy role");
+        }
+        let p=self.cfg.tls+256;
+        // SAFETY: the reserved 256-byte scratch area is private to this
+        // stopped carrier. No references survive the LLGo invocation.
+        unsafe{(p as *mut [u64;32]).write(*w)}
+        let end=self.owner.boundary().map_err(|_|"policy calendar")?;
+        preempt::reserve_vm_service()?;
+        let (entry,deadline)=self.owner.enter_on(&INITIAL.lock(),||{
+            let mut boundary=end;
+            let now=machine::ticks();
+            if boundary<=now {
+                boundary+=((now-boundary)/self.period+1)*self.period;
+                if boundary-now>=self.quantum{return now}
+            }
+            while machine::ticks()<boundary{core::hint::spin_loop()}
+            machine::ticks()
+        }).map_err(|_|"policy permit")?;
+        let pc=self.cfg.code[0]+self.layout.entries[6] as u64;
+        let args=[2,p,0,0];
+        let value=if machine::ticks()<deadline{
+            preempt::arm_nested(deadline);
+            // SAFETY: trusted RX, TLS and stack came from the active
+            // registration. A timer interrupt fences the execution.
+            Some(unsafe{call(pc,entry.sp,entry.tls,args.as_ptr())})
+        }else{None};
+        let now=machine::ticks();
+        self.ticks+=self.owner.leave(&INITIAL.lock(),now).map_err(|_|"policy settlement")?;
+        preempt::release_vm_service()?;
+        if now>deadline{return Err("policy execution overrun")}
+        self.calls+=1;
+        // SAFETY: the active permission is spent and this copy does not
+        // publish a pointer to the caller or the private work area.
+        unsafe{*w=(p as *const [u64;32]).read()}
+        value.ok_or("policy setup overrun")
+    }
 }

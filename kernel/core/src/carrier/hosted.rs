@@ -544,3 +544,9 @@ impl Hosted {
         Ok(shared::Manager{space:self.handles[1].1,branch,active:core::marker::PhantomData})
     }
 }
+
+impl Resident {
+    /// Borrow only for authenticated mailbox validation. No new carrier
+    /// is installed and execution still requires an active reservation.
+    pub(super) fn mailbox_owner(&mut self)->&mut Hosted { &mut self.host }
+}

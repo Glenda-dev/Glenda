@@ -249,3 +249,22 @@ fn replenish_first(now: u64) -> u64 {
     FIRST_END.store(window.expires, Ordering::Relaxed);
     window.expires
 }
+
+/// The VM scheduler has already retired the bootstrap budget. Enter only
+/// from an off-stack, IRQ-masked supervisor, never a running task.
+#[cfg(target_arch="aarch64")]
+pub(super) fn reserve_vm_service() -> Result<(), &'static str> {
+    if FIRST_END.load(Ordering::Relaxed)!=0 || BUDGET.lock().is_some() ||
+        RESERVED.compare_exchange(false,true,Ordering::AcqRel,Ordering::Acquire).is_err() {
+        return Err("overlapping VM service");
+    }
+    machine::stop_timer()
+}
+
+#[cfg(target_arch="aarch64")]
+pub(super) fn release_vm_service() -> Result<(), &'static str> {
+    machine::stop_timer()?;
+    RESERVED_END.store(0,Ordering::Relaxed);
+    if !RESERVED.swap(false,Ordering::AcqRel) {return Err("missing VM service")}
+    Ok(())
+}

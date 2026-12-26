@@ -215,14 +215,14 @@ pub(crate) fn virtual_product(boot:&'static BootInfo<'static>,index:glenda_modul
     let mut ram=Ram{next:base,end};
     // The root and mandatory resident modules retain this lease until halt.
     let _lease=INITIAL.lock().admit(handle,0x210).map_err(|_|"resident RAM")?;
-    let _residents=leaf::rescue::residents(boot,&index,&mut tables,ram.take(7*BIG,BIG)?)?;
+    let [execution,_memory]=leaf::rescue::residents(boot,&index,&mut tables,ram.take(7*BIG,BIG)?)?;
     crate::preempt::finish();
     let service=Service::publish(&mut tables,&mut ram,0,|va,scratch|{
         let image=glenda_module::materialize(selected,boot.machine(),va,scratch)?;
         Ok(glenda_module::Image{name:"chimera",..image})
     })?;
     log(format_args!("GLENDA:STARTUP {:?} root={} bytes, available={} MiB",kind,root.bytes().len(),bytes>>20));
-    virtual_machine::run(boot,kind,root,service,&mut ram,&mut tables)?;
+    virtual_machine::run(boot,kind,root,service,execution,&mut ram,&mut tables)?;
     log(format_args!("GLENDA:STOPPED {:?}",kind));
     machine::shutdown()
 }

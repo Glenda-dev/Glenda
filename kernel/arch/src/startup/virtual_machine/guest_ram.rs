@@ -2,6 +2,8 @@
 //! or host pointer is ever returned to the monitor.
 use super::*;
 mod pins;
+mod continuation;
+pub(super) use continuation::Continuation;
 pub(super) use pins::loan;
 use glenda_core::hypervisor::{Domain, Leaf, PinnedRam, Run};
 use glenda_go_runtime::handoff::{Carrier, Machine, Ticket};
@@ -11,6 +13,8 @@ const ALIAS: u64 = 0xffff_fffe_8000_0000;
 pub(super) struct Provider<'a> {
     pub tables: &'a mut Tables,
     pub cfg: Config,
+    pub continuation:Continuation<'a>,
+    pub last:Option<Ticket>,
     pub carrier: Carrier<'a,Service>,
     pub pending: Option<(Run,Ticket)>,
     pub stopped: bool,
@@ -38,15 +42,16 @@ fn identity(run: Run) -> Machine {
 
 // The private service ABI has two explicit resume dispatches. All live
 // values (including the exit receipt) are scalars in non-heap records.
-fn transfer_runner(service:&Service,run:Run, ticket:Ticket,exit:u64)->Result<()> {
+fn transfer_runner(service:&Service,run:Run, ticket:Ticket,exit:u64,receipt:u64)->Result<u64> {
     let mut words=[0u64;16];
     words[..8].copy_from_slice(&[
         if exit==0 {8} else {9}, run.id, run.generation, run.caller.thread,
         run.caller.principal, run.caller.exec_gen, ticket.sequence(), exit,
     ]);
+    words[8]=receipt;
     service.call(&mut words)?;
     if words[0]!=0 {return Err("VM1 Go handoff refused");}
-    Ok(())
+    Ok(words[8])
 }
 
 impl Provider<'_> {
@@ -55,6 +60,10 @@ impl Provider<'_> {
         if self.pending.is_some() || self.stopped || self.resumes!=entries || entries==0 {
             return Err("VM1 unfinished Go runner");
         }
+        let old=self.last.take().ok_or("missing terminal ticket")?;
+        if self.carrier.complete(old,1)!=Err(glenda_go_runtime::Error::Stale){return Err("late Go callback accepted")}
+        self.continuation.retire(&self.carrier).map_err(|_|"remaining Go retention")?;
+        log(format_args!("GLENDA:VM1 STW roots=1 reachable=2 reclaimed=1 completed_during_stw=1 released=2 stale=1"));
         log(format_args!("GLENDA:VM1 Go handoffs={entries} resumes={} suspended_scan=1",self.resumes));
         Ok(())
     }
@@ -66,16 +75,14 @@ impl hypervisor::Monitor for Provider<'_> {
             return Err("VM1 live service loan");
         }
         let ticket=self.carrier.suspend(identity(run),|service,ticket|{
-            transfer_runner(service,run,ticket,0).map_err(|_|glenda_go_runtime::Error::State)?;
-            // Chimera's static, allocation-free LLGo monitor has no managed
-            // pointers live after the native call has unwound.
-            Ok(0)
+            let receipt=transfer_runner(service,run,ticket,0,0).map_err(|_|glenda_go_runtime::Error::State)?;
+            self.continuation.publish(ticket,receipt)
         }).map_err(|_|"VM1 Go suspend")?;
         self.pending=Some((run,ticket));
         if self.resumes==0 {
             self.carrier.stop_mutators();
             self.stopped=true;
-            self.carrier.roots(&mut []).map_err(|_|"VM1 live Go root")?;
+            self.continuation.scan(&self.carrier).map_err(|_|"VM1 suspended heap scan")?;
         }
         Ok(())
     }
@@ -86,13 +93,19 @@ impl hypervisor::Monitor for Provider<'_> {
         // releases ordinary mutators. It cannot delay the hardware stop.
         self.carrier.complete(ticket,exit).map_err(|_|"VM1 stale Go result")?;
         if self.stopped {
+            if self.carrier.resume(identity(run),ticket,|_,_,_|())!=Err(glenda_go_runtime::Error::State){
+                return Err("Go resumed during STW")
+            }
             self.carrier.resume_mutators();
             self.stopped=false;
         }
         self.carrier.resume(identity(run),ticket,|service,value,root|{
-            if root!=0 || value!=exit {return Err("VM1 invalid resume frame");}
-            transfer_runner(service,run,ticket,value)
+            if value!=exit {return Err("VM1 invalid resume frame");}
+            let receipt=self.continuation.consume(ticket,root).map_err(|_|"VM1 managed continuation")?;
+            if transfer_runner(service,run,ticket,value,receipt)?!=0{return Err("unconsumed resume receipt")}
+            Ok(())
         }).map_err(|_|"VM1 Go permit")??;
+        self.last=Some(ticket);
         self.pending=None;
         self.resumes+=1;
         Ok(())
@@ -103,7 +116,7 @@ impl hypervisor::Monitor for Provider<'_> {
     fn retired(&mut self, r: &hypervisor::Report) {
         if self.cfg.arg1 == 0 {
             log(format_args!(
-                "GLENDA:VM1 retired root={} host_mask={} leaves={} entries={} budget_irq={} wfi={} wake={} sgi={} on={} off={} ticks0={} ticks1={} demand_creates={} demand_joins={}",
+                "GLENDA:VM1 retired root={} host_mask={} leaves={} entries={} budget_irq={} wfi={} wake={} wait_0703={} wait_retired={} sgi={} on={} off={} ticks0={} ticks1={} demand_creates={} demand_joins={}",
                 r.root,
                 r.host_mask,
                 r.ipa_leaves,
@@ -111,6 +124,8 @@ impl hypervisor::Monitor for Provider<'_> {
                 r.budget_exits,
                 r.wfi,
                 r.wake,
+                r.wait_0703,
+                r.wait_retired,
                 r.sgi,
                 r.on,
                 r.off,

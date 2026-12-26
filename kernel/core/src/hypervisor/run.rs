@@ -418,6 +418,11 @@ impl Vm {
         Ok((c.wake_seq, c.causes))
     }
 
+    pub(super) fn notice(&self, id: u64) -> Option<Binding> {
+        let c = self.cpus.get(usize::try_from(id).ok()?)?;
+        if c.notify { c.binding } else { None }
+    }
+
     /// Consume only after reserving delivery to the bound notification.
     pub fn take_notice(&mut self, id: u64) -> Option<Binding> {
         let c = self.cpus.get_mut(usize::try_from(id).ok()?)?;

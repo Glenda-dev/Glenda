@@ -1,5 +1,5 @@
 //! One external-ABI AArch64 user thread on a private CPU translation root.
-//! Bounded bootstrap profile, without migration, replacement or wait queues.
+//! Bounded bootstrap profile, with a fenced stopped-thread handoff.
 //! The owner keeps all frames and both spaces live through final TLBI.
 use super::*;
 use crate::invoke::{INVOKE, NO_CALL, NO_METHOD, Reply, Request};
@@ -92,6 +92,22 @@ pub struct Route {
     view: View,
 }
 impl Route {
+    /// Boot-only provisioning of a second independently tagged ABI
+    /// sender. Requires the original unpublished management authority,
+    /// never the receiver alone. Neither thread can mint new senders.
+    pub fn extra_sender(&self) -> Result<Self> {
+        let parent = require(&self.manager, HANDLER, 6, 2 | CTL | SEND)?;
+        if parent.oid != self.view.oid {
+            return Err(DENIED);
+        }
+        let mut manager = Space::new(self.manager.partition());
+        manager.install(HANDLER, parent.oid, 6, 2 | CTL | SEND, true)?;
+        Ok(Self {
+            manager,
+            local: self.local,
+            view: self.view,
+        })
+    }
     pub fn install(owner: &mut Hosted, local: u64) -> Result<Self> {
         let oid = fresh(1)?;
         let mut manager = Space::new(1);
@@ -109,7 +125,16 @@ impl Route {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Transfer {
+    ticket: u64,
+    to: Option<(u64, u64, View)>,
+}
+
 pub struct External {
+    home: u64,
+    target: Option<(u64, View)>,
+    transfer: Option<Transfer>,
     receiver: (u64, View),
     endpoint: u64,
     layout: Layout,
@@ -251,6 +276,14 @@ impl External {
         );
         Ok(Self {
             receiver,
+            home: boot
+                .cpus()
+                .find(|cpu| cpu.hwid == boot.boot_cpu())
+                .ok_or(INVALID)?
+                .index
+                .into(),
+            target: None,
+            transfer: None,
             endpoint: h,
             layout,
             local,
@@ -266,7 +299,107 @@ impl External {
             staged: None,
         })
     }
+    pub fn scheduler_identity(&self) -> Result<(u64, u64)> {
+        let thread = require(&self.manager, THREAD, 5, RUN)?;
+        Ok((thread.oid, self.receiver.0))
+    }
+    pub fn sequence(&self) -> u64 {
+        self.seq
+    }
+    pub fn home(&self) -> u64 {
+        self.home
+    }
+
+    /// 0523 for an already off-stack external thread. The unique supervisor
+    /// first obtains a physical return and saves its context. A taken Fault
+    /// stays with its original receiver until 0613 has committed.
+    pub fn request_stop(&mut self, seq: u64) -> Result<u64> {
+        require(&self.manager, THREAD, 5, CTL)?;
+        if seq != self.seq {
+            return Err(STALE);
+        }
+        if self.transfer.is_some()
+            || !matches!(self.state, State::Ready | State::Pending | State::Taken)
+        {
+            return Err(BUSY);
+        }
+        let ticket = fresh(1)?;
+        self.transfer = Some(Transfer { ticket, to: None });
+        Ok(ticket)
+    }
+
+    /// 0524. The destination SCHED is retained and checked again on
+    /// completion and on every execution permit. No running handoff.
+    pub fn move_stopped(
+        &mut self,
+        seq: u64,
+        dst: u64,
+        first: &Space<256>,
+        boot: &BootInfo<'_>,
+    ) -> Result<u64> {
+        require(&self.manager, THREAD, 5, RUN)?;
+        if seq != self.seq {
+            return Err(STALE);
+        }
+        if self.transfer.is_some() || self.state != State::Stopped || self.fault != 0 {
+            return Err(BUSY);
+        }
+        if dst == self.home
+            || !boot
+                .cpus()
+                .any(|c| u64::from(c.index) == dst && c.flags & 2 != 0)
+        {
+            return Err(INVALID);
+        }
+        let h = boot
+            .grants()
+            .enumerate()
+            .find_map(|(i, g)| {
+                (g.kind == 6 && g.id == dst).then_some(crate::invoke::FIRST_GRANT + i as u64)
+            })
+            .ok_or(DENIED)?;
+        let grant = require(first, h, 4, 1 << 17)?;
+        if grant.oid != h {
+            return Err(DENIED);
+        }
+        let ticket = fresh(1)?;
+        self.transfer = Some(Transfer {
+            ticket,
+            to: Some((dst, h, grant)),
+        });
+        Ok(ticket)
+    }
+    pub fn finish_transfer(&mut self, ticket: u64, first: &Space<256>) -> Result<(u64, u64)> {
+        let t = self.transfer.filter(|t| t.ticket == ticket).ok_or(STALE)?;
+        let seq = self.seq.checked_add(1).ok_or(EXHAUSTED)?;
+        if t.to.is_none() && self.fault != 0 {
+            return Err(AGAIN);
+        }
+        if self.state == State::Dead {
+            return Err(STALE);
+        }
+        let result = if let Some((dst, h, v)) = t.to {
+            require(&self.manager, THREAD, 5, RUN)?;
+            if require(first, h, 4, 1 << 17)? != v {
+                return Err(STALE);
+            }
+            self.target = Some((h, v));
+            self.home = dst;
+            dst
+        } else {
+            require(&self.manager, THREAD, 5, CTL)?;
+            self.stop = fresh(1)?;
+            self.state = State::Stopped;
+            self.stop
+        };
+        self.transfer = None;
+        self.seq = seq;
+        Ok((seq, result))
+    }
     pub fn ready(&mut self, seq: u64) -> Result<()> {
+        if self.transfer.is_some() {
+            return Err(BUSY);
+        }
         require(&self.manager, THREAD, 5, RUN)?;
         if seq != self.seq {
             return Err(STALE);
@@ -279,6 +412,28 @@ impl External {
         Ok(())
     }
     pub fn run(&mut self, root: u64, decision: u64) -> Result<Cpu> {
+        if self.target.is_some() {
+            return Err(DENIED);
+        }
+        self.permit(root, decision)
+    }
+    pub fn run_moved(
+        &mut self,
+        root: u64,
+        decision: u64,
+        dst: u64,
+        first: &Space<256>,
+    ) -> Result<Cpu> {
+        let (h, v) = self.target.ok_or(DENIED)?;
+        if dst != self.home || require(first, h, 4, 1 << 17)? != v {
+            return Err(DENIED);
+        }
+        self.permit(root, decision)
+    }
+    fn permit(&mut self, root: u64, decision: u64) -> Result<Cpu> {
+        if self.transfer.is_some() {
+            return Err(BUSY);
+        }
         if self.state != State::Ready {
             return Err(BUSY);
         }
@@ -430,7 +585,14 @@ impl External {
                     }
                     _ => {}
                 }
-                self.state = if a == 3 { State::Dead } else { State::Ready };
+                self.state = if a == 3 {
+                    self.transfer = None;
+                    State::Dead
+                } else if self.transfer.is_some() {
+                    State::Stopped
+                } else {
+                    State::Ready
+                };
                 self.fault = 0;
                 self.staged = None;
                 self.seq = seq;

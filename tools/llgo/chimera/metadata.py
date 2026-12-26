@@ -15,7 +15,7 @@ v, = unpack_from("<H", contract, 34+n)
 identity = contract[34:34+n] + contract[36+n:36+n+v]
 desc_len = 128 + len(identity)
 sha = lambda data: hashlib.sha256(data).digest()
-cap_limit = 1 if name == b"partition" else 4 if kernel else 5
+cap_limit = 1 if name == b"partition" else 5 if kernel else 6
 if action == "reserve":
     layout = next(line for line in Path(output+".ll").read_bytes().splitlines()
                   if line.startswith(b"target datalayout"))

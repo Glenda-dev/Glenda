@@ -149,11 +149,17 @@ pub(super) fn run(
     kind: Personality,
     root: Root<'_>,
     service: Service,
+    execution: crate::leaf::rescue::Service,
     ram: &mut Ram,
     tables: &mut Tables,
 ) -> Result<()> {
     let hosted = kind == Personality::XnuHosted;
     let khi = kind != Personality::Vm1;
+    let move_user = match root.get(b"etc/glenda/chimera.move") {
+        Ok(b"external-v1\n") if hosted => true,
+        Ok(_) => return Err("invalid external workload"),
+        Err(_) => false,
+    };
     if kind.needs_vhe() != machine::at_el2() {
         return Err("wrong host execution level");
     }
@@ -167,7 +173,7 @@ pub(super) fn run(
 
     let cpus = if khi { 1 } else { 2 };
     let backend = if hosted { 3 } else if khi { 2 } else { 1 };
-    let mut management = manager::Manager::load(boot, root, ram, tables, backend, image, aux, cpus)?;
+    let mut management = manager::Manager::load(boot, root, ram, tables, backend, image, aux, cpus, execution)?;
     let ram_pa = ram.take(VM_BYTES, BIG)?;
     let direct = machine::DIRECT + ram_pa;
     let tables_pa = ram.take(hypervisor::RESERVE_BYTES, PAGE)?;
@@ -243,13 +249,13 @@ pub(super) fn run(
         let mut count = 0u64;
         let mut monitor = |words: &mut [u64]| {
             count += 1;
-            let direct = words[0] == 6;
+
             service.call(words)?;
-            if direct && words[9] == 1 { management.observe()?; }
+
             Ok(())
         };
         if let Some(b) = &mut binding {
-            run_hosted(boot, &cfg, tables, b, &start, &mut monitor)?;
+            run_hosted(boot, &cfg, tables, b, &start, move_user, &mut management, &mut monitor)?;
         } else {
             if !khi {
                 use sha2::{Digest, Sha256};
@@ -276,6 +282,11 @@ pub(super) fn run(
                 ));
             }
             guest_ram::seal(tables, cfg)?;
+            // SAFETY: this new service-only span is excluded from guest
+            // RAM, translation tables, resident code and the device gate.
+            // It stays pinned through the final callback and retirement.
+            let heap=machine::DIRECT+ram.take(PAGE,PAGE)?;
+            let span=unsafe{&mut *(heap as *mut [[u64;4];3])};
             let mut frames = [[0;4];1];
             let mut monitor = guest_ram::Provider {
                 tables,
@@ -283,6 +294,8 @@ pub(super) fn run(
                 carrier: glenda_go_runtime::handoff::Carrier::new(
                     service, &mut frames, resets+1, service.entry,
                 ).map_err(|_|"VM1 Go registration")?,
+                continuation:guest_ram::Continuation::new(span,resets+1).map_err(|_|"monitor continuation heap")?,
+                last:None,
                 pending: None,
                 stopped: false,
                 resumes: 0,
@@ -531,6 +544,8 @@ fn run_hosted(
     tables: &mut Tables,
     b: &mut Binding,
     layout: &[u64; 16],
+    move_user: bool,
+    management: &mut manager::Manager,
     monitor: &mut impl FnMut(&mut [u64]) -> Result<()>,
 ) -> Result<()> {
     b.publish(cfg, tables, layout)?;
@@ -547,7 +562,7 @@ fn run_hosted(
         let status = account.call(boot, b, &mut frame, direct, cfg.arg1)?;
         if status == 0x101 && !external_started {
             external_started = true;
-            external::exercise(boot, b, cfg, tables, &mut account, &mut frame)?;
+            external::exercise(boot, b, cfg, tables, &mut account, &mut frame, move_user, management)?;
             continue;
         }
         if status != 0 || frame[0] != 6 {
@@ -559,6 +574,7 @@ fn run_hosted(
         }
         frame[13] = machine::ticks().saturating_sub(origin);
         monitor(&mut frame)?;
+        if frame[9]==1 {management.observe()?;}
         if frame[0] != 0 {
             return Err("KHI hosted request");
         }

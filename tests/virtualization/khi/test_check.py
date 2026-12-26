@@ -47,7 +47,7 @@ class Traces(unittest.TestCase):
     def test_management(self):
         image = "b" * 64
         data = f"""Glenda UEFI: GMI1 Chimera approved
-GLENDA:APPROVED GMI1 Chimera modules=4 instances=4 bindings=1
+GLENDA:APPROVED GMI1 Chimera modules=4 instances=4 bindings=2
 GLENDA:RESIDENT execution=online memory=online allocation=ok stale=denied
 GLENDA:VIEW partition=1 version=1 resources=7 stale=denied transport=0510
 GLENDA:MANAGER mode=1 el=0 admin=0 denied=2 backend=2 machine=183 cpus=1 devices=7 slices=4 manager={"a"*64} image={image}
@@ -55,7 +55,7 @@ GLENDA:CHIMERA mode=XnuVm
 GLENDA:MANAGER running state_seq=3
 KHB1 Accept console online
 GLENDA:VIEW closed=1 retired=1
-GLENDA:MODULE mode=1 registration=0520 grants=5 lifecycle=1,2,3,4,5 retired=1
+GLENDA:MODULE mode=1 registration=0520 grants=6 lifecycle=1,2,3,4,5 retired=1
 GLENDA:MANAGER stopped state_seq=5 calls=9 mappings=0
 GLENDA:CHIMERA retired monitor_calls=105
 """
@@ -64,7 +64,7 @@ GLENDA:CHIMERA retired monitor_calls=105
         self.assertEqual(proof(data)["manager_sha256"], "a"*64)
         for required in ("GMI1", "instances=4", "execution=online", "resources=7",
                          "stale=denied", "transport=0510", "el=0", "admin=0",
-                         "denied=2", "slices=4", "registration=0520", "grants=5",
+                         "denied=2", "slices=4", "registration=0520", "grants=6",
                          "closed=1", "lifecycle=1,2,3,4,5", "mappings=0", image):
             with self.subTest(marker=required), self.assertRaises(RuntimeError):
                 proof(data.replace(required, "missing"))

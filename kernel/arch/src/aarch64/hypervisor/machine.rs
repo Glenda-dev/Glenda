@@ -318,13 +318,11 @@ pub(super) fn boot(
         core_result(owner.vm.timers(run.id, run.generation, v, p))?;
         if cpu.wait_exit != 0 {
             let exit = cpu.wait_exit;
-            let (_, causes) = core_result(owner.wake(run, exit, 0, 0))?;
-            if causes == 0 && owner.vm.take_notice(run.id).is_none() {
+            if !core_result(owner.poll_wfi(run, exit))? {
                 skipped += 1;
                 id = (id + 1) % cpus.len();
                 continue;
             }
-            owner.vm.take_notice(run.id);
             core_result(owner.complete(run, exit, 0, 0))?;
             report.wake += 1;
             cpu.wait_exit = 0;
@@ -402,10 +400,8 @@ pub(super) fn boot(
             }
             5 if entry[11] == 0 => {
                 report.wfi += 1;
-                let (observed, causes) = core_result(owner.wake(run, entry[0], 0, 0))?;
-                if causes == 0
-                    && core_result(owner.wake(run, entry[0], observed, 1))? == (observed, 0)
-                {
+                if core_result(owner.park_wfi(run, entry[0]))? {
+                    report.wait_0703 += 1;
                     cpus[id].wait_exit = entry[0];
                     id = (id + 1) % cpus.len();
                     continue;
@@ -473,7 +469,13 @@ pub(super) fn boot(
                 // SAFETY: read the final receipt before table retirement.
                 (report.demand_creates, report.demand_joins) = unsafe { cfg.demand_counts() };
                 hardware::invalidate();
+                report.wait_retired = owner.blocked_runners();
                 core_result(owner.gate(4, 0))?;
+                if owner.blocked_runners() != 0
+                    || report.wait_0703 != report.wake + report.wait_retired
+                {
+                    return Err("VM1 unaccounted WFI continuation");
+                }
                 report.charged = owner.charged_ticks();
                 monitor.retired(&report);
                 return if power == Power::Reset {

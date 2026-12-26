@@ -239,14 +239,15 @@ pub fn compile(builds:&mut [(&Plan,Artifacts)],startup:&mut Startup,revision:Opt
         let fat=archive::container(&managers)?;
         glenda_module::assembly::chimera::inspect(c,&fat,(managers.len()==1).then_some(183),183,None).map_err(anyhow::Error::msg)?;
         let idl=snapshot.context("missing manager snapshot")?;
+        let workers=builds[0].0.catalog.snapshot_bytes("glenda.execution.hosted@1.0.0")?;
         chimera::Package{mode,revision:revision.context("LLGo revision")?,fat:&fat,abi:&abi,
-            snapshot:&idl,slices:&managers}.publish(&builds[0].0.root)?;
+            snapshot:&idl,workers:&workers,slices:&managers}.publish(&builds[0].0.root)?;
         let mut bridge=BTreeMap::new();
         for (p,a) in builds.iter(){
             bridge.insert(p.isa(),a.modules[role].clone());
         }
         let bridge=archive::wrap(&bridge)?;
-        startup.bytes=management_root(&startup.bytes,&bridge,&idl)?;
+        startup.bytes=management_root(&startup.bytes,&bridge,&idl,&workers)?;
         for name in ["execution","memory","partition"]{
             let abi=builds[0].0.vm_contract(name)?;
             let mut slices=BTreeMap::new();
@@ -260,6 +261,7 @@ pub fn compile(builds:&mut [(&Plan,Artifacts)],startup:&mut Startup,revision:Opt
                     cmd.arg("tools/llgo/chimera/build.sh").arg(p.isa().name()).arg(&path).arg(&abi_path).arg("kernel").arg(name);
                 }else{
                     cmd.arg("tools/llgo/rescue/build.sh").arg(p.isa().name()).arg(&path).arg(name).arg(&abi_path);
+                    if name=="execution" {cmd.arg("workers");}
                 }
                 exec(&mut cmd)?;
                 slices.insert(p.isa(),fs::read(path)?);
@@ -273,12 +275,12 @@ pub fn compile(builds:&mut [(&Plan,Artifacts)],startup:&mut Startup,revision:Opt
 
 // Only the build can install management code. Preserve the already captured
 // bytes of every approved input, even if files changed during compilation.
-fn management_root(snapshot:&[u8], bridge:&[u8],idl:&[u8])->Result<Vec<u8>> {
+fn management_root(snapshot:&[u8], bridge:&[u8],idl:&[u8],workers:&[u8])->Result<Vec<u8>> {
     let root=Root::parse(snapshot).map_err(anyhow::Error::msg)?;
     let mut files=BTreeMap::new();
     root.visit(|name,data|{
         let name=std::str::from_utf8(name).map_err(|_|"rootfs path")?;
-        if matches!(name,"etc/glenda/chimera.monitor"|"etc/glenda/chimera.manager"|"etc/glenda/chimera.abi"|"etc/glenda/chimera.snapshot") {return Err("reserved Chimera executable");}
+        if matches!(name,"etc/glenda/chimera.monitor"|"etc/glenda/chimera.manager"|"etc/glenda/chimera.abi"|"etc/glenda/chimera.snapshot"|"etc/glenda/workers.snapshot") {return Err("reserved Chimera executable");}
         if name=="etc/glenda/chimera.mode" && !matches!(data,b"user\n"|b"kernel\n") {
             return Err("invalid Chimera placement");
         }
@@ -287,6 +289,7 @@ fn management_root(snapshot:&[u8], bridge:&[u8],idl:&[u8])->Result<Vec<u8>> {
     }).map_err(anyhow::Error::msg)?;
     files.insert("etc/glenda/chimera.monitor",bridge);
     files.insert("etc/glenda/chimera.snapshot",idl);
+    files.insert("etc/glenda/workers.snapshot",workers);
     let mut out=Vec::new();
     for (i,(name,data)) in files.into_iter().enumerate() {
         let mut entry=newc::Builder::new(name).ino(u32::try_from(i+1)?).mode(0o100444)

@@ -93,7 +93,7 @@ def markers(output, mode, workload, wrap=False):
         expected += [label + event for event in (b"task A", b"task B", b"two tasks Yield Leave")]
     if mode == "XnuHosted" and mach:
         el0 = re.search(rb"GLENDA:KHI EL0 mode=1 svc=2 resume=2,3 ext=520 decisions=(\d+) root=retired", output)
-        if not el0 or int(el0[1]) < 2 or output.count(b"GLENDA:KHI EL0 ") != 1:
+        if not el0 or int(el0[1]) < 2 or output.count(b"GLENDA:KHI EL0 mode=") != 1:
             raise RuntimeError("incomplete EL0 actions or unretired root")
         before = expected.index(label + b"task A blocked")
         expected[before:before] = [el0[0], label + b"EL0 mach_timebase_info_trap resumed exited"]
@@ -163,13 +163,13 @@ def management(output, mode, placement, slices, image_digest):
     if (not approval or output.count(b"GLENDA:MANAGER ") != 3 or
             approval[2].decode() != image_digest):
         raise RuntimeError("unverified management privilege, scope or image")
-    registration, grants = ("0520", 5) if mgr == 1 else ("040A", 4)
+    registration, grants = ("0520", 6) if mgr == 1 else ("040A", 5)
     retired = (f"GLENDA:MODULE mode={mgr} registration={registration} grants={grants} "
                "lifecycle=1,2,3,4,5 retired=1").encode()
     if output.count(b"GLENDA:MODULE ") != 1:
         raise RuntimeError("invalid management module count")
     markers = (b"Glenda UEFI: GMI1 Chimera approved",
-               b"GLENDA:APPROVED GMI1 Chimera modules=4 instances=4 bindings=1",
+               b"GLENDA:APPROVED GMI1 Chimera modules=4 instances=4 bindings=2",
                b"GLENDA:RESIDENT execution=online memory=online allocation=ok stale=denied",
                b"GLENDA:VIEW partition=1 version=1 resources=7 stale=denied transport=0510",
                approval[0], b"GLENDA:CHIMERA mode=", b"GLENDA:MANAGER running state_seq=3",
@@ -210,6 +210,9 @@ def main():
     parser.add_argument("--dev-slice", action="store_true")
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--resource-probe", action="store_true")
+    parser.add_argument("--icount", action="store_true",
+                        help="functional tests only, use the fixed instruction clock and single-threaded TCG")
+    parser.add_argument("--move-probe", action="store_true")
     parser.add_argument("--access-probe", action="store_true")
     parser.add_argument("--placement", choices=("kernel", "user", "both"), default="kernel")
     parser.add_argument("--offline", action="store_true")
@@ -229,6 +232,12 @@ def main():
         cmd.append("--release")
     if args.dev_slice:
         cmd.append("--dev-slice")
+    if args.icount and args.move_probe:
+        parser.error("CPU handoff testing requires the ordinary parallel TCG configuration")
+    if args.icount:
+        os.environ["GLENDA_VM_ICOUNT"] = "1"
+    else:
+        os.environ.pop("GLENDA_VM_ICOUNT", None)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         images = {}
@@ -243,12 +252,14 @@ def main():
             raise ValueError("backends use different queue rollover profiles")
         if images["hosted"]["workload"] != workload:
             raise ValueError("backends use different workloads")
-        report = {"accelerator": "TCG", "release": args.release, "workload": workload, "images": images, "boots": []}
+        report = {"accelerator": "TCG", "release": args.release, "icount_functional_only": args.icount, "workload": workload, "images": images, "boots": []}
         if workload == MACH:
             version = (args.images/"mach.version").read_text().strip()
             if version != VERSION:
                 raise ValueError("unexpected XNU source")
             report["source"] = version
+        if args.move_probe and workload != MACH:
+            parser.error("--move-probe requires Mach")
         policy = root/"etc/glenda/chimera.mode"
         policy.parent.mkdir(parents=True)
         if args.access_probe:
@@ -260,13 +271,40 @@ def main():
             policy.write_text(placement + "\n")
             for i in range(args.rounds):
                 for stem, boot, mode in MODES:
+                    move = args.move_probe and boot == "xnu-hosted"
+                    selection = policy.parent/"chimera.move"
+                    if move:
+                        selection.write_text("external-v1\n")
+                    else:
+                        selection.unlink(missing_ok=True)
                     path = args.report/f"{prefix}{boot}-{i}.log"
                     data = run(cmd+["-v", "--rootfs", str(root), "--boot", boot], path, args.timeout)
+                    if data.count(b"VM functional clock=icount shift=1 tcg=single") != int(args.icount):
+                        raise RuntimeError("incorrect functional timing configuration")
                     calls = markers(data, mode, workload, wrap)
                     proof = evidence(data, mode, args.dev_slice)
                     probe = b"GLENDA:RESOURCE virtual_volume=1 owners=2 versions=4 conflict=3 blocked=2 late=2 view=alive"
                     if data.count(probe)!=int(args.resource_probe):
                         raise RuntimeError("unexpected resource probe count")
+                    if len(re.findall(rb"GLENDA:KHI external stop=0523 move=0524 source=0 target=1 denied=2 AP=[1-9]\d* quiescent=1", data)) != int(move):
+                        raise RuntimeError("unexpected user handoff count")
+                    if data.count(b"GLENDA:KHI work kick=2 again=1 status=1 stale=2 action=2,3") != int(workload==MACH and boot=="xnu-hosted"):
+                        raise RuntimeError("unexpected fault race count")
+                    if data.count(b"GLENDA:KHI EL0 A=taken B=exit roots=2 cross_fault=denied") != int(move):
+                        raise RuntimeError("unexpected secondary thread evidence")
+                    policy_calls = re.findall(rb"GLENDA:EXECUTION transport=0510 calls=(\d+) closed=1",data)
+                    want_calls=0
+                    if workload==MACH and boot=="xnu-hosted":
+                        decisions=int(re.search(rb"ext=520 decisions=(\d+)",data)[1])
+                        want_calls=12+2*decisions+4*int(move)
+                    if policy_calls != [str(want_calls).encode()]:
+                        raise RuntimeError("execution request count disagrees with physical decisions")
+                    stw=b"GLENDA:VM1 STW roots=1 reachable=2 reclaimed=1 completed_during_stw=1 released=2 stale=1"
+                    if data.count(stw)!=int(boot=="xnu-vm"):
+                        raise RuntimeError("suspended root or late callback evidence missing")
+                    proof["suspended_sweep"]=boot=="xnu-vm"
+                    proof["execution_calls"]=want_calls
+                    proof["moved"]=move
                     proof["resource_probe"] = args.resource_probe
                     scopes = b"GLENDA:SCOPES branches=5 grants=4 denied=9 stale=2 closed=3"
                     if data.count(scopes)!=int(args.access_probe):

@@ -22,7 +22,7 @@ fn record(kernel: &[u8], dev: bool, files: &[(Vec<u8>, Vec<u8>)], backend: u64) 
     ensure!(files.len() == 4 && (1..=3).contains(&backend), "VM profile");
     let mut out = Record::default();
     out.header(b"GMI1");
-    for n in [dev as u32, 4, 4, 1, 0] {
+    for n in [dev as u32, 4, 4, 2, 0] {
         out.u32(n);
     }
     out.put(&hash(kernel));
@@ -42,7 +42,7 @@ fn record(kernel: &[u8], dev: bool, files: &[(Vec<u8>, Vec<u8>)], backend: u64) 
         out.u32(1);
         out.u64(if n == 4 { 10 + backend } else { u64::from(n) });
     }
-    for n in [4, 0, 3, 1] {
+    for n in [4, 0, 3, 1, 4, 1, 1, 1] {
         out.u32(n);
     }
     out.finish()

@@ -1,5 +1,7 @@
 """Reserve metadata before the partial link. Seal final section coordinates in place."""
 import hashlib
+import os
+workers = os.getenv("GLENDA_WORKERS")=="yes"
 from pathlib import Path
 from struct import pack, unpack_from
 import sys
@@ -33,7 +35,7 @@ glenda_meta: .zero {248+len(profile)}
 .balign 8
 .global glenda_start
 .hidden glenda_start
-glenda_start: .zero 80
+glenda_start: .zero {112 if workers else 80}
 """)
     sys.exit(0)
 assert mode == "seal"
@@ -66,8 +68,8 @@ def put(key, payload):
     assert data[start:start+capacity] == bytes(capacity)
     data[start:start+capacity] = payload
 
-language = b"GLR1" + pack("<I", len(profile)) + loc("work") + sha(Path(out+".ll").read_bytes()) + bytes(24) + profile
-meta = (pack("<4sIII", b"GMM1", 1, 168+len(language), 0) + loc("glenda_start") +
+language = b"GLR1" + pack("<I", len(profile)) + loc("work") + sha(Path(out+".ll").read_bytes() + (Path(out+".workers.ll").read_bytes() if workers else b"")) + bytes(24) + profile
+meta = (pack("<4sIII", b"GMM1", 1, 168+len(language), int(workers)) + loc("glenda_start") +
         bytes(16) + pack("<IIIIII", 0, 256, 64, 5, len(language), int(role)) + bytes(16) +
         b"".join(map(loc, ["prepare","activate","quiesce","drain","finish"])) + language)
 put("glenda_meta", meta)

@@ -64,7 +64,8 @@ impl Plan {
     pub fn chimera_contract(&self,mode:Mode)->Result<(Vec<u8>,Vec<u8>)>{
         let id="glenda.chimera@1.0.0";
         let snapshot=self.catalog.snapshot_bytes(id)?;
-        let snapshots=Blobs::from([(id.to_owned(),snapshot.clone())]);
+        let workers="glenda.execution.hosted@1.0.0";
+        let snapshots=Blobs::from([(id.to_owned(),snapshot.clone()),(workers.to_owned(),self.catalog.snapshot_bytes(workers)?)]);
         let declaration=self.declarations.get("chimera").context("missing Chimera declaration")?;
         let mut inputs=Map::new();
         for (name,r) in &declaration.requires {

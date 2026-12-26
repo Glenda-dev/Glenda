@@ -10,7 +10,7 @@ static inline const word *start(void) {
 }
 #define glenda_start start()
 #else
-extern const word glenda_start[10] __attribute__((visibility("hidden")));
+extern const word glenda_start[14] __attribute__((visibility("hidden")));
 #endif
 
 static inline word *state(void) { return (word *)glenda_start[6]; }
@@ -23,7 +23,13 @@ void nil(word p) { ((panic_fn)table()[7])(p,0); __builtin_trap(); }
 
 word glenda_boot(word self, word space, word tx, word rx) {
     if (!self || !space || !tx || !rx || glenda_start[0]!=0x131534d47UL ||
-        glenda_start[1]!=80 || glenda_start[8]!=((word)ROLE<<32|1) ||
+#ifdef WORKERS
+        (glenda_start[1]!=(1UL<<32|112) || glenda_start[10]!=(1UL<<32|6UL<<16|3) ||
+         !glenda_start[11] || glenda_start[12]!=2048 || !glenda_start[13]) ||
+#else
+        glenda_start[1]!=80 ||
+#endif
+        glenda_start[8]!=((word)ROLE<<32|1) ||
         table()[0]!=0x131544847UL || table()[1]!=0x200000040UL ||
         *(const unsigned *)(rx+256)!=0x31545347) return -1;
     word *s=state();
@@ -60,5 +66,34 @@ word work(word op, word arg) {
         if ((w[0]!=0x105 && w[0]!=0x106) || w[1]!=0x14 || !s[8]) return -1;
         return ((gate)s[8])(w[1],w[0],w[2],w[3],w[4],w[5]);
     }
+#ifdef WORKERS
+    if (op==2) {
+        extern word glenda_workers(word);
+        if (arg!=s[1]) return -1;
+        return glenda_workers(arg);
+    }
+#endif
     return glenda_entry(op,arg);
 }
+
+#ifdef WORKERS
+// Compiler-generated copies of non-pointer plan records on the fixed stack.
+void *memset(void *dest,int value,word n){
+    volatile unsigned char *d=dest;
+    for(word i=0;i<n;i++) d[i]=(unsigned char)value;
+    return dest;
+}
+void *memcpy(void *dest,const void *source,word n){
+    volatile unsigned char *d=dest;
+    const volatile unsigned char *s=source;
+    for(word i=0;i<n;i++) d[i]=s[i];
+    return dest;
+}
+void *memmove(void *dest,const void *source,word n){
+    if ((word)dest<=(word)source) return memcpy(dest,source,n);
+    volatile unsigned char *d=dest;
+    const volatile unsigned char *s=source;
+    while(n){--n; d[n]=s[n];}
+    return dest;
+}
+#endif

@@ -66,6 +66,8 @@ pub struct Report {
     pub budget_exits: u64,
     pub wfi: u64,
     pub wake: u64,
+    pub wait_0703: u64,
+    pub wait_retired: u64,
     pub sgi: u64,
     pub on: u64,
     pub off: u64,

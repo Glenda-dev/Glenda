@@ -49,6 +49,8 @@ enum Owner {
 }
 
 mod inventory;
+use crate::leaf::rescue::Service as Execution;
+use glenda_core::carrier::user_module::WorkerLink;
 mod access;
 mod partition;
 fn payload<'a>(boot: &'a BootInfo<'_>, id: u32, kind: u16) -> Result<&'a [u8]> {
@@ -133,6 +135,9 @@ pub(super) struct Manager {
     layout: chimera::Layout,
     owner: Owner,
     provider: partition::Provider,
+    execution: Execution,
+    workers: Option<WorkerLink>,
+    schedules: u64,
     win: u64,
     decision: u64,
     mailbox: u64,
@@ -151,6 +156,7 @@ impl Manager {
         image: &[u8],
         aux: &[u8],
         cpus: u64,
+        mut execution: Execution,
     ) -> Result<Self> {
         let mode = match root.get(b"etc/glenda/chimera.mode") {
             Ok(b"user\n") => 1,
@@ -167,8 +173,9 @@ impl Manager {
         let user = mode == 1;
         let contract = module.contract;
         let snapshot = Sha256::digest(root.get(b"etc/glenda/chimera.snapshot")?);
+        let services=Sha256::digest(root.get(b"etc/glenda/workers.snapshot")?);
         if u64::from(contract.mode)!=mode || !contract.exports().all(|x|x.snapshot==snapshot.as_slice()) ||
-            !contract.imports().all(|x|matches!(x.target,assembly::Target::Service(v) if v.snapshot==snapshot.as_slice())) {
+            !contract.imports().all(|x|matches!(x.target,assembly::Target::Service(v) if v.snapshot==if x.name=="workers"{services.as_slice()}else{snapshot.as_slice()})) {
             return Err("manager contract or IDL mismatch");
         }
         let base = if user { USER_BASE } else { SERVICE_VA + BIG };
@@ -203,6 +210,7 @@ impl Manager {
         let rx = unsafe {
             core::slice::from_raw_parts_mut((direct + TX + win) as *mut u8, win as usize)
         };
+        let mut workers = execution.workers.take().ok_or("execution receiver")?;
         let owner = if user {
             // SAFETY: The private initial GNA page is in the second grant.
             let gna = unsafe {
@@ -223,13 +231,17 @@ impl Manager {
                 .link
                 .bind_user(&mut m)
                 .map_err(|_| "user view bind")?;
+            let [life, view, x, y, z] = m.grants().map_err(|_| "manager user grants")?;
+            let worker = workers
+                .bind_user(&mut m)
+                .map_err(|_| "manager user workers")?;
             install(
                 stage,
                 module,
                 index.instance(4)?,
                 base,
                 &l,
-                m.grants().map_err(|_| "manager user grants")?,
+                [life, view, worker, x, y, z],
             )?;
             Owner::User(m, Frame::new(0, 0))
         } else {
@@ -254,15 +266,19 @@ impl Manager {
                 .link
                 .bind_kernel(&mut m, &mut exports)
                 .map_err(|_| "kernel view bind")?;
+            let [view, x, y, z] = exports
+                .grants(m.space_mut())
+                .map_err(|_| "manager grants")?;
+            let worker = workers
+                .bind_kernel(&mut m, &exports)
+                .map_err(|_| "manager workers")?;
             install(
                 stage,
                 module,
                 index.instance(4)?,
                 base,
                 &l,
-                exports
-                    .grants(m.space_mut())
-                    .map_err(|_| "manager grants")?,
+                [view, worker, x, y, z],
             )?;
             Owner::Kernel(m, exports)
         };
@@ -326,6 +342,9 @@ impl Manager {
             layout: l,
             owner,
             provider,
+            execution,
+            workers: Some(workers),
+            schedules: 0,
             win,
             decision: 0,
             mailbox,
@@ -517,6 +536,16 @@ impl Manager {
         self.advance(5, OPERATOR, 2, 0, 6)?;
         self.advance(6, SUPERVISOR, 0, 1, 7)?;
         self.provider.close(&mut self.owner)?;
+        let link = self.workers.take().ok_or("worker link")?;
+        match &mut self.owner {
+            Owner::Kernel(m, _) => link.release_kernel(m, &mut self.execution),
+            Owner::User(m, _) => link.release_user(m, &mut self.execution),
+        }
+        .map_err(|_| "worker drain")?;
+        log(format_args!(
+            "GLENDA:EXECUTION transport=0510 calls={} closed=1",
+            self.schedules
+        ));
         for method in 3..=5 {
             if self.enter(method)? != 0 {
                 return Err("manager finish");
@@ -608,12 +637,32 @@ impl Manager {
             "GLENDA:MODULE mode={} registration={} grants={} lifecycle=1,2,3,4,5 retired=1",
             if user { 1 } else { 2 },
             if user { "0520" } else { "040A" },
-            if user { 5 } else { 4 }
+            if user { 6 } else { 5 }
         ));
         log(format_args!(
             "GLENDA:MANAGER stopped state_seq=5 calls={} mappings=0",
             self.calls
         ));
         Ok(())
+    }
+}
+
+impl Manager {
+    pub(super) fn schedule(&mut self, op: u64, args: &[u64]) -> Result<[u64; 4]> {
+        let link = self.workers.as_mut().ok_or("worker not bound")?;
+        let (rc, values) = match &mut self.owner {
+            Owner::Kernel(m, _) => link.call_kernel(m, &mut self.execution, op, args),
+            Owner::User(m, _) => link.call_user(m, &mut self.execution, op, args),
+        }
+        .map_err(|e| {
+            log(format_args!("execution op={op} transport={e}"));
+            "execution transport"
+        })?;
+        if rc != 0 {
+            log(format_args!("execution op={op} policy={rc}"));
+            return Err("execution refusal");
+        }
+        self.schedules += 1;
+        Ok(values)
     }
 }
