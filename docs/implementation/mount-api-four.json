@@ -1,0 +1,38 @@
+{
+  "x86_64": {
+    "image": "23f364279af80e25b73d0876e831c5db7ca2ca8452807783df7a7da96f07d746",
+    "manifest": "33d9d9980f97ed76d4065a31df832f43eebf76f6d4458a123325ae4c93658176",
+    "binary": "3dc882f03d0f113ad066821d3ce2e5353336ecb826c3846424360ba261d4c553",
+    "serial": "6605bf498efcf6a0eb4161dc26efe3bd1a5a2e79d6343715c2094dea7bf817ef",
+    "events": 34,
+    "rejected": 56,
+    "status": "pass"
+  },
+  "aarch64": {
+    "image": "23f364279af80e25b73d0876e831c5db7ca2ca8452807783df7a7da96f07d746",
+    "manifest": "33d9d9980f97ed76d4065a31df832f43eebf76f6d4458a123325ae4c93658176",
+    "binary": "d21171b86a41d46e60b23706fb5693752cab51f5fd125ef2c88ea71ce769ba8b",
+    "serial": "908fec805e72e483e16cc67e61ebcdaec918f9e4ccdbbb6cc482bdddb40485ae",
+    "events": 34,
+    "rejected": 56,
+    "status": "pass"
+  },
+  "riscv64": {
+    "image": "23f364279af80e25b73d0876e831c5db7ca2ca8452807783df7a7da96f07d746",
+    "manifest": "33d9d9980f97ed76d4065a31df832f43eebf76f6d4458a123325ae4c93658176",
+    "binary": "089bd823ba8a4a8b61f6e74a28c4fb7d38290eb0468f0d0427c942e0a16ff172",
+    "serial": "78b008a520543e9cca20955daaca87b9043e64d9e3a2b681f4fcc3c514155b86",
+    "events": 34,
+    "rejected": 56,
+    "status": "pass"
+  },
+  "loongarch64": {
+    "image": "23f364279af80e25b73d0876e831c5db7ca2ca8452807783df7a7da96f07d746",
+    "manifest": "33d9d9980f97ed76d4065a31df832f43eebf76f6d4458a123325ae4c93658176",
+    "binary": "f71a3765558825549de5ef208c2f36ae68f21cdff58f1844b7ac3565f7efd7ad",
+    "serial": "97e0270eca763ef67a6776803154d001d4c0d295cc5e4f7dee5cf225b138ed16",
+    "events": 34,
+    "rejected": 56,
+    "status": "pass"
+  }
+}

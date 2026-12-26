@@ -1,0 +1,54 @@
+{
+  "image_sha256": "23f364279af80e25b73d0876e831c5db7ca2ca8452807783df7a7da96f07d746",
+  "probe_sha256": "631374c2b4ce5d632168c95c9dd149bc1c0b716c2a2e80f3df9a266a4c4dab62",
+  "arch": {
+    "x86_64": {
+      "serial_sha256": "77414f6341e43494f21856db142597081cdf11b03b6c45f7b6254e826e81e25e",
+      "layer_sha256": "27d9897659d09c7fe2d28d0bd8fd56713c5636e545f94f663e437f26989ed98a",
+      "markers": [
+        "STATMOUNT_ERRORS_PASS",
+        "STATMOUNT_POLICY_PASS",
+        "STATMOUNT_LIST_PASS",
+        "STATMOUNT_PASS"
+      ],
+      "returncode": 0,
+      "e2fsck": 0
+    },
+    "aarch64": {
+      "serial_sha256": "7e898bd048b50960be0419bfe0c961b1a42ae966202c20bba404e351af76b5e9",
+      "layer_sha256": "08a521ab1fd439466d2dcc5ccaedf4cd17242ff7f01c1450763535b1744b54d4",
+      "markers": [
+        "STATMOUNT_ERRORS_PASS",
+        "STATMOUNT_POLICY_PASS",
+        "STATMOUNT_LIST_PASS",
+        "STATMOUNT_PASS"
+      ],
+      "returncode": 0,
+      "e2fsck": 0
+    },
+    "loongarch64": {
+      "serial_sha256": "9317194020803e71e45bc6f9231cac596aebed0f0f82f3dfe85c6a068a6c72ef",
+      "layer_sha256": "3868c3a19dc0cebe817e92939928441f0b8f8092c02a2c6b334ac9578610b198",
+      "markers": [
+        "STATMOUNT_ERRORS_PASS",
+        "STATMOUNT_POLICY_PASS",
+        "STATMOUNT_LIST_PASS",
+        "STATMOUNT_PASS"
+      ],
+      "returncode": 0,
+      "e2fsck": 0
+    },
+    "riscv64": {
+      "serial_sha256": "85968de8bbf292edc451e96b23c522eb365dc8c35dd911335d9e90bf201c1c2e",
+      "layer_sha256": "cbe358e61cf95ce2838cea0e501aede66688cd1d32f06cb51e92e0277e302b57",
+      "markers": [
+        "STATMOUNT_ERRORS_PASS",
+        "STATMOUNT_POLICY_PASS",
+        "STATMOUNT_LIST_PASS",
+        "STATMOUNT_PASS"
+      ],
+      "returncode": 0,
+      "e2fsck": 0
+    }
+  }
+}
