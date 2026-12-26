@@ -73,6 +73,11 @@ func TestDecisionCuts(t *testing.T) {
 				}
 				ok(t, disk.Finish(ticket))
 				cut("seal", &ec, func() error { _, err := disk.Handle(a, seal); return err })
+				before, decisionCode, err := disk.Inspect(op)
+				ok(t, err)
+				if before.Phase != NoWriter || before.Generation != 41 || decisionCode != 0 {
+					t.Fatal("uncommitted volume changed", before, decisionCode)
+				}
 				x.external = Draining
 				var decision Request
 				cut("commit", &ea, func() error { var err error; decision, err = src.Decide(op, Commit); return err })
@@ -105,7 +110,54 @@ func TestDecisionCuts(t *testing.T) {
 				if dst.Serving(8) {
 					t.Fatal("new boot acquired old execution authority")
 				}
+				ec.self.Boot++
+				open()
+				old, err := disk.Current()
+				ok(t, err)
+				if old.Writer != b || old.Generation != 42 {
+					t.Fatal("lost committed grant", old)
+				}
+				after, decisionCode, err := disk.Inspect(op)
+				ok(t, err)
+				if after.Peer != b || after.Phase != Active || after.Generation != 42 || decisionCode != Commit {
+					t.Fatal("lost durable decision", after, decisionCode)
+				}
+				if _, err = disk.Handle(b, grant); err != nil {
+					t.Fatal("cannot replay prior grant", err)
+				}
+				if _, err = disk.Begin(old); err != ErrDenied {
+					t.Fatal("storage reboot restored a stale write channel", err)
+				}
 			})
+		}
+	}
+}
+
+func TestStorageBootFencesInitialWriter(t *testing.T) {
+	e := env{self: c}
+	s := Session{Volume: vol, Writer: a, Generation: 40, Mount: root, MountGen: 7}
+	for _, reboot := range []bool{false, false, true} {
+		if reboot {
+			e.self.Boot++
+		}
+		disk, err := OpenVolume(e.local(), s, &device{})
+		ok(t, err)
+		prior, err := disk.Current()
+		ok(t, err)
+		if prior != s {
+			t.Fatal("lost previous writer record", prior)
+		}
+		if _, _, err = disk.Inspect(op); err != ErrDenied {
+			t.Fatal("invented seal operation", err)
+		}
+		ticket, err := disk.Begin(prior)
+		if reboot {
+			if err != ErrDenied || ticket != 0 {
+				t.Fatal("previous storage boot retained authority", err)
+			}
+		} else {
+			ok(t, err)
+			ok(t, disk.Finish(ticket))
 		}
 	}
 }

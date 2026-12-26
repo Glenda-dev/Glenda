@@ -26,8 +26,9 @@ type writerChange struct {
 	State                 State
 }
 type volumeState struct {
-	Current Session
-	Changes []writerChange
+	Current   Session
+	Authority Peer // C boot that actually issued Current
+	Changes   []writerChange
 }
 type Volume struct {
 	j    *journal[volumeState]
@@ -40,7 +41,7 @@ func OpenVolume(l Local, initial Session, io VolumeIO) (*Volume, error) {
 	if io == nil || l.Fresh && (!initial.Writer.Valid() || initial.Generation == 0 || !initial.Mount.ID.Valid() || initial.MountGen == 0) {
 		return nil, ErrInvalid
 	}
-	j, err := open(l, "storage", initial.Volume, volumeState{Current: initial})
+	j, err := open(l, "storage", initial.Volume, volumeState{Current: initial, Authority: l.Self})
 	if err != nil {
 		return nil, err
 	}
@@ -58,6 +59,21 @@ func (v *Volume) Current() (Session, error) {
 	return v.j.v.Current, nil
 }
 
+// Inspect returns the local durable seal and decision for recovery. The
+// decision can be known before the grant changes NoWriter to Active.
+// This is never an authorization to begin device I/O.
+func (v *Volume) Inspect(op Op) (State, uint32, error) {
+	if v.j.failed {
+		return State{}, 0, ErrDisk
+	}
+	for _, x := range v.j.v.Changes {
+		if x.Seal.Op == op && op.Valid() {
+			return x.State, x.Decision.Decision, nil
+		}
+	}
+	return State{}, 0, ErrDenied
+}
+
 // Begin runs at the actual mutation boundary, including discard or flush.
 // The caller uses only staged data, and calls Finish after hardware completion.
 func (v *Volume) Begin(s Session) (uint64, error) {
@@ -65,7 +81,10 @@ func (v *Volume) Begin(s Session) (uint64, error) {
 	if j.failed {
 		return 0, ErrDisk
 	}
-	if s != j.v.Current || !s.Writer.Valid() || v.next == ^uint64(0) {
+	// Recovering the disk proves a former grant existed. It cannot recreate
+	// a write channel from a previous storage boot. Older journal records
+	// without a recorded authority are likewise closed to mutation.
+	if j.v.Authority != j.Self || s != j.v.Current || !s.Writer.Valid() || v.next == ^uint64(0) {
 		return 0, ErrDenied
 	}
 	if n := len(j.v.Changes); n > 0 && j.v.Changes[n-1].State.Phase != Active {
@@ -178,6 +197,7 @@ func (v *Volume) apply(peer Peer, q Request) (State, error) {
 		x.New = Session{j.root, q.Expected + 1, peer, q.Mount, gen, q.Op}
 		x.Grant = q
 		data.Current = x.New
+		data.Authority = j.Self
 		x.State = State{Phase: Active, Generation: x.New.Generation, Peer: peer}
 	default:
 		return State{}, ErrDenied
