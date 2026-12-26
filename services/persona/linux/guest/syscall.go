@@ -12,6 +12,10 @@ func (p *page) ioctl(fd, cmd, arg uint64) int64 {
 		out = 36
 	case 0x5402, 0x5403, 0x5404:
 		in = 36
+	case 0x802c542a: // TCGETS2
+		out = 44
+	case 0x402c542b, 0x402c542c, 0x402c542d: // TCSETS2, TCSETSW2, TCSETSF2
+		in = 44
 	case 0x80045430, 0x80045439, 0x540f, 0x541b, 0x5429, 0x5411:
 		out = 4
 	case 0x40045431, 0x5410, 0x5421, 0x5452:
@@ -29,11 +33,11 @@ func (p *page) ioctl(fd, cmd, arg uint64) int64 {
 	// Capture only ECHO from the low byte of c_lflag. The control bytes
 	// and terminal input never belong in a termios trace.
 	var echo uint64
-	if traceAll && in == 36 {
+	if traceAll && (in == 36 || in == 44) {
 		echo = uint64(p.get(12) & 8)
 	}
 	r := p.files(22, fd, cmd, in+out, 0)
-	if traceAll && in == 36 && r == 0 {
+	if traceAll && (in == 36 || in == 44) && r == 0 {
 		p.trace(1014, fd, p[22], echo)
 	}
 	if r >= 0 && out > 0 && p.copyout(arg, 0, out) < 0 {

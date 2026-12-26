@@ -1,7 +1,21 @@
 package guest
 
-// The two guest targets use the 36-byte generic termios ABI, with four
-// flag words, one line byte and 19 control bytes. Only N_TTY is supported.
+// Linux asm-generic uses a 36-byte termios and appends two 32-bit speeds
+// for termios2. Both interfaces operate on the same N_TTY state.
+var baudRates = [32]uint32{
+	0, 50, 75, 110, 134, 150, 200, 300,
+	600, 1200, 1800, 2400, 4800, 9600, 19200, 38400,
+	0, 57600, 115200, 230400, 460800, 500000, 576000, 921600,
+	1000000, 1152000, 1500000, 2000000, 2500000, 3000000, 3500000, 4000000,
+}
+
+func baudRate(code, custom uint32) uint32 {
+	if code == 0x1000 { // BOTHER
+		return custom
+	}
+	return baudRates[code&15|(code>>8)&16]
+}
+
 func (t *terminal) ioctl(p *page, b loan, req, size uint64) uint64 {
 	g := p[0]
 	switch req {
@@ -52,11 +66,12 @@ func (t *terminal) ioctl(p *page, b loan, req, size uint64) uint64 {
 		return fault
 	}
 	switch req {
-	case 0x5401, 0x5402, 0x5403, 0x5404:
-		if size < 36 {
+	case 0x5401, 0x5402, 0x5403, 0x5404, 0x802c542a, 0x402c542b, 0x402c542c, 0x402c542d:
+		extended := req > 0xffff
+		if size < 36 || (extended && size < 44) {
 			return fault
 		}
-		if req == 0x5401 {
+		if req == 0x5401 || req == 0x802c542a {
 			b.store(0, t.input)
 			b.store(4, t.output)
 			b.store(8, t.control)
@@ -65,18 +80,31 @@ func (t *terminal) ioctl(p *page, b loan, req, size uint64) uint64 {
 			for j := uint64(0); j < 19; j++ {
 				b.put(17+j, t.cc[j])
 			}
+			if extended {
+				b.store(36, t.ispeed)
+				b.store(40, t.ospeed)
+			}
 			return 0
 		}
 		if b.get(16) != 0 {
 			return invalid
 		}
-		if req == 0x5404 {
+		if req == 0x5404 || req == 0x402c542d {
 			t.flush(g)
 		}
 		old := t.local
 		t.input = b.load(0)
 		t.output = b.load(4)
 		t.control = b.load(8)
+		if extended {
+			t.ispeed, t.ospeed = b.load(36), b.load(40)
+		}
+		t.ospeed = baudRate(t.control&0x100f, t.ospeed)
+		if input := (t.control >> 16) & 0x100f; input != 0 {
+			t.ispeed = baudRate(input, t.ispeed)
+		} else {
+			t.ispeed = t.ospeed
+		}
 		t.local = b.load(12)
 		for j := uint64(0); j < 19; j++ {
 			t.cc[j] = b.get(17 + j)

@@ -36,6 +36,7 @@ type terminal struct {
 	session, foreground               uint64
 	pending                           uint64
 	input, output, control, local     uint32
+	ispeed, ospeed                    uint32
 	cc                                [19]byte
 	window                            uint64
 	queue                             [inputSize]byte
@@ -53,6 +54,7 @@ func (t *terminal) init(p *page) {
 	t.input = icrnl | ixon
 	t.output = opost | onlcr
 	t.control = 0xbf
+	t.ispeed, t.ospeed = 38400, 38400
 	t.local = isig | icanon | echo | echoe | echok | echoctl | echoke | iexten
 	t.cc[0], t.cc[1], t.cc[2], t.cc[3] = 3, 28, 127, 21
 	t.cc[4], t.cc[6], t.cc[8], t.cc[9], t.cc[10] = 4, 1, 17, 19, 26
