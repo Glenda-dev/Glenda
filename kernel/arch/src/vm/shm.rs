@@ -78,6 +78,12 @@ impl Vm {
         if slot > 64 || compare > 1 || (slot == 0 && compare != 0) || va & 3 != 0 {
             return Err(-22);
         }
+        let external=self.file_key(va);
+        if compare!=0 && (external.is_some()||self.file_waiters[slot as usize].is_some()){
+            return Ok(u64::from(self.file_waiters[slot as usize]==external));
+        }
+        if slot!=0 && compare==0 {self.file_waiters[slot as usize]=external;}
+        if external.is_some(){return Ok(1)}
         let f = self.frame(va)?;
         if f.perm & 1 == 0 {
             return Err(-14);

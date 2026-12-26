@@ -248,6 +248,10 @@ fn graph_for_jobs(plan: &Plan, offline: bool, jobs: Option<usize>) -> Result<Str
             String::new()
         };
         let out = format!("{dir}/modules/{name}.elf");
+        if plan.rescue() {
+            graph.push_str(&format!("rule {name}\n  command = bash tools/llgo/rescue/build.sh {} $out {name} {dir}/modules/{name}.abi\n  description = rescue {name} {}\nbuild {out}: {name} always\n",isa.name(),isa.name()));
+            continue;
+        }
         // A fresh producer per selected variant, shared only inside this graph.
         // The execution bootstrap has no runtime dependency.
         let mut leaf = String::new();
@@ -301,6 +305,7 @@ fn graph_for_jobs(plan: &Plan, offline: bool, jobs: Option<usize>) -> Result<Str
         let flags = match (rule, isa) {
             ("loader", Isa::Loongarch64) => "-Crelocation-model=pic",
             ("kernel", Isa::Riscv64) => "-Ccode-model=medium -Crelocation-model=static",
+            ("loader", Isa::X86_64) => r#"--cfg curve25519_dalek_backend="serial""#,
             ("kernel", Isa::X86_64) => {
                 // Bare-metal x86_64 disables SIMD registers for kernel entry.
                 r#"-Ccode-model=kernel -Crelocation-model=static -Cno-redzone=yes --cfg curve25519_dalek_backend="serial""#
@@ -344,6 +349,11 @@ pub fn compile(plan: &Plan, offline: bool, revision: Option<&str>) -> Result<Art
         }
         stage(3, exec(&mut prepare))?;
     }
+    if plan.rescue() {
+        for name in plan.config.modules.keys(){
+            atomic(&plan.output("cargo").join("modules").join(format!("{name}.abi")), &plan.rescue_contract(name)?)?;
+        }
+    }
     let mut job = Command::new("ninja");
     job.current_dir(&plan.root).arg("-f").arg(&ninja);
     if let Some(count) = jobs {
@@ -362,10 +372,17 @@ pub fn compile(plan: &Plan, offline: bool, revision: Option<&str>) -> Result<Art
                 .join("modules")
                 .join(format!("{name}.elf")),
         )?;
+        if plan.rescue() {
+            use glenda_module::assembly::{Contract,rescue};
+            let record=plan.rescue_contract(name)?;
+            let contract=Contract::parse(&record).map_err(anyhow::Error::msg)?;
+            rescue::validate(contract,&bytes,isa.machine()).map_err(anyhow::Error::msg)?;
+        } else {
         let mut pages = vec![0; glenda_module::MAX_IMAGE as usize];
         glenda_module::materialize(&bytes, isa.machine(), 0x10000000, &mut pages)
             .map_err(anyhow::Error::msg)
             .with_context(|| format!("invalid {name} slice"))?;
+        }
         atomic(
             &plan
                 .output("bin")
@@ -472,7 +489,7 @@ fn rustflags_preserve_workspace_as_one_argument() {
         "--remap-path-prefix={}=/glenda",
         cwd.canonicalize().unwrap().display()
     );
-    for arch in ["aarch64", "riscv64", "x86_64"] {
+    for arch in ["aarch64", "riscv64", "x86_64", "loongarch64"] {
         let plan = crate::inputs(root, Some(&format!("{arch}-alpine"))).unwrap();
         let graph = graph_for_jobs(&plan, true, None).unwrap();
         let commands: Vec<_> = graph
@@ -515,6 +532,10 @@ fn rustflags_preserve_workspace_as_one_argument() {
                         r#"curve25519_dalek_backend="serial""#
                     ]
                 ),
+                (1, "x86_64") => {
+                    assert_eq!(args, ["--cfg", r#"curve25519_dalek_backend="serial""#])
+                }
+                (1, "loongarch64") => assert_eq!(args, ["-Crelocation-model=pic"]),
                 _ => assert!(args.is_empty()),
             }
         }

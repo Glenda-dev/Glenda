@@ -4,6 +4,8 @@
 
 pub(super) mod chain;
 mod receive;
+#[cfg(target_arch="aarch64")]
+pub(super) mod rescue;
 pub(super) use receive::{ReceiveJob, direct_receive, settle};
 
 pub(super) fn map_receive(
@@ -113,6 +115,17 @@ impl Probe {
 static ARENA: Once<Arena> = Once::new();
 
 pub fn prepare(boot: &BootInfo<'_>, mut tables: Tables) -> Result<(), &'static str> {
+    if boot.modules().any(|m|m.id>1 && m.kind==2) && boot.modules().any(|m|m.kind==1) {
+        #[cfg(target_arch="aarch64")]
+        if let Some(index)=boot.modules().find(|m|m.id==1 && m.kind==2)
+            && file(boot,index)?.starts_with(b"GMI1"){
+            if glenda_module::assembly::chimera::deployment::candidate(file(boot,index)?) {
+                return crate::startup::reserve(tables);
+            }
+            return rescue::reserve(tables);
+        }
+        return crate::startup::reserve(tables);
+    }
     let count = boot.modules().filter(|m| m.kind == 1).count();
     if count > glenda_module::NAMES.len() {
         return Err("module count");
@@ -352,7 +365,7 @@ impl Arena {
 }
 
 unsafe extern "C" {
-    fn glenda_leaf_call(entry: u64, stack: u64, reason: u64, argument: u64) -> u64;
+    pub(super) fn glenda_leaf_call(entry: u64, stack: u64, reason: u64, argument: u64) -> u64;
 }
 
 pub fn run(boot: &'static BootInfo<'static>, ram: (u64, u64, u64)) -> Result<(), &'static str> {
@@ -361,12 +374,55 @@ pub fn run(boot: &'static BootInfo<'static>, ram: (u64, u64, u64)) -> Result<(),
         .find(|m| m.kind == 2 && m.id == 1)
         .ok_or("missing boot.index")?;
     let count = boot.modules().filter(|m| m.kind == 1).count();
+    let bytes=file(boot,index)?;
+    if bytes.starts_with(b"GMI1"){
+        #[cfg(target_arch="aarch64")]
+        if count==4 && boot.modules().count()==7{
+            use glenda_module::assembly::chimera::deployment;
+            let claim=boot.modules().find(|b| b.id==6 && b.kind==2).ok_or("missing machine approval")?;
+            let sig=file(boot,claim)?;
+            let index=deployment::verify(bytes,sig,boot.machine(),PUBLIC_KEY.ok_or("missing machine authority")?)?;
+            for m in index.modules(){
+                let b=boot.modules().find(|b|b.id==m.id && b.kind==1).ok_or("missing approved module")?;
+                deployment::delivery(&index,m.id,file(boot,b)?)?;
+            }
+            let payload=boot.modules().find(|b|b.id==7 && b.kind==2).ok_or("missing machine root")?;
+            let root=deployment::root(file(boot,payload)?,sig)?;
+            log(format_args!("GLENDA:APPROVED GMI1 Chimera modules=4 instances=4 bindings=1"));
+            return crate::startup::virtual_product(boot,index,root,ram);
+        }
+        #[cfg(target_arch="aarch64")]
+        if count==2 && boot.modules().count()==4{
+            return rescue::run(boot,bytes,ram);
+        }
+        if count!=0 || boot.modules().count()!=2{return Err("unsupported GMI1 delivery");}
+        let approval=boot.modules().find(|m|m.id==2 && m.kind==2).ok_or("missing GMI1 approval")?;
+        glenda_module::assembly::minimal::verify(bytes,file(boot,approval)?,boot.machine(),
+            PUBLIC_KEY.ok_or("missing module authority")?)?;
+        log(format_args!("GLENDA:APPROVED GMI1 minimal"));
+        return Ok(());
+    }
     let manifest = glenda_module::Approval::verify(
-        file(boot, index)?,
+        bytes,
         count,
         PUBLIC_KEY.ok_or("missing module authority")?,
     )?;
     log(format_args!("GLENDA:APPROVED"));
+    if let Some(product)=manifest.product() {
+        product.check_machine(boot.machine())?;
+        if product.personality.service().is_some() {
+            return crate::startup::launch(boot,&manifest,ram);
+        }
+    }
+    if let Some(p)=manifest.product() && p.personality==glenda_module::product::Personality::LinuxFabric {
+        let module=boot.modules().find(|m|m.kind==2 && m.id==count as u32+2).ok_or("Linux fabric root")?;
+        if boot.modules().count()!=count+2{return Err("Linux fabric module set")}
+        p.root(file(boot,module)?)?;
+        return crate::resident::run(boot,&manifest,ram);
+    }
+    if boot.modules().any(|m| m.id>1 && m.kind==2) {
+        return Err("unexpected root volume");
+    }
     if manifest.contains("linux-persona") {
         return crate::resident::run(boot, &manifest, ram);
     }

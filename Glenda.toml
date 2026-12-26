@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "services/fs/views",
+    "services/virtualization/chimera",
     "services/executive/event",
     "services/executive/time",
     "services/unix/unix-wait",

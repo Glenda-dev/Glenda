@@ -16,8 +16,15 @@ glenda_task_run:
     st.d $t0, $sp, 112
     st.d $t1, $sp, 120
     ld.d $t1, $a0, {lasx}
+    # Profile 2 is scalar FP only. Never grant LSX or LASX to it.
+    li.w $t0, 2
+    bne $t1, $t0, .Lvector_euen
+    li.w $t0, 1
+    b .Lapply_euen
+.Lvector_euen:
     slli.d $t0, $t1, 2
     ori $t0, $t0, 3
+.Lapply_euen:
     csrwr $t0, 2
     ld.w $t0, $a0, {fcsr}
     movgr2fcsr $fcsr0, $t0
@@ -27,6 +34,8 @@ glenda_task_run:
     .endr
     ld.d $t1, $a0, {lasx}
     beqz $t1, .Llsx_ld
+    li.w $t0, 2
+    beq $t1, $t0, .Lscalar_ld
     .irp n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
     xvld $xr\n, $a0, {fp}+32*\n
     .endr
@@ -34,6 +43,11 @@ glenda_task_run:
 .Llsx_ld:
     .irp n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
     vld $vr\n, $a0, {fp}+32*\n
+    .endr
+    b .Ldone_ld
+.Lscalar_ld:
+    .irp n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+    fld.d $f\n, $a0, {fp}+32*\n
     .endr
 .Ldone_ld:
     ld.d $t0, $a0, {pc}
@@ -75,6 +89,8 @@ glenda_task_run:
     .endr
     ld.d $t1, $a0, {lasx}
     beqz $t1, .Llsx_st
+    li.w $t0, 2
+    beq $t1, $t0, .Lscalar_st
     .irp n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
     xvst $xr\n, $a0, {fp}+32*\n
     .endr
@@ -82,6 +98,11 @@ glenda_task_run:
 .Llsx_st:
     .irp n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
     vst $vr\n, $a0, {fp}+32*\n
+    .endr
+    b .Ldone_st
+.Lscalar_st:
+    .irp n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+    fst.d $f\n, $a0, {fp}+32*\n
     .endr
 .Ldone_st:
     csrwr $zero, 2

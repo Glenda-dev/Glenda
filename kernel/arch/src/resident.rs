@@ -59,7 +59,12 @@ const fn control(h: u64) -> u64 {
 type Reply = Result<u64, i64>;
 type Record = [u64; 512];
 
+mod remote;
+
 struct Host {
+    embedded: bool,
+    remote: Mutex<Option<remote::Remote>>,
+    approved_file: Option<glenda_module::assembly::fabric::FilePermit>,
     boot_id: [u8; 16],
     layout: Layout,
     entries: [u64; ROLES.len()],
@@ -119,6 +124,207 @@ fn other_owner(users: &[Context; SLOTS], slot: usize, root: u64) -> bool {
 
 unsafe extern "C" {
     fn glenda_leaf_call(entry: u64, stack: u64, reason: u64, argument: u64) -> u64;
+}
+
+pub(crate) mod embedded;
+fn stage<'a>(
+    boot: &BootInfo<'_>,
+    ram: Memory,
+    layout: Layout,
+    index: &Approval<'_>,
+    modules: impl Iterator<Item = Result<(u32, &'a [u8]), &'static str>>,
+    embedded: bool,
+) -> Result<(Tables, [u64; N], Routes), &'static str> {
+    let volume = layout.volume;
+    let pa = layout.tables;
+    let pool = Memory {
+        pa,
+        va: machine::DIRECT + pa,
+        bytes: layout.loan - pa,
+        ..ram
+    };
+    let mut tables = Tables::temporary(boot, pool)?;
+    let root = tables.root;
+    tables.map(root, pool.va, pa, pool.bytes, 3, 0)?;
+    for r in boot.memory().filter(|r| {
+        (!embedded || machine::MACHINE == 62 && r.va == 0xffff_ffff_e1c2_0000)
+            && r.kind == MMIO
+            && r.va != UART
+            && r.va != 0
+    }) {
+        tables.map(root, r.va, r.pa, r.bytes, r.flags, r.attr)?;
+    }
+    tables.map(root, layout.volume_va, layout.start, volume, 3, 0)?;
+    if volume != SMALL {
+        let storage = layout.metadata - LARGE_META;
+        tables.map(root, ALLOCATOR, storage, LARGE_META, 3, 0)?;
+        // SAFETY: Private allocator metadata, not yet published to the service.
+        unsafe {
+            ptr::write_bytes(
+                (machine::DIRECT + storage) as *mut u8,
+                0,
+                LARGE_META as usize,
+            )
+        };
+    }
+    tables.map(root, EXTRA, layout.extra, 32 * M, 3, 0)?;
+    tables.map(
+        root,
+        LOAN,
+        layout.loan,
+        LIMIT + layout.bitmap() + PAGE,
+        3,
+        0,
+    )?;
+    tables.map(root, QUEUE, layout.loan + 8 * M, PAGE, 3, 0)?;
+    tables.map(root, DEVICE, layout.loan + 8 * M + PAGE, PAGE, 3, 0)?;
+    // SAFETY: The boot CPU exclusively owns the disjoint stack, control,
+    // loan, dirty flag and queue pages in the newly admitted RAM grant.
+    unsafe {
+        ptr::write_bytes(
+            (machine::DIRECT + layout.extra) as *mut u8,
+            0,
+            (32 * M) as usize,
+        );
+        ptr::write_bytes(
+            (machine::DIRECT + layout.code + 64 * M) as *mut u8,
+            0,
+            (16 * M) as usize,
+        );
+        ptr::write_bytes(
+            (machine::DIRECT + layout.loan) as *mut u8,
+            0,
+            (8 * M + 2 * PAGE) as usize,
+        );
+    }
+    let mut entries = [0; ROLES.len()];
+    for module in modules {
+        let (id, bytes) = module?;
+        let i = u64::from(id);
+        if i >= 32 {
+            return Err("resident module slot");
+        }
+        let va = CODE + i * MAX_IMAGE;
+        let pa = layout.code + i * MAX_IMAGE;
+        // SAFETY: Distinct approved IDs address disjoint staging areas.
+        // These writable aliases are retired before any module executes.
+        let dest = unsafe {
+            core::slice::from_raw_parts_mut((machine::DIRECT + pa) as *mut u8, MAX_IMAGE as usize)
+        };
+        let image = index.load(id, bytes, boot.machine(), va, dest)?;
+        let h = ROLES
+            .iter()
+            .position(|s| *s == image.name)
+            .ok_or("unbound module")?;
+        if entries[h] != 0 {
+            return Err("duplicate resident role");
+        }
+        entries[h] = image.entry;
+        for s in &image.segments {
+            tables.map(root, va + s.offset, pa + s.offset, s.bytes, s.flags, 0)?;
+            if s.flags == 5 {
+                machine::publish_code(machine::DIRECT + pa + s.offset, s.bytes);
+            }
+        }
+        let bank = control(h as u64);
+        let pa = layout.code + 64 * M + (h as u64) * STRIDE;
+        tables.map(root, bank, pa, PAGE, 3, 0)?;
+        tables.map(
+            root,
+            bank + 2 * PAGE,
+            pa + 2 * PAGE,
+            STRIDE - 3 * PAGE,
+            3,
+            0,
+        )?;
+        detail(format_args!(
+            "GLENDA:RESIDENT {} h={} entry={:#x}",
+            image.name, h, image.entry
+        ));
+    }
+    if entries[1..].contains(&0) {
+        return Err("incomplete resident set");
+    }
+    // Copy the authenticated table before dropping the boot-file mapping.
+    let policy = index.policy().ok_or("missing resident bindings")?;
+    let approved = policy.routes;
+    status(
+        "Services",
+        format_args!(
+            "{} services bound through {} authorized routes",
+            N - 1,
+            approved.len()
+        ),
+    );
+    detail(format_args!(
+        "GLENDA:BINDINGS edges={} catalog={}",
+        approved.len(),
+        policy.catalog
+    ));
+    Ok((tables, entries, approved))
+}
+
+fn publish(
+    tables: Tables,
+    layout: Layout,
+    entries: [u64; N],
+    approved: Routes,
+    scale: glenda_core::clock::ClockScale,
+    boot_id: [u8; 16],
+    embedded: bool,
+    approved_file: Option<glenda_module::assembly::fabric::FilePermit>,
+    executor: Option<remote::Remote>,
+) -> Result<&'static Host, &'static str> {
+    machine::activate(tables.root, tables.low);
+    let pages = Pages::new(entries[2], control(2), control(2) + STRIDE - PAGE);
+    let vm = Vm::new(tables, layout, pages)?;
+    CONTEXTS.lock()[1] = Context {
+        root: vm.root(),
+        identity: [1, 0, 1, 1],
+        ..EMPTY
+    };
+    #[cfg(target_arch = "loongarch64")]
+    {
+        // fork/clone inherit this CPU property with their initial frame.
+        // Only the kernel chooses the register width on return to PLV3.
+        let lasx = machine::has_lasx();
+        CONTEXTS.lock()[1].frame.lasx = u64::from(lasx);
+        status(
+            "User SIMD",
+            format_args!(
+                "{}",
+                if lasx {
+                    "LASX (256 bit)"
+                } else {
+                    "LSX (128 bit)"
+                }
+            ),
+        );
+    }
+    let host = HOST.call_once(|| Host {
+        embedded,
+        approved_file,
+        remote: Mutex::new(executor),
+        boot_id,
+        layout,
+        entries,
+        approved,
+        scale: scale,
+        dma_net: layout.extra + 24 * M,
+        owner: AtomicU64::new(0),
+        active: AtomicU64::new(0),
+        slot: AtomicU64::new(1),
+        vm: Mutex::new(vm),
+        sync_stats: Mutex::new(SyncStats::default()),
+        user_ticks: AtomicU64::new(0),
+        idle_ticks: AtomicU64::new(0),
+        switches: AtomicU64::new(0),
+        timers: AtomicU64::new(0),
+        boot_seconds: crate::sources::wall_ns()
+            .saturating_sub(scale.nanos(crate::platform::elapsed_ticks()))
+            / 1_000_000_000,
+    });
+    Ok(host)
 }
 
 pub fn run(
@@ -219,7 +425,13 @@ pub fn run(
             }
         }
     }
-    let layout = Layout::new(base, bytes, volume)?;
+    let fabric = index
+        .product()
+        .filter(|p| p.personality == glenda_module::product::Personality::LinuxFabric);
+    let usable = bytes
+        .checked_sub(if fabric.is_some() { 8 * M } else { 0 })
+        .ok_or("fabric grant")?;
+    let layout = Layout::new(base, usable, volume)?;
     if machine::DIRECT
         .checked_add(layout.end())
         .is_none_or(|va| va > boot.image_va())
@@ -240,175 +452,41 @@ pub fn run(
         .lock()
         .admit(handle, 0x210)
         .map_err(|_| "resident lease")?;
-    let pa = layout.tables;
-    let pool = Memory {
-        pa,
-        va: machine::DIRECT + pa,
-        bytes: layout.loan - pa,
-        ..ram
-    };
-    let mut tables = Tables::temporary(boot, pool)?;
-    let root = tables.root;
-    tables.map(root, pool.va, pa, pool.bytes, 3, 0)?;
-    for r in boot
-        .memory()
-        .filter(|r| r.kind == MMIO && r.va != UART && r.va != 0)
-    {
-        tables.map(root, r.va, r.pa, r.bytes, r.flags, r.attr)?;
-    }
-    tables.map(root, layout.volume_va, layout.start, volume, 3, 0)?;
-    if volume != SMALL {
-        let storage = layout.metadata - LARGE_META;
-        tables.map(root, ALLOCATOR, storage, LARGE_META, 3, 0)?;
-        // SAFETY: Private allocator metadata, not yet published to the service.
-        unsafe {
-            ptr::write_bytes(
-                (machine::DIRECT + storage) as *mut u8,
-                0,
-                LARGE_META as usize,
-            )
-        };
-    }
-    tables.map(root, EXTRA, layout.extra, 32 * M, 3, 0)?;
-    tables.map(
-        root,
-        LOAN,
-        layout.loan,
-        LIMIT + layout.bitmap() + PAGE,
-        3,
-        0,
-    )?;
-    tables.map(root, QUEUE, layout.loan + 8 * M, PAGE, 3, 0)?;
-    tables.map(root, DEVICE, layout.loan + 8 * M + PAGE, PAGE, 3, 0)?;
-    // SAFETY: The boot CPU exclusively owns the disjoint stack, control,
-    // loan, dirty flag and queue pages in the newly admitted RAM grant.
-    unsafe {
-        ptr::write_bytes(
-            (machine::DIRECT + layout.extra) as *mut u8,
-            0,
-            (32 * M) as usize,
-        );
-        ptr::write_bytes(
-            (machine::DIRECT + layout.code + 64 * M) as *mut u8,
-            0,
-            (16 * M) as usize,
-        );
-        ptr::write_bytes(
-            (machine::DIRECT + layout.loan) as *mut u8,
-            0,
-            (8 * M + 2 * PAGE) as usize,
-        );
-    }
-    let mut entries = [0; ROLES.len()];
-    for module in boot.modules().filter(|m| m.kind == 1) {
-        let bytes = leaf::file(boot, module)?;
-        let i = u64::from(module.id);
-        if i >= 32 {
-            return Err("resident module slot");
-        }
-        let va = CODE + i * MAX_IMAGE;
-        let pa = layout.code + i * MAX_IMAGE;
-        // SAFETY: Distinct approved IDs address disjoint staging areas.
-        // These writable aliases are retired before any module executes.
-        let dest = unsafe {
-            core::slice::from_raw_parts_mut((machine::DIRECT + pa) as *mut u8, MAX_IMAGE as usize)
-        };
-        let image = index.load(module.id, bytes, boot.machine(), va, dest)?;
-        let h = ROLES
-            .iter()
-            .position(|s| *s == image.name)
-            .ok_or("unbound module")?;
-        if entries[h] != 0 {
-            return Err("duplicate resident role");
-        }
-        entries[h] = image.entry;
-        for s in &image.segments {
-            tables.map(root, va + s.offset, pa + s.offset, s.bytes, s.flags, 0)?;
-            if s.flags == 5 {
-                machine::publish_code(machine::DIRECT + pa + s.offset, s.bytes);
+    let modules = boot
+        .modules()
+        .filter(|m| m.kind == 1)
+        .map(|m| leaf::file(boot, m).map(|file| (m.id, file)));
+    let (mut tables, entries, approved) = stage(boot, ram, layout, index, modules, false)?;
+    let mut approved_file = None;
+    let mut executor = None;
+    if let Some(p) = fabric {
+        let module = boot
+            .modules()
+            .find(|m| m.kind == 2 && m.id > 1)
+            .ok_or("missing Linux fabric root")?;
+        let controls = p.root(leaf::file(boot, module)?)?;
+        approved_file = Some(glenda_module::assembly::fabric::FilePermit::read(controls)?);
+        if let Ok(code) = controls.get(glenda_module::assembly::fabric::WORKER_TEXT) {
+            {
+                executor = Some(remote::Remote::new(
+                    code,
+                    approved_file.as_ref().ok_or("worker policy")?,
+                )?);
             }
         }
-        let bank = control(h as u64);
-        let pa = layout.code + 64 * M + (h as u64) * STRIDE;
-        tables.map(root, bank, pa, PAGE, 3, 0)?;
-        tables.map(
-            root,
-            bank + 2 * PAGE,
-            pa + 2 * PAGE,
-            STRIDE - 3 * PAGE,
-            3,
-            0,
-        )?;
-        detail(format_args!(
-            "GLENDA:RESIDENT {} h={} entry={:#x}",
-            image.name, h, image.entry
-        ));
+        crate::startup::fabric::resident(boot, controls, layout.end(), base + bytes, &mut tables)?;
     }
-    if entries[1..].contains(&0) {
-        return Err("incomplete resident set");
-    }
-    // Copy the authenticated table before dropping the boot-file mapping.
-    let policy = index.policy().ok_or("missing resident bindings")?;
-    let approved = policy.routes;
-    status(
-        "Services",
-        format_args!(
-            "{} services bound through {} authorized routes",
-            N - 1,
-            approved.len()
-        ),
-    );
-    detail(format_args!(
-        "GLENDA:BINDINGS edges={} catalog={}",
-        approved.len(),
-        policy.catalog
-    ));
-    machine::activate(root, tables.low);
-    let pages = Pages::new(entries[2], control(2), control(2) + STRIDE - PAGE);
-    let vm = Vm::new(tables, layout, pages)?;
-    CONTEXTS.lock()[1] = Context {
-        root: vm.root(),
-        identity: [1, 0, 1, 1],
-        ..EMPTY
-    };
-    #[cfg(target_arch = "loongarch64")]
-    {
-        // fork/clone inherit this CPU property with their initial frame.
-        // Only the kernel chooses the register width on return to PLV3.
-        let lasx = machine::has_lasx();
-        CONTEXTS.lock()[1].frame.lasx = u64::from(lasx);
-        status(
-            "User SIMD",
-            format_args!(
-                "{}",
-                if lasx {
-                    "LASX (256 bit)"
-                } else {
-                    "LSX (128 bit)"
-                }
-            ),
-        );
-    }
-    let host = HOST.call_once(|| Host {
-        boot_id,
+    let host = publish(
+        tables,
         layout,
         entries,
         approved,
-        scale: boot.clock_scale(),
-        dma_net: layout.extra + 24 * M,
-        owner: AtomicU64::new(0),
-        active: AtomicU64::new(0),
-        slot: AtomicU64::new(1),
-        vm: Mutex::new(vm),
-        sync_stats: Mutex::new(SyncStats::default()),
-        user_ticks: AtomicU64::new(0),
-        idle_ticks: AtomicU64::new(0),
-        switches: AtomicU64::new(0),
-        timers: AtomicU64::new(0),
-        boot_seconds: crate::sources::wall_ns()
-            .saturating_sub(boot.clock_scale().nanos(crate::platform::elapsed_ticks()))
-            / 1_000_000_000,
-    });
+        boot.clock_scale(),
+        boot_id,
+        false,
+        approved_file,
+        executor,
+    )?;
     let roles = entries
         .iter()
         .enumerate()
@@ -482,6 +560,9 @@ pub fn run(
                 capacity / (M as i64)
             ),
         );
+        if remote::begin(host)? {
+            return Ok(());
+        }
         host.session(epoch, &mut persona)
     })();
     // Attempt independent shutdown steps even if another device is stuck.
@@ -682,6 +763,9 @@ impl Host {
                 0 => (),
                 1 => {
                     machine::stop_timer()?;
+                    if let Some(r) = self.remote.lock().as_mut() {
+                        r.finish(self.scale.hz())?;
+                    }
                     detail(format_args!("GLENDA:USER_COW faults={copied}"));
                     detail(format_args!("GLENDA:IDLE waits={idle}"));
                     self.checkpoint(true).map_err(|_| "final checkpoint")?;
@@ -737,7 +821,16 @@ impl Host {
             if ctx.root != root || ctx.saved != 0 {
                 return Err("context/root mismatch");
             }
-            let frame = &mut ctx.frame;
+            if slot != 1
+                && ctx.root == users[1].root
+                && let Some(r) = self.remote.lock().as_mut()
+            {
+                let delivered = r.select(&mut self.vm.lock(), &mut users[slot])?;
+                args = [0; 4];
+                op = if delivered { 2 } else { 3 };
+                continue;
+            }
+            let frame = &mut users[slot].frame;
             // A syscall must not refresh the running budget. The timer
             // remains pending while IRQs are masked on a service stack.
             if !armed {
@@ -954,6 +1047,13 @@ impl Host {
                 p[26] = self.layout.volume_va;
                 p[27] = self.layout.volume;
             }
+            if h == ENV {
+                p[31] = self
+                    .approved_file
+                    .as_ref()
+                    .filter(|f| !self.embedded || f.bytes == 2 << 20)
+                    .map_or(0, |f| f.inode);
+            }
             p[21] = slot;
             p[22..26].copy_from_slice(&CONTEXTS.lock()[slot as usize].identity);
             bank
@@ -1099,7 +1199,13 @@ impl Host {
                 4 => Ok(1),
                 5 => Ok(self.layout.volume),
                 6 | 7 => {
-                    let data = if a == 6 {
+                    let data = if self.embedded {
+                        if a == 6 {
+                            "glenda.log=audit init=/worker"
+                        } else {
+                            "/worker"
+                        }
+                    } else if a == 6 {
                         options().text
                     } else {
                         options().init.unwrap_or("")
@@ -1113,7 +1219,14 @@ impl Host {
                     unsafe { ptr::copy_nonoverlapping(data.as_ptr(), LOAN as *mut u8, data.len()) };
                     Ok(data.len() as u64)
                 }
-                8 => Ok(u64::from(options().trace_syscalls)),
+                8 => Ok(u64::from(
+                    options().trace_syscalls
+                        || self.embedded
+                            && self
+                                .approved_file
+                                .as_ref()
+                                .is_some_and(|f| f.bytes == 126 << 20),
+                )),
                 10 => Ok(u64::from(show_details())),
                 11 => {
                     // SAFETY: The current service owns the data loan. The UUID
@@ -1219,6 +1332,26 @@ impl Host {
             23 if c == 8 => self.vm.lock().lazy_free(a, b).map(|()| 0),
             23 if c == 4 => self.vm.lock().discard(a, b).map(|()| 0),
             23 => self.vm.lock().protection(a, b),
+            30 => {
+                let file = self.approved_file.as_ref().ok_or(-13)?;
+                let slot = self.slot.load(Relaxed) as usize;
+                let cx = CONTEXTS.lock();
+                if slot != 1
+                    || cx[slot].identity[0] != 1
+                    || file.inode != d
+                    || b != file.bytes
+                    || c != file.access
+                {
+                    return Err(-13);
+                }
+                // SAFETY: Linux Persona owns the synchronous file read loan
+                // until this call returns. The approved record is 192 bytes.
+                let record = unsafe { &*(LOAN as *const [u8; 192]) };
+                if record != &file.record {
+                    return Err(-13);
+                }
+                self.vm.lock().admit_file(cx[slot].root, a, file)
+            }
             24 => self.vm.lock().reserve_zero(a, b).map(|()| 0),
             21 => {
                 if a > self.layout.volume || b > LIMIT {
@@ -1332,12 +1465,12 @@ extern "C" fn glenda_committed(sequence: u64, blocks: u64) {
 }
 
 #[cfg(target_arch = "x86_64")]
-fn uart_get() -> Reply {
+pub(super) fn uart_get() -> Reply {
     machine::serial_read().map(u64::from).ok_or(-11)
 }
 
 #[cfg(not(target_arch = "x86_64"))]
-fn uart_get() -> Reply {
+pub(super) fn uart_get() -> Reply {
     // SAFETY: The validated diagnostic UART is device memory, privately
     // polled on the boot CPU. Empty reads never consume a data register.
     unsafe {
@@ -1364,7 +1497,8 @@ extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
     let host = HOST.get().unwrap_or_else(|| fail("gateway before boot"));
     let caller = host.owner.load(Relaxed);
     if h == 0 {
-        if !matches!((caller,op),(ENV,1..=7|10..=20|22..=25|27|29)|(5,26)|(7,8|9)|(10,7)|(9,10|21|28)|(24,7|20)|(14,7|12)|(15,7|10))
+        if !(caller == ENV && op == 30 && host.approved_file.is_some())
+            && !matches!((caller,op),(ENV,1..=7|10..=20|22..=25|27|29)|(5,26)|(7,8|9)|(10,7)|(9,10|21|28)|(24,7|20)|(14,7|12)|(15,7|10))
         {
             return (-13_i64) as u64;
         }
@@ -1388,6 +1522,17 @@ extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
     {
         log(format_args!("GLENDA:DENIED from={caller} to={h} op={op}"));
         return (-13_i64) as u64;
+    }
+    if host.embedded && matches!(h, BLK | NET) {
+        // Loopback-only namespace. The approved network service uses its
+        // regular smoltcp stack. Its external port is disconnected, never
+        // handed the control-plane NIC or allowed to send Ethernet frames.
+        return match (caller, h, op) {
+            (15, NET, 1) => 0x0100_0000_0002,
+            (15, NET, 2) => (-11i64) as u64,
+            (15, NET, 5) => 0,
+            _ => (-19i64) as u64,
+        };
     }
     if caller == 5 && h == BLK && (4..=6).contains(&op) {
         let start = machine::ticks();

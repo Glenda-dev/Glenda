@@ -41,6 +41,13 @@ pub extern "C" fn bounds(_: usize, _: usize) -> ! {
     fault()
 }
 
+// NewGen lowers a failed full or partial slice range check to three
+// machine words. Keep the same fail-stop policy as for array bounds.
+#[unsafe(export_name = "runtime.checkSliceBounds")]
+pub extern "C" fn slice_bounds(_: usize, _: usize, _: usize) -> ! {
+    fault()
+}
+
 // NewGen checks unsafe.Slice length, pointer arithmetic and nonempty
 // slices over nil. Both panic paths have the same no-argument ABI.
 #[unsafe(export_name = "runtime.panicunsafeslicelen")]

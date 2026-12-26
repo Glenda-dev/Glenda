@@ -166,6 +166,12 @@ func (s *namespace) parentGone(t *process) {
 }
 
 func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
+	if p[500] == 0x31414e47 && op == 191 {
+		return s.control(p)
+	}
+	if p[500] == 0x31414e47 && op >= 80 {
+		return s.native(op, p)
+	}
 	slot := p[21]
 	if slot == 0 || slot >= uint64(len(s.procs)) {
 		return -22

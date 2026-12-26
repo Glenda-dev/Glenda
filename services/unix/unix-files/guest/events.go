@@ -85,6 +85,10 @@ var edgeSets [len(objects)]uint16
 // A drain and a refill may both happen between epoll_wait calls. Observe
 // the falling edge immediately after I/O so the next rise isn't lost.
 func (o *description) rearm(p *page, slot uint64, index uint16) {
+	o.rearmAfter(p, slot, index, 0)
+}
+
+func (o *description) rearmAfter(p *page, slot uint64, index uint16, pulse uint16) {
 	key := o.generation<<16 | uint64(index)
 	ready := o.level(p, 0x201f, slot)
 	if int64(ready) < 0 {
@@ -99,7 +103,7 @@ func (o *description) rearm(p *page, slot uint64, index uint16) {
 		for i := range s.items {
 			w := &s.items[i]
 			if w.key == key && w.mask&edge != 0 {
-				w.last &= uint16(ready)
+				w.last &= uint16(ready) &^ pulse
 				active |= 1 << j
 			}
 		}

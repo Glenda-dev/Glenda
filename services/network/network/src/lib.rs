@@ -528,6 +528,21 @@ impl Stack {
                 }
                 Ok(s.ttl as u64)
             }
+            // Native long-lived transports opt in explicitly. Both idle
+            // connections and connections with unacknowledged data must
+            // notice a disappeared peer. This conveys no ownership change.
+            4 if !s.udp && s.established => {
+                let socket = self.sockets.get_mut::<tcp::Socket>(s.sock);
+                if let Some(seconds) = set {
+                    if !(3..=600).contains(&seconds) {
+                        return Err(-22);
+                    }
+                    socket.set_keep_alive(Some(Duration::from_secs(seconds / 3)));
+                    socket.set_timeout(Some(Duration::from_secs(seconds)));
+                    s.keepalive = true;
+                }
+                Ok(socket.timeout().map_or(0, |time| time.secs()))
+            }
             _ => Err(-92),
         }
     }

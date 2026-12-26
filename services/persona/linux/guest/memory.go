@@ -142,6 +142,11 @@ func (p *page) mapRegion(t *task, addr, n, prot, flags, fd, offset uint64, movin
 			return h
 		}
 		hold = uint64(h)
+		if p[31] != 0 && holds[hold].inode == p[31] {
+			result := p.fabricMap(t, fd, addr, n, prot, flags, offset, moving)
+			p.putHold(hold)
+			return result
+		}
 		replace |= 2
 	}
 	if fixed || shared {

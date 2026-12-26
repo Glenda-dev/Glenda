@@ -44,6 +44,8 @@ pub use platform::report_panic;
 #[cfg(target_os = "none")]
 mod smp;
 #[cfg(target_os = "none")]
+mod startup;
+#[cfg(target_os = "none")]
 mod user;
 #[cfg(any(target_os = "none", test))]
 mod usercopy;

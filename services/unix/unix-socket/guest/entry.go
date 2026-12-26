@@ -502,6 +502,9 @@ func Entry(op, arg uint64) uint64 {
 	if p[2] == 0 || p[3] < 128 || p[2] > ^uint64(0)-p[3] {
 		return ^uint64(13)
 	}
+	if op == 191 && p[500] == 0x31414e47 {
+		return uint64(p.control(loan{addr(p[2])}))
+	}
 	return uint64(p.dispatch(op, loan{addr(p[2])}))
 }
 

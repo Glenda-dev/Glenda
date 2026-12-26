@@ -2,6 +2,8 @@
 //! cannot access user VAs. Detach and retire before editing or switching.
 //! A supervisor-only window provides checked access to resident frames.
 
+mod cohort;
+mod fabric;
 #[cfg(target_arch = "riscv64")]
 mod publication;
 mod regions;
@@ -48,6 +50,9 @@ struct Metadata<'a> {
 }
 
 pub struct Vm {
+    cohort: cohort::Cohort,
+    external: Option<fabric::Mapping>,
+    file_waiters: [Option<(u64, u64)>; 65],
     tables: Tables,
     pool: u64,
     window: u64,
@@ -119,6 +124,9 @@ impl Vm {
         let current = tables.private_root()?;
         machine::activate(tables.root, tables.low);
         let mut vm = Self {
+            cohort: cohort::Cohort::new(),
+            external: None,
+            file_waiters: [None; 65],
             tables,
             pool: layout.frames,
             window,
@@ -247,7 +255,7 @@ impl Vm {
 
     /// Detach the low mappings and invalidate before
     /// modifying any reachable descriptor or recycling a table or frame.
-    fn retire_user(&mut self) {
+    pub(crate) fn retire_user(&mut self) {
         if self.user_live {
             machine::retire_user(self.tables.root, self.tables.low);
             self.user_live = false;
@@ -283,7 +291,12 @@ impl Vm {
         if cow {
             perm |= WRITE;
         }
-        let index = (pa.checked_sub(self.pool).ok_or(-14)? / PAGE) as usize;
+        let index = (self
+            .cohort
+            .offset(pa)
+            .or_else(|| pa.checked_sub(self.pool))
+            .ok_or(-14)?
+            / PAGE) as usize;
         if index >= self.count || self.refs(index) == 0 {
             return Err(-14);
         }
@@ -319,7 +332,14 @@ impl Vm {
     }
 
     fn install(&mut self, root: u64, va: u64, frame: Frame) -> Result<(), i64> {
-        let pa = self.pa(frame);
+        self.cohort.changed(root);
+        if frame.perm & EXEC != 0 && self.cohort.active(frame.index) {
+            return Err(-13);
+        }
+        let pa = self
+            .cohort
+            .address(frame.index)
+            .unwrap_or_else(|| self.pa(frame));
         let value = if frame.perm == 0 {
             pa
         } else if frame.cow {
@@ -383,6 +403,7 @@ impl Vm {
         if meta.refs[frame.index] & REF_MASK == 0 {
             meta.refs[frame.index] = 0;
             let key = core::mem::take(&mut meta.lease[frame.index]);
+            self.cohort.forget(frame.index);
             self.source.give(key);
             self.available += 1;
         }
@@ -551,6 +572,7 @@ impl Vm {
     }
 
     fn clear(&mut self, root: u64, va: u64, end: u64) -> Result<(), i64> {
+        self.cohort.changed(root);
         self.edit_aliases(end - va, |vm| vm.clear_range(root, va, end))
     }
 
@@ -584,6 +606,7 @@ impl Vm {
     pub fn unmap(&mut self, va: u64, bytes: u64) -> Result<(), i64> {
         let end = range(va, bytes)?;
         self.retire_user();
+        self.release_file(self.current, va, end)?;
         // At most two guard blocks straddle the range. Resolve them
         // before releasing frames so allocation failure is non-destructive.
         for edge in [va, end] {
@@ -632,7 +655,7 @@ impl Vm {
                 return Err(-12);
             }
             let old = self.decode(value)?;
-            if perm & EXEC != 0 && self.shared(old.index) {
+            if perm & EXEC != 0 && (self.shared(old.index) || self.cohort.active(old.index)) {
                 return Err(-13);
             }
             if value == RESERVED && perm != 0 {
@@ -702,6 +725,17 @@ impl Vm {
             self.root_slot(root)?;
         }
         while !src.is_empty() {
+            if populate.is_none() && self.external.is_some() {
+                let n = self.file_fragment(va, src.len(), true, |ptr, n| {
+                    // SAFETY: Writable, disjoint external fragment bounded by both ranges.
+                    unsafe { crate::usercopy::fragment(src.as_ptr(), ptr, n) }
+                })?;
+                if n != 0 {
+                    va += n as u64;
+                    src = &src[n..];
+                    continue;
+                }
+            }
             let mut frame = if let Some(root) = populate {
                 if !(FIRST..LIMIT).contains(&va) {
                     return Err(-14);
@@ -737,11 +771,22 @@ impl Vm {
             }
             let offset = va % PAGE;
             let n = src.len().min((PAGE - offset) as usize);
-            // SAFETY: A writable supervisor alias, bounded by the checked page edge.
-            // The input slice is kernel storage outside the VM's pool.
-            unsafe {
-                crate::usercopy::fragment(src.as_ptr(), (self.alias(frame) + offset) as *mut u8, n)
-            };
+            // SAFETY: permission was checked before creating either
+            // the transient external alias or the private frame fragment.
+            if !self
+                .cohort
+                .copy(frame.index, offset, n, true, |dst| unsafe {
+                    crate::usercopy::fragment(src.as_ptr(), dst, n)
+                })?
+            {
+                unsafe {
+                    crate::usercopy::fragment(
+                        src.as_ptr(),
+                        (self.alias(frame) + offset) as *mut u8,
+                        n,
+                    )
+                }
+            }
             va += n as u64;
             src = &src[n..];
         }
@@ -750,6 +795,17 @@ impl Vm {
 
     pub fn read(&self, mut va: u64, mut dst: &mut [u8], writeback: bool) -> Result<(), i64> {
         while !dst.is_empty() {
+            if !writeback && self.external.is_some() {
+                let n = self.file_fragment(va, dst.len(), false, |ptr, n| {
+                    // SAFETY: Readable external fragment cannot overlap private kernel storage.
+                    unsafe { crate::usercopy::fragment(ptr, dst.as_mut_ptr(), n) }
+                })?;
+                if n != 0 {
+                    va += n as u64;
+                    dst = &mut dst[n..];
+                    continue;
+                }
+            }
             let frame = self.frame(va)?;
             if if writeback {
                 !self.shared(frame.index)
@@ -760,15 +816,22 @@ impl Vm {
             }
             let offset = va % PAGE;
             let n = dst.len().min((PAGE - offset) as usize);
-            // SAFETY: Read only initialized resident bytes. The caller's
-            // exclusive kernel slice cannot overlap the private pool.
-            unsafe {
-                crate::usercopy::fragment(
-                    (self.alias(frame) + offset) as *const u8,
-                    dst.as_mut_ptr(),
-                    n,
-                )
-            };
+            // SAFETY: the exclusive kernel slice cannot overlap either
+            // the ordinary frame or the leased transient mapping.
+            if !self
+                .cohort
+                .copy(frame.index, offset, n, false, |src| unsafe {
+                    crate::usercopy::fragment(src, dst.as_mut_ptr(), n)
+                })?
+            {
+                unsafe {
+                    crate::usercopy::fragment(
+                        (self.alias(frame) + offset) as *const u8,
+                        dst.as_mut_ptr(),
+                        n,
+                    )
+                }
+            }
             va += n as u64;
             dst = &mut dst[n..];
         }
@@ -811,6 +874,7 @@ impl Vm {
             return Err(-22);
         }
         let slot = self.root_slot(root)?;
+        self.release_file(root, FIRST, LIMIT)?;
         self.clear(root, FIRST, LIMIT)?;
         self.tables.prune(root, machine::TOP, FIRST, LIMIT)?;
         self.tables.recycle_root(root)?;
@@ -819,6 +883,11 @@ impl Vm {
     }
 
     pub fn fork(&mut self) -> Result<u64, i64> {
+        if self.cohort.live_worker(self.current)
+            || self.external.is_some_and(|m| m.root == self.current)
+        {
+            return Err(-16);
+        }
         let child = self.empty()?;
         let slot = self.root_slot(child)?;
         self.tracking[slot] = self.tracking[self.slot];
@@ -905,6 +974,9 @@ impl Vm {
         frame: Frame,
         contents: Option<&[u8; PAGE as usize]>,
     ) -> Result<Frame, i64> {
+        if self.cohort.active(frame.index) {
+            return Err(-16);
+        }
         let private = self.allocate()?;
         self.metadata_mut().refs[private.index] |= DIRTY;
         if frame.index != 0 && self.frame_state(frame.index) & FILE != 0 {

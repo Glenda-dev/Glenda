@@ -176,6 +176,10 @@ pub fn build(isa: Isa, root_pa: u64, storage: &mut [u8], regions: &[Region]) -> 
         tables.allocate()?;
     }
     for region in regions {
+        if region.kind==crate::memory::DEFERRED {
+            if region.va!=0 || region.flags!=0{return Err("deferred mapping");}
+            continue;
+        }
         tables.map(region)?;
     }
     Ok(())

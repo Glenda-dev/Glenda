@@ -97,7 +97,8 @@ def drive_name(path):
     return os.fspath(path).replace(",", ",,")
 
 
-def firmware(arch, disk, tmp, cpus):
+def firmware(arch, disk, tmp, cpus, *, vhe=False):
+    check(not vhe or arch == "aarch64", "VHE requires an AArch64 machine")
     code, variables = firmware_paths(arch)
     vars_copy = tmp / f"{arch}-vars.fd"
     shutil.copyfile(variables, vars_copy)
@@ -111,6 +112,9 @@ def firmware(arch, disk, tmp, cpus):
     elif arch == "loongarch64":
         check(cpus == 1, "LoongArch currently requires one CPU")
         model, cpu = "virt,acpi=on", "la464"
+    elif vhe:
+        model = "virt,acpi=off,gic-version=3,secure=off,virtualization=on"
+        cpu = "neoverse-n1"
     else:
         model = "virt,acpi=off" + (",gic-version=3" if arch == "aarch64" else "")
         cpu = "rv64" if arch == "riscv64" else "cortex-a72"

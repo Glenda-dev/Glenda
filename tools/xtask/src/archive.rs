@@ -104,6 +104,30 @@ pub fn firmware(bytes: &[u8], isa: Isa) -> Result<()> {
 }
 
 pub fn wrap(slices: &BTreeMap<Isa, Vec<u8>>) -> Result<Vec<u8>> {
+    encode(slices,false)
+}
+
+pub fn wrap_user(slices: &BTreeMap<Isa, Vec<u8>>) -> Result<Vec<u8>> {
+    encode(slices,true)
+}
+
+fn encode(slices: &BTreeMap<Isa, Vec<u8>>,user:bool) -> Result<Vec<u8>> {
+    let out=container(slices)?;
+    verify_container(&out, slices,user)?;
+    Ok(out)
+}
+
+pub fn wrap_rescue(slices:&BTreeMap<Isa, Vec<u8>>,abi:&[u8])->Result<Vec<u8>>{
+    use glenda_module::assembly::{Contract,rescue};
+    let c=Contract::parse(abi).map_err(anyhow::Error::msg)?;
+    for (isa,s) in slices{rescue::validate(c,s,isa.machine()).map_err(anyhow::Error::msg)?;}
+    let out=container(slices)?;
+    let development=(slices.len()==1).then(||slices.keys().next().unwrap().machine());
+    c.inspect(&out,development,|_|Ok(())).map_err(anyhow::Error::msg)?;
+    Ok(out)
+}
+
+pub(crate) fn container(slices:&BTreeMap<Isa, Vec<u8>>)->Result<Vec<u8>>{
     ensure!(!slices.is_empty(), "no slices");
     let count = u8::try_from(slices.len())?;
     let mut out = vec![0; HEADER + RECORD * slices.len()];
@@ -130,11 +154,15 @@ pub fn wrap(slices: &BTreeMap<Isa, Vec<u8>>) -> Result<Vec<u8>> {
         out[rec + 16..rec + 24].copy_from_slice(&(data.len() as u64).to_le_bytes());
         out.extend_from_slice(data);
     }
-    verify(&out, slices)?;
     Ok(out)
 }
 
+#[cfg(test)]
 fn verify(bytes: &[u8], expected: &BTreeMap<Isa, Vec<u8>>) -> Result<()> {
+    verify_container(bytes,expected,false)
+}
+
+fn verify_container(bytes: &[u8], expected: &BTreeMap<Isa, Vec<u8>>,user:bool) -> Result<()> {
     ensure!(
         u32::from_le_bytes(field(bytes, 0)?) == MAGIC
             && field::<2>(bytes, 4)? == [1, 0]
@@ -174,7 +202,10 @@ fn verify(bytes: &[u8], expected: &BTreeMap<Isa, Vec<u8>>) -> Result<()> {
             kind.replace(ty).is_none_or(|t| t == ty),
             "mixed kernel and module slices"
         );
-        if ty == ET_DYN {
+        if user {
+            glenda_module::program::Program::parse(data,isa.machine(),0x400000)
+                .map_err(anyhow::Error::msg)?;
+        } else if ty == ET_DYN {
             let mut pages = vec![0; glenda_module::MAX_IMAGE as usize];
             glenda_module::materialize(data, isa.machine(), 0x10000000, &mut pages)
                 .map_err(anyhow::Error::msg)?;

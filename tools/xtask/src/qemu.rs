@@ -28,6 +28,39 @@ pub enum Action {
 }
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 
+#[derive(Clone, Copy, Debug)]
+pub struct Forward {
+    host: u16,
+    guest: u16,
+}
+
+impl std::str::FromStr for Forward {
+    type Err = &'static str;
+    fn from_str(arg: &str) -> Result<Self, Self::Err> {
+        fn port(s: &str) -> Result<u16, &'static str> {
+            if s.bytes().all(|b| b.is_ascii_digit())
+                && let Ok(n @ 1..) = s.parse::<u16>()
+            {
+                return Ok(n);
+            }
+            Err("expected a TCP port in 1..65535")
+        }
+        let (host, guest) = arg.split_once(':').ok_or("expected HOST:GUEST")?;
+        Ok(Self { host: port(host)?, guest: port(guest)? })
+    }
+}
+
+pub fn network_options(ports: &[Forward], debug: Option<u16>) -> Result<String> {
+    use std::fmt::Write;
+    let mut used = std::collections::BTreeSet::from_iter(debug);
+    let mut spec = String::from("user,id=net0");
+    for &Forward { host, guest } in ports {
+        ensure!(used.insert(host), "duplicate loopback port {host}");
+        write!(spec, ",hostfwd=tcp:127.0.0.1:{host}-:{guest}")?;
+    }
+    Ok(spec)
+}
+
 struct Process(Child);
 impl Drop for Process {
     fn drop(&mut self) {
@@ -190,6 +223,10 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, cli: &crate::Cli) -> R
             cmd.args(["-accel", &accel]);
             ("q35", if accel == "kvm" { "host" } else { "max" })
         }
+        Isa::Aarch64 if cli.boot().is_some_and(|b| b.personality().needs_vhe()) => (
+            "virt,acpi=off,gic-version=3,secure=off,virtualization=on",
+            "neoverse-n1",
+        ),
         Isa::Aarch64 => (
             "virt,acpi=off,gic-version=3,secure=off,virtualization=off",
             "cortex-a72",
@@ -252,7 +289,10 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, cli: &crate::Cli) -> R
         "-device",
         "virtio-blk-pci,drive=esp,disable-legacy=on,bootindex=1",
     ]);
-    if system {
+    if cli.boot()==Some(crate::rootfs::Boot::Native) && matches!(isa,Isa::Riscv64|Isa::Aarch64) {
+        cmd.args(["-global","virtio-mmio.force-legacy=false"]);
+    }
+    if system || cli.boot()==Some(crate::rootfs::Boot::Native) {
         cmd.args([
             "-object",
             "rng-random,id=entropy,filename=/dev/urandom",
@@ -265,9 +305,10 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, cli: &crate::Cli) -> R
         ]);
     }
     if plan.config.modules.contains_key("virtio-net") {
+        let network = network_options(cli.forwards(), None)?;
         cmd.args([
             "-netdev",
-            "user,id=net0",
+            &network,
             "-device",
             if x86 || isa == Isa::Loongarch64 {
                 "virtio-net-pci,addr=0x5,disable-legacy=on,romfile=,netdev=net0,mac=52:54:00:12:34:56"

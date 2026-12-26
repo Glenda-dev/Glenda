@@ -103,8 +103,33 @@ extern "C" fn resume(boot: &mut Option<Boot<'_>>, system: &efi::SystemTable) -> 
 fn load(boot: Boot<'_>, system: &efi::SystemTable) -> Result<core::convert::Infallible> {
     let manifest = boot.read(INDEX_FILE, INDEX_LIMIT)?;
     let index = Index::parse(manifest)?;
+    use glenda_module::assembly::chimera::deployment;
+    let vm=deployment::candidate(manifest);
+    let rescue=index.binary() && manifest.len()!=64 && !vm;
+    let mut approved_vm=None;
+    let approval=if index.binary(){
+        use glenda_module::assembly::minimal;
+        let sig=boot.read(minimal::APPROVAL_FILE,if vm{96}else{64})?;
+        let authority=option_env!("GLENDA_MODULE_PUBLIC").ok_or("missing GMI1 authority")?;
+        if vm{
+            approved_vm=Some(deployment::verify(manifest,sig,arch::ISA.machine(),authority)?);
+        }else if rescue {
+            glenda_module::assembly::rescue::verify(manifest,sig,arch::ISA.machine(),authority)?;
+        }else{
+            minimal::verify(manifest,sig,arch::ISA.machine(),authority)?;
+        }
+        Some(sig)
+    }else{None};
     let bytes = boot.read(index.kernel, 1 << 30)?;
     index.check_kernel(bytes)?;
+    index.check_product(bytes,arch::ISA.machine())?;
+    let vhe=if let Some(i)=&approved_vm{deployment::personality(i)?.needs_vhe()}
+        else {index.product.as_ref().is_some_and(|p|p.needs_vhe())};
+    #[cfg(target_arch="aarch64")]
+    if vhe {
+        arch::require_vhe()?;
+        serial("Glenda UEFI: retaining EL2 for the VHE host\r\n");
+    }
     let kernel = Image::parse(bytes, arch::ISA.machine())?;
     let destination = boot.allocate(kernel.size)?;
     kernel.load(destination)?;
@@ -143,6 +168,18 @@ fn load(boot: Boot<'_>, system: &efi::SystemTable) -> Result<core::convert::Infa
         dtb.len() as u64,
         arch::enter as *const () as u64 & !(PAGE - 1),
     )?;
+    if vhe {
+        if index.revision() != 10 {
+            return Err("VM1 needs revision 10");
+        }
+        record.require_vm1()?;
+    }
+    if vm || rescue || index.product.as_ref().is_some_and(|p| p.needs_ro()) {
+        if index.revision() != 10 || arch::ISA.machine() != 183 {
+            return Err("unsupported trusted segment configuration");
+        }
+        record.require_trusted_ro();
+    }
     record.command_line(&command_line[..len])?;
     #[cfg(target_arch = "x86_64")]
     if platform.cpus.len() > 1 {
@@ -154,10 +191,61 @@ fn load(boot: Boot<'_>, system: &efi::SystemTable) -> Result<core::convert::Infa
     }
     record.attach(1, INDEX_FILE, manifest)?;
     arch::sync(manifest);
+    if let Some(sig)=approval{
+        if let Some(i)=&approved_vm{
+            for (m,file) in i.modules().zip(deployment::FILES){
+                let data=boot.read(file,record.remaining_module_bytes())?;
+                deployment::delivery(i,m.id,data)?;
+                record.attach(m.id,m.contract.name,data)?;
+                arch::sync(data);
+            }
+        }else if rescue{
+            use glenda_module::assembly::rescue;
+            let verified=rescue::parse(manifest)?;
+            for (m,file) in verified.modules().zip(rescue::FILES){
+                let data=boot.read(file,record.remaining_module_bytes())?;
+                rescue::select(&verified,m.id,data,arch::ISA.machine())?;
+                record.attach(m.id,m.contract.name,data)?;
+                arch::sync(data);
+            }
+        }
+        record.attach_approval(sig)?;
+        arch::sync(sig);
+        if vm {
+            let data=boot.read("root.cpio",record.remaining_module_bytes())?;
+            deployment::root(data,sig)?;
+            record.attach_root(data)?;
+            arch::sync(data);
+        }
+        serial(if vm {"Glenda UEFI: GMI1 Chimera approved\r\n"}else if rescue {"Glenda UEFI: GMI1 rescue approved\r\n"}else{"Glenda UEFI: GMI1 minimal approved\r\n"});
+    }
     for module in &index.modules {
         let data = boot.read(module.file, record.remaining_module_bytes())?;
         module.check(data, arch::ISA.machine())?;
         record.attach(module.id, module.name, data)?;
+        arch::sync(data);
+    }
+    if let Some(p)=&index.product && p.rootfs.is_some() {
+        let data=boot.read("root.cpio",record.remaining_module_bytes())?;
+        p.check_root(data)?;
+        let persona=p.personality=="linux-fabric";
+        if index.native_users() || persona{
+            use glenda_module::{Approval,assembly::fabric::Profile,product::{Root,Personality}};
+            let root=Root::parse(data)?;
+            if persona || root.get(glenda_module::assembly::fabric::PATH).is_ok(){
+                let trusted=Approval::verify(manifest,index.modules.len(),option_env!("GLENDA_MODULE_PUBLIC").ok_or("fabric authority")?)?;
+                let product=trusted.product().ok_or("fabric product")?;
+                if product.personality!=(if persona{Personality::LinuxFabric}else{Personality::Native}){return Err("fabric product role");}
+                let profile=Profile::read(product.root(data)?)?.ok_or("fabric configuration")?;
+                crate::uefi::fabric::discover(boot.services,&mut record,profile)?;
+                if profile.app.is_some(){
+                    record.require_trusted_ro();
+                    record.require_shared();
+                }
+                serial("Glenda UEFI: verified ivshmem-plain Deferred BAR2\r\n");
+            }
+        }
+        record.attach_root(data)?;
         arch::sync(data);
     }
     serial("Glenda UEFI: verified boot payloads\r\n");
@@ -186,7 +274,7 @@ fn load(boot: Boot<'_>, system: &efi::SystemTable) -> Result<core::convert::Infa
             header.root_pa,
             layout.boot_stack_top(),
             header.entry_va,
-            pa_bits as u64,
+            pa_bits as u64 | (u64::from(vhe)<<63),
         )
     }
 }

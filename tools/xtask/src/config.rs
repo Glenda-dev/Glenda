@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 use std::fs;
 use std::path::{Path, PathBuf};
+pub mod assembly;
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize, clap::ValueEnum,
@@ -24,6 +25,7 @@ pub enum Isa {
 }
 
 impl Isa {
+    pub const ALL: [Self;4] = [Self::X86_64, Self::Aarch64, Self::Riscv64, Self::Loongarch64];
     pub fn name(self) -> &'static str {
         match self {
             Self::Aarch64 => "aarch64",
@@ -165,6 +167,7 @@ struct Implementation {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Requirement {
+    startup: Option<bool>,
     interface: Option<String>,
     rights: Option<String>,
     only: Option<Vec<String>>,
@@ -179,6 +182,7 @@ struct Requirement {
 
 #[derive(Serialize, Debug)]
 pub struct Connection {
+    startup: bool,
     provider: Option<String>,
     interface: String,
     methods: Vec<u32>,
@@ -244,6 +248,7 @@ pub struct Native {
 }
 
 pub struct Plan {
+    declarations: Map<String, Module>,
     /// Only the dedicated benchmark command can enable instrumentation.
     pub native_bench: bool,
     pub native: Map<String, Native>,
@@ -401,7 +406,7 @@ impl Module {
                 (None, Some(_)) => {
                     r.rights.is_some() && r.access.is_none() && no_location && r.min.is_none()
                 }
-                (Some(kind), None) if r.rights.is_none() && r.only.is_none() => match kind {
+                (Some(kind), None) if r.startup.is_none() && r.rights.is_none() && r.only.is_none() => match kind {
                     "irq" => r.min.is_some_and(|n| n > 0) && r.access.is_none() && no_location,
                     "dma" => access && r.min.is_none() && no_location,
                     "mmio" => {
@@ -409,7 +414,7 @@ impl Module {
                             && r.min.is_none()
                             && ((region && r.bar.is_none())
                                 || (r.region.is_none()
-                                    && r.bar.is_some()
+                                    && r.bar.is_some_and(|bar| bar != u32::MAX)
                                     && imp.virtio_id.is_none()))
                     }
                     _ => false,
@@ -459,8 +464,27 @@ fn modules(root: &Path) -> Result<Map<String, Module>> {
     Ok(modules)
 }
 
+impl Module {
+    fn native(&self)->Result<Native> {
+        let imp=self.implementation()?;
+        Ok(Native {
+            path:self.directory.clone(),version:self.package.version.clone(),
+            modes:imp.modes.clone().unwrap_or_else(||vec![Mode::Kernel]),
+            targets:imp.targets.clone().unwrap_or_else(||Isa::ALL.to_vec()),
+            language:imp.language.clone(),
+        })
+    }
+}
+
 impl Plan {
     pub fn load(root: &Path, source: PathBuf) -> Result<Self> {
+        Self::load_slice(root, source, None)
+    }
+
+    /// A system preset selects the machine to run. Re-resolve every
+    /// implementation for each other slice, without inheriting the running
+    /// machine's QEMU model or CPU topology.
+    pub fn load_slice(root: &Path, source: PathBuf, target: Option<Isa>) -> Result<Self> {
         if !source.exists() {
             let mut choices = fs::read_dir(root.join("config"))
                 .into_iter()
@@ -476,7 +500,12 @@ impl Plan {
                 choices.join(", ")
             );
         }
-        let config: Configuration = read(&source)?;
+        let mut config: Configuration = read(&source)?;
+        if let Some(isa) = target {
+            ensure!(config.product.kind == Kind::System, "image requires a system product");
+            config.product.targets = [isa];
+            config.qemu = Some(Qemu { machine: None, cpus: Some(1), memory_mib: None });
+        }
         let product = &config.product;
         let isa = product.targets[0];
         ensure!(valid(&product.name, true), "invalid product name");
@@ -514,18 +543,7 @@ impl Plan {
                 .get(pkg)
                 .with_context(|| format!("unknown package {pkg}"))?;
             let imp = m.implementation()?;
-            native.insert(
-                pkg.clone(),
-                Native {
-                    path: m.directory.clone(),
-                    version: m.package.version.clone(),
-                    modes: imp.modes.clone().unwrap_or_else(|| vec![Mode::Kernel]),
-                    targets: imp.targets.clone().unwrap_or_else(|| {
-                        vec![Isa::Aarch64, Isa::Riscv64, Isa::Loongarch64, Isa::X86_64]
-                    }),
-                    language: imp.language.clone(),
-                },
-            );
+            native.insert(pkg.clone(),m.native()?);
             ensure!(
                 imp.targets.as_ref().is_none_or(|ts| ts.contains(&isa)),
                 "{pkg} does not support {}",
@@ -599,6 +617,7 @@ impl Plan {
                 connections.insert(
                     key,
                     Connection {
+                        startup: req.startup.unwrap_or(!req.optional),
                         provider: dest.cloned(),
                         interface: resolved.identity,
                         methods: resolved.methods,
@@ -612,6 +631,7 @@ impl Plan {
         }
         Ok(Self {
             root: root.into(),
+            declarations: packages,
             native_bench: false,
             source,
             config,
@@ -620,6 +640,22 @@ impl Plan {
             native,
             catalog,
         })
+    }
+
+    /// The bootstrap graph uses direct, signed provider bindings. Never
+    /// depend on the Linux persona's product configuration or its disk.
+    pub fn native_providers(&mut self, names:&[&str])->Result<()> {
+        ensure!(self.config.modules.is_empty(),"nonempty bootstrap preset");
+        if names.is_empty(){return Ok(());}
+        let packages=modules(&self.root)?;
+        for &name in names {
+            let provider=packages.get(name).with_context(||format!("missing {name}"))?.native()?;
+            ensure!(provider.targets.contains(&self.isa()) && provider.modes.contains(&Mode::Kernel),
+                "unsupported provider {name} for {}",self.isa().name());
+            self.native.insert(name.to_owned(),provider);
+            self.config.modules.insert(name.to_owned(),Mode::Kernel);
+        }
+        Ok(())
     }
 
     pub fn select(&mut self, package: &str) -> Result<()> {

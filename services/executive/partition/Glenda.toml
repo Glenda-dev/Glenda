@@ -9,3 +9,4 @@ modes = ["kernel"]
 
 [provides]
 resident = "glenda.resident.Partition@1.0.0"
+view = "glenda.chimera.View@1.0.0"

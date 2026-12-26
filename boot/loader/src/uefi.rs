@@ -2,6 +2,7 @@
 //! Successful page allocations are intentionally retained at handoff. Their
 //! ownership is described by GBI1, or reserved until reclaimed by the kernel.
 
+pub(crate) mod fabric;
 use core::{mem::size_of, ptr, slice};
 #[cfg(target_arch = "loongarch64")]
 use glenda_loader::la_efi as r_efi;

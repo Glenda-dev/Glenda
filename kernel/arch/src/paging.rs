@@ -292,6 +292,15 @@ impl Tables {
         }
     }
 
+    /// Allocate and pin a previously empty supervisor leaf table.
+    pub(crate) fn reserve_alias_page(&mut self,va:u64)->Result<u64,&'static str>{
+        if !va.is_multiple_of(BIG){return Err("alias alignment");}
+        let slot=self.path(self.root,va,12,0).map_err(|_|"alias table")?;
+        // SAFETY: A page-aligned level-3 table in the owned CorePool.
+        if unsafe{core::slice::from_raw_parts(slot,512)}.iter().any(|&x|x!=0){return Err("occupied alias range");}
+        Ok(slot as u64)
+    }
+
     pub fn prepare(&mut self, root: u64, va: u64, block: bool, zero: u64) -> Result<(), i64> {
         self.path(root, va, if block { 21 } else { 12 }, zero)?;
         Ok(())
@@ -301,6 +310,26 @@ impl Tables {
         let slot = self.path(root, va, 12, 0)?;
         // SAFETY: The caller retired prior translations and owns this slot.
         unsafe { slot.write_volatile(value) };
+        Ok(())
+    }
+
+    /// Break a complete, exclusively acquired FreeRAM block out of the
+    /// supervisor's direct map before publishing executable aliases. The
+    /// caller holds the boot CPU with interrupts masked and no other roots
+    /// can have run on a secondary processor.
+    pub fn withdraw_ram(&mut self, pa:u64)->Result<(),&'static str> {
+        let va=machine::DIRECT.checked_add(pa).ok_or("direct map overflow")?;
+        if !pa.is_multiple_of(BIG) {return Err("unaligned direct map withdrawal");}
+        let slot=self.path(self.root,va,21,0).map_err(|_|"missing direct mapping")?;
+        // SAFETY: path checked the slot lies in our page table pool. The
+        // caller has finished all accesses through the RW/NX staging window.
+        unsafe {
+            let old=slot.read_volatile();
+            let hardware_bits=if machine::MACHINE==62 {0x60} else {0};
+            if old & !hardware_bits != machine::leaf(pa,3,0,true) { return Err("unexpected direct mapping"); }
+            slot.write_volatile(0);
+        }
+        machine::activate(self.root,self.low);
         Ok(())
     }
 
@@ -376,5 +405,57 @@ impl Tables {
         // SAFETY: This private root has been retired on the sole CPU.
         unsafe { first.write_bytes(0, 512) };
         self.recycle(root)
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+impl Tables {
+    /// Retire one supervisor interval previously installed by map(). Verify
+    /// its complete identity and permissions before breaking the first leaf.
+    /// The masked startup CPU has already stopped the sole reader.
+    pub(crate) fn withdraw_exact(
+        &mut self,
+        va: u64,
+        pa: u64,
+        bytes: u64,
+        flags: u32,
+    ) -> Result<(), &'static str> {
+        if bytes == 0
+            || (va | pa | bytes) & (PAGE - 1) != 0
+            || va.checked_add(bytes).is_none()
+            || pa.checked_add(bytes).is_none()
+        {
+            return Err("withdraw geometry");
+        }
+        for commit in [false, true] {
+            let mut off = 0;
+            while off < bytes {
+                let block = bytes - off >= BIG && ((va + off) | (pa + off)) & (BIG - 1) == 0;
+                let shift = if block { 21 } else { 12 };
+                let mut page = self.root;
+                let mut level = machine::TOP;
+                while level > shift {
+                    let desc = self
+                        .entry(page, va + off, level)
+                        .map_err(|_| "withdraw walk")?;
+                    page = machine::child(desc).ok_or("withdraw missing table")?;
+                    level -= 9;
+                }
+                let ptr = self.slot(page, ((va + off) >> level) & 511)?;
+                // SAFETY: slot validated this aligned entry. The second pass
+                // sees the same immutable tables and only clears leaf entries.
+                unsafe {
+                    if ptr.read_volatile() != machine::leaf(pa + off, flags, 0, block) {
+                        return Err("withdraw ownership");
+                    }
+                    if commit {
+                        ptr.write_volatile(0);
+                    }
+                }
+                off += 1 << shift;
+            }
+        }
+        machine::activate(self.root, self.low);
+        Ok(())
     }
 }

@@ -10,6 +10,7 @@ mod loong_pe;
 mod media;
 mod pack;
 mod qemu;
+mod rootfs;
 
 use anyhow::{Context, Result, ensure};
 use clap::{Args, CommandFactory, Parser, Subcommand};
@@ -94,14 +95,62 @@ struct Selection {
 }
 
 #[derive(Args)]
+struct Inspection {
+    #[command(flatten)]
+    selection: Selection,
+    /// Write the canonical module declarations and interface snapshots here.
+    #[arg(long, value_name = "DIRECTORY")]
+    contracts: Option<PathBuf>,
+    /// Verify a deployment plan with its explicit module and kernel inputs.
+    #[arg(long, value_name = "TOML")]
+    assembly: Option<PathBuf>,
+}
+
+#[derive(Args)]
+struct Network {
+    /// Forward a TCP port on 127.0.0.1 to the guest. Repeat for multiple ports.
+    #[arg(long, value_name = "HOST:GUEST")]
+    forward: Vec<qemu::Forward>,
+}
+
+#[derive(Args)]
 struct GoOptions {
     /// Use optimized base kernels with the same signed diagnostic modules.
     #[arg(long)]
     release: bool,
 }
 
+#[derive(Args, Debug, Default)]
+struct ImageOptions {
+    /// Optimize all selected slices without changing the preset or local configuration.
+    #[arg(long)]
+    release: bool,
+    /// Build a separate single-ISA development product. The default includes all four ISAs.
+    #[arg(long)]
+    dev_slice: bool,
+    /// Place the complete boot image and its sidecars in this directory.
+    #[arg(long, value_name = "DIRECTORY")]
+    image_dir: Option<PathBuf>,
+    /// Boot from this immutable root directory. Native roots contain /init.
+    #[arg(long, value_name="DIRECTORY_OR_CPIO", conflicts_with="disk")]
+    rootfs: Option<PathBuf>,
+    /// Sign a separate QEMU PCI assignment for the selected Linux Persona product.
+    #[arg(long, value_name="DIRECTORY", conflicts_with="rootfs")]
+    persona_fabric: Option<PathBuf>,
+    /// Select the startup service for the supplied root.
+    #[arg(long, value_enum, requires="rootfs")]
+    boot: Option<rootfs::Boot>,
+}
+
 #[derive(Subcommand)]
 enum Action {
+    /// Pack a shared native root with all four ISA slices of every executable and DSO.
+    Rootfs {
+        #[arg(value_name="STAGING_DIRECTORY")]
+        source: PathBuf,
+        #[arg(long,short='o',value_name="ARCHIVE")]
+        output: PathBuf,
+    },
     /// Validate and install a named configuration.
     Defconfig {
         name: Option<String>,
@@ -109,24 +158,32 @@ enum Action {
         force: bool,
     },
     /// Validate the chosen targets, interfaces and tools.
-    Check(Selection),
+    Check(Inspection),
     /// Show the resolved inputs and Ninja graph.
-    Plan(Selection),
+    Plan(Inspection),
     /// Compile and check the loader and ELF slices.
     Build(Selection),
     /// Execute host tests and boot the selected system under QEMU.
     Test(Selection),
-    /// Assemble a single-target GPT disk with an EFI system partition.
-    Image,
+    /// Assemble a GPT disk with a complete FatELF and EFI system partition.
+    Image(ImageOptions),
     /// Boot the product in QEMU.
     Run {
+        #[command(flatten)]
+        image: ImageOptions,
+        #[command(flatten)]
+        network: Network,
         /// Open a Dropbear shell on the selected disk. Use a root with Dropbear installed
         /// or an in-guest package mirror. Offline lab fixtures use target/selfhost-apk.
-        #[arg(long, requires = "disk", conflicts_with_all=["live","shell"])]
+        #[arg(long, requires = "disk", conflicts_with_all=["live","shell","forward"])]
         ssh: bool,
     },
     /// Pause at firmware reset and report a loopback GDB endpoint.
     Debug {
+        #[command(flatten)]
+        image: ImageOptions,
+        #[command(flatten)]
+        network: Network,
         #[arg(long,value_parser=clap::value_parser!(u16).range(1..))]
         port: Option<u16>,
         /// Debug on a single virtual CPU without changing the preset or image.
@@ -456,6 +513,25 @@ fn launch_ssh(plan: &Plan, media: &media::Media, cli: &Cli, disk: &disk::Disk) -
 }
 
 impl Cli {
+    fn forwards(&self) -> &[qemu::Forward] {
+        match &self.command {
+            Action::Run { network, .. } | Action::Debug { network, .. } => &network.forward,
+            _ => &[],
+        }
+    }
+
+    fn image(&self) -> Option<&ImageOptions> {
+        match &self.command {
+            Action::Image(opts) | Action::Run {image:opts,..} | Action::Debug {image:opts,..} => Some(opts),
+            _ => None,
+        }
+    }
+
+    fn boot(&self) -> Option<rootfs::Boot> {
+        self.image().and_then(|i| i.rootfs.as_ref().map(|_| i.boot.unwrap_or_default()))
+    }
+
+
     // clap keeps the last value of a global argument supplied on both sides
     // of a subcommand. Never silently switch to a second root volume.
     fn parse_args(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<Self, clap::Error> {
@@ -542,7 +618,7 @@ impl Cli {
     }
     fn boot_args(&self) -> Result<String> {
         let mut args = self.cmdline.clone().unwrap_or_default();
-        let ssh = matches!(self.command, Action::Run { ssh: true });
+        let ssh = matches!(self.command, Action::Run { ssh: true, .. });
         for extra in [
             self.verbose.then_some("-v"),
             (self.shell || ssh).then_some("init=/bin/sh"),
@@ -592,6 +668,13 @@ fn run(cli: Cli) -> Result<()> {
         )
     {
         return Err(anyhow::anyhow!("--disk needs a QEMU launch").context(Stage(2)));
+    }
+    if let Action::Rootfs{source,output}=&cli.command {
+        ensure!(cli.config.is_none(),"a shared rootfs has no running preset");
+        let bytes=stage(5,rootfs::native(source))?;
+        atomic(output,&bytes)?;
+        println!("shared native rootfs: 4 ISAs, {} bytes, SHA-256 {}\n{}",bytes.len(),digest(&bytes),output.display());
+        return Ok(());
     }
     if let Action::Defconfig { name, force } = &cli.command {
         stage(2, check_defconfig(&cli))?;
@@ -769,8 +852,13 @@ fn run(cli: Cli) -> Result<()> {
         return Err(anyhow::anyhow!("third-party SDK is not available").context(Stage(3)));
     }
     let mut plan = stage(2, inputs(&root, cli.config.as_deref()))?;
+    if cli.image().is_some_and(|opts|opts.release) {
+        plan.config.product.profile=config::Profile::Release;
+    }
     match &cli.command {
-        Action::Check(s) | Action::Plan(s) | Action::Build(s) | Action::Test(s) => {
+        Action::Check(Inspection { selection: s, .. })
+        | Action::Plan(Inspection { selection: s, .. })
+        | Action::Build(s) | Action::Test(s) => {
             if s.target.is_some_and(|i| i != plan.isa())
                 || s.package
                     .as_ref()
@@ -801,7 +889,7 @@ fn run(cli: Cli) -> Result<()> {
         _ => (),
     }
     stage(2, cli.check_disk(&plan))?;
-    if matches!(cli.command, Action::Run { ssh: true }) {
+    if matches!(cli.command, Action::Run { ssh: true, .. }) {
         stage(
             2,
             check_ssh(&plan, std::env::var_os("GLENDA_X86_ACCEL").as_deref()),
@@ -810,6 +898,9 @@ fn run(cli: Cli) -> Result<()> {
     let resident = plan.config.modules.contains_key("linux-persona")
         && plan.config.product.kind == config::Kind::System;
     stage(3, build::check(&plan))?;
+    if let Action::Check(options) | Action::Plan(options) = &cli.command {
+        stage(5, plan.check_contracts(options.contracts.as_deref(), options.assembly.as_deref()))?;
+    }
     println!(
         "{} / {} / {} from {}",
         plan.config.product.name,
@@ -830,7 +921,41 @@ fn run(cli: Cli) -> Result<()> {
         }
         _ => (),
     }
-    let rev = stage(3, build::resolve(&plan, cli.offline))?;
+    let mut other = Vec::new();
+    let mut startup=None;
+    if let Some(opts) = cli.image() {
+        stage(2, rootfs::validate(&plan, opts))?;
+        if !opts.dev_slice {
+            for isa in Isa::ALL.into_iter().filter(|&isa| isa != plan.isa()) {
+                let mut slice = stage(2,Plan::load_slice(&root,plan.source.clone(),Some(isa)))?;
+                slice.config.product.profile=plan.config.product.profile.clone();
+                stage(3,build::check(&slice))?;
+                other.push(slice);
+            }
+        }
+    }
+    if let Some(opts)=cli.image() {
+        startup=stage(2,rootfs::prepare(opts))?;
+        if let Some(root)=&startup {
+            let providers=stage(2,root.providers())?;
+            for item in std::iter::once(&mut plan).chain(&mut other) {
+                stage(2,item.native_providers(providers))?;
+                stage(3,build::check(item))?;
+            }
+        }
+    }
+    if !cli.forwards().is_empty() {
+        let debug = match cli.command { Action::Debug { port, .. } => port, _ => None };
+        stage(2, qemu::network_options(cli.forwards(), debug))?;
+        if !plan.config.modules.contains_key("virtio-net") {
+            return Err(anyhow::anyhow!("--forward needs a virtio-net provider").context(Stage(2)));
+        }
+    }
+    let rev = if cli.boot().is_some() && plan.config.modules.is_empty() {
+        Some(stage(3, build::resolve_llgo(&root,cli.offline,false))?)
+    } else {
+        stage(3, build::resolve(&plan, cli.offline))?
+    };
     if matches!(cli.command, Action::Test(_)) {
         stage(
             6,
@@ -851,15 +976,25 @@ fn run(cli: Cli) -> Result<()> {
     {
         return Ok(());
     }
-    let media = stage(5, media::assemble(vec![(&plan, binaries)]))?;
+    let media = if let Some(opts) = cli.image() {
+        let mut builds = vec![(&plan, binaries)];
+        for slice in &other {
+            builds.push((slice,stage(4,build::compile(slice,cli.offline,rev.as_deref()))?));
+        }
+        if let Some(s)=&mut startup {stage(4,rootfs::compile(&mut builds,s,rev.as_deref()))?;}
+        let fabric=stage(5,opts.persona_fabric.as_deref().map(rootfs::persona_fabric).transpose())?;
+        stage(5,media::product(builds, opts.dev_slice, startup, fabric, opts.image_dir.as_deref()))?
+    } else {
+        stage(5, media::assemble(vec![(&plan, binaries)]))?
+    };
     if resident && matches!(cli.command, Action::Test(_)) {
         return stage(6, acceptance(&root, &media, &cli));
     }
     let action = match cli.command {
-        Action::Image => return Ok(()),
+        Action::Image(_) => return Ok(()),
         Action::Test(_) => qemu::Action::Test,
-        Action::Debug { port, uniprocessor } => qemu::Action::Debug { port, uniprocessor },
-        Action::Run { ssh: true } => {
+        Action::Debug { port, uniprocessor, .. } => qemu::Action::Debug { port, uniprocessor },
+        Action::Run { ssh: true, .. } => {
             use std::os::unix::process::CommandExt;
             // Replace xtask so the helper owns the terminal, signals and exit status.
             let disk = stage(
@@ -874,7 +1009,7 @@ fn run(cli: Cli) -> Result<()> {
             let mut cmd = stage(7, launch_ssh(&plan, &media, &cli, &disk))?;
             return stage(7, Err(cmd.exec()).context("launch root disk SSH helper"));
         }
-        Action::Run { ssh: false } => qemu::Action::Run,
+        Action::Run { ssh: false, .. } => qemu::Action::Run,
         _ => unreachable!(),
     };
     qemu::handle_interrupts()?;
@@ -909,6 +1044,23 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn forwards_are_loopback_only_and_unambiguous() {
+        for action in ["run","debug"] {
+            let cli = Cli::try_parse_from(["glenda",action,"--forward","18080:80","--forward=18081:80"]).unwrap();
+            assert_eq!(qemu::network_options(cli.forwards(),None).unwrap(),
+                "user,id=net0,hostfwd=tcp:127.0.0.1:18080-:80,hostfwd=tcp:127.0.0.1:18081-:80");
+            assert!(qemu::network_options(cli.forwards(),Some(18080)).is_err());
+            let cli = Cli::try_parse_from(["glenda",action,"--forward","80:80","--forward=80:81"]).unwrap();
+            assert!(qemu::network_options(cli.forwards(),None).is_err());
+            for value in ["0:80","80:0","65536:1","1:65536","80","1:2:3","1:+2","80:80,restrict=off"] {
+                assert!(Cli::try_parse_from(["glenda",action,"--forward",value]).is_err());
+            }
+        }
+        assert!(Cli::try_parse_from(["glenda","image","--forward","80:80"]).is_err());
+        assert!(Cli::try_parse_from(["glenda","run","--disk","fs","--ssh","--forward","80:80"]).is_err());
+    }
 
     #[test]
     fn refuse_ambiguous_disk_and_kernel_options() {
@@ -1325,7 +1477,7 @@ mod tests {
             assert!(Cli::try_parse_from(["glenda"].into_iter().chain(args)).is_err());
         }
         let cli = Cli::try_parse_from(["glenda", "run", "--disk", "target/alpine"]).unwrap();
-        assert!(matches!(cli.command, Action::Run { ssh: false }));
+        assert!(matches!(cli.command, Action::Run { ssh: false, .. }));
     }
 
     #[test]
@@ -1354,7 +1506,7 @@ mod tests {
                 "--ssh",
             ])
             .unwrap();
-            assert!(matches!(cli.command, Action::Run { ssh: true }));
+            assert!(matches!(cli.command, Action::Run { ssh: true, .. }));
             let plan = inputs(&root, cli.config.as_deref()).unwrap();
             check_ssh(&plan, None).unwrap();
             if arch == "x86_64" {

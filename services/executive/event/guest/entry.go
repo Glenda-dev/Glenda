@@ -15,6 +15,9 @@ type wait struct {
 var waits [65]wait
 
 func dispatch(op uint64, p *[512]uint64) int64 {
+	if op >= 80 && p[500] == 0x31414e47 {
+		return private(op, p)
+	}
 	slot, generation, a, b := p[4], p[5], p[6], p[7]
 	if slot == 0 || slot >= uint64(len(waits)) || generation == 0 {
 		return -22

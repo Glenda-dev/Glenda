@@ -16,6 +16,7 @@ type ramNode struct {
 }
 type ramFS struct {
 	ready       bool
+	nativeReady bool
 	quota       [4]uint64
 	mountMode   [4]uint16 // initial permissions, independent of subsequent chmod
 	coveredLock uint64

@@ -25,6 +25,7 @@ pub const MODULE: u16 = 7;
 pub const MODULE_FLAGS: u32 = READ | (1 << 5);
 pub const MMIO: u16 = 8;
 const RESERVED: u16 = 9;
+pub const DEFERRED:u16=10;
 
 pub const INFO_BYTES: usize = 1 << 20;
 pub const TABLE_BYTES: usize = 4 << 20;
@@ -214,6 +215,23 @@ impl<'a> Record<'a> {
     /// Optional ABI 1 §19. Older cores can leave it out of the intersection.
     pub fn offer_native_call(&mut self) {
         self.header.available |= 1 << 8;
+    }
+
+    /// The selected trusted service requires a distinct read-only segment.
+    pub fn require_trusted_ro(&mut self) {
+        self.header.available |= 1 << 10;
+        self.header.require |= 1 << 10;
+    }
+
+    /// Called only after retaining the AArch64 VHE host. The kernel probes
+    /// stage 2, ICH and timer capacity before accepting these requirements.
+    pub fn require_vm1(&mut self) -> Result<()> {
+        if self.header.machine != 183 {
+            return Err("VM1 requires AArch64");
+        }
+        self.header.available |= 0x808;
+        self.header.require |= 0x808;
+        Ok(())
     }
 
     /// The workspace starts at the physical address of the BootData buffer.
@@ -466,6 +484,21 @@ impl<'a> Record<'a> {
 
     /// Publish a page-isolated file. The exact length excludes the zeroed
     /// tail of the final page. Execution rights are never transferred here.
+    pub fn attach_approval(&mut self,data:&[u8])->Result<()> {
+        if !matches!((self.header.mod_count,data.len()),(1|3,64)|(5,96)){return Err("approval shape");}
+        let id=self.header.mod_count+1;
+        self.attach(id,glenda_module::assembly::minimal::APPROVAL_FILE,data)?;
+        self.modules[(id-1) as usize].kind=2;
+        Ok(())
+    }
+
+    pub fn attach_root(&mut self, data:&[u8])->Result<()> {
+        let id=self.header.mod_count+1;
+        self.attach(id,"root.cpio",data)?;
+        self.modules[(id-1) as usize].kind=2;
+        Ok(())
+    }
+
     pub fn attach(&mut self, id: u32, name: &str, data: &[u8]) -> Result<()> {
         let index = self.header.mod_count as usize;
         let pa = data.as_ptr() as u64;
@@ -565,6 +598,9 @@ impl<'a> Record<'a> {
                 if cursor >= end || known.pa >= end {
                     break;
                 }
+                if known.kind==DEFERRED && free && cursor<known.pa+known.bytes {
+                    return Err("external PCI range aliases RAM");
+                }
                 if known.pa > cursor {
                     self.add(Region::new(cursor, 0, known.pa - cursor, kind, 0))?;
                 }
@@ -581,5 +617,37 @@ impl<'a> Record<'a> {
             .total
             .max(self.header.mem_off + self.header.mem_count * 48);
         Ok(())
+    }
+}
+
+/// QEMU ivshmem-plain (revision 1, RAM class) exposes a non-MSI-X,
+/// prefetchable 64-bit data BAR. No device registers are handed off.
+pub fn ivshmem(c:&[u8;64],desc:&[u8;46],bytes:u64)->Result<u64>{
+    use glenda_module::assembly::fabric::{APP,NIC};
+    let word=|i:usize|u64::from_le_bytes(desc[i..i+8].try_into().unwrap());
+    if c[..4]!=[0xf4,0x1a,0x10,0x11] || c[8..12]!=[1,0,0,5] || c[14]!=0 || c[20..24]!=[0;4] || c[24]&15!=12{
+        return Err("ivshmem-plain identity");
+    }
+    let bar=u64::from_le_bytes(c[24..32].try_into().unwrap())&!15;
+    if !matches!(bytes,APP|NIC) || desc[..4]!=[0x8a,43,0,0] || word(38)!=bytes || word(6)!=64{
+        return Err("ivshmem-plain length");
+    }
+    let pa=word(14);
+    if pa==0 || !pa.is_multiple_of(bytes) || pa.checked_add(bytes).is_none() || pa.wrapping_add(word(30))!=bar {
+        return Err("ivshmem-plain PCI translation");
+    }
+    Ok(pa)
+}
+
+impl Record<'_>{
+    pub fn require_shared(&mut self){
+        self.header.available|=1<<9;
+        self.header.require|=1<<9;
+    }
+    pub fn defer(&mut self,pa:u64,d:glenda_module::assembly::fabric::Device)->Result<()>{
+        let mut r=Region::new(pa,0,d.bytes,DEFERRED,0);
+        r.resource=d.slot.try_into().map_err(|_|"fabric resource")?;
+        self.add(r)?;
+        self.sort_and_check()
     }
 }

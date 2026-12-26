@@ -33,7 +33,8 @@ global_asm!(
 .section .text.boot,"ax"
 .globl _start
 _start:
-    adr x9, glenda_aarch64_vectors_vector
+    adrp x9, glenda_aarch64_vectors_vector
+    add x9, x9, :lo12:glenda_aarch64_vectors_vector
     msr vbar_el1, x9
     isb
     mov x4, sp
@@ -143,7 +144,14 @@ pub fn verify(boot: &BootInfo<'_>) -> bool {
             out(reg) el, out(reg) tcr, out(reg) mair, out(reg) id, out(reg) hz,
             out(reg) daif, options(nostack, nomem));
     }
-    el == 4
+    let host = if el == 8 {
+        let hcr:u64;
+        // SAFETY: The level check admits only a privileged EL2 read.
+        unsafe { asm!("mrs {}, hcr_el2",out(reg) hcr,options(nostack,nomem)); }
+        let vhe=(1u64<<34)|(1<<31)|(1<<27);
+        hcr&vhe==vhe
+    } else { el==4 };
+    host
         && tcr & (1 << 22) == 0 // A1: ASID comes from TTBR0_EL1
         && tcr & 63 == 16
         && (tcr >> 16) & 63 == 16
@@ -289,6 +297,11 @@ pub fn invoke(entry: u64, number: u64, h: u64, m: u64, args: [u64; 4]) -> Reply 
 }
 
 pub fn shutdown() -> ! {
+    if at_el2() {
+        // SAFETY: The virtualized virt preset supplies PSCI via EL3 SMC.
+        // SYSTEM_OFF takes no pointers and has no returning continuation.
+        unsafe { asm!("smc #0", "2: wfi", "b 2b", in("x0") 0x8400_0008u64, options(noreturn)); }
+    }
     // SAFETY: The non-virtualized virt preset uses the PSCI HVC conduit.
     // SYSTEM_OFF has no pointer arguments and must not resume this context.
     unsafe {
@@ -332,7 +345,8 @@ glenda_secondary_high:
     tlbi vmalle1
     dsb ish
     isb
-    adr x9, glenda_aarch64_vectors_vector
+    adrp x9, glenda_aarch64_vectors_vector
+    add x9, x9, :lo12:glenda_aarch64_vectors_vector
     msr vbar_el1, x9
     isb
     mov x0, x5
@@ -399,7 +413,17 @@ pub fn permission_fault(cause: u64, address: u64, write: bool) -> bool {
 
 // Vector tag used only for the lower-EL IRQ path, outside the ESR range.
 pub const TIMER_CAUSE: u64 = u64::MAX;
-const PHYSICAL_TIMER: IntId = IntId::ppi(14);
+pub fn at_el2() -> bool {
+    let el:u64;
+    // SAFETY: Reading CurrentEL does not change the execution level.
+    unsafe { asm!("mrs {}, CurrentEL",out(reg) el, options(nomem,nostack)); }
+    el==8
+}
+
+fn physical_timer() -> IntId {
+    // With VHE the host CNTP registers alias CNTHP (PPI 10).
+    IntId::ppi(if at_el2(){10}else{14})
+}
 
 pub fn setup_timer(boot: &BootInfo<'_>) -> Result<(), &'static str> {
     const DIST: u64 = crate::platform::BASE + 0x7200_0000;
@@ -470,9 +494,9 @@ pub fn setup_timer(boot: &BootInfo<'_>) -> Result<(), &'static str> {
     gic.gicd_barrier();
     gic.setup(slot);
     GicCpuInterface::set_priority_mask(0xff);
-    gic.set_interrupt_priority(PHYSICAL_TIMER, Some(slot), 0x80)
+    gic.set_interrupt_priority(physical_timer(), Some(slot), 0x80)
         .map_err(|_| "timer priority")?;
-    gic.enable_interrupt(PHYSICAL_TIMER, Some(slot), true)
+    gic.enable_interrupt(physical_timer(), Some(slot), true)
         .map_err(|_| "timer PPI")?;
     gic.gicr_barrier(slot).map_err(|_| "timer enable")?;
     Ok(())
@@ -507,14 +531,14 @@ pub fn wait_until_timer(_deadline: u64) -> Result<(), &'static str> {
 pub fn acknowledge_timer() -> Result<(), &'static str> {
     let id = GicCpuInterface::get_and_acknowledge_interrupt(InterruptGroup::Group1)
         .ok_or("spurious IRQ")?;
-    if id == PHYSICAL_TIMER {
+    if id == physical_timer() {
         // SAFETY: Deassert the level source before its GIC deactivation.
         unsafe {
             asm!("msr cntp_ctl_el0, xzr", "isb", options(nostack));
         }
     }
     GicCpuInterface::end_interrupt(id, InterruptGroup::Group1);
-    if id != PHYSICAL_TIMER {
+    if id != physical_timer() {
         return Err("unexpected IRQ");
     }
     Ok(())
@@ -552,13 +576,13 @@ pub fn continuation(cause: u64, pc: u64) -> Option<u64> {
 const NATIVE_SENDER: u64 = 2 << 48;
 const NATIVE_RECEIVER: u64 = 3 << 48;
 
-pub fn enter_user(root: u64, pc: u64, sp: u64, kernel_sp: u64, rx: u64) -> ! {
+pub fn enter_user(root: u64, pc: u64, sp: u64, kernel_sp: u64, args: [u64; 4]) -> ! {
     unsafe extern "C" {
-        fn glenda_enter_user(root: u64, pc: u64, sp: u64, kernel_sp: u64, rx: u64) -> !;
+        fn glenda_enter_user(root: u64, pc: u64, sp: u64, kernel_sp: u64, b0:u64,b1:u64,b2:u64,b3:u64) -> !;
     }
     // SAFETY: Only the lower translation root changes. The EL1 stack remains
     // privileged and no live Rust frame is resumed on the borrowed stack.
-    unsafe { glenda_enter_user(root | NATIVE_SENDER, pc, sp, kernel_sp, rx) }
+    unsafe { glenda_enter_user(root | NATIVE_SENDER, pc, sp, kernel_sp, args[0],args[1],args[2],args[3]) }
 }
 
 // SAFETY: The lower-EL synchronous vector lands on SP_EL1. It saves the
@@ -581,9 +605,11 @@ glenda_enter_user:
     msr sp_el0, x2
     msr tpidr_el0, xzr
     mov sp, x3
-    mov x3, x4
-    mov x0, #0x42
-    .irp n, 1,2,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30
+    mov x0, x4
+    mov x1, x5
+    mov x2, x6
+    mov x3, x7
+    .irp n, 4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30
     mov x\n, xzr
     .endr
     eret
@@ -1096,3 +1122,6 @@ pub fn replace_user(low: u64, incoming: &mut UserState) {
         asid: old & (0xffffu64 << 48),
     };
 }
+
+#[path = "aarch64/hypervisor.rs"]
+pub mod hypervisor;

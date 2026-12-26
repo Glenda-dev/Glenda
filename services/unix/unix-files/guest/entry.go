@@ -437,7 +437,11 @@ func Entry(op, arg uint64) uint64 {
 		return 0
 	}
 	t := &tasks[slot]
-	if t.cwd == 0 && !recheck {
+	if t.cwd == 0 && !recheck && p[500] == nativeVolume {
+		if rc := t.nativeRoot(p, slot); rc != 0 {
+			return rc
+		}
+	} else if t.cwd == 0 && !recheck {
 		t.cwd, t.root = volumeRoot, volumeRoot
 		for i := uint64(0); i < 3; i++ {
 			t.install(i, console, devConsole, 2, slot)
@@ -459,6 +463,12 @@ func Entry(op, arg uint64) uint64 {
 			return invalid
 		}
 		return p.hangupTerminal()
+	}
+	if op == 191 && p[500] == nativeVolume {
+		return p.controlState()
+	}
+	if op == 63 && p[500] == nativeVolume {
+		return t.nativeTransfer(p, a, b, c, d, waiter)
 	}
 	if op == transferMethod {
 		if a&spliceBit != 0 {
@@ -689,7 +699,14 @@ func Entry(op, arg uint64) uint64 {
 			}
 		}
 		if (rc == wouldBlock || int64(rc) > 0) && edgeSets[t.files[a].index] != 0 {
-			o.rearm(p, waiter, t.files[a].index)
+			// A successful eventfd write notifies readers even if the
+			// earlier value is still accumulated. Re-arm only the input
+			// edge, preserving output readiness and one-shot disarming.
+			var pulse uint16
+			if o.kind == eventKind && op == 4 && rc == 8 {
+				pulse = 1
+			}
+			o.rearmAfter(p, waiter, t.files[a].index, pulse)
 		}
 		return rc
 	case 5:

@@ -250,11 +250,11 @@ impl UserState {
 pub fn replace_user(root: u64, _: &mut UserState) {
     publish_user(root);
 }
-pub fn enter_user(root: u64, pc: u64, sp: u64, kernel_sp: u64, rx: u64) -> ! {
+pub fn enter_user(root: u64, pc: u64, sp: u64, kernel_sp: u64, args: [u64; 4]) -> ! {
     unsafe extern "C" {
-        fn glenda_enter_user(pc: u64, sp: u64, ksp: u64, rx: u64) -> !;
+        fn glenda_enter_user(pc: u64, sp: u64, ksp: u64, b0:u64,b1:u64,b2:u64,b3:u64) -> !;
     }
     publish_user(root);
     // SAFETY: The immutable fixture has an isolated RX page and stack.
-    unsafe { glenda_enter_user(pc, sp, kernel_sp, rx) }
+    unsafe { glenda_enter_user(pc, sp, kernel_sp, args[0],args[1],args[2],args[3]) }
 }

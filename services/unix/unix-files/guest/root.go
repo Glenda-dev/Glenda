@@ -18,7 +18,10 @@ func (p *page) below(dir, root uint64) uint64 {
 		if dir == root {
 			return 0
 		}
-		if dir <= volumeRoot || dir >= devNull || isBound(dir) {
+		// Native roots are private tmpfs views. Follow the same checked
+		// parent chain only inside the authorized volume.
+		inside := p[500] == nativeVolume && root == runRoot && p.ram().volume(dir) == runRoot
+		if !inside && (dir <= volumeRoot || dir >= devNull || isBound(dir)) {
 			return deniedPath
 		}
 		buf := p.data()

@@ -123,6 +123,7 @@ struct Saved {
 }
 
 mod schedule;
+pub(crate) mod application;
 use schedule::Schedule;
 
 struct Test {
@@ -187,7 +188,7 @@ pub fn enter() -> ! {
     let test = TEST.get().expect("missing native users");
     crate::preempt::finish();
     let root = test.schedule.lock().start(&test.boot);
-    machine::enter_user(root, CODE, STACK + PAGE, test.kernel_sp, RX)
+    machine::enter_user(root, CODE, STACK + PAGE, test.kernel_sp, [0x42,0,0,RX])
 }
 
 #[unsafe(no_mangle)]

@@ -1,0 +1,16 @@
+[package]
+name = "chimera"
+version = "1.0.0"
+
+[service]
+language = "go"
+targets = ["aarch64", "riscv64", "x86_64", "loongarch64"]
+modes = ["kernel", "user"]
+
+[provides]
+manager = "glenda.chimera.Manager@1.0.0"
+access = "glenda.chimera.Access@1.0.0"
+agent = "glenda.chimera.Agent@1.0.0"
+
+[requires]
+view = { interface = "glenda.chimera.View@1.0.0", rights = "reader" }

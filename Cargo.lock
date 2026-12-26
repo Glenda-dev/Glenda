@@ -238,6 +238,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f7f11958434c85b6efac08f8299dc08bd263184ce080232e2168940cda4368e"
 
 [[package]]
+name = "cpio"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f3bfdf1dadda207c0072e8b481246f3822dc3ee649a7bdb94e10af2e15e6b5b2"
+
+[[package]]
 name = "cpufeatures"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -423,6 +429,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "cpio",
  "ctrlc",
  "ed25519-dalek",
  "elf",
@@ -481,6 +488,7 @@ dependencies = [
  "elf",
  "fdt",
  "glenda-boot-options",
+ "glenda-module",
  "hex",
  "r-efi",
  "serde",
@@ -496,10 +504,15 @@ dependencies = [
  "ed25519-dalek",
  "elf",
  "hex",
+ "moa_cpio",
  "serde",
  "serde-json-core",
  "sha2",
 ]
+
+[[package]]
+name = "glenda-native"
+version = "0.1.0"
 
 [[package]]
 name = "hashbrown"
@@ -564,6 +577,21 @@ name = "minimal-lexical"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
+
+[[package]]
+name = "moa_align"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1a6a204c69b4397a8b2d58aba243b265a5f6a684675c813170f68183f391be5"
+
+[[package]]
+name = "moa_cpio"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7448509783288e0aee86700450b2e91b9f84f49c1e216935766bf0709a65e7ba"
+dependencies = [
+ "moa_align",
+]
 
 [[package]]
 name = "nix"

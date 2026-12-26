@@ -25,6 +25,19 @@ pub fn cpu(_services: &efi::BootServices) -> Result<(u64, u64, u8)> {
     Ok((mpidr & 0x00ff_00ff_ffff, hz, bits))
 }
 
+pub fn require_vhe() -> Result<()> {
+    let (el,mmfr): (u64,u64);
+    // SAFETY: Only the CurrentEL and architectural ID registers are read.
+    unsafe {
+        asm!("mrs {}, CurrentEL", "mrs {}, ID_AA64MMFR1_EL1",
+             out(reg) el, out(reg) mmfr, options(nostack,nomem));
+    }
+    if el!=8 || (mmfr>>8)&15 != 1 {
+        return Err("VM1 requires non-secure EL2 with VHE");
+    }
+    Ok(())
+}
+
 pub fn ticks() -> u64 {
     let value;
     // SAFETY: QEMU virt provides the physical counter to the kernel's EL.
@@ -69,6 +82,25 @@ pub unsafe extern "C" fn enter(
         "cmp x9, #8",
         "b.ne 2f",
         "msr vbar_el2, x8",
+        "tbz x7, #63, 3f",
+        // EL2 is retained only for explicitly selected VHE products. End
+        // firmware translation before switching the EL2 register aliases.
+        "mrs x10, sctlr_el2",
+        "bic x10, x10, #1",
+        "dsb sy",
+        "msr sctlr_el2, x10",
+        "isb",
+        "mov x9, #(1 << 34)",
+        "orr x9, x9, #(1 << 31)",
+        "orr x9, x9, #(1 << 27)",
+        "msr hcr_el2, x9",
+        "isb",
+        "msr cntvoff_el2, xzr",
+        "mov x10, #(3 << 20)",
+        "msr cpacr_el1, x10",
+        "isb",
+        "b 2f",
+        "3:",
         "mov x9, #(1 << 31)", // HCR_EL2.RW
         "msr hcr_el2, x9",
         "mov x9, #3",

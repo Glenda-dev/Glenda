@@ -383,14 +383,14 @@ pub fn continuation(cause: u64, pc: u64) -> Option<u64> {
 const NATIVE_SENDER: u64 = 2 << 44;
 const NATIVE_RECEIVER: u64 = 3 << 44;
 
-pub fn enter_user(root: u64, pc: u64, sp: u64, kernel_sp: u64, rx: u64) -> ! {
+pub fn enter_user(root: u64, pc: u64, sp: u64, kernel_sp: u64, args: [u64; 4]) -> ! {
     unsafe extern "C" {
-        fn glenda_enter_user(satp: u64, pc: u64, sp: u64, kernel_sp: u64, rx: u64) -> !;
+        fn glenda_enter_user(satp: u64, pc: u64, sp: u64, kernel_sp: u64, b0:u64,b1:u64,b2:u64,b3:u64) -> !;
     }
     // SAFETY: The immutable user mappings and the supervisor-only high half
     // have been prepared. No state remains live on the caller's stack.
     let value = (8 << 60) | NATIVE_SENDER | (root >> 12);
-    unsafe { glenda_enter_user(value, pc, sp, kernel_sp, rx) }
+    unsafe { glenda_enter_user(value, pc, sp, kernel_sp, args[0],args[1],args[2],args[3]) }
 }
 
 // SAFETY: sscratch always points to the private kernel stack while in U.
@@ -411,9 +411,11 @@ glenda_enter_user:
     li t0, 32
     csrw sstatus, t0
     mv sp, a2
-    mv a3, a4
-    li a0, 0x42
-    .irp n, 1,3,4,5,6,7,8,9,11,12,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+    mv a0, a4
+    mv a1, a5
+    mv a2, a6
+    mv a3, a7
+    .irp n, 1,3,4,5,6,7,8,9,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
     li x\n, 0
     .endr
     sret

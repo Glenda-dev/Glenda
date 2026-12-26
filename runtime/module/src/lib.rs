@@ -9,8 +9,11 @@ use elf::{ElfBytes, abi::*, endian::LittleEndian, file::Class, relocation::RelaI
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
+pub mod assembly;
 pub mod chain;
 pub mod resident;
+pub mod product;
+pub mod program;
 
 type Result<T> = core::result::Result<T, &'static str>;
 const PAGE: u64 = 4096;
@@ -67,6 +70,8 @@ struct Index<'a> {
     kernel: &'a str,
     approval: &'a str,
     #[serde(borrow)]
+    product: Option<product::Product<'a>>,
+    #[serde(borrow)]
     bindings: Option<resident::Policy<'a>>,
     sha256: &'a str,
     #[serde(borrow)]
@@ -94,6 +99,11 @@ fn word(s: &[u8]) -> u64 {
 }
 
 fn select(fat: &[u8], machine: u16) -> Result<&[u8]> {
+    select_elf(fat, machine, false)
+}
+
+/// Native executables may be position dependent. Service modules are always PIE.
+pub fn select_elf(fat: &[u8], machine: u16, executable: bool) -> Result<&[u8]> {
     let head = fat.get(..8).ok_or("short FatELF")?;
     if head[..6] != [0xfa, 0x70, 0x0e, 0x1f, 1, 0] || !(1..=4).contains(&head[6]) || head[7] != 0 {
         return Err("module container");
@@ -120,7 +130,7 @@ fn select(fat: &[u8], machine: u16) -> Result<&[u8]> {
         let bytes = fat.get(off..end).ok_or("truncated module")?;
         if bytes[0..7] != [0x7f, b'E', b'L', b'F', 2, 1, 1]
             || bytes[7..9] != r[2..4]
-            || bytes[16..18] != ET_DYN.to_le_bytes()
+            || (bytes[16..18] != ET_DYN.to_le_bytes() && !(executable && bytes[16..18] == ET_EXEC.to_le_bytes()))
             || bytes[18..20] != r[0..2]
         {
             return Err("module identity");
@@ -243,11 +253,20 @@ impl<'a> Approval<'a> {
         if len != index.len()
             || catalog.version != 1
             || catalog.abi != 1
-            || catalog.revision != 7
+            || catalog.revision != if catalog.product.is_some() {10} else {7}
             || catalog.kernel != "kernel.fatelf"
             || catalog.modules.len() != count
         {
             return Err("module product");
+        }
+        if let Some(p)=catalog.product && p.personality==product::Personality::LinuxFabric &&
+            (catalog.bindings.is_none() || !catalog.modules.iter().any(|m|m.name=="linux-persona" &&
+                  m.mode=="kernel" && Some(m.sha256)==p.service)) {
+            return Err("linux fabric service authority");
+        }
+        let startup = catalog.product.and_then(|p| p.personality.service());
+        if startup.is_some() && (catalog.bindings.is_some() || count == 0) {
+            return Err("invalid startup services");
         }
         let mut hashes = [None; NAMES.len()];
         let mut diagnostic = None;
@@ -255,6 +274,14 @@ impl<'a> Approval<'a> {
         let mut chain_hashes = [""; 4];
         let mut prev = None;
         for (i, item) in catalog.modules.iter().enumerate() {
+            if let Some(name) = startup {
+                if item.id != i as u32 + 2 || item.mode != "kernel"
+                    || !valid_file(item.file, item.id)
+                    || (i==0 && (item.name!=name || catalog.product.and_then(|p| p.service) != Some(item.sha256))) {
+                    return Err("startup service authority");
+                }
+                continue;
+            }
             if chain {
                 if count != GO_CHAIN.len()
                     || item.name != GO_CHAIN[i]
@@ -300,13 +327,22 @@ impl<'a> Approval<'a> {
         hex::decode_to_slice(catalog.approval, &mut sig).map_err(|_| "approval signature")?;
         let key = VerifyingKey::from_bytes(&key).map_err(|_| "approval key")?;
         let signed = match diagnostic {
+            _ if startup.is_some()=>product::startup_message(catalog.sha256,catalog.product.ok_or("missing product")?.personality,
+                catalog.modules.iter().map(|m|(m.name,m.sha256)))?,
             Some(hash) => diagnostic_message(catalog.sha256, hash)?,
             None if chain => chain_message(catalog.sha256, chain_hashes)?,
             None => message(catalog.sha256, hashes, catalog.bindings.as_ref())?,
         };
+        let signed = if let Some(product) = catalog.product {
+            product.bind(&signed)?
+        } else { signed };
         key.verify_strict(&signed, &Signature::from_bytes(&sig))
             .map_err(|_| "unapproved module catalog")?;
         Ok(Self { catalog })
+    }
+
+    pub fn product(&self) -> Option<product::Product<'a>> {
+        self.catalog.product
     }
 
     pub fn policy(&self) -> Option<&resident::Policy<'a>> {
@@ -336,6 +372,7 @@ impl<'a> Approval<'a> {
         }
         let name = NAMES
             .into_iter()
+            .chain(self.catalog.product.and_then(|p| p.personality.service()))
             .chain([GO_DIAGNOSTIC])
             .chain(GO_CHAIN)
             .find(|&n| n == item.name)

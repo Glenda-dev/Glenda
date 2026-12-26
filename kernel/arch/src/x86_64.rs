@@ -245,10 +245,21 @@ pub fn permission_fault(cause: u64, address: u64, write: bool) -> bool {
 pub fn continuation(cause: u64, pc: u64) -> Option<u64> {
     (cause == SYSCALL).then_some(pc)
 }
-pub fn enter_user(root: u64, pc: u64, sp: u64, _kernel_sp: u64, rx: u64) -> ! {
+/// Native musl sets the thread pointer using WRFSBASE. SYSCALL and
+/// interrupt entry locate the kernel stack without dereferencing user GS.
+pub fn enable_user_tls() -> Result<(), &'static str> {
+    if core::arch::x86_64::__cpuid_count(7,0).ebx & 1 == 0 {
+        return Err("native runtime requires FSGSBASE");
+    }
+    // SAFETY: CPUID advertises the extension. All other CR4 bits are
+    // preserved, and the task switch saves both FS and GS bases.
+    unsafe { asm!("mov cr4,{}",in(reg)translation() | (1<<16),options(nostack)); }
+    Ok(())
+}
+
+pub fn enter_user(root: u64, pc: u64, sp: u64, _kernel_sp: u64, args: [u64; 4]) -> ! {
     let mut f = Frame::new(pc, sp);
-    f.regs[7] = 0x42;
-    f.regs[START_RX] = rx;
+    [f.regs[7],f.regs[6],f.regs[2],f.regs[START_RX]]=args;
     USER_ROOT.store(root, Ordering::Relaxed);
     loop {
         if !prepare_user(&mut f) {

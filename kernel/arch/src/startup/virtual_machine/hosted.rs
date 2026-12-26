@@ -1,0 +1,107 @@
+//! The registered carrier alone owns the CPU while an entry is running.
+//! Its IRQ saves a complete continuation. The scheduler, not the driver,
+//! closes the old permit and rechecks the registration before each resume.
+use super::*;
+use crate::tasks::Frame;
+use core::mem::offset_of;
+core::arch::global_asm!(
+    include_str!("hosted.S"),
+    pc=const offset_of!(Frame,pc), tls=const offset_of!(Frame,tls),
+    flags=const offset_of!(Frame,flags),fp=const offset_of!(Frame,fp),
+    fpcr=const offset_of!(Frame,fpcr),fpsr=const offset_of!(Frame,fpsr),
+);
+
+#[repr(C)]
+struct Exit {
+    status: u64,
+    irq: u64,
+}
+
+unsafe extern "C" {
+    fn glenda_khi_run(context: *mut Frame) -> Exit;
+    fn glenda_khi_return();
+    fn glenda_hosted_invoke();
+}
+
+#[derive(Default)]
+pub(super) struct Account {
+    pub interrupts: u64,
+    pub inside: u64,
+    pub ticks: u64,
+    pub permits: u64,
+}
+
+impl Account {
+    pub(super) fn call(
+        &mut self,
+        boot: &BootInfo<'_>,
+        b: &mut Binding,
+        frame: &mut [u64; 16],
+        ram: u64,
+        size: u64,
+    ) -> Result<u64> {
+        let mut ctx = Frame::new(b.cfg.entry, b.cfg.stack[0] + b.cfg.stack[1]);
+        ctx.regs[..3].copy_from_slice(&[frame.as_mut_ptr() as u64, ram, size]);
+        ctx.regs[30] = glenda_khi_return as *const () as u64;
+        ctx.tls = b.cfg.tls;
+        let slice = boot.clock_hz().div_ceil(1000);
+        if machine::at_el2() {
+            return Err("hosted EL1 required");
+        }
+        for _ in 0..1000 {
+            let entry = b
+                .carrier
+                .enter(&INITIAL.lock())
+                .map_err(|_| "hosted enter")?;
+            if entry.pc != b.cfg.entry
+                || entry.sp != b.cfg.stack[0] + b.cfg.stack[1]
+                || entry.tls != ctx.tls
+                || !(b.cfg.stack[0] + 16..=entry.sp).contains(&ctx.sp())
+                || ctx.sp() % 16 != 0
+                || ctx.pc % 4 != 0
+            {
+                return Err("hosted continuation");
+            }
+            let start = machine::ticks();
+            self.permits += 1;
+            machine::arm_timer(start.checked_add(slice).ok_or("hosted deadline")?)?;
+            let exit = crate::platform::with_hosted(&b.carrier, || {
+                // SAFETY: The signed code uses its pinned stack and private
+                // TLS. CPU0 has no concurrent users of SP_EL0, VBAR or SIMD.
+                // The vector restores all host state before returning.
+                unsafe { glenda_khi_run(&mut ctx) }
+            })?;
+            if exit.irq != 0 {
+                machine::acknowledge_timer()?;
+            } else {
+                machine::stop_timer()?;
+            }
+            self.ticks = self
+                .ticks
+                .checked_add(machine::ticks().saturating_sub(start))
+                .ok_or("hosted charge")?;
+            b.carrier
+                .leave(&INITIAL.lock())
+                .map_err(|_| "hosted leave")?;
+            if exit.irq == 0 {
+                return Ok(exit.status);
+            }
+            self.interrupts += 1;
+            if (b.cfg.code[0]..b.cfg.code[0] + b.cfg.code[1]).contains(&ctx.pc) {
+                self.inside += 1;
+            } else if ctx.pc != glenda_khi_return as *const () as u64
+                && ctx.pc != glenda_hosted_invoke as *const () as u64
+                && ctx.pc != gateway_return()
+            {
+                return Err("hosted IRQ outside registered carrier");
+            }
+        }
+        Err("hosted budget exhausted")
+    }
+}
+fn gateway_return() -> u64 {
+    unsafe extern "C" {
+        fn glenda_hosted_ret();
+    }
+    glenda_hosted_ret as *const () as u64
+}

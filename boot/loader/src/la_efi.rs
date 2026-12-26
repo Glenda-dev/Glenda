@@ -107,6 +107,8 @@ pub mod protocols {
                 *mut usize,
                 *mut usize,
             ) -> Status,
+            attributes:usize,
+            pub get_bar_attributes:unsafe extern "C" fn(*mut Self,u8,*mut u64,*mut Handle)->Status,
         }
     }
     pub mod file {
@@ -201,7 +203,7 @@ mod tests {
             }
         }
         protocol!(file, open, close, read, get_position, set_position);
-        protocol!(pci_io, pci, get_location);
+        protocol!(pci_io, pci, get_location, get_bar_attributes);
         protocol!(loaded_image, device_handle, load_options_size, load_options);
         protocol!(simple_file_system, open_volume);
     }

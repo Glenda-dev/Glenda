@@ -179,7 +179,13 @@ extern "C" fn glenda_boot(va: u64, bytes: u64, magic: u64, hwid: u64, sp: u64) -
         root_pa: machine::root(),
         page_shift: 12,
         va_bits: machine::BITS,
-        supported: glenda_core::ipc::native::CALL_FEATURE,
+        supported: {
+            #[cfg(target_arch = "aarch64")]
+            let host = machine::hypervisor::supported() | (1 << 10);
+            #[cfg(not(target_arch = "aarch64"))]
+            let host = 0;
+            glenda_core::ipc::native::CALL_FEATURE | host | (1 << 9) | (1 << 10)
+        },
     };
     if entry.check().is_err() || va != BASE + 0x1000_0000 {
         fail("register arguments");
@@ -326,6 +332,14 @@ extern "C" fn glenda_first_main(thread: u64, space: u64, tx: u64, rx: u64) -> ! 
             let h = read_word(record + 16);
             let rights = read_word(record + 24);
             let base = read_word(record + 32);
+            if read_word(record)&0xffff == 3 {
+                let id=read_word(record+8);
+                let m=boot.modules().find(|m|u64::from(m.id)==id).unwrap_or_else(||fail("BootItem ID"));
+                if ty!=2 || m.flags!=1 || m.pa!=base || read_word(record+40)!=m.bytes ||
+                    read_word(record+48)!=u64::from(m.kind) || rights&32==0 {
+                    fail("BootItem delivery");
+                }
+            }
             if ty == 1
                 && read_word(record) & 0xffff == 1
                 && rights & 0x21b == 0x21b
@@ -432,6 +446,15 @@ extern "C" fn glenda_dispatch(
         method,
         args: [p0, p1, p2, p3],
     };
+    #[cfg(target_arch = "aarch64")]
+    if let Some(service) = HOSTED_ACCESS.lock().as_ref() {
+        let Reply(status, v0, v1) = service.invoke(req, boot, machine::ticks());
+        // SAFETY: The gateway has reserved a private aligned result slot.
+        unsafe {
+            result.write([status as u64, v0, v1]);
+        }
+        return;
+    }
     if let Some(Reply(status, v0, v1)) = crate::carrier::dispatch(req) {
         // SAFETY: The checked register gateway lent this aligned result slot.
         unsafe {
@@ -449,6 +472,116 @@ extern "C" fn glenda_dispatch(
             machine::ticks(),
             control,
         );
+        result.write([status as u64, v0, v1]);
+    }
+}
+
+/// # Safety
+/// Only the first subject may transfer the selected RAM and CPU. Both
+/// extents are disjoint, reserved and pinned until the final stage-2 TLBI.
+#[cfg(target_arch = "aarch64")]
+pub(crate) unsafe fn run_vm(
+    boot: &BootInfo<'_>,
+    cfg: machine::hypervisor::Config,
+    monitor: &mut impl machine::hypervisor::Monitor,
+) -> Result<machine::hypervisor::Stop, &'static str> {
+    let mut lease = boot
+        .lease_vm(&mut INITIAL.lock(), cfg.backing())
+        .map_err(|_| "VM1 hardware lease")?;
+    let launch = lease
+        .consume(&INITIAL.lock())
+        .map_err(|_| "VM1 stale hardware grant");
+    let result = launch.and_then(|grant| {
+        // SAFETY: The single-CPU startup owner has pinned these ranges.
+        // Never hold the CSpace lock while invoking a guest or its monitor.
+        unsafe { machine::hypervisor::launch(cfg, monitor, grant) }
+    });
+    lease
+        .release(&mut INITIAL.lock())
+        .map_err(|_| "VM1 lease settlement")?;
+    result
+}
+
+#[cfg(target_arch = "aarch64")]
+static HOSTED_ACCESS: Mutex<Option<glenda_core::carrier::HostedAccess>> = Mutex::new(None);
+
+#[cfg(target_arch = "aarch64")]
+pub(crate) fn with_hosted<T>(
+    service: &glenda_core::carrier::Hosted,
+    run: impl FnOnce() -> T,
+) -> Result<T, &'static str> {
+    let access = service.access().map_err(|_| "hosted inactive invocation")?;
+    {
+        let mut active = HOSTED_ACCESS.lock();
+        if active.is_some() {
+            return Err("hosted recursive invocation");
+        }
+        *active = Some(access);
+    }
+    let result = run();
+    *HOSTED_ACCESS.lock() = None;
+    Ok(result)
+}
+
+#[cfg(target_arch = "aarch64")]
+core::arch::global_asm!(
+    r#"
+.globl glenda_hosted_invoke
+glenda_hosted_invoke:
+    msr daifset, #2
+    sub sp, sp, #128
+    stp x6, x7, [sp, #32]
+    stp x9, x10, [sp, #48]
+    stp x11, x12, [sp, #64]
+    stp x13, x14, [sp, #80]
+    stp x15, x17, [sp, #96]
+    stp x18, x30, [sp, #112]
+    mov x6, x8
+    mov x7, sp
+    bl glenda_hosted_dispatch
+    ldp x0, x1, [sp]
+    ldr x2, [sp, #16]
+    ldp x6, x7, [sp, #32]
+    ldp x9, x10, [sp, #48]
+    ldp x11, x12, [sp, #64]
+    ldp x13, x14, [sp, #80]
+    ldp x15, x17, [sp, #96]
+    ldp x18, x30, [sp, #112]
+    add sp, sp, #128
+    msr daifclr, #2
+.globl glenda_hosted_ret
+.hidden glenda_hosted_ret
+glenda_hosted_ret:
+    ret
+"#
+);
+
+#[cfg(target_arch = "aarch64")]
+#[unsafe(no_mangle)]
+extern "C" fn glenda_hosted_dispatch(
+    h: u64,
+    method: u64,
+    p0: u64,
+    p1: u64,
+    p2: u64,
+    p3: u64,
+    number: u64,
+    result: *mut [u64; 3],
+) {
+    let req = Request {
+        number,
+        handle: h,
+        method,
+        args: [p0, p1, p2, p3],
+    };
+    let Reply(status, v0, v1) = HOSTED_ACCESS
+        .lock()
+        .as_ref()
+        .map_or(Reply::error(DENIED), |s| {
+            s.invoke(req, SYSTEM.get().expect("boot"), machine::ticks())
+        });
+    // SAFETY: The hosted gateway lent this aligned result slot.
+    unsafe {
         result.write([status as u64, v0, v1]);
     }
 }

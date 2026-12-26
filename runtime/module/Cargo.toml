@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+moa_cpio = "1.1.1"
 arrayvec = { version = "0.7", default-features = false, features = ["serde"] }
 elf = { version = "0.8", default-features = false }
 hex = { version = "0.4", default-features = false }

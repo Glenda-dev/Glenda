@@ -13,6 +13,8 @@ use spin::Mutex;
 static PROBE: AtomicBool = AtomicBool::new(true);
 static REPLENISHMENTS: AtomicU64 = AtomicU64::new(0);
 static RESERVED: AtomicBool = AtomicBool::new(false);
+#[cfg(target_arch = "aarch64")]
+static RESERVED_END: AtomicU64 = AtomicU64::new(0);
 static FIRST_END: AtomicU64 = AtomicU64::new(0);
 static BUDGET: Mutex<Option<FirstBudget>> = Mutex::new(None);
 
@@ -103,6 +105,8 @@ pub(super) fn withhold_first() -> (u64, u64) {
 
 /// No part of the independent interval belongs to the first subject.
 pub(super) fn restore_first() -> (u64, u64, u64) {
+    #[cfg(target_arch = "aarch64")]
+    RESERVED_END.store(0, Ordering::Relaxed);
     if !RESERVED.swap(false, Ordering::Relaxed) {
         fail("reserve owner")
     }
@@ -174,6 +178,8 @@ pub(super) fn arm_nested(limit: u64) {
         if limit == u64::MAX {
             return;
         }
+        #[cfg(target_arch = "aarch64")]
+        RESERVED_END.store(limit, Ordering::Relaxed);
         limit
     } else {
         FIRST_END.load(Ordering::Relaxed).min(limit)
@@ -193,6 +199,18 @@ pub(crate) extern "C" fn glenda_budget_irq() {
     if RESERVED.load(Ordering::Relaxed) || now < FIRST_END.load(Ordering::Relaxed) {
         // A shorter nested limit fired. Do not replenish the owner early.
         if !crate::carrier::budget(now) {
+            #[cfg(target_arch = "aarch64")]
+            if RESERVED.load(Ordering::Relaxed) {
+                let deadline = RESERVED_END.load(Ordering::Relaxed);
+                if now < deadline {
+                    // A previously asserted level PPI can be delivered
+                    // after switching owners. Keep the exact new deadline.
+                    machine::arm_timer(deadline).unwrap_or_else(|e| fail(e));
+                    return;
+                }
+                log(format_args!("GLENDA:RESERVED deadline={deadline} now={now} overdue={}", now - deadline));
+                fail("reserved service overrun");
+            }
             fail("early boot timer");
         }
         return;
