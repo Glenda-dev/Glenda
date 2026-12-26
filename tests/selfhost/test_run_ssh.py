@@ -65,6 +65,69 @@ class RunTests(unittest.TestCase):
             proc.return_value.__enter__.return_value = self.proc
             return run.ssh_session(["qemu"], "aarch64", remote)
 
+    def test_directory_selection_and_manifest(self):
+        import hashlib
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            folder = base / "x86_64"
+            (folder / "system").mkdir(parents=True)
+            disk = folder / "system.ext4"
+            disk.write_bytes(b"system")
+            (base / "system.ext4").write_bytes(b"fallback")
+            manifest = folder / "system/manifest.json"
+            valid = dict(arch="x86_64", machine=62, initial_sha256=hashlib.sha256(b"system").hexdigest())
+            manifest.write_text(json.dumps(valid))
+            for path in (base, folder):
+                self.assertEqual(run.root_volume("x86_64", path, False), disk)
+                with self.assertRaisesRegex(ValueError, "explicit private raw file"):
+                    run.root_volume("x86_64", path, True)
+            for invalid in (dict(arch="aarch64"), dict(machine=183), dict(initial_sha256="0"*64)):
+                manifest.write_text(json.dumps(valid | invalid))
+                with self.assertRaises(ValueError):
+                    run.root_volume("x86_64", base, False)
+            disk.unlink()
+            with self.assertRaises(FileNotFoundError):
+                run.root_volume("x86_64", base, False)
+
+    def test_missing_server_does_not_install_on_other_roots(self):
+        for state in ("debian", "unsupported"):
+            self.guest.reset_mock()
+            self.forward.reset_mock()
+            self.guest.command.side_effect = [(0, "absent"), (0, state)]
+            with self.assertRaisesRegex(run.StoppedSessionError, "Guest stopped cleanly"):
+                self.session()
+            self.forward.connect.assert_not_called()
+            self.guest.shutdown.assert_called_once_with(check_authorization=False)
+            self.assertEqual(self.guest.command.call_count, 2)
+
+    def test_alpine_mirror_guard(self):
+        # Exercise the guest's shell predicate without invoking any package manager.
+        self.guest.command.side_effect = [(0, "absent"), (0, "ready")]
+        run.prepare_ssh(self.guest, "aarch64")
+        predicate = self.guest.command.call_args.args[0]
+        for folder in ("etc", "usr", "opt", "sbin", "lib"):
+            predicate = predicate.replace(" /" + folder + "/", " ./" + folder + "/")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def result():
+                return subprocess.check_output(["sh", "-c", predicate], cwd=root, text=True).strip()
+
+            for name in ("sbin/apk", "lib/apk/db/installed", "etc/alpine-release",
+                         "opt/apk/main/aarch64/APKINDEX.tar.gz", "opt/apk/community/aarch64/APKINDEX.tar.gz"):
+                path = root / name
+                path.parent.mkdir(exist_ok=True, parents=True)
+                path.touch(mode=0o700)
+            (root / "etc/os-release").write_text("ID=custom\n")
+            self.assertEqual(result(), "unsupported")
+            (root / "etc/os-release").write_text("ID=alpine\n")
+            self.assertEqual(result(), "install")
+            (root / "opt/apk/main/aarch64/APKINDEX.tar.gz").unlink()
+            self.assertEqual(result(), "unsupported")
+            (root / "etc/debian_version").touch()
+            self.assertEqual(result(), "debian")
+
     def test_dash_prompt(self):
         self.guest.expect.return_value = "Debian\n"
         self.assertEqual(self.session(), 37)

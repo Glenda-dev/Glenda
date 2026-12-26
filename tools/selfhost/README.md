@@ -14,9 +14,20 @@ python3 -B tools/selfhost/run.py aarch64 --disk "$DISK" --ssh-command 'cat' <inp
 
 省略 SSH 选项时仍使用串口。默认使用 QEMU 快照，每次退出都会丢弃修改。仅在确实要直接写入该卷时追加 `--persist`，包括按需安装的软件和远程命令产生的更改都会保留。异常断电或强制结束可能使卷需要检查，也可能留下临时授权文件。下次启动遇到已有 `/root/.ssh`（包括符号链接）会拒绝 SSH，不接管或清理用户目录。
 
-SSH 模式需要宿主 OpenSSH 客户端和 ssh-keygen。来宾复用 Dropbear，缺少时从卷内 /opt/apk 的 main、community 签名索引离线安装 Dropbear 及其依赖。端口只绑定宿主回环地址。一次性客户端私钥留在宿主，通过串口获取服务端公钥并严格校验。会话结束后尝试停止服务、删除临时授权、同步并关机。
+SSH 模式需要宿主 OpenSSH 客户端和 ssh-keygen。优先使用来宾已有的 Dropbear。仅在识别出 Alpine 且卷内有完整的 /opt/apk 索引时，才会验签并离线安装 Dropbear 及其依赖。端口只绑定宿主回环地址。一次性客户端私钥留在宿主，通过串口获取服务端公钥并严格校验。会话结束后尝试停止服务、删除临时授权、同步并关机。
 
 `--ssh` 要求交互终端，使用 exit 退出。`--ssh-command` 由来宾 shell 解释一条命令，不分配 PTY，直接传递二进制标准输入、输出和标准错误，正常收尾后返回远程退出码。用单引号阻止宿主 shell 展开变量，敏感数据通过标准输入传递，避免写入命令行。SSH 启动、连接或收尾错误可能返回 255。
+
+### Debian 服务卷
+
+[Debian 服务卷](../debian/README.md)已包含 `dropbear-bin`。无需给账户设置密码。缺少服务端时会关机并提示使用服务卷。启动器不会在 Debian 中调用 apk 或自动安装软件。
+
+```sh
+cargo xtask --config x86_64-linux run --disk target/debian/services --ssh
+python3 -B tools/selfhost/run.py x86_64 --image "$IMAGE" --disk target/debian/services --ssh-command 'uname -m'
+```
+
+`IMAGE` 是包含 `glenda.img` 的启动镜像目录。传入目录时优先使用架构子目录中的 `system.ext4`，也可直接传入架构目录。若有 `system/manifest.json`，启动前核对架构和整卷摘要。目录模式按卷容量选择内存并始终使用快照。直接传入原始文件时默认分配 16384 MiB 内存，256 MiB 服务卷可显式指定 `--memory-mib 2048`。仅私有原始文件可使用 `--persist`。
 
 ## Alpine 下载源
 

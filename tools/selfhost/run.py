@@ -2,6 +2,8 @@
 """Boot an ext4 Linux root on Glenda with a serial console or loopback SSH."""
 
 import argparse
+import hashlib
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -19,6 +21,10 @@ from qemu_platform import terminal_serial, kernel_args  # noqa: E402
 
 class ExistingAuthorization(RuntimeError):
     """The guest reported an existing authorization path before setup."""
+
+
+class MissingServer(RuntimeError):
+    """No usable Dropbear server or supported signed offline source."""
 
 
 class StoppedSessionError(RuntimeError):
@@ -75,12 +81,37 @@ def guest_diagnostic(pending):
     return " ".join(filter(None, (stage, block, failure)))
 
 
-def command(arch, image, disk, temporary, memory_mib=16384, persist=False, trace_events=None):
+def root_volume(arch, disk, persist):
+    """Match xtask's system.ext4 selection. Directory inputs are snapshots."""
+    if not disk.is_dir():
+        return disk.resolve(strict=True)
+    if persist:
+        raise ValueError("--persist requires an explicit private raw file")
+    folder = disk / arch if (disk / arch).is_dir() else disk
+    path = (folder / "system.ext4").resolve(strict=True)
+    if not path.is_file():
+        raise ValueError("expected a regular system.ext4")
+    manifest = folder / "system/manifest.json"
+    if manifest.exists():
+        info = json.loads(manifest.read_bytes())
+        if (not isinstance(info, dict) or info.get("arch") != arch
+                or info.get("machine") != PLATFORMS[arch][0]):
+            raise ValueError("wrong architecture for system.ext4")
+        with path.open("rb") as stream:
+            if info.get("initial_sha256") != hashlib.file_digest(stream, "sha256").hexdigest():
+                raise ValueError("changed system.ext4")
+    return path
+
+
+def command(arch, image, disk, temporary, memory_mib=None, persist=False, trace_events=None):
     """Build QEMU argv with a private vars file. TCG tracing is off by default."""
     media = (image / "glenda.img").resolve(strict=True)
-    disk = disk.resolve(strict=True)
+    directory = disk.is_dir()
+    disk = root_volume(arch, disk, persist)
     if not disk.is_file() or disk.stat().st_size not in {mib << 20 for mib in RAM}:
         raise ValueError("expected a 256 or 512 MiB, or 1, 2, 4, 6 or 8 GiB raw ext4 disk")
+    if memory_mib is None:
+        memory_mib = RAM[disk.stat().st_size >> 20] if directory else 16384
     # Physical minimum for one contiguous grant. Firmware may split RAM,
     # so the total required guest RAM can be larger.
     if memory_mib < (disk.stat().st_size >> 20) + 832:
@@ -115,10 +146,22 @@ def prepare_ssh(guest, arch):
         raise ExistingAuthorization("refused existing authorization")
     ssh.require("absent" in lines, "unknown authorization state")
     guest.expect("/ # ")
-    _, result = guest.command("if test -x /usr/sbin/dropbear && command -v dropbearkey >/dev/null; "
-                              "then echo ready; else echo install; fi")
+    # Debian services roots ship dropbear-bin. Only an identified Alpine
+    # root with a local package mirror can take the offline install path.
+    _, result = guest.command(
+        "if test -x /usr/sbin/dropbear && command -v dropbearkey >/dev/null; then echo ready; "
+        "elif test -f /etc/debian_version; then echo debian; "
+        "elif test -f /etc/alpine-release && grep -qx ID=alpine /etc/os-release "
+        "&& test -f /lib/apk/db/installed "
+        f"&& test -f /opt/apk/main/{arch}/APKINDEX.tar.gz "
+        f"&& test -f /opt/apk/community/{arch}/APKINDEX.tar.gz && test -x /sbin/apk; then echo install; "
+        "else echo unsupported; fi")
     if "ready" in result.splitlines():
         return
+    if "debian" in result.splitlines():
+        raise MissingServer("Debian SSH requires dropbear-bin. Use a Debian services volume.")
+    if "unsupported" in result.splitlines():
+        raise MissingServer("SSH requires Dropbear and dropbearkey or an Alpine offline mirror.")
     ssh.require("install" in result.splitlines(), "unknown Dropbear state")
     guest.expect("/ # ")
     guest.command(f"apk verify /opt/apk/main/{arch}/APKINDEX.tar.gz "
@@ -163,6 +206,8 @@ def _ssh_session(cmd, arch, remote):
                 if proc.poll() is None:
                     guest.shutdown(check_authorization=False)
                     monitor_exit = False
+                    if isinstance(error, MissingServer):
+                        raise StoppedSessionError(f"{error} Guest stopped cleanly.") from None
                     if isinstance(error, ExistingAuthorization):
                         raise StoppedSessionError("SSH refused existing authorization. Guest stopped cleanly.") from None
                     if isinstance(error, ssh.AuthorizationCleanupFailed):
@@ -191,8 +236,8 @@ def main(argv=None):
     parser.add_argument("arch", choices=PLATFORMS)
     parser.add_argument("--image", type=Path, default=ROOT / "target/image/glenda-alpine/release/universal",
                         help="directory containing the universal glenda.img")
-    parser.add_argument("--disk", required=True, type=Path, help="raw ext4 root for this ISA")
-    parser.add_argument("--memory-mib", type=int, default=16384, help="guest RAM in MiB (default 16384)")
+    parser.add_argument("--disk", required=True, type=Path, help="raw ext4 root, ISA directory or parent of ISA directories")
+    parser.add_argument("--memory-mib", type=int, help="RAM in MiB (directory uses disk size, raw file defaults to 16384)")
     parser.add_argument("--trace-events", type=Path,
                         help="optional QEMU events file (default leaves TCG tracing off)")
     parser.add_argument("--persist", action="store_true",
