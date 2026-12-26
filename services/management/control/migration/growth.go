@@ -57,7 +57,7 @@ func (s *moveSession) growthObject(ix uint64) *moveObject {
 	if g.staged != nil || !s.active() {
 		return nil
 	}
-	x := &moveObject{op: Op{s.source.Boot, s.cfg.base() + ix}, seq: s.mapSeq + g.changes + 1}
+	x := &moveObject{op: Op{Epoch: s.source.Boot, Serial: s.cfg.base() + ix}, seq: s.mapSeq + g.changes + 1}
 	if i >= growthMax {
 		j := i - growthMax
 		if j >= uint64(len(g.committed)) || g.committed[j][2] == 0 {
@@ -69,7 +69,7 @@ func (s *moveSession) growthObject(ix uint64) *moveObject {
 		if i != uint64(len(g.committed)) {
 			return nil
 		}
-		x.root = Ref{s.space, ix}
+		x.root = Ref{ID: s.space, Sub: ix}
 		opts := Options{Family: MapFamily, Self: s.self(), Coordinator: s.source, Owner: s.source,
 			Root: x.root, Generation: 0, Participants: []Peer{s.target}, Hooks: s.growthHooks(i)}
 		var e error
@@ -121,7 +121,7 @@ func (s *moveSession) growthHooks(i uint64) Hooks {
 			g.mu.Lock()
 			defer g.mu.Unlock()
 			x := lookup(op)
-			if x == nil || g.staged != nil || r.Backing != (Ref{s.plan, x.root.Sub}) ||
+			if x == nil || g.staged != nil || r.Backing != (Ref{ID: s.plan, Sub: x.root.Sub}) ||
 				r.Start < 0x6000000 || r.Start >= 256<<20 || r.Length == 0 || r.Length > 256<<20-r.Start ||
 				r.Offset >= 256<<20 || r.Length > 256<<20-r.Offset || (r.Offset|r.Start|r.Length)&4095 != 0 ||
 				r.Current != 3 || r.Ceiling != 3 || r.Layout != 1 || r.Policy != 3 || r.Reserved != 0 {
@@ -219,12 +219,12 @@ func (m *Move) changeMap(ctx context.Context, region [4]uint64, remove bool) err
 	if x == nil {
 		return control.ErrDenied
 	}
-	r := Mapping{region[0], region[1], Ref{s.plan, x.root.Sub}, region[3], 3, 3, 1, 3, 0}
+	r := Mapping{region[0], region[1], Ref{ID: s.plan, Sub: x.root.Sub}, region[3], 3, 3, 1, 3, 0}
 	b, err := (Record{Kind: MapKind, Owner: x.root, Generation: 1, Parts: 1, Cut: x.seq, Entries: []any{r}}).MarshalBinary()
 	if err != nil {
 		return err
 	}
-	entry := Block{Token{x.op.Serial, 1}, uint64(len(b)), sha256.Sum256(b)}
+	entry := Block{Token{Slot: x.op.Serial, Generation: 1}, uint64(len(b)), sha256.Sum256(b)}
 	if err = s.apply(ctx, x, 60, PrepareMap{x.seq, 1, entry}, b); err != nil {
 		return err
 	}

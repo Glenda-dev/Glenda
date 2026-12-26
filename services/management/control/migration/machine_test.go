@@ -43,7 +43,9 @@ func reject(t *testing.T, m *Machine, p Peer, q Request, b []byte) {
 		t.Fatalf("accepted %d", q.Method)
 	}
 }
-func block(b []byte) Block { return Block{Token{1, 2}, uint64(len(b)), sha256.Sum256(b)} }
+func block(b []byte) Block {
+	return Block{Token{Slot: 1, Generation: 2}, uint64(len(b)), sha256.Sum256(b)}
+}
 func TestThreadReconcile(t *testing.T) {
 	proof, quorum, ready, known := false, true, false, false
 	stops, installs, runs, retires := 0, 0, 0, 0
@@ -193,7 +195,7 @@ func TestRouteUnknownPinsRequest(t *testing.T) {
 		}
 		return nil
 	}})
-	apply(t, m, peer, req(70, HoldWait{ref, Op{22, 3}, peer, other, 12}), nil)
+	apply(t, m, peer, req(70, HoldWait{ref, Op{Epoch: 22, Serial: 3}, peer, other, 12}), nil)
 	route := req(71, RouteWait{Choice{Decision: control.Commit}, id, 13})
 	reject(t, m, peer, route, nil)
 	reject(t, m, peer, req(71, RouteWait{Choice{Decision: control.Abort}, id, 12}), nil)
@@ -222,7 +224,7 @@ func TestMapOldPermissionCannotReachNewBacking(t *testing.T) {
 	r := rec(MapKind, next)
 	r.Cut = 13
 	changed := wire(t, r)
-	command := func(n uint32, v any) Request { return Request{n, Op{17, 20}, ref, 8, v} }
+	command := func(n uint32, v any) Request { return Request{n, Op{Epoch: 17, Serial: 20}, ref, 8, v} }
 	reject(t, m, peer, command(60, PrepareMap{13, 4, block(changed)}), changed)
 	r.Generation++
 	changed = wire(t, r)

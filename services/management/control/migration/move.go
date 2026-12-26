@@ -141,7 +141,7 @@ func (s *moveSession) live(a *portal.Association) bool {
 }
 func planID(b []byte) ID {
 	d := sha256.Sum256(b)
-	return ID{le.Uint64(d[:]), le.Uint64(d[8:])}
+	return ID{Issuer: le.Uint64(d[:]), Serial: le.Uint64(d[8:])}
 }
 func (m *Move) prepare(a *portal.Association) (*moveSession, error) {
 	c := m.cfg
@@ -203,7 +203,7 @@ func (m *Move) prepare(a *portal.Association) (*moveSession, error) {
 			}
 		}
 		ix := uint64(i) + 1
-		x := &moveObject{root: Ref{s.space, ix}, op: Op{s.source.Boot, c.base() + ix}, region: Mapping{va, n, Ref{s.plan, ix}, off, uint32(f), uint32(f), 1, 3, 0}}
+		x := &moveObject{root: Ref{ID: s.space, Sub: ix}, op: Op{Epoch: s.source.Boot, Serial: c.base() + ix}, region: Mapping{va, n, Ref{ID: s.plan, Sub: ix}, off, uint32(f), uint32(f), 1, 3, 0}}
 		x.machine, err = s.newMachine(x, MapFamily)
 		if err != nil {
 			return nil, err
@@ -213,7 +213,7 @@ func (m *Move) prepare(a *portal.Association) (*moveSession, error) {
 	if c.Joined != nil && !c.Joined(c.PID, regs) || c.MapSequence != nil && s.mapSeq != c.MapSequence() {
 		return nil, control.ErrDenied
 	}
-	x := &moveObject{root: Ref{s.image, c.TID}, op: Op{s.source.Boot, c.base()}}
+	x := &moveObject{root: Ref{ID: s.image, Sub: c.TID}, op: Op{Epoch: s.source.Boot, Serial: c.base()}}
 	x.machine, err = s.newMachine(x, ThreadFamily)
 	if err != nil {
 		return nil, err

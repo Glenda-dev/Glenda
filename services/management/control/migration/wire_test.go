@@ -9,15 +9,15 @@ import (
 	"testing"
 )
 
-var id = ID{7, 11}
-var ref = Ref{id, 5}
-var peer = Peer{1, 8}
-var other = Peer{2, 9}
-var op = Op{17, 19}
+var id = ID{Issuer: 7, Serial: 11}
+var ref = Ref{ID: id, Sub: 5}
+var peer = Peer{Node: 1, Boot: 8}
+var other = Peer{Node: 2, Boot: 9}
+var op = Op{Epoch: 17, Serial: 19}
 var digest = sha256.Sum256([]byte("state"))
 
 func TestCommandVectors(t *testing.T) {
-	block := Block{Token{2, 8}, 136, digest}
+	block := Block{Token{Slot: 2, Generation: 8}, 136, digest}
 	commit := Choice{Decision: control.Commit}
 	for _, v := range []struct {
 		method uint32
@@ -122,7 +122,7 @@ func TestContextVectors(t *testing.T) {
 		if uint64(len(b)) != v.size {
 			t.Fatal(v, len(b))
 		}
-		req := Request{51, op, ref, 8, StageThread{12, Block{Token{1, 2}, v.size, sha256.Sum256(b)}}}
+		req := Request{51, op, ref, 8, StageThread{12, Block{Token{Slot: 1, Generation: 2}, v.size, sha256.Sum256(b)}}}
 		target := Target{id, id, 4, c.Machine, c.ExtKind, c.ExtBytes, digest, digest, func(x Thread) bool { return x.Point == 7 && x.Context.PC == 0x10000 }}
 		if _, e := req.Thread(b, target); e != nil {
 			t.Fatal(e)
@@ -150,7 +150,7 @@ func TestAllEntries(t *testing.T) {
 	if len(b) != 136 {
 		t.Fatal(len(b))
 	}
-	q := Request{60, op, ref, 8, PrepareMap{12, 1, Block{Token{3, 1}, 136, sha256.Sum256(b)}}}
+	q := Request{60, op, ref, 8, PrepareMap{12, 1, Block{Token{Slot: 3, Generation: 1}, 136, sha256.Sum256(b)}}}
 	if _, e := q.Mapping(b); e != nil {
 		t.Fatal(e)
 	}

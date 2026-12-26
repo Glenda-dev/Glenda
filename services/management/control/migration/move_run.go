@@ -66,7 +66,7 @@ func (s *moveSession) runSource(ctx context.Context) error {
 			return e
 		}
 		// Local admission uses the verified in-memory record, not a peer grant.
-		rec := PrepareMap{1, 1, Block{Token{r.op.Serial, 1}, uint64(len(b)), sha256.Sum256(b)}}
+		rec := PrepareMap{1, 1, Block{Token{Slot: r.op.Serial, Generation: 1}, uint64(len(b)), sha256.Sum256(b)}}
 		if e = s.apply(ctx, r, 60, rec, b); e != nil {
 			return e
 		}
