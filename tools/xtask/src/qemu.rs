@@ -201,7 +201,7 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Resul
             "-object",
             "rng-random,id=entropy,filename=/dev/urandom",
             "-device",
-            if x86 {
+            if x86 || isa == Isa::Loongarch64 {
                 "virtio-rng-pci,rng=entropy,addr=0x6,disable-legacy=on"
             } else {
                 "virtio-rng-device,rng=entropy,bus=virtio-mmio-bus.2"
@@ -213,7 +213,7 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, alpine: bool) -> Resul
             "-netdev",
             "user,id=net0",
             "-device",
-            if x86 {
+            if x86 || isa == Isa::Loongarch64 {
                 "virtio-net-pci,addr=0x5,disable-legacy=on,romfile=,netdev=net0,mac=52:54:00:12:34:56"
             } else {
                 "virtio-net-device,bus=virtio-mmio-bus.1,netdev=net0,mac=52:54:00:12:34:56"

@@ -268,6 +268,9 @@ impl Vm {
             (value, 0)
         } else if RISCV {
             ((value >> 10) << 12, (value >> 1) & 7)
+        } else if machine::MACHINE == 258 {
+            let exec = if value & (1 << 62) == 0 { EXEC } else { 0 };
+            (value & 0x0000_ffff_ffff_f000, 1 | (value & WRITE) | exec)
         } else if X86 {
             let exec = if value >> 63 == 0 { EXEC } else { 0 };
             (value & 0x000f_ffff_ffff_f000, 1 | (value & WRITE) | exec)

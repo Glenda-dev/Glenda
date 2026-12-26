@@ -46,7 +46,7 @@ pub struct Platform {
     pub gic: Option<Gic>,
     pub diagnostic_mmio: Option<u64>,
     pub resident_rtc: Option<u64>,
-    pub pci: [Option<u64>; 2],
+    pub pci: [Option<u64>; 3],
     pub local_apic: Option<u64>,
 }
 
@@ -232,7 +232,7 @@ impl Platform {
             gic,
             diagnostic_mmio: virtio_slot(&fdt, isa, 0),
             resident_rtc: resident_rtc(&fdt, isa),
-            pci: [None; 2],
+            pci: [None; 3],
             local_apic: None,
         })
     }

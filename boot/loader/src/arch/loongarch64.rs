@@ -24,6 +24,9 @@ pub fn cpu(_: &efi::BootServices) -> Result<(u64, u64, u8)> {
         .checked_div(ratio >> 16)
         .ok_or("CPUCFG clock divisor")?;
     let geometry = config(1);
+    if config(2) & 0x47 != 0x47 {
+        return Err("requires FPU and LSX");
+    }
     if (geometry >> 12) & 255 != 47 || geometry & (3 << 20) != 3 << 20 {
         return Err("requires 48-bit VA, NX and RPLV");
     }

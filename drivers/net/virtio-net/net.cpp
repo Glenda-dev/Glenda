@@ -14,7 +14,11 @@ extern "C" [[gnu::visibility("default")]] uint64_t glenda_entry(uint64_t op,
   if (!arg || arg % 8 || arg > UINT64_MAX - 4095)
     return uint64_t(-14);
   auto *p = reinterpret_cast<uint64_t *>(arg);
-#if defined(__x86_64__)
+#if defined(__loongarch64)
+  using Io = virtio::PciIo<1>;
+  constexpr uintptr_t address = 0xffffffffe1c10000ull;
+  constexpr unsigned machine = 258;
+#elif defined(__x86_64__)
   using Io = virtio::PciIo<1>;
   constexpr uintptr_t address = 0xffffffffe1c10000ull;
   constexpr unsigned machine = 62;

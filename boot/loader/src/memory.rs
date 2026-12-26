@@ -368,6 +368,13 @@ impl<'a> Record<'a> {
         }
         if platform.isa != Isa::X86_64 {
             if platform.isa == Isa::Loongarch64 {
+                record.add(Region::new(
+                    0x100d0000,
+                    IMAGE + 0x61a0_0000,
+                    PAGE,
+                    MMIO,
+                    READ,
+                ))?;
                 record.add(Region::new(0x100e0000, IMAGE + 0x71f00000, PAGE, MMIO, RW))?;
             }
             record.add(Region::new(

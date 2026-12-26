@@ -38,7 +38,7 @@ const BLK: u64 = 6;
 const ENV: u64 = 16;
 const SYSTEM: u64 = 17;
 const NET: u64 = 19;
-const PCI: bool = machine::MACHINE == 62;
+const PCI: bool = matches!(machine::MACHINE, 62 | 258);
 pub(super) const BLOCK_BAR: u64 = 0xffff_ffff_e1c0_0000;
 const NET_BAR: u64 = 0xffff_ffff_e1c1_0000;
 const BLK_VA: u64 = QUEUE - PAGE;
@@ -700,6 +700,12 @@ impl Host {
                 x[64] = p[68] & 7;
                 x[72..104].copy_from_slice(&p[256..288]);
             }
+            #[cfg(target_arch = "loongarch64")]
+            {
+                ctx.frame.fcsr = p[68] as u32;
+                ctx.frame.fp.as_flattened_mut().copy_from_slice(&p[69..133]);
+                ctx.frame.fcc = core::array::from_fn(|i| ((p[68] >> (32 + i)) & 1) as u8);
+            }
             #[cfg(target_arch = "riscv64")]
             {
                 ctx.frame.fcsr = p[68] as u32 & 255;
@@ -725,6 +731,14 @@ impl Host {
                 p[68] = x[64];
                 p[69..133].copy_from_slice(&x[..64]);
                 p[256..288].copy_from_slice(&x[72..104]);
+            }
+            #[cfg(target_arch = "loongarch64")]
+            {
+                p[68] = u64::from(ctx.frame.fcsr);
+                for (i, f) in ctx.frame.fcc.iter().enumerate() {
+                    p[68] |= u64::from(*f & 1) << (32 + i);
+                }
+                p[69..133].copy_from_slice(ctx.frame.fp.as_flattened());
             }
             #[cfg(target_arch = "riscv64")]
             {

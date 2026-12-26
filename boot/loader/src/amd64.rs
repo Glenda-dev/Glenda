@@ -35,7 +35,7 @@ pub fn check_rsdp(data: &[u8]) -> Result<()> {
 pub fn bar4(data: &[u8; 256], device: u16) -> Result<u64> {
     let word = |i: usize| u32::from_le_bytes([data[i], data[i + 1], data[i + 2], data[i + 3]]);
     if word(0) != 0x1af4 | (u32::from(device) << 16)
-        || !matches!(device, 0x1041 | 0x1042)
+        || !matches!(device, 0x1041 | 0x1042 | 0x1044)
         || data[14] & 0x7f != 0
         || data[6] & 0x10 == 0
         || word(32) & 7 != 4
@@ -81,7 +81,7 @@ pub fn bar4(data: &[u8; 256], device: u16) -> Result<u64> {
         }
         cap = usize::from(data[cap + 1]);
     }
-    if found != 0x1e {
+    if found != 0x1e && !(device == 0x1044 && found == 0x0e) {
         return Err("missing VirtIO PCI capability");
     }
     Ok(base)

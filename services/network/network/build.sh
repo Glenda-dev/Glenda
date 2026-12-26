@@ -10,6 +10,7 @@ case "$1" in
         export CARGO_PROFILE_RELEASE_LTO=off
         ;;
     aarch64) rust=aarch64-unknown-none-softfloat; model=small; flags=(-mgeneral-regs-only) ;;
+    loongarch64) rust=loongarch64-unknown-none-softfloat; model=medium; flags=(-mabi=lp64s -msoft-float) ;;
     riscv64) rust=riscv64imac-unknown-none-elf; model=medium; flags=(-march=rv64imac -mabi=lp64) ;;
     *) exit 2 ;;
 esac

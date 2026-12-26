@@ -33,7 +33,7 @@ func Entry(op, arg uint64) uint64 {
 		if a <= p.epoch {
 			return stale
 		}
-		if b != 1<<6|1<<19 || (p.header[1] != 62 && p.header[1] != 183 && p.header[1] != 243) {
+		if b != 1<<6|1<<19 || (p.header[1] != 62 && p.header[1] != 183 && p.header[1] != 243 && p.header[1] != 258) {
 			return noDevice
 		}
 		p.epoch, p.roles = a, b
@@ -51,7 +51,7 @@ func Entry(op, arg uint64) uint64 {
 		switch {
 		case b == blockVA && d == 2:
 			role = 6
-		case d == 1 && ((p.header[1] == 183 && b == armNetVA) || ((p.header[1] == 62 || p.header[1] == 243) && b == rvNetVA)):
+		case d == 1 && ((p.header[1] == 183 && b == armNetVA) || ((p.header[1] == 62 || p.header[1] == 243 || p.header[1] == 258) && b == rvNetVA)):
 			role = 19
 		default:
 			return noDevice

@@ -15,7 +15,7 @@ glenda_task_run:
     csrrd $t1, 0x30
     st.d $t0, $sp, 112
     st.d $t1, $sp, 120
-    li.w $t0, 1
+    li.w $t0, 3
     csrwr $t0, 2
     ld.w $t0, $a0, {fcsr}
     movgr2fcsr $fcsr0, $t0
@@ -24,7 +24,7 @@ glenda_task_run:
     movgr2cf $fcc\n, $t0
     .endr
     .irp n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
-    fld.d $f\n, $a0, {fp}+8*\n
+    vld $vr\n, $a0, {fp}+16*\n
     .endr
     ld.d $t0, $a0, {pc}
     csrwr $t0, 6
@@ -64,7 +64,7 @@ glenda_task_run:
     st.b $t0, $a0, {fcc}+\n
     .endr
     .irp n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
-    fst.d $f\n, $a0, {fp}+8*\n
+    vst $vr\n, $a0, {fp}+16*\n
     .endr
     csrwr $zero, 2
     csrrd $a0, 5

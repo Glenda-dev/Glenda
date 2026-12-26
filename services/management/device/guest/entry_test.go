@@ -6,7 +6,7 @@ import (
 )
 
 func TestMMIO(t *testing.T) {
-	for _, isa := range []uint64{62, 183, 243} {
+	for _, isa := range []uint64{62, 183, 243, 258} {
 		p := new(page)
 		p.header[1] = isa
 		call := func(op, b, c, d uint64) uint64 {
@@ -17,7 +17,7 @@ func TestMMIO(t *testing.T) {
 			t.Fatal("register")
 		}
 		other := uint64(rvNetVA)
-		if isa == 243 || isa == 62 {
+		if isa == 258 || isa == 243 || isa == 62 {
 			other = armNetVA
 		}
 		for _, bad := range [][3]uint64{

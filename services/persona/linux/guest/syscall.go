@@ -68,7 +68,7 @@ func (p *page) sigaction(t *task, sig, act, old, size uint64) int64 {
 	record := &t.shared().actions[sig]
 	prev := *record
 	n := uint64(32)
-	if p[1] == 243 {
+	if p[1] == 243 || p[1] == 258 {
 		n = 24
 	}
 	if act != 0 {

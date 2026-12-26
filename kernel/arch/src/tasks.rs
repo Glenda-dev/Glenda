@@ -21,18 +21,20 @@ pub struct Frame {
     pub fpcr: u32,
     #[cfg(target_arch = "aarch64")]
     pub fpsr: u32,
-    #[cfg(target_arch = "aarch64")]
+    #[cfg(target_arch = "loongarch64")]
+    _pad: u64,
+    #[cfg(any(target_arch = "aarch64", target_arch = "loongarch64"))]
     // One little-endian word pair per Q register, matching the control page.
     pub fp: [[u64; 2]; 32],
     #[cfg(any(target_arch = "riscv64", target_arch = "loongarch64"))]
     pub fcsr: u32,
-    #[cfg(any(target_arch = "riscv64", target_arch = "loongarch64"))]
+    #[cfg(target_arch = "riscv64")]
     pub fp: [u64; 32],
     #[cfg(target_arch = "loongarch64")]
     pub fcc: [u8; 8],
 }
 
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "loongarch64"))]
 const _: () = assert!(offset_of!(Frame, fp).is_multiple_of(16));
 
 impl Frame {
@@ -54,9 +56,11 @@ impl Frame {
             fpsr: 0,
             #[cfg(any(target_arch = "riscv64", target_arch = "loongarch64"))]
             fcsr: 0,
-            #[cfg(target_arch = "aarch64")]
+            #[cfg(any(target_arch = "aarch64", target_arch = "loongarch64"))]
             fp: [[0; 2]; 32],
-            #[cfg(any(target_arch = "riscv64", target_arch = "loongarch64"))]
+            #[cfg(target_arch = "loongarch64")]
+            _pad: 0,
+            #[cfg(target_arch = "riscv64")]
             fp: [0; 32],
             #[cfg(target_arch = "loongarch64")]
             fcc: [0; 8],

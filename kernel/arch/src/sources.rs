@@ -12,8 +12,14 @@ use spin::{Mutex, Once};
 
 const SECOND: u64 = 1_000_000_000;
 const RTC: u64 = BASE + 0x61a0_0000;
+#[cfg(target_arch = "loongarch64")]
+#[path = "loongarch64/sources.rs"]
+mod pci;
+#[cfg(not(target_arch = "loongarch64"))]
 const ARM: bool = machine::MACHINE == 183;
+#[cfg(not(target_arch = "loongarch64"))]
 const TRANSPORT: u64 = BASE + if ARM { 0x6100_0000 } else { 0x6190_0000 };
+#[cfg(not(target_arch = "loongarch64"))]
 const RNG: u64 = TRANSPORT + if ARM { 0x400 } else { 0 };
 
 struct Sources {
@@ -63,6 +69,7 @@ fn start(boot: &BootInfo<'_>) -> Result<Sources, &'static str> {
                 && r.flags == flags
         })
     };
+    #[cfg(not(target_arch = "loongarch64"))]
     if !mapped(RTC, if ARM { 0x0901_0000 } else { 0x0010_1000 }, 1)
         || !mapped(TRANSPORT, if ARM { 0x0a00_0000 } else { 0x1000_3000 }, 3)
     {
@@ -70,6 +77,7 @@ fn start(boot: &BootInfo<'_>) -> Result<Sources, &'static str> {
     }
     // SAFETY: DTB discovery and the boot record identify this aligned
     // read-only device page. Goldfish latches the high word on the low read.
+    #[cfg(not(target_arch = "loongarch64"))]
     let epoch = unsafe {
         let lo = (RTC as *const u32).read_volatile() as u64;
         if ARM {
@@ -78,6 +86,21 @@ fn start(boot: &BootInfo<'_>) -> Result<Sources, &'static str> {
             barrier();
             lo | (((RTC + 4) as *const u32).read_volatile() as u64) << 32
         }
+    };
+    #[cfg(target_arch = "loongarch64")]
+    let epoch = {
+        if !mapped(RTC, 0x100d_0000, 1)
+            || !boot.memory().any(|r| {
+                r.kind == MMIO
+                    && r.va == pci::BAR
+                    && r.bytes == 4 * PAGE
+                    && r.attr == 2
+                    && r.flags == 3
+            })
+        {
+            return Err("resident PCI source mapping");
+        }
+        pci::epoch()?
     };
     let ticks = machine::ticks();
     if !(946_684_800 * SECOND..=u32::MAX as u64 * SECOND).contains(&epoch) {
@@ -130,6 +153,7 @@ impl Entropy {
             page,
             pa: r.pa + (va - r.va),
         };
+        #[cfg(not(target_arch = "loongarch64"))]
         if dev.read(0) != 0x7472_6976 || dev.read(4) != 2 || dev.read(8) != 4 {
             return Err("missing modern virtio-rng");
         }
@@ -137,14 +161,26 @@ impl Entropy {
     }
 
     fn read(&self, offset: usize) -> u32 {
+        #[cfg(target_arch = "loongarch64")]
+        {
+            pci::read(offset)
+        }
         // SAFETY: Fixed aligned offsets within the validated 512-byte slot.
-        unsafe { ((RNG as usize + offset) as *const u32).read_volatile() }
+        #[cfg(not(target_arch = "loongarch64"))]
+        unsafe {
+            ((RNG as usize + offset) as *const u32).read_volatile()
+        }
     }
 
     fn write(&self, offset: usize, value: u32) {
+        #[cfg(target_arch = "loongarch64")]
+        pci::write(offset, value);
         // SAFETY: Only the boot CPU owns this device until reset. Each
         // register is naturally aligned within the verified transport.
-        unsafe { ((RNG as usize + offset) as *mut u32).write_volatile(value) };
+        #[cfg(not(target_arch = "loongarch64"))]
+        unsafe {
+            ((RNG as usize + offset) as *mut u32).write_volatile(value)
+        };
         barrier();
     }
 

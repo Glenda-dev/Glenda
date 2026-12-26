@@ -4,5 +4,5 @@ version = "0.1.0"
 
 [service]
 language = "go"
-targets = ["aarch64", "riscv64", "x86_64"]
+targets = ["aarch64", "riscv64", "x86_64", "loongarch64"]
 modes = ["kernel"]

@@ -164,6 +164,8 @@ func (p *page) uname(dest uint64) int64 {
 		p.text(260, "x86_64")
 	} else if p[1] == 183 {
 		p.text(260, "aarch64")
+	} else if p[1] == 258 {
+		p.text(260, "loongarch64")
 	} else {
 		p.text(260, "riscv64")
 	}

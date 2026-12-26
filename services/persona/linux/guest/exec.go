@@ -403,6 +403,8 @@ func (p *page) load(nameLen, blobLen, argc, envc uint64, src imageSource, unread
 		cfg.HWCap = 0x07000001 // baseline FPU, FXSR, SSE, SSE2
 	} else if p[1] == 183 {
 		cfg.HWCap = 3
+	} else if p[1] == 258 {
+		cfg.HWCap = 1 | 2 | 4 | 8 | 16 // CPUCFG, LAM, UAL, FPU and LSX
 	} else {
 		cfg.HWCap = 0x112d
 	}

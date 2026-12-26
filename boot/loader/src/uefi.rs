@@ -261,9 +261,9 @@ pub fn rsdp(system: &efi::SystemTable) -> Result<&[u8]> {
 }
 
 #[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
-pub fn devices(services: &efi::BootServices) -> Result<[Option<u64>; 2]> {
+pub fn devices(services: &efi::BootServices) -> Result<[Option<u64>; 3]> {
     use r_efi::protocols::pci_io as pci;
-    let mut result = [None; 2];
+    let mut result = [None; 3];
     let mut guid = pci::PROTOCOL_GUID;
     let mut count = 0;
     let mut list = ptr::null_mut();
@@ -295,7 +295,9 @@ pub fn devices(services: &efi::BootServices) -> Result<[Option<u64>; 2]> {
             if ((*io).get_location)(io, &mut seg, &mut bus, &mut dev, &mut fun).is_error() {
                 return Err("invalid PCI location");
             }
-            if (seg, bus, fun) != (0, 0, 0) || !matches!(dev, 4 | 5) {
+            if (seg, bus, fun) != (0, 0, 0)
+                || (!matches!(dev, 4 | 5) && !(cfg!(target_arch = "loongarch64") && dev == 6))
+            {
                 continue;
             }
             let mut config = [0u8; 256];
@@ -310,7 +312,11 @@ pub fn devices(services: &efi::BootServices) -> Result<[Option<u64>; 2]> {
             {
                 return Err("PCI config read failed");
             }
-            let expected = if dev == 4 { 0x1042 } else { 0x1041 };
+            let expected = match dev {
+                4 => 0x1042,
+                5 => 0x1041,
+                _ => 0x1044,
+            };
             let base = glenda_loader::amd64::bar4(&config, expected)?;
             if result[dev - 4].replace(base).is_some() {
                 return Err("duplicate PCI slot");

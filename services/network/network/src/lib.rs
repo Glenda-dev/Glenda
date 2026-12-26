@@ -22,6 +22,8 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
         core::arch::asm!("ud2", options(noreturn));
         #[cfg(target_arch = "aarch64")]
         core::arch::asm!("brk #0x428", options(noreturn));
+        #[cfg(target_arch = "loongarch64")]
+        core::arch::asm!("break 0", options(noreturn));
         #[cfg(target_arch = "riscv64")]
         core::arch::asm!("unimp", options(noreturn));
     }

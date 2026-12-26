@@ -116,6 +116,9 @@ func (p *page) argreg() uint64 {
 	if p[1] == 183 {
 		return 32
 	}
+	if p[1] == 258 {
+		return 36
+	}
 	return 42
 }
 
@@ -177,6 +180,8 @@ func (p *page) trap(t *task) uint64 {
 	i, n := p.argreg(), p[40]
 	if p[1] == 243 {
 		n = p[49]
+	} else if p[1] == 258 {
+		n = p[43]
 	}
 	a, b, c, d, e, f := p[i], p[i+1], p[i+2], p[i+3], p[i+4], p[i+5]
 	raw, first, second := n, a, b

@@ -11,6 +11,9 @@ func (p *page) spreg() uint64 {
 	if p[1] == 183 {
 		return 63
 	}
+	if p[1] == 258 {
+		return 35
+	}
 	return 34
 }
 
@@ -60,19 +63,23 @@ func (p *page) clone(t *task, flags, stack, ptid, tls, ctid uint64) int64 {
 		}
 	}
 	i := p.argreg()
-	saved, oldSP, oldTLS, oldTP := p[i], p[p.spreg()], p[65], p[36]
+	tp := uint64(36)
+	if p[1] == 258 {
+		tp = 34
+	}
+	saved, oldSP, oldTLS, oldTP := p[i], p[p.spreg()], p[65], p[tp]
 	p[i] = 0
 	if stack != 0 {
 		p[p.spreg()] = stack
 	}
 	if flags&0x80000 != 0 {
 		p[65] = tls
-		if p[1] == 243 {
-			p[36] = tls
+		if p[1] == 243 || p[1] == 258 {
+			p[tp] = tls
 		}
 	}
 	r := p.core(13, slot, share, 0, 0)
-	p[i], p[p.spreg()], p[65], p[36] = saved, oldSP, oldTLS, oldTP
+	p[i], p[p.spreg()], p[65], p[tp] = saved, oldSP, oldTLS, oldTP
 	if r < 0 {
 		p.proc(3, slot, 0, 0, 0)
 		return r

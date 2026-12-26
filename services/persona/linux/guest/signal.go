@@ -13,6 +13,8 @@ func (p *page) trampoline() int64 {
 		p.set(0, 0xcc050f0000000fb8) // mov eax,15; syscall; int3
 	} else if p[1] == 183 {
 		p.set(0, 0xd4000001d2801168)
+	} else if p[1] == 258 {
+		p.set(0, 0x002b000003822c0b) // li.w a7,139; syscall 0
 	} else {
 		p.set(0, 0x0000007308b00893)
 	}
@@ -79,6 +81,8 @@ func (p *page) signalFrame(t *task, sig, sender, fault uint64, info *syscallTrap
 	length := uint64(1088)
 	if p[1] == 183 {
 		length = 4688
+	} else if p[1] == 258 {
+		length = 1136
 	}
 	sp := (top - length) &^ 15
 	// Interrupted calls were left at the trapping instruction so the same
@@ -138,6 +142,24 @@ func (p *page) signalFrame(t *task, sig, sender, fault uint64, info *syscallTrap
 		for i := uint64(0); i < 64; i++ {
 			p.set(608+i*8, p[69+i])
 		}
+	} else if p[1] == 258 {
+		// The LoongArch sigcontext extension follows PC, r0..r31 and sc_flags.
+		// Preserve the full LSX register file including the overlapping FPRs.
+		p.set(304, p[64])
+		for i := uint64(1); i < 32; i++ {
+			p.set(312+i*8, p[32+i])
+		}
+		p.set(568, 1)
+		p.set(576, 544<<32|0x53580001)
+		for i := uint64(0); i < 64; i++ {
+			p.set(592+i*8, p[69+i])
+		}
+		var fcc uint64
+		for i := uint64(0); i < 8; i++ {
+			fcc |= ((p[68] >> (32 + i)) & 1) << (i * 8)
+		}
+		p.set(1104, fcc)
+		p.set(1112, p[68]&0xffffffff)
 	} else {
 		p.set(304, p[64])
 		for i := uint64(1); i < 32; i++ {
@@ -185,6 +207,8 @@ func (p *page) sigreturn(t *task) int64 {
 	size := uint64(1088)
 	if p[1] == 183 {
 		size = 4688
+	} else if p[1] == 258 {
+		size = 1136
 	}
 	if sp&15 != 0 || p.copyin(sp, 0, size) < 0 {
 		return -14
@@ -200,6 +224,22 @@ func (p *page) sigreturn(t *task) int64 {
 		p[68] = p.word(600)
 		for i := uint64(0); i < 64; i++ {
 			p[69+i] = p.word(608 + i*8)
+		}
+	} else if p[1] == 258 {
+		if p.word(576) != 544<<32|0x53580001 || p.word(1120) != 0 {
+			return -22
+		}
+		p[64] = p.word(304)
+		for i := uint64(1); i < 32; i++ {
+			p[32+i] = p.word(312 + i*8)
+		}
+		for i := uint64(0); i < 64; i++ {
+			p[69+i] = p.word(592 + i*8)
+		}
+		p[65], p[68] = p[34], p.word(1112)&0xffffffff
+		fcc := p.word(1104)
+		for i := uint64(0); i < 8; i++ {
+			p[68] |= ((fcc >> (i * 8)) & 1) << (32 + i)
 		}
 	} else {
 		p[64] = p.word(304)

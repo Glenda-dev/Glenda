@@ -6,6 +6,7 @@ export LC_ALL=C
 case "$1" in
     x86_64) machine="Advanced Micro Devices X86-64"; flags=(-mno-red-zone -mgeneral-regs-only) ;;
     aarch64) machine=AArch64; flags=(-mgeneral-regs-only) ;;
+    loongarch64) machine=LoongArch; flags=(-mabi=lp64s -msoft-float) ;;
     riscv64) machine=RISC-V; flags=(-march=rv64imac -mabi=lp64) ;;
     *) exit 2 ;;
 esac
