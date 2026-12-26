@@ -371,6 +371,24 @@ pub fn run(
         identity: [1, 0, 1, 1],
         ..EMPTY
     };
+    #[cfg(target_arch = "loongarch64")]
+    {
+        // fork/clone inherit this CPU property with their initial frame.
+        // Only the kernel chooses the register width on return to PLV3.
+        let lasx = machine::has_lasx();
+        CONTEXTS.lock()[1].frame.lasx = u64::from(lasx);
+        status(
+            "User SIMD",
+            format_args!(
+                "{}",
+                if lasx {
+                    "LASX (256 bit)"
+                } else {
+                    "LSX (128 bit)"
+                }
+            ),
+        );
+    }
     let host = HOST.call_once(|| Host {
         boot_id,
         layout,
@@ -808,7 +826,12 @@ impl Host {
             #[cfg(target_arch = "loongarch64")]
             {
                 ctx.frame.fcsr = p[68] as u32;
-                ctx.frame.fp.as_flattened_mut().copy_from_slice(&p[69..133]);
+                for (i, reg) in ctx.frame.fp.iter_mut().enumerate() {
+                    reg[..2].copy_from_slice(&p[69 + 2 * i..71 + 2 * i]);
+                    if ctx.frame.lasx != 0 {
+                        reg[2..].copy_from_slice(&p[256 + 2 * i..258 + 2 * i]);
+                    }
+                }
                 ctx.frame.fcc = core::array::from_fn(|i| ((p[68] >> (32 + i)) & 1) as u8);
             }
             #[cfg(target_arch = "riscv64")]
@@ -839,11 +862,19 @@ impl Host {
             }
             #[cfg(target_arch = "loongarch64")]
             {
+                p[255] = ctx.frame.lasx;
                 p[68] = u64::from(ctx.frame.fcsr);
                 for (i, f) in ctx.frame.fcc.iter().enumerate() {
                     p[68] |= u64::from(*f & 1) << (32 + i);
                 }
-                p[69..133].copy_from_slice(ctx.frame.fp.as_flattened());
+                // Keep the existing LSX lanes and the credential words in
+                // place. The upper halves use the ISA-specific XSAVE area.
+                for (i, reg) in ctx.frame.fp.iter().enumerate() {
+                    p[69 + 2 * i..71 + 2 * i].copy_from_slice(&reg[..2]);
+                    if ctx.frame.lasx != 0 {
+                        p[256 + 2 * i..258 + 2 * i].copy_from_slice(&reg[2..]);
+                    }
+                }
             }
             #[cfg(target_arch = "riscv64")]
             {

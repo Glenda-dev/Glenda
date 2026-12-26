@@ -444,6 +444,9 @@ func (p *page) load(nameLen, blobLen, argc, envc uint64, src imageSource, unread
 		cfg.HWCap = 3
 	} else if p[1] == 258 {
 		cfg.HWCap = 1 | 2 | 4 | 8 | 16 // CPUCFG, LAM, UAL, FPU and LSX
+		if p[255] != 0 {
+			cfg.HWCap |= 32 // LASX is usable only with full register preservation.
+		}
 	} else {
 		cfg.HWCap = 0x112d
 	}
@@ -531,6 +534,10 @@ func (p *page) load(nameLen, blobLen, argc, envc uint64, src imageSource, unread
 	if p[1] == 62 {
 		p[66] = 0x202
 		for i := 256; i < 288; i++ {
+			p[i] = 0
+		}
+	} else if p[1] == 258 {
+		for i := 256; i < 320; i++ {
 			p[i] = 0
 		}
 	}

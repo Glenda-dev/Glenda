@@ -89,9 +89,14 @@ func (p *page) writeSignalFrame(t *task, sig, sender, fault uint64, info *syscal
 	if p[1] == 183 {
 		length = 4688
 	} else if p[1] == 258 {
-		length = 1136
+		length = p.loongSignalSize()
 	}
 	sp := (top - length) &^ 15
+	if p[1] == 258 && p[255] != 0 && sp&16 == 0 {
+		// The first LASX register follows a 16-byte sctx_info header.
+		// The data at sp + 592 needs 32-byte alignment.
+		sp -= 16
+	}
 	// Interrupted calls were left at the trapping instruction so the same
 	// register file can restart after the handler where SA_RESTART applies.
 	if t.blocked {
@@ -157,22 +162,29 @@ func (p *page) writeSignalFrame(t *task, sig, sender, fault uint64, info *syscal
 		}
 	} else if p[1] == 258 {
 		// The LoongArch sigcontext extension follows PC, r0..r31 and sc_flags.
-		// Preserve the full LSX register file including the overlapping FPRs.
+		// The overlapping FPR, LSX and LASX registers use one extension.
 		p.set(304, p[64])
 		for i := uint64(1); i < 32; i++ {
 			p.set(312+i*8, p[32+i])
 		}
 		p.set(568, 1)
-		p.set(576, 544<<32|0x53580001)
-		for i := uint64(0); i < 64; i++ {
-			p.set(592+i*8, p[69+i])
+		p.set(576, p.loongSignalHeader())
+		stride := (length - 624) / 32
+		for i := uint64(0); i < 32; i++ {
+			off := 592 + i*stride
+			p.set(off, p[69+2*i])
+			p.set(off+8, p[70+2*i])
+			if p[255] != 0 {
+				p.set(off+16, p[256+2*i])
+				p.set(off+24, p[257+2*i])
+			}
 		}
 		var fcc uint64
 		for i := uint64(0); i < 8; i++ {
 			fcc |= ((p[68] >> (32 + i)) & 1) << (i * 8)
 		}
-		p.set(1104, fcc)
-		p.set(1112, p[68]&0xffffffff)
+		p.set(length-32, fcc)
+		p.set(length-24, p[68]&0xffffffff)
 	} else {
 		p.set(304, p[64])
 		for i := uint64(1); i < 32; i++ {
@@ -212,6 +224,22 @@ func (t *task) enterSignal(sig uint64, act [4]uint64) {
 	}
 }
 
+func (p *page) loongSignalSize() uint64 {
+	// 576-byte frame, extension header, 32 vector registers, FCC/FCSR,
+	// and the terminating zero sctx_info record.
+	if p[255] != 0 {
+		return 1648
+	}
+	return 1136
+}
+
+func (p *page) loongSignalHeader() uint64 {
+	if p[255] != 0 {
+		return 1056<<32 | 0x41535801
+	}
+	return 544<<32 | 0x53580001
+}
+
 func (p *page) sigreturn(t *task) int64 {
 	if p[1] == 62 {
 		return p.x86Sigreturn(t)
@@ -221,7 +249,7 @@ func (p *page) sigreturn(t *task) int64 {
 	if p[1] == 183 {
 		size = 4688
 	} else if p[1] == 258 {
-		size = 1136
+		size = p.loongSignalSize()
 	}
 	if sp&15 != 0 || p.copyin(sp, 0, size) < 0 {
 		return -14
@@ -239,18 +267,23 @@ func (p *page) sigreturn(t *task) int64 {
 			p[69+i] = p.word(608 + i*8)
 		}
 	} else if p[1] == 258 {
-		if p.word(576) != 544<<32|0x53580001 || p.word(1120) != 0 {
+		if p.word(576) != p.loongSignalHeader() || p.word(size-16) != 0 || p[255] != 0 && sp&16 == 0 {
 			return -22
 		}
 		p[64] = p.word(304)
 		for i := uint64(1); i < 32; i++ {
 			p[32+i] = p.word(312 + i*8)
 		}
-		for i := uint64(0); i < 64; i++ {
-			p[69+i] = p.word(592 + i*8)
+		stride := (size - 624) / 32
+		for i := uint64(0); i < 32; i++ {
+			off := 592 + i*stride
+			p[69+2*i], p[70+2*i] = p.word(off), p.word(off+8)
+			if p[255] != 0 {
+				p[256+2*i], p[257+2*i] = p.word(off+16), p.word(off+24)
+			}
 		}
-		p[65], p[68] = p[34], p.word(1112)&0xffffffff
-		fcc := p.word(1104)
+		p[65], p[68] = p[34], p.word(size-24)&0xffffffff
+		fcc := p.word(size - 32)
 		for i := uint64(0); i < 8; i++ {
 			p[68] |= ((fcc >> (i * 8)) & 1) << (32 + i)
 		}

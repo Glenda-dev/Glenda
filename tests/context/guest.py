@@ -11,10 +11,17 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE.parent / "alpine"))
-from console import Guest, IMAGE, TARGET, copy_layer, digest, require  # noqa: E402
+from console import Guest, IMAGE, TARGET, copy_layer, devices, digest, firmware, require  # noqa: E402
 
 
-def run(arch, output, image):
+def lsx_only_command(arch, image, disk, directory):
+    require(arch == "loongarch64", "LSX is only available on LoongArch64")
+    args = firmware(arch, image / "glenda.img", directory, 1)
+    args[args.index("-cpu") + 1] = "la464,lasx=off"
+    return args + devices(arch, disk)
+
+
+def run(arch, output, image, *, lsx_only=False):
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
     base = TARGET / "alpine" / arch
     info = json.loads((base / "system/manifest.json").read_text())
@@ -37,10 +44,14 @@ def run(arch, output, image):
         copy_layer(base / "system.ext4", layer)
         sp.run(["debugfs", "-w", "-f", "-", layer], cwd=output, check=True,
                input=b"write probe /vmprobe\nset_inode_field /vmprobe mode 0100755\n")
-        with Guest(arch, output / "run", layer, image) as guest:
+        with Guest(arch, output / "run", layer, image,
+                   cmd_builder=lsx_only_command if lsx_only else None) as guest:
             guest.expect("/ # ")
             status, console = guest.command("/vmprobe", status=None)
             require(status == 0 and "GLENDA_CONTEXT_PASS" in console.splitlines(), console)
+            if arch == "loongarch64":
+                bits = 128 if lsx_only else 256
+                require(f"GLENDA_CONTEXT_VECTOR {bits}" in console.splitlines(), "wrong vector width")
             print(*(line for line in console.splitlines() if line.startswith("GLENDA_CONTEXT")), sep="\n")
             guest.send("exit 0")
             guest.finish()
@@ -52,7 +63,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--image", type=Path, default=IMAGE)
     parser.add_argument("--output", type=Path, default=TARGET / "context")
+    parser.add_argument("--lsx-only", action="store_true", help="exercise LA464 with LASX disabled")
     parser.add_argument("arches", nargs="+", choices=("aarch64", "riscv64", "x86_64", "loongarch64"))
     args = parser.parse_args()
+    if args.lsx_only and args.arches != ["loongarch64"]:
+        parser.error("--lsx-only requires just loongarch64")
     for arch in args.arches:
-        run(arch, args.output.resolve() / arch, args.image.resolve())
+        run(arch, args.output.resolve() / arch, args.image.resolve(), lsx_only=args.lsx_only)

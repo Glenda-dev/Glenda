@@ -18,6 +18,15 @@ pub const OUTPUTS: [usize; 6] = INPUTS;
 pub const NUMBER: usize = 11;
 pub const TIMER_CAUSE: u64 = 0;
 
+pub(crate) fn has_lasx() -> bool {
+    let features: u64;
+    // SAFETY: CPUCFG.2 is a read-only architectural feature query.
+    unsafe {
+        asm!("cpucfg {}, {}", out(reg) features, in(reg) 2_u64, options(nomem, nostack));
+    }
+    features & (1 << 7) != 0
+}
+
 global_asm!(include_str!("loongarch64/entry.S"));
 global_asm!(include_str!("loongarch64/user.S"),rounds=const crate::user::ROUNDS,timer_page=const crate::user::TIMER_PAGE,rx_page=const crate::user::RX,kernel=const crate::platform::BASE as i64);
 

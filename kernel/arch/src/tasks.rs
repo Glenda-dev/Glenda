@@ -7,6 +7,7 @@ use core::{arch::global_asm, mem::offset_of};
 /// On RV64, x4 is authoritative on entry and copied to `tls` on exit.
 #[derive(Clone, Copy)]
 #[repr(C, align(16))]
+#[cfg_attr(target_arch = "loongarch64", repr(align(32)))]
 pub struct Frame {
     pub regs: [u64; 32],
     pub pc: u64,
@@ -22,8 +23,10 @@ pub struct Frame {
     #[cfg(target_arch = "aarch64")]
     pub fpsr: u32,
     #[cfg(target_arch = "loongarch64")]
-    _pad: u64,
-    #[cfg(any(target_arch = "aarch64", target_arch = "loongarch64"))]
+    pub(crate) lasx: u64,
+    #[cfg(target_arch = "loongarch64")]
+    pub fp: [[u64; 4]; 32],
+    #[cfg(target_arch = "aarch64")]
     // One little-endian word pair per Q register, matching the control page.
     pub fp: [[u64; 2]; 32],
     #[cfg(any(target_arch = "riscv64", target_arch = "loongarch64"))]
@@ -36,6 +39,8 @@ pub struct Frame {
 
 #[cfg(any(target_arch = "aarch64", target_arch = "loongarch64"))]
 const _: () = assert!(offset_of!(Frame, fp).is_multiple_of(16));
+#[cfg(target_arch = "loongarch64")]
+const _: () = assert!(offset_of!(Frame, fp).is_multiple_of(32));
 
 impl Frame {
     pub const fn new(pc: u64, sp: u64) -> Self {
@@ -56,10 +61,12 @@ impl Frame {
             fpsr: 0,
             #[cfg(any(target_arch = "riscv64", target_arch = "loongarch64"))]
             fcsr: 0,
-            #[cfg(any(target_arch = "aarch64", target_arch = "loongarch64"))]
+            #[cfg(target_arch = "aarch64")]
             fp: [[0; 2]; 32],
             #[cfg(target_arch = "loongarch64")]
-            _pad: 0,
+            fp: [[0; 4]; 32],
+            #[cfg(target_arch = "loongarch64")]
+            lasx: 0,
             #[cfg(target_arch = "riscv64")]
             fp: [0; 32],
             #[cfg(target_arch = "loongarch64")]
@@ -225,4 +232,4 @@ pub(crate) unsafe fn fixture_run(frame: &mut Frame, root: u64) -> u64 {
 }
 
 #[cfg(target_arch = "loongarch64")]
-global_asm!(include_str!("tasks/loongarch64.S"),pc=const offset_of!(Frame,pc),fp=const offset_of!(Frame,fp),fcsr=const offset_of!(Frame,fcsr),fcc=const offset_of!(Frame,fcc));
+global_asm!(include_str!("tasks/loongarch64.S"),pc=const offset_of!(Frame,pc),fp=const offset_of!(Frame,fp),fcsr=const offset_of!(Frame,fcsr),fcc=const offset_of!(Frame,fcc),lasx=const offset_of!(Frame,lasx));
