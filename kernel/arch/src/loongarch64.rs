@@ -174,8 +174,13 @@ pub fn arm_timer(deadline: u64) -> Result<(), &'static str> {
     Ok(())
 }
 pub fn wait_until_timer(deadline: u64) -> Result<(), &'static str> {
-    while ticks() < deadline {
-        core::hint::spin_loop();
+    // ECFG.LIE admits only the local timer. Leave CRMD.IE clear so the
+    // pending bit wakes IDLE without entering the fault-only PLV0 vector.
+    // A timer already pending before IDLE also satisfies its wake condition.
+    while ticks() < deadline && csr::<0x5>() & (1 << 11) == 0 {
+        // SAFETY: PLV0, with a one-shot timer armed by the caller. No
+        // scheduler lock or active service loan spans this wait.
+        unsafe { asm!("idle 0", options(nostack)) };
     }
     stop_timer()
 }

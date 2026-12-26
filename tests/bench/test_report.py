@@ -107,6 +107,24 @@ class ReportTests(unittest.TestCase):
         self.assertFalse(compare.complete_set({*compare.SUPPORTED, "unexpected"}))
         self.assertTrue(compare.complete_set({*compare.ARCHES, "loongarch64"}))
 
+    def test_isolated_single_arch_experiment(self):
+        base = self.root / "one"
+        self.measure(base, arches=["loongarch64"])
+        args = (self.root / "before", self.root / "after", self.root)
+        with self.assertRaisesRegex(RuntimeError, "wrong ISA set"):
+            replay.replay(base, *args)
+        with self.assertRaisesRegex(RuntimeError, "selected ISA"):
+            replay.replay(base, *args, only="riscv64")
+        with self.assertRaisesRegex(RuntimeError, "selected ISA"):
+            replay.replay(self.base, *args, only="aarch64")
+        with patch.object(replay, "digest", side_effect=lambda p: "a"*64 if p.name == "system.ext4"
+                          else compare.digest(p)):
+            result = replay.replay(base, *args, only="loongarch64")
+        self.assertEqual(set(result["arches"]), {"loongarch64"})
+        self.assertEqual(len(result["arches"]["loongarch64"]["boots"]), 4)
+        with self.assertRaises(RuntimeError):
+            report.report(base, self.audit)
+
     def test_loongarch_identity(self):
         backend = compare.guest.backend
         args = ["-cpu", "la464", "-machine", "virt,acpi=on"]
