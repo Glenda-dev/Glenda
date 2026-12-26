@@ -1,0 +1,388 @@
+{
+  "kernel": {
+    "ordinary": {
+      "qemu": "QEMU emulator version 11.2.0",
+      "reference_config": "09ed4972f9347030235d4fd7f699c0dc818510447ef9e19c68ada06fd30056c6",
+      "image": "d366df76f135c13fe29ae20f933f36991eec816c45b06d8a1f8071452bdadd20",
+      "initramfs": "2ced5fd282caa588a00225f4fadf2cd5597e977bde41916b650d4058aaa2a097",
+      "accelerator": "TCG",
+      "release": true,
+      "links": false,
+      "samples": 100,
+      "clock": "normal",
+      "reset": true,
+      "cpu": "neoverse-n1",
+      "esp_sha256": "e9517cd8b8bb8036f4d37f4aaa3e3d1c87bbc1a0581ca119b4bc2362e5f91a72",
+      "volume": "7ee586d81dd0f97b395864e8939f60559fd3597f592139c4598f39936e7671aa",
+      "measurements": {
+        "block": {
+          "count": 400,
+          "useful_bytes": 409600,
+          "total_ns": 4668114192,
+          "simulated_Bps": 87744,
+          "p50_ns": 11033856,
+          "p99_ns": 19179584
+        },
+        "ethernet": {
+          "count": 400,
+          "useful_bytes": 51200,
+          "total_ns": 11127786416,
+          "simulated_Bps": 4601,
+          "p50_ns": 27997216,
+          "p99_ns": 36943312
+        }
+      },
+      "report_sha256": "9c91d46e35569053517e6a3aa659317513dbe9b68f92e7d4e4957c6b09931340",
+      "host": {
+        "BOOTAA64.EFI": "0e87bc45139ef80de5404b830a015372a6b9f7202b942707c8ca6c1f0619936a",
+        "kernel.fatelf": "3a35f501d6c74ae32f0f67346ce7c4e6bf8245a67005f7dd6f39b4e7ba7cd475",
+        "m0000002.fat": "d0860fb578769c923c79967b198e20038f1e7574bec2a9d1333ad32ac10d99bb",
+        "boot.index": "bafd4748a6fc49aec33f79aeefac4adb7ab7c35b06b13c0430fa36e158614b43"
+      },
+      "manager": {
+        "placement": "kernel",
+        "manager_el": 2,
+        "manager_sha256": "b50e9d26d905db5ea92af62ea1efd00263f2eb10fc2a68c7ebfe370eefa83697",
+        "slices": 4,
+        "admin": false,
+        "registration": "040A",
+        "grants": 5,
+        "index": "GMI1",
+        "view_transport": "0510"
+      },
+      "config": {
+        "features": 7433,
+        "boot_cpus": 4,
+        "vcpus": 2,
+        "host_mask": 1,
+        "hz": 62500000,
+        "dtb": "0d84beca74cc21505c8518e8604525042cfe3b030b43f0a075a0a64782fa9acc",
+        "dtb_bytes": 1735,
+        "leaves": 766,
+        "pins_queues": 5
+      },
+      "uefi_boots": 2,
+      "linux_boots": 4,
+      "resets": 2,
+      "short_reads": 4,
+      "peer_totals": {
+        "tx": 404,
+        "rx": 404,
+        "flush": 404,
+        "read": 237568,
+        "written": 221184
+      },
+      "totals": {
+        "entries": 38864,
+        "handoffs": 38864,
+        "resumes": 38864,
+        "wfi": 16960,
+        "wake": 8158,
+        "on": 8,
+        "off": 4,
+        "sgi": 5527,
+        "budget_irq": 4145,
+        "pins_posted": 32666,
+        "pins_completed": 3170,
+        "pins_resets": 20,
+        "suspended_scan": 4,
+        "pause_charged": 0,
+        "wait_0703": 8159,
+        "wait_retired": 1
+      },
+      "min_pause_ticks": 6259767
+    },
+    "linked": {
+      "qemu": "QEMU emulator version 11.2.0",
+      "reference_config": "09ed4972f9347030235d4fd7f699c0dc818510447ef9e19c68ada06fd30056c6",
+      "image": "d366df76f135c13fe29ae20f933f36991eec816c45b06d8a1f8071452bdadd20",
+      "initramfs": "2ced5fd282caa588a00225f4fadf2cd5597e977bde41916b650d4058aaa2a097",
+      "accelerator": "TCG",
+      "release": true,
+      "links": true,
+      "samples": 100,
+      "clock": "normal",
+      "reset": true,
+      "cpu": "neoverse-n1",
+      "esp_sha256": "fe513235244cfa4022770d3530032b5318fc77813179c4e6cdf97ae29cdac64e",
+      "volume": "7ee586d81dd0f97b395864e8939f60559fd3597f592139c4598f39936e7671aa",
+      "measurements": {
+        "block": {
+          "count": 400,
+          "useful_bytes": 409600,
+          "total_ns": 5301629200,
+          "simulated_Bps": 77259,
+          "p50_ns": 11988064,
+          "p99_ns": 24072464
+        },
+        "ethernet": {
+          "count": 400,
+          "useful_bytes": 51200,
+          "total_ns": 9715077664,
+          "simulated_Bps": 5270,
+          "p50_ns": 24109088,
+          "p99_ns": 36092224
+        }
+      },
+      "report_sha256": "00bc1a01754e16669e2327b6c09c594f46164f06023d461e5916f00b85f0ef59",
+      "host": {
+        "BOOTAA64.EFI": "0e87bc45139ef80de5404b830a015372a6b9f7202b942707c8ca6c1f0619936a",
+        "kernel.fatelf": "3a35f501d6c74ae32f0f67346ce7c4e6bf8245a67005f7dd6f39b4e7ba7cd475",
+        "m0000002.fat": "d0860fb578769c923c79967b198e20038f1e7574bec2a9d1333ad32ac10d99bb",
+        "boot.index": "bafd4748a6fc49aec33f79aeefac4adb7ab7c35b06b13c0430fa36e158614b43"
+      },
+      "manager": {
+        "placement": "kernel",
+        "manager_el": 2,
+        "manager_sha256": "b50e9d26d905db5ea92af62ea1efd00263f2eb10fc2a68c7ebfe370eefa83697",
+        "slices": 4,
+        "admin": false,
+        "registration": "040A",
+        "grants": 5,
+        "index": "GMI1",
+        "view_transport": "0510"
+      },
+      "config": {
+        "features": 7433,
+        "boot_cpus": 4,
+        "vcpus": 2,
+        "host_mask": 1,
+        "hz": 62500000,
+        "dtb": "0d84beca74cc21505c8518e8604525042cfe3b030b43f0a075a0a64782fa9acc",
+        "dtb_bytes": 1735,
+        "leaves": 766,
+        "pins_queues": 5
+      },
+      "uefi_boots": 2,
+      "linux_boots": 4,
+      "resets": 2,
+      "short_reads": 4,
+      "peer_totals": {
+        "tx": 404,
+        "rx": 404,
+        "flush": 404,
+        "read": 237568,
+        "written": 221184
+      },
+      "totals": {
+        "entries": 42025,
+        "handoffs": 39333,
+        "resumes": 39333,
+        "wfi": 18873,
+        "wake": 9109,
+        "on": 8,
+        "off": 4,
+        "sgi": 6816,
+        "budget_irq": 4231,
+        "pins_posted": 29207,
+        "pins_completed": 3170,
+        "pins_resets": 20,
+        "suspended_scan": 4,
+        "pause_charged": 0,
+        "wait_0703": 9109,
+        "wait_retired": 0,
+        "link_traps": 42025,
+        "link_exits": 39333,
+        "link_bells": 2692,
+        "link_wakes": 1782,
+        "link_lines": 2310,
+        "link_retired": 28,
+        "link_stale": 28
+      },
+      "min_pause_ticks": 6261891
+    }
+  },
+  "user": {
+    "ordinary": {
+      "qemu": "QEMU emulator version 11.2.0",
+      "reference_config": "09ed4972f9347030235d4fd7f699c0dc818510447ef9e19c68ada06fd30056c6",
+      "image": "d366df76f135c13fe29ae20f933f36991eec816c45b06d8a1f8071452bdadd20",
+      "initramfs": "2ced5fd282caa588a00225f4fadf2cd5597e977bde41916b650d4058aaa2a097",
+      "accelerator": "TCG",
+      "release": true,
+      "links": false,
+      "samples": 100,
+      "clock": "normal",
+      "reset": true,
+      "cpu": "neoverse-n1",
+      "esp_sha256": "1f96fc9e34b8e31cd6c463dddad3b5dedbcb86a93bdbb6bbbdc3d36bdbe4160b",
+      "volume": "7ee586d81dd0f97b395864e8939f60559fd3597f592139c4598f39936e7671aa",
+      "measurements": {
+        "block": {
+          "count": 400,
+          "useful_bytes": 409600,
+          "total_ns": 5920348720,
+          "simulated_Bps": 69185,
+          "p50_ns": 12196992,
+          "p99_ns": 36829344
+        },
+        "ethernet": {
+          "count": 400,
+          "useful_bytes": 51200,
+          "total_ns": 11084411168,
+          "simulated_Bps": 4619,
+          "p50_ns": 27926864,
+          "p99_ns": 47042160
+        }
+      },
+      "report_sha256": "23ca1226eef15859637b41fe5f5ca6c6b392f73c344c18eb3238b7384d4452d3",
+      "host": {
+        "BOOTAA64.EFI": "0e87bc45139ef80de5404b830a015372a6b9f7202b942707c8ca6c1f0619936a",
+        "kernel.fatelf": "3a35f501d6c74ae32f0f67346ce7c4e6bf8245a67005f7dd6f39b4e7ba7cd475",
+        "m0000002.fat": "d0860fb578769c923c79967b198e20038f1e7574bec2a9d1333ad32ac10d99bb",
+        "boot.index": "a891aa5c8a6b2381aeea97eb343c1b5f878182db358b62521b273746e499a122"
+      },
+      "manager": {
+        "placement": "user",
+        "manager_el": 0,
+        "manager_sha256": "959502e3bbd4dcbade3147cfdea37c86f831a7efad02087970d53f4d4b88dc9d",
+        "slices": 4,
+        "admin": false,
+        "registration": "0520",
+        "grants": 6,
+        "index": "GMI1",
+        "view_transport": "0510"
+      },
+      "config": {
+        "features": 7433,
+        "boot_cpus": 4,
+        "vcpus": 2,
+        "host_mask": 1,
+        "hz": 62500000,
+        "dtb": "0d84beca74cc21505c8518e8604525042cfe3b030b43f0a075a0a64782fa9acc",
+        "dtb_bytes": 1735,
+        "leaves": 766,
+        "pins_queues": 5
+      },
+      "uefi_boots": 2,
+      "linux_boots": 4,
+      "resets": 2,
+      "short_reads": 4,
+      "peer_totals": {
+        "tx": 404,
+        "rx": 404,
+        "flush": 404,
+        "read": 237568,
+        "written": 221184
+      },
+      "totals": {
+        "entries": 41306,
+        "handoffs": 41306,
+        "resumes": 41306,
+        "wfi": 17821,
+        "wake": 7892,
+        "on": 8,
+        "off": 4,
+        "sgi": 6478,
+        "budget_irq": 4882,
+        "pins_posted": 32746,
+        "pins_completed": 3171,
+        "pins_resets": 20,
+        "suspended_scan": 4,
+        "pause_charged": 0,
+        "wait_0703": 7892,
+        "wait_retired": 0
+      },
+      "min_pause_ticks": 6262226
+    },
+    "linked": {
+      "qemu": "QEMU emulator version 11.2.0",
+      "reference_config": "09ed4972f9347030235d4fd7f699c0dc818510447ef9e19c68ada06fd30056c6",
+      "image": "d366df76f135c13fe29ae20f933f36991eec816c45b06d8a1f8071452bdadd20",
+      "initramfs": "2ced5fd282caa588a00225f4fadf2cd5597e977bde41916b650d4058aaa2a097",
+      "accelerator": "TCG",
+      "release": true,
+      "links": true,
+      "samples": 100,
+      "clock": "normal",
+      "reset": true,
+      "cpu": "neoverse-n1",
+      "esp_sha256": "f4e9d95513de33020606ba020b1fa0456f9f11b6553f337c094bb3f196c1fbe5",
+      "volume": "7ee586d81dd0f97b395864e8939f60559fd3597f592139c4598f39936e7671aa",
+      "measurements": {
+        "block": {
+          "count": 400,
+          "useful_bytes": 409600,
+          "total_ns": 5013207184,
+          "simulated_Bps": 81704,
+          "p50_ns": 11622080,
+          "p99_ns": 26537440
+        },
+        "ethernet": {
+          "count": 400,
+          "useful_bytes": 51200,
+          "total_ns": 9284989200,
+          "simulated_Bps": 5514,
+          "p50_ns": 22653200,
+          "p99_ns": 36987408
+        }
+      },
+      "report_sha256": "133bf474bf69abf44a9592406040e69a408db782101e54ed58ea43d4a3419fac",
+      "host": {
+        "BOOTAA64.EFI": "0e87bc45139ef80de5404b830a015372a6b9f7202b942707c8ca6c1f0619936a",
+        "kernel.fatelf": "3a35f501d6c74ae32f0f67346ce7c4e6bf8245a67005f7dd6f39b4e7ba7cd475",
+        "m0000002.fat": "d0860fb578769c923c79967b198e20038f1e7574bec2a9d1333ad32ac10d99bb",
+        "boot.index": "a891aa5c8a6b2381aeea97eb343c1b5f878182db358b62521b273746e499a122"
+      },
+      "manager": {
+        "placement": "user",
+        "manager_el": 0,
+        "manager_sha256": "959502e3bbd4dcbade3147cfdea37c86f831a7efad02087970d53f4d4b88dc9d",
+        "slices": 4,
+        "admin": false,
+        "registration": "0520",
+        "grants": 6,
+        "index": "GMI1",
+        "view_transport": "0510"
+      },
+      "config": {
+        "features": 7433,
+        "boot_cpus": 4,
+        "vcpus": 2,
+        "host_mask": 1,
+        "hz": 62500000,
+        "dtb": "0d84beca74cc21505c8518e8604525042cfe3b030b43f0a075a0a64782fa9acc",
+        "dtb_bytes": 1735,
+        "leaves": 766,
+        "pins_queues": 5
+      },
+      "uefi_boots": 2,
+      "linux_boots": 4,
+      "resets": 2,
+      "short_reads": 4,
+      "peer_totals": {
+        "tx": 404,
+        "rx": 404,
+        "flush": 404,
+        "read": 237568,
+        "written": 221184
+      },
+      "totals": {
+        "entries": 40581,
+        "handoffs": 37889,
+        "resumes": 37889,
+        "wfi": 18160,
+        "wake": 8677,
+        "on": 8,
+        "off": 4,
+        "sgi": 6169,
+        "budget_irq": 4173,
+        "pins_posted": 28233,
+        "pins_completed": 3170,
+        "pins_resets": 20,
+        "suspended_scan": 4,
+        "pause_charged": 0,
+        "wait_0703": 8677,
+        "wait_retired": 0,
+        "link_traps": 40581,
+        "link_exits": 37889,
+        "link_bells": 2692,
+        "link_wakes": 1779,
+        "link_lines": 2288,
+        "link_retired": 28,
+        "link_stale": 28
+      },
+      "min_pause_ticks": 6261014
+    }
+  }
+}
