@@ -1,0 +1,36 @@
+library glenda.wait@1.0.0
+
+error WaitError { Invalid = 1, Denied = 2, Stale = 3, Unsupported = 4,
+                  Exhausted = 5, Closed = 6, Full = 7, Conflict = 8 }
+
+protocol Word {
+    1 wait(port u64, memory u64, offset u64, size u32, addr u64, expected u32) -> () ! WaitError [deduplicated]
+    2 wake(port u64, memory u64, offset u64, size u32, addr u64, limit u32) -> () ! WaitError [deduplicated]
+    3 requeue(port u64, memory u64, offset u64, size u32, addr u64, wake_count u32) -> () ! WaitError [deduplicated]
+}
+rights Word.wait = { wait }
+rights Word.wake = { wake }
+rights Word.requeue = { requeue }
+
+protocol Ready {
+    1 poll(port u64, memory u64, offset u64, size u32, count u32) -> () ! WaitError [deduplicated]
+    2 select(port u64, memory u64, offset u64, size u32, nfds u32) -> () ! WaitError [deduplicated]
+    3 epoll_wait(port u64, memory u64, offset u64, size u32, epfd i32, max_events u32) -> () ! WaitError [deduplicated]
+}
+rights Ready.poll = { poll }
+rights Ready.select = { select }
+rights Ready.epoll = { epoll_wait }
+
+protocol Pipe {
+    1 read(port u64, memory u64, offset u64, size u32, fd i32, count u64) -> () ! WaitError [deduplicated]
+    2 write(port u64, memory u64, offset u64, size u32, fd i32, count u64) -> () ! WaitError [deduplicated]
+}
+rights Pipe.read = { read }
+rights Pipe.write = { write }
+
+protocol Socket {
+    1 receive(port u64, memory u64, offset u64, size u32, fd i32, count u64) -> () ! WaitError [deduplicated]
+    2 send(port u64, memory u64, offset u64, size u32, fd i32, count u64) -> () ! WaitError [deduplicated]
+}
+rights Socket.receive = { receive }
+rights Socket.send = { send }

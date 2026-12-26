@@ -1,0 +1,25 @@
+library glenda.io@1.0.0
+using glenda.memory@1.0.0 as mem
+
+error ReadError { Invalid = 1, Denied = 2, Stale = 3, Unsupported = 4,
+                  Exhausted = 5, Closed = 6, NotFound = 7, Io = 8,
+                  Full = 9, Conflict = 10, NoDirect = 11 }
+
+protocol AsyncFileSystem {
+    1 open(size u32, path in bytes[size]) -> grant client<AsyncFile, reader> ! ReadError
+    2 open_pool(size u32, path in bytes[size]) -> grant client<AsyncFile, pooled> ! ReadError
+}
+protocol AsyncFile {
+    1 read(memory u64, port u64, file_offset u64, offset u64,
+           count u32, options u32) -> () ! ReadError [deduplicated]
+    2 read_tagged(memory u64, port u64, file_offset u64, offset u64,
+                  count u32, options u32, label u64) -> () ! ReadError [deduplicated]
+    3 route(port u64) -> u64 ! ReadError [idempotent]
+    4 read_registered(binding mem.Binding, file_offset u64, offset u64,
+                      count u32, options u32) -> () ! ReadError [deduplicated]
+    5 close() -> () ! ReadError [deduplicated]
+}
+rights AsyncFileSystem.lookup = { open }
+rights AsyncFileSystem.pool_lookup = { open_pool }
+rights AsyncFile.reader = { read, read_tagged, close }
+rights AsyncFile.pooled = { read, read_tagged, route, read_registered, close }

@@ -1,0 +1,64 @@
+library glenda.chimera@1.0.0
+
+error HostError { Invalid = 1, Denied = 2, Unsupported = 3, Stale = 4, Busy = 5, NoResource = 6, Closed = 7, Conflict = 8, Io = 9, Isolated = 10 }
+
+struct ViewInfo { view u64, version u64, partition u64, count u32, flags u32 }
+struct Entry { item u64, generation u64, kind u32, flags u32, size u64, name bytes[32] }
+struct PlanInfo { plan u64, revision u64, backend u32, mode u32, machine u32, cpus u32, ram u64, required u64 }
+struct Status { instance u64, generation u64, state_seq u64, state u32, flags u32, code u64, blockers u64 }
+struct Result { code u64, written u32, flags u32 }
+struct Binding { device u64, bind_gen u64, item u64, item_gen u64, kind u32, state u32, reason u32, flags u32 }
+
+protocol View {
+    1 info() -> ViewInfo ! HostError [idempotent]
+    2 next(version u64, after u64) -> Entry ! HostError [idempotent]
+    3 close() -> () ! HostError
+}
+
+protocol Manager {
+    1 plan(plan u64) -> PlanInfo ! HostError [idempotent]
+    2 prepare(plan u64, revision u64, view u64, version u64) -> grant client<Guest, operator> ! HostError
+    3 inspect(instance u64, generation u64) -> grant client<Guest, observer> ! HostError
+    4 control(instance u64, generation u64) -> grant client<Guest, operator> ! HostError
+    5 close() -> () ! HostError
+}
+
+protocol Guest {
+    1 status() -> Status ! HostError [idempotent]
+    2 start(state_seq u64) -> u64 ! HostError [deduplicated]
+    3 pause(state_seq u64) -> u64 ! HostError [deduplicated]
+    4 resume(state_seq u64) -> u64 ! HostError [deduplicated]
+    5 stop(state_seq u64, code u64, force bool) -> u64 ! HostError [deduplicated]
+    6 device(after u64) -> Binding ! HostError [idempotent]
+    7 close() -> () ! HostError
+}
+
+protocol Access {
+    1 console() -> grant client<Stream, duplex> ! HostError
+    2 channel(slot u64) -> grant client<Stream, duplex> ! HostError
+    3 close() -> () ! HostError
+}
+
+protocol Stream {
+    1 read(count u32, dst out bytes[count]) -> u32 ! HostError
+    2 write(count u32, src in bytes[count]) -> u32 ! HostError
+    3 half_close() -> () ! HostError
+    4 close() -> () ! HostError
+}
+
+protocol Agent {
+    1 run(program u64, argc u32, size u32, args in bytes[size], capacity u32, dst out bytes[capacity]) -> Result ! HostError
+    2 close() -> () ! HostError
+}
+
+rights View.reader = { info, next, close }
+rights Manager.audit = { plan, inspect, close }
+rights Manager.launch = { plan, prepare, inspect, close }
+rights Manager.manage = { plan, prepare, inspect, control, close }
+rights Guest.observer = { status, device, close }
+rights Guest.operator = { status, start, pause, resume, stop, device, close }
+rights Access.terminal = { console, close }
+rights Access.tunnel = { channel, close }
+rights Stream.reader = { read, close }
+rights Stream.duplex = { read, write, half_close, close }
+rights Agent.execute = { run, close }

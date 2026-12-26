@@ -1,0 +1,129 @@
+library glenda.platform@1.0.0
+using glenda.unix@1.0.0 as unix
+
+// Local methods of the signed Go node supervisor. A B2 call prefixes
+// these 32 bytes with its GNA1 handle. Addresses refer only to the
+// local caller. A ticket is scoped to the currently parked request.
+// Unused scalar slots must be zero. No method implies automatic retry.
+protocol Target {
+    1 write_console(address u64, length u64, zero0 u64, zero1 u64) -> u64 ! unix.UnixError
+    2 read_random(address u64, length u64, zero0 u64, zero1 u64) -> u64 ! unix.UnixError
+    3 wall_time(zero0 u64, zero1 u64, zero2 u64, zero3 u64) -> u64 ! unix.UnixError
+
+    4 identity(zero0 u64, zero1 u64, zero2 u64, zero3 u64) -> u64 ! unix.UnixError
+    5 provision(address u64, length u64, zero0 u64, zero1 u64) -> u64 ! unix.UnixError
+    6 rnic_window(zero0 u64, zero1 u64, zero2 u64, zero3 u64) -> u64 ! unix.UnixError
+
+    257 socket_open(kind u64, zero0 u64, zero1 u64, zero2 u64) -> u64 ! unix.UnixError
+    258 socket_close(handle u64, zero0 u64, zero1 u64, zero2 u64) -> u64 ! unix.UnixError
+    259 socket_bind(handle u64, endpoint u64, zero0 u64, zero1 u64) -> u64 ! unix.UnixError
+    260 socket_connect(handle u64, endpoint u64, zero0 u64, zero1 u64) -> u64 ! unix.UnixError
+    261 socket_send(handle u64, length u64, address u64, zero0 u64) -> u64 ! unix.UnixError
+    262 socket_receive(handle u64, length u64, address u64, zero0 u64) -> u64 ! unix.UnixError
+    263 socket_poll(handle u64, interests u64, zero0 u64, zero1 u64) -> u64 ! unix.UnixError
+    264 socket_name(handle u64, peer u64, zero0 u64, zero1 u64) -> u64 ! unix.UnixError
+    265 socket_error(handle u64, zero0 u64, zero1 u64, zero2 u64) -> u64 ! unix.UnixError
+    266 socket_shutdown(handle u64, how u64, zero0 u64, zero1 u64) -> u64 ! unix.UnixError
+    267 socket_listen(handle u64, backlog u64, zero0 u64, zero1 u64) -> u64 ! unix.UnixError
+    268 socket_accept(handle u64, zero0 u64, zero1 u64, zero2 u64) -> u64 ! unix.UnixError
+    269 network_progress(zero0 u64, zero1 u64, zero2 u64, zero3 u64) -> u64 ! unix.UnixError
+    270 network_status(selector u64, zero0 u64, zero1 u64, zero2 u64) -> u64 ! unix.UnixError
+    271 network_configure(zero0 u64, zero1 u64, zero2 u64, zero3 u64) -> u64 ! unix.UnixError
+    272 socket_set(handle u64, option u64, value u64, zero0 u64) -> u64 ! unix.UnixError
+    273 socket_get(handle u64, option u64, zero0 u64, zero1 u64) -> u64 ! unix.UnixError
+    274 socket_peek(handle u64, zero0 u64, zero1 u64, zero2 u64) -> u64 ! unix.UnixError
+
+    516 volume_read(offset u64, address u64, length u64, zero0 u64) -> u64 ! unix.UnixError
+    517 volume_write(offset u64, address u64, length u64, zero0 u64) -> u64 ! unix.UnixError
+    518 volume_flush(zero0 u64, zero1 u64, zero2 u64, zero3 u64) -> u64 ! unix.UnixError
+
+    528 launch(zero0 u64, zero1 u64, zero2 u64, zero3 u64) -> u64 ! unix.UnixError
+    529 next_request(address u64, length u64, zero0 u64, zero1 u64) -> u64 ! unix.UnixError
+    530 complete(address u64, length u64, zero0 u64, zero1 u64) -> u64 ! unix.UnixError
+    531 copy_from(ticket u64, offset u64, address u64, length u64) -> u64 ! unix.UnixError
+    532 copy_to(ticket u64, offset u64, address u64, length u64) -> u64 ! unix.UnixError
+    533 revoke_claim(ticket u64, port u64, claim u64, zero0 u64) -> u64 ! unix.UnixError
+
+    534 profile(zero0 u64, zero1 u64, address u64, length u64) -> u64 ! unix.UnixError
+    535 stop(pid u64, tid u64, address u64, length u64) -> u64 ! unix.UnixError
+    536 install(pid u64, tid u64, address u64, length u64) -> u64 ! unix.UnixError
+    537 resume(pid u64, tid u64, witness u64, generation u64) -> u64 ! unix.UnixError
+    538 inspect_start(pid u64, tid u64, zero0 u64, generation u64) -> u64 ! unix.UnixError
+    539 retire(pid u64, tid u64, witness u64, zero0 u64) -> u64 ! unix.UnixError
+    540 regions(pid u64, tid u64, address u64, length u64) -> u64 ! unix.UnixError
+    541 bind_region(pid u64, tid u64, address u64, length u64) -> u64 ! unix.UnixError
+
+    560 linux_start(zero0 u64, zero1 u64, zero2 u64, zero3 u64) -> u64 ! unix.UnixError
+    561 linux_step(address u64, length u64, present u64, zero0 u64) -> u64 ! unix.UnixError
+    562 linux_stop(zero0 u64, zero1 u64, zero2 u64, zero3 u64) -> u64 ! unix.UnixError
+
+    576 web_launch(zero0 u64, zero1 u64, zero2 u64, zero3 u64) -> u64 ! unix.UnixError
+    577 web_request(address u64, length u64, zero0 u64, zero1 u64) -> u64 ! unix.UnixError
+    578 web_complete(address u64, length u64, zero0 u64, zero1 u64) -> u64 ! unix.UnixError
+    579 web_copy_from(ticket u64, va u64, address u64, length u64) -> u64 ! unix.UnixError
+    580 web_copy_to(ticket u64, va u64, address u64, length u64) -> u64 ! unix.UnixError
+    581 web_forward(ticket u64, zero0 u64, zero1 u64, zero2 u64) -> u64 ! unix.UnixError
+    582 web_poll(ticket u64, fd u64, mask u64, zero0 u64) -> u64 ! unix.UnixError
+    583 web_word_key(ticket u64, va u64, zero0 u64, zero1 u64) -> u64 ! unix.UnixError
+    584 web_word_read(offset u64, zero0 u64, zero1 u64, zero2 u64) -> u64 ! unix.UnixError
+    585 web_wait_result(tid u64, offset u64, address u64, length u64) -> u64 ! unix.UnixError
+
+    592 web_plan(manager u64, address u64, length u64, capacity u64) -> u64 ! unix.UnixError
+    593 web_stop(pid u64, tid u64, address u64, length u64) -> u64 ! unix.UnixError
+    594 web_install(pid u64, tid u64, address u64, length u64) -> u64 ! unix.UnixError
+    595 web_resume(pid u64, tid u64, witness u64, generation u64) -> u64 ! unix.UnixError
+    596 web_inspect_start(pid u64, tid u64, zero0 u64, generation u64) -> u64 ! unix.UnixError
+    597 web_retire(pid u64, tid u64, witness u64, zero0 u64) -> u64 ! unix.UnixError
+    598 web_regions(pid u64, address u64, length u64, zero0 u64) -> u64 ! unix.UnixError
+    599 web_bind(pid u64, address u64, length u64, zero0 u64) -> u64 ! unix.UnixError
+    600 web_unfreeze(zero0 u64, zero1 u64, zero2 u64, zero3 u64) -> u64 ! unix.UnixError
+    601 web_drain(zero0 u64, zero1 u64, zero2 u64, zero3 u64) -> u64 ! unix.UnixError
+    602 web_growth_plan(ticket u64, address u64, length u64, zero0 u64) -> u64 ! unix.UnixError
+    603 web_prepare(sequence u64, address u64, length u64, remove u64) -> u64 ! unix.UnixError
+    604 web_publish(sequence u64, zero0 u64, zero1 u64, zero2 u64) -> u64 ! unix.UnixError
+    605 web_seal(sequence u64, zero0 u64, zero1 u64, zero2 u64) -> u64 ! unix.UnixError
+
+    606 web_state(stage u64, address u64, length u64, mode u64) -> u64 ! unix.UnixError
+}
+
+rights Target.runtime = {
+    write_console, read_random, wall_time
+}
+rights Target.node = {
+    identity, provision, rnic_window
+}
+rights Target.network = {
+    socket_open, socket_close, socket_bind, socket_connect,
+    socket_send, socket_receive, socket_poll, socket_name,
+    socket_error, socket_shutdown, socket_listen, socket_accept,
+    network_progress, network_status, network_configure, socket_set,
+    socket_get, socket_peek
+}
+rights Target.volume = {
+    volume_read, volume_write, volume_flush
+}
+rights Target.application = {
+    launch, next_request, complete, copy_from,
+    copy_to, revoke_claim
+}
+rights Target.movement = {
+    profile, stop, install, resume,
+    inspect_start, retire, regions, bind_region
+}
+rights Target.persona = {
+    linux_start, linux_step, linux_stop
+}
+rights Target.web = {
+    web_launch, web_request, web_complete, web_copy_from,
+    web_copy_to, web_forward, web_poll, web_word_key,
+    web_word_read, web_wait_result
+}
+rights Target.web-movement = {
+    web_plan, web_stop, web_install, web_resume,
+    web_inspect_start, web_retire, web_regions, web_bind,
+    web_unfreeze, web_drain, web_growth_plan, web_prepare,
+    web_publish, web_seal
+}
+rights Target.web-session = {
+    web_state
+}

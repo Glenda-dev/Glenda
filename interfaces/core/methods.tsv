@@ -10,6 +10,8 @@ id	method	parameters
 0102	Retype	offset,length
 0103	Reclaim	offset,length
 0104	Usage	-
+0105	MakeSharedFrame	offset,bytes,allocGen,joinGen
+0106	ReleaseShared	offset,bytes,childOID,joinGen
 0201	FrameInfo	-
 0202	ReadBytes	offset,length
 0203	WriteBytes	offset,length
@@ -30,6 +32,15 @@ id	method	parameters
 0312	Load32	userVA,version
 0313	CAS32	userVA,expected,desired,version
 0314	DmaSync	mapID,offset,bytes,phase
+0320	VmSetup	authorityH
+0321	VmInfo	-
+0322	VmGate	vmGen,gateSeq,action
+0323	VmRead	vmGen,mapID,gpa,n
+0324	VmWrite	vmGen,mapID,gpa,n
+0325	VmIrq	vmGen,expected,n
+0326	VmLink	vmGen
+0327	VmUnlink	vmGen,linkID
+0328	VmLine	vmGen,linkID,bindingGen,level
 0401	BootGet	start,max
 0402	ModuleRelease	id
 0403	Give	sourceH,mask,tag,importH
@@ -39,9 +50,10 @@ id	method	parameters
 0407	ReadClock	-
 0408	Caps	-
 0409	Geometry	domain,authority,index
-040A	RegisterTrusted	threadH,seq
+040A	RegisterTrusted	threadH,seq,roH,roVA
 040B	HostWindow	spaceH,0,0,0
 040C	WindowInfo	-
+040D	ActivateShared	sourceKey,deviceGen,offset,bytes
 0410	SchedBind	-
 0411	Budget	budgetNs,periodNs,partition,parentBudget
 0412	Schedule	epoch,first,count
@@ -132,3 +144,5 @@ id	method	parameters
 0909	Reset	generation
 090A	Info	-
 090B	Timer	generation,when,vector,period
+090C	BindRunner	generation,threadH,notifyH,mask
+090D	VcpuWake	generation,exitID,observed,action

@@ -1,0 +1,35 @@
+library glenda.event@1.0.0
+
+struct OpId { client_epoch u64, serial u64 }
+struct Batch { claim u64, count u32, flags u32 }
+struct Event { operation OpId, label u64, kind u16, flags u16,
+               outcome i32, value u64, reference u64 }
+struct Single { batch Batch, item Event }
+enum Receipt { Preparing = 1, Accepted = 2, Settled = 3,
+               Acknowledged = 4, Rejected = 5, Discarded = 6 }
+error PortError { Invalid = 1, Denied = 2, Stale = 3, Unsupported = 4,
+                  Exhausted = 5, Closed = 6, Empty = 7, Timeout = 8,
+                  Full = 9, Conflict = 10, Finished = 11 }
+
+protocol PortFactory {
+    1 create(capacity u32) -> grant client<Port, owner> ! PortError
+}
+protocol Port {
+    1 take_one(previous u64, until u64, capacity u32, options u32) -> Single ! PortError [deduplicated]
+    2 take_batch(previous u64, until u64, capacity u32, options u32,
+                 dst out bytes[capacity]) -> Batch ! PortError [deduplicated]
+    3 ack(claim u64) -> () ! PortError [idempotent]
+    4 wait_capacity(until u64) -> () ! PortError [idempotent]
+    5 observe(target u64, mask u64, label u64, previous u64) -> () ! PortError [deduplicated]
+    6 cancel(operation OpId) -> () ! PortError [idempotent]
+    7 query(operation OpId) -> Receipt ! PortError [idempotent]
+    8 shutdown() -> () ! PortError [idempotent]
+    9 close() -> () ! PortError [deduplicated]
+    10 complete(item Event) -> () ! PortError [idempotent]
+}
+rights PortFactory.allocate = { create }
+rights Port.owner = { take_one, take_batch, ack, wait_capacity, observe, cancel, query, shutdown, close }
+rights Port.register = { wait_capacity, observe, cancel, query, close }
+rights Port.consume = { take_one, take_batch, ack, close }
+rights Port.manage = { cancel, query, shutdown, close }
+rights Port.provider = { complete }

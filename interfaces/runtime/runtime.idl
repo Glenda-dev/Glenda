@@ -1,0 +1,49 @@
+library glenda.runtime@1.0.0
+
+struct ImageInfo { image_gen u64, main_bias u64, main_phdr u64, entry u64,
+                   ld_bias u64, ld_phdr u64, main_num u32, ld_num u32, features u64 }
+struct ObjectInfo { object u64, bias u64, phdr u64, phnum u32, flags u32, digest bytes[32] }
+struct ThreadInfo { thread u64, tid u32, flags u32, entry u64, arg u64,
+                    binding u64, tp u64, stack u64, stack_size u64 }
+struct ThreadState { state u32, flags u32, thread u64, run_gen u64 }
+struct Delivery { serial u64, signo u32, code i32, pid i32, uid u32, value u64 }
+
+error RuntimeError { Invalid = 1, Denied = 2, Stale = 3, Unsupported = 4,
+                     Exhausted = 5, Closed = 6, Busy = 7, Again = 8, NoEntry = 9,
+                     BadImage = 10, Conflict = 11, Deadlock = 12 }
+
+protocol Images {
+    1 info() -> ImageInfo ! RuntimeError [idempotent]
+    2 begin(image_gen u64) -> u64 ! RuntimeError [deduplicated]
+    3 stage(load u64, size u32, name in bytes[size]) -> ObjectInfo ! RuntimeError [deduplicated]
+    4 publish(load u64) -> u64 ! RuntimeError [deduplicated]
+    5 abort(load u64) -> () ! RuntimeError [deduplicated]
+}
+
+protocol Threads {
+    1 current() -> ThreadInfo ! RuntimeError [idempotent]
+    2 prepare(entry u64, arg u64, stack u64, stack_size u64, guard u32, flags u32) -> ThreadInfo ! RuntimeError [deduplicated]
+    3 start(thread u64) -> () ! RuntimeError [deduplicated]
+    4 abandon(thread u64) -> () ! RuntimeError [deduplicated]
+    5 status(thread u64) -> ThreadState ! RuntimeError [idempotent]
+    6 join(port u64, memory u64, offset u64, size u32, thread u64) -> () ! RuntimeError [deduplicated]
+    7 detach(thread u64) -> () ! RuntimeError [deduplicated]
+    8 cancel(thread u64) -> () ! RuntimeError [deduplicated]
+    9 retire(result u64) -> bool ! RuntimeError [deduplicated]
+}
+
+protocol Signals {
+    1 suspend(port u64, memory u64, offset u64, size u32) -> () ! RuntimeError [deduplicated]
+    2 take() -> Delivery ! RuntimeError [deduplicated]
+    3 finish(serial u64) -> () ! RuntimeError [deduplicated]
+}
+
+rights Images.inspect = { info }
+rights Images.link = { info, begin, stage, publish, abort }
+rights Threads.inspect = { current, status }
+rights Threads.create = { current, prepare, start, abandon, status }
+rights Threads.manage = { status, join, detach, cancel }
+rights Threads.self = { current, retire }
+rights Threads.pthread = { current, prepare, start, abandon, status, join, detach, cancel, retire }
+rights Signals.wait = { suspend }
+rights Signals.deliver = { take, finish }

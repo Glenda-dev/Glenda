@@ -18,7 +18,7 @@ pub const SPACE: u64 = 2;
 pub const ADDRESS: u64 = 3;
 pub const NOTIFY: u64 = 4;
 pub const ADMIN: u64 = 5;
-const FIRST_GRANT: u64 = 0x106;
+pub(crate) const FIRST_GRANT: u64 = 0x106;
 
 const QUERY: u64 = 1;
 const DUP: u64 = 2;
@@ -135,11 +135,11 @@ fn control_header(out: &mut [u8; 1024], method: u32, count: u16, size: u16) {
 }
 
 fn known_method(op: u32) -> bool {
-    matches!(op, 1..=7 | 0x101..=0x104 | 0x201..=0x203
-        | 0x301..=0x30c | 0x310..=0x314 | 0x401..=0x40c
+    matches!(op, 1..=7 | 0x101..=0x106 | 0x201..=0x203
+        | 0x301..=0x30c | 0x310..=0x314 | 0x320..=0x328 | 0x401..=0x40d
         | 0x410..=0x419 | 0x420..=0x426 | 0x430..=0x436
         | 0x501..=0x504 | 0x510..=0x518 | 0x520..=0x52d
-        | 0x601..=0x615 | 0x701..=0x703 | 0x705 | 0x801..=0x803 | 0x901..=0x90b)
+        | 0x601..=0x615 | 0x701..=0x703 | 0x705 | 0x801..=0x803 | 0x901..=0x90d)
 }
 
 fn modify<const N: usize>(space: &mut Space<N>, principal: u64, req: Request) -> Reply {
@@ -224,7 +224,20 @@ impl BootInfo<'_> {
             bytes: len,
             aux: [kind as u64, region.bytes, 0, 0],
         });
-        memory.chain(modules).chain(cpus).chain(platform)
+        let host = (self.features() & 0x808 == 0x808).then_some(Grant {
+            kind: 7,
+            ty: 4,
+            id: 0,
+            rights: QUERY | DUP | GIVE | REV | (1 << 19),
+            base: 0,
+            bytes: 0,
+            aux: [self.machine() as u64, 32, (1 << 12) | (1 << 21), 0],
+        });
+        memory
+            .chain(modules)
+            .chain(cpus)
+            .chain(host)
+            .chain(platform)
     }
 
     /// Publish a new GQR1/GST1 pair. The caller holds the only writer for the
@@ -392,8 +405,14 @@ impl BootInfo<'_> {
             }
             5 => REV,
             6 => CTL,
-            0x102 => CREATE,
-            0x103 => CTL,
+            0x102 | 0x105 => CREATE,
+            0x103 | 0x106 => CTL,
+            0x40d => {
+                if !matches!(&ctx, Context::First(_)) || req.handle != ADMIN {
+                    return Reply::error(DENIED);
+                }
+                CTL | BIND
+            }
             0x202 => READ,
             0x203 => WRITE,
             0x401 | 0x402 | 0x406 | 0x40a | 0x40b | 0x418 | 0x419 => {
@@ -403,7 +422,12 @@ impl BootInfo<'_> {
                 CTL
             }
             0x410..=0x417 => SCHED,
-            _ => return Reply::error(UNSUPPORTED),
+            // The boot dispatcher has no live domain-3 object owner. Check
+            // primary rights before returning UNSUPPORTED for VM calls.
+            _ => match crate::hypervisor::required_rights(op) {
+                Some(need) => need,
+                None => return Reply::error(UNSUPPORTED),
+            },
         };
         if rights & need != need {
             return Reply::error(DENIED);
@@ -470,6 +494,56 @@ impl BootInfo<'_> {
             }
             0x407 => Reply(0, self.now_ns(ticks), self.clock_hz()),
             0x408 => Reply(0, self.features(), self.machine() as u64),
+            0x409 if a == 3 => {
+                let auth = match &ctx {
+                    Context::First(s) => s.lookup(b),
+                    Context::User(s, _) => s.lookup(b),
+                };
+                let auth = match auth {
+                    Err(e) => return Reply::error(e),
+                    Ok(v) if v.ty != 4 => return Reply::error(WRONG_TYPE),
+                    Ok(v) if v.rights & (1 << 19) == 0 => return Reply::error(DENIED),
+                    Ok(v) => v,
+                };
+                if d != 0 {
+                    return Reply::error(INVALID);
+                }
+                if self.features() & 0x808 != 0x808 {
+                    return Reply::error(UNSUPPORTED);
+                }
+                if !self
+                    .grants()
+                    .enumerate()
+                    .any(|(i, g)| g.kind == 7 && auth.oid == FIRST_GRANT + i as u64)
+                {
+                    return Reply::error(DENIED);
+                }
+                if c > 1 {
+                    return Reply::error(RANGE);
+                }
+                control_header(out, op, (1 - c) as u16, 96);
+                if c == 0 {
+                    words(
+                        out,
+                        32,
+                        &[
+                            3,
+                            12,
+                            32,
+                            3,
+                            4096,
+                            4096,
+                            (1 << 12) | (1 << 21),
+                            1,
+                            0x1e150c,
+                            0x020909,
+                            0x0c0c0c,
+                            2,
+                        ],
+                    );
+                }
+                Reply(0, 1 - c, 1)
+            }
             _ => Reply::error(UNSUPPORTED),
         }
     }

@@ -385,3 +385,44 @@ fn grant_echo_and_scalar_extension_are_checked() {
             .is_err()
     );
 }
+
+#[test]
+fn go_supervisor_target_has_exact_b2_shape_and_scopes() {
+    use glenda_idl::Retry;
+    use std::collections::BTreeSet;
+    let c = catalog();
+    let p = c.protocol("glenda.platform.Target@1.0.0").unwrap();
+    let scopes = [
+        ("runtime", 1..=3),
+        ("node", 4..=6),
+        ("network", 0x101..=0x112),
+        ("volume", 0x204..=0x206),
+        ("application", 0x210..=0x215),
+        ("movement", 0x216..=0x21d),
+        ("persona", 0x230..=0x232),
+        ("web", 0x240..=0x249),
+        ("web-movement", 0x250..=0x25d),
+        ("web-session", 0x25e..=0x25e),
+    ];
+    let mut covered = BTreeSet::new();
+    assert_eq!(p.rights.len(), scopes.len());
+    for (scope, methods) in scopes {
+        assert_eq!(p.rights[scope], methods.clone().collect::<Vec<_>>());
+        for n in methods {
+            assert!(covered.insert(n));
+            let m = &p.methods[&n];
+            assert!(m.fixed_values() && !m.short && !m.call);
+            assert_eq!(m.retry, Retry::Never);
+            assert_eq!(m.errors.as_deref(), Some("unix.UnixError"));
+            assert_eq!(m.result, Type::Scalar("u64".into()));
+            // The B2 proxy supplies the extra 8-byte GNA1 handle.
+            assert_eq!((8 + m.request_bytes, m.reply_bytes), (40, 0));
+            assert_eq!(m.params.len(), 4);
+            for (i, f) in m.params.iter().enumerate() {
+                assert_eq!((f.offset, f.bytes), (8 * i as u32, 8));
+                assert_eq!(f.ty, Type::Scalar("u64".into()));
+            }
+        }
+    }
+    assert_eq!(covered.len(), p.methods.len());
+}

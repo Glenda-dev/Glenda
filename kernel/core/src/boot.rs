@@ -200,7 +200,14 @@ impl<'a> BootInfo<'a> {
         }
         let available = u64_at(data, 24);
         let features = available & entry.supported;
-        if available & !0x1ff != 0 || u64_at(data, 16) & !features != 0 {
+        if available & !0x1fff != 0
+            || u64_at(data, 16) & !features != 0
+            || [available, features].into_iter().any(|mask| {
+                (mask & 0x1000 != 0 && mask & 0x800 == 0)
+                    || (mask & 0x800 != 0
+                        && (mask & 8 == 0 || entry.machine != 183 || entry.page_shift != 12))
+            })
+        {
             return Err(Error::Features);
         }
         let span = |off, width, max| {
@@ -309,6 +316,7 @@ impl<'a> BootInfo<'a> {
                     return Err(Error::Memory);
                 }
                 POOL if r.flags == 3 => has_pool = true,
+                DEFERRED if r.va!=0 || r.flags&7!=0 || (matches!(r.resource,8|9) && (r.attr!=0 || r.flags!=0 || r.bytes!=if r.resource==8{2<<20}else{256<<20} || r.pa%r.bytes!=0 || r.pa==0 || self.memory().take(i).any(|p|p.kind==DEFERRED && p.resource==r.resource)))=>return Err(Error::Memory),
                 MMIO if r.attr != 2 || r.flags & 4 != 0 => return Err(Error::Memory),
                 MODULE => {
                     if r.flags & 6 != 0 || r.resource == 0 {

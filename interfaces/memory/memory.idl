@@ -1,0 +1,49 @@
+library glenda.memory@1.0.0
+
+struct Span { offset u64, length u64 }
+struct Info { length u64, layout u64, granule u64, features u64 }
+struct View { mapping u64, position u64, length u64, layout u64 }
+struct Offer { issuer u64, serial u64 }
+struct Binding { slot u64, generation u64 }
+enum Purpose { General = 1, IoPool = 2, Shared = 3 }
+enum Access { ReadOnly = 1, ReadWrite = 2 }
+enum Outcome { Done = 1, Conflict = 2, Busy = 3, Shortage = 4, Isolated = 5 }
+struct Report { outcome Outcome, detail u32, layout u64, extent Span, missing u64 }
+error MemoryError { Invalid = 1, Denied = 2, Stale = 3, Unsupported = 4,
+                    Exhausted = 5, Closed = 6, Fault = 7, InUse = 8 }
+
+protocol Allocator {
+    1 create(length u64, alignment u64, purpose Purpose) -> grant client<Memory, data> ! MemoryError
+    2 accept_read(offer Offer) -> grant client<Memory, reader> ! MemoryError
+    3 accept_write(offer Offer) -> grant client<Memory, data> ! MemoryError
+}
+
+protocol Memory {
+    1 info() -> Info ! MemoryError [idempotent]
+    2 read(offset u64, count u32, dst out bytes[count]) -> u32 ! MemoryError
+    3 write(offset u64, count u32, src in bytes[count]) -> u32 ! MemoryError
+    4 map_read(span Span, layout u64) -> View ! MemoryError [deduplicated]
+    5 map_write(span Span, layout u64) -> View ! MemoryError [deduplicated]
+    6 unmap(mapping u64, layout u64) -> () ! MemoryError [deduplicated]
+    7 close() -> () ! MemoryError [deduplicated]
+    8 offer(span Span, layout u64, target u64, access Access) -> Offer ! MemoryError [deduplicated]
+    9 withdraw(offer Offer) -> () ! MemoryError [deduplicated]
+    10 bind_source(span Span, layout u64, route u64) -> Binding ! MemoryError [deduplicated]
+    11 bind_target(span Span, layout u64, route u64) -> Binding ! MemoryError [deduplicated]
+    12 unbind(binding Binding) -> () ! MemoryError [deduplicated]
+    13 inspect(span Span, layout u64, participant u64) -> Report ! MemoryError [idempotent]
+    14 suspend_view(mapping u64, layout u64) -> Report ! MemoryError [deduplicated]
+    15 rearrange(span Span, layout u64, participant u64) -> Report ! MemoryError [deduplicated]
+    16 restore(layout u64, input_size u32, items in bytes[input_size],
+               output_size u32, results out bytes[output_size]) -> u32 ! MemoryError [deduplicated]
+}
+
+rights Allocator.allocate = { create }
+rights Allocator.receive = { accept_read, accept_write }
+rights Memory.reader = { info, read, map_read, unmap, close }
+rights Memory.data = { info, read, write, map_read, map_write, unmap, close }
+rights Memory.delegate = { info, offer, withdraw, close }
+rights Memory.layout = { info, inspect, rearrange, close }
+rights Memory.restore_views = { info, suspend_view, restore, close }
+rights Memory.source_pool = { info, bind_source, unbind, close }
+rights Memory.target_pool = { info, bind_target, unbind, close }

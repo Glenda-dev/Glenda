@@ -1,0 +1,20 @@
+library glenda.execution@1.0.0
+
+enum Phase { Paused = 1, Running = 2, Stopping = 3, Exited = 4 }
+struct State { phase Phase, started bool, exit_code u64 }
+error ExecutionError { Invalid = 1, Denied = 2, Stale = 3, Unsupported = 4,
+                       Exhausted = 5, Closed = 6, BadImage = 7, Conflict = 8 }
+
+protocol Image {
+    1 create(size u32, launch in bytes[size]) -> grant client<Execution, creator> ! ExecutionError
+}
+protocol Execution {
+    1 start() -> () ! ExecutionError [deduplicated]
+    2 status() -> State ! ExecutionError [idempotent]
+    3 stop(code u64) -> () ! ExecutionError [deduplicated]
+    4 close() -> () ! ExecutionError [deduplicated]
+}
+rights Image.launch = { create }
+rights Execution.creator = { start, status, close }
+rights Execution.observer = { status, close }
+rights Execution.supervisor = { status, stop, close }

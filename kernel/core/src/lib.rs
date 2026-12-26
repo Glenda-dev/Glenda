@@ -8,6 +8,7 @@ pub mod budget;
 pub mod carrier;
 pub mod clock;
 pub mod cspace;
+pub mod hypervisor;
 pub mod invoke;
 pub mod ipc;
 pub mod untyped;

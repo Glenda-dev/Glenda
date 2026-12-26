@@ -169,6 +169,22 @@ impl Catalog {
         parser.finish()
     }
 
+    /// Canonical bytes committed by the reviewed .idl.sha256 entry. The
+    /// library's own digest field is empty when computing its identity.
+    pub fn snapshot_bytes(&self, id: &str) -> Result<Vec<u8>> {
+        let mut library = self.libraries.get(id)
+            .with_context(|| format!("unknown library {id}"))?.clone();
+        let expected = std::mem::take(&mut library.digest);
+        let imports = library.imports.values().map(|target| {
+            self.libraries.get(target).map(|lib| &lib.digest)
+                .with_context(|| format!("missing import {target}"))
+        }).collect::<Result<Vec<_>>>()?;
+        let bytes = serde_json::to_vec(&("glenda-idl-v1", id, library, imports))?;
+        ensure!(format!("{:x}", Sha256::digest(&bytes)) == expected,
+            "inconsistent snapshot for {id}");
+        Ok(bytes)
+    }
+
     /// Look up an exact, published interface such as glenda.storage.Block@1.2.0.
     pub fn protocol(&self, exact: &str) -> Result<&Protocol> {
         let (library, name, version) = split_interface(exact)?;

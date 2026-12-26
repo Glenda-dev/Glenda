@@ -66,6 +66,45 @@ impl<'a> Pair<'a> {
         })
     }
 
+    /// Construct a clean per-thread endpoint at the parent's acknowledged
+    /// cursor. Only the one stopped fork request is then submitted to it.
+    /// Outstanding operations and reply tokens never cross the fork.
+    pub fn child(
+        sender: &'a mut Space<16>,
+        replies: &'a mut u64,
+        sequence: u64,
+        epoch: u64,
+    ) -> Result<Self, i64> {
+        if epoch == 0 || sequence == u64::MAX {
+            return Err(INVALID);
+        }
+        let mut next = Self::new(sender, replies)?;
+        next.channel.epoch = epoch;
+        next.channel.head = sequence;
+        next.channel.tail = sequence;
+        next.channel.ack = sequence;
+        Ok(next)
+    }
+
+    /// Replace a stopped application. The old space and all its private
+    /// queue state are discarded, keeping the monotone reply namespace.
+    pub fn restart(self) -> Result<Self, i64> {
+        self.reopen(1)
+    }
+
+    /// Reuse the allocation only after its previous thread is stopped.
+    /// Old acknowledgements and notifications cannot address this channel.
+    pub fn reopen(self, epoch: u64) -> Result<Self, i64> {
+        if epoch == 0 {
+            return Err(INVALID);
+        }
+        let sender = self.channel.sender;
+        *sender = UserRole::Sender.space()?;
+        let mut next = Self::new(sender, self.channel.replies)?;
+        next.channel.epoch = epoch;
+        Ok(next)
+    }
+
     pub fn cursors(&self) -> (u64, u64, u64, u64) {
         self.channel.cursors()
     }
@@ -177,5 +216,41 @@ impl<'a> Pair<'a> {
             }
             _ => Err(INVALID),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cspace::STALE;
+
+    #[test]
+    fn fork_preserves_current_window_epoch_but_never_unsettled_work() {
+        let mut sender = UserRole::Sender.space().unwrap();
+        let mut replies = 41;
+        let mut endpoint = Pair::child(&mut sender, &mut replies, 183, 26).unwrap();
+        assert_eq!(endpoint.cursors(), (183, 183, 183, 1));
+        assert_eq!(endpoint.channel.ack(1, 183), Err(STALE));
+        assert_eq!(endpoint.channel.ack(26, 183), Ok(Reply(0, 183, 183)));
+        let mut renewed = endpoint.reopen(27).unwrap();
+        assert_eq!(renewed.cursors(), (0, 0, 0, 1));
+        assert_eq!(renewed.channel.ack(26, 0), Err(STALE));
+        assert_eq!(renewed.channel.ack(27, 0), Ok(Reply(0, 0, 0)));
+        assert_eq!(*renewed.channel.replies, 41);
+    }
+
+    #[test]
+    fn invalid_inherited_cursor_or_epoch_is_rejected_before_grant_install() {
+        let mut sender = UserRole::Sender.space().unwrap();
+        let mut replies = 0;
+        assert!(matches!(
+            Pair::child(&mut sender, &mut replies, 1, 0),
+            Err(INVALID)
+        ));
+        assert!(matches!(
+            Pair::child(&mut sender, &mut replies, u64::MAX, 1),
+            Err(INVALID)
+        ));
+        assert!(Pair::new(&mut sender, &mut replies).is_ok());
     }
 }

@@ -1,0 +1,22 @@
+library glenda.net.stream@1.0.0
+
+// The provider retains listener, socket and protocol state. connection is
+// a non-reused subnumber inside a previously authorized stream group. Every
+// operation checks the real actor, branch, subnumber and current owner.
+error StreamError { Invalid = 1, Closed = 2, Io = 3, Exhausted = 4, Again = 5, Unsupported = 6 }
+
+protocol Streams {
+    1 accept(flags u32) -> u64 ! StreamError [deduplicated]
+    2 send(connection u64, flags u32, count u32, src in bytes[count]) -> u32 ! StreamError [deduplicated]
+    3 receive(connection u64, flags u32, count u32, dst out bytes[count]) -> u32 ! StreamError [deduplicated]
+    // Connection zero selects the listener and requires accept permission.
+    4 poll(connection u64, events u32) -> u32 ! StreamError [idempotent]
+    5 shutdown(connection u64, how u32) -> () ! StreamError [deduplicated]
+    6 close(connection u64) -> () ! StreamError [deduplicated]
+    7 assign(connection u64, next_node u64, next_boot u64) -> () ! StreamError [deduplicated]
+    // peer_v4 packs the IPv4 number above the low 16 port bits.
+    8 peer_v4(connection u64) -> u64 ! StreamError [idempotent]
+    9 set_no_delay(connection u64, enabled u32) -> () ! StreamError [idempotent]
+}
+rights Streams.service = { accept, send, receive, poll, shutdown, close, assign, peer_v4, set_no_delay }
+rights Streams.connected = { send, receive, poll, shutdown, close, peer_v4, set_no_delay }

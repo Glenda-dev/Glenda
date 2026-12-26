@@ -8,8 +8,13 @@ use crate::{
 };
 
 pub mod call;
+pub mod external;
+pub mod user_module;
+mod hosted;
+pub use hosted::{Hosted, HostedAccess, HostedConfig, Resident};
 pub mod dispatch;
 pub mod reserve;
+pub mod shared;
 pub mod wait;
 pub mod watch;
 
@@ -154,6 +159,7 @@ impl<'a> Layout<'a> {
     }
 }
 
+#[derive(Clone)]
 pub struct Binding {
     pub thread: View,
     pub space: View,
@@ -163,6 +169,7 @@ pub struct Binding {
     pub rx: Region,
     pub stack: Region,
     pub code: Option<Region>,
+    pub ro: Option<Region>,
     pub data: Option<Region>,
     pub pc: u64,
     pub tls: u64,
@@ -184,6 +191,7 @@ impl Binding {
             Some(self.stack),
             self.data,
             self.code,
+            self.ro,
         ];
         for (i, r) in regions.iter().enumerate() {
             if let Some(a) = r {
@@ -448,8 +456,11 @@ impl Carrier {
             return Err(DENIED);
         }
         self.check(p[1])?;
-        if self.state != State::New || p[2..] != [0, 0] {
+        if self.state != State::New || (p[2] == 0) != (p[3] == 0) {
             return Err(INVALID);
+        }
+        if p[2] != 0 && boot.features & (1 << 10) == 0 {
+            return Err(crate::invoke::UNSUPPORTED);
         }
         let [s, n, tx, rx, ch, cv, off, dh, dv, tls, sh, sv, cpu] = config(input)?;
         let space = require(c.space, s, 4, Q | CREATE | BIND)?;
@@ -465,6 +476,18 @@ impl Carrier {
         if ch == 0 && cv != 0 || dh == 0 && dv != 0 {
             return Err(INVALID);
         }
+        let ro = if p[2] == 0 {
+            None
+        } else {
+            let r = frame(p[2], p[3], CTL | 32 | 256)?;
+            if r.source.is_none_or(|v| v.rights & (64 | 128) != 0) {
+                return Err(DENIED);
+            }
+            if r.base < (u64::MAX << (boot.va_bits - 1)) {
+                return Err(RANGE);
+            }
+            Some(r)
+        };
         let code = if ch == 0 {
             None
         } else {
@@ -490,6 +513,7 @@ impl Carrier {
             rx: Region::new(rx, boot.window_bytes, page, None)?,
             stack: frame(sh, sv, RW)?,
             code,
+            ro,
             data,
             pc,
             tls,

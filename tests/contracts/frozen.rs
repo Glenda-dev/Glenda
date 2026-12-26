@@ -24,16 +24,24 @@ fn cells(line: &str) -> Vec<&str> {
 fn frozen_inputs_and_reviewed_contracts_agree() {
     let dir = root().join("docs/design");
     let index = fs::read_to_string(dir.join("README.md")).unwrap();
-    let mut count = 0;
+    let mut files = fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.ends_with(".md") && name != "README.md")
+        .collect::<BTreeSet<_>>();
+    assert_eq!(files.len(), 24);
     for row in index.lines().map(cells) {
         if row.len() == 2 && row[0].ends_with(".md`") {
             let name = row[0].trim_matches('`');
             let actual = Sha256::digest(fs::read(dir.join(name)).unwrap());
             assert_eq!(format!("{actual:x}"), row[1].trim_matches('`'), "{name}");
-            count += 1;
+            assert!(
+                files.remove(name),
+                "duplicate or unknown frozen document {name}"
+            );
         }
     }
-    assert_eq!(count, 13);
+    assert!(files.is_empty(), "documents missing checksums: {files:?}");
     let catalog = catalog();
     catalog.verify_snapshots(root().join("interfaces")).unwrap();
     for sample in include_str!("../../docs/design/IDL_V1.md")
@@ -54,16 +62,24 @@ fn core_abi_one_matches_all_method_numbers_names_and_parameters() {
         .lines()
         .map(cells)
     {
-        if row.len() == 5
+        // Four shape/map methods append a revision-10 flag note after
+        // the normal table row. Keep the signature columns unchanged.
+        if row.len() >= 5
             && row[0].len() == 4
             && let Ok(id) = u16::from_str_radix(row[0], 16)
         {
+            if matches!(id, 0x101 | 0x102 | 0x304 | 0x307) {
+                assert_eq!(row.len(), 6);
+                assert!(row[5].contains("F=1") && row[5].contains("§23."));
+            } else {
+                assert_eq!(row.len(), 5);
+            }
             let name = row[1].split_whitespace().next().unwrap();
             let params = if row[2] == "—" { "-" } else { row[2] };
             assert!(expected.insert(id, (name, params)).is_none());
         }
     }
-    assert_eq!(expected.len(), 133);
+    assert_eq!(expected.len(), 147);
     for line in include_str!("../../interfaces/core/methods.tsv")
         .lines()
         .skip(1)

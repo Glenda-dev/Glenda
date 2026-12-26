@@ -739,3 +739,47 @@ fn notice_wait(outcome: Notice) {
     local.finish(7, ticket).unwrap();
     assert!(!watch.pending());
 }
+
+#[test]
+fn readonly_registration_and_retirement() {
+    let mut layout = fixture();
+    let mut s = Space::<256>::new(1);
+    s.install(ADMIN, SPACE, 4, Q | CTL | BIND, true).unwrap();
+    let mut rx = [0; 4096];
+    let mut c = HostedConfig {
+        code: [V + 0x200000, 4096],
+        ro: [V + 0x201000, 4096],
+        data: [V + 0x202000, 4096],
+        stack: [V + 0x300000, 16384],
+        tx: V + 0x400000,
+        rx: V + 0x401000,
+        tls: V + 0x202040,
+        entry: V + 0x200020,
+        invoke_va: V + 0x400,
+    };
+    assert!(matches!(
+        Hosted::create(&mut s, &layout, 100, &c, &mut rx),
+        Err(crate::invoke::UNSUPPORTED)
+    ));
+    layout.features = 1 << 10;
+    c.ro[0] = c.data[0];
+    assert!(matches!(
+        Hosted::create(&mut s, &layout, 100, &c, &mut rx),
+        Err(BUSY)
+    ));
+    c.ro[0] = V + 0x201000;
+    let mut h = Hosted::create(&mut s, &layout, 100, &c, &mut rx).unwrap();
+    let local = word(&rx, 34);
+    assert_eq!(h.space_mut().lookup(local).unwrap().ty, 4);
+    assert_eq!(word(&rx, 37), 0);
+    h.space_mut().install(0x41, 100, 6, 1, true).unwrap();
+    for _ in 0..3 {
+        assert_eq!(h.enter(&s).unwrap().pc, c.entry);
+        assert!(h.enter(&s).is_err());
+        assert_eq!(h.retire(&mut s), Err(BUSY));
+        h.leave(&s).unwrap();
+    }
+    h.retire(&mut s).unwrap();
+    assert!(h.enter(&s).is_err());
+    assert!(h.space_mut().lookup(0x41).is_err());
+}
