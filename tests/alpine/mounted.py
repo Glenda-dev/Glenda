@@ -70,6 +70,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", type=Path, default=IMAGE)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--arch", help="boot only this ISA after validating the shared image")
     args = parser.parse_args()
-    for target in media_arches(args.image):
+    for target in media_arches(args.image, args.arch):
         check(target, args.output.resolve()/target, args.image.resolve())

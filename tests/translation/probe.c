@@ -28,6 +28,9 @@ static void publish(void *base, unsigned n) {
 #elif defined(__riscv)
   insn[0] = 0x513 | n << 20;
   insn[1] = 0x8067;
+#elif defined(__loongarch64)
+  insn[0] = 0x03800004 | n << 10; // ori a0, zero, n
+  insn[1] = 0x4c000020;            // jirl zero, ra, 0
 #elif defined(__x86_64__)
   // mov imm32, %eax followed by ret in little-endian instruction order.
   insn[0] = 0xb8 | n << 8;

@@ -48,8 +48,8 @@ def reject(arch, image, expected):
     return log
 
 
-def run(image, output):
-    arches = media_arches(image)
+def run(image, output, *, arch=None):
+    arches = media_arches(image, arch)
     source = image / "glenda.img"
     original = digest(source)
     raw = read(source, "Glenda/boot.index")
@@ -88,5 +88,6 @@ if __name__ == "__main__":
     parser.add_argument("--image", type=Path, default=IMAGE)
     parser.add_argument("--output", type=Path,
                         help="new directory for modified ESPs and boot evidence")
+    parser.add_argument("--arch", help="boot only this ISA after validating the shared image")
     args = parser.parse_args()
-    run(args.image.resolve(), args.output)
+    run(args.image.resolve(), args.output, arch=args.arch)

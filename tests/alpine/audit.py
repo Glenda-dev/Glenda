@@ -299,7 +299,7 @@ def coverage(report):
     check(report.get("status") != "changed-source", "changed-source")
     check(report.get("same_revision") is True, "revision unconfirmed")
     check(report.get("status") == "pass" and report["live"] is True and report["physical"] == "not-run"
-          and set(report["tests"]) in (set(ARCHES), set(accept.SUPPORTED))
+          and accept.complete_set(report["tests"])
           and report["boot_count"] == len(report["tests"]) * sum(BOOT_COUNT.values())
           and all(set(rows) == set(TESTS) and all(row["status"] == "pass" for row in rows.values())
                   for rows in report["tests"].values()), "full live multi-ISA pass required")

@@ -95,8 +95,9 @@ def cut(guest, sock, elf, sentinel):
         require(time.monotonic() < deadline and guest.proc.poll() is None, "no QEMU socket")
         time.sleep(0.02)
     seq, blocks = {"aarch64": ("x0", "x1"), "riscv64": ("a0", "a1"),
-                   "x86_64": ("rdi", "rsi")}[guest.arch]
-    cmd = ["gdb", "-nx", "-q", "-iex", "set auto-load off", str(elf),
+                   "loongarch64": ("a0", "a1"), "x86_64": ("rdi", "rsi")}[guest.arch]
+    dbg = "loongarch64-linux-gnu-gdb" if guest.arch == "loongarch64" else "gdb"
+    cmd = [dbg, "-nx", "-q", "-iex", "set auto-load off", str(elf),
            "-ex", "set language c", "-ex", "set pagination off", "-ex", "set schedule-multiple on",
            "-ex", f"target remote {sock}", "-ex", "hbreak *glenda_committed",
            "-ex", "continue", "-ex",
@@ -127,7 +128,7 @@ def cut(guest, sock, elf, sentinel):
 def check(arch, directory, image=IMAGE, offline=True):
     """Use cached fixtures only. No host writes are permitted between boots."""
     directory, image = Path(directory).absolute(), Path(image).absolute()
-    require(arch in ("aarch64", "riscv64", "x86_64"), "unsupported architecture")
+    require(arch in ("aarch64", "riscv64", "x86_64", "loongarch64"), "unsupported architecture")
     directory.mkdir(mode=0o700, parents=True, exist_ok=False)
     elf = products(image, arch) / "system/kernel.elf"
     expected = json.loads((image / "slices.json").read_text())[arch]["kernel_sha256"]

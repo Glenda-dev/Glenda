@@ -25,11 +25,11 @@ def read(disk, name):
     return sp.check_output(["mcopy", "-i", f"{disk}@@1048576", f"::/{name}", "-"])
 
 
-def media_arches(image):
-    """Require the complete legacy pair, with an optional third AMD64 slice."""
+def media_arches(image, only=None):
+    """Check every slice before selecting an optional single boot target."""
     slices = json.loads((image / "slices.json").read_bytes())
     check(isinstance(slices, dict) and {"aarch64", "riscv64"} <= slices.keys() <= PLATFORMS.keys(),
-          "expected ARM64 and RV64, optionally with AMD64")
+          "expected ARM64 and RV64, optionally with AMD64 and LoongArch64")
     if "GLENDA_TEST_ARCHES" in os.environ:
         requested = os.environ["GLENDA_TEST_ARCHES"].split()
         check(len(requested) == len(slices) and set(requested) == slices.keys(),
@@ -37,6 +37,9 @@ def media_arches(image):
     arches = sorted(slices, key=lambda arch: PLATFORMS[arch][0])
     disk = image / "glenda.img"
     check_slices(disk, slices, arches)
+    if only is not None:
+        check(only in arches, "requested architecture missing from shared media")
+        return [only]
     return arches
 
 

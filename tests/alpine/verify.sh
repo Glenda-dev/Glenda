@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # --offline restricts dependency resolution, --live separately selects
-# the mandatory N2 public network gate. AMD64 is additive to the original pair.
+# the mandatory N2 public network gate. AMD64 and LoongArch64 are opt-in.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 args=()
 arches=(riscv64 aarch64)
+amd64=0
+loongarch64=0
 sealed=()
 image=()
 usage() {
-    echo "usage: $0 [--offline] [--amd64 [--sealed IMAGE BUILDER_JSON SHA256]]" >&2
+    echo "usage: $0 [--offline] [--amd64] [--loongarch64] [--sealed IMAGE BUILDER_JSON SHA256]" >&2
     exit 2
 }
 while (($#)); do
@@ -17,7 +19,8 @@ while (($#)); do
             args+=(--offline)
             export CARGO_NET_OFFLINE=true GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local
             ;;
-        --amd64) arches=(riscv64 aarch64 x86_64) ;;
+        --amd64) amd64=1 ;;
+        --loongarch64) loongarch64=1 ;;
         --sealed)
             (($# >= 4 && ${#sealed[@]} == 0)) || usage
             sealed=(--sealed "$2" "$3" "$4")
@@ -28,9 +31,11 @@ while (($#)); do
     esac
     shift
 done
+((amd64 == 0)) || arches+=(x86_64)
+((loongarch64 == 0)) || arches+=(loongarch64)
 export GLENDA_TEST_ARCHES="${arches[*]}"
 if ((${#sealed[@]})); then
-    ((${#arches[@]} == 3)) || usage
+    ((amd64 == 1 && loongarch64 == 0)) || usage
     python3 -B tests/alpine/sealed.py check "${sealed[@]}"
 fi
 mkdir -p target/reports/alpine

@@ -78,7 +78,7 @@ class Volume:
 
     def __init__(self, directory, arch, disk, layer):
         self.root = private_directory(directory)
-        require(arch in ("riscv64", "aarch64", "x86_64") and layer["arch"] == arch and
+        require(arch in ("riscv64", "aarch64", "x86_64", "loongarch64") and layer["arch"] == arch and
                 layer["network"] == "N1", "incorrect layer")
         self.arch = arch
         self.base = TARGET / "alpine" / arch / "system.ext4"

@@ -13,7 +13,7 @@ import audit
 import supplement
 from console import digest
 
-ARCHES = frozenset(accept.SUPPORTED)
+ARCHES = frozenset(accept.THREE)
 REMOTE = "https://github.com/Glenda-dev/Glenda.git"
 
 

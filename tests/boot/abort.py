@@ -69,8 +69,8 @@ def verify(log, case, expected):
     return [line.decode() for line in events]
 
 
-def run(image, output, *, arena=False):
-    arches = media_arches(image)
+def run(image, output, *, arena=False, arch=None):
+    arches = media_arches(image, arch)
     if output is None:
         output = Path(tempfile.mkdtemp(prefix="boot-abort-", dir=TARGET))
     else:
@@ -114,5 +114,6 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, help="new directory for boot evidence")
     parser.add_argument("--arena", action="store_true",
                         help="test a supported 4 GiB device with only 2 GiB of guest RAM")
+    parser.add_argument("--arch", help="boot only this ISA after validating the shared image")
     args = parser.parse_args()
-    run(args.image.resolve(), args.output, arena=args.arena)
+    run(args.image.resolve(), args.output, arena=args.arena, arch=args.arch)

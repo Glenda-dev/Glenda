@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from accept import ARCHES, SUPPORTED, platform_for, BOOT_COUNT, digest, evidence_digest, media, read
+from accept import ARCHES, complete_set, platform_for, BOOT_COUNT, digest, evidence_digest, media, read
 from audit import sha
 from console import clean, command_interval
 import abort
@@ -31,7 +31,7 @@ def main_report(public, expected):
     check(expected is None or anchor == sha(expected))
     report = json.loads(raw)
     arches = set(report["results"])
-    check(arches in (set(ARCHES), set(SUPPORTED)))
+    check(complete_set(arches))
     check(report["status"] == "pass" and report["boot_count"] == sum(BOOT_COUNT.values()) * len(arches)
           and report.get("live", True) is True and report.get("same_revision", True) is True
           and report["offline_signature_recheck"] is True and report["physical"] == "not-run"

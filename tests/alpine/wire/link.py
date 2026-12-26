@@ -32,7 +32,7 @@ class Link:
         self.nat.settimeout(5)
         self.directory = directory
         self.fds = (self.nic.fileno(), self.user.fileno())
-        device = ("virtio-net-pci,addr=0x5,disable-legacy=on,romfile=" if arch == "x86_64" else
+        device = ("virtio-net-pci,addr=0x5,disable-legacy=on,romfile=" if arch in ("x86_64", "loongarch64") else
                   "virtio-net-device,bus=virtio-mmio-bus.1")
         self.args = [
             "-netdev", f"socket,id=wire,fd={self.fds[0]}",

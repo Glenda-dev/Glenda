@@ -63,7 +63,7 @@ def check(arch, cpus, directory, image):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("arch", choices=accept.SUPPORTED)
+    parser.add_argument("arch", choices=accept.THREE)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--cpus", type=int, choices=(4, 8), required=True)
     parser.add_argument("--image", type=Path, default=IMAGE)

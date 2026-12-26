@@ -29,10 +29,19 @@ from network import accept as local, faults
 from wire import accept as external
 
 ARCHES = ("aarch64", "riscv64")
-SUPPORTED = (*ARCHES, "x86_64")
+THREE = (*ARCHES, "x86_64")
+SUPPORTED = (*THREE, "loongarch64")
+
+
+def complete_set(arches):
+    return set(arches) in (set(ARCHES), set(THREE), {*ARCHES, "loongarch64"}, set(SUPPORTED))
 
 
 def platform_for(arches, accelerator="tcg"):
+    if "loongarch64" in arches:
+        others = set(arches) - {"loongarch64"}
+        prefix = platform_for(others, accelerator) + " + " if others else ""
+        return prefix + "QEMU TCG loongarch64 virt / modern virtio-pci"
     if "x86_64" not in arches:
         return "QEMU TCG virt / modern virtio-mmio"
     require(accelerator in ("tcg", "kvm"), "unknown AMD64 accelerator")

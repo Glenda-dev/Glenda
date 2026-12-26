@@ -43,6 +43,20 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaises(audit.Invalid):
             audit.coverage(self.report)
 
+    def test_loongarch_is_additive(self):
+        tests = self.report["tests"]
+        for index, arch in enumerate(("loongarch64", "x86_64"), start=3):
+            tests[arch] = {case:dict(status="pass") for case in accept.TESTS}
+            with self.assertRaises(audit.Invalid):
+                audit.coverage(self.report)
+            self.report["boot_count"] = index * sum(accept.BOOT_COUNT.values())
+            audit.coverage(self.report)
+        tests["loongarch64"]["N2"]["status"] = "blocked"
+        with self.assertRaises(audit.Invalid):
+            audit.coverage(self.report)
+        self.assertNotIn("loongarch64", accept.THREE)
+        self.assertFalse(accept.complete_set(("loongarch64", "riscv64", "x86_64")))
+
     def test_coverage(self):
         audit.coverage(self.report)
         for changes in (dict(status="changed-source"), dict(same_revision=False), dict(status="incomplete"),

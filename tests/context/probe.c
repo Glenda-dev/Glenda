@@ -6,7 +6,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#ifdef __aarch64__
+#if defined(__aarch64__) || defined(__loongarch64)
 #define LANES 64
 #else
 #define LANES 32
@@ -31,6 +31,8 @@ static void pattern(struct state *s, unsigned role, unsigned round) {
     s->flags = role * 7;
 #ifdef __aarch64__
     s->control = role << 22;
+#elif defined(__loongarch64)
+    s->flags = (role * 7u << 16) | (role << 8);
 #elif defined(__x86_64__)
     s->flags |= 0x1f80 | role << 13;
 #else

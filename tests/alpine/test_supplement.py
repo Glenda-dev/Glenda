@@ -65,6 +65,22 @@ class SupplementTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             replay.main_report(self.public, None)
 
+    def test_loongarch_requires_its_own_boot_count_and_platform(self):
+        results = self.report["results"]
+        for arch in ("x86_64", "loongarch64"):
+            results[arch] = results["aarch64"]
+        self.report["boot_count"] = 84
+        self.public.write_text(json.dumps(self.report))
+        with self.assertRaises(ValueError):
+            replay.main_report(self.public, None)
+        self.report["platform"] = replay.platform_for(results)
+        self.public.write_text(json.dumps(self.report))
+        replay.main_report(self.public, None)
+        self.report["boot_count"] = 63
+        self.public.write_text(json.dumps(self.report))
+        with self.assertRaises(ValueError):
+            replay.main_report(self.public, None)
+
     def test_transcript_identity_and_corruption(self):
         path = self.root/"context/aarch64/run"
         path.mkdir(parents=True)
