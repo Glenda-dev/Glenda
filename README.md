@@ -13,6 +13,11 @@ See the [designs](docs/design/README.md), [UEFI handoff](boot/README.md),
 [in-tree module contract](docs/implementation/boot-modules.md) and
 [Alpine evidence guide](docs/implementation/alpine.md).
 
+The [manual image workflow](tools/ci/README.md) builds and verifies the
+complete three-ISA boot disk. It can also publish the same files to GitHub
+Releases. The Run workflow button becomes available after the workflow
+reaches the default branch.
+
 The [three-ISA acceptance](docs/implementation/three-isa.md) covers
 [63 main boots](docs/implementation/acceptance/b7b50b5aadeb/main-public.json) and
 [30 supplemental boots](docs/implementation/acceptance/b7b50b5aadeb/supplement-public.json)
@@ -40,6 +45,10 @@ under `target/selfhost-apk` and add `--offline`. The temporary root is
 discarded on exit. The guest's exit status is passed back to the terminal.
 For [persistent builder volumes](tools/selfhost/README.md#独立启动大工作卷),
 use `tools/selfhost/run.py` with the matching private disk.
+
+Set `GLENDA_ALPINE_MIRROR=tuna`, `ustc` or `nju` to use a
+[Chinese Alpine mirror](tools/selfhost/README.md#alpine-下载源) for package
+preparation and guest application tests. The default is `official`.
 
 With the universal image and root fixtures prepared as below, start a private
 Alpine instance and log in from a local terminal. The guest installs the

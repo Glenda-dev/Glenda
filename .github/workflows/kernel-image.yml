@@ -1,0 +1,76 @@
+name: Universal kernel image
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified image to GitHub Releases
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kernel-image-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      sums: ${{ steps.package.outputs.sums }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare pinned host tools and dependencies
+        run: bash tools/ci/setup-host.sh
+      - name: Test image checks and release guards
+        run: python3 -B -m unittest discover -s tests/ci
+      - name: Build the shared release disk offline
+        env:
+          CARGO_NET_OFFLINE: "true"
+          GOPROXY: "off"
+          CARGO_BUILD_JOBS: "2"
+          GLENDA_BUILD_JOBS: "2"
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cargo xtask --offline media riscv64-alpine aarch64-alpine x86_64-alpine
+          git diff --exit-code -- Cargo.lock go.mod go.sum services/network/network/Cargo.lock
+      - name: Verify the ESP, embedded binaries and compressed assets
+        id: package
+        run: |
+          python3 -B tools/ci/package.py --revision "$GITHUB_SHA"
+          echo "sums=$(sha256sum target/release-image/SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          cat target/release-image/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: glenda-${{ github.sha }}
+          path: target/release-image/
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    if: inputs.publish && github.ref_type == 'branch'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: glenda-${{ github.sha }}
+          path: target/release-image
+      - name: Verify downloaded assets and create a new release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUMS_SHA256: ${{ needs.build.outputs.sums }}
+        run: bash tools/ci/publish.sh target/release-image
