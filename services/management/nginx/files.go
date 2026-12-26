@@ -127,6 +127,9 @@ func (a *authority) files(ctx context.Context, q operation, d *descriptor) answe
 	switch q.method {
 	case 1, 9:
 		if q.method == 1 {
+			if d.kind == pipe {
+				return d.pipeRead(q.limit)
+			}
 			if d.kind == event {
 				return d.eventRead(q.limit)
 			}
@@ -145,6 +148,9 @@ func (a *authority) files(ctx context.Context, q operation, d *descriptor) answe
 		a.cfg.Log("GLENDA:NGINX F%d pid=%d tid=%d fd=%d object=%d inode=%d offset=%d bytes=%d errno=%d", q.method, q.pid, q.tid, v[0], d.object, d.inode, off, r.value, r.code)
 		return r
 	case 2, 11:
+		if d.kind == pipe {
+			return d.pipeWrite(q.in)
+		}
 		if d.kind == event {
 			return d.eventWrite(q.in)
 		}
@@ -154,7 +160,7 @@ func (a *authority) files(ctx context.Context, q operation, d *descriptor) answe
 	case 6:
 		// Both file offsets and event counters belong to the description. An
 		// exact target in the other FD domain requires coordinated replacement.
-		if d.kind != event && (d.kind != file || d.handle == nil) {
+		if d.kind != pipe && d.kind != event && (d.kind != file || d.handle == nil) {
 			return fail(unsupported)
 		}
 		target, how, flags := v[1], v[2], v[3]
@@ -238,11 +244,17 @@ func (a *authority) files(ctx context.Context, q operation, d *descriptor) answe
 		case 3:
 			return ok(uint64(d.flags &^ 0x80000))
 		case 4:
+			if d.kind == pipe && v[2]&nonblock == 0 {
+				return fail(unsupported)
+			}
 			d.flags = d.flags&^0x800 | uint32(v[2])&0x800
 			return ok(0)
 		}
 	case 15:
 		if v[1] == 0x5421 {
+			if d.kind == pipe && v[2] == 0 {
+				return fail(unsupported)
+			}
 			d.flags &^= 0x800
 			if v[2] != 0 {
 				d.flags |= 0x800

@@ -1,4 +1,4 @@
-"""Dedicated libc trial. The TCP streams carry only progress and withdrawal synchronization."""
+"""Dedicated libc trial. The TCP streams carry progress and a split WAITALL receive."""
 import hashlib
 import re
 import socket
@@ -22,6 +22,7 @@ def exercise(guests, fabric):
         return socket.create_connection(("10.65.0.3", 8080), timeout=guests.opts.timeout)
     with connect() as one:
         expect(one, b"a"*65536)
+        one.sendall(b"abc")
         with connect() as two:
             expect(two, b"b"*65537)
         guards = {
@@ -36,12 +37,15 @@ def exercise(guests, fabric):
         guests.withdraw(guards, fabric)
         if source.poll() is None or proxy.poll() is None:
             raise RuntimeError("source still running")
-        guests.wait_for({2: [b"GLENDA:HANDOFF B A-disconnected ext4", b"GLENDA:LIBC offset 13+11+13",
+        guests.wait_for({2: [b"GLENDA:HANDOFF B A-disconnected ext4", b"GLENDA:WEB released tcp="]})
+        one.sendall(b"defghi")
+        guests.wait_for({2: [b"GLENDA:LIBC S10 waitall=3+6", b"GLENDA:LIBC offset 13+11+13",
                              b"GLENDA:LIBC C4 old wait acquired", b"GLENDA:LIBC C9 alias normal=2 semaphore=1+1",
                              b"GLENDA:LIBC C4 cancellation relocked", b"GLENDA:LIBC C8 master resumed",
                              b"GLENDA:LIBC C11 descriptor quota restored", b"GLENDA:LIBC new page and thread", b"GLENDA:LIBC complete"]})
         expect(one, b"c")
         b = guests.check(2)
+        verify_input(a, b)
         waits = verify(a,b)
         return dict(source=source.returncode, proxy=proxy.returncode, socket=one.getsockname(),
                     waits=waits, binaries={arch.name:hashlib.sha256((arch / "init").read_bytes()).hexdigest()
@@ -85,7 +89,83 @@ def verify(a,b):
     return waits
 
 
-def audit(folder, stack=False):
+def verify_input(a, b):
+    if a.count(b"GLENDA:LIBC S10 peek=3") != 1 or b"GLENDA:LIBC S10 waitall=" in a:
+        raise RuntimeError("prefix not observed on source")
+    flow, = re.findall(rb"GLENDA:WEB flow tcp=(\d+) object=(\d+) ", b)
+    records = list(re.finditer(rb"GLENDA:WEB receive tcp=(\d+) object=(\d+) want=(\d+) peek=(true|false) received=(\d+)", b))
+    if any(m.groups()[:2] != flow for m in records) or [m.groups()[2:] for m in records] != [
+        (b"9", b"true", b"3"), (b"9", b"false", b"3"), (b"6", b"false", b"6")
+    ]:
+        raise RuntimeError("changed socket, reread prefix or missing suffix")
+    if not (records[1].end() < b.index(b"GLENDA:WEB held tid=3 ") <
+            b.index(b"GLENDA:WEB routed tid=3 ") < b.index(b"GLENDA:WEB released tcp=") <
+            records[2].start() < b.index(b"GLENDA:LIBC S10 waitall=3+6")):
+        raise RuntimeError("wrong WAITALL order")
+
+
+def verify_port(b):
+    begin = b.index(b"GLENDA:LIBC offset 13+11+13")
+    begin = max(begin, b.find(b"GLENDA:LIBC pipe 100+8092 then 5 eof"))
+    marker = b"GLENDA:LIBC Port full cancel replay late-ack twice"
+    end = b.index(marker)
+    if b.count(marker) != 1 or not begin < end < b.index(b"GLENDA:LIBC new page and thread"):
+        raise RuntimeError("missing two cancellation rounds")
+    ids = re.findall(rb"GLENDA:NGINX registered peer=2 tid=3 epoch=(\d+) serial=(\d+) target=47 method=3", b[begin:end])
+    if len(ids) != 2 or ids[0][0] != ids[1][0] or int(ids[0][1]) >= int(ids[1][1]):
+        raise RuntimeError("duplicate or lost wait under cancellation")
+    denied = re.findall(rb"GLENDA:NGINX request pid=3 tid=3 ticket=(\d+) h=47 op=3 errno=7\b", b[begin:end])
+    settled = re.findall(rb"GLENDA:WEB settled ticket=(\d+) pid=3 tid=3 handle=47 op=3 fd=1 errno=7 value=0\b", b[begin:end])
+    if denied != settled or len(denied) != 2 or denied[0] == denied[1]:
+        raise RuntimeError("missing or unmatched Port full receipts")
+
+
+def verify_pipe(a, b):
+    markers = [
+        (a, b"C9 second edge armed", b"pipe 100+4096+3996 full", b"S10 peek=3"),
+        (b, b"offset 13+11+13", b"pipe 100+8092 then 5 eof", b"Port full cancel"),
+    ]
+    for log, prior, marker, after in markers:
+        if log.count(marker) != 1 or not log.index(prior) < log.index(marker) < log.index(after):
+            raise RuntimeError("pipe ordering")
+    entry, = re.findall(rb"GLENDA:WEB pipe pid=3 read=(\d+) write=(\d+) object=(\d+)", b)
+    reader, writer, obj = map(int, entry)
+    if not 128 <= reader < 192 or not 128 <= writer < 192 or reader == writer or not obj:
+        raise RuntimeError("invalid remote pipe")
+    return dict(reader=reader, writer=writer, object=obj, before=8192, after=5)
+
+
+def verify_claim(a, b):
+    arm, done = b"C9 armed claim", b"C9 batch=2 oneshot rearmed=1"
+    if a.count(arm) != 1 or done in a or b.count(done) != 1 or arm in b:
+        raise RuntimeError("missing W6 delivery")
+    claim = rb" tid=3 serial=(\d+) batch=(\d+) take=(\d+)\b"
+    hold, = re.finditer(rb"GLENDA:WEB claim hold" + claim, b)
+    replay, = (m for m in re.finditer(rb"GLENDA:WEB claim replay" + claim, b) if m[1] == hold[1])
+    if hold.groups() != replay.groups() or not all(map(int, hold.groups())):
+        raise RuntimeError("changed claim")
+    seq = b" tid=3 serial=" + hold[1]
+    held = b.index(b"GLENDA:WEB held" + seq + b" method=70 generation=1")
+    routed = b.index(b"GLENDA:WEB routed" + seq + b" method=71 generation=2")
+    if not hold.end() < held < routed < replay.start() < b.index(done):
+        raise RuntimeError("claim outside route handover")
+    return dict(serial=int(hold[1]), batch=int(hold[2]), take=int(hold[3]))
+
+
+def verify_maps(a, b):
+    import web_layout
+    result = web_layout.verify(a, b, required=True)
+    pages = re.findall(rb"GLENDA:WEB (un)?map-published tid=3 ticket=\d+ va=0x([0-9a-f]+) bytes=4096 ", a)
+    offsets = [int(addr, 16) for _, addr in pages]
+    if (len(pages) != 5 or [flag for flag, _ in pages] != [b"", b"", b"", b"un", b""]
+            or offsets[:4] != [offsets[0]+k*4096 for k in (0, 1, 2, 1)]
+            or offsets[4] <= offsets[2] or a.count(b"maps neighbours intact") != 1
+            or not b.index(b"maps joined sealed replaced") < b.index(b"maps after withdrawal")):
+        raise RuntimeError("mapping replacement sequence")
+    return dict(result, addresses=offsets)
+
+
+def audit(folder, stack=False, tsd=False, stream=False, port=False, pipe=False, claim=False, maps=False, reuse=False, select=False):
     """Replay the signed-product and application evidence without a guest."""
     import json
 
@@ -109,10 +189,60 @@ def audit(folder, stack=False):
         raise RuntimeError("source proof missing")
     if {str(k): v for k, v in verify(a, b).items()} != run["waits"]:
         raise RuntimeError("different original wait")
-    if stack:
+    extra = {}
+    if select:
+        orig, after = b"W3 select read=1 write=2 except=0", b"W3 pselect preserved EBADF"
+        if (a.count(orig) != 1 or b.count(after) != 1 or orig in b or after in a
+                or not a.index(orig) < a.index(b"C9 reused number")
+                or not b.index(b"Port full cancel") < b.index(after) < b.index(b"C9 old new")):
+            raise RuntimeError("missing select delivery")
+        extra["select"] = True
+        reuse = True
+    if reuse:
+        alias = b"GLENDA:LIBC C9 reused number alias ready twice"
+        events = b"GLENDA:LIBC C9 old new rearmed cookies"
+        if (a.count(alias) != 1 or alias in b or events in a or b.count(events) != 1 or
+                b.count(b"GLENDA:LIBC C9 semaphore no new edge") != 1 or
+                not a.index(alias) < a.index(b"C9 armed claim") or
+                not b.index(b"Port full cancel") < b.index(events) < b.index(b"new page and thread")):
+            raise RuntimeError("descriptor reuse across handover")
+        held, done = b"GLENDA:LIBC fread saved 100 user 0", b"GLENDA:LIBC fread delivered 1+99"
+        if (a.count(held) != 1 or b.count(done) != 1 or done in a or held in b
+                or not a.index(b"C9 armed claim") < a.index(held) < a.index(b"ready-to-stop node=1")
+                or not b.index(b"C9 batch=2") < b.index(done) < b.index(b"pipe 100+8092")):
+            raise RuntimeError("stdio prefix delivery")
+        extra["stdio"] = dict(saved=100, delivered=[1,99])
+        extra["reuse"] = True
+        maps = True
+    if maps:
+        extra["mapping"] = verify_maps(a, b)
+        claim = True
+    if claim:
+        extra["claim"] = verify_claim(a, b)
+        pipe = True
+    if pipe:
+        extra["pipe"] = verify_pipe(a, b)
+        port = True
+    if port:
+        verify_port(b)
+        stream = True
+    if stream:
+        verify_input(a, b)
+        tsd = True
+    if stack or tsd:
         key = b"GLENDA:LIBC stack25 tls fenv atomic2048"
         if key in a or b.count(key) != 1 or b.index(key) >= b.index(b"GLENDA:LIBC C3 reentry"):
             raise RuntimeError("stack, TLS alias, fenv and shared atomic checks missing")
+    if tsd:
+        for log, markers in (
+            (a, [b"GLENDA:LIBC P17 master 192", b"GLENDA:LIBC P17 worker 192",
+                 b"GLENDA:LIBC C3 lock"]),
+            (b, [b"GLENDA:WEB libc pending ready and word", b"GLENDA:WEB pending tcp=",
+                 b"GLENDA:LIBC new page and thread", b"GLENDA:LIBC C4 cancellation relocked",
+                 b"GLENDA:LIBC C2 clean=1 destructors=2", b"GLENDA:LIBC C8 master resumed"])):
+            pos = [log.index(key) for key in markers]
+            if pos != sorted(pos) or any(log.count(key) != 1 for key in markers):
+                raise RuntimeError("limit, registration, or cleanup proof inconsistent")
     if run["source"] is None or run["proxy"] is None:
         raise RuntimeError("shutdown incomplete")
     pattern = rb"GLENDA:WEB plan node=[12] app=([a-f0-9]{32}) manager=(\d+) target=(\d+) build=([a-f0-9]{64}) .*?digest=([a-f0-9]{64})"
@@ -131,7 +261,7 @@ def audit(folder, stack=False):
                 kernel=builds[0], esp=metadata["esp"]["fresh"], app=plan[0].decode(),
                 manager=int(plan[1]), target=int(plan[2]), build=plan[3].decode(),
                 plan=plan[4].decode(), control={k.decode():v.decode() for k,v in stages},
-                lines=positions, run=run, sha256={n: hashlib.sha256(data).hexdigest() for n,data in raw.items()})
+                lines=positions, run=run, **extra, sha256={n: hashlib.sha256(data).hexdigest() for n,data in raw.items()})
 
 
 if __name__ == "__main__":
@@ -143,8 +273,17 @@ if __name__ == "__main__":
     parser.add_argument("folders", nargs="+", type=Path)
     parser.add_argument("--matrix", action="store_true")
     parser.add_argument("--stack", action="store_true", help="require deep stack and TLS alias test")
+    parser.add_argument("--tsd", action="store_true", help="require deep stack, P17, two pending waits and TSD exit")
+    parser.add_argument("--stream", action="store_true", help="require PEEK and WAITALL across source removal")
+    parser.add_argument("--port", action="store_true", help="require additional wait saturation and cancellation")
+    parser.add_argument("--pipe", action="store_true", help="require transferred pipe data and EOF")
+    parser.add_argument("--claim", action="store_true", help="require W6 claim and exact replay across 70/71")
+    parser.add_argument("--maps", action="store_true", help="also check both layout journals and affected pages")
+    parser.add_argument("--reuse", action="store_true", help="also check aliases, reused numbers and rearming")
+    parser.add_argument("--select", action="store_true", help="include W3 counts and invalid descriptor handling")
     options = parser.parse_args()
-    reports = [audit(d, options.stack) for d in options.folders]
+    reports = [audit(d, options.stack, options.tsd, options.stream, options.port,
+                     options.pipe, options.claim, options.maps, options.reuse, options.select) for d in options.folders]
     if options.matrix:
         arches = {"x86_64", "aarch64", "riscv64", "loongarch64"}
         if len(reports) != 4 or {r["arch"] for r in reports} != arches:

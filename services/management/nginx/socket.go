@@ -53,11 +53,24 @@ func (a *authority) send(ctx context.Context, d *descriptor, b []byte) answer {
 	return ok(uint64(n))
 }
 func (a *authority) receive(ctx context.Context, d *descriptor, n uint32) answer {
+	return a.receiveFlags(ctx, d, n, 0)
+}
+func (a *authority) receiveFlags(ctx context.Context, d *descriptor, n uint32, flags uint64) answer {
 	if d.kind != conn {
 		return fail(badfd)
 	}
 	b := make([]byte, n)
-	nr, e := a.tcp.Receive(ctx, d.id, stream.Nonblock, b)
+	mode := uint32(stream.Nonblock)
+	if flags&^uint64(0x42) != 0 {
+		return fail(unsupported)
+	}
+	if flags&2 != 0 {
+		mode |= stream.Peek
+	}
+	nr, e := a.tcp.Receive(ctx, d.id, mode, b)
+	if a.evacuating && (nr > 0 || flags&2 != 0) {
+		a.cfg.Log("GLENDA:WEB receive tcp=%d object=%d want=%d peek=%t received=%d", d.id, d.object, n, flags&2 != 0, nr)
+	}
 	d.edge++
 	return data(b, nr, e)
 }
@@ -139,6 +152,9 @@ func (a *authority) socket(ctx context.Context, q operation, d *descriptor) answ
 		return answer{out: address(d.address)}
 	case 8:
 		level, name := v[1], v[2]
+		if level == 1 && name == 3 && v[3] == 1 { // SO_TYPE, all deployed IPv4 sockets are streams.
+			return answer{out: le.AppendUint32(nil, 1)}
+		}
 		key := level<<32 | name
 		if !(level == 1 && (name == 2 || name == 15) && d.kind == listener || level == 6 && name == 1 && d.kind == conn) {
 			return fail(92)
@@ -162,7 +178,7 @@ func (a *authority) socket(ctx context.Context, q operation, d *descriptor) answ
 	case 9:
 		return a.send(ctx, d, q.in)
 	case 10:
-		return a.receive(ctx, d, q.limit)
+		return a.receiveFlags(ctx, d, q.limit, v[1])
 	case 13:
 		if d.kind == conn {
 			if e := a.tcp.Shutdown(ctx, d.id, uint32(v[1])); e != nil {

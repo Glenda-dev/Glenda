@@ -1,0 +1,67 @@
+{
+  "boots": {
+    "aarch64": {
+      "interpreter": true,
+      "lines": {
+        "GLENDA:FORK parent=1 child=2": 38,
+        "GLENDA:NATIVE EXIT status=0 requests=78": 43,
+        "GLENDA:PROCESS exit pid=2 status=27 wait=6912": 39,
+        "IO datagram zero peek trunc": 37,
+        "IO pipe rights 100 eof=0 poll invalid": 41,
+        "IO stream waitall 3+3 eof=2 sender reaped": 40
+      },
+      "log_sha256": "2b919d4613afe0d038f06a229e90a848379547651e70e6a0bc61e915837bf4b7",
+      "machine": 183,
+      "requests": 78,
+      "status": 0
+    },
+    "loongarch64": {
+      "interpreter": true,
+      "lines": {
+        "GLENDA:FORK parent=1 child=2": 173,
+        "GLENDA:NATIVE EXIT status=0 requests=78": 178,
+        "GLENDA:PROCESS exit pid=2 status=27 wait=6912": 174,
+        "IO datagram zero peek trunc": 172,
+        "IO pipe rights 100 eof=0 poll invalid": 176,
+        "IO stream waitall 3+3 eof=2 sender reaped": 175
+      },
+      "log_sha256": "70a620282561b63f1f27c089151811e1762263a78a489ff5ed26208bee8c2102",
+      "machine": 258,
+      "requests": 78,
+      "status": 0
+    },
+    "riscv64": {
+      "interpreter": true,
+      "lines": {
+        "GLENDA:FORK parent=1 child=2": 100,
+        "GLENDA:NATIVE EXIT status=0 requests=78": 105,
+        "GLENDA:PROCESS exit pid=2 status=27 wait=6912": 101,
+        "IO datagram zero peek trunc": 99,
+        "IO pipe rights 100 eof=0 poll invalid": 103,
+        "IO stream waitall 3+3 eof=2 sender reaped": 102
+      },
+      "log_sha256": "b00529b4e0fd1d39220f9d12ad3df55eb5ff8093f75f4463b52b5ff3b43943e7",
+      "machine": 243,
+      "requests": 78,
+      "status": 0
+    },
+    "x86_64": {
+      "interpreter": true,
+      "lines": {
+        "GLENDA:FORK parent=1 child=2": 37,
+        "GLENDA:NATIVE EXIT status=0 requests=78": 42,
+        "GLENDA:PROCESS exit pid=2 status=27 wait=6912": 38,
+        "IO datagram zero peek trunc": 36,
+        "IO pipe rights 100 eof=0 poll invalid": 40,
+        "IO stream waitall 3+3 eof=2 sender reaped": 39
+      },
+      "log_sha256": "ca538a00ef7c863a8cab519d557c2f2627ba12933fdd1576dccc332e53205024",
+      "machine": 62,
+      "requests": 78,
+      "status": 0
+    }
+  },
+  "esp_sha256": "a32f71c891c96f6f2fdc2090db7b46ae3e5460d43abf55bc1d12e1b31c3228ee",
+  "kernel_sha256": "273096a75a642d44721145b5eaa33ee9bd99b502acc59a2c94d368ae454241c3",
+  "report_sha256": "bc4fb714f9aa00c74dc472357350a707c8913d53f8de58321c10ed4b983860f9"
+}

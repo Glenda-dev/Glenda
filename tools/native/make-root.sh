@@ -3,13 +3,13 @@
 set -euo pipefail
 base=$(realpath "${1:?directory containing fat-<isa> SDK builds}")
 stage=${2:?new staging directory}
-program=${3:?choose read, start, dynamic, threads, tls, reuse, ports, pthread, limits, fork, lifecycle, nginx, system or shell}
+program=${3:?choose read, start, dynamic, threads, tls, reuse, ports, pthread, limits, fork, io, lifecycle, nginx, system or shell}
 shift 3
 tests=$(cd "$(dirname "$0")/../../tests/native" && pwd)
 case "$program" in
     read) name=native-read ;;
     start|dynamic) name=native-start ;;
-    threads|tls|reuse|ports|pthread|limits|fork|nginx|lifecycle) name=$program ;;
+    threads|tls|reuse|ports|pthread|limits|fork|io|nginx|lifecycle) name=$program ;;
     system) name=/bin/busybox; set -- ash /etc/init.d/rcS "$@" ;;
     shell) name=/bin/busybox; set -- ash -i "$@" ;;
     *) echo "unknown native program $program" >&2; exit 2 ;;
@@ -27,7 +27,7 @@ if [[ $program == system || $program == shell || $program == lifecycle ]]; then
     cp "$base/fat-aarch64/busybox/LICENSE" "$stage/usr/share/licenses/LICENSE.busybox"
     cp "$base/fat-aarch64/nginx/LICENSE" "$stage/usr/share/licenses/LICENSE.nginx"
 fi
-if [[ $program == nginx || $program == threads || $program == tls || $program == reuse || $program == ports || $program == pthread || $program == limits || $program == fork || $system == yes ]]; then
+if [[ $program == nginx || $program == threads || $program == tls || $program == reuse || $program == ports || $program == pthread || $program == limits || $program == fork || $program == io || $system == yes ]]; then
     printf 'unix-v1\n' > "$stage/etc/glenda/services"
 fi
 if [[ $program == read ]]; then

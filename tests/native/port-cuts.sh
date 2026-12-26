@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Link a test-only adapter symbol into copies of the migratable libc.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+tools="$here/../../tools/native"
+web=$(realpath "${1:?build-web.sh output directory}")
+stage=${2:?new staging directory}
+flags=()
+case ${3:-} in
+    "") ;;
+    --pipe) flags+=(-DGLENDA_TEST_PIPE) ;;
+    --claim) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM) ;;
+    --maps) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS) ;;
+    --reuse) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE) ;;
+    --select) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT) ;;
+    *) echo "expected --pipe, --claim, --maps, --reuse or --select" >&2; exit 2 ;;
+esac
+mkdir -- "$stage"
+cp -a "$web/sendfile-off/." "$stage/"
+tmp=$(mktemp -d)
+trap 'rm -r -- "$tmp"' EXIT
+for isa in riscv64 x86_64 aarch64 loongarch64; do
+    sdk=$tmp/$isa
+    mkdir "$sdk"
+    cp -a "$web/fat-$isa"/{musl,sysroot,libbridge.a,invoke.o,safepoint.o} "$sdk/"
+    cat "$here/port-cuts.h" >>"$sdk/musl/src/env/glenda.c"
+    if [[ ${3:-} == --claim || ${3:-} == --maps || ${3:-} == --reuse || ${3:-} == --select ]]; then
+        cp "$here/claim.h" "$sdk/musl/src/env/"
+        if [[ ${3:-} == --reuse || ${3:-} == --select ]]; then
+            cp "$here/stdio-cut.h" "$sdk/musl/src/env/"
+        fi
+        python3 - "$sdk/musl/src" "${3:-}" <<'PYTHON'
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+patches = [
+    ("env/movable.h", "static long movable_wait(", '#include "claim.h"\n'),
+    ("env/movable.h", "  U ack[] = {port, event[0]};", "  if (output) save_batch((unsigned)(req[6] >> 32), output, take, event, area);\n"),
+    ("network/recvfrom.c", "    int ep = epoll_create1", "    hidden void glenda_test_claim(int);\n    glenda_test_claim(fd);\n"),
+]
+if sys.argv[2] in ("--reuse", "--select"):
+    patches.extend([
+        ("env/claim.h", "static void save_batch(", '#include "stdio-cut.h"\n'),
+        ("env/claim.h", "  while (binding[3] == 1)", "  consume_stdio();\n"),
+        ("stdio/__stdio_read.c", "\tif (cnt <= 0)", """
+    hidden void glenda_test_stdio(FILE *, unsigned char *, unsigned char *, long);
+    glenda_test_stdio(f, buf, f->buf, cnt);
+"""),
+    ])
+for file, marker, extra in patches:
+    p = root / file
+    source = p.read_text()
+    if source.count(marker) != 1:
+        raise ValueError(file)
+    p.write_text(source.replace(marker, extra + marker))
+PYTHON
+    fi
+    make -C "$sdk/musl" -j2 lib/libc.so >/dev/null
+    cp "$sdk/musl/lib/libc.so" "$sdk/sysroot/lib/"
+    GLENDA_MIGRATABLE=on GLENDA_SYSROOT="$sdk/sysroot" "$tools/cc" \
+        -DGLENDA_TEST_PORT "${flags[@]}" "$here/libc-move.c" -o "$stage/$isa/init"
+    llvm-strip --strip-unneeded -o "$stage/$isa/lib/ld-glenda.so.1" "$sdk/sysroot/lib/libc.so"
+done

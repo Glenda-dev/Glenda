@@ -57,6 +57,12 @@ func (im image) Stat(name string) (fs.FileInfo, error) {
 	return info{v}, nil
 }
 func TestBridge(t *testing.T) {
+	testBridge(t, false)
+}
+func TestInterruptedBridge(t *testing.T) {
+	testBridge(t, true)
+}
+func testBridge(t *testing.T, interrupt bool) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	valid := func() bool { return true }
@@ -104,6 +110,11 @@ func TestBridge(t *testing.T) {
 		mv, e := svc.Movement([16]byte{1}, 12, platform.setup)
 		if e != nil {
 			t.Fatal(e)
+		}
+		if interrupt {
+			if err := mv.InterruptReceipts(); err != nil {
+				t.Fatal(err)
+			}
 		}
 		movements[svc] = mv
 	}
@@ -189,6 +200,7 @@ func TestBridge(t *testing.T) {
 			t.Fatal("repeated edge")
 		}
 	}
+	testRemoteSelect(t, ctx, a, ev)
 	wake := make(chan error, 1)
 	go func() {
 		r, e := a.call(ctx, operation{identity: identity{3, 4, Wait}, method: 7, arg: [7]uint64{16, 128, 87, uint64(2 * time.Second)}})
@@ -235,6 +247,20 @@ func TestBridge(t *testing.T) {
 	resumeWait()
 	testObservation(t, ctx, a, b, fd)
 	call(Files, 2, [7]uint64{ev}, le.AppendUint64(nil, 1), 0)
+	// Keep a queued prefix in a real remotely allocated pipe while the
+	// last carrier is changing. A repeated query cannot consume bytes.
+	pair := call(Wait, 1, [7]uint64{nonblock}, nil, 8).out
+	reader, writer := uint64(le.Uint32(pair)), uint64(le.Uint32(pair[4:]))
+	if n := call(Files, 2, [7]uint64{writer}, data[:100], 0).value; n != 100 {
+		t.Fatal("pipe prefix", n)
+	}
+	poll := le.AppendUint64(nil, reader|1<<32)
+	for i := 0; i < 2; i++ {
+		row := call(Wait, 2, [7]uint64{}, poll, 8)
+		if row.value != 1 || row.out[6] != 1 {
+			t.Fatal("pipe readiness", row)
+		}
+	}
 	resumeReady := interruptReady(t, ctx, a, b, ep, pages)
 	// Emulate the supervisor notification only after a real authenticated
 	// control exchange. The remote provider keeps a pending socket and FD.
@@ -291,6 +317,23 @@ func TestBridge(t *testing.T) {
 		}
 	}
 	resumeReady()
+	q := operation{identity: identity{3, 3, Files}, sender: 1, method: 1, arg: [7]uint64{reader}, limit: 128}
+	if r := b.authority.execute(ctx, q); r.code != denied {
+		t.Fatal("retired pipe access", r)
+	}
+	q.sender = 2
+	if r := b.authority.execute(ctx, q); r.code != 0 || !bytes.Equal(r.out, data[:100]) {
+		t.Fatal("lost pipe prefix", r)
+	}
+	if r := b.authority.execute(ctx, q); r.code != again {
+		t.Fatal("duplicate bytes or premature EOF", r)
+	}
+	if r := b.authority.execute(ctx, operation{identity: q.identity, sender: 2, method: 4, arg: [7]uint64{writer}}); r.code != 0 {
+		t.Fatal(r)
+	}
+	if r := b.authority.execute(ctx, q); r.code != 0 || r.value != 0 {
+		t.Fatal("no EOF", r)
+	}
 	if !dsc.limited() || movements[b].Release() == nil {
 		t.Fatal("premature socket release")
 	}
@@ -459,6 +502,12 @@ func (p *webStub) Resume(pid, tid, run uint64, w [3]uint64) error {
 		return portal.ErrDenied
 	}
 	return nil
+}
+func (p *webStub) InspectStart(pid, tid, run uint64) (bool, bool) {
+	if p.source || pid != min(tid, 3) || tid < 2 || tid > 5 || run != 2 {
+		return false, false
+	}
+	return p.started[tid].Load(), true
 }
 func (p *webStub) Retire(pid, tid uint64, w [3]uint64) error {
 	if !p.source || pid != min(tid, 3) || tid < 2 || tid > 5 || w != [3]uint64{tid, 1, 2} || p.stopped[tid].Swap(true) {

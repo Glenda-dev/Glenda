@@ -9,6 +9,7 @@ export GLENDA_SYSROOT=$out/sysroot
 "$tools/cc" "$app/threads.c" -o "$out/threads"
 "$tools/cc" "$app/tls.c" -o "$out/tls"
 "$tools/cc" "$app/limits.c" -o "$out/limits"
+"$tools/cc" "$app/io.c" -o "$out/io"
 "$tools/cc" "$app/reuse.c" -o "$out/reuse"
 "$tools/cc" "$app/ports.c" -o "$out/ports"
 "$tools/cc" "$app/pthread.c" -o "$out/pthread"

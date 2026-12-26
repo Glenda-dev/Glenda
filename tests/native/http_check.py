@@ -10,7 +10,7 @@ from contextlib import contextmanager
 import hashlib
 import http.client
 import json
-import math
+import os
 from pathlib import Path
 import re
 import socket
@@ -20,7 +20,10 @@ import tempfile
 import time
 
 from system import PLATFORMS, devices, digest, firmware
-from qemu_platform import check, kernel_args
+from qemu_platform import check, kernel_args, qemu_command
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cluster"))
+from bench import batch
 
 INDEX = (Path(__file__).parent / "nginx/index.html").read_bytes()
 BLOCKS = bytes(i % 251 for i in range(256 * 1024 + 37))
@@ -91,6 +94,8 @@ def boot(arch, args, name, trace):
         with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=out,
                               stderr=subprocess.STDOUT) as process:
             guest = Guest(process, port, log, args.timeout)
+            guest.machine = {flag[1:]: command[command.index(flag)+1]
+                             for flag in ("-machine", "-cpu", "-accel", "-smp", "-m") if flag in command}
             try:
                 lifecycle = args.mode == "lifecycle"
                 master, worker = (2, 3) if lifecycle else (1, 2)
@@ -99,7 +104,7 @@ def boot(arch, args, name, trace):
                            b"interpreter=true", b'nginx/1.30.9', b'using the "epoll" event method',
                            f"GLENDA:FORK parent={master} child={worker} ".encode(),
                            f"GLENDA:THREAD started tid={worker + 2}".encode())
-                if not lifecycle:
+                if not lifecycle and not args.stage:
                     guest.wait(b"Glenda native userspace", b"Buildroot ", b"BusyBox ",
                                b"Starting /usr/sbin/nginx", b"GLENDA:EXEC pid=1 ")
                 yield guest
@@ -258,23 +263,32 @@ def exercise_http(guest, args):
 def bench(guest, args):
     asset = ("/blocks.bin", BLOCKS) if args.asset == "blocks" else ("/index.html", INDEX)
 
-    def load(_):
-        with guest.connect() as c:
-            return [request(c, *asset) for _ in range(args.requests)]
     with guest.connect() as c:
         for _ in range(5):
             request(c, *asset)
-    start = time.perf_counter()
-    with ThreadPoolExecutor(args.concurrency) as pool:
-        batches = list(pool.map(load, range(args.concurrency)))
-    elapsed = time.perf_counter() - start
-    times = sorted(r["latency_us"] for batch in batches for r in batch)
+    result = batch(lambda _: guest.connect(), lambda c: request(c, *asset),
+                   guest.timeout, args.concurrency, args.requests, False)
     check(guest.read().count(b"GLENDA:FORK ") == 1, "worker restarted during measurement")
-    return {"connections": args.concurrency, "requests": len(times), "warmup_requests": 5,
-            "duration_s": elapsed, "requests_per_second": len(times) / elapsed,
-            "bytes": len(times) * len(asset[1]), "path": asset[0], "sample_us": times,
-            "latency_us": {str(p): times[math.ceil(len(times) * p / 100) - 1]
-                           for p in (50, 95, 99, 100)}}
+    result.update(warmup_requests=5, path=asset[0], machine=guest.machine,
+                  cache="5 warmup requests; residency unknown",
+                  sample_us=sorted(row["latency_us"] for row in result["samples"]))
+    return result
+
+
+def provenance(arch, args):
+    info = {"qemu": subprocess.check_output(qemu_command(arch)+["--version"], text=True).splitlines()[0]}
+    if args.stage:
+        files = args.stage / "usr/local/nginx"
+        config = files / "conf/nginx.conf"
+        settings, = re.findall(rb"^\s*sendfile\s+(on|off);", config.read_bytes(), re.M)
+        check((settings == b"on") == args.sendfile, "wrong staged sendfile variant")
+        for name, body in (("index.html", INDEX), ("blocks.bin", BLOCKS)):
+            check((files/"html"/name).read_bytes() == body, "wrong staged body")
+        info.update(config_sha256=digest(config), binary_sha256=digest(args.stage/arch/"init"),
+                    interpreter_sha256=digest(args.stage/arch/"lib/ld-glenda.so.1"),
+                    index_sha256=digest(files/"html/index.html"), index_bytes=len(INDEX),
+                    blocks_sha256=digest(files/"html/blocks.bin"), blocks_bytes=len(BLOCKS))
+    return info
 
 
 def run(arch, args):
@@ -288,6 +302,8 @@ def run(arch, args):
         with boot(arch, args, args.mode, args.mode == "http") as guest:
             result = exercise_http(guest, args) if args.mode == "http" else bench(guest, args)
         result["log_sha256"] = digest(guest.log)
+    if args.mode == "bench":
+        result.update(provenance(arch, args))
     return result
 
 
@@ -301,6 +317,7 @@ def main():
     parser.add_argument("--timeout", type=int, default=90)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--pcap", action="store_true")
+    parser.add_argument("--stage", type=Path, help="direct Nginx staging tree used to assemble this ESP")
     parser.add_argument("--asset", choices=["index", "blocks"], default="index")
     parser.add_argument("--requests", type=int, default=50, help="per connection")
     parser.add_argument("--concurrency", type=int, default=1)
@@ -309,7 +326,8 @@ def main():
         parser.error("expected positive counts and timeout")
     targets = args.arch or list(PLATFORMS)
     args.report.mkdir(parents=True, exist_ok=True)
-    report = {"esp_sha256": digest(args.image), "mode": args.mode, "guest_cpus": 1,
+    report = {"revision": os.getenv("GLENDA_REVISION"), "simulation": True,
+              "esp_sha256": digest(args.image), "mode": args.mode, "guest_cpus": 1,
               "nginx": "1.30.9", "pool": 2, "sendfile_requested": args.sendfile,
               "boots": {}, "errors": {}}
     with ThreadPoolExecutor(args.jobs) as pool:

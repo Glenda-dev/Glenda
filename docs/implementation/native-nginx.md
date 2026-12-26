@@ -51,7 +51,7 @@ python3 -B tests/native/report.py "$work/native" > "$work/single.json"
 | 项目 | 已验证的路径与范围 | 尚缺 |
 | --- | --- | --- |
 | C1 | [四片类型视图](./native-views.json)、动态依赖与实际加载、131 个 UnixError、每片 218 个头文件 | 每项导出符号的运行时行为，及服务绑定实时消费视图摘要 |
-| C2 | pthread 夹具的 errno、TSD、取消清理和 once 重试 | 迁移期间逐次核对清理次数 |
+| C2 | pthread 夹具的 errno、TSD、取消清理和 once 重试，四片跨机清理一次、TSD 析构两轮 | 全部清理阶段中断与恢复 |
 | C3 | 单机和跨机 ERRORCHECK 重入 EDEADLK、异主 EPERM、原主解锁 | 多次往返和进程共享锁 |
 | C4 | 跨机条件唤醒、取消和重获锁，跨机 Word/Ready 登记及服务级队列重排 | 跨归属重排与取消、超时的实机交错 |
 | C5 | 取消 join、竞争 detach，160 次 join 和 160 次 detach 重建，父 Port 保持期间连续更换 160 个子拥有者 | 长期未结记录的全量审计 |
@@ -76,6 +76,51 @@ N2–N4 的历史原始材料为 `br5-web`、`br5-send`、`br5-life` 与 `nginx-
 | LoongArch64 | 319.36 / 3996 | 446.19 / 17637 |
 | RV64 | 260.97 / 4973 | 403.05 / 15263 |
 | x86_64 | 200.09 / 7308 | 307.01 / 22088 |
+
+### N4 控制与回收
+
+[监督日志复核](./native-supervision.json) 给出 BR6 八次独立冷启动的原始摘要及 22 个按序事件的行号，复核命令为 `python3 -B tests/native/supervision.py target/v1/evidence/suite6/life`。四片每片分别发送 QUIT 和 TERM。先由监督程序向 PID 2 发送 USR1，主进程和 PID 3 依次 reopen。未向 worker 直接投递信号。此处观察了通道两端的动作和信号投递记录，未抓取通道内逐字节消息。
+
+PID 3 被强制终止，原始 wait 状态 9。PID 2 收到对应 SIGCHLD 并报告信号 9，随后只启动了一次替代 worker。复核器检查新旧线程池各有两条线程，旧 worker 的 199 字节 HTTP 200 和新 worker 的 74 字节 HTTP 206 均与原文件散列一致。最后确认 PID 6 按选定的优雅或立即退出路径结束，PID 2 回收它且未再拉起新进程。监督程序回收 PID 2，随后自己退出。以上操作全部与正式迁移试次隔离。
+
+### 15e45a0 单机同版本对照
+
+[逐组数据](./native-nginx-single15.json) 记录 32 次独立启动的构建摘要、四片 QEMU 机型、正文、配置、Nginx 和解释器散列、原始报告及串口散列。使用提交 `15e45a0044859ab7d1e135005c6a1f8d62bbf398` 的独立源码与同版 CLI 编译，两个镜像共用内核 `79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013`。直接运行与该版跨机试次相同的 Nginx 和 libc。这里无需等待完整 Buildroot 系统的启动横幅。首次预检曾因该条件等待，未计入数据。
+
+统一使用 [batch](../../tests/cluster/bench.py) 的持久连接计时方式。热身独占一条连接，共 5 次。测量使用 1 或 4 条连接，每连接 10 次，不隐式重连。首请求总耗时包括建连，正文延迟从发出请求前到读取完整正文。每格为每秒请求数与 p99 微秒，样本量仅 10 或 40，p99 即观测最大值。每次测量按两个 ISA 并行启动，单来宾 1 vCPU、2048 MiB，宿主仍有其他构建和模拟负载。调试日志与 QEMU 模拟都会影响结果。199 字节的 index 组可与同 ISA、同发送模式和请求数的跨机 keepalive 比较。262181 字节的 blocks 组只作单机测量。
+
+| ISA | sendfile | index c=1 | index c=4 | blocks c=1 | blocks c=4 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| aarch64 | off | 15.54 / 76127 | 16.96 / 353204 | 4.46 / 293525 | 4.28 / 1044324 |
+| aarch64 | on | 14.10 / 81011 | 15.92 / 614062 | 5.39 / 223917 | 6.25 / 773506 |
+| loongarch64 | off | 20.36 / 74993 | 32.67 / 279561 | 6.61 / 171899 | 6.43 / 708727 |
+| loongarch64 | on | 30.40 / 45422 | 29.61 / 283235 | 7.46 / 148645 | 9.16 / 559489 |
+| riscv64 | off | 19.34 / 82872 | 30.41 / 322729 | 5.02 / 234914 | 6.24 / 879525 |
+| riscv64 | on | 25.77 / 50044 | 23.46 / 300714 | 6.37 / 193219 | 9.10 / 539166 |
+| x86_64 | off | 19.56 / 93608 | 24.85 / 383152 | 5.09 / 219112 | 4.90 / 898338 |
+| x86_64 | on | 21.61 / 70372 | 26.12 / 330445 | 5.99 / 204045 | 8.06 / 615292 |
+
+在上述提交的独立工作目录中构建，使用当前验证脚本所在目录 `$repo`。两套 staging 分别放在 `$root/sendfile-{off,on}`。原始客户端记录见 `target/v1/evidence/single15/direct`。每个报告均可作为 `tests/cluster/bench.py --single` 的输入。
+
+```bash
+export GLENDA_REVISION=15e45a0044859ab7d1e135005c6a1f8d62bbf398
+for mode in off on; do
+  ./glenda --offline --config aarch64-uefi-base image --release \
+      --rootfs "$root/sendfile-$mode" --image-dir "$root/media-$mode" >"$root/build-$mode.log" 2>&1
+done
+for asset in index blocks; do
+  for mode in off on; do
+    flags=()
+    if [[ $mode == on ]]; then flags+=(--sendfile); fi
+    for c in 1 4; do
+      python3 -B "$repo/tests/native/http_check.py" "$root/media-$mode/glenda.img" \
+        --mode bench --asset "$asset" --requests 10 --concurrency "$c" --jobs 2 --timeout 120 \
+        --report "$root/direct/$mode-$asset-$c" --stage "$root/sendfile-$mode" "${flags[@]}"
+    done
+  done
+done
+python3 -B "$repo/tests/native/single.py" "$root"
+```
 
 ### BR6 单机附加测量
 
@@ -132,13 +177,111 @@ LoongArch64 和 RV64 在小文件、sendfile on、c=4 下分别观察到 38.01 �
 
 首次 `deep-loongarch64` 虽然完成程序，但 TID 3 在提交前停放，序号 20 在 B 首次登记，缺少原等待交接证据。该次不计入通过。相同版本 `deep-repeat-loongarch64` 与其他三片均核对到 TID 3 和 5 各自的 70、71 记录。可用 `python3 -B tests/cluster/libc_move.py --matrix --stack target/v1/evidence/deep-{x86_64,aarch64,riscv64,repeat-loongarch64}` 复核。后续版本在 libc 专项中要求 B 先观测到源端未完成的两个登记，并核实 epoll 正在监听受限连接的可写事件，再请求排空。观察超时则拒绝切换。常规 Nginx 的排空条件不变。
 
+[TSD 试次](./native-libc-tsd.json) 单独核验了四片。执行 `python3 -B tests/cluster/libc_move.py --matrix --tsd target/v1/evidence/tsd2-{x86_64,aarch64,riscv64,loongarch64}` 可由原始日志复核。早期 LoongArch64 试次中 TID 6 查询限制时，TID 3 已提前放锁，未观察到新的排队等待。调整夹具的同步顺序后重跑四片，保留对真实排队和旧等待交接的要求。
+
+- C2 由 TID 4 绑定指向自己 TLS 的线程专有数据，在迁移前后核对地址和内容，且停放期间没有发生清理或析构。取消以后，清理处理器执行一次。第一次析构检查键已清空并重新设置，第二次终止迭代。join 后核对析构总数为二。新线程检查键初值为空。主从进程、原池线程和新线程观察到的 NOFILE 软硬限制均为 192。
 - C3 由 TID 4 在 A 持有 ERRORCHECK 锁，迁往 B 后重入返回 EDEADLK。TID 3 仍在 A，异主解锁得到 EPERM。TID 4 在 B 成功解锁，随后 TID 3 可取得锁。
 - C4 让 TID 5 在 A 等待条件，TID 4 在 B 等待同一个条件。A 离线后取消 TID 4 并发出通知。TID 5 沿原登记取得通知，TID 4 的清理回调必须重获 ERRORCHECK 互斥量才能解锁。join 核对 PTHREAD_CANCELED 和清理一次。
 - C8 在 master 屏蔽 SIGUSR1 时进入 suspend 前停点。移交后接收 worker 的信号，处理器内再向自身发送，连续两次 suspend 核对 EINTR、交付次数和原掩码。没有在处理器活跃时强行迁移。
-- C9 为普通及信号量 eventfd 各创建别名，原对象写 1 后消费 EPOLLET 通知，验证立即再取无事件。在 A 从别名再写 1，B 接手后要看到第二次边沿。普通对象读 2，信号量读两次 1，随后均返回 EAGAIN。已取未交付的异常切点另由服务测试覆盖。
-- 同一打开对象的两个描述符在 A 读 13、11 字节，A 离线后在 B续读 13 字节，核对偏移 0、13、24 和全部 37 字节。B 申请新私有页、检查初值、创建新线程访问该页并登记 Word 等待。C11 实际耗尽 eventfd 配额，得到 EMFILE，释放一个名额后重新取得相同编号。
+- C9 为普通及信号量 eventfd 各创建别名，原对象写 1 后消费 EPOLLET 通知，验证立即再取无事件。在 A 从别名再写 1，B 接手后要看到第二次边沿。普通对象读 2，信号量读两次 1，随后均返回 EAGAIN。已取未交付的异常切点见下方 W6 试次。
+- 同一打开对象的两个描述符在 A 读 13、11 字节，A 离线后在 B 续读 13 字节，核对偏移 0、13、24 和全部 37 字节。B 申请新私有页、检查初值、创建新线程访问该页并登记 Word 等待。C11 实际耗尽 eventfd 配额，得到 EMFILE，释放一个名额后重新取得相同编号。
+
+### 原生 TCP、Port 与管道
+
+[Port 四片结果](./native-libc-port.json)记录了两条普通 TCP 连接。A 对第一条连接用 MSG_PEEK 看到 3 字节，随后 MSG_WAITALL 实际读取 3 字节。第二次读因 EAGAIN 进入 W6。交接前后由 B 核验同一 TCP 对象、等待号和路由代次。客户端确认 A 与对应 RNIC 进程都退出，才补发 6 字节。B 继续请求余下 6 字节，应用核对全部 9 字节。随后以容量 1 的 Port 连做两轮重复登记、满额拒绝、重复取消和原批复取，并验证迟到的首轮 ACK 不改变第二轮结果。后者用测试专用 libc 副本调用正式接口。
+
+[管道四片结果](./native-libc-pipe.json)沿用上述检查。W1 在 B 的高号描述符域创建非阻塞管道，核验工作进程、描述符权限和端点方向。A 先复制两端并关闭原号，以 W2 核验可写，再写 100 和 4096 字节。第二笔 4096 字节原子写必须得到 EAGAIN，5000 字节写只接纳 3996 字节。A 退出后 B 从同一队列读出 100 和 8092 字节，逐字节核验原内容，追加 5 字节并验证最后一个写端关闭后的 EOF。此项只覆盖 B 既有队列，低号本地管道不做跨机导入。
+
+按[工具说明](../../tools/native/README.md)重建，保留原始日志时可复核两组四片结果。
+
+```sh
+python3 -B tests/cluster/libc_move.py --matrix --port target/v1/evidence/port1-{x86_64,aarch64,riscv64,loongarch64}
+python3 -B tests/cluster/libc_move.py --matrix --pipe target/v1/evidence/pipe1-{x86_64,aarch64,riscv64,loongarch64}
+```
+
+### W6 已领未确认和联合映射
+
+[四片复核](./native-libc-claim.json)在 W6 取得包含两项 EPOLLET 与 EPOLLONESHOT 事件的 Port 批次后停放。此时服务已经保存结果，用户数组仍是哨兵，尚未发 ACK。停点由[夹具的 libc 副本](../../tests/native/claim.h)插入。B 核对同一等待号、批次和 Take 号经 70、71 从代次 1 切至 2，重取内容逐字节相同。应用收到两个不同的 64 位用户值。未重新启用时没有下一项，显式重新启用其中一个后只收到更新后的用户值一次。Port、epoll 和事件源始终位于 B，验证的是消费线程及其责任交接。
+
+同次运行在 A 申请三个相邻的 4 KiB 匿名页。B 读写首尾后才由 A 释放中页，A 再申请一个新页并核验初值和相邻页。两端日志记录相同的五次联合提交，代次 2 到 6，移除多出一次排空记录。A 离线后再次读取三页。[复核脚本](../../tests/cluster/libc_move.py)同时调用两端映射日志检查。分配器使用递增 VA，此处未验证在原 VA 上重用另一对象。
+
+```sh
+python3 -B tests/cluster/libc_move.py --matrix --maps target/v1/evidence/claim2-{x86_64,aarch64,riscv64,loongarch64}
+```
 
 ## 故障与否决
+
+### 单机管道与流
+
+[IO 夹具](../../tests/native/io.c) 的[独立四片结果](./native-io.json) 各有 78 个请求。每个试次先验证 UNIX 数据报的零长消息、窥读和截断，核对截断时报告 6 字节但只写入缓冲区前 3 字节。首轮空消息发送曾错误地用文件追加标志表示套接字写，服务拒绝并返回 EINVAL。修正为现有套接字发送方法后重跑四片。
+
+PID 2 把管道读端经 SCM_RIGHTS 发给 PID 1，写入的 100 字节和管道对象由描述符及排队中的权利持有。流测试用 FIONREAD 确认父进程确实已消费 3 字节，再发送后续 5 字节。父进程先窥读，再以 WAITALL 取得 3+3，第二次 WAITALL 在 EOF 得到合法的短结果 2。父进程按原始状态 6912 回收 PID 2，并复核再次 waitpid 返回 ECHILD。此后才取走排队的描述符，确认 CLOEXEC、POLLIN、管道的 100 字节原序和 EOF，关闭后原号报 POLLNVAL。该组没有跨机迁移管道对象。
+
+[新增 W3 的单机四片复核](./native-io-select.json)每片 81 次请求。增加零超时 select、pselect 的三个集合与 EBADF 保持输入集合检查。单机原始日志可运行 `python3 -B tests/native/io_report.py target/v1/evidence/select-1-run` 复核。
+
+```sh
+tools/native/make-root.sh "$sdk" "$root" io
+./glenda --offline --config riscv64-uefi-base image --release --rootfs "$root" --image-dir "$media"
+python3 -B tests/native/system.py "$media/glenda.img" --report "$report" --timeout 65 --status 0 \
+  --expect 'IO datagram zero peek trunc' --expect 'IO stream waitall 3+3 eof=2 sender reaped' \
+  --expect 'IO select pselect eof invalid' --expect 'IO pipe rights 100 eof=0 poll invalid'
+```
+
+### Nginx 动态模块与装载路径
+
+[四片实测](./native-nginx-modules.json) 使用同一个 Nginx 主程序和同一四片内核。模块来自 [version.c](../../tests/native/version.c)，只注册一个返回成功的初始化回调。首次直接指定 `/lib/ngx_version_probe.so` 时，原装载器只接收裸名，四片均得到 ENOENT。此后装载器在查找已装入对象之前，将 `/lib/` 下单层文件名转换成原有 Images 授权使用的名字。不新增文件系统读权限。该改动单独构建和验证，未回填先前的 BR6 镜像与 15e45a0 基准。
+
+| 场景 | 检查点 | 四片结果 |
+| --- | --- | --- |
+| matching | `nginx -t` 加载版本 1030009 | 配置测试成功，退出 0 |
+| previous | 同一配置，模块版本改为 1030008 | 诊断包含两个版本号，退出 1 |
+| outside | 仍装配同一正确版本模块，只请求 `/tmp/ngx_version_probe.so` | 装载失败，退出 1 |
+| tls | TLS 夹具在裸名装入后按绝对路径作 NOLOAD 查询 | 同一对象，五类越界或非规范路径的普通加载与 NOLOAD 均失败，退出 0 |
+
+使用带上述装载器的四架构 SDK，保留 Nginx 构建头文件。以下命令生成并复核 16 次启动。运行时检查由汇总器按场景再次核对，原始报告和串口日志保存在 `target/v1/evidence/module-{matching,previous,outside,tls}`。
+
+```sh
+bash tests/native/version.sh "$sdk" "$root"
+tools/native/make-root.sh "$sdk" "$root/tls" tls
+for case in matching previous outside tls; do
+    prefix="$root/$case"
+    ./glenda --offline --config x86_64-uefi-base image --release \
+        --image-dir "$prefix-media" --rootfs "$prefix" >"$prefix-build.log" 2>&1
+    status=0
+    case "$case" in previous|outside) status=1 ;; esac
+    python3 -B tests/native/system.py "$prefix-media/glenda.img" \
+        --report "$prefix-run" --timeout 120 --status "$status"
+done
+python3 -B tests/native/modules.py "$root"
+```
+
+### 动态库、线程与信号中断
+
+[应用](../../tests/native/cuts.c) 使用专门复制的测试 libc。只有 [独立构建](../../tests/native/cuts.sh) 在 [调用边界](../../tests/native/cuts.h) 加入注错，常规 sysroot、服务与应用源代码保持原样。四片都从同一个测试镜像启动，均完成 58 笔 B2，退出状态 0。[摘要](./native-cuts.json) 对应 `stage-cuts3-run`。可按以下命令复现。
+
+```sh
+tests/native/cuts.sh "$work/br/output/glenda" "$work/cuts"
+"$glenda" --offline --config loongarch64-uefi-base image --release \
+  --rootfs "$work/cuts" --image-dir "$work/cuts-image"
+python3 -B tests/native/system.py "$work/cuts-image/glenda.img" --report "$work/cuts-run" \
+  --expect 'Images before and after stage rolled back' \
+  --expect 'Images and Threads replay once' \
+  --expect 'Signals before and after action verified once'
+```
+
+1. 先在 Images.stage 调用前返回 EINTR，再在成功响应到达但尚未交给装载器时中断，返回 EIO。两次事务均必须走放弃路径，RTLD_NOLOAD 与默认符号空间看不到对象。随后实际加载同一带 TLS 的库，核对不同线程的 TLS 初值及隔离。
+2. 丢弃 Images 的启动、分段和发布，Threads 的准备和放行，以及 Signals 的选取操作的首个成功回执。向服务递交原号原参，只有第二份回执可以继续交付，测试要求返回值和内容逐字节一致。新线程启动一次，用户信号处理器运行一次。
+3. Unix.P32 的动作安装没有请求号重放授权。在提交前中断后用只读查询确认仍为默认处置。在服务接受但向应用报错后再次查询，已装入的处理器必须可见。此处模拟的是本地响应丢失，未使来宾掉电。
+
+### Nginx 迁移期间的回执中断
+
+额外的 `--web-faults` 用于三机独立故障试次，要求完整镜像、Nginx 迁移模式 12 和 transfer 1，不能与 `--bench` 或 `--web-libc` 混合。只有 A、B 获得开启注错的部署字段。使用常规撤离命令加此开关，分别测试两种文件路径。[四片八组报告](./native-nginx-interruptions.json) 均通过 TLS profile 0，分别完成 20 个 F9 或 21 个 F12 任务。每次有 32 次控制复核和五份计划的各两次本地复核。执行 `python3 -B tests/cluster/web_faults.py --matrix target/v1/evidence/cuts-{off,on}-{x86_64,aarch64,riscv64,loongarch64}` 可从原日志核验。
+
+控制服务在首次正确处理后将响应替换为 UNKNOWN，发送方按原标识重查。实测覆盖 7、50、51、52、53、60 和 61。丢失首次 0522 放行结果后必须按原执行代次查询，禁止再次放行。[本地移交](../../services/management/nginx/interrupt.go) 在完成准备或提交后丢弃第一次成功返回，复核同一计划。A 的 TID 5 卷交接与 B 的四条线程均经历两个切点。原等待的 70 和 71 必须各发布一次且前后编号相同。诊断注错发生在来宾服务边界，未切断整个网络。
+
+### 服务级故障
+
+[外部写对照](../../services/management/nginx/uncertain_test.go) 在独立回环 TCP 连接上分别于写出前与写出后返回相同的 UNKNOWN。两种情况下发送方只提交一次，通告进度均为零，重复操作和另一主体均未再次写入，Inventory 报阻塞项，release 被拒绝。接收方独立观察到 0 字节和完整的 19 字节。这是带真实外部接收者的服务级注错，未在正式来宾 HTTP 流上插入代理。命令 `go test -race -count=3 -v -run 'TestExternalWriteAmbiguous|TestPartialTransferAndUnknown|TestInterruptedBridge' ./services/management/nginx`。
 
 - [服务集成测试](../../services/management/nginx/service_test.go) 使用双通路真实 TLS 1.3 和内存管道，替换 CPU、文件与 TCP 后端。F9 读取 128 KiB，F6 复制描述符后两别名顺序读取 13 和 11 字节，显式偏移 F12 从 17 发送 37 字节，重挂后普通读从 24 续读。重复移交准备和提交返回同一结果，改 Op 拒绝。撤离证据不全时拒绝释放 TCP。
 - [故障测试](../../services/management/nginx/fault_test.go) 覆盖错误主体、同号改参、重复登记、满槽、取消、旧批 ACK 晚到和已取未交付。旧载体不能回写，新载体继续原批次。F9 在返回 5 字节后中断，下一次零进度返回 EIO，之后续读 7 字节，F1 仍从原共享偏移读取。F12 短传输先接受 7 字节，再遇 EAGAIN，余下 13 字节续传。外部结果不明时保留不确定状态、阻止重发并否决关机。重复查询和其他主体不能释放并发屏障。

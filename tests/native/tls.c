@@ -50,6 +50,16 @@ int main(void) {
   void *lib = dlopen("libtlsprobe.so", RTLD_NOW | RTLD_LOCAL);
   if (!lib)
     return 123;
+  if (dlopen("/lib/libtlsprobe.so", RTLD_NOW | RTLD_NOLOAD) != lib)
+    return 133;
+  const char *outside[] = {"/tmp/libtlsprobe.so", "./libtlsprobe.so",
+                           "/lib//libtlsprobe.so", "/lib/../lib/libtlsprobe.so",
+                           "/lib/sub/libtlsprobe.so"};
+  for (unsigned i = 0; i < sizeof outside / sizeof *outside; ++i) {
+    if (dlopen(outside[i], RTLD_NOW) || !dlerror() ||
+        dlopen(outside[i], RTLD_NOW | RTLD_NOLOAD) || !dlerror())
+      return 134;
+  }
   counter = dlsym(lib, "glenda_counter");
   if (!counter || verify(0, before))
     return 124;

@@ -115,6 +115,9 @@ func (x *Movement) PrepareMove(ctx context.Context, plan m.Plan) error {
 				return e
 			}
 			r.machine = machine
+			if p.claim != 0 {
+				a.cfg.Log("GLENDA:WEB claim hold tid=%d serial=%d batch=%d take=%d", tid, p.op.Serial, p.claim, p.take.Serial)
+			}
 			a.cfg.Log("GLENDA:WEB held tid=%d serial=%d method=70 generation=%d", tid, p.op.Serial, p.route.Generation)
 		}
 	}
@@ -168,7 +171,8 @@ func (x *Movement) CommitMove(ctx context.Context, plan m.Plan) error {
 		a.mu.Lock()
 		x.s.localMu.Lock()
 		for _, d := range a.fds {
-			for fd, w := range d.watches {
+			for key, w := range d.watches {
+				fd := key.fd
 				if fd < FirstFD {
 					x.s.local[int32(fd)] = w.mask
 				}

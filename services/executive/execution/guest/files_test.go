@@ -136,6 +136,11 @@ func TestFilesPeer(t *testing.T) {
 		if binary.LittleEndian.Uint64(event[start:]) != token || binary.LittleEndian.Uint32(event) != 1 {
 			t.Fatal("epoll event", machine)
 		}
+		user[5016], user[5024], user[5032], user[5056] = 32, 32, 32, 8
+		run(8, 3, 2, int32(6), uint64(base+5016), uint64(base+5024), uint64(base+5032), uint64(base+5064), uint64(base+5048), uint32(1))
+		if user[5016] != 32 || user[5024] != 32 || user[5032] != 0 {
+			t.Fatal("pselect input copy", machine)
+		}
 		// A producer can notify repeatedly without the consumer draining
 		// the eventfd. Each successful write after delivery is a new edge.
 		poll := func(want uint64) {
@@ -212,6 +217,30 @@ func TestFilesPeer(t *testing.T) {
 	run(5, 1, 1, int32(7), uint64(base+901), uint64(1))
 	if user[901] != 0x42 {
 		t.Fatal("pipe data")
+	}
+	// Empty packets remain distinct from EOF. MSG_TRUNC may report
+	// the original message size but cannot overwrite the next byte.
+	run(9, 2, 0, int32(1), uint32(2), int32(0), uint64(base+1100))
+	left := int32(binary.LittleEndian.Uint32(user[1100:]))
+	right := int32(binary.LittleEndian.Uint32(user[1104:]))
+	put(1200, 4)
+	run(9, 8, 0, right, int32(1), int32(3), uint64(base+1216), uint64(base+1200), uint32(1))
+	if binary.LittleEndian.Uint32(user[1216:]) != 2 {
+		t.Fatal("wrong socket type")
+	}
+	copy(user[1400:], "abcdef")
+	for _, n := range []uint64{0, 6} {
+		run(9, 9, n, left, uint64(base+1400), n, uint32(0), uint64(0), uint32(0))
+	}
+	for _, flags := range []uint32{2, 0} {
+		run(9, 10, 0, right, uint64(base+1500), uint64(3), flags, uint64(0), uint64(0))
+	}
+	for _, flags := range []uint32{34, 32} {
+		copy(user[1500:], "!!!!")
+		run(9, 10, 6, right, uint64(base+1500), uint64(3), flags, uint64(0), uint64(0))
+		if string(user[1500:1504]) != "abc!" {
+			t.Fatal("wrong truncation boundary")
+		}
 	}
 	HostGate(1, 9, 16, 0, 0, 0, 0)
 }

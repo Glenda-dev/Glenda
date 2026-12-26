@@ -1,0 +1,71 @@
+{
+  "boots": {
+    "aarch64": {
+      "interpreter": true,
+      "lines": {
+        "GLENDA:FORK parent=1 child=2": 38,
+        "GLENDA:NATIVE EXIT status=0 requests=81": 44,
+        "GLENDA:PROCESS exit pid=2 status=27 wait=6912": 39,
+        "IO datagram zero peek trunc": 37,
+        "IO pipe rights 100 eof=0 poll invalid": 42,
+        "IO select pselect eof invalid": 41,
+        "IO stream waitall 3+3 eof=2 sender reaped": 40
+      },
+      "log_sha256": "864786d68ed3ac57bb5d70d92dc168c1fcc331130c4f1c1289116f1adde71cf6",
+      "machine": 183,
+      "requests": 81,
+      "status": 0
+    },
+    "loongarch64": {
+      "interpreter": true,
+      "lines": {
+        "GLENDA:FORK parent=1 child=2": 173,
+        "GLENDA:NATIVE EXIT status=0 requests=81": 179,
+        "GLENDA:PROCESS exit pid=2 status=27 wait=6912": 174,
+        "IO datagram zero peek trunc": 172,
+        "IO pipe rights 100 eof=0 poll invalid": 177,
+        "IO select pselect eof invalid": 176,
+        "IO stream waitall 3+3 eof=2 sender reaped": 175
+      },
+      "log_sha256": "cfab059d09fae9d46db08d7e7e3099fa37d8964c10374a43dc3feecdef244a5f",
+      "machine": 258,
+      "requests": 81,
+      "status": 0
+    },
+    "riscv64": {
+      "interpreter": true,
+      "lines": {
+        "GLENDA:FORK parent=1 child=2": 100,
+        "GLENDA:NATIVE EXIT status=0 requests=81": 106,
+        "GLENDA:PROCESS exit pid=2 status=27 wait=6912": 101,
+        "IO datagram zero peek trunc": 99,
+        "IO pipe rights 100 eof=0 poll invalid": 104,
+        "IO select pselect eof invalid": 103,
+        "IO stream waitall 3+3 eof=2 sender reaped": 102
+      },
+      "log_sha256": "79efda94b32e80f62b8af8f8b4d256bfae6a7908479f0c07d44489dfa14dba71",
+      "machine": 243,
+      "requests": 81,
+      "status": 0
+    },
+    "x86_64": {
+      "interpreter": true,
+      "lines": {
+        "GLENDA:FORK parent=1 child=2": 37,
+        "GLENDA:NATIVE EXIT status=0 requests=81": 43,
+        "GLENDA:PROCESS exit pid=2 status=27 wait=6912": 38,
+        "IO datagram zero peek trunc": 36,
+        "IO pipe rights 100 eof=0 poll invalid": 41,
+        "IO select pselect eof invalid": 40,
+        "IO stream waitall 3+3 eof=2 sender reaped": 39
+      },
+      "log_sha256": "0abab130efa1af8ead5c9e9152642f539634ae9fa921527240754c4b601095e4",
+      "machine": 62,
+      "requests": 81,
+      "status": 0
+    }
+  },
+  "esp_sha256": "2d542562d6d57076f034249e199da43baf06ee98fdc48d56558e0fa83a405c2d",
+  "kernel_sha256": "b24f262f9f1f41b24c3601dfea9b8798a6eb7adef25a2a89e33b245c67e70fac",
+  "report_sha256": "1e8faf47365d4fda766b7712c9c3e7cf0a9a236303f1d551b7e05733dfddfdf0"
+}

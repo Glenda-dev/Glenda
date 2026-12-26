@@ -66,7 +66,7 @@ func binding(k identity) portal.Binding {
 		b.Methods = []uint32{1, 3, 5, 6, 7, 8, 9, 10, 13}
 	case Wait:
 		b.Protocol = "glenda.unix.Wait@1.0.0"
-		b.Methods = []uint32{4, 5, 6, 7, 10}
+		b.Methods = []uint32{1, 2, 3, 4, 5, 6, 7, 10}
 	}
 	return b
 }

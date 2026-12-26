@@ -292,6 +292,9 @@ func (a *authority) waitCall(ctx context.Context, q operation) answer {
 			out = le.AppendUint64(le.AppendUint64(nil, id), 1)
 			out, _ = binary.Append(out, le, items[0])
 		}
+		if p.claim != 0 && p.route.Generation > 1 {
+			a.cfg.Log("GLENDA:WEB claim replay tid=%d serial=%d batch=%d take=%d", q.tid, p.op.Serial, id, op.Serial)
+		}
 		p.take, p.claim = op, id
 		return answer{out: out}
 	case 3:
@@ -419,7 +422,7 @@ func (a *authority) progress(ctx context.Context, p *waitPort, q operation, now 
 
 type watchTracker struct {
 	ep     *w.Epoll
-	active map[uint32]*tracked
+	active map[watchKey]*tracked
 }
 type tracked struct {
 	w               *watch
@@ -432,12 +435,12 @@ func (a *authority) readyStep(ctx context.Context, p *waitPort, q operation, now
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	d := a.fds[uint32(p.command.FD)]
-	if d == nil || d.kind != epoll || len(q.in)%8 != 0 {
+	if d == nil || d.kind != epoll || d.epollOwner != 0 && d.epollOwner != q.pid || len(q.in)%8 != 0 {
 		return w.Stale
 	}
 	id := ref(8, d.object)
 	if d.tracker == nil {
-		d.tracker = &watchTracker{w.NewEpoll(id), make(map[uint32]*tracked)}
+		d.tracker = &watchTracker{w.NewEpoll(id), make(map[watchKey]*tracked)}
 	}
 	t := d.tracker
 	for fd, x := range t.active {
@@ -458,18 +461,20 @@ func (a *authority) readyStep(ctx context.Context, p *waitPort, q operation, now
 				return w.Stale
 			}
 			slot = space + target.object
-			edge = target.edge
+			edge = target.pulse(item.mask)
 			if observed.err != nil {
 				return observed.err
 			}
 		}
-		x := t.active[fd]
+		key := watchKey{fd, observed.d}
+		ready &= item.mask | 24
+		x := t.active[key]
 		if x == nil {
 			x = &tracked{w: item, key: w.Watch{FD: int32(fd), Opened: ref(9, slot)}, slot: slot, seq: 1, last: ready, edge: edge}
 			if e := t.ep.Arm(x.key, slot, item.mask, item.cookie, item.mask>>31 != 0, item.mask&(1<<30) != 0, x.seq, ready); e != nil {
 				return e
 			}
-			t.active[fd] = x
+			t.active[key] = x
 		} else {
 			if x.slot != slot {
 				return w.Stale

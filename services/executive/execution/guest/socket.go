@@ -21,7 +21,7 @@ func (w *residentWindow) socket(p *[32]uint64) uint64 {
 		if family != 2 && family != 1 {
 			return ^uint64(96)
 		}
-		if kind & ^uint64(0x8080f) != 0 || kind&15 != 1 || (protocol != 0 && !(family == 2 && protocol == 6)) {
+		if kind & ^uint64(0x8080f) != 0 || (kind&15 != 1 && !(op == 2 && kind&15 == 2)) || (protocol != 0 && !(family == 2 && protocol == 6)) {
 			return errUnsupported
 		}
 		method := uint64(1)
@@ -120,10 +120,44 @@ func (w *residentWindow) socket(p *[32]uint64) uint64 {
 		if (op == 9 && n != 44) || (op == 10 && n != 48) {
 			return errInvalid
 		}
-		if scalar(p, 32) != 0 || narrow(p, 28)&^uint64(0x4040) != 0 {
+		va, size, flags := scalar(p, 12), scalar(p, 20), narrow(p, 28)
+		if scalar(p, 32) != 0 {
 			return errUnsupported
 		}
-		return w.io(p, 13-op, fd, scalar(p, 12), scalar(p, 20), 0)
+		if op == 9 {
+			if flags&^uint64(0x4040) != 0 {
+				return errUnsupported
+			}
+			if size == 0 {
+				// Preserve empty datagrams. A zero-length write(2) is distinct.
+				return call(g, 9, 58, fd, 0, flags, 0)
+			}
+			return w.io(p, 4, fd, va, size, 0)
+		}
+		if flags&^uint64(0x62) != 0 || w[3] < 8 {
+			return errUnsupported
+		}
+		// Files owns pending SCM_RIGHTS and the stream cursor. PEEK must
+		// not advance either. MSG_TRUNC can return more than was copied.
+		if size > w[3]-8 {
+			size = w[3] - 8
+		}
+		rc := call(g, 9, 45, fd, size, flags, 0)
+		if int64(rc) < 0 {
+			return rc
+		}
+		amount := uint64(uint32(rc))
+		copied := amount
+		if copied > size {
+			if flags&32 == 0 {
+				return errFault
+			}
+			copied = size
+		}
+		if copied != 0 && call(g, 0, 2, va, w[2], copied, 0) != 0 {
+			return errFault
+		}
+		return amount
 	case 11:
 		if n == 28 && narrow(p, 24) < 2 {
 			return w.message(p, fd)
@@ -177,6 +211,11 @@ func (w *residentWindow) option(p *[32]uint64, id uint64) uint64 {
 	key := uint64(0)
 	if level == 1 {
 		switch name {
+		case 3:
+			if action != 1 {
+				return errInvalid
+			}
+			key = 0 // SO_TYPE is immutable.
 		case 2:
 			key = 6
 		case 7:
@@ -191,7 +230,7 @@ func (w *residentWindow) option(p *[32]uint64, id uint64) uint64 {
 	} else if level == 6 && name == 1 {
 		key = 1
 	}
-	if key == 0 {
+	if key == 0 && !(level == 1 && name == 3) {
 		return ^uint64(91)
 	}
 	if action == 0 {
@@ -217,7 +256,15 @@ func (w *residentWindow) option(p *[32]uint64, id uint64) uint64 {
 	if n > 4 {
 		n = 4
 	}
-	value := call(g, 13, 17, id, key, 0, 0)
+	var value uint64
+	if key == 0 {
+		value = call(g, 13, 20, id, 0, 0, 0)
+		if int64(value) >= 0 {
+			value >>= 8
+		}
+	} else {
+		value = call(g, 13, 17, id, key, 0, 0)
+	}
 	if int64(value) < 0 {
 		return value
 	}

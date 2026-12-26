@@ -78,6 +78,11 @@ static long call(const char *name, unsigned method, const void *data, U n,
 #include "movable.h"
 #include "arena.h"
 
+hidden int __g_wait_ports(void) {
+  const volatile U *b = __pthread_self()->g_binding;
+  return wait_child && b && b[8] == 0x131564d47UL && (b[9] & 8);
+}
+
 long __g_rpc(const char *name, unsigned method, const void *data, unsigned n) {
   // Only the local read-only page advertises this optional gate. Stop
   // before admission: the thread owns no wait slot or outstanding SQE.

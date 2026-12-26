@@ -47,7 +47,9 @@ func (a *authority) libcWaiting() bool {
 			return false
 		}
 		_, done := p.ticket.Query()
-		return !done
+		// A saved Ready batch can still be owned by the suspended
+		// dispatcher. ACK is the release point for the private slot.
+		return !done || protocol == w.Ready && p.claim != 0
 	}
 	ready := reg.ports[a.cfg.Worker]
 	if !pending(ready, w.Ready, 3) || !pending(reg.ports[a.cfg.Worker+2], w.Word, 1) {
@@ -60,8 +62,8 @@ func (a *authority) libcWaiting() bool {
 	if ep == nil || ep.kind != epoll || first == nil || !first.limited() {
 		return false
 	}
-	for fd, item := range ep.watches {
-		if a.fds[fd] == first && item.mask&4 != 0 && !item.disabled {
+	for key, item := range ep.watches {
+		if key.open == first && item.mask&(1|4) != 0 && !item.disabled {
 			return true
 		}
 	}

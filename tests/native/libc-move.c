@@ -9,6 +9,7 @@
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
 #include <sys/mman.h>
@@ -68,6 +69,9 @@ static int take(int ep, int timeout, int fd) {
 static volatile int *stack_alias;
 static int *tls_alias;
 static _Atomic unsigned progress;
+#ifdef GLENDA_TEST_MAPS
+#include "map-move.h"
+#endif
 
 static __attribute__((noinline)) void descend(unsigned depth, int ep) {
   volatile int page[192];
@@ -86,6 +90,9 @@ static __attribute__((noinline)) void descend(unsigned depth, int ep) {
     CHECK(fegetround() == FE_DOWNWARD && !fesetround(rounding));
     CHECK(stack_alias == &page[97] && tls_alias == &tls);
     migrated = 1;
+#ifdef GLENDA_TEST_MAPS
+    extend_target();
+#endif
     for (int i = 0; i < 1024; ++i)
       progress++;
     while (!attempted)
@@ -135,11 +142,12 @@ static void *waiter(void *unused) {
   for (;;)
     sched_yield();
 }
-static _Atomic int spawned;
+static _Atomic int entering, spawned;
 static void *new_thread(void *addr) {
   CHECK(!pthread_getspecific(key) && !tls && *(volatile unsigned *)addr == 73);
   file_limit();
   tls = 91;
+  entering = 1;
   CHECK(!pthread_mutex_lock(&owner));
   CHECK(!pthread_mutex_unlock(&owner));
   spawned = 1;
@@ -165,6 +173,12 @@ static int connect_peer(int listener, int ep) {
     CHECK(errno == EAGAIN && take(ep, -1, listener) == 1);
   return fd;
 }
+#ifdef GLENDA_TEST_PIPE
+#include "pipe-move.h"
+#ifdef GLENDA_TEST_REUSE
+#include "reuse-fd.h"
+#endif
+#endif
 int main(void) {
   file_limit();
   NOTE("P17 master 192");
@@ -226,6 +240,9 @@ int main(void) {
   while (!migrated)
     CHECK(!take(spin, 0, -1));
   CHECK(fegetround() == FE_TONEAREST && *saved_tls == 41 && *saved_stack == 61);
+#ifdef GLENDA_TEST_MAPS
+  extend_source();
+#endif
   *saved_stack = 62;
   *saved_tls = 42;
   for (int i = 0; i < 1024; ++i)
@@ -244,6 +261,12 @@ int main(void) {
   for (int i = 0; i < 2; i++)
     CHECK(!eventfd_write(aliases[i], 1));
   NOTE("C9 second edge armed");
+#ifdef GLENDA_TEST_PIPE
+  pipe_begin();
+#ifdef GLENDA_TEST_REUSE
+  reuse_begin();
+#endif
+#endif
   int file = open("/usr/local/nginx/html/blocks.bin", O_RDONLY),
       alias = dup(file);
   char bytes[37];
@@ -256,11 +279,62 @@ int main(void) {
   int two = connect_peer(listener, l);
   transmit(two, 65537, 'b');
   CHECK(!close(two));
+  char input[9] = {0};
+  ssize_t snapshot;
+  do {
+    snapshot = recv(one, input, sizeof input, MSG_PEEK);
+    if (snapshot < 0) {
+      CHECK(errno == EAGAIN);
+      sched_yield();
+    }
+  } while (snapshot < 0);
+  CHECK(snapshot == 3 && !memcmp(input, "abc", 3));
+  memset(input, 0, sizeof input);
+  CHECK(!fcntl(one, F_SETFL, 0));
+  NOTE("S10 peek=3");
+#ifdef GLENDA_TEST_CLAIM
+  extern void glenda_arm_claim(int, int);
+  extern int glenda_claim_stage(void);
+  glenda_arm_claim(aliases[0], aliases[1]);
+  NOTE("C9 armed claim");
+#endif
+  // Only the original prefix is present. The remote host supplies the
+  // suffix once the source VM and its fabric endpoint have both stopped.
+  CHECK(recv(one, input, sizeof input, MSG_WAITALL) == sizeof input);
+  CHECK(!memcmp(input, "abcdefghi", sizeof input));
+  NOTE("S10 waitall=3+6");
+#ifdef GLENDA_TEST_CLAIM
+  CHECK(glenda_claim_stage() == 4);
+  NOTE("C9 batch=2 oneshot rearmed=1");
+#endif
+  CHECK(!fcntl(one, F_SETFL, O_NONBLOCK));
   CHECK(take(out, -1, one) == 1);
   CHECK(read(file, bytes + 24, 13) == 13);
   for (int i = 0; i < 37; i++)
     CHECK(bytes[i] == i);
   NOTE("offset 13+11+13");
+#ifdef GLENDA_TEST_MAPS
+  CHECK(map_phase == 4 && regions[0][0] == 301 && regions[2][0] == 303 && regions[1][1023] == 601);
+  NOTE("maps after withdrawal");
+#endif
+#ifdef GLENDA_TEST_PIPE
+  pipe_finish();
+#endif
+#ifdef GLENDA_TEST_PORT
+  extern int glenda_port_cuts(int);
+  int empty = epoll_create1(EPOLL_CLOEXEC);
+  CHECK(empty >= 0);
+  int error = glenda_port_cuts(empty);
+  if (error) {
+    dprintf(1, "GLENDA:LIBC port failure step=%d\n", error);
+    _Exit(82);
+  }
+  CHECK(!close(empty));
+  NOTE("Port full cancel replay late-ack twice");
+#ifdef GLENDA_TEST_REUSE
+  reuse_finish();
+#endif
+#endif
   volatile unsigned *page =
       mmap(0, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   CHECK(page != MAP_FAILED && *page == 0);
@@ -271,6 +345,8 @@ int main(void) {
   void *ret;
   CHECK(!pthread_mutex_lock(&owner));
   CHECK(!pthread_create(&t, 0, new_thread, (void *)page));
+  while (!entering)
+    sched_yield();
   for (int i = 0; i < 10; i++)
     sched_yield();
   CHECK(!pthread_mutex_unlock(&owner));
@@ -294,6 +370,12 @@ int main(void) {
   for (int i = 0; i < 2; i++) {
     eventfd_t v;
     CHECK(!eventfd_read(aliases[i], &v) && v == (i ? 1 : 2));
+#ifdef GLENDA_TEST_REUSE
+    if (i) {
+      CHECK(epoll_wait(edge, signals, 2, 0) == 0);
+      NOTE("C9 semaphore no new edge");
+    }
+#endif
     if (i)
       CHECK(!eventfd_read(counters[i], &v) && v == 1);
     CHECK(eventfd_read(aliases[i], &v) == -1 && errno == EAGAIN);

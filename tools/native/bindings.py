@@ -108,6 +108,8 @@ pipe pipe a 0
 pipe2 pipe a b
 poll poll a b c 0 0 0
 ppoll poll a b c d e 1
+select select a b c d e 0 0
+pselect6 select a b c d e f 1
 epoll_create1 epoll_new a 0 1
 epoll_ctl epoll_update a b c d
 epoll_pwait epoll_wait a b c d e f 1

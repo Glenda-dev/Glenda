@@ -102,7 +102,7 @@ func (d *descriptor) eventRead(n uint32) answer {
 		v = 1
 	}
 	d.counter -= v
-	d.edge++
+	d.spaceEdge++
 	return answer{value: 8, out: le.AppendUint64(nil, v)}
 }
 func (d *descriptor) eventWrite(b []byte) answer {
@@ -117,6 +117,28 @@ func (d *descriptor) eventWrite(b []byte) answer {
 	d.edge++
 	return ok(8)
 }
+
+// eventfd reads notify writers, writes notify readers. A semaphore
+// read may leave the counter positive without producing a new input edge.
+func (d *descriptor) pulse(mask uint32) uint64 {
+	if d.kind != event {
+		return d.edge
+	}
+	var n uint64
+	if mask&1 != 0 {
+		n = d.edge
+	}
+	if mask&4 != 0 {
+		n += d.spaceEdge
+	}
+	return n
+}
+
+type watchKey struct {
+	fd   uint32
+	open *descriptor
+}
+
 func (a *authority) events(q operation, d *descriptor) answer {
 	v := q.arg
 	switch q.method {
@@ -124,28 +146,32 @@ func (a *authority) events(q operation, d *descriptor) answer {
 		if v[0]&^0x80000 != 0 {
 			return fail(invalid)
 		}
-		return a.install(&descriptor{kind: epoll, flags: uint32(v[0]), watches: make(map[uint32]*watch)})
+		return a.install(&descriptor{kind: epoll, epollOwner: q.pid, flags: uint32(v[0]), watches: make(map[watchKey]*watch)})
 	case 5:
 		if d == nil || d.kind != epoll {
 			return fail(badfd)
 		}
 		target := uint32(v[2])
+		if watched := a.fds[target]; watched != nil && watched.end != nil && watched.end.owner != q.pid {
+			return fail(denied)
+		}
 		if target >= FirstFD && a.fds[target] == nil {
 			return fail(badfd)
 		}
 		if target == uint32(v[0]) || v[1] < 1 || v[1] > 3 {
 			return fail(invalid)
 		}
-		if d.watches[target] != nil && v[1] == 1 {
+		key := watchKey{target, a.fds[target]}
+		if d.watches[key] != nil && v[1] == 1 {
 			return fail(17)
 		}
-		if d.watches[target] == nil && v[1] != 1 {
+		if d.watches[key] == nil && v[1] != 1 {
 			return fail(2)
 		}
 		if v[1] == 2 {
-			delete(d.watches, target)
+			delete(d.watches, key)
 		} else {
-			d.watches[target] = &watch{mask: uint32(v[3]), cookie: v[4]}
+			d.watches[key] = &watch{mask: uint32(v[3]), cookie: v[4]}
 		}
 		return ok(0)
 	case 10:
@@ -159,6 +185,8 @@ func (a *authority) events(q operation, d *descriptor) answer {
 func (a *authority) ready(ctx context.Context, d *descriptor, mask uint32) (uint32, error) {
 	var r uint32
 	switch d.kind {
+	case pipe:
+		return d.pipeReady(mask), nil
 	case event:
 		if d.counter != 0 {
 			r |= 1
@@ -197,7 +225,7 @@ func (a *authority) scan(ctx context.Context, q operation) answer {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	ep := a.fds[uint32(q.arg[0])]
-	if ep == nil || ep.kind != epoll {
+	if ep == nil || ep.kind != epoll || ep.epollOwner != 0 && ep.epollOwner != q.pid {
 		return fail(badfd)
 	}
 	size := 12
@@ -215,7 +243,7 @@ func (a *authority) scan(ctx context.Context, q operation) answer {
 			if item.d == nil {
 				continue
 			}
-			edge = item.d.edge
+			edge = item.d.pulse(w.mask)
 			if item.err != nil {
 				r = 8
 			}

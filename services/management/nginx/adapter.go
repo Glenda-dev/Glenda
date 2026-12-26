@@ -72,6 +72,7 @@ func (s *Service) Handle(ctx context.Context, r Request, m Memory) (Reply, error
 	high := fd >= FirstFD && fd < FirstFD+64
 	var dst, length, offset uint64
 	var truncated uint32
+	var pollRows []byte
 	var e error
 	size := uint64(16)
 	if s.cfg.Machine == 62 {
@@ -186,10 +187,11 @@ func (s *Service) Handle(ctx context.Context, r Request, m Memory) (Reply, error
 			} else {
 				return errno(invalid)
 			}
-		case (r.Method == 9 && n == 44 || r.Method == 10 && n == 48) && w(32) == 0 && u(28)&^0x4040 == 0:
+		case (r.Method == 9 && n == 44 && u(28)&^0x4040 == 0 || r.Method == 10 && n == 48 && u(28)&^0x42 == 0) && w(32) == 0:
 			if r.Method == 9 {
 				q.in, e = get(m, w(12), bound(w(20)))
 			} else {
+				v[1] = u(28)
 				dst, q.limit = w(12), bound(w(20))
 			}
 		default:
@@ -197,6 +199,56 @@ func (s *Service) Handle(ctx context.Context, r Request, m Memory) (Reply, error
 		}
 	case Wait:
 		switch {
+		case r.Method == 1 && n == 20:
+			if q.pid != s.cfg.Worker || u(16)&nonblock == 0 {
+				return local()
+			}
+			dst, q.limit, v[0] = w(8), 8, u(16)
+			// Validate the actual user pair before allocating either end.
+			pair, err := get(m, dst, 8)
+			if err != nil || m.WriteAt(dst, pair) != nil {
+				return errno(14)
+			}
+		case r.Method == 2 && n == 52:
+			if q.pid != s.cfg.Worker || w(16) == 0 || w(16) > 128 || u(48) > 1 {
+				return local()
+			}
+			dst, q.limit = w(8), uint32(w(16))*8
+			pollRows, e = get(m, dst, q.limit)
+			if e != nil {
+				return errno(14)
+			}
+			q.in = bytes.Clone(pollRows)
+			remote := false
+			for i := 0; i < len(q.in); i += 8 {
+				f := le.Uint32(q.in[i:])
+				le.PutUint16(q.in[i+6:], 0)
+				if f >= FirstFD && f < FirstFD+64 {
+					remote = true
+				} else {
+					le.PutUint32(q.in[i:], ^uint32(0))
+				}
+			}
+			if !remote {
+				return local()
+			}
+			if w(32) != 0 || u(48) == 1 && w(24) == 0 {
+				return errno(unsupported)
+			}
+			if u(48) == 1 {
+				t, err := get(m, w(24), 16)
+				if err != nil {
+					return errno(14)
+				}
+				if le.Uint64(t) != 0 || le.Uint64(t[8:]) != 0 {
+					return errno(unsupported)
+				}
+			} else if w(24) != 0 {
+				return errno(unsupported)
+			}
+			v[0] = 0
+		case r.Method == 3 && n == 56:
+			return s.selectNow(ctx, q, m, p)
 		case r.Method == 4 && n == 20 && u(16) == 1:
 		case r.Method == 5 && n == 28 && high:
 			v[1], v[2] = u(12), u(16)
@@ -303,6 +355,30 @@ func (s *Service) Handle(ctx context.Context, r Request, m Memory) (Reply, error
 	}
 	if len(a.out) > int(q.limit) {
 		return Reply{}, portal.ErrProtocol
+	}
+	if pollRows != nil {
+		if len(a.out) != len(pollRows) {
+			return Reply{}, portal.ErrProtocol
+		}
+		a.value = 0
+		for i := 0; i < len(pollRows); i += 8 {
+			fd := int32(le.Uint32(pollRows[i:]))
+			mask := uint32(le.Uint16(pollRows[i+4:]))
+			revents := uint32(le.Uint16(a.out[i+6:]))
+			if fd >= 0 && fd < FirstFD {
+				revents, e = m.PollLocal(fd, mask)
+				if e != nil {
+					return errno(14)
+				}
+			} else if fd >= FirstFD+64 {
+				revents = 32
+			}
+			if revents != 0 {
+				a.value++
+			}
+			le.PutUint16(pollRows[i+6:], uint16(revents))
+		}
+		a.out = pollRows
 	}
 	if q.h == Clock {
 		var record [16]byte

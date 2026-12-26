@@ -157,9 +157,12 @@ const (
 	conn
 	event
 	epoll
+	pipe
 )
 
 type descriptor struct {
+	end              *pipeEnd
+	epollOwner       uint64
 	capped, frozen   bool
 	tail             []byte
 	tailAt           int64
@@ -172,7 +175,8 @@ type descriptor struct {
 	bound, listening bool
 	options          map[uint64]uint32
 	counter, edge    uint64
-	watches          map[uint32]*watch
+	spaceEdge        uint64
+	watches          map[watchKey]*watch
 	tracker          *watchTracker
 	path             string
 	handle           fs.File
@@ -248,8 +252,17 @@ func (a *authority) execute(ctx context.Context, q operation) answer {
 	if a.fs == nil || a.tcp == nil {
 		return fail(again)
 	}
+	if q.h == Wait && q.method == 1 {
+		return a.makePipe(q)
+	}
+	if q.h == Wait && (q.method == 2 || q.method == 3) {
+		return a.pollNow(ctx, q)
+	}
 	fd := uint32(q.arg[0])
 	d := a.fds[fd]
+	if d != nil && (d.end != nil && d.end.owner != q.pid || d.epollOwner != 0 && d.epollOwner != q.pid) {
+		return fail(denied)
+	}
 	switch q.h {
 	case Files:
 		return a.files(ctx, q, d)
@@ -261,11 +274,6 @@ func (a *authority) execute(ctx context.Context, q operation) answer {
 	return fail(unsupported)
 }
 func (a *authority) close(ctx context.Context, fd uint32, d *descriptor) answer {
-	for _, x := range a.fds {
-		if x.kind == epoll {
-			delete(x.watches, fd)
-		}
-	}
 	delete(a.fds, fd)
 	a.cloexec[fd-FirstFD] = false
 	for _, other := range a.fds {
@@ -273,7 +281,19 @@ func (a *authority) close(ctx context.Context, fd uint32, d *descriptor) answer 
 			return ok(0)
 		}
 	}
+	// Aliases keep registrations alive even after the original number is reused.
+	for _, x := range a.fds {
+		for key := range x.watches {
+			if key.open == d {
+				delete(x.watches, key)
+			}
+		}
+	}
 	var err error
+	if d.end != nil {
+		err = d.end.queue.CloseEnd(d.end.writer)
+		d.end.peer.edge++
+	}
 	if d.kind == conn {
 		err = a.tcp.Close(ctx, d.id)
 		if err == nil && a.evacuating && d != a.pressure.first && d.sent >= 65537 {

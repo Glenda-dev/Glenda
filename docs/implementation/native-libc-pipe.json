@@ -1,0 +1,370 @@
+[
+  {
+    "app": "204694b553589a8dd232f7e7b0ced3e2",
+    "arch": "x86_64",
+    "build": "594ad8bccf9e166ec0540e9ec9c6a749083c47fff55b1911beabf03d86463d66",
+    "control": {
+      "4": "e087c92b02ae75942878a36bb8462669f9f0e760c75e2e731e176509fd7d0781",
+      "5": "18950ad090b6ade828054acab16d90ca5d5e15fb998ece0ed936eddca3841b82"
+    },
+    "esp": {
+      "1": "8a53f82168429200d658f7fbf8e2a86ed0043504c41c9a31289eac7d9a6861a5",
+      "2": "f3dc08a9e7cb061edc1fa18e8a679be5cede0b8fcbfa9a456d48fd70afffa12d",
+      "3": "28a7590e7bc6620290c74c7a010f5d0153e74e4b0d02bf1c1e7d3c06dbbd86cc"
+    },
+    "kernel": "11b0285ca04b1fca70dc813506312404f471eb814691a8639f37e7c11cd497db",
+    "lines": {
+      "A": {
+        "C3 alien EPERM": 100,
+        "C3 complete": 101,
+        "C3 lock": 72,
+        "C9 second edge armed": 102,
+        "P17 master 192": 65,
+        "P17 worker 192": 68,
+        "S10 peek=3": 107,
+        "early wait": 75,
+        "pipe 100+4096+3996 full": 103
+      },
+      "B": {
+        "C11 descriptor quota restored": 232,
+        "C2 clean=1 destructors=2": 224,
+        "C3 reentry EDEADLK": 93,
+        "C3 unlocked": 94,
+        "C4 cancellation relocked": 220,
+        "C4 old wait acquired": 219,
+        "C8 master resumed": 228,
+        "C9 alias normal=2 semaphore=1+1": 229,
+        "Port full cancel replay late-ack twice": 206,
+        "S10 waitall=3+6": 192,
+        "complete": 234,
+        "new page and thread": 214,
+        "offset 13+11+13": 195,
+        "pipe 100+8092 then 5 eof": 198,
+        "stack25 tls fenv atomic2048": 92
+      }
+    },
+    "manager": 7,
+    "pipe": {
+      "after": 5,
+      "before": 8192,
+      "object": 8,
+      "reader": 137,
+      "writer": 138
+    },
+    "plan": "cb8b8682465ad819d96809b16e6c08e78563ced2babbff90754f4f820b4b14e1",
+    "qemu": "QEMU emulator version 11.2.0",
+    "run": {
+      "binaries": {
+        "aarch64": "b482c5d9fa1128ebf37c5df6205fdac3ae13c8c615a1d41d6cc99f6b91bd4a99",
+        "loongarch64": "f1f71b9fc214ae98cf621abc569af7ac5c5cb114d8e5659ad5b26f2c53efaf4b",
+        "riscv64": "edb46faede3001f451454c12d73646f3adf20bdd61bc61df259a2d91f305189a",
+        "x86_64": "9c3bc49442dbf343f968bc0b5edd18bbed656df3247fe15f0d0e0e1b2623d91f"
+      },
+      "proxy": 0,
+      "socket": [
+        "10.65.0.254",
+        54264
+      ],
+      "source": 0,
+      "volume_sha256": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+      "waits": {
+        "3": [
+          144115188075855873,
+          20
+        ],
+        "5": [
+          144115188075855873,
+          11
+        ]
+      }
+    },
+    "sha256": {
+      "build-fresh-1.log": "cdf26b61ac4a61522d618e9cd4d096403bbe9c794d77118b42bd7c7d976ae8b8",
+      "build-fresh-2.log": "cbb60b60504a119d3ab50218ac311146e27c70059d68fa4c2cce53830a405eb6",
+      "build-fresh-3.log": "54c0e7b46469150a92674e310ba77c25d01d3cc346b5b3b35dd616b6bafa4f37",
+      "e2fsck.log": "0a28011beff4021ed4e79b206165e0027cc8dd606c1b846c78c2d73f7e06998a",
+      "fresh-1.log": "5552935357b080c88bb033efd2063bb0417b32fc57853d9441cc49fd8d70b54c",
+      "fresh-2.log": "4c2d53b1403888efb68ba68c4a3da07e181364f918b1cf833563921814c3a226",
+      "fresh-3.log": "6b75b6a77ff2bd704f68ba1227c783d16d42003c1f54b045af00f8808586ce48",
+      "membership.json": "52f160ac4b10c34d83f6e4106cb4cacc4bf048916a17c3559f99b8e51fa324e1"
+    },
+    "target": 5,
+    "trial": "pipe1-x86_64"
+  },
+  {
+    "app": "bf54610fc7b6af8c149fcc58134462a9",
+    "arch": "aarch64",
+    "build": "594ad8bccf9e166ec0540e9ec9c6a749083c47fff55b1911beabf03d86463d66",
+    "control": {
+      "4": "1074e16118b6351941175da111bcab6d948c85d4e78f1740b62587cd7426890f",
+      "5": "1719ac24f5457415d2c97cdcffe97259895a1548e6364aa46daf1aa7edd3b353"
+    },
+    "esp": {
+      "1": "630c1a2869c04a82c8d8a6f36884200eb0342a8f4ca828869678fd232075b2cd",
+      "2": "f6496109015a6c47f468097b64cadce3c3798632f48d097b95a9d28e23916b1d",
+      "3": "094b75f0613b629f115da479e63c8a9d5333b9241b06c0a5f3bce8911922186d"
+    },
+    "kernel": "11b0285ca04b1fca70dc813506312404f471eb814691a8639f37e7c11cd497db",
+    "lines": {
+      "A": {
+        "C3 alien EPERM": 99,
+        "C3 complete": 100,
+        "C3 lock": 71,
+        "C9 second edge armed": 101,
+        "P17 master 192": 64,
+        "P17 worker 192": 67,
+        "S10 peek=3": 107,
+        "early wait": 74,
+        "pipe 100+4096+3996 full": 103
+      },
+      "B": {
+        "C11 descriptor quota restored": 226,
+        "C2 clean=1 destructors=2": 217,
+        "C3 reentry EDEADLK": 88,
+        "C3 unlocked": 89,
+        "C4 cancellation relocked": 213,
+        "C4 old wait acquired": 212,
+        "C8 master resumed": 221,
+        "C9 alias normal=2 semaphore=1+1": 222,
+        "Port full cancel replay late-ack twice": 202,
+        "S10 waitall=3+6": 188,
+        "complete": 228,
+        "new page and thread": 210,
+        "offset 13+11+13": 191,
+        "pipe 100+8092 then 5 eof": 195,
+        "stack25 tls fenv atomic2048": 87
+      }
+    },
+    "manager": 7,
+    "pipe": {
+      "after": 5,
+      "before": 8192,
+      "object": 8,
+      "reader": 137,
+      "writer": 138
+    },
+    "plan": "19e7aef2b2ecfd627b90c7e93a244b80c3dd5357ac7382d3e21c51a7c1e37715",
+    "qemu": "QEMU emulator version 11.2.0",
+    "run": {
+      "binaries": {
+        "aarch64": "b482c5d9fa1128ebf37c5df6205fdac3ae13c8c615a1d41d6cc99f6b91bd4a99",
+        "loongarch64": "f1f71b9fc214ae98cf621abc569af7ac5c5cb114d8e5659ad5b26f2c53efaf4b",
+        "riscv64": "edb46faede3001f451454c12d73646f3adf20bdd61bc61df259a2d91f305189a",
+        "x86_64": "9c3bc49442dbf343f968bc0b5edd18bbed656df3247fe15f0d0e0e1b2623d91f"
+      },
+      "proxy": 0,
+      "socket": [
+        "10.65.0.254",
+        44170
+      ],
+      "source": 0,
+      "volume_sha256": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+      "waits": {
+        "3": [
+          144115188075855873,
+          20
+        ],
+        "5": [
+          144115188075855873,
+          11
+        ]
+      }
+    },
+    "sha256": {
+      "build-fresh-1.log": "18fa87db2ba07abe7dfe278013e3eb85a58bd9d1a38486c388cce423726b1a7c",
+      "build-fresh-2.log": "c9b4855b571f03cd4146c90f314738973bb9ce38de15379623dab9abbf6c35aa",
+      "build-fresh-3.log": "2442d464eb3e3b064f4e55b151b5bad8a1cf5965667c8fb08330638d59a5260c",
+      "e2fsck.log": "0556fe6b508bd7dc114740a12576a0a6fbf0c10678535426dfb98f95600b9830",
+      "fresh-1.log": "5277439c12dc244ca0fe0093e99c98cf05b69c236c46c872b8f988c9b051a3f4",
+      "fresh-2.log": "f3be8fdaf0185a177f59eb7c617e5662c11c5ea3affc7ee13a249ef0ed8e47ea",
+      "fresh-3.log": "dc9e49c1e90a5bab03c3d0bf1fe1f8cffeadc15c1202ad5cae9c0df6d6f61734",
+      "membership.json": "1790e59fbfb8c286d87898629cb3f8240bbcbccac383cdb9e79ad607f833eb5d"
+    },
+    "target": 5,
+    "trial": "pipe1-aarch64"
+  },
+  {
+    "app": "abe889632acda394d6ea29b8ee2439b9",
+    "arch": "riscv64",
+    "build": "594ad8bccf9e166ec0540e9ec9c6a749083c47fff55b1911beabf03d86463d66",
+    "control": {
+      "4": "55a56d927b95d60222a8f96986ef55daf2f682ff22ce4bcb60461a560089cd1b",
+      "5": "287048f0125905927c9c388a430f171cb69813497122653f2c2c7617dc1215ba"
+    },
+    "esp": {
+      "1": "4dc8cc54aae2087dd077dbc6d05cf1d154db6a76b6f2774589066ced40706fc4",
+      "2": "e8b3a5f074f3678d5aabedeeba624d3f59560b491605f733f948996b49d113a2",
+      "3": "2c126272ccbc2484f3441b34199cccd1903b49d0574431e0fb16784ff607177b"
+    },
+    "kernel": "11b0285ca04b1fca70dc813506312404f471eb814691a8639f37e7c11cd497db",
+    "lines": {
+      "A": {
+        "C3 alien EPERM": 160,
+        "C3 complete": 161,
+        "C3 lock": 132,
+        "C9 second edge armed": 163,
+        "P17 master 192": 126,
+        "P17 worker 192": 129,
+        "S10 peek=3": 167,
+        "early wait": 135,
+        "pipe 100+4096+3996 full": 164
+      },
+      "B": {
+        "C11 descriptor quota restored": 288,
+        "C2 clean=1 destructors=2": 280,
+        "C3 reentry EDEADLK": 150,
+        "C3 unlocked": 151,
+        "C4 cancellation relocked": 275,
+        "C4 old wait acquired": 274,
+        "C8 master resumed": 284,
+        "C9 alias normal=2 semaphore=1+1": 285,
+        "Port full cancel replay late-ack twice": 261,
+        "S10 waitall=3+6": 248,
+        "complete": 290,
+        "new page and thread": 269,
+        "offset 13+11+13": 251,
+        "pipe 100+8092 then 5 eof": 254,
+        "stack25 tls fenv atomic2048": 149
+      }
+    },
+    "manager": 5,
+    "pipe": {
+      "after": 5,
+      "before": 8192,
+      "object": 8,
+      "reader": 137,
+      "writer": 138
+    },
+    "plan": "085bf2967e8c0fbe8349503408795dc808dfe2aab702c300fca6f04e1b0d5832",
+    "qemu": "QEMU emulator version 11.2.0",
+    "run": {
+      "binaries": {
+        "aarch64": "b482c5d9fa1128ebf37c5df6205fdac3ae13c8c615a1d41d6cc99f6b91bd4a99",
+        "loongarch64": "f1f71b9fc214ae98cf621abc569af7ac5c5cb114d8e5659ad5b26f2c53efaf4b",
+        "riscv64": "edb46faede3001f451454c12d73646f3adf20bdd61bc61df259a2d91f305189a",
+        "x86_64": "9c3bc49442dbf343f968bc0b5edd18bbed656df3247fe15f0d0e0e1b2623d91f"
+      },
+      "proxy": 0,
+      "socket": [
+        "10.65.0.254",
+        34140
+      ],
+      "source": 0,
+      "volume_sha256": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+      "waits": {
+        "3": [
+          144115188075855873,
+          20
+        ],
+        "5": [
+          144115188075855873,
+          11
+        ]
+      }
+    },
+    "sha256": {
+      "build-fresh-1.log": "0f53d79eb9ac92b71966ac403185fe68198c0d408d43d441e2aae155d28a0275",
+      "build-fresh-2.log": "44e992c5ea98f63bf9d41b29b0281c43379bd01f2d959bf0c7bde8660ea1ea84",
+      "build-fresh-3.log": "e5a5d88e84fd649795df50e5fe18bd7ebdfa3beb07c79e8157c36df51a879256",
+      "e2fsck.log": "201c54e7a0f402e6b56e97ac0784dd5b214d6d66ba97ad5eecd257f13e317288",
+      "fresh-1.log": "ea5515d517563cdd118afa364972ac5205e4693a9044f0779bd8e75bae0cd9aa",
+      "fresh-2.log": "fc423493ef0bdc258f7704296c162b6a75ef734930c7366068b99cf3abc16b87",
+      "fresh-3.log": "d506f83fb872e59d744d0657d2a258549ab4e8f062c3427375930400b33a34d0",
+      "membership.json": "876a49b43236d34d61c60c143ec20c3fe7ccfe67cd845864602cda694cbee94b"
+    },
+    "target": 6,
+    "trial": "pipe1-riscv64"
+  },
+  {
+    "app": "f6bc30edaa9516f0d5b0e00a2783207a",
+    "arch": "loongarch64",
+    "build": "594ad8bccf9e166ec0540e9ec9c6a749083c47fff55b1911beabf03d86463d66",
+    "control": {
+      "4": "fa269a1e2b5ef12e6af018ae23c76ab4c15922a86cd1dc37cddd4c3a5caed482",
+      "5": "3f9a91e798d23f3a6e6aa36a8e3b6cfefa90d3b1119be333a92d3f7914b503b5"
+    },
+    "esp": {
+      "1": "3d90c414ad7d713e852d1362dc8c10451e73a383cfd7aac0de22ad98cbaf9ddd",
+      "2": "49724c642584123efad644a0ccb9cb4e0a7f8d62a6b2986173f29edbf20abaf2",
+      "3": "dbce11114b8339c57073366c38d02bdff1e9ac85383b4b1c20960e74c8393db8"
+    },
+    "kernel": "11b0285ca04b1fca70dc813506312404f471eb814691a8639f37e7c11cd497db",
+    "lines": {
+      "A": {
+        "C3 alien EPERM": 239,
+        "C3 complete": 240,
+        "C3 lock": 210,
+        "C9 second edge armed": 241,
+        "P17 master 192": 204,
+        "P17 worker 192": 207,
+        "S10 peek=3": 245,
+        "early wait": 213,
+        "pipe 100+4096+3996 full": 242
+      },
+      "B": {
+        "C11 descriptor quota restored": 364,
+        "C2 clean=1 destructors=2": 355,
+        "C3 reentry EDEADLK": 229,
+        "C3 unlocked": 230,
+        "C4 cancellation relocked": 351,
+        "C4 old wait acquired": 350,
+        "C8 master resumed": 359,
+        "C9 alias normal=2 semaphore=1+1": 360,
+        "Port full cancel replay late-ack twice": 340,
+        "S10 waitall=3+6": 327,
+        "complete": 366,
+        "new page and thread": 348,
+        "offset 13+11+13": 330,
+        "pipe 100+8092 then 5 eof": 333,
+        "stack25 tls fenv atomic2048": 228
+      }
+    },
+    "manager": 5,
+    "pipe": {
+      "after": 5,
+      "before": 8192,
+      "object": 8,
+      "reader": 137,
+      "writer": 138
+    },
+    "plan": "5af6c98082dd5cad93e3a68548ece05cc56f7c8ac8359fe806dbfe866e7b58b7",
+    "qemu": "QEMU emulator version 11.2.0",
+    "run": {
+      "binaries": {
+        "aarch64": "b482c5d9fa1128ebf37c5df6205fdac3ae13c8c615a1d41d6cc99f6b91bd4a99",
+        "loongarch64": "f1f71b9fc214ae98cf621abc569af7ac5c5cb114d8e5659ad5b26f2c53efaf4b",
+        "riscv64": "edb46faede3001f451454c12d73646f3adf20bdd61bc61df259a2d91f305189a",
+        "x86_64": "9c3bc49442dbf343f968bc0b5edd18bbed656df3247fe15f0d0e0e1b2623d91f"
+      },
+      "proxy": 0,
+      "socket": [
+        "10.65.0.254",
+        52856
+      ],
+      "source": 0,
+      "volume_sha256": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+      "waits": {
+        "3": [
+          144115188075855873,
+          20
+        ],
+        "5": [
+          144115188075855873,
+          11
+        ]
+      }
+    },
+    "sha256": {
+      "build-fresh-1.log": "8f702061505020ca13f2eea9be87c4904ccf0afd7796774e11c80c98d2af36fd",
+      "build-fresh-2.log": "2afae8579949743fa334dacd378fe2a9989ca2d55bf5dfe30f9b4cff927bf97a",
+      "build-fresh-3.log": "cda411bb9ef127221bb524d37269a96974fec4cd549a219faaedcc70905da433",
+      "e2fsck.log": "a50409517b28e01094ef41a8dfa083bc00bc15ebce09ab74404cb738ee30b347",
+      "fresh-1.log": "defc9d58426b0f4793382540af0914c3231679b7347c1d8ad1a3574d358c419a",
+      "fresh-2.log": "e973c1b6d133e21599a39000c63d6b54afb3fe247e37fd294e85f5fdfa9f12b8",
+      "fresh-3.log": "d04327d6dd8ecf1ca5b873d3435401f3125aca9989bd32ecc395a0a222c4754d",
+      "membership.json": "4ad14b22e9b1dea87e8c929f33bdda6d5694124041026b4cc1f2bad3eaac0319"
+    },
+    "target": 6,
+    "trial": "pipe1-loongarch64"
+  }
+]

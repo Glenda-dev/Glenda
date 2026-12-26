@@ -21,7 +21,8 @@ func (a *authority) pollSet(ctx context.Context, ep *descriptor, local []byte, s
 	set := make([]pollResult, 0, len(ep.watches))
 	var remote [64]int
 	count := 0
-	for fd, item := range ep.watches {
+	for key, item := range ep.watches {
+		fd := key.fd
 		if skipDisabled && item.disabled {
 			continue
 		}
@@ -33,7 +34,7 @@ func (a *authority) pollSet(ctx context.Context, ep *descriptor, local []byte, s
 					break
 				}
 			}
-		} else if r.d = a.fds[fd]; r.d != nil && fd < FirstFD+64 {
+		} else if r.d = key.open; r.d != nil && fd < FirstFD+64 {
 			if r.d.kind == listener || r.d.kind == conn {
 				remote[count] = len(set)
 				count++

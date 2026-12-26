@@ -43,14 +43,14 @@ func TestReadinessBoundedOverlap(t *testing.T) {
 	defer stop()
 	s := &overlappingPoll{ready: make(chan struct{})}
 	a := authority{tcp: s, fds: make(map[uint32]*descriptor)}
-	ep := &descriptor{kind: epoll, watches: make(map[uint32]*watch)}
+	ep := &descriptor{kind: epoll, watches: make(map[watchKey]*watch)}
 	a.fds[FirstFD] = ep
 	for i := uint32(1); i <= 63; i++ {
 		fd := FirstFD + i
 		a.fds[fd] = &descriptor{kind: conn, id: uint64(i), object: uint64(i)}
-		ep.watches[fd] = &watch{mask: 5 | 1<<30, cookie: uint64(i)}
+		ep.watches[watchKey{fd, a.fds[fd]}] = &watch{mask: 5 | 1<<30, cookie: uint64(i)}
 	}
-	ep.watches[3] = &watch{mask: 1 | 1<<31, cookie: 100}
+	ep.watches[watchKey{fd: 3}] = &watch{mask: 1 | 1<<31, cookie: 100}
 	q := operation{limit: 4096, in: le.AppendUint32(le.AppendUint32(nil, 3), 1)}
 	q.arg[0] = FirstFD
 	r := a.scan(ctx, q)

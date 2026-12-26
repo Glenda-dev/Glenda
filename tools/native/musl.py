@@ -8,6 +8,7 @@ from bindings import generate, ROOT
 tree = Path(sys.argv[1])
 arch,flags=sys.argv[2:4]
 overlay = ROOT/"runtime/native/musl"
+shutil.copyfile(overlay / "recvfrom.c", tree / "src/network/recvfrom.c")
 
 def replace(file, old, new):
     path=tree/file
@@ -116,6 +117,19 @@ replace(dyn,"static struct dso *load_library(const char *name, struct dso *neede
 hidden long __g_stage(const char *, size_t *);
 hidden int __g_finish(int);
 static struct dso *load_library(const char *name, struct dso *needed_by)""")
+# Nginx resolves load_module to an absolute name before calling dlopen.
+# Canonicalize the one deployment namespace before self/NOLOAD lookup.
+# Only the basename can reach Images.stage, even via an absolute alias.
+replace(dyn, "/* Catch and block attempts to reload the implementation itself */", """
+    if (strchr(name, '/') && strcmp(name, ldso.name)) {
+        if (strncmp(name, "/lib/", 5) || !name[5] || strchr(name+5, '/') ||
+            !strcmp(name+5, ".") || !strcmp(name+5, "..")) {
+            errno = ENOENT;
+            return 0;
+        }
+        name += 5;
+    }
+    /* Catch and block attempts to reload the implementation itself */""")
 source=(tree/dyn).read_text()
 i=source.index("if (strchr(name, '/')) {",source.index("static struct dso *load_library"))
 j=source.index("/* Avoid the danger",i)

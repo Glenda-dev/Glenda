@@ -48,7 +48,14 @@ for isa in x86_64 aarch64 riscv64 loongarch64; do
         --cold-only --timeout 320 --rxe "$rxe" --workload nginx \
         --web 12 --web-libc --web-root "$work/libc"
 done
-python3 -B tests/cluster/libc_move.py --matrix --stack "$work"/libc-{x86_64,aarch64,riscv64,loongarch64} > "$work/libc-report.json"
+python3 -B tests/cluster/libc_move.py --matrix --stream "$work"/libc-{x86_64,aarch64,riscv64,loongarch64} > "$work/libc-report.json"
 ```
 
 `--web-libc` 选择 `usr/bin/libc-move` 并单独记录 `libc_move` 结果。此程序复用同一组文件、TCP、等待和撤离服务，使用两条普通 TCP 流进行同步，不承担 HTTP 验收。TID 4 从 25 层调用栈进入迁移，B 保持向下舍入，A 的 TID 3 仍使用默认舍入。A 通过迁移前保存的指针更新 B 的栈和线程局部变量，双方对同一原子变量各加 1024。A 离线后检查同一文件对象偏移连续、条件取消后的锁归还、原等待恢复、两种 eventfd 模式、SIGUSR1 的待决与处置、新页和新线程，以及耗尽描述符后的恢复。核验需要三个节点完整四片构建日志和实际运行日志。
+
+
+原 TCP 连接在 A 上用 MSG_PEEK 确认 3 字节，然后 MSG_WAITALL 读取这段前缀并经 epoll 进入可移交等待。只有 A 和其网络端点都已停止，客户端才发余下 6 字节。核验器同时检查同一个 TCP 对象在 B 的请求长度为 9、9、6，结果长度为 3、3、6。
+
+另外可用 `tests/native/port-cuts.sh "$work/web" "$work/port"` 单独构建故障夹具。把 ISA 循环的 `--web-root` 改成 `"$work/port"`，报告目录改为 `"$work/port-$isa"`。最后运行 `python3 -B tests/cluster/libc_move.py --matrix --port "$work"/port-{x86_64,aarch64,riscv64,loongarch64}`。此处的额外导出函数只编入夹具使用的 libc 副本，不修改生产 SDK。它在原 Port 上连续两轮重投登记、尝试超额提交、主动取消、复取批次，并插入上轮 ACK。
+
+对管道和 W2，执行 `tests/native/port-cuts.sh "$work/web" "$work/pipe" --pipe`，原运行循环的根和报告前缀均改为 `pipe`，复核选项使用 `--pipe`。同样方式可换成 `--claim`、`--maps`、`--reuse`。后三个选项依次增加 W6 领取后未确认切点、匿名映射两端联合发布与移除、保留别名时的描述符编号复用，每一级都保留前级检查。每次使用新目录，避免混合不同的夹具。
