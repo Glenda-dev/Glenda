@@ -132,6 +132,7 @@ const OPERATOR: u64 = 4;
 const SUPERVISOR: u64 = 8;
 
 pub(super) struct Manager {
+    access_test:bool,
     root: u64,
     base: u64,
     pa: u64,
@@ -339,6 +340,9 @@ impl Manager {
         }
 
         let mut m = Self {
+            access_test:match root.get(b"etc/glenda/chimera.access"){
+                Ok(b"scopes-v1\n")=>true,Ok(_)=>return Err("unknown access workload"),Err(_)=>false,
+            },
             root: task_root,
             base,
             pa,
@@ -371,21 +375,7 @@ impl Manager {
             Err(_) => (),
         }
         m.advance(1, SUPERVISOR, 0, 0, 0)?;
-        m.advance(2, LAUNCH, 0, 0, 1)?;
-        match root.get(b"etc/glenda/chimera.access") {
-            Ok(b"scopes-v1\n") => m.access_probe()?,
-            Ok(_) => return Err("unknown access workload"),
-            Err(_) => (),
-        }
-        // Prove that neither an observation nor a request for an unissued
-        // admin scope can start this particular approved instance.
-        if m.request(3, AUDIT, 1, 0)?.0 != 2 || m.request(3, 16, 1, 0)?.0 != 2 {
-            return Err("manager overgrant");
-        }
-        let (rc, result) = m.request(7, AUDIT, 0, 0)?;
-        if rc != 0 || result != [1, 1, 1, 3] {
-            return Err("manager status");
-        }
+        if root.get(b"etc/glenda/chimera.client").is_err(){m.prepare()?;}
         let level = if user {
             0
         } else if machine::at_el2() {
@@ -516,6 +506,21 @@ impl Manager {
             return Err("manager transition");
         }
         self.seq = next;
+        Ok(())
+    }
+    fn prepare(&mut self)->Result<()>{
+        let m=self;
+        m.advance(2, LAUNCH, 0, 0, 1)?;
+        if m.access_test {m.access_probe()?;}
+        // Prove that neither an observation nor a request for an unissued
+        // admin scope can start this particular approved instance.
+        if m.request(3, AUDIT, 1, 0)?.0 != 2 || m.request(3, 16, 1, 0)?.0 != 2 {
+            return Err("manager overgrant");
+        }
+        let (rc, result) = m.request(7, AUDIT, 0, 0)?;
+        if rc != 0 || result != [1, 1, 1, 3] {
+            return Err("manager status");
+        }
         Ok(())
     }
     pub(super) fn start(&mut self) -> Result<()> {

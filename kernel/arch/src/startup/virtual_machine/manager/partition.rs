@@ -124,6 +124,33 @@ impl Provider {
         })
     }
 
+    pub(super) fn directory(
+        &mut self,
+    ) -> core::result::Result<glenda_core::carrier::user_module::tool::Port<'_>, i64> {
+        glenda_core::carrier::user_module::tool::Port::directory(&mut self.host, &self.link)
+    }
+    // Operation four is private to the protected supervisor. Service
+    // operations use an independent principal and an issued child ID.
+    pub(super) fn reader(
+        &mut self,
+        owner: u64,
+        id: u64,
+        method: u64,
+        a: u64,
+        b: u64,
+    ) -> core::result::Result<(u64, [u64; 8]), i64> {
+        self.link.grants(self.host.space_mut())?;
+        let mut w = [0; 32];
+        match method {
+            4 => {
+                w[..5].copy_from_slice(&[4, self.link.principal(), self.link.session(), owner, id])
+            }
+            1..=3 => w[..5].copy_from_slice(&[method, owner, id, a, b]),
+            _ => return Err(-7),
+        }
+        let rc = work(&mut self.host, &self.layout, &mut w)?;
+        Ok((rc, w[8..16].try_into().unwrap()))
+    }
     pub(super) fn call(
         &mut self,
         owner: &mut Owner,

@@ -194,30 +194,32 @@ def management(output, mode, placement, slices, image_digest):
 
 
 def clients(output, image):
-    """Bind the two proofs to this exact tool image, across a real launch."""
-    count = output.count(b"GLENDA:TOOL ")
-    if count != (2 if image else 0):
+    """Bind three independent Native clients to one signed image."""
+    if output.count(b"GLENDA:TOOL ") != (3 if image else 0):
         raise RuntimeError("unexpected management tool count")
     if not image:
         return []
     digest = hashlib.sha256(image).hexdigest()
-    pattern = (rb"GLENDA:TOOL el=0 role=(manage|audit) principal=([1-9]\d*) "
+    pattern = (rb"GLENDA:TOOL el=0 role=(launch|audit|terminal) principal=([1-9]\d*) "
                rb"b2=(\d+) d87=(\d+) replay=(\d+) denied=(\d+) console=(\d+) "
-               rb"retired=1 image=([0-9a-f]{64})\r?$")
+               rb"imports=(\d+) crossed=(\d+) retired=1 image=([0-9a-f]{64})\r?$")
     matches = list(re.finditer(pattern, output, re.M))
-    if (len(matches) != 2 or matches[0][2] == matches[1][2] or
+    if (len(matches) != 3 or len({m[2] for m in matches}) != 3 or
             not matches[0].end() < output.find(b"GLENDA:MANAGER running state_seq=3") < matches[1].start()):
         raise RuntimeError("missing distinct clients or actual execution")
     results = []
-    for m, expected in zip(matches, [(b"manage", 10, 1, 3, 0), (b"audit", 14, 2, 2, 3)]):
-        facts = (m[1], *map(int, m.groups()[2:6]))
+    expected = [(b"launch", 16, 1, 3, 0, 0, 0),
+                (b"audit", 9, 1, 2, 2, 2, 7),
+                (b"terminal", 5, 1, 0, 1, 0, 0)]
+    for m, want in zip(matches, expected):
+        facts = (m[1], *map(int, m.groups()[2:6]), int(m[8]), int(m[9]))
         n = int(m[7])
-        if (facts != expected or m[8].decode() != digest or
-                not (0 < n <= 4096 if m[1] == b"audit" else n == 0)):
+        if (facts != want or m[10].decode() != digest or
+                not (0 < n <= 4096 if m[1] == b"terminal" else n == 0)):
             raise RuntimeError("invalid client receipt or console bounds")
         results.append(dict(role=m[1].decode(), principal=int(m[2]), b2=facts[1],
                             grants=facts[2], replay=facts[3], denied=facts[4],
-                            console_bytes=n, sha256=digest))
+                            console_bytes=n, imports=facts[5], crossed=facts[6], sha256=digest))
     return results
 
 
@@ -305,7 +307,7 @@ def main():
         policy.parent.mkdir(parents=True)
         if args.tool:
             subprocess.run([str(Path(__file__).resolve().parent.parent/"tool/build.sh"),str(root/"guest.elf")],check=True)
-            (policy.parent/"chimera.client").write_text("tool-v1\n")
+            (policy.parent/"chimera.client").write_text("tool-v2\n")
         if args.access_probe:
             (policy.parent/"chimera.access").write_text("scopes-v1\n")
         if args.resource_probe:

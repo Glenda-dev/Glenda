@@ -231,6 +231,17 @@ impl<'a> Port<'a> {
             instance: e.owner,
         }))
     }
+    pub fn directory(h: &'a mut Hosted, v: &ViewLink) -> Result<Self> {
+        let (principal, _) = h.module_identity()?;
+        let space = h.space_mut();
+        let [(_, _, handle, _, _)] = v.grants(space)?;
+        Ok(Self(Receiver {
+            h: handle,
+            principal,
+            instance: space.identity(),
+            space,
+        }))
+    }
     pub fn user(m: &'a UserModule, terminal: bool) -> Result<Self> {
         let t = &m.thread;
         if t.state != State::Ready || t.pending {
@@ -251,14 +262,31 @@ impl<'a> Port<'a> {
         Ok(require(self.0.space, self.0.h, 6, RECV)?.oid)
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Route {
+    Manager,
+    Access,
+    Directory,
+}
 pub trait Service {
-    fn port(&mut self, terminal: bool) -> Result<Port<'_>>;
+    fn port(&mut self, route: Route) -> Result<Port<'_>>;
     fn process(&mut self, owner: u64, tag: u64, op: u32, payload: &[u8]) -> Result<Answer>;
 }
 /// Only the managed proxy sees a destination handle. The issuance record
 /// cannot be constructed from a Native message or a receiver-supplied H.
+enum Destination {
+    Local(Target<16>),
+    Remote(crate::cspace::ImportDomain<16, 8>),
+}
+#[derive(Clone, Copy)]
+enum Issued {
+    Local(Installed),
+    Remote { permit: u64, h: u64, branch: u64 },
+}
 pub struct Proxy {
-    target: Target<16>,
+    target: Destination,
+    imports: u64,
+    crossed: u64,
     issuer: Space<32>,
     owner: u64,
     principal: u64,
@@ -266,19 +294,29 @@ pub struct Proxy {
     replies: u64,
 }
 pub struct Client {
-    grant: Installed,
+    grant: Issued,
     source: u64,
     tag: u64,
     oid: u64,
-    terminal: bool,
+    route: Route,
 }
 impl Proxy {
-    pub fn new(n: &Native) -> Result<Self> {
-        let target = Target::create(1)?;
+    pub fn new(n: &Native, audit_partition: bool) -> Result<Self> {
         let mut issuer = Space::new(1);
-        issuer.install(1, target.id(), 4, CREATE, false)?;
         let principal = require(&n.module.manager, 7, 6, RECV)?.oid;
         let notify = require(&n.module.manager, 4, 7, SIGNAL)?.oid;
+        let target = if audit_partition {
+            // Signed workload policy grants this dedicated, fresh space to
+            // the protected delivery manager. No grant crosses into EL0.
+            let mut t = crate::cspace::ImportDomain::new(2)?;
+            issuer.install(1, t.identity(), 4, CREATE | CTL | (1 << 18), false)?;
+            t.bind(&mut issuer, principal, 1)?;
+            Destination::Remote(t)
+        } else {
+            let t = Target::create(1)?;
+            issuer.install(1, t.id(), 4, CREATE, false)?;
+            Destination::Local(t)
+        };
         Ok(Self {
             target,
             issuer,
@@ -286,9 +324,14 @@ impl Proxy {
             principal,
             notify,
             replies: 0,
+            imports: 0,
+            crossed: 0,
         })
     }
-    pub fn install(&mut self, p: Port<'_>, tag: u64, terminal: bool) -> Result<Client> {
+    pub fn imported(&self) -> (u64, u64) {
+        (self.imports, self.crossed)
+    }
+    pub fn install(&mut self, p: Port<'_>, tag: u64, route: Route) -> Result<Client> {
         let oid = p.oid()?;
         if tag == 0 {
             return Err(INVALID);
@@ -296,43 +339,80 @@ impl Proxy {
         let source = self.issuer.free_handle()?;
         self.issuer
             .install(source, oid, 6, SEND | 4 | 8 | CTL, false)?;
-        let q = Request {
+        let request = |method, import| Request {
             number: INVOKE,
             handle: 1,
-            method: 0x403,
-            args: [source, SEND, tag, 0],
+            method,
+            args: [source, SEND, tag, import],
         };
-        let grant = match self.target.give(&mut self.issuer, q) {
+        let built = (|| {
+            Ok(match &mut self.target {
+                Destination::Local(t) => {
+                    Issued::Local(t.give(&mut self.issuer, request(0x403, 0))?)
+                }
+                Destination::Remote(t) => {
+                    if route != Route::Manager
+                        || t.give(&mut self.issuer, self.principal, request(0x403, 0), 0)
+                            != Err(DENIED)
+                    {
+                        return Err(DENIED);
+                    }
+                    let (permit, _) =
+                        t.import(&mut self.issuer, self.principal, request(0x404, 0), 0, 0)?;
+                    let (h, branch) =
+                        match t.give(&mut self.issuer, self.principal, request(0x403, permit), 0) {
+                            Ok(v) => v,
+                            Err(e) => {
+                                self.issuer.close(permit)?;
+                                return Err(e);
+                            }
+                        };
+                    self.imports += 1;
+                    Issued::Remote { permit, h, branch }
+                }
+            })
+        })();
+        let grant = match built {
             Ok(g) => g,
             Err(e) => {
                 self.issuer.close(source)?;
                 return Err(e);
             }
         };
-        let (h, b) = grant.result();
-        if h == 0 || b == 0 {
-            return Err(STALE);
-        }
         Ok(Client {
             grant,
             source,
             oid,
             tag,
-            terminal,
+            route,
         })
     }
     pub fn verify(&self, c: &Client, p: Port<'_>) -> Result<()> {
         if p.oid()? != c.oid {
             return Err(STALE);
         }
-        self.target.validate(&self.issuer, c.grant)
+        match (&self.target, c.grant) {
+            (Destination::Local(t), Issued::Local(g)) => t.validate(&self.issuer, g),
+            (Destination::Remote(t), Issued::Remote { h, branch, .. }) => {
+                t.verify(&self.issuer, self.principal, h, branch)
+            }
+            _ => Err(DENIED),
+        }
     }
     pub fn revoke(&mut self, c: Client) -> Result<()> {
+        if let Issued::Remote { permit, .. } = c.grant {
+            let id = self.issuer.revoke(self.principal, permit)?;
+            self.issuer.finish(self.principal, id)?;
+        }
         let id = self.issuer.revoke(self.principal, c.source)?;
-        self.issuer.progress(self.principal, id)?;
         self.issuer.finish(self.principal, id)?;
-        self.target.withdraw(&mut self.issuer, c.grant)?;
-        Ok(())
+        match (&mut self.target, c.grant) {
+            (Destination::Local(t), Issued::Local(g)) => t.withdraw(&mut self.issuer, g),
+            (Destination::Remote(t), Issued::Remote { h, .. }) => {
+                t.withdraw(&mut self.issuer, self.principal, h)
+            }
+            _ => Err(DENIED),
+        }
     }
     pub fn transact(
         &mut self,
@@ -345,56 +425,72 @@ impl Proxy {
         if caller != self.owner || body.len() > 56 || op == 0 {
             return Err(DENIED);
         }
-        self.verify(c, service.port(c.terminal)?)?;
-        self.target.send(&mut self.issuer, c.grant, |sender, h| {
-            let mut channel = Channel::<8, 16>::new(
-                sender,
-                self.principal,
-                c.oid,
-                1,
-                &mut self.replies,
-                1,
-                self.notify,
-            )?;
-            let mut sq = [0; 128];
-            write(
-                &mut sq,
-                &[h, 1, 0, 0, 0, u64::from(op) | ((body.len() as u64) << 32)],
-            );
-            sq[64..64 + body.len()].copy_from_slice(body);
-            let Reply(0, 1, 1) = channel.submit(1, 0, 1, 0, |_| sq) else {
-                return Err(BUSY);
+        self.verify(c, service.port(c.route)?)?;
+        let mut send =
+            |sender: &mut Space<16>, h: u64, proof: Option<&mut crate::cspace::ImportedSend>| {
+                let partition = sender.partition();
+                let mut channel = Channel::<8, 16>::new(
+                    sender,
+                    self.principal,
+                    c.oid,
+                    1,
+                    &mut self.replies,
+                    1,
+                    self.notify,
+                )?;
+                if let Some(v) = proof {
+                    channel.bind_import(v)?;
+                }
+                let mut sq = [0; 128];
+                write(
+                    &mut sq,
+                    &[h, 1, 0, 0, 0, u64::from(op) | ((body.len() as u64) << 32)],
+                );
+                sq[64..64 + body.len()].copy_from_slice(body);
+                let Reply(0, 1, 1) = channel.submit(1, 0, 1, 0, |_| sq) else {
+                    return Err(BUSY);
+                };
+                let mut ctl = [0; 1024];
+                channel.take(service.port(c.route)?.0, 1, 0, &mut ctl)?;
+                let id = word(&ctl, 4);
+                if word(&ctl, 5) != c.tag
+                    || word(&ctl, 7) != self.principal
+                    || word(&ctl, 8) != op as u64
+                    || word(&ctl, 9) != body.len() as u64
+                    || word(&ctl, 10) != partition
+                {
+                    return Err(DENIED);
+                }
+                let a = service.process(self.owner, c.tag, op, &ctl[96..96 + body.len()])?;
+                a.publish(&mut channel, service.port(c.route)?.0, id)?;
+                let cq = channel.completion(0).ok_or(STALE)?;
+                if word(cq, 0) != 1 || word(cq, 1) != 0 || word(cq, 4) != 1 || word(cq, 6) != 1 {
+                    return Err(STALE);
+                }
+                let out = Answer {
+                    business: word(cq, 2),
+                    value: word(cq, 3),
+                    len: word(cq, 5) as usize,
+                    body: cq[64..].try_into().unwrap(),
+                };
+                channel.ack(1, 1)?;
+                // The shared destination stays open after the one-shot sender retires.
+                let (head, ack, tail, _) = channel.cursors();
+                if (head, ack, tail) != (1, 1, 1) {
+                    return Err(BUSY);
+                }
+                Ok(out)
             };
-            let mut ctl = [0; 1024];
-            channel.take(service.port(c.terminal)?.0, 1, 0, &mut ctl)?;
-            let id = word(&ctl, 4);
-            if word(&ctl, 5) != c.tag
-                || word(&ctl, 7) != self.principal
-                || word(&ctl, 8) != op as u64
-                || word(&ctl, 9) != body.len() as u64
-                || word(&ctl, 10) != 1
-            {
-                return Err(DENIED);
+        match (&mut self.target, c.grant) {
+            (Destination::Local(t), Issued::Local(g)) => {
+                t.send(&mut self.issuer, g, |s, h| send(s, h, None))
             }
-            let a = service.process(self.owner, c.tag, op, &ctl[96..96 + body.len()])?;
-            a.publish(&mut channel, service.port(c.terminal)?.0, id)?;
-            let cq = channel.completion(0).ok_or(STALE)?;
-            if word(cq, 0) != 1 || word(cq, 1) != 0 || word(cq, 4) != 1 || word(cq, 6) != 1 {
-                return Err(STALE);
+            (Destination::Remote(t), Issued::Remote { h, .. }) => {
+                let out = t.send(&mut self.issuer, h, 0, |s, v| send(s, h, Some(v)))?;
+                self.crossed += 1;
+                Ok(out)
             }
-            let out = Answer {
-                business: word(cq, 2),
-                value: word(cq, 3),
-                len: word(cq, 5) as usize,
-                body: cq[64..].try_into().unwrap(),
-            };
-            channel.ack(1, 1)?;
-            // The shared destination stays open after the one-shot sender retires.
-            let (head,ack,tail,_) = channel.cursors();
-            if (head,ack,tail)!=(1,1,1) {
-                return Err(BUSY);
-            }
-            Ok(out)
-        })
+            _ => Err(DENIED),
+        }
     }
 }

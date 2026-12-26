@@ -21,7 +21,7 @@ impl Manager {
                 }
                 Ok(r[0])
             };
-        call(CHECK, 40, 1, 1, 1, 0, 4)?;
+        call(CHECK, 40, u64::MAX, 1, 1, 0, 4)?;
         let audit = call(ISSUE, 40, 0, 1, 100, 1, 0)?;
         call(CHECK, 40, audit, 1, 2, 0, 2)?;
         call(CHECK, 40, audit, 1, 4, 0, 2)?;

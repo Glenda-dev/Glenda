@@ -182,7 +182,7 @@ pub(super) fn run(
     let backend = if hosted { 3 } else if khi { 2 } else { 1 };
     let mut management = manager::Manager::load(boot, root, ram, tables, backend, image, aux, cpus, execution)?;
     let client = match root.get(b"etc/glenda/chimera.client") {
-        Ok(b"tool-v1\n") => Some((root.get(b"guest.elf")?,ram.take(3*BIG,BIG)?)),
+        Ok(b"tool-v2\n") => Some((root.get(b"guest.elf")?,ram.take(3*BIG,BIG)?)),
         Ok(_) => return Err("invalid management tool policy"),
         Err(_) => None,
     };
@@ -253,7 +253,7 @@ pub(super) fn run(
             "GLENDA:CHIMERA mode={kind:?} cpus={cpus} ram=512MiB pc={entry:#x} x0={arg0:#x} x1={arg1}"
         ));
         if resets == 0 {
-            if let Some((elf,pa))=client { management.tool(boot,elf,pa,tables,false)?; }
+            if let Some((elf,pa))=client { management.tool(boot,elf,pa,tables,0)?; }
             else { management.start()?; }
             LIVE.compare_exchange(0, 7, Ordering::AcqRel, Ordering::Acquire)
                 .map_err(|_| "old Chimera grant")?;
@@ -342,7 +342,7 @@ pub(super) fn run(
                 continue;
             }
         }
-        if let Some((elf,pa))=client { management.tool(boot,elf,pa,tables,true)?; }
+        if let Some((elf,pa))=client { management.tool(boot,elf,pa,tables,1)?; management.tool(boot,elf,pa,tables,2)?; }
         if LIVE.swap(0, Ordering::AcqRel) != 7 || (1..=10).any(authorize) {
             return Err("Chimera device retirement");
         }

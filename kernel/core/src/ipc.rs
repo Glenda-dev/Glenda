@@ -289,6 +289,7 @@ const EMPTY: Request = Request {
 /// A channel borrows this counter exclusively for its lifetime.
 pub struct Channel<'a, const N: usize, const C: usize> {
     sender: &'a mut Space<C>,
+    imported: Option<(u64, u64)>,
     principal: u64,
     oid: u64,
     epoch: u64,
@@ -331,6 +332,7 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
         }
         Ok(Self {
             sender,
+            imported: None,
             principal,
             oid,
             epoch,
@@ -353,6 +355,24 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
             accepting: None,
             last_wait: 0,
         })
+    }
+
+    // Only a fresh channel scoped to one imported SEND may cross the
+    // ordinary partition check. Borrow the proof through reply and Ack.
+    pub(crate) fn bind_import(
+        &mut self,
+        proof: &'a mut crate::cspace::ImportedSend,
+    ) -> Result<(), i64> {
+        if self.capacity != 1
+            || self.head != 0
+            || self.imported.is_some()
+            || self.closed
+            || self.direct_active()
+        {
+            return Err(BUSY);
+        }
+        self.imported = Some(proof.authorize(self.sender, self.principal, self.oid)?);
+        Ok(())
     }
 
     // Protected carrier checks must use the active sender, even while
@@ -421,6 +441,12 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
 
     fn enqueue(&mut self, s: Record, now: u64) -> Result<(), i64> {
         let h = word(&s, 0);
+        if self
+            .imported
+            .is_some_and(|(_, handle)| self.head != 0 || h != handle)
+        {
+            return Err(DENIED);
+        }
         let v = access(self.sender, h, 6, self.oid, SEND)?;
         validate(&s)?;
         let cookie = word(&s, 8);
@@ -576,7 +602,10 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
 
     fn authorize<const D: usize>(&self, r: Receiver<D>, rights: u64) -> Result<(), i64> {
         access(r.space, r.h, 6, self.oid, rights)?;
-        if r.principal == 0 || r.instance == 0 || r.space.partition() != self.sender.partition() {
+        if r.principal == 0
+            || r.instance == 0
+            || r.space.partition() != self.imported.map_or(self.sender.partition(), |v| v.0)
+        {
             return Err(DENIED);
         }
         if rights & RECV != 0 {

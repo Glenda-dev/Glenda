@@ -81,3 +81,33 @@ func TestScopesAndRevocation(t *testing.T) {
 		t.Fatal("shutdown")
 	}
 }
+
+func TestLaunchBeforePreparation(t *testing.T) {
+	var m Manager
+	issue := [32]uint64{Issue, 1, report, 7, 3, 101, 0, uint64(ManagerLaunch), 9, 1}
+	if m.Dispatch(&issue) != Denied {
+		t.Fatal("uninstalled")
+	}
+	w := approval(1, 2)
+	if m.Dispatch(&[32]uint64{Snapshot, 1, report, 0, 0, 1, 7, 1, 1, 1}) != 0 || m.Dispatch(&w) != 0 {
+		t.Fatal("install")
+	}
+	for _, scope := range []Scope{ManagerManage, AccessTerminal, ManagerAudit} {
+		q := issue
+		q[7] = uint64(scope)
+		if m.Dispatch(&q) != Denied {
+			t.Fatal("premature scope")
+		}
+	}
+	if m.Dispatch(&issue) != 0 {
+		t.Fatal("launch")
+	}
+	h := issue[28]
+	if m.Dispatch(&[32]uint64{Authorize, 1, report, 7, 3, 101, h, 1, 2}) != 0 || m.Dispatch(&[32]uint64{StageGrant, 1, report, 7, 3, 101, h, 1, 2, 3}) != Denied {
+		t.Fatal("early grant")
+	}
+	w[0], w[2] = Prepare, launch
+	if m.Dispatch(&w) != 0 || m.Dispatch(&[32]uint64{StageGrant, 1, report, 7, 3, 101, h, 1, 2, 3}) != 0 {
+		t.Fatal("operator stage")
+	}
+}

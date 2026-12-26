@@ -52,26 +52,11 @@ fn code(elf: &[u8]) -> Result<&[u8]> {
     }
     elf.get(65536..65536 + n as usize).ok_or("tool bounds")
 }
-fn names(gna: &mut [u8], manager: u64, access: Option<u64>) {
-    let n = 1 + usize::from(access.is_some());
+fn names(gna: &mut [u8], roles: &[(&[u8], &[u8], u64)]) {
+    let n = roles.len();
     gna[56..64].copy_from_slice(&(n as u64).to_le_bytes());
     let mut offset = 64 + n * 24;
-    for (i, (name, proto, h)) in [
-        (
-            b"manager".as_slice(),
-            b"glenda.chimera.Manager@1.0.0".as_slice(),
-            manager,
-        ),
-        (
-            b"terminal",
-            b"glenda.chimera.Access@1.0.0",
-            access.unwrap_or(0),
-        ),
-    ]
-    .into_iter()
-    .take(n)
-    .enumerate()
-    {
+    for (i, &(name, proto, h)) in roles.iter().enumerate() {
         let mut pos = 64 + i * 24;
         for s in [name, proto] {
             gna[pos..pos + 8]
@@ -91,9 +76,9 @@ impl Manager {
         elf: &[u8],
         pa: u64,
         tables: &mut Tables,
-        audit: bool,
+        role: u8,
     ) -> Result<()> {
-        if self.seq != if audit { 3 } else { 1 } {
+        if self.seq != if role == 0 { 0 } else { 3 } {
             return Err("tool phase");
         }
         let image = code(elf)?;
@@ -126,17 +111,33 @@ impl Manager {
             .map_err(|_| "tool register")?;
         let epoch = u64::from_le_bytes(gna[8..16].try_into().unwrap());
         let principal = n.principal();
-        let mut p = Proxy::new(&n).map_err(|_| "tool proxy")?;
+        let mut p = Proxy::new(&n, role == 1).map_err(|_| "tool proxy")?;
         let mut b = proxy::Binding::new(self, principal, epoch, page(GNA + PAGE, PAGE));
-        let manager = b
-            .initial(&mut p, if audit { 1 } else { 3 })
-            .map_err(|_| "manager grant")?;
-        let terminal = if audit {
-            Some(b.initial(&mut p, 6).map_err(|_| "terminal grant")?)
-        } else {
-            None
+        let label = match role {
+            0 => {
+                let m = b.initial(&mut p, 2).map_err(|_| "manager launch")?;
+                let v = b.directory(&mut p).map_err(|_| "directory grant")?;
+                names(
+                    gna,
+                    &[
+                        (b"manager", b"glenda.chimera.Manager@1.0.0", m),
+                        (b"view", b"glenda.chimera.View@1.0.0", v),
+                    ],
+                );
+                "launch"
+            }
+            1 => {
+                let m = b.initial(&mut p, 1).map_err(|_| "manager audit")?;
+                names(gna, &[(b"manager", b"glenda.chimera.Manager@1.0.0", m)]);
+                "audit"
+            }
+            2 => {
+                let a = b.initial(&mut p, 6).map_err(|_| "terminal grant")?;
+                names(gna, &[(b"terminal", b"glenda.chimera.Access@1.0.0", a)]);
+                "terminal"
+            }
+            _ => return Err("tool identity"),
         };
-        names(gna, manager, terminal);
         machine::publish_code(direct, len);
         tables.withdraw_ram(pa)?;
         let maps = [
@@ -182,7 +183,7 @@ impl Manager {
             ));
             "tool invocation"
         })?;
-        if !b.drained() || b.m.seq != if audit { 3 } else { 2 } {
+        if !b.drained() || b.m.seq != if role == 0 { 2 } else { 3 } {
             return Err("tool unsettled");
         }
         machine::retire_user(root, tables.low);
@@ -208,18 +209,23 @@ impl Manager {
         machine::activate(tables.root, tables.low);
         // SAFETY: all mappings and the native window lease have retired.
         unsafe { core::ptr::write_bytes(direct as *mut u8, 0, (3 * BIG) as usize) }
-        OPEN.store(!audit, Ordering::Release);
-        if audit {
+        if role == 0 {
+            OPEN.store(true, Ordering::Release);
+        }
+        if role == 2 {
+            OPEN.store(false, Ordering::Release);
             CONSOLE.lock().data.fill(0)
         }
         log(format_args!(
-            "GLENDA:TOOL el=0 role={} principal={principal} b2={} d87={} replay={} denied={} console={} retired=1 image={:x}",
-            if audit { "audit" } else { "manage" },
+            "GLENDA:TOOL el=0 role={} principal={principal} b2={} d87={} replay={} denied={} console={} imports={} crossed={} retired=1 image={:x}",
+            label,
             b.count,
             b.grants,
             b.replay,
             b.denied,
             b.bytes,
+            p.imported().0,
+            p.imported().1,
             Sha256::digest(elf)
         ));
         Ok(())

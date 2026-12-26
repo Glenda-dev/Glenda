@@ -231,8 +231,28 @@ func (a *Authority) seal() {
 // accessCommand is private to the supervisor. Issue requires an approved
 // branch. All other operations check the immutable principal and handle.
 func (m *Manager) accessCommand(w *[32]uint64) uint64 {
-	if w[2] != report || m.state < Prepared || m.state >= Stopping {
+	if w[2] != report || m.state >= Stopping {
 		return Denied
+	}
+	// A verified installed plan may expose only Manager.launch before
+	// preparation. Child and device grants still require Prepared.
+	if m.state < Prepared {
+		if m.mode == 0 || m.instance == 0 || m.access.key.Instance == 0 {
+			return Denied
+		}
+		switch w[0] {
+		case Issue:
+			if Scope(w[7]) != ManagerLaunch {
+				return Denied
+			}
+		case Authorize:
+			if Protocol(w[7]) != ProtocolManager || (w[8] != 1 && w[8] != 2 && w[8] != 5) {
+				return Denied
+			}
+		case RevokeGrant:
+		default:
+			return Denied
+		}
 	}
 	for i := 10; i < 28; i++ {
 		if w[i] != 0 {

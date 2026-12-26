@@ -36,9 +36,37 @@ pub struct ImportedSend {
     source: u64,
     dependency: u64,
     local: u64,
+    used: bool,
+    partition: u64,
+    principal: u64,
+    handle: u64,
     view: View,
 }
 impl ImportedSend {
+    pub(crate) fn authorize<const N: usize>(
+        &mut self,
+        s: &Space<N>,
+        principal: u64,
+        oid: u64,
+    ) -> Result<(u64, u64), i64> {
+        if self.used
+            || s.identity() != self.target
+            || self.principal != principal
+            || self.view.oid != oid
+            || self.view != s.lookup(self.handle)?
+            || self.partition == s.partition()
+            || !s
+                .uses
+                .iter()
+                .flatten()
+                .any(|u| u.id == self.local && u.rights == SEND && s.node(u.node).view == self.view)
+        {
+            return Err(DENIED);
+        }
+        self.used = true;
+        Ok((self.partition, self.handle))
+    }
+
     pub fn view(&self) -> View {
         self.view
     }
@@ -295,12 +323,53 @@ impl<const N: usize, const I: usize> ImportDomain<N, I> {
         };
         Ok(ImportedSend {
             issuer: s.identity(),
+            partition: s.partition(),
+            principal: self.authority.ok_or(DENIED)?.1,
+            handle: h,
             target,
             source,
             dependency,
             local,
+            used: false,
             view: d.grant.view,
         })
+    }
+    pub(crate) fn verify<const M: usize>(
+        &self,
+        s: &Space<M>,
+        p: u64,
+        h: u64,
+        branch: u64,
+    ) -> Result<(), i64> {
+        self.owner(s, p)?;
+        let d = self
+            .deliveries
+            .iter()
+            .flatten()
+            .find(|d| d.grant.result() == (h, branch))
+            .ok_or(STALE)?;
+        if d.deadline != 0 && self.now >= d.deadline {
+            return Err(STALE);
+        }
+        self.target.validate(s, d.grant)?;
+        if s.lookup(d.dependency)?.branch != d.branch {
+            return Err(STALE);
+        }
+        Ok(())
+    }
+    /// The closure returns success only after the reply has been consumed.
+    /// Indeterminate failures keep the lease pinned in the isolated domain.
+    pub(crate) fn send<const M: usize, R>(
+        &mut self,
+        s: &mut Space<M>,
+        h: u64,
+        now: u64,
+        f: impl FnOnce(&mut Space<N>, &mut ImportedSend) -> Result<R, i64>,
+    ) -> Result<R, i64> {
+        let mut lease = self.admit(s, self.identity(), h, now)?;
+        let result = f(&mut self.target.space, &mut lease)?;
+        self.complete(s, &lease)?;
+        Ok(result)
     }
     pub fn complete<const M: usize>(
         &mut self,
@@ -369,6 +438,64 @@ mod tests {
     }
     fn give(h: u64) -> Request {
         q(0x403, 1, [2, SEND, 0, h])
+    }
+    #[test]
+    fn remote_take_requires_one_live_send_through_reply_and_ack() {
+        use crate::{
+            invoke::Reply,
+            ipc::{Channel, Receiver},
+        };
+        let (mut s, mut t) = setup();
+        let (permit, _) = t.import(&mut s, P, issue(), 1, 4).unwrap();
+        let (h, _) = t.give(&mut s, P, give(permit), 1).unwrap();
+        let mut lease = t.admit(&mut s, t.identity(), h, 3).unwrap();
+        let mut receiver = Space::<8>::new(1);
+        receiver.install(1, 120, 6, RECV, false).unwrap();
+        let r = Receiver {
+            space: &receiver,
+            h: 1,
+            principal: 18,
+            instance: 9,
+        };
+        let mut replies = 0;
+        let mut ctl = [0; 1024];
+        {
+            let mut c =
+                Channel::<8, 8>::new(&mut t.target.space, P + 1, 120, 1, &mut replies, 1, 9)
+                    .unwrap();
+            assert_eq!(c.bind_import(&mut lease), Err(DENIED));
+            assert_eq!(c.take(r, 1, 0, &mut ctl), Err(DENIED));
+        }
+        let id;
+        {
+            let mut c =
+                Channel::<8, 8>::new(&mut t.target.space, P, 120, 1, &mut replies, 1, 9).unwrap();
+            c.bind_import(&mut lease).unwrap();
+            let mut sq = [0u8; 128];
+            sq[..8].copy_from_slice(&h.to_le_bytes());
+            sq[8] = 1;
+            sq[40] = 2;
+            assert_eq!(c.submit(1, 0, 1, 3, |_| sq), Reply(0, 1, 1));
+            c.take(r, 1, 3, &mut ctl).unwrap();
+            let reply = u64::from_le_bytes(ctl[32..40].try_into().unwrap());
+            assert_eq!(ctl[80], 2);
+            id = s.revoke(P, permit).unwrap();
+            assert_eq!(s.finish(P, id), Err(AGAIN));
+            c.reply(r, reply, 0, 7, 0, None).unwrap();
+            assert!(c.reply(r, reply, 0, 8, 0, None).is_err());
+            assert_eq!(s.finish(P, id), Err(AGAIN));
+            c.ack(1, 1).unwrap();
+            assert_eq!(c.submit(1, 1, 1, 4, |_| sq).0, DENIED);
+        }
+        {
+            let mut c =
+                Channel::<8, 8>::new(&mut t.target.space, P, 120, 2, &mut replies, 1, 9).unwrap();
+            assert_eq!(c.bind_import(&mut lease), Err(DENIED));
+        }
+        assert_eq!(t.admit(&mut s, t.identity(), h, 4).err(), Some(STALE));
+        t.complete(&mut s, &lease).unwrap();
+        s.finish(P, id).unwrap();
+        t.withdraw(&mut s, P, h).unwrap();
     }
     #[test]
     fn authority_tag_branch_and_quota() {
