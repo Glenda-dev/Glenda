@@ -1,5 +1,5 @@
 // Package guest commits and replays a single full-data JBD2 transaction
-// on the verified Alpine ext4 disk. See Entry for the ownership contract.
+// on the supported ext4 disk profile. See Entry for the ownership contract.
 package guest
 
 import "unsafe"
@@ -216,6 +216,11 @@ func dispatch(op uint64, d volume, length uint64) uint64 {
 	}
 	if r := d.validate(); r != 0 {
 		return r
+	}
+	// A clean unmount requires the last reference to every unlinked
+	// inode to have been released by ext4.
+	if op == 2 && d.le(super+232) != 0 {
+		return corrupt
 	}
 	if d.be(d.js+28) != 0 || d.le(super+96)&recoverFlag != 0 {
 		return corrupt

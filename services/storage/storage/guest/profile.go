@@ -32,12 +32,24 @@ func (d volume) softwareChecksum() uint32 {
 func (d volume) validate() uint64 {
 	if d.le(super+56) != 0x1ef53 || uint64(d.le(super+4)) != d.blocks || d.le(super+336) != 0 ||
 		d.le(super+24) != 2 || d.le(super+92) != 0x3c || d.le(super+96)&^recoverFlag != 0x2c2 ||
-		d.le(super+100) != 0x46b || d.le(super+224) != 8 || d.le(super+232) != 0 ||
+		d.le(super+100) != 0x46b || d.le(super+224) != 8 ||
 		uint64(d.le(block+8)) != d.table || d.le(block+40) != 0 {
 		return unsupported
 	}
 	if d.le(super+1020) != d.checksum() {
 		return corrupt
+	}
+	// A mounted checkpoint may contain an open, unlinked inode. Storage
+	// preserves its head across journal replay but never follows the chain.
+	// ext4 validates the complete chain before reclaiming any inode on mount.
+	if head := d.le(super + 232); head != 0 {
+		limit := d.blocks / 4
+		if d.blocks == blocks {
+			limit = blocks
+		}
+		if head < 12 || head > d.le(super) || uint64(head) > limit {
+			return corrupt
+		}
 	}
 	inode := d.table*block + 7*256
 	if d.le(inode+4) != logBlocks*block || d.le(inode+32) != 0x80000 ||
