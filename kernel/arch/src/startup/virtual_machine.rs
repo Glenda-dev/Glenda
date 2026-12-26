@@ -185,13 +185,15 @@ pub(super) fn run(
     let cpus = if khi { 1 } else { 2 };
     let backend = if hosted { 3 } else if khi { 2 } else { 1 };
     let mut management = manager::Manager::load(boot, root, ram, tables, backend, image, aux, cpus, execution)?;
+    let unordered = khi && root.get(b"etc/glenda/chimera.channels") == Ok(b"clients-v2\n");
     let client = match root.get(b"etc/glenda/chimera.client") {
-        Ok(b"tool-v2\n") => Some((root.get(b"guest.elf")?,ram.take(3*BIG,BIG)?)),
+        Ok(b"tool-v2\n") => Some((root.get(b"guest.elf")?,ram.take(if unordered {6*BIG}else{3*BIG},BIG)?)),
         Ok(_) => return Err("invalid management tool policy"),
         Err(_) => None,
     };
     let exports=match root.get(b"etc/glenda/chimera.channels"){
         Ok(b"probe-v1\n") if khi=>true,
+        Ok(b"clients-v2\n") if unordered && client.is_some()=>{channels::enable_disorder();true},
         Ok(b"clients-v1\n") if khi && client.is_some()=>{channels::enable();true},
         Ok(_)=>return Err("invalid channel policy"),
         Err(_)=>false,

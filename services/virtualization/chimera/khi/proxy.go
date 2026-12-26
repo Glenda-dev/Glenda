@@ -2,6 +2,7 @@ package khi
 
 import (
 	"bytes"
+	"slices"
 	"sync"
 
 	m "glenda/services/virtualization/chimera/manager"
@@ -30,6 +31,7 @@ type Proxy struct {
 	sessions  map[uint64]*remote
 	requests  map[uint64]request
 	lastGrant uint64
+	retired   bool
 }
 
 // BindExport transfers exclusive use of a fresh typed channel. No raw
@@ -191,7 +193,6 @@ func (p *Proxy) Collect() (Reply, Status) {
 		return Reply{}, s
 	}
 	q := p.requests[r.Serial]
-	delete(p.requests, r.Serial)
 	u := p.sessions[q.session]
 	if u == nil || !valid(u.scope, q, r) {
 		c := p.channel
@@ -202,6 +203,7 @@ func (p *Proxy) Collect() (Reply, Status) {
 		}
 		return Reply{}, Fault
 	}
+	delete(p.requests, r.Serial)
 	if q.closing {
 		u.done = r.Business == 0
 		return r, OK
@@ -260,10 +262,16 @@ func (p *Proxy) Revoke(token uint64) Status {
 func (p *Proxy) Cleanup() (uint64, Status) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if len(p.requests) > 0 {
-		return 0, Busy
+	if p.retired {
+		return 0, Closed
 	}
+	busy := len(p.requests) > 0
+	// No unconfirmed close can be retried, but it must not obstruct
+	// independent children. Only the root needs every child to drain.
 	for _, root := range []bool{false, true} {
+		if root && busy {
+			return 0, Busy
+		}
 		for k, u := range p.sessions {
 			if (k == 1) != root || !u.closed || u.done {
 				continue
@@ -273,8 +281,16 @@ func (p *Proxy) Cleanup() (uint64, Status) {
 				u.done = true
 				continue
 			}
-			if u.closing {
-				return 0, Busy
+			occupied := u.closing
+			for _, q := range p.requests {
+				if q.session == k {
+					occupied = true
+					break
+				}
+			}
+			if occupied {
+				busy = true
+				continue
 			}
 			id, s := p.channel.submit(Call{Session: k, Method: op}, true, true)
 			if s == OK {
@@ -285,4 +301,39 @@ func (p *Proxy) Cleanup() (uint64, Status) {
 		}
 	}
 	return 0, OK
+}
+
+// Retire relinquishes the old pins only after the device owner's successful
+// drain. Return the exact unsettled serials once as UNKNOWN. A timeout,
+// isolated backend, admission fence or a lost close receipt is insufficient.
+func (p *Proxy) Retire() ([]uint64, Status) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.retired {
+		return nil, Stale
+	}
+	c := p.channel
+	h := c.host
+	h.mu.Lock()
+	d := h.devices[c.id-1]
+	if d.gen == c.gen && d.state != removed {
+		h.mu.Unlock()
+		return nil, Busy
+	}
+	c.memory = nil
+	c.calls = nil
+	c.tokens = nil
+	h.mu.Unlock()
+	abandoned := make([]uint64, 0, len(p.requests))
+	for seq := range p.requests {
+		abandoned = append(abandoned, seq)
+	}
+	slices.Sort(abandoned)
+	p.requests = nil
+	p.sessions = nil
+	p.retired = true
+	if len(abandoned) > 0 {
+		return abandoned, Unknown
+	}
+	return nil, OK
 }

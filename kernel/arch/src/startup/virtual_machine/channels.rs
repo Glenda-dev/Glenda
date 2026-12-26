@@ -202,7 +202,8 @@ pub(super) fn finish() -> Result<()> {
     Ok(())
 }
 
-// One direction is outstanding on this approved, ordered guest workload.
+// Each transfer is a single chain. The second contract allows two
+// outstanding session requests in this bounded workload.
 // All bytes are copied. The gate cannot schedule Native or retain caller RAM.
 use core::sync::atomic::AtomicBool;
 static NATIVE: AtomicBool = AtomicBool::new(false);
@@ -213,11 +214,25 @@ pub(super) fn ready() -> bool {
 pub(super) fn enable() {
     NATIVE.store(true, Ordering::Release)
 }
+static DISORDER: AtomicBool = AtomicBool::new(false);
+pub(super) fn enable_disorder() {
+    DISORDER.store(true, Ordering::Release);
+    enable()
+}
+pub(super) fn disorder() -> bool {
+    DISORDER.load(Ordering::Acquire)
+}
+pub(super) enum Event {
+    Demand,
+    Posted,
+    Reply(usize),
+}
 enum Phase {
+    Posted,
     Empty,
     Demand,
     Request,
-    Await,
+
     Reply,
 }
 struct Wire {
@@ -226,6 +241,8 @@ struct Wire {
     n: usize,
     data: [u8; 4224],
     frames: usize,
+    outstanding: u64,
+    serial: u64,
 }
 static WIRE: Mutex<Wire> = Mutex::new(Wire {
     phase: Phase::Empty,
@@ -233,6 +250,8 @@ static WIRE: Mutex<Wire> = Mutex::new(Wire {
     n: 0,
     data: [0; 4224],
     frames: 0,
+    outstanding: 0,
+    serial: 0,
 });
 impl Wire {
     fn transfer(&mut self, op: u64, key: u64, b: &mut [u8]) -> u64 {
@@ -241,7 +260,13 @@ impl Wire {
             return BAD;
         }
         match (op, &self.phase) {
-            (11, Phase::Empty) => {
+            (11, Phase::Empty)
+                if self.outstanding == 0
+                    || (self.id == 5
+                        && disorder()
+                        && self.outstanding == 2
+                        && self.serial == 1) =>
+            {
                 self.phase = Phase::Demand;
                 PENDING.store(true, Ordering::Release);
                 0
@@ -249,10 +274,26 @@ impl Wire {
             (11, Phase::Demand) => 0,
             (11, Phase::Request) if b.len() >= self.n => {
                 b[..self.n].copy_from_slice(&self.data[..self.n]);
-                self.phase = Phase::Await;
+                self.outstanding |= 1 << self.serial;
+                self.phase = Phase::Empty;
+                if self.id == 5 && disorder() && self.serial == 2 {
+                    self.phase = Phase::Posted;
+                    PENDING.store(true, Ordering::Release);
+                }
                 self.n as u64
             }
-            (12, Phase::Await) if !b.is_empty() && b.len() <= self.data.len() => {
+            (12, Phase::Empty) if !b.is_empty() && b.len() <= self.data.len() => {
+                let serial = if self.id == 4 {
+                    1
+                } else if b.len() >= 64 {
+                    u64_at(b, 16)
+                } else {
+                    return BAD;
+                };
+                if serial >= 64 || self.outstanding & (1 << serial) == 0 {
+                    return BAD;
+                }
+                self.outstanding &= !(1 << serial);
                 self.data[..b.len()].copy_from_slice(b);
                 self.n = b.len();
                 self.phase = Phase::Reply;
@@ -264,26 +305,38 @@ impl Wire {
         }
     }
     fn finish(&self) -> Result<()> {
-        if self.id != 7 || !matches!(self.phase, Phase::Empty) || self.frames != 6 || ready() {
+        if self.id != 7
+            || !matches!(self.phase, Phase::Empty)
+            || self.outstanding != 0
+            || self.frames != if disorder() { 8 } else { 6 }
+            || ready()
+        {
             return Err("unfinished native channels");
         }
-        log(format_args!(
-            "GLENDA:KHR1 clients=3 frames=5 tunnel=1 closed=2"
-        ));
+        if disorder() {
+            log(format_args!(
+                "GLENDA:KHR1 clients=4 frames=7 tunnel=1 closed=3"
+            ))
+        } else {
+            log(format_args!(
+                "GLENDA:KHR1 clients=3 frames=5 tunnel=1 closed=2"
+            ))
+        }
         Ok(())
     }
 }
-pub(super) fn poll(b: &mut [u8; 4224]) -> Result<(u64, usize)> {
+pub(super) fn poll(b: &mut [u8; 4224]) -> Result<(u64, Event)> {
     let mut w = WIRE.lock();
     if !PENDING.swap(false, Ordering::AcqRel) {
         return Err("channel idle");
     }
     let n = match w.phase {
-        Phase::Demand => 0,
+        Phase::Demand => Event::Demand,
+        Phase::Posted => Event::Posted,
         Phase::Reply => {
             let n = w.n;
             b[..n].copy_from_slice(&w.data[..n]);
-            n
+            Event::Reply(n)
         }
         _ => return Err("channel phase"),
     };
@@ -295,6 +348,17 @@ pub(super) fn send(id: u64, b: &[u8]) -> core::result::Result<(), i64> {
     if !matches!(w.phase, Phase::Empty) || w.id != id || b.is_empty() || b.len() > w.data.len() {
         return Err(-5);
     }
+    let serial = if id == 4 {
+        1
+    } else if b.len() >= 64 {
+        u64_at(b, 16)
+    } else {
+        return Err(-5);
+    };
+    if serial >= 64 || serial != w.serial + 1 || w.outstanding.count_ones() >= 2 {
+        return Err(-5);
+    }
+    w.serial = serial;
     w.n = b.len();
     w.data[..b.len()].copy_from_slice(b);
     w.phase = Phase::Request;
@@ -305,6 +369,10 @@ pub(super) fn advance(id: u64) -> Result<()> {
     if !matches!(w.phase, Phase::Empty) || w.id != id {
         return Err("channel advance");
     }
+    if w.outstanding != 0 {
+        return Err("unfinished channel requests");
+    }
+    w.serial = 0;
     w.data.fill(0);
     w.id += 1;
     Ok(())

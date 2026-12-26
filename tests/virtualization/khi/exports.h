@@ -3,6 +3,13 @@ static struct export_binding ports[3];
 static struct khr_frame *agent_request, *agent_reply;
 static unsigned which, stage, tries, bytes;
 static int ran_program;
+#ifdef KHI_DISORDER
+// Request 1 remains private while the second session is delivered and
+// cleaned up. Only the actual guest controls the completion order.
+static struct export_binding other;
+static uint8_t first_reply[80];
+static int reordered;
+#endif
 
 // The statically linked guest command takes exactly one argument. All
 // output goes through its bounded stream. No host interpreter participates.
@@ -98,9 +105,41 @@ static int drive_exports(uint64_t *frame) {
       put_bytes((uint8_t *)r, q, bytes);
       port->state = EX_CLOSED;
     } else {
-      int action = export_request(port, id, q, bytes, r);
+      struct export_binding *target = port;
+#ifdef KHI_DISORDER
+      if (id == 5) {
+        if (bytes < 64 || q->serial != seq)
+          return -104;
+        if (seq == 2 || seq == 3)
+          target = &other;
+      }
+#endif
+      int action = export_request(target, id, q, bytes, r);
       if (action < 0)
         return -91;
+#ifdef KHI_DISORDER
+      if (id == 5) {
+        if (seq == 1) {
+          if (r->business || r->values != 16 || r->token <= 1 || r->output)
+            return -105;
+          put_bytes(first_reply, r, sizeof(first_reply));
+          other.generation = gen;
+          other.token_index = 1;
+          other.last = 1;
+          stage = 7;
+          return direct(frame, KHI_YIELD, 0, 0, 0, 0);
+        }
+        if (seq == 2 && (r->business || r->values != 16 ||
+                         other.epoch == port->epoch || other.file == port->file))
+          return -106;
+        if (seq == 3 && (r->business || other.state != EX_CLOSED ||
+                         port->state != EX_FILE || q->session != other.file))
+          return -107;
+        if (seq == 4 && (!reordered || other.state != EX_CLOSED ||
+                         q->session != port->file))
+          return -108;
+      }
+#endif
       if (action == EX_DEFERRED) {
         agent_request = q;
         agent_reply = r;
@@ -141,6 +180,16 @@ static int drive_exports(uint64_t *frame) {
     }
     if (((uint32_t *)tx)[2 + 2 * ((seq - 1) & 7)])
       return -97;
+#ifdef KHI_DISORDER
+    if (id == 5 && seq == 2) {
+      if (reordered || other.state != EX_CLOSED || port->state != EX_FILE)
+        return -109;
+      reordered = 1;
+      put_bytes((uint8_t *)r, first_reply, sizeof(first_reply));
+      stage = 9;
+      return console(frame, LABEL "KHR1 replies 2 3 1 revoked file closed\n");
+    }
+#endif
     if (port->state != EX_CLOSED) {
       stage = 7;
       return direct(frame, KHI_YIELD, 0, 0, 0, 0);

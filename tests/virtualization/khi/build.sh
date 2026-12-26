@@ -7,6 +7,12 @@ mkdir -p "$out"
 cd "$(dirname "$0")/../../.."
 flags=(--target=aarch64-none-elf -ffreestanding -fno-stack-protector -mgeneral-regs-only -ffixed-x18
        -fno-unwind-tables -fpie -fvisibility=hidden -Os -Wall -Wextra -Werror -Iruntime/khi)
+case ${KHI_DISORDER:-0} in
+    0) ;;
+    1) [[ ${KHI_CHANNELS:-0} == 1 ]] || { echo 'KHI_DISORDER requires KHI_CHANNELS=1' >&2; exit 1; }
+       flags+=(-DKHI_DISORDER) ;;
+    *) echo 'KHI_DISORDER must be 0 or 1' >&2; exit 1 ;;
+esac
 case ${KHI_CHANNELS:-0} in
     0) ;;
     1) flags+=(-DKHI_CHANNELS -fno-strict-aliasing) ;;

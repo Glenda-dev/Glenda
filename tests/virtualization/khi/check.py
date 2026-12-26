@@ -222,6 +222,22 @@ def export_clients(output, tools, enabled):
     return results
 
 
+def disconnect_proof(output, owners, enabled):
+    marks = [b"GLENDA:EXPORT_CUT ",b"GLENDA:EXPORT_DRAIN ",b"KHR1 replies 2 3 1 revoked file closed"]
+    if any(output.count(mark) != int(enabled) for mark in marks):
+        raise RuntimeError("missing or unexpected disconnect probe")
+    if not enabled:
+        return None
+    cut = re.search(rb"GLENDA:EXPORT_CUT el=0 principal=([1-9]\d*) pending=2 posted=2 revoked=1 send_drained=2 roots_retired=1\r?$",output,re.M)
+    close = re.search(rb"GLENDA:EXPORT_DRAIN principal=([1-9]\d*) disposition=closed published=0 retry=0 serial=3\r?$",output,re.M)
+    if not cut or not close or cut[1]!=close[1] or len(owners)!=6 or int(cut[1]) in {v["principal"] for v in owners}:
+        raise RuntimeError("invalid disconnect identity or cleanup")
+    if not (0<=output.find(b"GLENDA:EXPORT el=0 slot=4 ")<cut.start()<close.start()<output.find(marks[2])<
+            output.find(b"GLENDA:EXPORT el=0 slot=5 ")):
+        raise RuntimeError("incorrect completion order")
+    return dict(principal=int(cut[1]), outstanding=2, order=[2,3,1], late_grant="closed", retries=0)
+
+
 def clients(output, image):
     """Bind three independent Native clients to one signed image."""
     if output.count(b"GLENDA:TOOL ") != (3 if image else 0):
@@ -284,6 +300,7 @@ def main():
     parser.add_argument("--access-probe", action="store_true")
     parser.add_argument("--channels", action="store_true")
     parser.add_argument("--native-exports", action="store_true")
+    parser.add_argument("--disorder", action="store_true")
     parser.add_argument("--tool", action="store_true")
     parser.add_argument("--placement", choices=("kernel", "user", "both"), default="kernel")
     parser.add_argument("--offline", action="store_true")
@@ -338,10 +355,13 @@ def main():
         policy.parent.mkdir(parents=True)
         if any(image.get("exports", False) is not args.channels for image in images.values()):
             parser.error("build both carriers with KHI_CHANNELS=1 exactly when --channels is selected")
+        if (args.disorder and not args.native_exports or
+                any(i.get("disorder", False) is not args.disorder for i in images.values())):
+            parser.error("--disorder requires --native-exports and matching KHI_DISORDER=1 payloads")
         if args.native_exports and not (args.channels and args.tool):
             parser.error("--native-exports requires --channels --tool")
         if args.channels:
-            (policy.parent/"chimera.channels").write_text("clients-v1\n" if args.native_exports else "probe-v1\n")
+            (policy.parent/"chimera.channels").write_text("clients-v2\n" if args.disorder else "clients-v1\n" if args.native_exports else "probe-v1\n")
         if args.tool:
             subprocess.run([str(Path(__file__).resolve().parent.parent/"tool/build.sh"),str(root/"guest.elf")],check=True)
             (policy.parent/"chimera.client").write_text("tool-v2\n")
@@ -375,6 +395,8 @@ def main():
                     channel = b"GLENDA:KHR1 transport frames=5 tunnel=1 blocked=1 file=19 agent=20 closed=2"
                     if args.native_exports:
                         channel = b"GLENDA:KHR1 clients=3 frames=5 tunnel=1 closed=2"
+                    if args.disorder:
+                        channel = b"GLENDA:KHR1 clients=4 frames=7 tunnel=1 closed=3"
                     guest_done = b"KHI tunnel echoed KHR1 file closed program 1 exited"
                     if (data.count(channel)!=int(args.channels) or data.count(guest_done)!=int(args.channels)
                             or args.channels and data.index(guest_done)>data.index(channel)):
@@ -382,6 +404,7 @@ def main():
                     proof["channels"] = args.channels
                     proof["clients"] = clients(data, (root/"guest.elf").read_bytes() if args.tool else None)
                     proof["exports"] = export_clients(data, proof["clients"], args.native_exports)
+                    proof["disorder"] = disconnect_proof(data,proof["clients"]+proof["exports"],args.disorder)
                     probe = b"GLENDA:RESOURCE virtual_volume=1 owners=2 versions=4 conflict=3 blocked=2 late=2 view=alive"
                     if data.count(probe)!=int(args.resource_probe):
                         raise RuntimeError("unexpected resource probe count")

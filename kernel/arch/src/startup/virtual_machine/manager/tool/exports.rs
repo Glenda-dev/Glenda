@@ -2,6 +2,7 @@
 //! No manager call, borrowed space or hardware permit survives the hand-off.
 use super::*;
 use glenda_core::carrier::user_module::tool::{Client, FilePort, Flight, Port, Route};
+mod disconnect;
 mod packet;
 use packet::Expected;
 
@@ -338,8 +339,9 @@ impl Active {
         elf: &[u8],
         pa: u64,
         tables: &mut Tables,
+        reuse: bool,
     ) -> Result<Self> {
-        let (mapping, app) = Mapping::load(boot, elf, pa, tables, true)?;
+        let (mapping, app) = Mapping::load(boot, elf, pa, tables, reuse)?;
         let principal = app.principal();
         // SAFETY: newly allocated private GNA1 before RX publication.
         let gna = unsafe {
@@ -447,11 +449,22 @@ impl Manager {
             return Err("channel outside running phase");
         }
         let mut b = [0; 4224];
-        let (id, n) = channels::poll(&mut b)?;
+        let (id, event) = channels::poll(&mut b)?;
         let (elf, pa) = client.ok_or("missing export tool")?;
+        if channels::disorder()
+            && id == 5
+            && disconnect::handle(self, boot, elf, pa, tables, &event, &b)?
+        {
+            return Ok(());
+        }
+        let n = match event {
+            channels::Event::Demand => 0,
+            channels::Event::Reply(n) => n,
+            channels::Event::Posted => return Err("unowned posted request"),
+        };
         let active = ACTIVE.lock().take();
         let mut a = match active {
-            None if n == 0 => Active::start(self, id, boot, elf, pa, tables)?,
+            None if n == 0 => Active::start(self, id, boot, elf, pa, tables, true)?,
             Some(a) if n != 0 && a.session.id == id && a.app.waiting() => a,
             _ => return Err("unmatched export"),
         };
@@ -475,6 +488,9 @@ impl Manager {
         }
         let mut s = a.session;
         if id == 5 {
+            if channels::disorder() {
+                disconnect::finished()?;
+            }
             s.close(self, 0).map_err(|_| "file root")?;
             s.file
                 .take()

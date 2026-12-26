@@ -14,7 +14,7 @@ struct khr_frame {
 };
 _Static_assert(offsetof(struct khr_frame, body) == 64, "KHR1 layout");
 struct export_binding {
-  uint64_t generation, last, file, epoch, serial;
+  uint64_t generation, last, file, epoch, serial, token_index;
   uint32_t state;
 };
 enum { EX_NEW, EX_FILE, EX_AGENT, EX_CLOSED };
@@ -66,7 +66,9 @@ static int export_request(struct export_binding *port, unsigned id,
       port->state = EX_FILE;
       port->epoch = u[0];
       port->serial = u[1];
-      port->file = port->generation + 1;
+      if (port->token_index >= UINT64_MAX - port->generation)
+        return -2;
+      port->file = port->generation + port->token_index + 1;
       r->values = 16;
       put_bytes(r->body, q->body, 16);
       r->token = port->file;
