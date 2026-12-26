@@ -26,12 +26,17 @@ CASES = ("journal", "install", "blocks", "inodes")
 DB = "/var/lib/dpkg/status"
 STATUS = "dpkg-query -W -f='${Status} ${Version}\\n' hello"
 CHUNK = 1 << 20
+ZERO = bytes(CHUNK)
 
 
 class DebianGuest(c.Guest):
-    def expect(self, marker, *args, **kwargs):
+    def expect(self, marker, timeout=90, **kwargs):
         # Alpine ash prints '/ # ', Debian dash prints '# '.
-        return super().expect("# " if marker == "/ # " else marker, *args, **kwargs)
+        if marker == "/ # ":
+            marker = "# "
+        if marker == "# ":
+            timeout = max(timeout, 360 if self.disk.stat().st_size >= 1 << 30 else 240)
+        return super().expect(marker, timeout, **kwargs)
 
 
 def kernel(args, path):
@@ -69,8 +74,12 @@ def snapshot(args, disk, out, name):
                     block = decoder.decompress(data.read(n), CHUNK+1)
                     require(decoder.eof and not decoder.unused_data, "invalid compressed record")
                 require(len(block)==CHUNK, "truncated disk block")
-                dst.write(block)
+                if block == ZERO:
+                    dst.seek(CHUNK, os.SEEK_CUR)
+                else:
+                    dst.write(block)
             require(not data.read(1), "unexpected delta trailer")
+            dst.truncate(size)
     else:
         with args.disk.open("rb") as src, disk.open("rb") as current, delta.open("xb") as data:
             for _ in range(size//CHUNK):
@@ -107,11 +116,10 @@ def seed(disk, case):
         sp.run(["debugfs", "-w", "-f", "-", disk], input=("\n".join(lines)+"\n").encode(),
                stdout=sp.DEVNULL, stderr=sp.PIPE, check=True)
     elif case == "blocks":
-        with tempfile.NamedTemporaryFile(dir=disk.parent) as padding:
-            for _ in range(free["blocks"]-16):
-                padding.write(b'x'*4096)
-            padding.flush()
-            c.debug(disk, "write "+Path(padding.name).name+" /var/tmp/padding", True)
+        # Reserve unwritten extents in ext4. No multi-GiB padding file on the host.
+        require(free["blocks"] > 16, "insufficient free blocks")
+        c.debug(disk, "write /dev/null /var/tmp/padding", True)
+        c.debug(disk, f'fallocate /var/tmp/padding 0 {free["blocks"]-17}', True)
     if case in ("inodes","blocks"):
         require(0 < resources(disk)[case] <= 16, "bad exhaustion fixture")
 
@@ -142,6 +150,21 @@ def reboot(case, token, info, database):
     yield "sync", "sync", None, 0
 
 
+def verify_launch(folder, arch, size, breakpoint):
+    launch = c.read(folder/"launch.json")
+    cmd = launch["command"]
+    variables = [x for x in cmd if x.startswith("if=pflash,format=raw,file=")]
+    require(launch["arch"] == arch and launch["uefi"] == media.PLATFORMS[arch][1]
+            and Path(cmd[0]).name == "qemu-system-"+arch
+            and len(variables) == 1 and variables[0].endswith("/"+arch+"-vars.fd")
+            and cmd.count("-m") == 1 and cmd[cmd.index("-m")+1] == str(c.memory_mib(size))
+            and cmd.count("-S") == cmd.count("-gdb") == int(breakpoint),
+            "unexpected firmware, RAM or debugger")
+    if breakpoint:
+        require(re.fullmatch(r"unix:/tmp/[^/]+/gdb,server=on,wait=off", cmd[cmd.index("-gdb")+1]),
+                "expected a private QEMU debugger socket")
+
+
 def verify_cut(args, report, folder):
     raw = (folder/"serial.log").read_bytes()
     rows = c.read(folder/"input.json")
@@ -149,9 +172,8 @@ def verify_cut(args, report, folder):
     cmd = launch["command"]
     require([x for x in cmd if x.startswith("name=opt/glenda/cmdline,")] ==
             ["name=opt/glenda/cmdline,string="+c.cmdline("A",False)]
-            and cmd.count("-m")==1 and cmd[cmd.index("-m")+1]=="2048"
             and not any("snapshot=on" in x for x in cmd)
-            and b"GLENDA:ROOT_DEVICE bytes=268435456" in raw
+            and f"GLENDA:ROOT_DEVICE bytes={args.disk.stat().st_size}\n".encode() in c.clean(raw)
             and b"pid=1 kind=0 path=/bin/sh " in raw
             and b"GLENDA:JOURNAL status=0" in raw
             and b"GLENDA:MOUNT root=2" in raw, "unexpected power loss boot")
@@ -231,7 +253,8 @@ def pressure(args,disk,report):
 def run(args):
     os.umask(0o077)
     info = c.validate(args.arch,args.disk,True)
-    require(args.disk.stat().st_size==256*CHUNK, "requires a 256 MiB test volume")
+    size = args.disk.stat().st_size
+    c.memory_mib(size)
     out, case = args.output, args.case
     if not args.replay:
         out.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -274,6 +297,7 @@ def run(args):
             report["attempt"] = verify_cut(args,report,out/"A")
         else:
             pressure(args,disk,report)
+        verify_launch(out/"A", args.arch, size, case=="journal")
         commands = list(reboot(case,token,info,database))
         if not args.replay:
             print("restart",case)
@@ -283,6 +307,7 @@ def run(args):
                 g.send("exit 0")
                 g.finish(timeout=300)
             c.check_fs(disk,out/"final.fsck")
+        verify_launch(out/"B", args.arch, size, False)
         report["final"] = snapshot(args,disk,out,"final")
         c.verify_fs((out/"final.fsck").read_bytes())
         report["after"] = recovery.inspect(disk)

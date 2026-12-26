@@ -1,6 +1,6 @@
 # Debian 故障与同盘恢复
 
-适用于 256 MiB 的 Debian 13 已配置服务卷，预装 dpkg、Python 3、Debian 归档中的未安装 hello.deb。必须使用可信制卷清单。运行时只操作 `/tmp` 下 0700 临时目录中的 0600 私有副本。测试不替换原卷，不修改发布选择，不保留完整虚拟盘。每案两次启动均为单核、2 GiB、`glenda.log=audit init=/bin/sh`，两次之间不会从宿主修复或改写来宾盘。
+适用于 AMD64、ARM64 和 RV64 的 Debian 13 已配置服务卷，预装 dpkg、Python 3、Debian 归档中的未安装 hello.deb。必须使用可信制卷清单。运行时只操作 `/tmp` 下 0700 临时目录中的 0600 私有副本。测试不替换原卷，不修改发布选择，不保留完整虚拟盘。每案两次启动均为单核，使用 `glenda.log=audit init=/bin/sh`，两次之间不会从宿主修复或改写来宾盘。
 
 | 案例 | 对照 Alpine | Debian 触发方式 | 复核要求 |
 | --- | --- | --- | --- |
@@ -13,20 +13,23 @@
 
 ## 运行与回放
 
-宿主需要 Debian 基础回归的依赖，以及 mtools、GNU nm 和支持目标架构的 GDB。每轮只启动一台虚拟机。至少为临时盘、压缩和 QEMU 保留足够内存。以下示例使用已有的 AMD64 小卷，4 GiB 及 512 MiB 卷不适用。
+宿主需要 Debian 基础回归的依赖，以及 mtools、GNU nm 和支持目标架构的 GDB。每轮只启动一台虚拟机。与常规 check.py 一致，256 MiB、512 MiB、1 GiB、2 GiB 和 4 GiB 卷对应 2、3、4、8 和 10 GiB 来宾内存。另为宿主、临时盘和固件保留空间。固件变量盘按架构复制到本次私有目录，退出后删除。journal 案例仅通过临时目录内的 Unix 套接字连接 QEMU 的 GDB 接口。
+
+以下示例使用已配置卷，arch 可替换为 aarch64 或 riscv64。历史 256 MiB 记录回放必须继续指定原始服务卷。
 
 ```sh
 set -eu
+arch=x86_64
 for case in journal install blocks inodes; do
-    set -- x86_64 "$case" --disk target/debian/services/x86_64/system.ext4 \
-        --image target/selfhost-dev/cmd40q13 --output "target/reports/debian-faults/$case"
+    set -- "$arch" "$case" --disk "target/debian/accepted/$arch/system.ext4" \
+        --image target/selfhost-dev/cmd40q13 --output "target/reports/debian-faults/$arch/$case"
     python3 -Bu tests/debian/faults.py "$@"
     python3 -B tests/debian/faults.py "$@" --replay
 done
 python3 -B -m unittest discover -s tests/debian
 ```
 
-输出路径必须是新目录。每个目录中的三个 delta 文件仅记录与原卷不同的压缩块，保留在可信私有目录内，不能作为启动盘或发布物。回放时以原卷和差量在临时目录分别重建启动前、首次停止后和最终卷，逐个核对盘摘要，对干净卷重新执行只读 fsck。原始串口、输入偏移、带标签的退出码、启动记录、GDB 记录和重建后的日志区共同决定结果，不启动 QEMU。回放仍需相同的原卷、镜像及其清单。
+输出路径必须是新目录。块耗尽使用 debugfs fallocate 分配未写入的 ext4 区段，不在宿主写满填充文件。回放对全零块保留稀疏区。4 GiB 卷的散列和 inode 填充仍会增加时间。每个目录中的三个 delta 文件仅记录与原卷不同的压缩块，保留在可信私有目录内，不能作为启动盘或发布物。回放时以原卷和差量在临时目录分别重建启动前、首次停止后和最终卷，逐个核对盘摘要，对干净卷重新执行只读 fsck。原始串口、输入偏移、带标签的退出码、启动记录、GDB 记录和重建后的日志区共同决定结果，不启动 QEMU。回放仍需相同的原卷、镜像及其清单。
 
 ## 边界
 
