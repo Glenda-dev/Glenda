@@ -40,11 +40,15 @@ type Config struct {
 	Command       func(context.Context, Peer, uint8, Frame) ([]byte, int32)
 	MemberOp      func() (Op, error)
 	Authorize     func(Peer, Frame, Transfer) bool
-	MaxTransfers  int
-	MaxStaging    uint64
-	Credits       Credits
-	RCDevice      RCDevice
-	Registry      *Registry
+	// SealDigest optionally binds an incoming transfer to bytes already
+	// approved at the recipient. It runs after authorization, before any
+	// staging lock is held. A zero digest means no additional check.
+	SealDigest   func(Peer, Frame, Transfer) [32]byte
+	MaxTransfers int
+	MaxStaging   uint64
+	Credits      Credits
+	RCDevice     RCDevice
+	Registry     *Registry
 }
 
 // RCDevice must verify the configured trusted domain, peer, CM private

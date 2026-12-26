@@ -3,6 +3,7 @@ package portal
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"slices"
 	"testing"
@@ -91,6 +92,50 @@ func bulkConfig(c *Config) {
 	c.Command = func(_ context.Context, _ Peer, _ uint8, f Frame) ([]byte, int32) { return f.Body, 0 }
 	c.MemberOp = func() (Op, error) { return Op{c.Self.Boot, 99}, nil }
 }
+func TestPreapprovedSeal(t *testing.T) {
+	a, b := configs(t)
+	bulkConfig(&a)
+	bulkConfig(&b)
+	approved := bytes.Repeat([]byte("control"), 5000)
+	want := sha256.Sum256(approved)
+	b.SealDigest = func(Peer, Frame, Transfer) [32]byte { return want }
+	b.MaxStaging = uint64(len(approved))
+	x, y, e := pair(t, a, b)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer x.Close()
+	defer y.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	f := Frame{Op: Op{8, 1}, Kind: Control, Internal: true, Method: 73, Remaining: Unlimited}
+	req := Transfer{Purpose: 4, Mode: 1, Bytes: uint64(len(approved)), Context: ID{3, 7}}
+	wrong := bytes.Clone(approved)
+	wrong[len(wrong)-1]++
+	token, err := x.Copy(ctx, f, req, wrong)
+	if err != RemoteError(-5) || !token.Valid() {
+		t.Fatal(token, err)
+	}
+	if _, err := y.Take(token, f, req); err != ErrDenied {
+		t.Fatal(err)
+	}
+	if phase, _, err := x.Status(ctx, f, BusinessLane, token); err != nil || phase != 4 {
+		t.Fatal(phase, err)
+	}
+	f.Op.Serial++
+	token, err = x.Copy(ctx, f, req, approved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := y.Take(token, f, req)
+	if err != nil || !bytes.Equal(data, approved) {
+		t.Fatal(err)
+	}
+	if err := y.Finish(token); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestBulkCommands(t *testing.T) {
 	a, b := configs(t)
 	bulkConfig(&a)

@@ -3,6 +3,7 @@ package portal
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"sync"
@@ -57,6 +58,7 @@ func getToken(b []byte) Token    { return Token{le.Uint64(b), le.Uint64(b[8:])} 
 
 type reservation struct {
 	request  Transfer
+	expected [32]byte
 	sid      uint64
 	op       Op
 	internal bool
@@ -106,13 +108,17 @@ func (a *Association) bulk(lane uint8, f Frame) ([]byte, int32) {
 		if a.cfg.Authorize == nil || !a.cfg.Authorize(a.Peer(), f, req) {
 			return nil, -5
 		}
+		var expected [32]byte
+		if check := a.cfg.SealDigest; check != nil {
+			expected = check(a.Peer(), f, req)
+		}
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		reply := make([]byte, 16)
 		for i := range r.slots {
 			s := &r.slots[i]
 			if s.sid == f.SID && s.op == f.Op && s.request.Purpose == req.Purpose && s.request.Index == req.Index && s.request.Context == req.Context {
-				if req != s.request || s.internal != f.Internal || source != s.source {
+				if req != s.request || s.internal != f.Internal || source != s.source || expected != s.expected {
 					return nil, Conflict
 				}
 				if s.phase == 5 {
@@ -144,7 +150,7 @@ func (a *Association) bulk(lane uint8, f Frame) ([]byte, int32) {
 				r.generation = le.Uint64(nonce[:])
 			}
 		}
-		s := reservation{request: req, sid: f.SID, op: f.Op, internal: f.Internal, phase: 1, source: source}
+		s := reservation{request: req, expected: expected, sid: f.SID, op: f.Op, internal: f.Internal, phase: 1, source: source}
 		if req.Mode == 2 {
 			target, e := d.ExposeWrite(int(req.Bytes))
 			if e != nil {
@@ -217,6 +223,10 @@ func (a *Association) bulk(lane uint8, f Frame) ([]byte, int32) {
 			return nil, -11
 		}
 		if s.phase == 1 {
+			if s.expected != ([32]byte{}) && sha256.Sum256(s.data) != s.expected {
+				r.drop(s)
+				return nil, -5
+			}
 			s.phase = 2
 		}
 		if s.phase != 2 {
