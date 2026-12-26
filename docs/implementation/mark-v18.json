@@ -1,0 +1,254 @@
+{
+  "version": 18,
+  "base": "2280a1ca41dda154be524db7b4169f1fd8e3e049",
+  "sources": {
+    "kernel/arch/src/leaf/receive.rs": "a24cb8b83d86c05293d33f3471ac4201cfd2d0afcead3331b258ee6a10afdf52",
+    "kernel/arch/src/leaf/receive/mark.rs": "d77f7cd94b3203d49e1b854d1ac0c99fd90ad23d2dcf576d5655424230b5ee5e",
+    "runtime/go/src/heap.rs": "c1bff5aac8b0b0b559395b5cd9607edb34409a7c3351a0e0fe227452d200bda0",
+    "runtime/go/src/heap/mark.rs": "282d1dff5be777e4b82a311ca4723220a0de98b9054f280381b4b3e3ac4c8609",
+    "tests/boot/go_runtime.py": "d773cf9639aeb66ad28b38b6bedd8d129c3e9f7162137e032cece70cb7f4c6f5",
+    "tests/boot/test_go_chain.py": "50f0515bd0b717cdb30b929bfa19c86ae937c20ebfe80dbf973dbc4f4040579b",
+    "tests/boot/test_go_runtime.py": "c1bc86b9dd5439309d5246c5a947c725b5be8b763c2db1073f33121b06bb7f9f"
+  },
+  "tools": {
+    "target/host/llgo/36993b18d86e4b77221249972831fdeec2773038.tar.gz": "c9d188d858d0da3d673144287e67a9fb225ee36b66a429f87118722d6abe0a14",
+    "target/host/llgo/llgo.36993b18d86e4b77221249972831fdeec2773038": "842df4bc5de33f7aa5a3b6978cfbb892eb48dfdc81b1820a4a043bca345af822",
+    "target/host/tools/edk2.tar.gz": "3c1eb08dcd7e466cbd36776a40f588bcf9167ee99d77058a7125aebe03ed6d14",
+    "target/host/tools/edk2/BaseTools/Source/C/bin/GenFw": "6828bb56ccb3a8b1e17a8f8458465b43e852eb72b0a9d40f76c16597b724bc7f"
+  },
+  "vcpu": 1,
+  "memory_mib": 2048,
+  "host_cpu": 37,
+  "accelerator": "tcg",
+  "images": {
+    "ordinary": {
+      "disk": "3b9f9e53b26f129630619658ae41e6b8e56c4b8d6b6a44914b2a3fd161111f4b",
+      "esp": "a701c1cccc3e46b19b9a45d540ad1d1e1455b261dd3ffd36a843db2616b70741",
+      "kernel": "2fe628d271b7e830537ac1ff6b811f7cb54934c3862c407f58dd304b7132302c",
+      "index": "ea4e6dbe13e12b9cb281d88ffd53a69be087945443c1f7189d6934596a7828e9"
+    },
+    "go_runtime": {
+      "disk": "cf6bfb088e92d04073126cee9f7fb36a7778ee17ab4b7ac6e508d5333586c5ec",
+      "esp": "2cbd7bf558c0936cea6787a290df0155d527d658e44f4517048b333a6108760a",
+      "kernel": "2fe628d271b7e830537ac1ff6b811f7cb54934c3862c407f58dd304b7132302c",
+      "index": "8e00735172de61ac469879b1e99f9e3930bbad85fe4f57231cd49981a8275203"
+    },
+    "go_chain": {
+      "disk": "00216c34fff2fd790169228f889dab2ec6c3909e47042090524e3b19e71f4bd1",
+      "esp": "c1703fa97e79cc0c2cd0509499071b13dfa254a2f19a7b0257ed3e2f0d2349e3",
+      "kernel": "2fe628d271b7e830537ac1ff6b811f7cb54934c3862c407f58dd304b7132302c",
+      "index": "3c80336702d0a63b02ff67635cdd3af03109d203f70706bcd16ae7c0295441dc"
+    }
+  },
+  "boots": [
+    {
+      "group": "receive",
+      "arch": "aarch64",
+      "serial": "71855c9c173e13b2981e2ee2c340b729b6ede721acb7310d938ef3dc4f6f3eee",
+      "status": "pass",
+      "native_slices": 38,
+      "events": [
+        "GLENDA:NATIVE_ABANDON wait=8 claim=1 roots=0 resume=0",
+        "GLENDA:NATIVE_DISCARD wait=8 reply=1 collect=1 stale=1 resume=0",
+        "GLENDA:NATIVE_SELECT wait=12 winner=send index=1 value=31 result=42",
+        "GLENDA:NATIVE_SELECT wait=14 winner=timer index=2 resume=0",
+        "GLENDA:NATIVE_SELECT wait=16 winner=cancel index=3 resume=0",
+        "GLENDA:NATIVE_SELECT wait=18 winner=buffer index=1 value=37 result=48",
+        "GLENDA:NATIVE_SELECT wait=20 winner=closed index=1 value=0 result=11",
+        "GLENDA:NATIVE_SELECTED registrations=20 wakes=5 resumed=3 retired=2 roots=0 stale=denied",
+        "GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=3 reply=3 collect=4 cancel=1 abandon=1 pins=0",
+        "GLENDA:GO_MARK generation=1 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=2 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=3 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=4 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=5 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=6 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=7 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=8 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=9 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=10 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=11 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=12 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=13 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=14 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=15 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=16 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2"
+      ],
+      "approved": 1,
+      "mark_cycles": 16,
+      "max_run_ns": 8300496,
+      "dispatch_wall_ns": 219378880,
+      "transfers": 16,
+      "retirements": 16
+    },
+    {
+      "group": "receive",
+      "arch": "riscv64",
+      "serial": "3e28dfb1945fb66855e801d85f13306fe9e3de64f035cbb01921abb6b256e61c",
+      "status": "pass",
+      "native_slices": 38,
+      "events": [
+        "GLENDA:NATIVE_ABANDON wait=8 claim=1 roots=0 resume=0",
+        "GLENDA:NATIVE_DISCARD wait=8 reply=1 collect=1 stale=1 resume=0",
+        "GLENDA:NATIVE_SELECT wait=12 winner=send index=1 value=31 result=42",
+        "GLENDA:NATIVE_SELECT wait=14 winner=timer index=2 resume=0",
+        "GLENDA:NATIVE_SELECT wait=16 winner=cancel index=3 resume=0",
+        "GLENDA:NATIVE_SELECT wait=18 winner=buffer index=1 value=37 result=48",
+        "GLENDA:NATIVE_SELECT wait=20 winner=closed index=1 value=0 result=11",
+        "GLENDA:NATIVE_SELECTED registrations=20 wakes=5 resumed=3 retired=2 roots=0 stale=denied",
+        "GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=3 reply=3 collect=4 cancel=1 abandon=1 pins=0",
+        "GLENDA:GO_MARK generation=1 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=2 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=3 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=4 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=5 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=6 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=7 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=8 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=9 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=10 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=11 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=12 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=13 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=14 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=15 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=16 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2"
+      ],
+      "approved": 1,
+      "mark_cycles": 16,
+      "max_run_ns": 7766100,
+      "dispatch_wall_ns": 208748200,
+      "transfers": 16,
+      "retirements": 16
+    },
+    {
+      "group": "receive",
+      "arch": "x86_64",
+      "serial": "c985f03f73ade4be019ef0bef5efd03974f409c03ae5edf8e74a6617b5356ba9",
+      "status": "pass",
+      "native_slices": 38,
+      "events": [
+        "GLENDA:NATIVE_ABANDON wait=8 claim=1 roots=0 resume=0",
+        "GLENDA:NATIVE_DISCARD wait=8 reply=1 collect=1 stale=1 resume=0",
+        "GLENDA:NATIVE_SELECT wait=12 winner=send index=1 value=31 result=42",
+        "GLENDA:NATIVE_SELECT wait=14 winner=timer index=2 resume=0",
+        "GLENDA:NATIVE_SELECT wait=16 winner=cancel index=3 resume=0",
+        "GLENDA:NATIVE_SELECT wait=18 winner=buffer index=1 value=37 result=48",
+        "GLENDA:NATIVE_SELECT wait=20 winner=closed index=1 value=0 result=11",
+        "GLENDA:NATIVE_SELECTED registrations=20 wakes=5 resumed=3 retired=2 roots=0 stale=denied",
+        "GLENDA:NATIVE_DISPATCH binding=1 threads=2 receive=3 reply=3 collect=4 cancel=1 abandon=1 pins=0",
+        "GLENDA:GO_MARK generation=1 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=2 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=3 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=4 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=5 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=6 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=7 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=8 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=9 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=10 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=11 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=12 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=13 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=14 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=15 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2",
+        "GLENDA:GO_MARK generation=16 roots=1 born_black=1 new_gray=1 old_gray=1 steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2"
+      ],
+      "approved": 1,
+      "mark_cycles": 16,
+      "max_run_ns": 48234613,
+      "dispatch_wall_ns": 639157664,
+      "transfers": 16,
+      "retirements": 16
+    },
+    {
+      "group": "chain",
+      "arch": "aarch64",
+      "serial": "08827b138e37bca9a1b62dd65abebb65be830ef34c6381cc413a503e5ec36413",
+      "status": "pass",
+      "approved": 1,
+      "mark_cycles": 0,
+      "native_slices": 5
+    },
+    {
+      "group": "chain",
+      "arch": "riscv64",
+      "serial": "dacd498e6f4d6cedf13d5ac954a44e0bea69aae7b250805f56ce6ea4a7d0b4cb",
+      "status": "pass",
+      "approved": 1,
+      "mark_cycles": 0,
+      "native_slices": 5
+    },
+    {
+      "group": "chain",
+      "arch": "x86_64",
+      "serial": "25e701d6b48222d4aa1cd6b188704b72595de7bf683046c39c46bd6b7501a11e",
+      "status": "pass",
+      "approved": 1,
+      "mark_cycles": 0,
+      "native_slices": 5
+    },
+    {
+      "group": "ordinary",
+      "arch": "aarch64",
+      "serial": "48dd58d6affff1a91849309b784e90295446b8426fdb3f773c2b8929bcafdd3f",
+      "status": "pass",
+      "approved": 1,
+      "mark_cycles": 0,
+      "native_slices": 0
+    },
+    {
+      "group": "ordinary",
+      "arch": "riscv64",
+      "serial": "0fa1732fd52ce864dd819ae01f372b726305018bcfcda514dfcd68c3ad0dc529",
+      "status": "pass",
+      "approved": 1,
+      "mark_cycles": 0,
+      "native_slices": 0
+    },
+    {
+      "group": "ordinary",
+      "arch": "x86_64",
+      "serial": "f7cd0c619f3df41507b5d89f1b7ef97631a1022b743aeeb44389318ed44c60cb",
+      "status": "pass",
+      "approved": 1,
+      "mark_cycles": 0,
+      "native_slices": 0
+    }
+  ],
+  "fat_checks": 3,
+  "profile": "release",
+  "native_execution_ms": 16,
+  "native_wall_ms": 250,
+  "dispatch_execution_ms": 64,
+  "dispatch_wall_ms": 2000,
+  "date": "2026-12-26",
+  "tree_files": 761,
+  "tree_manifest_sha256": "13023281d4daa60ec4f98940c259b54e4f54f2a8f5a5e5d81cfbb127eeb99f2c",
+  "attempts": 1,
+  "schema": "glenda-go-runtime-v18",
+  "legacy_v17": {
+    "schema": "glenda-go-runtime-v17",
+    "disk": "855f2288f2f8d8af55824f30fb1fdeb6f3c05fc3b7b91aab0c65f1196b795fab",
+    "index": "85278d0a638820dbbb5c313a2ac555ab16544ed8f1b105c0ccd9703e0f56e582",
+    "review": "pass",
+    "default_v18": "rejected",
+    "receive": {
+      "aarch64": {
+        "serial": "1c65bf5413995ab9649e8dd4c9e18393da4af5ee17ebda8d5fa9f9c51bf8ec33",
+        "max_run_ns": 8357424,
+        "dispatch_wall_ns": 238932272
+      },
+      "riscv64": {
+        "serial": "83bd5636f2ffd18c7aaa0eef3f908e8e6734bec29d6fd3545ff3a69cbb23c35f",
+        "max_run_ns": 7972300,
+        "dispatch_wall_ns": 209444400
+      },
+      "x86_64": {
+        "serial": "54cc77d7eb83bcf019362f9f92609538eaa1772ea97fc68c8d715d83ab26e5e4",
+        "max_run_ns": 10569972,
+        "dispatch_wall_ns": 260103943
+      }
+    }
+  }
+}

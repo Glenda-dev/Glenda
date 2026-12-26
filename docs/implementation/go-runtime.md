@@ -167,15 +167,20 @@ v16 在 v9 的三轮之后复用同一 0608 绑定，接纳上限从三笔增至
 
 每架构仍有 38 份 Receive 许可计量。五条 `NATIVE_SELECT` 和一条 `NATIVE_SELECTED` 依次出现在 `NATIVE_DISCARD` 之后、`NATIVE_SLICE principal=16391 seq=37` 之前。沿用 v16 的执行预算与墙钟截止，未增加许可。30 项宿主验证器测试通过，覆盖遗漏、重复、乱序、错误胜者或结果、清理计数错误和四模块混入选择记录。单次通过不保证持续负载下的时限。
 
-#### 复建 v16 和 v17
+#### 复建 v16、v17 和 v18
 
-在具备离线依赖和三架构固件的仓库根目录执行。下列 Bash 脚本默认复建 v17。用 `git archive` 提取 `a3c796a`，再从引入 [v17 清单](select-v17.json) 的提交恢复九个文件。清单尚未提交时核对并使用工作区的九个文件。复建 v16 时将 `version=17` 改成 `version=16`，以 `7ec2006` 为基线，从 `d86c4c2` 恢复 [v16 清单](dispatch-v16.json) 中的八个文件。两版都先核对源码摘要。工作目录单独生成签名密钥，复核时使用同一构建的产物和报告。CPU 编号沿用这次实测的宿主配置。
+在具备离线依赖、LLGo 工具和三架构固件的仓库根目录执行。默认以 `git archive 2280a1c` 为基线，从引入 [v18 清单](mark-v18.json) 的提交恢复清单中七个文件。清单尚未提交时使用工作区中通过摘要核对的七个文件。复建 v17 或 v16 时分别改为 `version=17` 或 `version=16`，保留相应的历史基线、覆盖文件和构建并发度。CPU 编号沿用实测宿主配置。
+
+v18 构建期间临时链接仓库已有的开发签名目录，构建结束即移除链接。v16 和 v17 在隔离目录单独生成开发密钥。更换密钥后，核对新构建与自身报告的一致性，磁盘和内核摘要可能变化。
 
 ```bash
 set -eo pipefail
+umask 077
 repo=$PWD
-version=17
+version=18
 work=$(mktemp -d "$repo/target/v$version.XXXXXXXX")
+build_cpus=34-37
+export CARGO_BUILD_JOBS=3
 case "$version" in
     16)
         manifest=docs/implementation/dispatch-v16.json
@@ -188,6 +193,13 @@ case "$version" in
         base=a3c796a
         overlay=$(git log -1 --diff-filter=A --format=%H -- "$manifest")
         export GOMEMLIMIT=720MiB
+        ;;
+    18)
+        manifest=docs/implementation/mark-v18.json
+        base=2280a1c
+        overlay=$(git log -1 --diff-filter=A --format=%H -- "$manifest")
+        export GOMEMLIMIT=720MiB CARGO_BUILD_JOBS=2
+        build_cpus=35-37
         ;;
     *) exit 2 ;;
 esac
@@ -202,17 +214,33 @@ for name, expected in data["sources"].items():
     dest = pathlib.Path(sys.argv[2]) / name
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(content)
+if data["version"] == 18:
+    work = pathlib.Path(sys.argv[2])
+    paths = sorted(p.relative_to(work).as_posix() for p in work.rglob("*") if p.is_file() and not p.is_symlink())
+    assert len(paths) == data["tree_files"] and len(data["sources"]) == 7
+    rows = "".join(f"{hashlib.sha256((work / p).read_bytes()).hexdigest()}  {p}\n" for p in paths)
+    assert hashlib.sha256(rows.encode()).hexdigest() == data["tree_manifest_sha256"]
 PY
 export GLENDA_X86_HOST="$repo/target/x86-host/usr"
 export GLENDA_LLGO_REV=36993b18d86e4b77221249972831fdeec2773038
-export CARGO_BUILD_JOBS=3 GLENDA_BUILD_JOBS=2 GOMAXPROCS=2 GOFLAGS=-p=1
+export GLENDA_BUILD_JOBS=2 GOMAXPROCS=2 GOFLAGS=-p=1
 cd "$work"
 mkdir -p target/host tmp go-cache
 cp -a "$repo"/target/host/{tools,llgo} target/host/
 export TMPDIR="$work/tmp" GOCACHE="$work/go-cache" CARGO_TARGET_DIR="$work/target/cargo" RUSTC_WRAPPER=
-taskset -c 34-37 cargo xtask --offline go-diagnostic --release
-taskset -c 34-37 cargo xtask --offline go-chain-diagnostic --release
-taskset -c 34-37 cargo xtask --offline media riscv64-uefi-release aarch64-uefi-release x86_64-uefi-release
+if [[ $version == 18 ]]; then
+    test -f "$repo/target/host/keys/module.seed"
+    ln -s "$repo/target/host/keys" target/host/keys
+    trap 'unlink target/host/keys' EXIT
+fi
+taskset -c "$build_cpus" cargo xtask --offline go-diagnostic --release
+taskset -c "$build_cpus" cargo xtask --offline go-chain-diagnostic --release
+taskset -c "$build_cpus" cargo xtask --offline media riscv64-uefi-release aarch64-uefi-release x86_64-uefi-release
+if [[ $version == 18 ]]; then
+    unlink target/host/keys
+    trap - EXIT
+    taskset -c 37 python3 -B -m unittest discover -s tests/boot -p 'test_go*.py'
+fi
 for test in go_runtime go_chain; do
     taskset -c 37 python3 -B "tests/boot/$test.py" --release --output "$test"
     taskset -c 37 python3 -B "tests/boot/$test.py" --release --review "$test"
@@ -228,7 +256,7 @@ for arch in arches:
         subprocess.run(firmware(arch, disk, Path(tmp), 1), stdin=subprocess.DEVNULL,
                        stdout=stream, stderr=subprocess.STDOUT, timeout=90, check=True)
     check_rootless(arch, 1, log)
-    assert not re.search(rb"GLENDA:(WATCH|NOTIFY|PROGRESS|CHAIN|NATIVE_)", log.read_bytes())
+    assert not re.search(rb"GLENDA:(WATCH|NOTIFY|PROGRESS|CHAIN|NATIVE_|GO_MARK)", log.read_bytes())
 PY
 ```
 
@@ -423,7 +451,38 @@ python3 -B tests/boot/go_runtime.py --release --review native3
 | 分配父帧 | LLGo 影子根中的内部指针 | 2，随后检查旧句柄失效，原址分配得到零值 |
 | 首次挂起 | 任务表与父子帧 | 1，回收刚复用的槽 |
 | 再挂起 | 同一帧对和新等待 | 0 |
+| v18 再挂起后的增量标记 | 再次枚举挂起帧，沿用内部指针 | 本轮 0，随后用全停顿参照收集器回收 2 |
 | 模块注销 | 无存活根 | 2，堆为空 |
+
+#### 挂起期间的增量标记与写屏障（v18）
+
+[载体检查](../../kernel/arch/src/leaf/receive/mark.rs) 在每代 `GO_RESUSPEND` 后、`GO_TRANSFER` 前执行。已签名的 LLGo Receive 保持挂起。堆所有者从真实父子帧枚举一条内部根，核对它指向根对象第二个字，再用 [MarkCycle](../../runtime/go/src/heap/mark.rs) 独占借用四槽堆。白色表示尚未发现，灰色表示等待扫描，黑色表示扫描完成或本轮新分配。每槽至多入队一次。
+
+1. 在存活子对象上临时接入旧对象。初始根置灰时，子对象仍为白色。在本轮分配第四个对象，确认它在分配时标黑。按类型复制根对象的两个字，核对新对象中存有子对象地址和标量 11。复制屏障使子对象转灰。
+2. 在扫描子对象之前核对旧对象仍为白色。按预期分配身份和偏移删除旧边，检查旧对象变灰。每次只扫描一个灰对象，两次之间按类型清零第四个对象，读回并统计两个零字。
+3. 结束停顿重新枚举同一挂起帧，处理最后一个灰对象，检查所有活槽内的受管边。本轮保留四个对象。紧接着用同一根做全停顿清扫，回收两个已断开的临时对象。分别用两个旧句柄尝试写入子对象，均须得到 `Stale`。核对原根和子对象后，第二载体才恢复 Receive 并返回 42。
+
+`GO_MARK` 按代次记录根数、分配与两种屏障的颜色检查、实际步数、清零字数、增量清扫数、保留数、参照清扫数和拒绝次数。宿主单测还按七种扫描预算与参照收集器对照，覆盖内部边、貌似地址的标量、类型失配、坏边、取消和原址复用。取消保留已经完成的写入，放弃本轮清扫。
+
+该路径由单一所有者在 Rust 写入和标记步进之间协作式交错。预期值替换由独占借用串行化。未验证硬件原子更新、LLGo 自动插入写屏障、跨核并发标记、并发清扫或全系统停顿。开始和结束时须由外部提供完整根及保活引用。原有 `gc` 计时只测首次挂起时的全停顿回收，未计入这段新增检查。
+
+#### v18 优化版启动与 v17 回放
+
+[逐次记录](mark-v18.json)保留 2026 年 12 月 26 日的源码、工具、镜像、ESP 分区、索引、内核和串口摘要。七个覆盖文件与主工作区逐一核对，工具摘要与 [v17](select-v17.json) 一致。三个 ESP 各通过一次 `fsck.fat -n`，内核 FatELF 逐字节相同，SHA-256 为 `2fe628d271b7e830537ac1ff6b811f7cb54934c3862c407f58dd304b7132302c`。在宿主 CPU 37 上串行运行 TCG，单 vCPU、2 GiB、无根卷。三架构的 Receive、四模块和普通 UEFI **首轮 9/9 通过**，每份日志均有唯一的 `GLENDA:APPROVED` 与 `GLENDA:PASS`。三份 Receive 各验证 16 代标记、跨栈接续、返回 42 和卸载，合计 48 轮。四模块各有 5 份许可记录，普通启动完成用户态 IPC，二者均无 `GO_MARK`。
+
+| 目标 | v17 单片最大运行 ns | v18 单片最大运行 ns | v17 分派累计墙钟 ns | v18 分派累计墙钟 ns |
+| --- | ---: | ---: | ---: | ---: |
+| ARM64 | 8,357,424 | 8,300,496 | 238,932,272 | 219,378,880 |
+| RV64 | 7,972,300 | 7,766,100 | 209,444,400 | 208,748,200 |
+| AMD64 | 10,569,972 | 48,234,613 | 260,103,943 | 639,157,664 |
+
+单片最大值取各次 Receive 的全部 38 份原生许可记录，分派墙钟只累加主体 16391、16392 的片段。两版均按原有预算验证。增量标记发生在这些片段之后，表中差值不能用来估算屏障成本。v18 的两个诊断报告均通过独立离线复核，31 项宿主验证器测试通过。三份 v17 串口结合旧镜像和旧构建显式复核通过，v18 默认校验逐一拒绝缺少标记的旧记录。
+
+在 v18 树中运行以下命令复核旧产物。将 `v17` 设为保存旧构建与报告的目录，使用上面脚本重建时将末尾目录改为 `"$v17/go_runtime"`。
+
+```bash
+python3 -B tests/boot/go_runtime.py --target "$v17/target" --release --legacy-v17 --review "$v17/results/receive"
+```
 
 ### 双载体接续与端点结算
 
@@ -435,7 +494,7 @@ python3 -B tests/boot/go_runtime.py --release --review native3
 
 前两代每项预热一次，再记录 1,000 个样本。即时路径覆盖创建任务、调用生成代码、核对结果和退出。单次挂起额外覆盖一次发布、通知、恢复和释放。两者使用预留的两个 32 字节帧槽。GC 路径在首次挂起时反复构造不可达环，仅计入任务根枚举、检查、标记、清零和存活核对，建环在计时外。计时区间内不打印日志。每组结束后按序统计第 500、990、999 和 1,000 项及总计数。ARM64 使用 CNTPCT_EL0，RV64 使用 time，AMD64 使用 TSC。结果受模拟器、调试构建和宿主调度影响。只在同一架构和配置下复测，不跨架构比较原始计数。
 
-[验收脚本](../../tests/boot/go_runtime.py) 要求每份新日志携带机器号与已签名 boot.index 的 SHA-256，并按顺序核对三条原生线程记录、两条接续记录、两条原主体停止恢复记录、四轮同核普通分派、五轮标量选择及其结算、五轮 Go 策略决策、38 次许可计量（含两次扫描、四次 0501 和四次 0703 等待场景许可）、两组各三次等待交接和状态核对、四次退出、16 代事件、六组计时、每代排空和实际卸载、最终用户态 IPC 及 `GLENDA:PASS`。报告 `diagnostic.json` 的版本为 `glenda-go-runtime-v17`，`boots.<arch>.metrics` 依次记录两轮 immediate、suspend、gc。离线复核校验摘要、计时分位顺序及总计数的可行范围。报告仅保留聚合值，不能从中还原每个样本，且报告自身无独立签名。
+[验收脚本](../../tests/boot/go_runtime.py) 要求每份新日志携带机器号与已签名 boot.index 的 SHA-256，并按顺序核对三条原生线程记录、两条接续记录、两条原主体停止恢复记录、四轮同核普通分派、五轮标量选择及其结算、五轮 Go 策略决策、38 次许可计量（含两次扫描、四次 0501 和四次 0703 等待场景许可）、两组各三次等待交接和状态核对、四次退出、16 代事件与逐代增量标记、六组计时、每代排空和实际卸载、最终用户态 IPC 及 `GLENDA:PASS`。报告 `diagnostic.json` 的版本为 `glenda-go-runtime-v18`，`boots.<arch>.metrics` 依次记录两轮 immediate、suspend、gc。离线复核校验摘要、计时分位顺序及总计数的可行范围。报告仅保留聚合值，不能从中还原每个样本，且报告自身无独立签名。
 
 v9 使用 `aea25db` 的隔离树和本次改动。Receive ESP 的 SHA-256 为 `7f01de339d496ee664c7483c0b470ac8c584c6dcfee89ffb2d061e57291a3b07`，普通 UEFI、Receive 和四模块诊断的内核 FatELF 的 SHA-256 均为 `f9381b3e73cecf700c9bbd133cb76c9960092cf9b9a482227df631d6b46269b3`。三架构每次启动均完成上述三轮、16 代装卸和用户态 IPC。保留单份许可 64 ms 执行上限，分派双方在恢复时沿用各自第一次许可的 2 s 墙钟截止时间。下表只统计本次 12 份分派许可的运行记录，所列墙钟累计不含许可之间调度器本身的时间。
 
@@ -580,7 +639,7 @@ v8 以 `f984744` 为隔离基线，包含 AMD64 新 Invoke 约定和 AP 启动�
 | --- | --- |
 | G1 | 单个 Receive 的真实 IR、目标对象、最终符号及位图。尚无任意函数的模块级准入。 |
 | G2、G3 | 两层帧、再挂起、另一任务进度、双栈 TLS 接续和原主体 Channel 结算。覆盖 M1 退出后 M2 继续运行，以及 M1 在受控停点保留凭据、M2 执行后由 M1 恢复结算。已测标量等待的回复早到与领取前取消。v13 另测原生载体的 0501 票据等待、唤醒和阻塞期撤权。v14 增加 0503 订阅、0702 查询和 0703 非阻塞等待。v15 增加 0703 有限阻塞、信号消费和撤权。v16 验证领取后退役挂起帧、任务槽复用和迟到回复丢弃。v17 在单核上验证标量多路接收、到期、取消和关闭后排空。尚缺 defer、LLGo 自动 select ABI、SMP 关闭竞争及中止接收者业务执行。 |
-| G4 | 诊断路径已在真实影子根和挂起帧上完成固定容量堆回收。尚缺复合类型、并发标记及写屏障。 |
+| G4 | 诊断路径已在真实影子根和挂起帧上完成固定容量堆回收。v18 验证单所有者增量标记、旧边与新边屏障、按类型复制和清零。尚缺通用复合类型、LLGo 自动屏障和真正并发的标记清扫。 |
 | G5 | 单核诊断已验证局部暂停时的 Go 选线程和页、耗尽拒绝与恢复。v11 另验证策略线程独立计费及本期拒绝，v12 验证 0419 排空与共享票据。完整窗口、全系统 STW 和生产分配器尚未验收。 |
 | G6 | 同次启动 16 轮装卸，检查页表高水位、整区清零、入口注销和旧代凭据。尚缺通用回调、并发类型读者及长期压力验证。 |
 | G7 | 已测单载体即时、单次挂起和小堆全停顿。尚缺深链、大量等待、多载体调度、吞吐及生产负载验收。 |

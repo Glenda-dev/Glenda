@@ -9,6 +9,7 @@ use glenda_go_runtime::{
     lifecycle::{Delivery, Executor, Phase, Task, Wait},
 };
 
+mod mark;
 mod select;
 
 type Frame = [u64; 4];
@@ -438,6 +439,7 @@ pub(super) fn run(image: &Image, table_bytes: u64, old: Option<&Retired>) -> Ret
                     });
                 }
                 let result = if ready {
+                    mark::parked(&mut c, &e, task, root, generation);
                     let owner = c.tls();
                     let mut peer = carrier(c.heap, live_child, parameter, STACK + GAP);
                     // The channel is a registered module global. The second

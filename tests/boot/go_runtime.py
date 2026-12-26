@@ -21,7 +21,7 @@ LEGACY = (
 )
 
 
-VERSION = 17
+VERSION = 18
 SCHEMA = f"glenda-go-runtime-v{VERSION}"
 RETIRE = re.compile(r"GLENDA:GO_RETIRE generation=([0-9]+) tables=([0-9]+) scrubbed=([0-9]+)")
 TRANSFER = "GLENDA:GO_TRANSFER tasks=2 stacks=2 guards=3 tls=2 replies=1 ack=1"
@@ -170,9 +170,23 @@ SELECT = (
     "GLENDA:NATIVE_SELECTED registrations=20 wakes=5 resumed=3 retired=2 roots=0 stale=denied",
 )
 FINAL_SENDER = V16.index("GLENDA:NATIVE_SLICE principal=16391 seq=37")
-MARKERS = V16[:FINAL_SENDER] + SELECT + V16[FINAL_SENDER:]
+V17 = V16[:FINAL_SENDER] + SELECT + V16[FINAL_SENDER:]
+MARK = tuple(f"GLENDA:GO_MARK generation={n} roots=1 born_black=1 new_gray=1 old_gray=1 "
+             "steps=2 cleared=2 swept=0 kept=4 reclaimed=2 stale=2" for n in range(1, 17))
+
+
+def marked_events():
+    # Each second suspension leaves one verified pair for the owner to trace.
+    marks = iter(MARK)
+    for event in V17:
+        yield event
+        if event == LEGACY[4]:
+            yield next(marks)
+
+
+MARKERS = tuple(marked_events())
 EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: V10,
-          11: V11, 12: V12, 13: V13, 14: V14, 15: V15, 16: V16, 17: MARKERS}
+          11: V11, 12: V12, 13: V13, 14: V14, 15: V15, 16: V16, 17: V17, 18: MARKERS}
 
 
 def progress(line, previous, clock, owner):

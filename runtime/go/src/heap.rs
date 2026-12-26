@@ -1,11 +1,17 @@
 //! A single nonmoving allocation class in an exclusively lent RAM span.
-//! The owner serializes mutator access and stops it for tracing and sweep.
+//! The owner serializes mutator access with marking and stops it for sweep.
 //! Slot identities are never stored in Go pointer fields.
 use super::{
     Error, Layout,
     collector::{Object, collect},
 };
 use core::cell::Cell;
+
+mod mark;
+pub use mark::{Color, MarkCycle};
+
+/// Allocation identity plus an interior byte offset, or a nil pointer.
+pub type Pointer = Option<(Allocation, usize)>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Allocation {
@@ -111,8 +117,32 @@ impl<'a, const N: usize, const WORDS: usize> Heap<'a, N, WORDS> {
         slot: usize,
         target: Option<Allocation>,
     ) -> Result<(), Error> {
-        let address = target.map(|a| self.address(a)).transpose()?.unwrap_or(0);
-        self.store(allocation, slot, address, true)
+        self.link_interior(allocation, slot, target.map(|a| (a, 0)))
+    }
+
+    fn pointer(&self, target: Pointer) -> Result<u64, Error> {
+        let Some((a, offset)) = target else {
+            return Ok(0);
+        };
+        let base = self.address(a)?;
+        if offset >= size_of::<[u64; WORDS]>() {
+            return Err(Error::Pointer);
+        }
+        base.checked_add(offset as u64).ok_or(Error::Pointer)
+    }
+
+    pub fn link_interior(
+        &mut self,
+        allocation: Allocation,
+        slot: usize,
+        target: Pointer,
+    ) -> Result<(), Error> {
+        self.store(allocation, slot, self.pointer(target)?, true)
+    }
+
+    fn release(&mut self, index: usize) {
+        self.span[index].set([0; WORDS]);
+        self.live[index] = None;
     }
 
     pub fn live_count(&self) -> usize {
@@ -147,8 +177,7 @@ impl<'a, const N: usize, const WORDS: usize> Heap<'a, N, WORDS> {
         let base = self.span[0].as_ptr() as u64;
         collect(&objects[..count], roots, &mut [0; N], |address| {
             let index = ((address - base) as usize) / size_of::<[u64; WORDS]>();
-            self.span[index].set([0; WORDS]);
-            self.live[index] = None;
+            self.release(index);
         })
     }
 }
