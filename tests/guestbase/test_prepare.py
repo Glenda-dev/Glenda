@@ -10,15 +10,42 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/alpine"))
 import prepare_base as base
+import fixtures
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fixture_arches import selected
 
 
 class GuestBase(unittest.TestCase):
+    def test_network_input_preflight(self):
+        # The preparation command must propagate offline mode and remove
+        # the generated mirror and its private key even on a partial failure.
+        with tempfile.TemporaryDirectory() as tmp, patch.object(fixtures, "DEFAULT", Path(tmp)):
+            for arch in selected():
+                for offline in (True, False):
+                    with self.subTest(arch=arch, offline=offline), patch.object(fixtures, "run") as run:
+                        def stage(script, mode, target, output, *options):
+                            self.assertEqual((script, mode, target),
+                                             ("tests/alpine/network/fixture.py", "prepare", arch))
+                            self.assertEqual(options, ("--offline",) if offline else ())
+                            self.assertEqual(output.parent.parent, Path(tmp))
+                            output.mkdir()
+                            (output/"server.key").touch()
+                            if offline:
+                                raise subprocess.CalledProcessError(1, "fixture")
+                        run.side_effect = stage
+                        if offline:
+                            with self.assertRaises(subprocess.CalledProcessError):
+                                fixtures.prepare_network(arch, True)
+                        else:
+                            fixtures.prepare_network(arch, False)
+                        run.assert_called_once()
+                        self.assertEqual(list(Path(tmp).iterdir()), [])
+
     def test_modified_input_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             cache = Path(temp)

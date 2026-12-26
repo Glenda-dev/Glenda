@@ -55,7 +55,7 @@ CARGO_NET_OFFLINE=true cargo xtask --offline media riscv64-alpine aarch64-alpine
 
 - [rootfs.py](../../tools/alpine/rootfs.py)对照 [Alpine 官方发行材料](https://alpinelinux.org/downloads/)核验 Mini 3.25.1 的字节数、冻结摘要、校验文件、分离签名和固定的[发行公钥](https://alpinelinux.org/keys/ncopa.asc)指纹。保存原档和签名，独立读回 BusyBox、musl、apk、数据库与证书。`base.ext4` 是 256 MiB 只读 Mini 基线，供诊断和宿主试验使用。
 - [prepare_base.py](../../tools/alpine/prepare_base.py)利用 Arch 密钥环验签的宿主 apk，使用 Mini 自带密钥验证 v3.25 仓库索引与基础包。安装时禁用网络、脚本和提交钩子，在 fakeroot 下保留属主、权限、链接和属性。完整系统 `system.ext4` 含 27 个已登记包，包括 alpine-base、OpenRC 和 busybox-openrc。卷从偏移零起始，块长 4096 字节，使用带日志的 ext4。卷 UUID、特性、初始摘要、配置差异、版本及认证记录见各自的 `target/alpine/<arch>/system/`。
-- [fixtures.py](../../tools/alpine/fixtures.py)统一准备并检查只读基线。[动态探针](../../tests/alpine/probe/README.md)链接目标发行版的 musl。制作过程中只交叉编译和检查目标文件。配置和探针只在首启前注入私有副本，重启之间不会重建卷、写入哨兵或修订包数据库。
+- [fixtures.py](../../tools/alpine/fixtures.py)统一准备并检查只读基线。它还为每个架构预检 N1 的签名索引、`file` 和 `libmagic`，以便离线验收在开机前发现缺包。预检删除临时镜像与密钥，每次实际验收重新生成测试证书。[动态探针](../../tests/alpine/probe/README.md)链接目标发行版的 musl。制作过程中只交叉编译和检查目标文件。配置和探针只在首启前注入私有副本，重启之间不会重建卷、写入哨兵或修订包数据库。
 - 每轮验收都从签名输入重建文件清单并通过 debugfs 检查只读根盘。每架构 39 项，包括 BusyBox、动态加载器、apk、OpenRC、启用的服务脚本、执行链接及 runlevel 链接。核对来源、权限、属主、内容、链接目标和目标摘要。可用 `python3 -B tools/alpine/prepare_base.py aarch64 --audit target/aarch64-audit.json` 单独复核，输出文件必须尚不存在。
 - 固定基础包和测试镜像使用已审核的字节。滚动仓库更换索引后，只有原版签名材料的缓存才能原样复现这套输入。摘要不符会中止。N2 在来宾内实时下载索引和包，版本以本轮记录为准。
 - 所有测试卷均为专用副本。登录密码由准备过程随机生成，保存在权限 0600 的 `system/credentials.json`。输入日志隐去密码，检测到终端回显密码时丢弃该串口原文并使试验失败。原始日志、抓包和写层仍按私有材料管理。
