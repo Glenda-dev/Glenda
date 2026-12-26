@@ -1,0 +1,62 @@
+{
+  "image_sha256": "d08d68f0370ab05bd06ed0c276ee1e7abe15f076b88f65702876296a8859a27d",
+  "probe_sha256": "682f9885d1155792927a044df5a6bc1985eb93b33f90ed3934f77956a114bc00",
+  "architectures": {
+    "loongarch64": {
+      "stages": [
+        "SESSION_EMPTY_PASS",
+        "SESSION_FORK_PASS",
+        "SESSION_EXEC_PASS",
+        "SESSION_REJOIN_PASS",
+        "SESSION_PASS"
+      ],
+      "serial_sha256": "8775eb4fdcbcd6298c13a221160ec2c929b67b2792100b7792e2dda98c655211",
+      "initial_sha256": "9d4393c7c0d645e561f9399aab951efd79c6b02a1e1c1a18adecab10c2f112fd",
+      "final_sha256": "fca36fef4b0133b0a9fe4b4e387f50871798bf69015b17a71e05a0ec94e0936f",
+      "qemu_exit": 0,
+      "fsck_exit": 0
+    },
+    "x86_64": {
+      "stages": [
+        "SESSION_EMPTY_PASS",
+        "SESSION_FORK_PASS",
+        "SESSION_EXEC_PASS",
+        "SESSION_REJOIN_PASS",
+        "SESSION_PASS"
+      ],
+      "serial_sha256": "3efb51d99c02cd0af14d79247c140c3e2eb85b9ac57eb833029091a304dce0a1",
+      "initial_sha256": "e676a1d2ad2558674751d139daa40a5d0d2506c2a0757b204345375def2937ef",
+      "final_sha256": "c4669d20f03cfc962a329bf29eb885bc76ff08e8b801c52b260f73279fec4d20",
+      "qemu_exit": 0,
+      "fsck_exit": 0
+    },
+    "aarch64": {
+      "stages": [
+        "SESSION_EMPTY_PASS",
+        "SESSION_FORK_PASS",
+        "SESSION_EXEC_PASS",
+        "SESSION_REJOIN_PASS",
+        "SESSION_PASS"
+      ],
+      "serial_sha256": "b9c9ee7252a5e28fa31a195c44daa35654dc0e4948dcd5a30a36462e443117d2",
+      "initial_sha256": "99ec244dd6b98f953390dae1895371c4762a4938e02acf81f34df248a1589014",
+      "final_sha256": "f9863c618ccd13a80219601de26a2f2f134326076003e0ae947b167f36bb2aca",
+      "qemu_exit": 0,
+      "fsck_exit": 0
+    },
+    "riscv64": {
+      "stages": [
+        "SESSION_EMPTY_PASS",
+        "SESSION_FORK_PASS",
+        "SESSION_EXEC_PASS",
+        "SESSION_REJOIN_PASS",
+        "SESSION_PASS"
+      ],
+      "serial_sha256": "da51ae27024882a7b10cb8a9d36cc3bc6ef33ddad2c49edf39bd4c606f649285",
+      "initial_sha256": "c2f576798fc0d3d3b6464cb0000ab2e03359e9317c4c0333b691c789dc3146fd",
+      "final_sha256": "6c68ccdc89aa989e9a11e72836649541866a97bc6540bc31f8fd4d37cf580ed8",
+      "qemu_exit": 0,
+      "fsck_exit": 0
+    }
+  }
+}

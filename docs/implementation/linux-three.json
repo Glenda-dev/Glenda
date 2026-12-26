@@ -1,0 +1,75 @@
+{
+  "archive_sha256": "b1a2562be56e42afb3f8489d4c2a7ac472ac23098f1ef1c1e40da601f54625eb",
+  "boots": {
+    "aarch64": {
+      "arch": "arm64",
+      "builder_sha256": "356507cbac2acf2d2558012d4fbfeba78b2a2b2f3410ddef48bdc5e61edc658e",
+      "checksums_sha256": "319b711ee46b37e8bf25df7da5b5df9f50902fc99802559bb6686d6a73816fe6",
+      "entry": "0xffff800080000000",
+      "machine": 183,
+      "mode": "direct-arm64-tcg-no-userspace",
+      "product_sha256": "184a3bf9d1800d8252b46c857a9479717296bc0dc105f0453d96bd2741020a76",
+      "report_sha256": "271d1b9071ebf92839032d202bd77e59d54efc7c421ba0963c2eee640055b358",
+      "sha256": {
+        ".config": "504b491f8bbe38c84b3aa9a29cf26289a63cbbf0b12f708a298761f233899562",
+        "arch/arm64/boot/Image": "5913e923e50a37d51d83f3f882e09fbe1c2e69868a45b1b507bc5ec612bf1014",
+        "vmlinux": "c4cfd619a99b874aaf38f640689e5a1d11d01c567dbe723bcb8420f3292ae96f"
+      },
+      "stages": [
+        "LINUX_STEP start_kernel 0xffff8000801a0274",
+        "LINUX_STEP rest_init 0xffff80008015accc",
+        "LINUX_STEP kernel_init 0xffff80008015ad84"
+      ],
+      "trace_sha256": "41811ce16b98e33d3afbe7a64d64346da00149c0570b441c31900766ae156a80"
+    },
+    "riscv64": {
+      "arch": "riscv",
+      "builder_sha256": "97d5f75dbfea02273f5dd06260c0d40963329842f3caefe382db9611efdd1319",
+      "checksums_sha256": "27857d5ac4d360999cdadd835e2532fc2b61b0f677dc3e5037c075a4f95b50d6",
+      "entry": "0xffffffff80000000",
+      "machine": 243,
+      "mode": "direct-riscv-tcg-no-userspace",
+      "product_sha256": "e97152c2c01c4b336a80eef179530036537511fe1ab782865ad3207b381fee61",
+      "report_sha256": "ae2a591f93af47fb3cbc7716c44cfe52bf0e9ae04d09dcc4a07a74b8e7341b2b",
+      "sha256": {
+        ".config": "251c2a608494ab2049012650d41ddbe4eb9711b1d8d46248f7c374901b9080d9",
+        "arch/riscv/boot/Image": "9efcdb2ba3a8a3b77be914a77519ae1171942b89cf4af076ffa9bc9166690e90",
+        "vmlinux": "21ddcea4620fd27d08a298ba25be03624aaadd300e200da29fb831e3188cd23a"
+      },
+      "stages": [
+        "LINUX_STEP start_kernel 0xffffffff800c10e8",
+        "LINUX_STEP rest_init 0xffffffff800beb38",
+        "LINUX_STEP kernel_init 0xffffffff800bebb0"
+      ],
+      "trace_sha256": "318cd7be48c81ad73e8dbf33571623568759ad7634e7f8a817b609ce05d311c4"
+    },
+    "x86_64": {
+      "arch": "x86_64",
+      "builder_sha256": "78d54de0d3f480ea6119008e5dd3881557051573f5be1fd682ea91efcc0dcd11",
+      "checksums_sha256": "6b45b688ad97f0ebddb5669412f6ce4085b51abd26ef2d9ab8bcbb3dddcc43d5",
+      "entry": "0x1000000",
+      "machine": 62,
+      "mode": "direct-x86_64-tcg-no-userspace",
+      "product_sha256": "8746819be5dc7362c35453ecb973c914117190ef77a182d8e6baa15abc63adec",
+      "report_sha256": "ace515eeb46103f1d348a5639262c4717d1b72fbbce414eaeeea1552fbb3b207",
+      "sha256": {
+        ".config": "e9aa0c7a08ded3594a87146c1f1cef3112a4f819ad6c35b0dcd54cfa8e80f4b2",
+        "arch/x86/boot/bzImage": "d2d5ee463ca9ad8e729ca32ae9f72d33b4821da99a79824cc3f995ee2d673bdb",
+        "vmlinux": "80e5d50528af277311d93bf0e494a1db886b9a3dea77a364035fdeea1bb2315f"
+      },
+      "stages": [
+        "LINUX_STEP start_kernel 0xffffffff81644250",
+        "LINUX_STEP rest_init 0xffffffff81113090",
+        "LINUX_STEP kernel_init 0xffffffff81113110"
+      ],
+      "trace_sha256": "70ecd6d385a4d7267d32dd46c6d7d7ea65c34733ca3c5164b9e1b1eb16860850"
+    }
+  },
+  "commit": "b7b50b5aadebe64c69b9a794e846cd69b523bb31",
+  "format": "glenda-linux-matrix-1",
+  "origin": "glenda-guest",
+  "remote": "https://github.com/Glenda-dev/Glenda.git",
+  "source_files": 752,
+  "source_tree": "6f0f478acd1b27dd35d829b0a5ddc4b35df567f5",
+  "version": "6.12"
+}

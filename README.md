@@ -16,10 +16,13 @@ See the [designs](docs/design/README.md), [UEFI handoff](boot/README.md),
 [Alpine evidence guide](docs/implementation/alpine.md).
 
 The [manual image workflow](tools/ci/README.md) builds and verifies the
-complete three-ISA boot disk. It can also publish the same files to GitHub
+complete four-ISA boot disk. It can also publish the same files to GitHub
 Releases. The Run workflow button becomes available after the workflow
 reaches the default branch.
 
+The [four-ISA acceptance](docs/implementation/four-isa.md) covers 84 primary
+and 40 supplemental boots. A [mixed-root run](docs/implementation/mixed-roots.json)
+boots the same EFI disk with Debian on AMD64 and Alpine on ARM64.
 The [three-ISA acceptance](docs/implementation/three-isa.md) covers
 [63 main boots](docs/implementation/acceptance/b778132d0d73/main-public.json) and
 [30 supplemental boots](docs/implementation/acceptance/b778132d0d73/supplement-public.json)
@@ -31,6 +34,11 @@ The earlier dual-ISA run includes [42 main boots](docs/implementation/alpine-res
 The [guest benchmarks](docs/implementation/guest-bench.md) measure the
 accepted image under QEMU TCG. Separate tests exercise [native Short and Call](docs/implementation/call.md)
 and the [multi-CPU startup protocol](docs/implementation/alpine-smp.md).
+
+The [guest build procedure](tools/selfhost/README.md) provisions signed
+Alpine packages and clones the published GitHub revision inside Glenda.
+[Linux 6.12 built by three guests](docs/implementation/linux-three.json)
+reached `kernel_init` in independent QEMU boots without a Linux user space.
 
 ## Interact over SSH
 
@@ -166,6 +174,17 @@ architecture-specific link to an Alpine fixture.
 ```sh
 cargo xtask media riscv64-linux aarch64-linux x86_64-linux loongarch64-linux \
   --test --disk target/debian/portable --live
+```
+
+A directory can select different distributions in the same invocation.
+After preparing the above Debian root and ARM64 Alpine fixture, run the
+[mixed live check](docs/implementation/linux-boot.md#混合根卷验收).
+
+```sh
+roots=$(mktemp -d)
+ln -s "$PWD/target/debian/services/x86_64" "$roots/x86_64"
+ln -s "$PWD/target/alpine/aarch64" "$roots/aarch64"
+cargo xtask media x86_64-linux aarch64-linux --test --disk "$roots" --live
 ```
 
 For a raw root, use `--disk /path/to/system.ext4`. Check the

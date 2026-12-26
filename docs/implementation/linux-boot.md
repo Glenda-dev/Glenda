@@ -102,3 +102,25 @@ python3 -B tests/apps/posix_probe.py --image target/image/glenda-alpine/release/
 ```
 
 已准备的 Alpine 卷使用原有验收驱动。已配置 Debian 卷运行 [glibc 验收](../../tests/debian/README.md)，包括包管理、登录、服务、写入后重启与关机。没有适配清单的卷运行 [通用启动检查](../../tests/boot/rootfs.py)，要求有 `/bin/sh`、`cat`、`uname`、`readlink`、`sync` 和以 `# ` 结束的交互提示符。这个检查不安装包，不计作发行版验收。
+
+## 混合根卷验收
+
+[实测报告](mixed-roots.json)来自一次完整的 `cargo xtask` 调用，使用同一张带两个 EFI 加载器和 25 份 FatELF 的启动盘。ARM64 的 Alpine 根卷通过七组测试，共 21 次启动。AMD64 的 Debian 13 根卷通过 66 项检查，共两次启动，覆盖系统初始化、服务和本地软件包安装后的重启。两种来宾都访问了真实软件源。
+
+```sh
+roots=$(mktemp -d)
+ln -s "$PWD/target/alpine/aarch64" "$roots/aarch64"
+ln -s "$PWD/target/debian/portable/x86_64" "$roots/x86_64"
+cargo xtask --offline media x86_64-linux aarch64-linux --test --disk "$roots" --live
+```
+
+`--offline` 要求宿主依赖缓存完整，包括 apk-tools 和签名。首次制卷与联网填充缓存时省略该参数。`--live` 控制来宾联网。验收目录和报告路径由命令打印。保留原始输出和独立记录的两份 SHA-256 后，可在原构建树里离线复核。
+
+```sh
+python3 -B tests/alpine/mixed.py --disk "$roots" \
+  --image target/image/glenda-alpine/release/universal \
+  --report "$DEBIAN_RUN/report.json" "$DEBIAN_SHA256" \
+  --report "$ALPINE_RUN/acceptance.json" "$ALPINE_SHA256"
+```
+
+[回放工具](../../tests/alpine/mixed.py)重新读取 ESP、FatELF、服务绑定及每个根卷，验证每种发行版的签名、启动记录及退出结果。每个目标架构必须恰好出现一次。该工具单独输出混合结果，完整四架构 Alpine 与 Debian 回放继续各自检查全部架构。请只分享汇总文件，原始串口、凭据和来宾工作盘应留在私有目录。

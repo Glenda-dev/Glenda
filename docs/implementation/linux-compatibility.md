@@ -15,7 +15,7 @@ Linux persona 校验参数和用户地址，UnixFiles 维护挂载表、打开�
 
 新 tmpfs 可以挂到预定义的 `/run/lock` 和 `/tmp`。当前支持一个命名空间，不支持递归克隆、跨命名空间传播或任意路径迁移。[挂载查询实测](statmount-four.json)核对 `listmount` 正反向分页、`statmount` 请求掩码及选项、卸载后的过期 ID 和再次挂载的新 ID。chroot 内查询返回 EPERM，未提供按文件描述符查询的扩展。
 
-Debian 登录调用 `keyctl(KEYCTL_JOIN_SESSION_KEYRING, NULL)`。按 X6 的匿名空会话范围，任务保留会话编号，fork 和 exec 继承，重新加入新会话只改变调用者。读取和清空只处理空环，撤销会更新继承该会话的任务。命名会话、`add_key` 和 `request_key` 返回 EACCES。系统没有密钥内容存储。
+[四架构匿名会话测试](session-four.json)覆盖创建、读取、清空、子进程继承、替换和父进程隔离。Debian 登录调用 `keyctl(KEYCTL_JOIN_SESSION_KEYRING, NULL)`。按 X6 的匿名空会话范围，任务保留会话编号，fork 和 exec 继承，重新加入新会话只改变调用者。读取和清空只处理空环，撤销会更新继承该会话的任务。命名会话、`add_key` 和 `request_key` 返回 EACCES。系统没有密钥内容存储。
 
 ## 终端和进程现场
 
