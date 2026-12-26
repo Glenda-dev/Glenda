@@ -2,6 +2,7 @@
 """Exercise second-stage package configuration on a private Glenda layer."""
 import argparse
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -74,6 +75,20 @@ def commands(resume):
     return steps
 
 
+# systemd.postinst invokes provision.conf even without SSH credentials.
+# rmdir checks emptiness atomically. Never traverse links or remove files.
+SSH_CLEANUP = ('test -d /root && test ! -L /root && test ! -L /root/.ssh && '
+               '{ test ! -e /root/.ssh || { test -d /root/.ssh && '
+               'test "$(stat -c %u /root/.ssh)" = 0 && rmdir /root/.ssh; }; }')
+
+
+def require_no_ssh(disk):
+    result = sp.run(["debugfs", "-R", "stat /root/.ssh", disk], check=True,
+                    capture_output=True, env=dict(os.environ, LC_ALL="C"))
+    require(not result.stdout and result.stderr.strip().splitlines()[1:] ==
+            [b"/root/.ssh: File not found by ext2_lookup"], "cannot confirm absent /root/.ssh")
+
+
 def installed_packages(disk, info):
     status = sp.check_output(["debugfs", "-R", "cat /var/lib/dpkg/status", disk], text=True)
     installed = {}
@@ -90,6 +105,8 @@ def run(source, image, output, resume, recover):
     require(info["stage"] == "guest" and digest(source) == info["initial_sha256"], "bad guest input")
     info.setdefault("size_mib", 4096)  # Original guest volumes predated the capacity field.
     require(source.stat().st_size == info["size_mib"] << 20, "wrong source capacity")
+    require_no_ssh(source)
+    info["ssh_template"] = "absent-v1"
     info["ram_mib"] = memory(info["arch"], info["size_mib"])
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
     disk = output/"working.ext4"
@@ -109,6 +126,7 @@ def run(source, image, output, resume, recover):
                 if name in ("environment", "identity"):
                     break
         if not failed:
+            guest.command(SSH_CLEANUP)
             guest.command("unlink /usr/sbin/policy-rc.d")
         guest.command("sync", timeout=240)
         guest.send("exit 0")
@@ -121,6 +139,7 @@ def run(source, image, output, resume, recover):
     require(not re.search(rb"GLENDA:(?:FAIL|FAULT|DENIED|BLOCK_ERROR|FLUSH status=-)", raw)
             and b"GLENDA:JOURNAL status=0" in raw and b"GLENDA:MOUNT root=2" in raw
             and b"GLENDA:FLUSH status=0" in raw, "guest reported a failed operation")
+    require_no_ssh(disk)
     installed_packages(disk, info)
     disk.chmod(0o400)
     outcome = json.loads((output/"vm/result.json").read_bytes())

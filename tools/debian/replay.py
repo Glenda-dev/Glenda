@@ -41,9 +41,12 @@ def signed_source(source, folder, cache):
     return info
 
 
-def check_commands(folder, raw, resume):
+def check_commands(folder, raw, resume, clean=False):
     inputs = read(folder/"vm/input.json")
-    steps = guest.commands(resume) + [(None, "unlink /usr/sbin/policy-rc.d"), (None, "sync")]
+    steps = guest.commands(resume)
+    if clean:
+        steps.append((None, guest.SSH_CLEANUP))
+    steps += [(None, "unlink /usr/sbin/policy-rc.d"), (None, "sync")]
     offsets = [row["offset"] for row in inputs]
     require(len(inputs) == len(steps)+1 and inputs[-1]["data"] == "exit 0\n"
             and offsets == sorted(set(offsets)) and 0 <= offsets[0] < offsets[-1] < len(raw),
@@ -84,8 +87,13 @@ def replay(args):
             and raw.count(b"GLENDA:JOURNAL status=0") == raw.count(b"GLENDA:MOUNT root=2") == 1
             and not re.search(rb"GLENDA:(?:FAIL|FAULT|DENIED|BLOCK_ERROR|FLUSH status=-)", raw),
             "mount or flush failure")
-    check_commands(folder, raw, resume)
     final = read(folder/"system/manifest.json")
+    clean = "ssh_template" in final
+    if clean:
+        info["ssh_template"] = "absent-v1"
+        guest.require_no_ssh(source)
+        guest.require_no_ssh(folder/"system.ext4")
+    check_commands(folder, raw, resume, clean)
     info.update(initial_sha256=outcome["layer"], source_sha256=info["initial_sha256"],
                 source_files_sha256=info.pop("files_sha256"), stage="configured",
                 serial_sha256=outcome["serial"], ram_mib=ram)

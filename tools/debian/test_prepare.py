@@ -4,6 +4,7 @@ import hashlib
 import json
 import lzma
 from pathlib import Path
+import subprocess as sp
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -48,9 +49,37 @@ class Inputs(unittest.TestCase):
         raw += b"GLENDA:FLUSH status=0\nGLENDA:ENVIRONMENT_REAPED\n"
         replay.check_commands(folder, raw, False)
         with self.assertRaises(RuntimeError):
+            replay.check_commands(folder, raw, False, clean=True)
+        with self.assertRaises(RuntimeError):
             replay.check_commands(folder, raw.replace(b"G_0000000003=0", b"G_0000000003=1"), False)
         with self.assertRaises(RuntimeError):
             replay.check_commands(folder, raw.split(b"GLENDA:ENVIRONMENT")[0], False)
+
+    def test_ssh_cleanup_preserves_unexpected_entries(self):
+        root = self.path
+        root.mkdir()
+        ssh = root/".ssh"
+        cmd = guest.SSH_CLEANUP.replace("/root", "test")
+        def run(command):
+            return sp.run(["sh", "-c", command], cwd=root.parent, capture_output=True).returncode
+        self.assertEqual(run(cmd), 0)
+        ssh.symlink_to("missing")
+        self.assertNotEqual(run(cmd), 0)
+        self.assertTrue(ssh.is_symlink())
+        ssh.unlink()
+        ssh.touch()
+        self.assertNotEqual(run(cmd), 0)
+        self.assertTrue(ssh.is_file())
+        ssh.unlink()
+        ssh.mkdir()
+        self.assertNotEqual(run(cmd.replace("stat -c %u test/.ssh", "echo 1")), 0)
+        (ssh/"fixture").touch()
+        owner = cmd.replace("stat -c %u test/.ssh", "echo 0")
+        self.assertNotEqual(run(owner), 0)
+        self.assertTrue((ssh/"fixture").exists())
+        (ssh/"fixture").unlink()
+        self.assertEqual(run(owner), 0)
+        self.assertFalse(ssh.exists())
 
     def test_offline_rechecks_size_digest_and_source(self):
         self.path.write_bytes(b"pkg")
