@@ -20,6 +20,20 @@ def digest(data):
     return sha256(data).hexdigest()
 
 
+def verify_barrier(evidence, b, barrier=True):
+    require(not barrier or evidence["barrier"], "no controlled overlap")
+    if proof := evidence["barrier"]:
+        match, = [v for v in evidence["matches"] if v["task"] == proof["task"]]
+        detail = f"peer=2 pid=3 tid=4 run=2 F{evidence['io']['method']} fd={match['fd']}".encode()
+        for stage in ("begin", "end"):
+            marker = b"GLENDA:WEB overlap " + stage.encode() + b" " + detail
+            require(marker in b.splitlines()[proof[stage+"_B"] - 1], "wrong observation carrier or fd")
+        for query in proof["progress"]:
+            tag = f"GLENDA:NGINX registered peer=1 tid=3 epoch={query['epoch']} serial={query['serial']} ".encode()
+            require(b.count(tag) == 1 and tag in b"\n".join(b.splitlines()[:query["line_B"]-1])
+                    and 1 << 54 < query["rpc"] < 2 << 54, "unregistered observation")
+
+
 def replay(folder, barrier=True):
     meta = json.loads((folder / "membership.json").read_bytes())
     web = meta["nginx"]
@@ -34,17 +48,7 @@ def replay(folder, barrier=True):
     raw[trace] = (folder / trace).read_bytes()
     require(b"Pass 5:" in raw["e2fsck.log"], "missing postflight")
     evidence = check(a, b, sendfile, True)
-    require(not barrier or evidence["barrier"], "no controlled overlap")
-    if proof := evidence["barrier"]:
-        match, = [v for v in evidence["matches"] if v["task"] == proof["task"]]
-        detail = f"peer=2 pid=3 tid=4 run=2 F{evidence['io']['method']} fd={match['fd']}".encode()
-        for stage in ("begin", "end"):
-            marker = b"GLENDA:WEB overlap " + stage.encode() + b" " + detail
-            require(marker in b.splitlines()[proof[stage+"_B"] - 1], "wrong observation carrier or fd")
-        for query in proof["progress"]:
-            tag = f"GLENDA:NGINX registered peer=1 tid=3 epoch={query['epoch']} serial={query['serial']} ".encode()
-            require(b.count(tag) == 1 and tag in b"\n".join(b.splitlines()[:query["line_B"]-1])
-                    and 1 << 54 < query["rpc"] < 2 << 54, "unregistered observation")
+    verify_barrier(evidence, b, barrier)
     events = [json.loads(line) for line in raw[trace].splitlines()]
     require(events == web["events"] and len({e["run"] for e in events}) == 1, "client log mismatch")
     blocks = bytes(i % 251 for i in range(262181))
