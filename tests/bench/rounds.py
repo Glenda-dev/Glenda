@@ -11,7 +11,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 from report import checked_file, compare, digest, require, unique_object
-from console import PLATFORMS, TARGET, TRACE, clean
+from console import PLATFORMS, TARGET, TRACE, clean, clean_interval
 
 ARCHES = compare.SUPPORTED
 ROUNDS = (1, 2, 3)
@@ -36,8 +36,8 @@ def check_serial(arch, raw, inputs):
             and not re.search(rb"GLENDA:(FAIL|DENIED|BLOCK_ERROR|FLUSH status=(?!0\n))", text),
             "boot or storage failure")
     for row in inputs:
-        require(clean(raw[row["offset"]:]).removeprefix(b"/ # ").startswith(row["data"].encode()), "wrong command echo")
-    tail = clean(raw[inputs[-1]["offset"]:])
+        require(clean_interval(raw, row["offset"]).removeprefix(b"/ # ").startswith(row["data"].encode()), "wrong command echo")
+    tail = clean_interval(raw, inputs[-1]["offset"])
     require(b"GLENDA:FLUSH status=0\n" in tail and b"GLENDA:MEMORY_RETURNED bytes=" in tail
             and tail.endswith(b"GLENDA:ENVIRONMENT_REAPED\n"), "incomplete shutdown")
     return len(events)

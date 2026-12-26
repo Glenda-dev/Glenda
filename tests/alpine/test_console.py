@@ -1,7 +1,7 @@
 """Synthetic interleavings of raw syscall traces and shell input boundaries."""
 import unittest
 
-from console import command_interval
+from console import clean_interval, command_interval
 
 
 class CommandIntervalTests(unittest.TestCase):
@@ -33,3 +33,12 @@ class CommandIntervalTests(unittest.TestCase):
         self.shell = b"apk update\r\n"
         with self.assertRaisesRegex(RuntimeError, "command exit"):
             self.interval(self.trace, self.trace+b"G_0123456789=0\n", 0, 10)
+
+    def test_exit_after_partial_trace(self):
+        shutdown = b"exit 0\r\nGLENDA:ENVIRONMENT_REAPED\r\n"
+        for i in range(len(self.trace)+1):
+            self.assertEqual(clean_interval(self.trace + shutdown, i), shutdown.replace(b"\r", b""))
+        self.assertEqual(clean_interval(self.trace, 3, 8), b"")
+        self.assertEqual(clean_interval(b"abpartial", 2), b"partial")
+        with self.assertRaisesRegex(RuntimeError, "invalid serial interval"):
+            clean_interval(self.trace, -1)

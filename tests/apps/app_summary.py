@@ -15,7 +15,7 @@ if __package__:
     from . import run
 else:
     import run
-from console import PLATFORMS, TARGET, TRACE, check_fixture_fsck, clean, command_interval, digest, require
+from console import PLATFORMS, TARGET, TRACE, check_fixture_fsck, clean, clean_interval, command_interval, digest, require
 
 ARCHES = {"aarch64": 183, "riscv64": 243, "x86_64": 62}
 PHASES = ("install", "reboot")
@@ -119,7 +119,7 @@ class Replay:
                 and not re.search(rb"GLENDA:(FAIL|DENIED|BLOCK_ERROR|FLUSH status=(?!0\n))", text)
                 and not any(int(m[2]) < 1000 and int(m[5], 16) == 2**64-38 for m in TRACE.finditer(raw)),
                 "guest failure or wrong architecture")
-        end = clean(raw[inputs[-1]["offset"]:])
+        end = clean_interval(raw, inputs[-1]["offset"])
         require(end.startswith(b"exit 0\n") and b"GLENDA:FLUSH status=0\n" in end
                 and end.endswith(b"GLENDA:ENVIRONMENT_REAPED\n"), "incomplete shutdown")
 
