@@ -27,7 +27,9 @@ cargo xtask --config x86_64-linux run --disk target/debian/services --ssh
 python3 -B tools/selfhost/run.py x86_64 --image "$IMAGE" --disk target/debian/services --ssh-command 'uname -m'
 ```
 
-`IMAGE` 是包含 `glenda.img` 的启动镜像目录。传入目录时优先使用架构子目录中的 `system.ext4`，也可直接传入架构目录。若有 `system/manifest.json`，启动前核对架构和整卷摘要。目录模式按卷容量选择内存并始终使用快照。直接传入原始文件时默认分配 16384 MiB 内存，256 MiB 服务卷可显式指定 `--memory-mib 2048`。仅私有原始文件可使用 `--persist`。
+`IMAGE` 是包含 `glenda.img` 的启动镜像目录。每条命令只传一次 `--disk`。目录模式优先选择架构子目录中的 `system.ext4`，也可直接传入架构目录。目录模式按卷容量选择内存并始终使用快照。直接传入原始文件时默认分配 16384 MiB 内存，256 MiB 服务卷可显式指定 `--memory-mib 2048`。
+
+文件和目录入口都会核对 `system.ext4` 旁的 `system/manifest.json` 或 `base.ext4` 旁的 `manifest.json`。若通过软链接选择卷，别名和目标各自的清单都要匹配架构和卷摘要，发行版也须一致。带清单的卷只允许使用快照。若需要持久化，请先用 `cp --reflink=auto --sparse=always SOURCE.ext4 work.ext4` 建立独立私有副本，再对该副本使用 `--disk work.ext4 --persist`。
 
 ## Alpine 下载源
 

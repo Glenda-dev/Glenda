@@ -82,24 +82,41 @@ def guest_diagnostic(pending):
 
 
 def root_volume(arch, disk, persist):
-    """Match xtask's system.ext4 selection. Directory inputs are snapshots."""
-    if not disk.is_dir():
-        return disk.resolve(strict=True)
-    if persist:
-        raise ValueError("--persist requires an explicit private raw file")
-    folder = disk / arch if (disk / arch).is_dir() else disk
-    path = (folder / "system.ext4").resolve(strict=True)
+    """Apply xtask's volume selection and verify both alias and target metadata."""
+    if disk.is_dir():
+        if persist:
+            raise ValueError("--persist requires an explicit private raw file")
+        folder = disk / arch if (disk / arch).is_dir() else disk
+        disk = folder / "system.ext4"
+    path = disk.resolve(strict=True)
     if not path.is_file():
-        raise ValueError("expected a regular system.ext4")
-    manifest = folder / "system/manifest.json"
-    if manifest.exists():
+        raise ValueError("expected a regular root disk")
+    expected = None
+    for candidate in dict.fromkeys((disk, path)):
+        if candidate.name == "system.ext4":
+            manifest, field = candidate.parent / "system/manifest.json", "initial_sha256"
+        elif candidate.name == "base.ext4":
+            manifest, field = candidate.parent / "manifest.json", "base_sha256"
+        else:
+            continue
+        try:
+            manifest.lstat()
+        except FileNotFoundError:
+            continue
+        if persist:
+            raise ValueError("--persist requires a private copy without a managed disk manifest")
         info = json.loads(manifest.read_bytes())
         if (not isinstance(info, dict) or info.get("arch") != arch
                 or info.get("machine") != PLATFORMS[arch][0]):
-            raise ValueError("wrong architecture for system.ext4")
+            raise ValueError(f"wrong architecture for {candidate.name}")
+        identity = (info.get(field), info.get("distribution"))
+        if expected is not None and expected != identity:
+            raise ValueError("conflicting root disk manifests")
+        expected = identity
+    if expected is not None:
         with path.open("rb") as stream:
-            if info.get("initial_sha256") != hashlib.file_digest(stream, "sha256").hexdigest():
-                raise ValueError("changed system.ext4")
+            if expected[0] != hashlib.file_digest(stream, "sha256").hexdigest():
+                raise ValueError("changed root disk")
     return path
 
 
@@ -236,12 +253,13 @@ def main(argv=None):
     parser.add_argument("arch", choices=PLATFORMS)
     parser.add_argument("--image", type=Path, default=ROOT / "target/image/glenda-alpine/release/universal",
                         help="directory containing the universal glenda.img")
-    parser.add_argument("--disk", required=True, type=Path, help="raw ext4 root, ISA directory or parent of ISA directories")
+    parser.add_argument("--disk", required=True, action="append",
+                        help="raw ext4 root, ISA directory or parent of ISA directories")
     parser.add_argument("--memory-mib", type=int, help="RAM in MiB (directory uses disk size, raw file defaults to 16384)")
     parser.add_argument("--trace-events", type=Path,
                         help="optional QEMU events file (default leaves TCG tracing off)")
     parser.add_argument("--persist", action="store_true",
-                        help="write to the supplied disk directly (default discards changes on exit)")
+                        help="write directly to a private raw file without a disk manifest (default uses a snapshot)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--ssh", action="store_true", help="interactive loopback SSH with a temporary key")
     mode.add_argument("--ssh-command", metavar="COMMAND", help="run a guest shell command over SSH without a PTY")
@@ -249,6 +267,9 @@ def main(argv=None):
     parser.add_argument("-v", "--verbose", action="store_true")
     mode.add_argument("--shell", action="store_true", help="start a diagnostic shell as PID 1")
     args = parser.parse_args(argv)
+    if len(args.disk) != 1 or not args.disk[0]:
+        parser.error("supply exactly one nonempty --disk path")
+    args.disk = Path(args.disk[0])
     options = vars(args).copy()
     cmdline = options.pop("cmdline")
     shell = options.pop("shell")
@@ -259,10 +280,14 @@ def main(argv=None):
         parser.error("--ssh needs a terminal")
     if remote is not None and not remote.strip():
         parser.error("--ssh-command needs a nonempty command")
+    try:
+        boot = kernel_args(cmdline, verbose=verbose, shell=shell or interactive or remote is not None)
+    except RuntimeError as exc:
+        parser.error(str(exc))
     with tempfile.TemporaryDirectory() as tmp:
         try:
             cmd = command(temporary=Path(tmp), **options)
-            cmd += kernel_args(cmdline, verbose=verbose, shell=shell or interactive or remote is not None)
+            cmd += boot
             if interactive or remote is not None:
                 try:
                     return ssh_session(cmd, args.arch, remote)
@@ -286,7 +311,7 @@ def main(argv=None):
             if sys.stdin.isatty():
                 cmd = terminal_serial(cmd)
             return subprocess.run(cmd).returncode
-        except (OSError, ValueError) as exc:
+        except (OSError, RuntimeError, ValueError) as exc:
             parser.error(str(exc))
 
 

@@ -1,7 +1,9 @@
 """Exercise large-volume launch without a disk, emulator or key material."""
 from contextlib import redirect_stderr
 import importlib.util
+import hashlib
 import io
+import json
 import signal
 from pathlib import Path
 import subprocess
@@ -19,12 +21,25 @@ BASE = ["aarch64", "--disk", "unused"]
 
 class RunTests(unittest.TestCase):
     def test_arguments(self):
-        for flags in (["--ssh", "--ssh-command", "true"], ["--ssh-command", "  "], ["--ssh"]):
+        for flags in (["--ssh", "--ssh-command", "true"], ["--ssh-command", "  "], ["--ssh"],
+                      ["--disk", "another"], ["--shell", "--cmdline", "init=/sbin/init"],
+                      ["--cmdline", "root=/dev/vdb"]):
             with patch.object(run.sys.stdin, "isatty", return_value=False), \
                     patch.object(run, "command") as cmd, redirect_stderr(io.StringIO()), \
                     self.assertRaises(SystemExit):
                 run.main(BASE + flags)
             cmd.assert_not_called()
+        with patch.object(run, "command") as cmd, redirect_stderr(io.StringIO()), \
+                self.assertRaises(SystemExit):
+            run.main(["x86_64", "--disk", ""])
+        cmd.assert_not_called()
+
+    def test_launch_validation_reports_usage_error(self):
+        with patch.object(run, "command", side_effect=RuntimeError("invalid firmware")), \
+                redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit) as stopped:
+            run.main(BASE)
+        self.assertEqual(stopped.exception.code, 2)
+        self.assertIn("invalid firmware", errors.getvalue())
 
     def test_tty_uses_explicit_character_backend(self):
         with patch.object(run.sys.stdin, "isatty", return_value=True), \
@@ -66,8 +81,6 @@ class RunTests(unittest.TestCase):
             return run.ssh_session(["qemu"], "aarch64", remote)
 
     def test_directory_selection_and_manifest(self):
-        import hashlib
-        import json
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             folder = base / "x86_64"
@@ -89,6 +102,59 @@ class RunTests(unittest.TestCase):
             disk.unlink()
             with self.assertRaises(FileNotFoundError):
                 run.root_volume("x86_64", base, False)
+
+    def test_disk_alias_and_target_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            src, alias = base / "source", base / "roots/x86_64"
+            for folder in (src, alias):
+                (folder / "system").mkdir(parents=True)
+            disk = src / "system.ext4"
+            disk.write_bytes(b"volume")
+            raw = base / "private.raw"
+            raw.symlink_to(disk)
+            link = alias / "system.ext4"
+            link.symlink_to(disk)
+            (alias.parent / "aarch64").symlink_to(alias, target_is_directory=True)
+            manifest = src / "system/manifest.json"
+            sidecar = alias / "system/manifest.json"
+            valid = dict(arch="x86_64", machine=62, distribution="Debian",
+                         initial_sha256=hashlib.sha256(b"volume").hexdigest())
+            manifest.write_text(json.dumps(valid))
+            for path in (disk, raw, link, alias, alias.parent):
+                self.assertEqual(run.root_volume("x86_64", path, False), disk)
+                with self.assertRaises(ValueError):
+                    run.root_volume("aarch64", path, False)
+                with self.assertRaises(ValueError):
+                    run.root_volume("x86_64", path, True)
+            for mismatch in ({"distribution": "Other"}, {"initial_sha256": "0" * 64}):
+                sidecar.write_text(json.dumps(valid | mismatch))
+                with self.assertRaisesRegex(ValueError, "conflicting"):
+                    run.root_volume("x86_64", alias, False)
+            sidecar.write_text(json.dumps(valid))
+            self.assertEqual(run.root_volume("x86_64", link, False), disk)
+            sidecar.unlink()
+            sidecar.symlink_to("missing")
+            with self.assertRaises(FileNotFoundError):
+                run.root_volume("x86_64", alias, False)
+            disk.write_bytes(b"modified")
+            with self.assertRaisesRegex(ValueError, "changed"):
+                run.root_volume("x86_64", raw, False)
+
+    def test_base_and_unmanaged_raw_volumes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            raw = base / "work.ext4"
+            disk = base / "base.ext4"
+            for path in (disk, raw):
+                path.write_bytes(b"data")
+                self.assertEqual(run.root_volume("aarch64", path, True), path)
+            meta = dict(arch="aarch64", machine=183, base_sha256=hashlib.sha256(b"data").hexdigest())
+            (base / "manifest.json").write_text(json.dumps(meta))
+            self.assertEqual(run.root_volume("aarch64", disk, False), disk)
+            with self.assertRaisesRegex(ValueError, "private copy"):
+                run.root_volume("aarch64", disk, True)
+            self.assertEqual(run.root_volume("aarch64", raw, True), raw)
 
     def test_missing_server_does_not_install_on_other_roots(self):
         for state in ("debian", "unsupported"):

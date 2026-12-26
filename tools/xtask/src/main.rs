@@ -12,7 +12,7 @@ mod pack;
 mod qemu;
 
 use anyhow::{Context, Result, ensure};
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, CommandFactory, Parser, Subcommand};
 use config::{Isa, Mode, Plan};
 use sha2::{Digest, Sha256};
 use std::{
@@ -66,10 +66,10 @@ struct Cli {
     config: Option<String>,
     #[arg(long, global = true)]
     offline: bool,
-    /// Attach a private copy of an ext4 file or a directory of ISA volumes.
+    /// Use a private copy of an ext4 file, an ISA directory, or their common parent.
     #[arg(long, global = true, value_name = "FILE_OR_DIR")]
     disk: Option<PathBuf>,
-    /// Kernel options (for example --cmdline 'console=ttyS0 init=/bin/sh').
+    /// Kernel options for run or debug (e.g. --cmdline 'console=ttyS0 init=/bin/sh').
     #[arg(long, global = true, allow_hyphen_values = true)]
     cmdline: Option<String>,
     /// Include verbose kernel initialization and device logs.
@@ -78,7 +78,7 @@ struct Cli {
     /// Start a diagnostic root shell instead of the distribution's init.
     #[arg(long, global = true, requires = "disk")]
     shell: bool,
-    /// Exercise the distribution's live repository. --offline only affects build inputs.
+    /// With test or media --test, exercise the guest repository even when building offline.
     #[arg(long, global = true, requires = "disk")]
     live: bool,
     #[command(subcommand)]
@@ -120,8 +120,8 @@ enum Action {
     Image,
     /// Boot the product in QEMU.
     Run {
-        /// Open an interactive Dropbear shell on the selected root disk.
-        /// With --offline, use the signed packages in target/selfhost-apk.
+        /// Open a Dropbear shell on the selected disk. Use a root with Dropbear installed
+        /// or an in-guest package mirror. Offline lab fixtures use target/selfhost-apk.
         #[arg(long, requires = "disk", conflicts_with_all=["live","shell"])]
         ssh: bool,
     },
@@ -456,6 +456,39 @@ fn launch_ssh(plan: &Plan, media: &media::Media, cli: &Cli, disk: &disk::Disk) -
 }
 
 impl Cli {
+    // clap keeps the last value of a global argument supplied on both sides
+    // of a subcommand. Never silently switch to a second root volume.
+    fn parse_args(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<Self, clap::Error> {
+        let mut disks = 0;
+        let mut options = true;
+        let mut cmdline = false;
+        let mut missing_value = false;
+        let cli = Self::try_parse_from(args.into_iter().inspect(|item| {
+            let arg = item.as_encoded_bytes();
+            if options {
+                missing_value |= cmdline && arg.starts_with(b"--");
+                cmdline = arg == b"--cmdline";
+                options = arg != b"--";
+                if arg == b"--disk" || arg.starts_with(b"--disk=") {
+                    disks += 1;
+                }
+            }
+        }))?;
+        if missing_value {
+            return Err(Self::command().error(
+                clap::error::ErrorKind::InvalidValue,
+                "missing --cmdline value (use --cmdline=VALUE for options starting with '--')",
+            ));
+        }
+        if disks > 1 {
+            return Err(Self::command().error(
+                clap::error::ErrorKind::ArgumentConflict,
+                "--disk may only be specified once",
+            ));
+        }
+        Ok(cli)
+    }
+
     fn alpine_fixture(&self, root: &Path, isa: Isa) -> bool {
         let prepared = root.join("target/alpine");
         self.disk.as_deref().is_some_and(|p| {
@@ -863,7 +896,8 @@ fn check_defconfig(cli: &Cli) -> Result<()> {
 }
 
 fn main() -> ExitCode {
-    match run(Cli::parse()) {
+    let cli = Cli::parse_args(std::env::args_os()).unwrap_or_else(|err| err.exit());
+    match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("glenda: {e:#}");
@@ -875,6 +909,24 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refuse_ambiguous_disk_and_kernel_options() {
+        let parse = |args: &[&str]| Cli::parse_args(args.iter().map(std::ffi::OsString::from));
+        for args in [
+            vec!["glenda", "--disk", "first", "run", "--disk=second"],
+            vec!["glenda", "--disk=first", "test", "--disk", "second"],
+            vec!["glenda", "run", "--disk", ""],
+            vec!["glenda", "run", "--disk", "raw", "--cmdline", "--ssh"],
+        ] {
+            assert!(parse(&args).is_err(), "{args:?}");
+        }
+        for value in ["--cmdline=-v", "--cmdline=--disk=literal"] {
+            let cli = parse(&["glenda", "--disk=raw", "run", value]).unwrap();
+            assert_eq!(cli.disk.as_deref(), Some(Path::new("raw")));
+            assert_eq!(cli.cmdline.as_deref(), value.strip_prefix("--cmdline="));
+        }
+    }
 
     #[test]
     fn go_kernel_optimization_is_explicit() {

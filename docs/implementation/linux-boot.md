@@ -19,7 +19,7 @@ cargo xtask --config loongarch64-linux run --disk target/alpine --shell -v
 
 ### 同一启动介质搭配不同的根卷
 
-四个 `*-linux` 预设选择内核、服务和硬件架构，`--disk` 指定根卷。路径按调用者的工作目录解析，带空格的路径请加引号。传入目录时优先选择对应架构的子目录，再使用其中的 `system.ext4`。也可以显式传入文件。软链接别名和目标卷各自有清单时，两份清单的架构、发行版和根卷摘要必须一致。
+每条命令只指定一次 `--disk`，即使分写在子命令前后也会检查重复。多架构运行时传共同的父目录，优先使用相应架构子目录中的 `system.ext4`。软链接别名和目标卷各自有清单时，两份清单的架构、发行版和根卷摘要必须一致。带空格的路径请加引号。若内核参数以两个短横线开头，请用 `--cmdline=VALUE`，避免将启动器选项当成内核参数。
 
 ```sh
 cargo xtask --config loongarch64-linux run --disk target/debian/portable
