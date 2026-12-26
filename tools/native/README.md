@@ -1,0 +1,54 @@
+# 原生 Nginx 跨节点试次
+
+单机根目录与构建依赖见 [Buildroot 原生目标](../buildroot/README.md)。以下命令以仓库根目录为工作目录。准备经过哈希校验的 musl 1.2.6 与 Nginx release-1.30.9 归档，设置 `src` 指向归档目录。先生成四片 Nginx 和来宾调度程序。
+
+```sh
+work=$(mktemp -d)
+tools/native/build-web.sh "$src/musl-1.2.6.tar.gz" "$src/release-1.30.9.tar.gz" "$work/web"
+for isa in x86_64 aarch64 riscv64 loongarch64; do
+    python3 -B tools/gonative/build.py "$isa" ./tests/cluster/guest "$work/node/$isa/init"
+done
+```
+
+每个目标使用 Glenda 的动态加载器、线程和文件接口。可迁移的 LoongArch64 使用标量配置，构建末尾检查反汇编、动态导出入口、PT_TLS 和 Invoke 返回指令。两个目录 `sendfile-off`、`sendfile-on` 分别配置线程定位读取和线程 F12。相邻 JSON 记录四片输入的摘要和入口。调试日志保留上游的任务编号。交叉配置、类型、加载和传输适配分别见 `nginx.py`、`musl.py` 和 `runtime/native/musl/`。
+
+GUB1 之后的只读 GMV1 记录开启迁移。在该模式中，mallocng 的匿名可写数据组使用已加入共享映射的 8 MiB 堆区。原有 brk、等待结果页、join 记录和加载器页互不重叠。超过容量时分配失败。应用直接调用 mmap 仍进入内存服务。另用 `GLENDA_MALLOC_GROUPS=map` 重新构建到新目录，可验证运行中申请的 mallocng 页通过映射服务加入 B。非迁移启动不会预留这 8 MiB。
+
+## 运行与核验
+
+准备当前内核、签名服务和 `glenda` 可执行程序。按 [隔离 RNIC 说明](../../tests/cluster/rnic/README.md) 设置 `rxe` 目录，包含 linux 和 initrd。以下示例使用三台 x86_64 Glenda 来宾、独立测试证书、TLS 1.3 和 A/B 共同受权的 PCI 共享页。四种架构各自使用相同的完整四片输入。不同配置需要重新启动。
+
+```sh
+for mode in off on; do
+    python3 -B tests/cluster/run.py x86_64 --glenda ./glenda \
+        --root "$work/node" --report "$work/report-$mode" \
+        --cold-only --timeout 220 --rxe "$rxe" --workload nginx \
+        --web 12 --web-root "$work/web/sendfile-$mode"
+done
+```
+
+- `--web 0` 启动一个 master、一个 worker、两个线程池线程，使用远端文件和 TCP。应用线程仍留在 A。
+- `--web 4` 等全部线程在已登记的 0407 返回点停下，将 TID 4 交给 B。TID 3 和 5 在 A 继续，master 保持在受控停点。仅测这一阶段时不能推断 A 可离线。
+- `--web 12` 还启用可迁移等待。旧连接先读取 4096 字节，第二连接完成范围请求。服务端将第一连接初始提交额度限制在 65536 字节，记录每次 TCP 实际接受的前缀。额度耗尽和对端窗口背压需要分开判断。A 排空后按 5、3、2 次序交接。B 在旧卷关闭后重建文件视图，检查 inode、长度和修改时间。确认原卷写者失权、服务清点完成后，监督程序停止 A 来宾及其隔离适配器。B 验证断线及新一代卷，再释放原连接的提交额度。
+- `--profile 1 --allow-isolated-rc` 只用于获准的隔离 RXE 试验。独立设备测试与三机业务测试分别记录。模拟共享页、RXE 计数和用户态 TLS 记录各自只能证明对应路径。
+
+`membership.json` 的 `nginx.execution` 记录关联的任务号、两个来宾各自的日志行、控制平面摘要、移交等待的原操作号和映像身份。核验用应用任务发布、B 完成文件操作、A 的 epoll 分派及同编号回调形成因果顺序。跨节点时间戳不能直接相减。撤离额外保存 `fresh-evacuation.jsonl`，其中的客户端时间来自同一单调时钟。判断原连接延续还须看 B 的同一 TCP 对象和实际已提交的前缀。有界等待会拒绝任务回调缺失、传输总量不符和状态摘要不同的试次。
+
+低号 FD 接管限于本次配置所需的终端和一对已排空的 Unix 控制端点。目标端重新分配本地对象，恢复共享描述符、关闭标志、异步通知、信号处置和线程掩码。存在未读控制消息、待传 FD、未交付信号或正在执行的处理器会拒绝切换。此夹具没有验证任意 Unix 程序的所有状态、无预告断电恢复或物理硬件时延。
+
+## 独立的跨机 libc 验证
+
+沿用上面的节点和传输环境。先构建 `build-web.sh` 的四份 sysroot，然后单独生成 [libc-move.c](../../tests/native/libc-move.c) 的四片输入。
+
+```sh
+tools/native/build-libc-move.sh "$work/web" "$work/libc"
+for isa in x86_64 aarch64 riscv64 loongarch64; do
+    python3 -B tests/cluster/run.py "$isa" --glenda "$glenda" \
+        --root "$work/node" --report "$work/libc-$isa" \
+        --cold-only --timeout 320 --rxe "$rxe" --workload nginx \
+        --web 12 --web-libc --web-root "$work/libc"
+done
+python3 -B tests/cluster/libc_move.py --matrix --stack "$work"/libc-{x86_64,aarch64,riscv64,loongarch64} > "$work/libc-report.json"
+```
+
+`--web-libc` 选择 `usr/bin/libc-move` 并单独记录 `libc_move` 结果。此程序复用同一组文件、TCP、等待和撤离服务，使用两条普通 TCP 流进行同步，不承担 HTTP 验收。TID 4 从 25 层调用栈进入迁移，B 保持向下舍入，A 的 TID 3 仍使用默认舍入。A 通过迁移前保存的指针更新 B 的栈和线程局部变量，双方对同一原子变量各加 1024。A 离线后检查同一文件对象偏移连续、条件取消后的锁归还、原等待恢复、两种 eventfd 模式、SIGUSR1 的待决与处置、新页和新线程，以及耗尽描述符后的恢复。核验需要三个节点完整四片构建日志和实际运行日志。

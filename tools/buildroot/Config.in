@@ -1,0 +1,30 @@
+menu "Glenda native target"
+
+config BR2_GLENDA
+    bool "Glenda LP64 shared root"
+    help
+      Build a shared root with a per-ISA Glenda compiler and dynamic
+      loader. Run the glenda-system target to assemble the staging tree.
+
+if BR2_GLENDA
+config BR2_PACKAGE_GLENDA_MUSL
+    bool "Glenda musl SDK"
+    default y
+
+config BR2_PACKAGE_GLENDA_BUSYBOX
+    bool "BusyBox ash and utilities"
+    select BR2_PACKAGE_GLENDA_MUSL
+    default y
+
+config BR2_PACKAGE_GLENDA_NGINX
+    bool "Nginx with pthread pools"
+    select BR2_PACKAGE_GLENDA_MUSL
+    default y
+
+config BR2_PACKAGE_GLENDA_SYSTEM
+    bool "Native bootable userspace"
+    select BR2_PACKAGE_GLENDA_BUSYBOX
+    select BR2_PACKAGE_GLENDA_NGINX
+    default y
+endif
+endmenu

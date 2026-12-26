@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+echo "Glenda native userspace"
+uname -sm
+pwd
+read -r release < /etc/issue
+printf '%s\n' "$release"
+read -r directive < /usr/local/nginx/conf/nginx.conf
+read -r first < /usr/local/nginx/html/index.html
+test "$directive" = "daemon off;"
+test "$first" = "<!doctype html>"
+echo "Starting /usr/sbin/nginx"
+exec /usr/sbin/nginx

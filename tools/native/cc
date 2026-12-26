@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+sys=${GLENDA_SYSROOT:?set GLENDA_SYSROOT}
+arch=$(cat "$sys/arch")
+source "$(dirname "$0")/target.sh"
+cc=(clang "${target_flags[@]}" -ffreestanding -fPIE -nostdinc -isystem "$sys/usr/include" -fno-stack-protector)
+case " $* " in
+ *" -c "*|*" -E "*|*" -S "*|*" --version "*|*" -v "*|*" -V "*) exec "${cc[@]}" "$@" ;;
+esac
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+out=a.out
+inputs=()
+args=()
+while (($#)); do
+ case "$1" in
+  -o) out=$2; shift ;;
+  *.c) inputs+=("$1") ;;
+  *.o|*.a) args+=("$1") ;;
+  -lpthread|-ldl|-lm|-lrt|-pthread) ;;
+  -l*) echo "unavailable target library $1" >&2; exit 1 ;;
+  -Wl,*) IFS=, read -ra words <<< "${1:4}"; args+=("${words[@]}") ;;
+  *) cc+=("$1") ;;
+ esac
+ shift
+done
+for src in "${inputs[@]}"; do
+ obj=$tmp/${#args[@]}.o
+ "${cc[@]}" -c "$src" -o "$obj"
+ args+=("$obj")
+done
+ld.lld -pie -z now -z relro --dynamic-linker=/lib/ld-glenda.so.1 \
+ "$sys/lib/Scrt1.o" "${args[@]}" -L"$sys/lib" -lc -o "$out"
