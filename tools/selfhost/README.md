@@ -171,7 +171,7 @@ sha256sum "$BUILD/summary.json"
 
 ## 在 Glenda 中挑战编译 Linux
 
-独立准备 Linux 6.12 官方源码和第二份工作卷。下例构建 ARM64 的 tinyconfig Image，AMD64 可使用 `x86_64` 构建 bzImage。RV64 使用 `riscv64`，构建脚本选择 Linux 的 `ARCH=riscv`、RV64I、MMU 和 SBI，输出 S 模式的 Image。更换架构时同时更换卷、来宾和下方引导检查参数。配置和所有中间文件都留在该工作卷。
+独立准备 Linux 6.12 官方源码和第二份工作卷。下例构建 ARM64 的 tinyconfig Image，AMD64 可使用 `x86_64` 构建 bzImage。RV64 使用 `riscv64`，构建脚本选择 Linux 的 `ARCH=riscv`、RV64I、MMU 和 SBI，输出 S 模式的 Image。LoongArch64 使用 `loongarch64`，准备完整离线镜像时显式指定 `packages.py --arch loongarch64`。更换架构时同时更换卷、来宾和下方引导检查参数。配置和所有中间文件都留在该工作卷。
 
 ```sh
 python3 -B tools/selfhost/linux.py
@@ -181,11 +181,11 @@ python3 -B tools/selfhost/rebuild.py aarch64 --memory-mib 15360 --linux \
     --disk "$BUILD/linux.ext4" --commit "$REV" --output "$BUILD/linux-first" --show-ssh
 ```
 
-这里的两个 `--linux` 选项分别选择工作卷中的软件包和要运行的构建脚本。卷工具调用 Alpine 原生 apk，按 [Linux 所需的顶层工具](packages.py)重新解析三个架构各自的依赖。它从已签名的两份原始索引、完整镜像的清单及包文件核对候选版本、摘要与签名，保留原始索引，按版本写入 `/opt/apk/packages.txt`。该选项不能与预装合用。来宾自行安装编译器、链接器、Git、Dropbear、Python 和构建工具。完整的 Glenda 工具卷也可用于 Linux 构建。
+这里的两个 `--linux` 选项分别选择工作卷中的软件包和要运行的构建脚本。卷工具调用 Alpine 原生 apk，按 [Linux 所需的顶层工具](packages.py)重新解析指定架构的依赖。它从已签名的两份原始索引、完整镜像的清单及包文件核对候选版本、摘要与签名，保留原始索引，按版本写入 `/opt/apk/packages.txt`。该选项不能与预装合用。来宾自行安装编译器、链接器、Git、Dropbear、Python 和构建工具。完整的 Glenda 工具卷也可用于 Linux 构建。
 
-以本次 Alpine 3.25.1 镜像为例，三种架构各选中 110 个包。AMD64、ARM64、RV64 的 apk 文件合计分别约为 280、264、287 MiB，索引所列安装大小约为 798、749、797 MiB。这些是解析软件包得到的体积，未计入源代码、文件系统开销和产物。来宾实际新增数量还受基础系统中已有包影响。此前的 ARM64 长构建使用完整工具卷，保留当时记录。
+以本次 Alpine 3.25.1 镜像为例，四种架构各选中 110 个包。LoongArch64 压缩包约 265 MiB，安装约 775 MiB。AMD64、ARM64、RV64 的 apk 文件合计分别约为 280、264、287 MiB，索引所列安装大小约为 798、749、797 MiB。这些是解析软件包得到的体积，未计入源代码、文件系统开销和产物。来宾实际新增数量还受基础系统中已有包影响。此前的 ARM64 长构建使用完整工具卷，保留当时记录。
 
-[linux-build.sh](linux-build.sh)在来宾内复核压缩包、解包、运行 tinyconfig、olddefconfig 和 LLVM 构建。最终检查 Linux 配置、ELF64 机器号、可执行入口和启动镜像头。宿主从关机后的卷导出 .config、vmlinux 与 Image 或 bzImage，逐份比对导出文件、卷内校验表和 SSH 日志中的 SHA-256。编译成功只证明产物生成和格式检查，不包含引导 Linux 的测试。
+[linux-build.sh](linux-build.sh)在来宾内复核压缩包、解包、运行 tinyconfig、olddefconfig 和 LLVM 构建。最终检查 Linux 配置、ELF64 机器号、可执行入口和启动镜像头。宿主从关机后的卷导出 .config、vmlinux 与 Image、bzImage 或 vmlinux.efi，逐份比对导出文件、卷内校验表和 SSH 日志中的 SHA-256。编译成功只证明产物生成和格式检查，不包含引导 Linux 的测试。
 
 ### 独立检查 Linux 的启动入口
 
@@ -203,6 +203,9 @@ python3 -B tests/selfhost/linux_entry.py "$RUN/linux" --arch arm64 --sha256 "$an
 | aarch64 | arm64（默认） | arch/arm64/boot/Image | virt 与 Cortex-A72 |
 | riscv64 | riscv | arch/riscv/boot/Image | virt、RV64 与默认 OpenSBI |
 | x86_64 | x86_64 | arch/x86/boot/bzImage | pc 与 max，QEMU 的 SeaBIOS 和 Linux boot ROM |
+| loongarch64 | loongarch | arch/loongarch/boot/vmlinux.efi | virt、la464、EDK2 和 loongarch64-linux-gnu-{nm,gdb} |
+
+LoongArch64 使用 Linux 的 `ARCH=loongarch`。在 tinyconfig 基础上启用 EFI_STUB，关闭 EFI_ZBOOT、RELOCATABLE 和 RANDOMIZE_BASE。独立引导前校验 Linux PE 标记、机器号、EFI 子系统、物理装载偏移、ELF 虚拟入口和对应的 64 字节。QEMU 的 `-kernel` 向 EDK2 提供未压缩的 EFI 文件。沿用 Glenda 的固件查找规则，变量存储只使用临时副本。
 
 检查程序先复核三份文件的摘要、内核配置、ELF 及镜像头。RV64 还校验双 magic、装载偏移、映像版本及与 ELF 可执行入口一致的首 64 字节。它用单核 QEMU TCG 和 512 MiB 内存直接启动 Linux，未接入磁盘、网络或 initramfs。GDB 经私有 Unix 套接字依次观察 `start_kernel`、`rest_init` 和 `kernel_init`，要求三个程序计数器逐一匹配符号表。随后停止这台独立虚拟机。该检查验证固定虚拟地址的 Linux 6.12 内核已开始初始化，不涉及 Linux 用户态。Glenda 的自举重启仍单独使用 UEFI 和 FatELF。
 
@@ -226,7 +229,7 @@ python3 -B tests/selfhost/glenda_matrix.py \
 
 ### Linux
 
-使用三份 Linux 构建目录及其对应的停机复核摘要。下列命令分别核对三组编译产物、直接引导独立的 Linux 内核、重放已有的 GDB 记录。`LINUX_PIN` 为第二步结束后另存的 `linux-public.json` 的摘要。
+默认使用三份 Linux 构建目录及其对应的停机复核摘要。四构建机模式在下方定义 `runs` 后追加 `runs+=(--four-builders --run "$LA/linux" "$LA/summary.json" "$LA_PIN")`，三条命令使用同一组选项。四份证据要求相同的 Git 提交和源码树。Linux 单卷复核继续使用 `evidence.py`，不传 Glenda 专用的 `--four-targets`。下列命令分别核对三组编译产物、直接引导独立的 Linux 内核、重放已有的 GDB 记录。`LINUX_PIN` 为第二步结束后另存的 `linux-public.json` 的摘要。
 
 若构建曾中断，生成各自的摘要时请按时间顺序传入所有 `--previous` 目录。复核器要求每次标记为 `interrupted` 的尝试都有停机卷检查摘要，且下一次尝试的 `recovered_from` 与该次报告摘要一致。仅有 SSH 退出码 255 不能判定虚拟机被强制停止。
 

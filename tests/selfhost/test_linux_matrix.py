@@ -23,11 +23,11 @@ class LinuxMatrix(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name)
         self.batch = self.base/"batch"
-        self.runs = [self.fixture(i, guest) for i, guest in enumerate(matrix.GUEST_ARCH)]
+        self.runs = [self.fixture(i, guest) for i, guest in enumerate(k for k in matrix.GUEST_ARCH if k != "loongarch64")]
         smoke = patch.object(entry, "smoke", side_effect=self.fake_boot)
         self.boot = smoke.start()
         self.addCleanup(smoke.stop)
-        nm = patch.object(matrix.subprocess, "check_output", side_effect=self.symbols)
+        nm = patch.object(entry.sp, "check_output", side_effect=self.symbols)
         nm.start()
         self.addCleanup(nm.stop)
 
@@ -67,13 +67,14 @@ class LinuxMatrix(unittest.TestCase):
         return [output/"linux", path, save(path, builder)]
 
     def symbols(self, cmd, **kw):
-        self.assertEqual(cmd[:2], ["nm", "-n"])
+        nm = "loongarch64-linux-gnu-nm" if cmd[2].parent.parent.name == "loongarch64" else "nm"
+        self.assertEqual(cmd[:2], [nm, "-n"])
         offset = list(matrix.GUEST_ARCH).index(cmd[2].parent.parent.name)*0x100
         return "".join(f"{offset+i*4096:016x} T {name}\n" for i, name in enumerate(entry.STAGES, 1))
 
     def fake_boot(self, root, anchor, folder, arch):
         record = entry.inputs(root, anchor, arch)
-        pcs = entry.addresses(self.symbols(["nm", "-n", root/"vmlinux"]), arch)
+        pcs = entry.addresses(entry.symbols(root, arch), arch)
         stages = [f"LINUX_STEP {name} {pc:#x}" for name, pc in pcs.items()]
         raw = ("private diagnostic line\n"+"\n".join(stages)+"\n").encode()
         folder.mkdir()
@@ -85,11 +86,23 @@ class LinuxMatrix(unittest.TestCase):
     def test_complete_and_offline_replay(self):
         result = matrix.matrix(self.runs, self.batch)
         public = (self.batch/"linux-public.json").read_bytes()
-        self.assertEqual(set(result["boots"]), set(matrix.GUEST_ARCH))
+        self.assertEqual(set(result["boots"]), set(matrix.GUEST_ARCH) - {"loongarch64"})
         self.assertNotIn(str(self.base).encode(), public)
         self.assertNotIn(b"private diagnostic", public)
         self.assertEqual(matrix.matrix(self.runs[::-1], self.batch, replay_pin=matrix.sha(public)), result)
         self.assertEqual(self.boot.call_count, 3)
+
+    def test_four_builders_are_explicit(self):
+        runs = self.runs + [self.fixture(3, "loongarch64")]
+        for bad, four in ((runs, False), (runs[1:], False), (runs[:-1], True), (runs[:-1]+runs[:1], True)):
+            with self.assertRaises(ValueError):
+                matrix.matrix(bad, self.batch, four_builders=four)
+        self.boot.assert_not_called()
+        result = matrix.matrix(runs, self.batch, four_builders=True)
+        pin = matrix.sha((self.batch/"linux-public.json").read_bytes())
+        self.assertEqual(set(result["boots"]), set(matrix.GUEST_ARCH))
+        self.assertEqual(matrix.matrix(runs[::-1], self.batch, replay_pin=pin, four_builders=True), result)
+        self.assertEqual(self.boot.call_count, 4)
 
     def test_bad_builders_never_launch(self):
         run = self.runs[-1]

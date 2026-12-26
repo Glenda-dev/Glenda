@@ -4,8 +4,10 @@ import hashlib
 from pathlib import Path
 import struct
 
-GUEST_ARCH = {"aarch64": "arm64", "x86_64": "x86_64", "riscv64": "riscv"}
+GUEST_ARCH = {"aarch64": "arm64", "x86_64": "x86_64", "riscv64": "riscv",
+              "loongarch64": "loongarch"}
 TARGETS = {
+    "loongarch": (258, "arch/loongarch/boot/vmlinux.efi"),
     "riscv": (243, "arch/riscv/boot/Image"),
     "arm64": (183, "arch/arm64/boot/Image"),
     "x86_64": (62, "arch/x86/boot/bzImage"),
@@ -44,7 +46,7 @@ def elf_entry(path, machine, prefix=None):
                 if flags & 1 and base <= entry < base + length:
                     executable = True
                     if prefix is not None:
-                        # RV64 Image starts at the ELF _start entry.
+                        # Match the bytes at the ELF entry, not just the container header.
                         check(entry - base + len(prefix) <= length, "short ELF entry")
                         next_header = stream.tell()
                         stream.seek(start + entry - base)
@@ -69,7 +71,28 @@ def verify(root, arch):
     with (root / image).open("rb") as stream:
         header = stream.read(1024)
         check(len(header) == 1024 and stream.read(1), "truncated kernel image")
-    if arch == "arm64":
+    prefix = None
+    if arch == "loongarch":
+        check({"CONFIG_MACH_LOONGSON64=y", "CONFIG_EFI=y", "CONFIG_EFI_STUB=y",
+               "# CONFIG_RELOCATABLE is not set"} <= config and
+              not {"CONFIG_RELOCATABLE=y", "CONFIG_RANDOMIZE_BASE=y", "CONFIG_EFI_ZBOOT=y"} & config,
+              "wrong LoongArch EFI configuration")
+        # Linux 6.12 arch/loongarch/kernel/{head.S,efi-header.S,vmlinux.lds.S}.
+        # The EFI entry RVA differs from kernel_entry, recorded as a physical address.
+        physical, size, load = struct.unpack_from("<QQQ", header, 8)
+        magic, pe = struct.unpack_from("<II", header, 56)
+        length = (root / image).stat().st_size
+        check(header[:2] == b"MZ" and magic == 0x818223CD and pe == 64
+              and header[pe:pe+6] == b"PE\0\0\x64\x62"
+              and struct.unpack_from("<H", header, pe+24)[0] == 0x20B
+              and struct.unpack_from("<H", header, pe+92)[0] == 10
+              and 0 < struct.unpack_from("<I", header, pe+40)[0] < length
+              and load == 0x200000 and size >= length and physical % 4 == 0
+              and 0 < physical-load <= length-64, "invalid LoongArch EFI image")
+        with (root / image).open("rb") as stream:
+            stream.seek(physical-load)
+            prefix = stream.read(64)
+    elif arch == "arm64":
         check(header[56:60] == b"ARM\x64", "invalid arm64 Image")
     elif arch == "riscv":
         check({"CONFIG_ARCH_RV64I=y", "CONFIG_MMU=y", "CONFIG_RISCV_SBI=y"} <= config
@@ -80,10 +103,13 @@ def verify(root, arch):
         check(offset == 0x200000 and size >= (root / image).stat().st_size
               and flags == 0 and version == 2 and header[48:60] == b"RISCV\0\0\0RSC\x05",
               "invalid RV64 Image")
+        prefix = header[:64]
     else:
         check(header[510:512] == b"\x55\xaa" and header[514:518] == b"HdrS"
               and header[566] & 1, "invalid 64-bit x86 boot image")
-    entry = elf_entry(root / "vmlinux", machine, header[:64] if arch == "riscv" else None)
+    entry = elf_entry(root / "vmlinux", machine, prefix)
+    if arch == "loongarch":
+        check(entry == 0x9000000000000000 + physical, "LoongArch EFI and ELF entry mismatch")
     return dict(arch=arch, machine=machine, entry=hex(entry), sha256=sums)
 
 

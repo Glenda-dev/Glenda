@@ -33,7 +33,23 @@ class LinuxProduct(unittest.TestCase):
         image = self.root/name
         image.parent.mkdir(parents=True)
         header = bytearray(1025)
-        if arch == "arm64":
+        if arch == "loongarch":
+            with (self.root/".config").open("a") as stream:
+                stream.write("CONFIG_MACH_LOONGSON64=y\nCONFIG_EFI=y\nCONFIG_EFI_STUB=y\n"
+                             "# CONFIG_RELOCATABLE is not set\n")
+            header[:2] = b"MZ"
+            struct.pack_into("<QQQ", header, 8, 0x200300, 4096, 0x200000)
+            struct.pack_into("<II", header, 56, 0x818223CD, 64)
+            struct.pack_into("<4sH", header, 64, b"PE\0\0", 0x6264)
+            struct.pack_into("<H", header, 88, 0x20B)
+            struct.pack_into("<I", header, 104, 512)
+            struct.pack_into("<H", header, 156, 10)
+            va = 0x9000000000200300
+            struct.pack_into("<Q", elf, 24, va)
+            struct.pack_into("<II6Q", elf, 64, 1, 5, 120, va, 0x200300, 64, 4096, 8)
+            elf[120:] = header[768:832]
+            (self.root/"vmlinux").write_bytes(elf)
+        elif arch == "arm64":
             header[56:60] = b"ARM\x64"
         elif arch == "riscv":
             with (self.root/".config").open("a") as stream:
@@ -62,6 +78,21 @@ class LinuxProduct(unittest.TestCase):
                 image.write_bytes(bytes(1025))
                 with self.assertRaisesRegex(ValueError, "invalid"):
                     product.verify(self.root, arch)
+
+    def test_loongarch_header_and_entry(self):
+        image = self.sample("loongarch")
+        data = image.read_bytes()
+        for i in (0, 8, 17, 24, 56, 60, 64, 68, 88, 106, 156, 768):
+            bad = bytearray(data)
+            bad[i] ^= 16 if i == 17 else 1
+            image.write_bytes(bad)
+            with self.assertRaises(ValueError, msg=str(i)):
+                product.verify(self.root, "loongarch")
+        image.write_bytes(data)
+        with (self.root/".config").open("a") as out:
+            out.write("CONFIG_RELOCATABLE=y\n")
+        with self.assertRaises(ValueError):
+            product.verify(self.root, "loongarch")
 
     def test_riscv_header_and_config(self):
         image = self.sample("riscv")

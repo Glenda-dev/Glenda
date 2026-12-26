@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind three independent Linux direct boots to trusted stopped-guest audits.
+"""Bind three or four independent Linux direct boots to trusted stopped-guest audits.
 
 Repeat --run LINUX_DIR EVIDENCE_JSON EVIDENCE_SHA256 once per builder.
 Use evidence.py --disk summaries and pins retained independently. "check"
@@ -13,7 +13,6 @@ import json
 import os
 from pathlib import Path
 import re
-import subprocess
 import sys
 
 sys.dont_write_bytecode = True
@@ -41,8 +40,9 @@ def product_digest(record):
     return sha((json.dumps(record, indent=2, ensure_ascii=False) + "\n").encode())
 
 
-def prepare(runs):
-    check(len(runs) == len(GUEST_ARCH), "need three builders")
+def prepare(runs, *, four_builders=False):
+    expected = set(GUEST_ARCH) if four_builders else {"x86_64", "aarch64", "riscv64"}
+    check(len(runs) == len(expected), "wrong builder count")
     common = None
     products = {}
     reports, serials = set(), set()
@@ -56,7 +56,7 @@ def prepare(runs):
         check(isinstance(attempts, list) and attempts, "empty history")
         last = attempts[-1]
         guest = last["arch"]
-        check(guest in GUEST_ARCH and guest not in products, "invalid or repeated builder")
+        check(guest in expected and guest not in products, "invalid or repeated builder")
         arch = GUEST_ARCH[guest]
         identity = dict(commit=last["commit"], source_tree=summary["source_tree"],
                         source_files=summary["source_files"])
@@ -110,8 +110,7 @@ def prepare(runs):
 
 def review(root, arch, anchor, folder):
     record = entry.inputs(root, anchor, arch)
-    symbols = subprocess.check_output(["nm", "-n", root/"vmlinux"], text=True,
-                                      stderr=subprocess.PIPE, env=dict(os.environ, LC_ALL="C"))
+    symbols = entry.symbols(root, arch)
     trace = (folder/"gdb.log").read_bytes()
     stages = entry.check_trace(trace, entry.addresses(symbols, arch))
     record.update(stages=stages, trace_sha256=sha(trace), checksums_sha256=anchor,
@@ -120,8 +119,8 @@ def review(root, arch, anchor, folder):
     return record
 
 
-def matrix(runs, batch, *, replay_pin=None):
-    common, products = prepare(runs)
+def matrix(runs, batch, *, replay_pin=None, four_builders=False):
+    common, products = prepare(runs, four_builders=four_builders)
     public = batch/"linux-public.json"
     if replay_pin is None:
         batch.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -149,6 +148,7 @@ def main():
     parser.add_argument("mode", choices=("check", "boot", "replay"))
     parser.add_argument("--run", nargs=3, action="append", required=True,
                         metavar=("LINUX_DIR", "EVIDENCE_JSON", "EVIDENCE_SHA256"))
+    parser.add_argument("--four-builders", action="store_true", help="also require a LoongArch64 build and boot")
     parser.add_argument("--batch", type=Path)
     parser.add_argument("--sha256", help="trusted SHA-256 of linux-public.json for replay")
     args = parser.parse_args()
@@ -156,12 +156,12 @@ def main():
     try:
         check((args.mode == "replay") == (args.sha256 is not None), "wrong pin mode")
         if args.mode == "check":
-            prepare(args.run)
-            print("Verified three guest Linux products")
+            prepare(args.run, four_builders=args.four_builders)
+            print("Verified", len(args.run), "guest Linux products")
             return
         check(args.batch is not None, "missing batch")
-        matrix(args.run, args.batch, replay_pin=args.sha256)
-        print("Verified three Linux initialization traces", sha((args.batch/"linux-public.json").read_bytes()))
+        matrix(args.run, args.batch, replay_pin=args.sha256, four_builders=args.four_builders)
+        print("Verified", len(args.run), "Linux initialization traces", sha((args.batch/"linux-public.json").read_bytes()))
     except Exception as exc:
         parser.exit(1, f"Linux matrix verification failed ({type(exc).__name__})\n")
 

@@ -12,7 +12,8 @@ case "$arch" in
     aarch64|arm64) arch=arm64; goal=Image; image=arch/arm64/boot/Image ;;
     x86_64) goal=bzImage; image=arch/x86/boot/bzImage ;;
     riscv64|riscv) arch=riscv; goal=Image; image=arch/riscv/boot/Image ;;
-    *) echo "expected arm64, riscv64 or x86_64" >&2; exit 2 ;;
+    loongarch64|loongarch) arch=loongarch; goal=vmlinux.efi; image=arch/loongarch/boot/vmlinux.efi ;;
+    *) echo "expected arm64, riscv64, loongarch64 or x86_64" >&2; exit 2 ;;
 esac
 cd "$work"
 sha=b1a2562be56e42afb3f8489d4c2a7ac472ac23098f1ef1c1e40da601f54625eb
@@ -40,6 +41,9 @@ if [[ ! -f $out/.tiny-configured ]]; then
     build tinyconfig
     if [[ $arch == x86_64 ]]; then
         "$src/scripts/config" --file "$out/.config" -e 64BIT
+    elif [[ $arch == loongarch ]]; then
+        # Use the uncompressed EFI stub and fixed DMW addresses for GDB.
+        "$src/scripts/config" --file "$out/.config" -e EFI_STUB -d EFI_ZBOOT -d RELOCATABLE -d RANDOMIZE_BASE
     elif [[ $arch == riscv ]]; then
         # ARCH_RV64I selects the hidden 64BIT symbol. MMU excludes M-mode.
         "$src/scripts/config" --file "$out/.config" -d ARCH_RV32I -e ARCH_RV64I -e MMU

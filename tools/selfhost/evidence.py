@@ -143,7 +143,7 @@ def history(directory, previous, final, product=None):
     arch = rec["arch"]
     require(rec["remote"] == rebuild.REMOTE and re.fullmatch("[0-9a-f]{40}", rec["commit"])
             and rec["workload"] in ("linux", "glenda")
-            and arch in (alpine.SUPPORTED if rec["workload"] == "glenda" else ARCHES),
+            and arch in (alpine.SUPPORTED if rec["workload"] == "glenda" else linux_product.GUEST_ARCH),
             "unsupported builder or source")
     require(rec["resume"] is bool(previous), "missing or unexpected earlier run")
     if previous:
@@ -457,7 +457,9 @@ def audit(directory, previous, bootstrap, inputs, disk, anchor=None, four_target
         hashed(directory/"report.json", anchor)
     rec = alpine.read(directory/"report.json")
     require(not four_targets or rec["workload"] == "glenda", "four targets require Glenda")
-    require(rec["arch"] in (alpine.SUPPORTED if four_targets else ARCHES), "unsupported builder")
+    allowed = linux_product.GUEST_ARCH if rec["workload"] == "linux" else (
+        alpine.SUPPORTED if four_targets else ARCHES)
+    require(rec["arch"] in allowed, "unsupported builder")
     attempts = []
     for old in previous:
         attempts.append(history(old, attempts[-1] if attempts else None, False))

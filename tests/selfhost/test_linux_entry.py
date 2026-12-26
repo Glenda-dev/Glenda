@@ -32,12 +32,23 @@ class EntryTests(unittest.TestCase):
 
     def test_platforms_and_alignment(self):
         for arch, target in entry.product.GUEST_ARCH.items():
-            args = entry.command(Path("export"), target, Path("socket"))
+            with tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                (folder/"vars").write_bytes(b"firmware variables")
+                with patch.object(entry, "firmware_paths", return_value=(folder/"code", folder/"vars")):
+                    args = entry.command(Path("export"), target, folder/"socket")
+                if target == "loongarch":
+                    self.assertEqual(args.count("-drive"), 2)
+                    self.assertIn("if=pflash,format=raw,readonly=on,file="+str(folder/"code"), args)
+                    self.assertEqual((folder/"linux-vars.fd").read_bytes(), b"firmware variables")
+                    self.assertIn("if=pflash,format=raw,file="+str(folder/"linux-vars.fd"), args)
+                else:
+                    self.assertNotIn("-drive", args)
             self.assertEqual(Path(args[0]).name, "qemu-system-"+arch)
             self.assertEqual(args[-1], Path("export")/entry.product.TARGETS[target][1])
             for flag, value in (("-accel", "tcg"), ("-nic", "none"), ("-smp", "1"), ("-m", "512")):
                 self.assertEqual(args[args.index(flag)+1], value)
-            self.assertFalse({"-drive", "-initrd", "-netdev"} & set(args))
+            self.assertFalse({"-initrd", "-netdev"} & set(args))
         half = self.symbols.replace("1000", "1002")
         odd = self.symbols.replace("1000", "1001")
         self.assertEqual(entry.addresses(half, "riscv")["start_kernel"], 0x1002)
