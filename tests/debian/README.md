@@ -19,3 +19,15 @@ python3 -B -m unittest discover -s tests/debian
 指定原命令的全部参数，并补上 `--output DIR --replay`，可在不启动虚拟机的情况下复核已通过的报告。回放逐条核对串口命令、带标签的退出码、阶段间卷摘要和 fsck 记录。
 
 结果写入 `report.json`，包含镜像和卷身份、命令检查、观测到的 ENOSYS 编号、串口摘要与阶段状态。进程失败、命令结果不匹配、未刷盘或环境未回收都不能通过。检查子集不能证明完整系统通过。外部仓库安装、真实 DNS 故障、断电恢复、物理机、编译和自举未包含在本回归内。
+
+## 网络权限和 GNU 工具
+
+用已配置的卷单独检查 ifupdown。脚本读取卷清单选择目标架构，按卷大小设置来宾内存，检查同一个环回请求在 root 和非特权用户下的应答，并在关机后核对源盘摘要和副本文件系统。
+
+```sh
+python3 -B tests/debian/loopback.py \
+  --disk target/debian/services/x86_64/system.ext4 \
+  --image target/image/glenda-alpine/release/universal
+```
+
+[GNU binutils 验证](binutils.md)在私有卷里用 apt 安装 Debian 签名索引对应的工具，检查现有 glibc ELF 的读写、重启后的产物和程序执行结果。此项不编译应用源码。

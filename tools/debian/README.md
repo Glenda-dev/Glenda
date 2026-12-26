@@ -49,3 +49,19 @@ taskset -c 29 python3 -B tools/debian/guest.py target/debian/services/aarch64/sy
 ## 非正常关机的恢复复测
 
 若已成功完成解包，后续配置出现块设备错误并导致刷新失败、非正常退出，使用 `--recover` 代替 `--resume`。该模式额外要求事故日志与 ext4 needs_recovery 标志匹配。先执行只读 e2fsck -fn，保留原盘，在新的私有副本启动 Glenda，由其自身执行日志处理。关闭后验证 JOURNAL、MOUNT、FLUSH、退出状态、实际软件包与版本、空审计、apt-get check、只读 fsck 和 needs_recovery 标志清除情况。不对原盘执行写修复。若未记录实际回放的事务数量，只报告日志处理成功。
+
+## 离线重放
+
+`replay.py` 使用与 `guest.py` 相同的三个路径参数。保留签名索引、原包缓存、初始卷和原启动镜像，以及完整的试验目录。曾经续跑或恢复的试验还需要原先的工作卷和对应日志，重放时传入相同的 `--resume` 或 `--recover`。自定义缓存目录用 `--dest` 指定。
+
+```sh
+arch=x86_64
+python3 -B tools/debian/prepare.py "$arch" --guest --size-mib 512 --output target/debian/small
+source=target/debian/small/$arch/system.ext4
+image=target/image/glenda-alpine/release/universal
+out=target/debian/first-$arch
+python3 -B tools/debian/guest.py "$source" "$image" "$out"
+python3 -B tools/debian/replay.py "$source" "$image" "$out"
+```
+
+重放不启动虚拟机。它重新核对归档签名、包摘要、镜像和根卷来源，从串口命令边界复核退出码与关机刷新，再读回软件包状态、版本和 hello 测试包，复查 ext4。使用 `--disk` 时传入已配置目录或其中的 system.ext4。若目录下按架构各有一份完整产物，也可以传入它们的公共父目录。

@@ -1,11 +1,16 @@
 # Glenda 实施与验证范围
 
-## 三架构系统
+## 当前系统
 
-首发预设为 `riscv64-alpine`、`aarch64-alpine` 与 `x86_64-alpine`。RV64 和 ARM64 使用 virt 与现代 virtio-mmio。AMD64 使用 Q35 和现代 virtio-pci。三者从同一张 GPT 盘按架构选择 UEFI 装载器，再选取一个内核和 24 个模块的 FatELF 切片。每台机器挂接独立的 ext4 写层。仓库中的实测使用 QEMU TCG，AMD64 的 KVM 入口需要可访问的 `/dev/kvm`，本轮没有 KVM 数据。
+[Linux 启动和根卷](linux-boot.md)使用 `riscv64-linux`、`aarch64-linux`、`x86_64-linux`、`loongarch64-linux`。四种原生 UEFI 装载器从同一张 GPT 盘选择一个内核和 24 个模块的 FatELF 切片。RV64 和 ARM64 使用 virt 与现代 virtio-mmio，AMD64 使用 Q35 与现代 virtio-pci，LoongArch64 使用 virt 与现代 virtio-pci。每台机器按 `--disk` 挂接独立的 ext4 写层。仓库中的实测使用 QEMU TCG。AMD64 的 KVM 入口需要可访问的 `/dev/kvm`。
+
+下表单独标明各组验证覆盖的架构。早期基线保留当时的介质、构建参数和报告。
 
 | 检查项 | 证据与边界 |
 | --- | --- |
+| [Debian glibc](../../tests/debian/README.md) | AMD64、ARM64 和 RV64 的 SysV init、PAM、服务、进程、网络、apt 包安装与同盘重启，另见 [GNU binutils](../../tests/debian/binutils.md)。 |
+| [Linux 路由](rtnetlink.md) | 四架构在 BusyBox、iproute2 和 musl 中交叉核对地址、路由与邻居。 |
+| [io_uring](../../tests/uring/README.md) | 四架构验证共享队列、常规文件读写、线程和信号、就绪通知及真实 liburing。 |
 | [三架构 Alpine](three-isa.md) | 每个版本分别复核 63 次主验收、30 次补充引导。每种架构均有独立的联网安装与同盘重启记录。 |
 | [固件和多核](alpine-smp.md) | 次核参与启动握手、即时与延迟回复，再退出任务分派。常驻服务和用户进程仍在首核执行。 |
 | [原生 IPC](call.md) | 两个非特权程序验证 Short、Call、异步领取、超时与取消。GDB 从实际寄存器读回冻结 ABI。 |
