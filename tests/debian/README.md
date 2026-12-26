@@ -1,0 +1,21 @@
+# Debian glibc 来宾回归
+
+本目录测试 Debian 13 的动态用户空间。先用 [制卷工具](../../tools/debian/prepare.py) 获取签名索引、核对包并生成卷。完整测试要求已配置的服务卷，可用 `--configure` 或按[来宾制卷流程](../../tools/debian/README.md)完成配置，卷中已配置 SysV init、login、cron、apt 和 dpkg，并预置尚未安装的 `hello.deb`。脚本复核相邻 `system/manifest.json` 中的发行版、架构、盘摘要和本地包摘要。签名链验证由制卷工具负责，清单必须来自可信制卷批次。
+
+```sh
+python3 -B tests/debian/check.py x86_64 \
+  --disk target/debian/services/x86_64/system.ext4 \
+  --image target/image/glenda-alpine/release/universal
+python3 -B -m unittest discover -s tests/debian
+```
+
+`--disk` 指向一个 ext4 文件，`--image` 指向包含 `glenda.img` 和 `boot.index` 的目录。可显式指定新目录 `--output DIR`。默认在 `target/reports/debian/` 下创建独立私有目录。使用宿主 Python、OpenSSL、e2fsprogs、QEMU 和对应的 UEFI 固件。各次启动使用 1 个虚拟 CPU。256 MiB、512 MiB、1 GiB、2 GiB 和 4 GiB 卷分别使用 2、3、4、8 和 10 GiB 内存。完整模式和对应回放只接受 `stage=configured` 的服务卷。脚本还会从源卷读取 `/var/lib/dpkg/status`，核对清单中的全部包及版本、架构和 `install ok installed` 状态。`stage=guest` 的中间产物仍需完成来宾配置。
+
+- A 阶段以 `glenda.log=audit init=/bin/sh` 进入诊断 shell。检查 PID 1、glibc、bash、`/proc/stat`、进程优先级、子进程状态、信号、管道、文件和挂载。用 iproute2 检查地址、MAC、路由和邻居，运行 UDP 环回并通过 QEMU 用户网络访问仅监听宿主回环地址的临时 HTTP 端点。在 `/run` 与 `/tmp` 分别检查命名管道的非阻塞打开、无写者 EOF、PIPE_BUF 原子写、读写双向打开、删除后旧描述符和重建路径的隔离。检查不存在的文件、接口和 HTTP 404。核对预置包的 SHA-256，拒绝无效档案，临时停用远端源并用 apt-get 安装本地包，核对 dpkg 状态、版本和程序输出。
+- B 阶段复用同一已刷盘的副本，用 `glenda.log=audit trace=syscalls` 启动原版 `/sbin/init`。等 getty 执行 login 并从跟踪确认关闭回显后，才使用本次随机 root 口令。检查 tty、身份、运行级别、`/run/initctl` 的 FIFO 类型与 root 0600 权限，再次核对 UDP 环回、cron 服务启停、重启后的进程名和可执行路径、持久文件及安装结果，最后执行 `poweroff`。测试只把随机口令的哈希写入临时盘，保留原卷锁定状态。原始串口及输入记录仅保留在私有目录，禁止发布。
+- 默认不访问公网。`--live` 在 A 阶段额外检查 UDP 的 `IP_RECVERR` 开关、错误控制消息和空队列，再通过 getent 解析真实仓库地址。通过来宾的 curl 和系统 CA 访问 `https://deb.debian.org/debian/dists/trixie/InRelease`，检查 TLS 和 HTTP 返回，用 Debian 自带的 sqv 和发行密钥环验证签名，并从认证后的正文读取 Origin、Codename。记录原文 SHA-256。该项需要配置卷，回放必须保留同一模式。
+- `--shell-only` 允许仅解包卷运行 A 阶段的基础子集，跳过包安装、重启、登录及服务管理。`--legacy` 供 net40 旧内核使用，A 阶段由来宾写入 `/etc/glenda.boot` 和跟踪选择文件以引导 B 阶段。
+
+指定原命令的全部参数，并补上 `--output DIR --replay`，可在不启动虚拟机的情况下复核已通过的报告。回放逐条核对串口命令、带标签的退出码、阶段间卷摘要和 fsck 记录。
+
+结果写入 `report.json`，包含镜像和卷身份、命令检查、观测到的 ENOSYS 编号、串口摘要与阶段状态。进程失败、命令结果不匹配、未刷盘或环境未回收都不能通过。检查子集不能证明完整系统通过。外部仓库安装、真实 DNS 故障、断电恢复、物理机、编译和自举未包含在本回归内。
