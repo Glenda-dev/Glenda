@@ -95,6 +95,51 @@ static void deadline(uint8_t status, uint32_t length, bool reset,
                                             : Control::State::running));
 }
 
+// Two empty batches at the RV64 timebase. The first is one tick short
+// of expiry, the second reaches it. Exercise unsigned counter wrap too.
+static void timedFlush(uint64_t start, bool gap) {
+  struct Io {
+    Registers &regs;
+    uint64_t start;
+    unsigned &reads;
+    bool gap;
+    uint64_t testTicks() {
+      assert(reads < (gap ? 2u : 3u));
+      if (!reads++)
+        return start;
+      return start + (gap ? 180000000 : reads == 2 ? 149999999 : 150000000);
+    }
+    uint32_t read32(unsigned offset) { return regs.read32(offset); }
+    void write32(unsigned offset, uint32_t value) {
+      regs.write32(offset, value);
+    }
+  };
+  unsigned reads = 0;
+  Registers regs;
+  Memory memory{};
+  Control control{};
+  control.dma = 0x20000;
+  control.bytes = Resident<Io>::windowBytes;
+  control.clockHz = 10000000;
+  Io io{regs, start, reads, gap};
+  auto run = [&](uint64_t op, uint64_t arg = 0) {
+    return Resident<Io>::invoke(io, memory, control, op, arg);
+  };
+  assert(run(3, 0x10000) > 0);
+  assert(run(6) == -110);
+  assert(control.state == Control::State::quarantine);
+  assert(control.timeoutTicks == (gap ? 180000000 : 150000000));
+  assert(control.maxSampleGap == (gap ? 180000000 : 149999999));
+  assert(control.samples == (gap ? 1 : 2));
+  // Late completion cannot release the loan or start another transfer.
+  memory.status[0] = 0;
+  memory.ring.used.entries[0] = {0, 1};
+  __atomic_store_n(&memory.ring.used.index, uint16_t(1), __ATOMIC_RELEASE);
+  assert(run(6) == -19 && run(5) == -19 && run(3, 0x10000) == -16);
+  assert(regs.notifications == 1 && memory.ring.avail.index == 1);
+  assert(run(7) == 0 && control.state == Control::State::idle);
+}
+
 static void resident() {
   struct Io {
     Registers &regs;
@@ -156,9 +201,25 @@ static void resident() {
   assert(call(3, base) > 0);
   assert(call(6, 0) == -110 && call(6, 0) == -19);
   assert(regs.notifications == 2 && call(7, 0) == 0);
+  constexpr uint64_t sizes[] = {512ull << 20, 1ull << 30, 2ull << 30};
+  for (auto size : sizes) {
+    regs.words[0x100 / 4] = size / 512;
+    regs.words[0x104 / 4] = 0;
+    control.bytes = size - 512;
+    assert(call(3, base) == -22);
+    control.bytes = size;
+    assert(call(3, base) == int64_t(size));
+    assert(call(4, size) == -22);
+    assert(call(4, size - 512) == -110);
+    assert(memory.ring.desc[1].address == dma + size - 512);
+    assert(call(7, 0) == 0);
+  }
 }
 
 int main() {
+  timedFlush(0, false);
+  timedFlush(UINT64_MAX - 100, false);
+  timedFlush(123, true);
   deadline(0, 1, false, 0);
   deadline(1, 1, false, -5);
   deadline(2, 1, false, -95);

@@ -90,14 +90,18 @@ public:
   Result poll(uint64_t epoch, uint64_t &cookie);
 };
 
-// A trusted, serialized host owns the first four words. The remaining
-// control page is private to the driver and survives until confirmed reset.
+// A trusted, serialized host owns the first four words. Words 5..7
+// report a timed transfer failure. The host samples them synchronously after
+// -ETIMEDOUT, never through a device-owned DMA mapping. The rest of this
+// control page remains private to the driver until confirmed reset.
 struct Control {
   uint64_t dma, bytes, length, clockHz;
   enum class State : uint64_t { idle, quarantine, running } state;
-  alignas(16) unsigned char storage[4096 - 48];
+  uint64_t timeoutTicks, maxSampleGap, samples;
+  alignas(16) unsigned char storage[4096 - 64];
 };
 static_assert(sizeof(Control) == 4096);
+static_assert(offsetof(Control, timeoutTicks) == 5 * sizeof(uint64_t));
 
 template <class IO> class Resident {
   // Negative errno values returned by the resident ABI.
@@ -120,9 +124,11 @@ template <class IO> class Resident {
   Resident(IO registers, uint64_t base, uint64_t size)
       : io(registers), device(io), dma(base), granted(size) {}
 
-  static uint64_t ticks() {
+  uint64_t ticks() {
     uint64_t t = 0;
 #if __STDC_HOSTED__
+    if constexpr (requires { io.testTicks(); })
+      return io.testTicks();
     // A stopped QEMU guest has no running guest counter. Hosted transport
     // tests use a monotonic host counter in nanoseconds instead.
     t = std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -174,6 +180,7 @@ template <class IO> class Resident {
     // A flush can include host writeback for the complete private layer.
     // Use elapsed platform time, not the speed of this CPU's polling loop.
     const auto start = ticks();
+    uint64_t previous = start, maxGap = 0, samples = 0;
     for (unsigned i = 0; control.clockHz || i < 10000000; ++i) {
       uint64_t cookie{};
       auto result = queue.poll(1, cookie);
@@ -183,13 +190,24 @@ template <class IO> class Resident {
           continue;
         if (!device.ready())
           return ioFailure;
-        if (!control.clockHz || ticks() - start < 15 * control.clockHz)
+        if (!control.clockHz)
+          continue;
+        const auto now = ticks();
+        ++samples;
+        if (now - previous > maxGap)
+          maxGap = now - previous;
+        previous = now;
+        if (now - start < 15 * control.clockHz)
           continue;
         // Completion can race the MMIO status read or clock sample. Check
         // once at expiry without waiting again or resubmitting the request.
         result = queue.poll(1, cookie);
-        if (result == Result::empty)
+        if (result == Result::empty) {
+          control.timeoutTicks = now - start;
+          control.maxSampleGap = maxGap;
+          control.samples = samples;
           return timedOut;
+        }
       }
       device.acknowledge();
       if (cookie != request.cookie || !device.ready())
@@ -201,6 +219,8 @@ template <class IO> class Resident {
         return ioFailure;
       return request.bytes;
     }
+    // The no-clock fallback uses the original finite poll budget.
+    control.timeoutTicks = control.maxSampleGap = control.samples = 0;
     return timedOut;
   }
 
@@ -236,7 +256,9 @@ public:
     const auto dma = control.dma;
     const auto size = control.bytes;
     if (!arg || !dma || (arg | dma) % 4096 || arg > UINT64_MAX - 4096 ||
-        (size != windowBytes && size != (4ull << 30) && size != (6ull << 30) &&
+        (size != windowBytes && size != (512ull << 20) &&
+         size != (1ull << 30) && size != (2ull << 30) &&
+         size != (4ull << 30) && size != (6ull << 30) &&
          size != (8ull << 30)) ||
         dma > UINT64_MAX - size || (arg < dma + size && dma < arg + 4096))
       return invalid;
