@@ -8,6 +8,94 @@ use crate::{
     ipc::{Notification, Wait},
 };
 
+/// Scheduler outcome for 0703. Only the scheduler ever sees a Sleep.
+pub enum Progress {
+    Immediate(Reply),
+    Blocked(Sleep),
+}
+
+struct Registration {
+    id: u64,
+    state: RegistrationState,
+}
+
+enum RegistrationState {
+    Pinned(u64),
+    Settled(Reply),
+}
+
+/// A single protected notification continuation bound to its original grant.
+pub struct Sleep {
+    park: wait::Park,
+    instance: u64,
+    grant: View,
+    id: u64,
+    result: Option<Reply>,
+}
+
+impl Sleep {
+    /// Absolute monotonic deadline in nanoseconds.
+    pub fn deadline(&self) -> u64 {
+        self.park.deadline()
+    }
+
+    /// Confirm the original stack has been saved before publishing Ready.
+    pub fn quiesce(&mut self, thread: &mut Carrier, host: &mut impl Host) -> Result<()> {
+        self.park.quiesce(thread, host)
+    }
+
+    fn validate<const N: usize>(&self, space: &Space<N>, watch: &Watch) -> Result<()> {
+        watch.check(space)?;
+        if self.instance != watch.instance || self.grant != watch.grant {
+            return Err(STALE);
+        }
+        Ok(())
+    }
+
+    /// Run after publish, cancellation or timer expiry, in the same lock domain.
+    /// A failed Ready publication preserves the first outcome for retry.
+    pub fn wake<const N: usize>(
+        &mut self,
+        thread: &mut Carrier,
+        space: &mut Space<N>,
+        watch: &mut Watch,
+        epoch: Instance,
+        now: u64,
+        host: &mut impl Host,
+    ) -> Result<Reply> {
+        self.park.blocked(thread, space, epoch)?;
+        self.validate(space, watch)?;
+        let reply = if let Some(reply) = self.result {
+            reply
+        } else {
+            if watch.sleeping.as_ref().map(|r| r.id) != Some(self.id) {
+                return Err(STALE);
+            }
+            if !watch.live(space) {
+                watch.cancel(space)?;
+            }
+            let reply = watch.settle(space, now, false)?;
+            watch.sleeping = None;
+            reply
+        };
+        self.result = Some(reply);
+        self.park.ready(thread, host)?;
+        Ok(reply)
+    }
+
+    /// Consume the committed outcome once, on the original reactivated stack.
+    pub fn deliver<const N: usize>(
+        self,
+        thread: &Carrier,
+        space: &Space<N>,
+        watch: &Watch,
+    ) -> Result<Reply> {
+        self.park.running(thread, space)?;
+        self.validate(space, watch)?;
+        self.result.ok_or(AGAIN)
+    }
+}
+
 struct Binding {
     ticket: u64,
     mask: u64,
@@ -22,6 +110,7 @@ pub struct Watch {
     allowed: u64,
     event: Notification<1>,
     active: Option<Binding>,
+    sleeping: Option<Registration>,
 }
 
 impl Watch {
@@ -39,6 +128,17 @@ impl Watch {
         s.ensure_instance()?;
         s.install(handle, oid, 7, WAIT | SIGNAL, false)?;
         Self::new(s, owner, handle, u64::MAX)
+    }
+
+    #[cfg(test)]
+    pub(super) fn revocable<const N: usize>(
+        s: &mut Space<N>,
+        owner: u64,
+        h: u64,
+        oid: u64,
+    ) -> Result<Self> {
+        s.install(h, oid, 7, WAIT | SIGNAL | 8, false)?;
+        Self::new(s, owner, h, u64::MAX)
     }
 
     fn new<const N: usize>(
@@ -59,6 +159,7 @@ impl Watch {
             allowed,
             event: Notification::new(grant.oid),
             active: None,
+            sleeping: None,
         })
     }
 
@@ -67,6 +168,92 @@ impl Watch {
             return Err(STALE);
         }
         Ok(())
+    }
+
+    fn live<const N: usize>(&self, s: &Space<N>) -> bool {
+        require(s, self.handle, 7, WAIT).is_ok_and(|v| v.branch == self.grant.branch)
+    }
+
+    /// Poll or park 0703. Hold the carrier lock across the initial poll,
+    /// reservation, registration and fence. No wire argument is a wait ID.
+    /// An unbounded wait is unsupported if it would actually need to park.
+    pub fn wait<const N: usize>(
+        &mut self,
+        thread: &mut Carrier,
+        s: &mut Space<N>,
+        mut req: Request,
+        now: u64,
+        host: &mut impl Host,
+    ) -> Result<Progress> {
+        if req.method != 0x703 {
+            return Err(INVALID);
+        }
+        let [observed, mask, deadline, _] = req.args;
+        req.args[2] = 0;
+        match self.invoke(thread, s, req) {
+            Ok(reply) => return Ok(Progress::Immediate(reply)),
+            Err(AGAIN) if deadline == u64::MAX => return Err(UNSUPPORTED),
+            Err(AGAIN) if deadline != 0 => (),
+            Err(code) => return Err(code),
+        }
+        if deadline <= now {
+            return Ok(Progress::Immediate(Reply::error(crate::invoke::TIMEOUT)));
+        }
+        if self.sleeping.is_some() {
+            return Err(NO_RESOURCE);
+        }
+        let park = wait::Park::prepare(thread, self.owner, self.instance, deadline)?;
+        let pin = s.admit(self.handle, WAIT)?;
+        match self
+            .event
+            .wait(s, self.handle, observed, mask, deadline, now)
+        {
+            Ok(Wait::Sleeping(id)) => {
+                self.sleeping = Some(Registration {
+                    id,
+                    state: RegistrationState::Pinned(pin),
+                });
+                park.block(thread, host);
+                Ok(Progress::Blocked(Sleep {
+                    park,
+                    instance: self.instance,
+                    grant: self.grant,
+                    id,
+                    result: None,
+                }))
+            }
+            Ok(Wait::Ready(reply)) => {
+                s.complete(pin)?;
+                Ok(Progress::Immediate(reply))
+            }
+            Err(code) => {
+                s.complete(pin)?;
+                Err(code)
+            }
+        }
+    }
+
+    fn settle<const N: usize>(
+        &mut self,
+        s: &mut Space<N>,
+        now: u64,
+        cancel: bool,
+    ) -> Result<Reply> {
+        let registration = self.sleeping.as_mut().ok_or(STALE)?;
+        let pin = match registration.state {
+            RegistrationState::Settled(reply) => return Ok(reply),
+            RegistrationState::Pinned(pin) => pin,
+        };
+        // Signal consumes matching bits even before the old stack is saved.
+        // Release WAIT promptly on revocation, but keep that committed reply
+        // for the original sleep ID. Only a cancellation that wins is revoked.
+        let mut reply = self.event.resume(registration.id, now, cancel)?;
+        if cancel && reply.0 != 0 {
+            reply = Reply::error(crate::cspace::REVOKED);
+        }
+        s.complete(pin)?;
+        registration.state = RegistrationState::Settled(reply);
+        Ok(reply)
     }
 
     /// The only supported 0703 here is a nonblocking query. No second
@@ -143,7 +330,7 @@ impl Watch {
             s.progress(self.owner, ticket)?;
             self.event.signal(s, h, self.allowed, mask)?;
             if !other {
-                self.cancel(s)?;
+                self.detach(s)?;
             }
         } else if let Some(binding) = &mut self.active {
             binding.mask = mask;
@@ -161,11 +348,15 @@ impl Watch {
     /// 0501 is asleep. Commit the ticket before signalling and before Ready.
     pub fn publish<const N: usize>(&mut self, s: &mut Space<N>) -> Result<Option<u64>> {
         self.check(s)?;
+        if !self.live(s) {
+            self.cancel(s)?;
+            return Ok(None);
+        }
         let Some(binding) = &self.active else {
             return Ok(None);
         };
         if s.lookup(self.handle) != Ok(self.grant) {
-            self.cancel(s)?;
+            self.detach(s)?;
             return Ok(None);
         }
         let result = match s.progress(self.owner, binding.ticket) {
@@ -176,13 +367,20 @@ impl Watch {
             Err(AGAIN) => return Ok(None),
             Err(e) => Err(e),
         };
-        self.cancel(s)?;
+        self.detach(s)?;
         result
     }
 
     /// Revocation detaches the subscription, never the ticket or its uses.
     pub fn cancel<const N: usize>(&mut self, s: &mut Space<N>) -> Result<()> {
         self.check(s)?;
+        if self.sleeping.is_some() {
+            self.settle(s, 0, true)?;
+        }
+        self.detach(s)
+    }
+
+    fn detach<const N: usize>(&mut self, s: &mut Space<N>) -> Result<()> {
         if let Some(binding) = self.active.take() {
             s.complete(binding.pin)?;
         }

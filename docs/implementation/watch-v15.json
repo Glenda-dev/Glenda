@@ -1,0 +1,180 @@
+{
+  "version": 15,
+  "accelerator": "tcg",
+  "vcpu": 1,
+  "memory_mib": 2048,
+  "native_execution_ms": 16,
+  "native_wall_ms": 250,
+  "inputs": {
+    "base": "b7b50b5aadebe64c69b9a794e846cd69b523bb31",
+    "sources": {
+      "kernel/arch/src/carrier.rs": "704793bf44c00e6adfeeb85b97560f8c014f87f1d72aac1b5c79ada7c2bfc62b",
+      "kernel/arch/src/carrier/host.rs": "08970bd1283c704f7eca08a0fd384621f0e3a7b96bd31fa24b9f8b9b28cce303",
+      "kernel/arch/src/carrier/wait.rs": "d38b4edbe23165ce023f3e415313d622ab5db867f190245cec26f594bf822d02",
+      "kernel/core/src/carrier/checks.rs": "366a10c15d975395d25a6eb712e82c4d64d63b1f7ecc351883beed74846c8340",
+      "kernel/core/src/carrier/wait.rs": "cd7aaa24811a07dbe7cbe0ed018f77fc667f518bbf18098d98f2efd924dbc803",
+      "kernel/core/src/carrier/watch.rs": "48712ca195102a2b4697676b0f203e53a298c50f764d2563ed7b0ed0302b2bfb",
+      "tests/boot/go_runtime.py": "704e42d4cc2698d8611c3c74cb71e17032cf554a48722f6543f87cbcdc3b163e",
+      "tests/boot/go_chain.py": "0e0d308c9f3be7f87144a5ee04a1610d2e849dfb2e3813bdb121ca222df8ba95",
+      "tests/boot/test_go_runtime.py": "17b76ef4a6380376f96654a00d3cc7eeac326e832932990a1f29abb288873e79",
+      "tests/boot/test_go_chain.py": "906b88c2b2a39d7882c72aafbe3ec8023cde74045731292a1e78a90b98e276a1"
+    },
+    "llgo_revision": "36993b18d86e4b77221249972831fdeec2773038",
+    "tools": {
+      "llgo/36993b18d86e4b77221249972831fdeec2773038.tar.gz": "c9d188d858d0da3d673144287e67a9fb225ee36b66a429f87118722d6abe0a14",
+      "llgo/llgo.36993b18d86e4b77221249972831fdeec2773038": "842df4bc5de33f7aa5a3b6978cfbb892eb48dfdc81b1820a4a043bca345af822",
+      "tools/edk2.tar.gz": "3c1eb08dcd7e466cbd36776a40f588bcf9167ee99d77058a7125aebe03ed6d14",
+      "tools/edk2/BaseTools/Source/C/bin/GenFw": "6828bb56ccb3a8b1e17a8f8458465b43e852eb72b0a9d40f76c16597b724bc7f"
+    }
+  },
+  "results": [
+    {
+      "profile": "release",
+      "kernel_fatelf": "19cc9cefc1584655e8548720d4551f1cbb440453b26ebe878b6c343b950978aa",
+      "kernel_slices": {
+        "x86_64": "67f136b067f216950f198bdf6459bb503212631db2d65a1e57ce59e044468523",
+        "aarch64": "c4d868002f52e511d62535752018e1c121c8f071e6ce8582ac8320d333ebf7dd",
+        "riscv64": "0f05a5b36a2f471cffccbf2ab1fb63ab43a074513203aaa647423505c228c092"
+      },
+      "media": {
+        "uefi": {
+          "image": "e6b3c88da56a6a86cee3299a2a8ce4fc28845b05b365b0a90188cdbdf7573f8b",
+          "index": "97fb03cfd367f74095a326c669f0f813399548b27050d1a665dda1c29fb45fd2",
+          "esp_partition": "aa0f676f04fcfbc2040b2b17205b2729b0e08b34296cf0e16f07140667ded112",
+          "modules": {
+            "execution": "c620139e095a4233effafe98339a392bd90ba6185a3e93f6237d2361c5a7f8c2",
+            "virtio-blk": "025f0020b06b6deb183691121555ab6ae9f83303774be2f520e6b20da3c7fec1"
+          }
+        },
+        "go-diagnostic": {
+          "image": "89af5a87c5d4ef2a5c24628458b644d2c9b72d63f0a00d02d05c32cfe2335533",
+          "index": "bba8d16b0b365193ffb82585f3a00825213c4ef6606f8fb5f3c1c37bfbeb137e",
+          "esp_partition": "2c27d45944d744ed549fb38a4aae87e059a440b1ae5aad6e0a504dad83426b30",
+          "modules": {
+            "go-receive": "9e832b7c9bb72014f5ba2228e186b5b15b55dde8f547d2bead28c7fbffb7cdcc"
+          }
+        },
+        "go-chain-diagnostic": {
+          "image": "fdc50b5f4ca810575ebac289f300a04a92ade424aa0de45e34c82d8455e0919a",
+          "index": "a4aaac8131379bfdc255288666e55ad45c04bf03e2d582749bc58160d345708e",
+          "esp_partition": "047f59827681c3f4616ea4a403d6952ec34e0e8771e60b9fb77bffd8af8e388a",
+          "modules": {
+            "go-chain-a": "ee4c097dbb5b831ce1577b73e314110781448b8b373a93e1cf24e9c05d56d6b3",
+            "go-chain-b": "72e0f50c1124bc2c979855a91319e8b8856b31b2a066e102971874b1c4e0457f",
+            "go-chain-c": "922514838edf42b4cdeb4afd259fbe27fcdfa6be0b22f96e4a2bce62e08de949",
+            "go-chain-d": "9d9ccd635e09c86983d125b01304d916bea350e6842232d8b70925b3bc62bb0a"
+          }
+        }
+      },
+      "fat_checks": 3,
+      "boots": [
+        {
+          "group": "native",
+          "arch": "aarch64",
+          "serial": "23b2d69048d806fd67aac5312d65337cc0460327c0abbe5a119f00898d40dc47",
+          "status": "failed",
+          "host_cpus": "34-37",
+          "reason": "CARRIER_TIMEOUT principal=16384 used=1823924 limit=1000000 wall=false"
+        },
+        {
+          "group": "chain",
+          "arch": "aarch64",
+          "serial": "0098e1db52f9c7f09c8203807e4a58177c04a25f962d873d14ac3cee866fb14a",
+          "status": "pass",
+          "host_cpus": "34-37"
+        },
+        {
+          "group": "chain",
+          "arch": "riscv64",
+          "serial": "8dcf647e46a4953f54472621d5f7443000fd7daa27016336ac59fbb64ec5a849",
+          "status": "pass",
+          "host_cpus": "34-37"
+        },
+        {
+          "group": "chain",
+          "arch": "x86_64",
+          "serial": "14c86eb99b82a0e671f3a68f7825744b1f748c26a5679f9d1db9501c16af8fce",
+          "status": "pass",
+          "host_cpus": "34-37"
+        },
+        {
+          "group": "ordinary-initial",
+          "arch": "x86_64",
+          "serial": "b256ee8fc9edbf4ce063c2dc1ad4467a306646a9b080d9b55d369d88f5d3ffd4",
+          "status": "excluded",
+          "host_cpus": "34-37",
+          "reason": "Guest PASS, initial host filter rejected standard CARRIER_CHECK and GO_RUNTIME_CHECK"
+        },
+        {
+          "group": "native2",
+          "arch": "aarch64",
+          "serial": "590cd8ce18b5fb9f6971166e5d2dde65828eff7fe38727c234082785be77e5db",
+          "status": "failed",
+          "host_cpus": "34-37",
+          "reason": "CARRIER_TIMEOUT principal=16384 used=1197504 limit=1000000 wall=false"
+        },
+        {
+          "group": "native-extra",
+          "arch": "riscv64",
+          "serial": "87f321e829c506a5377c4616eb5c9d4850a7db92381c5c2b167fab855105336d",
+          "status": "pass",
+          "host_cpus": "34-37",
+          "native_slices": 32
+        },
+        {
+          "group": "native-extra",
+          "arch": "x86_64",
+          "serial": "49d877d8f01f757f5177099efeb3880c286550116335be483541211281e0023c",
+          "status": "pass",
+          "host_cpus": "34-37",
+          "native_slices": 32
+        },
+        {
+          "group": "ordinary",
+          "arch": "aarch64",
+          "serial": "66030ced51087972913c100fc421e17666bbb1f7d98c6ca3610ff46bb92e4352",
+          "status": "pass",
+          "host_cpus": "34-37"
+        },
+        {
+          "group": "ordinary",
+          "arch": "riscv64",
+          "serial": "f274b249888f9c7a95e7cf8da27acc867159ad06d34b44e76195ce7eac11f2b2",
+          "status": "pass",
+          "host_cpus": "34-37"
+        },
+        {
+          "group": "ordinary",
+          "arch": "x86_64",
+          "serial": "11f503db4952d834cd7ecc8e313d8d089f2a6f59390ff52f195204c08d6983c0",
+          "status": "pass",
+          "host_cpus": "34-37"
+        },
+        {
+          "group": "native3",
+          "arch": "aarch64",
+          "serial": "e220c6e8de68e117a1a0029de7ce3be3e9ca23450ac9ede9cf0b827a3eea1296",
+          "status": "pass",
+          "host_cpus": "37",
+          "native_slices": 32
+        },
+        {
+          "group": "native3",
+          "arch": "riscv64",
+          "serial": "9831ed44b8f546caeab489509f84075e9a5f80d49e68ec17b7033dc0747f4062",
+          "status": "pass",
+          "host_cpus": "37",
+          "native_slices": 32
+        },
+        {
+          "group": "native3",
+          "arch": "x86_64",
+          "serial": "a0173c3ae620b70bfb8b7aa6a99fc25eca74d5f01880e78b75765f2ec5fe7efd",
+          "status": "pass",
+          "host_cpus": "37",
+          "native_slices": 32
+        }
+      ]
+    }
+  ]
+}

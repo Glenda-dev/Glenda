@@ -13,7 +13,7 @@ use glenda_core::{
 type Result<T> = core::result::Result<T, i64>;
 const RW: u64 = 1 | 16 | 32 | 64 | 256;
 pub(crate) const STACK_BYTES: u64 = 64 << 10;
-pub(super) const BINDINGS: u64 = 14;
+pub(super) const BINDINGS: u64 = 16;
 const BASE: u64 = crate::platform::BASE + 0x4000_0000;
 const STRIDE: u64 = 8 << 20;
 const GRANTS: [(u16, u64); 5] = [

@@ -21,7 +21,7 @@ LEGACY = (
 )
 
 
-VERSION = 14
+VERSION = 15
 SCHEMA = f"glenda-go-runtime-v{VERSION}"
 RETIRE = re.compile(r"GLENDA:GO_RETIRE generation=([0-9]+) tables=([0-9]+) scrubbed=([0-9]+)")
 TRANSFER = "GLENDA:GO_TRANSFER tasks=2 stacks=2 guards=3 tls=2 replies=1 ack=1"
@@ -119,8 +119,8 @@ WAIT_RUN = tuple(f"GLENDA:NATIVE_SLICE principal={p} seq={s}" for p,s in
                  ((16396,5),(16396,9),(16396,13),(16397,5)))
 WAKE = tuple(f"GLENDA:PROGRESS_WAIT reason={name}" for name in ("timeout","complete","revoked"))
 DONE = "GLENDA:PROGRESS_DONE slept=1 ready=1 revoked=1 resumed=2 stale=denied finish=1"
-WAIT = re.compile(r"GLENDA:PROGRESS_WAIT principal=(\d+) blocked=(\d+) ticket=(\d+) armed=(\d+)"
-                  r" until=(\d+) wake=(\d+) cutoff=(\d+) idle=(\d+) fired=(\d+) reason=(timeout|complete|revoked)"
+WAIT = re.compile(r"GLENDA:(PROGRESS|NOTIFY)_WAIT principal=(\d+) blocked=(\d+) ticket=(\d+) armed=(\d+)"
+                  r" until=(\d+) wake=(\d+) cutoff=(\d+) idle=(\d+) fired=(\d+) reason=(timeout|complete|signal|revoked)"
                   r" ticks=(\d+) hz=(\d+)", re.ASCII)
 V13 = V12[:V12.index(BIND)] + (WAIT_RUN[0], WAKE[0], WAIT_RUN[1], WAKE[1], WAIT_RUN[2],
                                     WAIT_RUN[3], WAKE[2], DONE) + V12[V12.index(BIND):]
@@ -129,35 +129,54 @@ WATCH = tuple(f"GLENDA:WATCH_EDGE principal={p} blocked={epoch} bits={bits} seq=
 WATCH_EXIT = ("GLENDA:WATCH_EXIT principal=16396 bits=0 seq=4",
               "GLENDA:WATCH_EXIT principal=16397 bits=0 seq=1")
 EDGE = re.compile(r"GLENDA:WATCH_EDGE principal=(\d+) blocked=(\d+) ticket=(\d+) oid=(\d+) bits=(\d+) seq=(\d+)", re.ASCII)
-MARKERS = V13[:V13.index(WAIT_RUN[0])] + (
+V14 = V13[:V13.index(WAIT_RUN[0])] + (
     WAIT_RUN[0], WAKE[0], WATCH[0], WAIT_RUN[1], WAKE[1], WATCH[1], WATCH_EXIT[0],
     WAIT_RUN[2], WAIT_RUN[3], WAKE[2], WATCH[2], WATCH_EXIT[1],
 ) + V13[V13.index(DONE):]
-EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: V10, 11: V11, 12: V12, 13: V13, 14: MARKERS}
+NOTIFY_RUN = tuple(f"GLENDA:NATIVE_SLICE principal={p} seq={s}" for p, s in
+                   ((16398, 5), (16398, 9), (16398, 13), (16399, 5)))
+NOTIFY_WAKE = tuple(f"GLENDA:NOTIFY_WAIT reason={reason}" for reason in ("timeout", "signal", "revoked"))
+NOTIFY_EDGE = (
+    "GLENDA:NOTIFY_EDGE principal=16398 blocked=6 bits=0 seq=1 status=-12 matched=0 observed=0",
+    "GLENDA:NOTIFY_EDGE principal=16398 blocked=10 bits=0 seq=2 status=0 matched=4 observed=2",
+    "GLENDA:NOTIFY_EDGE principal=16399 blocked=6 bits=0 seq=1 status=-6 matched=0 observed=0",
+)
+NOTIFY_RE = re.compile(r"GLENDA:NOTIFY_EDGE principal=(\d+) blocked=(\d+) ticket=(\d+) oid=(\d+)"
+                       r" bits=(\d+) seq=(\d+) status=(-?\d+) matched=(\d+) observed=(\d+)", re.ASCII)
+MARKERS = V14[:V14.index(BIND)] + (
+    NOTIFY_RUN[0], NOTIFY_WAKE[0], NOTIFY_EDGE[0], NOTIFY_RUN[1], NOTIFY_WAKE[1], NOTIFY_EDGE[1],
+    "GLENDA:NOTIFY_EXIT principal=16398 bits=0 seq=2 pins=0", NOTIFY_RUN[2],
+    NOTIFY_RUN[3], NOTIFY_WAKE[2], NOTIFY_EDGE[2],
+    "GLENDA:NOTIFY_EXIT principal=16399 bits=0 seq=1 pins=0",
+    "GLENDA:NOTIFY_DONE slept=1 signalled=1 revoked=1 resumed=2 stale=denied finish=1",
+) + V14[V14.index(BIND):]
+EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: V10, 11: V11, 12: V12, 13: V13, 14: V14, 15: MARKERS}
 
 
 def progress(line, previous, clock, owner):
     match = WAIT.fullmatch(line)
     check(match and previous, "missing wait accounting")
-    reason = match[10]
-    values = tuple(map(int, match.groups()[:9] + match.groups()[10:]))
+    kind, reason = match[1], match[11]
+    values = tuple(map(int, match.groups()[1:10] + match.groups()[11:]))
     principal, epoch, ticket, armed, until, wake, cutoff, idle, fired, ticks, hz = values
+    completion = reason in ("complete", "signal")
+    check((kind == "NOTIFY") == (principal in (16398, 16399)), "wrong blocking method")
     check(max(values) < 2**64 and ticket > 0 and hz > 0 and clock in (None, hz), "wait identity")
     check(previous[:3] == (principal, epoch-1, ticks*1_000_000_000//hz), "wait charge or generation")
     limit = cutoff*1_000_000_000//hz
     check(0 < armed <= wake < limit <= armed+250_000_000, "wait wall deadline")
-    check(armed < until <= armed + (100_000_000 if reason == "complete" else 40_000_000),
+    check(armed < until <= armed + (100_000_000 if completion else 40_000_000),
           "not a future wait")
     if reason == "timeout":
         check(armed <= idle*1_000_000_000//hz < until <= fired*1_000_000_000//hz <= wake,
               "missing idle interval or early wake")
     else:
         check(idle == fired == 0 and wake < until, "unexpected timer or late completion")
-    if reason == "complete":
+    if completion:
         check(owner is not None and owner[:3] == (principal,ticket,cutoff) and
               owner[3] <= armed and owner[3]+previous[3] <= wake,
               "different waiting subject or renewed deadline")
-    return hz, (principal,ticket,cutoff,wake), f"GLENDA:PROGRESS_WAIT reason={reason}"
+    return hz, (principal,ticket,cutoff,wake), f"GLENDA:{kind}_WAIT reason={reason}"
 
 
 def reservation(line, previous, clock, phase):
@@ -280,11 +299,20 @@ def verify(serial, arch, index, *, version=VERSION, slices=None):
     last = ticket = None
     wait_run = waiter = None
     for line in lines:
-        if line.startswith("GLENDA:PROGRESS_WAIT"):
-            check(version >= 13, "unexpected progress wait")
+        if line.startswith(("GLENDA:PROGRESS_WAIT", "GLENDA:NOTIFY_WAIT")):
+            check(version >= (15 if line.startswith("GLENDA:NOTIFY") else 13), "unexpected wait")
             clock, waiter, marker = progress(line, wait_run, clock, waiter)
             seen.append(marker)
             wait_run = None
+        elif line.startswith("GLENDA:NOTIFY_EDGE"):
+            match = NOTIFY_RE.fullmatch(line)
+            check(version >= 15 and match and waiter, "unexpected wait result")
+            principal, epoch, watched, oid, bits, seq, status, matched, observed = map(int, match.groups())
+            check((principal, watched) == waiter[:2] and
+                  oid == 0x40000000 + (principal-0x4000)*16 + 5,
+                  "wrong notification registration")
+            seen.append(f"GLENDA:NOTIFY_EDGE principal={principal} blocked={epoch} bits={bits} seq={seq}"
+                        f" status={status} matched={matched} observed={observed}")
         elif line.startswith("GLENDA:WATCH_EDGE"):
             match = EDGE.fullmatch(line)
             check(version >= 14 and match and waiter, "unexpected notification record")
@@ -318,9 +346,9 @@ def verify(serial, arch, index, *, version=VERSION, slices=None):
             check(match is not None, "invalid native budget record")
             principal, seq, run, wall = map(int, match.groups()[1:])
             check(0 < run < 64_000_000 and run <= wall < 2_000_000_000, "native budget overrun")
-            if principal in (16396,16397):
+            if principal in (16396, 16397, 16398, 16399):
                 check(version >= 13 and run < 16_000_000 and wall < 250_000_000, "wait budget")
-                if principal == 16396 and seq in (9, 13):
+                if principal in (16396, 16398) and seq in (9, 13):
                     check(waiter and waiter[0] == principal and waiter[3] + wall <=
                           waiter[2]*1_000_000_000//clock, "resume exceeds original deadline")
                 wait_run = (principal,seq,run,wall)
@@ -373,7 +401,7 @@ def verify(serial, arch, index, *, version=VERSION, slices=None):
             check(line == f"GLENDA:GO_ID machine={PLATFORMS[arch][0]} index={index}",
                   "different machine or signed catalog")
             seen.append("GLENDA:GO_ID")
-        elif line in LEGACY or line.startswith(("GLENDA:GO_", "GLENDA:WATCH_", "GLENDA:PROGRESS_", "GLENDA:ENTRY_", "GLENDA:NATIVE_", "GLENDA:MODULE ", "GLENDA:UNLOAD ")):
+        elif line in LEGACY or line.startswith(("GLENDA:GO_", "GLENDA:WATCH_", "GLENDA:NOTIFY_", "GLENDA:PROGRESS_", "GLENDA:ENTRY_", "GLENDA:NATIVE_", "GLENDA:MODULE ", "GLENDA:UNLOAD ")):
             seen.append(line)
     check(tuple(seen) == EVENTS[version],
           "missing, duplicate or out-of-order runtime evidence")

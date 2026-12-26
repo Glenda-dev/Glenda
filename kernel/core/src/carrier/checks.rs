@@ -491,3 +491,251 @@ fn retry_publication(consumed: bool) {
     assert_eq!(watch.invoke(&t, &mut local, arm(4, 1)), Err(STALE));
     assert_eq!(watch.peek(&local), Ok(Reply(0, 0, 3)));
 }
+
+#[test]
+fn notice_wait_transitions() {
+    for outcome in [
+        Notice::Published,
+        Notice::PublishedThenRevoked,
+        Notice::Unmatched,
+        Notice::Timeout,
+        Notice::Restricted,
+        Notice::Revoked,
+    ] {
+        notice_wait(outcome);
+    }
+}
+
+#[cfg(test)]
+#[derive(Clone, Copy)]
+enum Notice {
+    Published,
+    PublishedThenRevoked,
+    Unmatched,
+    Timeout,
+    Restricted,
+    Revoked,
+}
+
+#[cfg(test)]
+fn notice_wait(outcome: Notice) {
+    use crate::invoke::{INVOKE, Reply, Request, TIMEOUT};
+    let boot = fixture();
+    let mut m = model(&boot);
+    let mut s = Space::new(1);
+    install(&mut s).unwrap();
+    let caller = Caller {
+        space: &s,
+        space_oid: SPACE,
+        principal: 1,
+        first_root: true,
+    };
+    let mut t = Carrier::new(s.lookup(6).unwrap()).unwrap();
+    t.register_checked(&caller, ADMIN, [6, 1, 0, 0], &vector(), &boot, &mut m)
+        .unwrap();
+    t.ready(&caller, 6, 2, &mut m).unwrap();
+    let permit = t.permit(t.instance(), &mut m).unwrap();
+    t.activate(permit, &mut m).unwrap();
+    let mut local = core::mem::replace(&mut m.local, Space::new(1));
+    let mut watch = if matches!(outcome, Notice::Revoked | Notice::PublishedThenRevoked) {
+        watch::Watch::revocable(&mut local, 7, 4, 177).unwrap()
+    } else {
+        watch::Watch::create(&mut local, 7, 4, 177).unwrap()
+    };
+    use crate::cspace::{NO_RESOURCE, REVOKED};
+    use watch::Progress::{Blocked, Immediate};
+    let req = |seq, mask, end| Request {
+        number: INVOKE,
+        method: 0x703,
+        handle: 4,
+        args: [seq, mask, end, 0],
+    };
+    let running = t.instance();
+    for (bad, code) in [
+        (
+            Request {
+                number: 0,
+                ..req(1, 4, 10)
+            },
+            INVALID,
+        ),
+        (
+            Request {
+                method: 0x503,
+                ..req(1, 4, 10)
+            },
+            INVALID,
+        ),
+        (
+            Request {
+                handle: 3,
+                ..req(1, 4, 10)
+            },
+            DENIED,
+        ),
+        (
+            Request {
+                args: [1, 4, 10, 1],
+                ..req(1, 4, 10)
+            },
+            INVALID,
+        ),
+        (req(1, 4, u64::MAX), crate::invoke::UNSUPPORTED),
+    ] {
+        assert!(matches!(watch.wait(&mut t,&mut local,bad,1,&mut m),Err(e) if e==code));
+        assert_eq!(t.instance(), running);
+    }
+    assert!(matches!(
+        watch.wait(&mut t, &mut local, req(1, 0, 10), 1, &mut m),
+        Err(INVALID)
+    ));
+    assert!(matches!(
+        watch.wait(&mut t, &mut local, req(1, 4, 0), 1, &mut m),
+        Err(AGAIN)
+    ));
+    assert!(
+        matches!(watch.wait(&mut t,&mut local,req(1,4,10),10,&mut m),Ok(Immediate(r)) if r==Reply::error(TIMEOUT))
+    );
+    assert!(matches!(
+        watch.wait(&mut t, &mut local, req(0, 4, 10), 10, &mut m),
+        Ok(Immediate(Reply(0, 0, 1)))
+    ));
+    let pin = local.admit(1, SIGNAL).unwrap();
+    let ticket = local.restrict(7, 1, Q | WAIT).unwrap();
+    let arm = Request {
+        number: INVOKE,
+        method: 0x503,
+        handle: 1,
+        args: [ticket, 4, 6, 0],
+    };
+    watch.invoke(&t, &mut local, arm).unwrap();
+    let a = local.admit(4, WAIT).unwrap();
+    let b = local.admit(4, WAIT).unwrap();
+    assert!(matches!(
+        watch.wait(&mut t, &mut local, req(1, 4, 10), 1, &mut m),
+        Err(NO_RESOURCE)
+    ));
+    local.complete(a).unwrap();
+    local.complete(b).unwrap();
+    assert_eq!(t.instance(), running);
+    let mask = if matches!(outcome, Notice::Unmatched) {
+        8
+    } else {
+        4
+    };
+    let Blocked(mut sleep) = watch
+        .wait(&mut t, &mut local, req(1, mask, 10), 1, &mut m)
+        .unwrap()
+    else {
+        panic!()
+    };
+    let epoch = t.instance();
+    assert_eq!(sleep.deadline(), 10);
+    assert_eq!(
+        sleep.wake(&mut t, &mut local, &mut watch, epoch, 10, &mut m),
+        Err(AGAIN)
+    );
+    let signalled = matches!(outcome, Notice::Published | Notice::PublishedThenRevoked);
+    if signalled {
+        // Signal between fence and stack handoff.
+        local.complete(pin).unwrap();
+        assert_eq!(watch.publish(&mut local), Ok(Some(2)));
+        if matches!(outcome, Notice::PublishedThenRevoked) {
+            // The notification consumed bit 4 before revocation, but
+            // the carrier is still on its old stack. Keep the winner.
+            let revoke = local.revoke(7, 4).unwrap();
+            assert_eq!(local.progress(7, revoke), Err(AGAIN));
+            assert_eq!(watch.publish(&mut local), Ok(None));
+            watch.cancel(&mut local).unwrap();
+            local.finish(7, revoke).unwrap();
+            assert!(watch.peek(&local).is_err());
+        }
+    }
+    m.stack_owner = None;
+    sleep.quiesce(&mut t, &mut m).unwrap();
+    assert_eq!(
+        sleep.wake(&mut t, &mut local, &mut watch, running, 10, &mut m),
+        Err(STALE)
+    );
+    assert_eq!(
+        sleep.wake(
+            &mut t,
+            &mut Space::<4>::new(1),
+            &mut watch,
+            epoch,
+            10,
+            &mut m
+        ),
+        Err(STALE)
+    );
+    if !signalled {
+        assert_eq!(
+            sleep.wake(&mut t, &mut local, &mut watch, epoch, 9, &mut m),
+            Err(AGAIN)
+        );
+    }
+    let expected = match outcome {
+        Notice::Published | Notice::PublishedThenRevoked => Reply(0, 4, 2),
+        Notice::Unmatched => {
+            local.complete(pin).unwrap();
+            assert_eq!(watch.publish(&mut local), Ok(Some(2)));
+            Reply(0, 0, 2)
+        }
+        Notice::Timeout => Reply::error(TIMEOUT),
+        Notice::Restricted | Notice::Revoked => {
+            let revoke = if matches!(outcome, Notice::Revoked) {
+                local.revoke(7, 4).unwrap()
+            } else {
+                local.restrict(7, 4, SIGNAL).unwrap()
+            };
+            assert_eq!(local.progress(7, revoke), Err(AGAIN));
+            assert_eq!(watch.publish(&mut local), Ok(None));
+            watch.cancel(&mut local).unwrap();
+            local.finish(7, revoke).unwrap();
+            if matches!(outcome, Notice::Revoked) {
+                local.install(8, 178, 7, WAIT | SIGNAL, false).unwrap();
+                assert_eq!(watch.publish(&mut local), Ok(None));
+                assert!(watch.peek(&local).is_err());
+            }
+            local.complete(pin).unwrap();
+            Reply::error(REVOKED)
+        }
+    };
+    m.stack_owner = Some(epoch);
+    assert_eq!(
+        sleep.wake(&mut t, &mut local, &mut watch, epoch, 10, &mut m),
+        Err(BUSY)
+    );
+    if matches!(outcome, Notice::Timeout) {
+        local.complete(pin).unwrap();
+        assert_eq!(watch.publish(&mut local), Ok(Some(2)));
+    }
+    m.stack_owner = None;
+    assert_eq!(
+        sleep.wake(&mut t, &mut local, &mut watch, epoch, 11, &mut m),
+        Ok(expected)
+    );
+    assert_eq!(
+        sleep.wake(&mut t, &mut local, &mut watch, epoch, 11, &mut m),
+        Err(STALE)
+    );
+    let permit = t.permit(t.instance(), &mut m).unwrap();
+    t.activate(permit, &mut m).unwrap();
+    assert_eq!(sleep.deliver(&t, &local, &watch), Ok(expected));
+    if !matches!(
+        outcome,
+        Notice::Revoked | Notice::Restricted | Notice::PublishedThenRevoked
+    ) {
+        let bits = if matches!(outcome, Notice::Published) {
+            2
+        } else {
+            6
+        };
+        assert_eq!(watch.peek(&local), Ok(Reply(0, bits, 2)));
+        assert!(
+            matches!(watch.wait(&mut t,&mut local,req(2,6,11),11,&mut m),Ok(Immediate(Reply(0,n,2))) if n==bits)
+        );
+    }
+    local.finish(7, ticket).unwrap();
+    assert!(!watch.pending());
+}

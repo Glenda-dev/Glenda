@@ -122,6 +122,7 @@ def verify(serial, arch, index, *, schema=SCHEMA):
             lines[i] = match.group(1)
     check(sum(line.endswith(" cpus=1") for line in lines) == 1, "wrong CPU count")
     prefixes = ("GLENDA:NATIVE_", "GLENDA:CARRIER_INVARIANT", "GLENDA:CARRIER_TIMEOUT",
+                "GLENDA:WATCH_", "GLENDA:NOTIFY_", "GLENDA:PROGRESS_", "GLENDA:WAIT_EXPIRED",
                 "GLENDA:CHAIN", "GLENDA:GO_", "GLENDA:UNLOAD", "GLENDA:MODULE", "GLENDA:FAIL",
                 "GLENDA:FAULT", "GLENDA:EXCEPTION", "GLENDA:RESIDENT")
     check([line for line in lines if line in expected or line.startswith(prefixes)] == expected,

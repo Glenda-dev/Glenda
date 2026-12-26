@@ -381,7 +381,10 @@ pub(crate) fn dispatch(req: Request) -> Option<Reply> {
     let reply = {
         let mut state = THREAD.lock();
         let w = state.as_mut().unwrap();
-        if w.mode == Mode::Wait && req.number == INVOKE && req.method == 0x501 {
+        if w.mode == Mode::Wait
+            && req.number == INVOKE
+            && (req.method == 0x501 || (req.method == 0x703 && req.args[2] != 0))
+        {
             let result = w.poll(req);
             drop(state);
             if let Some(reply) = result {

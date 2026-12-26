@@ -246,6 +246,68 @@ release 首轮九次全部通过。随后沿用同一套签名介质，两轮独
 
 复建优化版时，对 `cargo xtask --offline go-diagnostic` 和 `go-chain-diagnostic` 追加 `--release`，对应的 `tests/boot/go_runtime.py` 和 `go_chain.py` 在生成或复核记录时也使用 `--release`。普通对照使用 `cargo xtask --offline media riscv64-uefi-release aarch64-uefi-release x86_64-uefi-release`。省略优化选项仍走原有 debug 路径。
 
+### 0703 有限阻塞等待（v15）
+
+[Watch.wait](../../kernel/core/src/carrier/watch.rs) 先按 0703 的序号和掩码查询。无命中时，零截止返回 AGAIN，已到期返回 TIMEOUT，需要真正阻塞的无限等待返回 UNSUPPORTED。有限等待在载体锁内预约停驻、固定 WAIT 并登记。睡眠标识只在内核中传递。0503 的 SIGNAL 引用与本次 WAIT 引用分别结算。
+
+[原生诊断](../../kernel/arch/src/carrier/wait.rs) 保留 v14 的 0501 等待，另用两个 040A 主体验证以下顺序。每次成功启动记录 32 份 `NATIVE_SLICE`，新增的四份中，16398 使用三份，16399 使用一份。
+
+| 主体 | 0703 结果 | 核对内容 |
+| --- | --- | --- |
+| 16398 | 40 ms 到期，返回 -12 | 位为 0，序号为 1。0501 和 0502 仍返回 AGAIN，保留订阅。 |
+| 16398 | 再等至多 100 ms，信号唤醒 | 0503 替换后的位 4 被消费，返回匹配值 4、序号 2。查询剩余位为 0。0502 只结清一次，旧票据不能再订阅。 |
+| 16399 | 阻塞中撤权 | 旧唤醒返回 STALE（-6），原栈不再恢复。位为 0，序号为 1。 |
+
+两次退出均核验四个固定槽可重新使用，`NOTIFY_EXIT` 记录 `pins=0`。信号先到时，已经消费的结果与原等待标识一起保存。WAIT 权限随后被撤销也不会覆盖成功回复。撤销先到时则释放固定引用并拒绝迟到的唤醒。核心测试覆盖两种顺序。本次仅覆盖单核、每个受控载体一项有限等待，未验证多核并发、无限阻塞、首主体 0419 订阅或 Go select。
+
+#### v15 优化版启动实测
+
+[逐次记录](watch-v15.json)列出 2026 年 12 月 26 日的输入、三张磁盘及其 ESP 分区、索引、模块和 14 份串口记录的 SHA-256。三张磁盘的内核 FatELF 均为 `19cc9cefc1584655e8548720d4551f1cbb440453b26ebe878b6c343b950978aa`。从 GPT 提取的三个 ESP 各通过一次 `fsck.fat -n`。采用 TCG、单 vCPU、2 GiB 内存，逐次启动，不挂根卷。
+
+| 组别 | 结果 |
+| --- | --- |
+| native、native2 | ARM64 两次均在首个原生探针超时，脚本随即停止。 |
+| native-extra | 独立调用同一脚本的 `boot` 与 `verify`，RV64、AMD64 均通过。 |
+| native3、chain、ordinary | 三架构各三项，共九次通过。两份诊断报告均通过离线复核。普通启动通过用户态 IPC，未出现 WATCH、NOTIFY、PROGRESS 或 CHAIN 标记。 |
+| ordinary-initial | AMD64 客体已 PASS，额外的宿主过滤器误拒通用自检 CARRIER_CHECK、GO_RUNTIME_CHECK。排除此条，修正过滤器后重跑全部普通对照。 |
+
+两次超时均为主体 16384，实际执行分别为 1,823,924 和 1,197,504 ticks，上限为 1,000,000 ticks，均为 `wall=false`。原生探针和等待许可沿用 16 ms 执行上限与同线程共用的 250 ms 墙钟截止。签名 LLGo 和四模块的许可与时限也未调整。前两次宿主进程可用 CPU 34–37，第三次仅用 CPU 37。三次均使用同一张 Receive 镜像，未改 QEMU 时钟。现有记录不能确定超时原因或排除再次发生。
+
+#### 复建和复核
+
+从含下列改动的仓库根目录运行。先备好离线 Cargo 缓存、LLGo、GenFw 和三架构 QEMU 固件。隔离目录仅共享工具，使用独立签名密钥。下列 Bash 命令按清单核验十个覆盖文件，其他源码来自 `b7b50b5`。重新签名后应以本次产物复核报告，旧摘要只标识当时的构建。
+
+```bash
+set -eo pipefail
+repo=$PWD
+work=$(mktemp -d "$repo/target/v15.XXXXXXXX")
+manifest=docs/implementation/watch-v15.json
+git archive b7b50b5 | tar -xf - -C "$work"
+python3 - "$manifest" "$work" <<'PY'
+import hashlib, json, pathlib, shutil, sys
+inputs = json.loads(pathlib.Path(sys.argv[1]).read_text())["inputs"]
+for name, expected in inputs["sources"].items():
+    assert hashlib.sha256(pathlib.Path(name).read_bytes()).hexdigest() == expected
+    shutil.copyfile(name, pathlib.Path(sys.argv[2]) / name)
+PY
+export GLENDA_X86_HOST="$repo/target/x86-host/usr"
+export GLENDA_LLGO_REV=36993b18d86e4b77221249972831fdeec2773038
+export CARGO_BUILD_JOBS=4 GOMAXPROCS=4
+cd "$work"
+mkdir -p target/host
+ln -s "$repo"/target/host/{tools,llgo} target/host/
+taskset -pc 34-37 $$
+cargo xtask --offline go-diagnostic --release
+cargo xtask --offline go-chain-diagnostic --release
+cargo xtask --offline media riscv64-uefi-release aarch64-uefi-release x86_64-uefi-release
+python3 -B tests/boot/go_chain.py --release --output chain
+python3 -B tests/boot/go_chain.py --release --review chain
+taskset -c 37 python3 -B tests/boot/go_runtime.py --release --output native3
+python3 -B tests/boot/go_runtime.py --release --review native3
+```
+
+宿主 CPU 编号为本次实测值。复现前两次尝试的运行条件时，去掉 Receive 命令的 `taskset -c 37`，为每次 `--output` 指定新目录。普通对照使用 [media.inspect(release=True)](../../tests/boot/media.py) 读取磁盘，对每个 ISA 调用 `firmware(arch, disk, tmp, 1)`，以 90 秒超时保存串口，用 `check_rootless(arch, 1, log)` 验证。另检查普通日志无上述四类标记、Receive 无 CHAIN、四模块无 WATCH、NOTIFY 或 PROGRESS。
+
 ### 回收与卸载
 
 签名目录只准入一个诊断角色。它在同一次启动中装载、排空、卸载 16 轮。每轮都重新校验模块、重定位并建立临时页表。跨轮只保留代次、页表占用和旧任务、等待、分配句柄，均不包含地址。从第二代开始，建立新等待后尝试上一代事件、任务恢复和分配读取，三项均须返回 `Stale`。恢复检查若误入回调会立即失败。
@@ -271,7 +333,7 @@ release 首轮九次全部通过。随后沿用同一套签名介质，两轮独
 
 前两代每项预热一次，再记录 1,000 个样本。即时路径覆盖创建任务、调用生成代码、核对结果和退出。单次挂起额外覆盖一次发布、通知、恢复和释放。两者使用预留的两个 32 字节帧槽。GC 路径在首次挂起时反复构造不可达环，仅计入任务根枚举、检查、标记、清零和存活核对，建环在计时外。计时区间内不打印日志。每组结束后按序统计第 500、990、999 和 1,000 项及总计数。ARM64 使用 CNTPCT_EL0，RV64 使用 time，AMD64 使用 TSC。结果受模拟器、调试构建和宿主调度影响。只在同一架构和配置下复测，不跨架构比较原始计数。
 
-[验收脚本](../../tests/boot/go_runtime.py) 要求每份新日志携带机器号与已签名 boot.index 的 SHA-256，并按顺序核对三条原生线程记录、两条接续记录、两条原主体停止恢复记录、三轮同核普通分派、五轮 Go 策略决策、28 次许可计量（含两次扫描和四次等待场景许可）、三次等待交接、三次通知状态和两次订阅退出、16 代事件、六组计时、每代排空和实际卸载、最终用户态 IPC 及 `GLENDA:PASS`。报告 `diagnostic.json` 的版本为 `glenda-go-runtime-v14`，`boots.<arch>.metrics` 依次记录两轮 immediate、suspend、gc。离线复核校验摘要、计时分位顺序及总计数的可行范围。报告仅保留聚合值，不能从中还原每个样本，且报告自身无独立签名。
+[验收脚本](../../tests/boot/go_runtime.py) 要求每份新日志携带机器号与已签名 boot.index 的 SHA-256，并按顺序核对三条原生线程记录、两条接续记录、两条原主体停止恢复记录、三轮同核普通分派、五轮 Go 策略决策、32 次许可计量（含两次扫描、四次 0501 和四次 0703 等待场景许可）、两组各三次等待交接和状态核对、四次退出、16 代事件、六组计时、每代排空和实际卸载、最终用户态 IPC 及 `GLENDA:PASS`。报告 `diagnostic.json` 的版本为 `glenda-go-runtime-v15`，`boots.<arch>.metrics` 依次记录两轮 immediate、suspend、gc。离线复核校验摘要、计时分位顺序及总计数的可行范围。报告仅保留聚合值，不能从中还原每个样本，且报告自身无独立签名。
 
 v9 使用 `aea25db` 的隔离树和本次改动。Receive ESP 的 SHA-256 为 `7f01de339d496ee664c7483c0b470ac8c584c6dcfee89ffb2d061e57291a3b07`，普通 UEFI、Receive 和四模块诊断的内核 FatELF 的 SHA-256 均为 `f9381b3e73cecf700c9bbd133cb76c9960092cf9b9a482227df631d6b46269b3`。三架构每次启动均完成上述三轮、16 代装卸和用户态 IPC。保留单份许可 64 ms 执行上限，分派双方在恢复时沿用各自第一次许可的 2 s 墙钟截止时间。下表只统计本次 12 份分派许可的运行记录，所列墙钟累计不含许可之间调度器本身的时间。
 
@@ -299,7 +361,7 @@ v4 隔离树串行复验使用同一张 ESP，SHA-256 为 `bc9f474777531df7d2805
 
 早期单载体 v2 三架构串行验证使用独立开发密钥，诊断 ESP 的 SHA-256 为 `e475c2deb847be54d54f53fff7a9825df928208824025c84349f2cfa1875bff0`。同一隔离工作目录另行构建普通三架构 UEFI 媒体，各架构 kernel.elf 与基础版本逐字节相同，两份内核 FatELF 的 SHA-256 均为 `a8d0c2a0a6f819549c099e5ce74b69f8cfbd62f339dc8afe39dd89a071d5b2f8`。更换密钥或源码会改变摘要。
 
-复验没有 0503 订阅的 v13 使用 `--review --legacy-v13`。复验没有有限等待的 v12 使用 `--review --legacy-v12`。复验没有 0419 票据的 v11 使用 `--review --legacy-v11`。复验沿用首主体许可的 v10 使用 `--review --legacy-v10`。复验没有暂停策略的三轮分派使用 `--review --legacy-v9`。复验单笔普通分派使用 `--review --legacy-v8`。复验原主体恢复结算的 v7 报告使用 `--review --legacy-v7`。复验 M1 退出后接续的 v6 报告使用 `--review --legacy-v6`。复验仅含原生线程三条记录的 v5 报告使用 `--review --legacy-v5`。复验未含 Native Carrier 的 16 代记录使用 `--review --legacy-v4`。复验早期双载体两代报告使用 `--review` 与 `--legacy-v3`。复验上述单载体回收报告时使用 `--review` 与 `--legacy-v2`，当前双载体报告不接受该选项。原单次装载报告没有版本字段。仅在 `--review` 复验旧镜像时显式增加 `--legacy-v1`，并用 `--target` 指向当时的产物。旧版 ESP `3c7f2ec8d95e1fc2a61dc8f57980542747dd1898a93c458835b74bfe60194726` 不提供跨代失效、实际堆回收或计时证据。
+复验没有 0703 阻塞等待的 v14 使用 `--review 目录 --legacy-v14`，优化版同时加 `--release`。复验没有 0503 订阅的 v13 使用 `--review --legacy-v13`。复验没有有限等待的 v12 使用 `--review --legacy-v12`。复验没有 0419 票据的 v11 使用 `--review --legacy-v11`。复验沿用首主体许可的 v10 使用 `--review --legacy-v10`。复验没有暂停策略的三轮分派使用 `--review --legacy-v9`。复验单笔普通分派使用 `--review --legacy-v8`。复验原主体恢复结算的 v7 报告使用 `--review --legacy-v7`。复验 M1 退出后接续的 v6 报告使用 `--review --legacy-v6`。复验仅含原生线程三条记录的 v5 报告使用 `--review --legacy-v5`。复验未含 Native Carrier 的 16 代记录使用 `--review --legacy-v4`。复验早期双载体两代报告使用 `--review` 与 `--legacy-v3`。复验上述单载体回收报告时使用 `--review` 与 `--legacy-v2`，当前双载体报告不接受该选项。原单次装载报告没有版本字段。仅在 `--review` 复验旧镜像时显式增加 `--legacy-v1`，并用 `--target` 指向当时的产物。旧版 ESP `3c7f2ec8d95e1fc2a61dc8f57980542747dd1898a93c458835b74bfe60194726` 不提供跨代失效、实际堆回收或计时证据。
 
 ## 四模块嵌套调用诊断
 
@@ -413,7 +475,7 @@ v8 以 `f984744` 为隔离基线，包含 AMD64 新 Invoke 约定和 AP 启动�
 | 设计向量 | 当前已验证范围与缺口 |
 | --- | --- |
 | G1 | 单个 Receive 的真实 IR、目标对象、最终符号及位图。尚无任意函数的模块级准入。 |
-| G2、G3 | 两层帧、再挂起、另一任务进度、双栈 TLS 接续和原主体 Channel 结算。覆盖 M1 退出后 M2 继续运行，以及 M1 在受控停点保留凭据、M2 执行后由 M1 恢复结算。已测标量等待的回复早到与领取前取消。v13 另测原生载体的 0501 票据等待、唤醒和阻塞期撤权。v14 增加 0503 订阅、0702 查询和 0703 非阻塞等待。尚缺 defer、select、关闭竞争和接收者已领取后的取消。 |
+| G2、G3 | 两层帧、再挂起、另一任务进度、双栈 TLS 接续和原主体 Channel 结算。覆盖 M1 退出后 M2 继续运行，以及 M1 在受控停点保留凭据、M2 执行后由 M1 恢复结算。已测标量等待的回复早到与领取前取消。v13 另测原生载体的 0501 票据等待、唤醒和阻塞期撤权。v14 增加 0503 订阅、0702 查询和 0703 非阻塞等待。v15 增加 0703 有限阻塞、信号消费和撤权。尚缺 defer、select、关闭竞争和接收者已领取后的取消。 |
 | G4 | 诊断路径已在真实影子根和挂起帧上完成固定容量堆回收。尚缺复合类型、并发标记及写屏障。 |
 | G5 | 单核诊断已验证局部暂停时的 Go 选线程和页、耗尽拒绝与恢复。v11 另验证策略线程独立计费及本期拒绝，v12 验证 0419 排空与共享票据。完整窗口、全系统 STW 和生产分配器尚未验收。 |
 | G6 | 同次启动 16 轮装卸，检查页表高水位、整区清零、入口注销和旧代凭据。尚缺通用回调、并发类型读者及长期压力验证。 |

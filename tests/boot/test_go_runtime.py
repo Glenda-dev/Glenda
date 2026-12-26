@@ -1,7 +1,7 @@
 """Host-only checks for the versioned boot diagnostic transcript."""
 import unittest
 
-from go_runtime import WATCH, WAKE, TICKETS, ENTRY, POLICY, EVENTS, MARKERS, SCAN, DECISION, verify
+from go_runtime import NOTIFY_EDGE, NOTIFY_WAKE, WATCH, WAKE, TICKETS, ENTRY, POLICY, EVENTS, MARKERS, SCAN, DECISION, verify
 
 INDEX = "1" * 64
 TIMING = " n=1000 ticks=1000 p50=1 p99=1 p999=1 max=1"
@@ -13,6 +13,15 @@ class DiagnosticTranscript(unittest.TestCase):
         lines = []
         scan = 0
         for event in events:
+            if event in NOTIFY_EDGE:
+                oid = (1073742053, 1073742053, 1073742069)[NOTIFY_EDGE.index(event)]
+                event = event.replace(" bits=", f" ticket=7 oid={oid} bits=")
+            if event in NOTIFY_WAKE:
+                args = ("principal=16398 blocked=6 ticket=7 armed=21000 until=24000 wake=24500 cutoff=30000 idle=21100 fired=24100",
+                        "principal=16398 blocked=10 ticket=7 armed=25000 until=28000 wake=26000 cutoff=30000 idle=0 fired=0",
+                        "principal=16399 blocked=6 ticket=7 armed=32000 until=38000 wake=33000 cutoff=40000 idle=0 fired=0")
+                event = event.replace(" reason=", " " + args[NOTIFY_WAKE.index(event)] + " reason=")
+                event += " ticks=1000 hz=1000000000"
             if event in WATCH:
                 oid = (1073742021, 1073742021, 1073742037)[WATCH.index(event)]
                 event = event.replace(" bits=", f" ticket=5 oid={oid} bits=")
@@ -45,7 +54,7 @@ class DiagnosticTranscript(unittest.TestCase):
             if event == "GLENDA:GO_ID":
                 event += " machine=183 index=" + INDEX
             if event.startswith("GLENDA:NATIVE_SLICE "):
-                if event.endswith("principal=16396 seq=9"):
+                if event.endswith(("principal=16396 seq=9", "principal=16398 seq=9")):
                     event += " run_ns=1000 wall_ns=1250"
                 elif event == POLICY[1] and ENTRY[1] in events:
                     event += " run_ns=2000000 wall_ns=3000000"
@@ -58,6 +67,27 @@ class DiagnosticTranscript(unittest.TestCase):
             lines.append(event)
         return ("Glenda boot cpus=1\r\n" + "\r\n".join(lines) + "\r\n").encode()
 
+    def test_sleep_result_and_reactivation(self):
+        serial = self.serial(MARKERS)
+        for before, after in [
+            (b"ticket=7 oid=1073742053", b"ticket=5 oid=1073742053"),
+            (b"oid=1073742069", b"oid=1073742053"),
+            (b"status=-12 matched=0", b"status=0 matched=0"),
+            (b"seq=2 status=0 matched=4", b"seq=2 status=0 matched=2"),
+            (b"matched=4 observed=2", b"matched=4 observed=1"),
+            (b"status=-6 matched=0", b"status=-6 matched=4"),
+            (b"bits=0 seq=2 pins=0", b"bits=0 seq=2 pins=1"),
+            (b"wake=26000 cutoff=30000", b"wake=26000 cutoff=30001"),
+            (b"wake=26000 cutoff=30000", b"wake=28000 cutoff=30000"),
+            (b"fired=24100", b"fired=23999"),
+            (b"reason=signal", b"reason=complete"),
+            (b"signalled=1", b"signalled=2"),
+            (b"16398 seq=13 run_ns=1000 wall_ns=3000", b"16398 seq=13 run_ns=1000 wall_ns=4001"),
+        ]:
+            self.assertIn(before, serial)
+            with self.subTest(before=before), self.assertRaises(RuntimeError):
+                verify(serial.replace(before, after, 1), "aarch64", INDEX)
+
     def test_complete(self):
         metrics = verify(self.serial(MARKERS), "aarch64", INDEX)
         self.assertEqual([m["kind"] for m in metrics], ["immediate", "suspend", "gc"] * 2)
@@ -66,8 +96,8 @@ class DiagnosticTranscript(unittest.TestCase):
         serial = self.serial(MARKERS)
         slices = []
         verify(serial, "aarch64", INDEX, slices=slices)
-        self.assertEqual(len(slices), 28)
-        self.assertEqual(slices[13]["principal"], slices[15]["principal"])
+        self.assertEqual(len(slices), 32)
+        self.assertEqual(slices[17]["principal"], slices[19]["principal"])
         for before, after in [(b"seq=9", b"seq=5"), (b"run_ns=1000", b"run_ns=0"),
                               (b"wall_ns=3000", b"wall_ns=999"),
                               (b"wall_ns=3000", b"wall_ns=2000000000"),

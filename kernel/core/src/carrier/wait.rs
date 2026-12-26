@@ -10,13 +10,18 @@ pub enum Progress {
 }
 
 pub struct Wait {
+    park: Park,
+    ticket: u64,
+    result: Option<Reply>,
+}
+
+/// Protected scheduler state shared by ticket and notification sleeps.
+pub(super) struct Park {
     running: Instance,
     owner: u64,
     space: u64,
-    ticket: u64,
     deadline: u64,
     off_stack: bool,
-    result: Option<Reply>,
 }
 
 fn inspect<const N: usize>(
@@ -61,29 +66,34 @@ impl Carrier {
             Err(AGAIN) if deadline != 0 => {}
             Err(e) => return Err(e),
         }
-        self.current.seq.checked_add(6).ok_or(EXHAUSTED)?;
-        let wait = Wait {
-            running: self.current,
-            owner: id.principal,
-            space: space.ensure_instance()?,
+        let park = Park::prepare(self, id.principal, space.ensure_instance()?, deadline)?;
+        park.block(self, host);
+        Ok(Progress::Blocked(Wait {
+            park,
             ticket,
-            deadline,
-            off_stack: false,
             result: None,
-        };
-        host.fence(self.current, None);
-        self.current.seq += 1;
-        self.state = State::Blocked;
-        Ok(Progress::Blocked(wait))
+        }))
     }
 }
 
-impl Wait {
-    pub fn deadline(&self) -> u64 {
-        self.deadline
+impl Park {
+    pub(super) fn prepare(thread: &Carrier, owner: u64, space: u64, deadline: u64) -> Result<Self> {
+        thread.current.seq.checked_add(6).ok_or(EXHAUSTED)?;
+        Ok(Self {
+            running: thread.current,
+            owner,
+            space,
+            deadline,
+            off_stack: false,
+        })
     }
-    pub fn ticket(&self) -> u64 {
-        self.ticket
+    pub(super) fn block(&self, thread: &mut Carrier, host: &mut impl Host) {
+        host.fence(self.running, None);
+        thread.current = self.at(1);
+        thread.state = State::Blocked;
+    }
+    pub(super) fn deadline(&self) -> u64 {
+        self.deadline
     }
     fn at(&self, n: u64) -> Instance {
         Instance {
@@ -101,7 +111,7 @@ impl Wait {
         }
         Ok(())
     }
-    pub fn quiesce(&mut self, thread: &mut Carrier, host: &mut impl Host) -> Result<()> {
+    pub(super) fn quiesce(&mut self, thread: &mut Carrier, host: &mut impl Host) -> Result<()> {
         thread.execution(self.at(1), State::Blocked)?;
         if self.off_stack {
             return Err(STALE);
@@ -110,6 +120,44 @@ impl Wait {
         thread.remaining = 0;
         self.off_stack = true;
         Ok(())
+    }
+    pub(super) fn blocked<const N: usize>(
+        &self,
+        thread: &Carrier,
+        space: &Space<N>,
+        epoch: Instance,
+    ) -> Result<()> {
+        if epoch != self.at(1) {
+            return Err(STALE);
+        }
+        thread.execution(epoch, State::Blocked)?;
+        if !self.off_stack {
+            return Err(AGAIN);
+        }
+        self.identify(thread, space)
+    }
+    pub(super) fn ready(&self, thread: &mut Carrier, host: &mut impl Host) -> Result<()> {
+        let next = self.at(2);
+        host.ready(next)?;
+        thread.current = next;
+        thread.state = State::Ready;
+        Ok(())
+    }
+    pub(super) fn running<const N: usize>(&self, thread: &Carrier, space: &Space<N>) -> Result<()> {
+        thread.execution(self.at(4), State::Running)?;
+        self.identify(thread, space)
+    }
+}
+
+impl Wait {
+    pub fn deadline(&self) -> u64 {
+        self.park.deadline()
+    }
+    pub fn ticket(&self) -> u64 {
+        self.ticket
+    }
+    pub fn quiesce(&mut self, thread: &mut Carrier, host: &mut impl Host) -> Result<()> {
+        self.park.quiesce(thread, host)
     }
     /// A delayed timer may only resolve the exact blocked generation.
     /// A failed ready publication retains the original outcome for retry.
@@ -121,22 +169,12 @@ impl Wait {
         now: u64,
         host: &mut impl Host,
     ) -> Result<Reply> {
-        if epoch != self.at(1) {
-            return Err(STALE);
-        }
-        thread.execution(epoch, State::Blocked)?;
-        if !self.off_stack {
-            return Err(AGAIN);
-        }
-        self.identify(thread, space)?;
+        self.park.blocked(thread, space, epoch)?;
         // A failed publication can be retried after the owner finished
         // the ticket. Revalidate its generation even for a saved result.
-        let observed = inspect(space, self.owner, self.ticket, self.deadline, now)?;
+        let observed = inspect(space, self.park.owner, self.ticket, self.deadline(), now)?;
         let reply = *self.result.get_or_insert(observed);
-        let next = self.at(2);
-        host.ready(next)?;
-        thread.current = next;
-        thread.state = State::Ready;
+        self.park.ready(thread, host)?;
         Ok(reply)
     }
     /// Consume the result once after a new permit on the original stack.
@@ -146,13 +184,12 @@ impl Wait {
         space: &mut Space<N>,
         ticket: u64,
     ) -> Result<Reply> {
-        thread.execution(self.at(4), State::Running)?;
-        self.identify(thread, space)?;
+        self.park.running(thread, space)?;
         if ticket != self.ticket {
             return Err(STALE);
         }
         let reply = self.result.ok_or(AGAIN)?;
-        match space.progress(self.owner, ticket) {
+        match space.progress(self.park.owner, ticket) {
             Ok(()) => Ok(reply),
             Err(AGAIN) if reply == Reply::error(TIMEOUT) => Ok(reply),
             Err(e) => Err(e),

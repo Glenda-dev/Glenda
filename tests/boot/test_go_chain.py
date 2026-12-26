@@ -29,6 +29,11 @@ class ChainTranscript(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.check(old)
 
+    def test_unrelated_wait_records(self):
+        for marker in ("WATCH_EDGE", "NOTIFY_WAIT", "PROGRESS_WAIT", "WAIT_EXPIRED"):
+            with self.subTest(marker=marker), self.assertRaises(RuntimeError):
+                self.check(self.lines[:2] + ["GLENDA:"+marker] + self.lines[2:])
+
     def test_registration_is_required(self):
         old = self.transcript(CARRIER)
         verify(("boot cpus=1\n" + "\n".join(old)).encode(), "riscv64", INDEX, schema=CARRIER)
