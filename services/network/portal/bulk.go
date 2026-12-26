@@ -56,7 +56,23 @@ func (t Transfer) encode() []byte {
 func putToken(b []byte, t Token) { le.PutUint64(b, t.Slot); le.PutUint64(b[8:], t.Generation) }
 func getToken(b []byte) Token    { return Token{le.Uint64(b), le.Uint64(b[8:])} }
 
+// transferName identifies a single attachment of an operation. Mode, byte
+// length, internal flag, source window and expected digest are checked against
+// the original reservation. A mismatch is a conflict, never a new allocation.
+type transferName struct {
+	sid     uint64
+	op      Op
+	context ID
+	index   uint32
+	purpose uint16
+}
+
+func nameOf(f Frame, t Transfer) transferName {
+	return transferName{f.SID, f.Op, t.Context, t.Index, t.Purpose}
+}
+
 type reservation struct {
+	token    Token
 	request  Transfer
 	expected [32]byte
 	sid      uint64
@@ -70,16 +86,83 @@ type reservation struct {
 }
 type receiver struct {
 	mu               sync.Mutex
-	generation, used uint64
-	slots            []reservation
+	base, used, high uint64
+	free             []uint64
+	records          []*reservation
+	unused           []reservation
+	byName           map[transferName]*reservation
 }
 
+// Generations index a bounded, append-only receipt history. A retired slot
+// can be reused immediately, but the old generation can only see its own
+// terminal status. The random base is local to this direction and association.
 func (r *receiver) lookup(t Token) *reservation {
-	if !t.Valid() || t.Generation != r.generation || t.Slot > uint64(len(r.slots)) {
+	i := t.Generation - r.base
+	if !t.Valid() || i >= uint64(len(r.records)) || r.records[i].token != t {
 		return nil
 	}
-	return &r.slots[t.Slot-1]
+	return r.records[i]
 }
+
+func (s *reservation) name() transferName {
+	return transferName{s.sid, s.op, s.request.Context, s.request.Index, s.request.Purpose}
+}
+
+// A handful of receipts is typical of a short association. Only pay for
+// an index once there are enough keys for a scan to become expensive.
+const shortHistory = 8
+
+func (r *receiver) find(name transferName) *reservation {
+	if r.byName != nil {
+		return r.byName[name]
+	}
+	for _, s := range r.records {
+		if s.name() == name {
+			return s
+		}
+	}
+	return nil
+}
+
+func (r *receiver) add(name transferName, entry reservation, limit int) Token {
+	n := len(r.records)
+	if n == 0 {
+		var nonce [8]byte
+		for r.base == 0 || r.base > ^uint64(0)-uint64(limit) {
+			rand.Read(nonce[:])
+			r.base = le.Uint64(nonce[:])
+		}
+	}
+	if n == shortHistory {
+		r.byName = make(map[transferName]*reservation, 2*shortHistory)
+		for _, prior := range r.records {
+			r.byName[prior.name()] = prior
+		}
+	}
+	// Allocate stable records in small batches. Growing the pointer index
+	// neither copies past records nor invalidates entries in byName.
+	if len(r.unused) == 0 {
+		r.unused = make([]reservation, min(limit-n, 64, max(2, n)))
+	}
+	s := &r.unused[0]
+	r.unused = r.unused[1:]
+	*s = entry
+	if n := len(r.free); n > 0 {
+		s.token.Slot = r.free[n-1]
+		r.free = r.free[:n-1]
+	} else {
+		r.high++
+		s.token.Slot = r.high
+	}
+	s.token.Generation = r.base + uint64(len(r.records))
+	r.records = append(r.records, s)
+	if r.byName != nil {
+		r.byName[name] = s
+	}
+	r.used += s.request.Bytes
+	return s.token
+}
+
 func (a *Association) bulk(lane uint8, f Frame) ([]byte, int32) {
 	r := &a.inbound
 	b := f.Body
@@ -115,40 +198,31 @@ func (a *Association) bulk(lane uint8, f Frame) ([]byte, int32) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		reply := make([]byte, 16)
-		for i := range r.slots {
-			s := &r.slots[i]
-			if s.sid == f.SID && s.op == f.Op && s.request.Purpose == req.Purpose && s.request.Index == req.Index && s.request.Context == req.Context {
-				if req != s.request || s.internal != f.Internal || source != s.source || expected != s.expected {
-					return nil, Conflict
-				}
-				if s.phase == 5 {
-					return nil, -21
-				}
-				if s.phase == 4 {
+		name := nameOf(f, req)
+		if s := r.find(name); s != nil {
+			if req != s.request || s.internal != f.Internal || source != s.source || expected != s.expected {
+				return nil, Conflict
+			}
+			if s.phase == 5 {
+				return nil, -21
+			}
+			if s.phase == 4 {
+				return nil, -6
+			}
+			if req.Mode == 2 {
+				if s.phase != 1 || s.target == nil {
 					return nil, -6
 				}
-				if req.Mode == 2 {
-					if s.phase != 1 || s.target == nil {
-						return nil, -6
-					}
-					b, _ := s.target.Window().MarshalBinary()
-					reply = append(reply, b...)
-				}
-				putToken(reply, Token{uint64(i + 1), r.generation})
-				return reply, 0
+				b, _ := s.target.Window().MarshalBinary()
+				reply = append(reply, b...)
 			}
+			putToken(reply, s.token)
+			return reply, 0
 		}
 		// Keep terminal tombstones until association shutdown. Never issue a
 		// second staging area because a RELEASE reply was lost.
-		if len(r.slots) >= a.cfg.MaxTransfers || req.Bytes > a.cfg.MaxStaging-r.used || req.Bytes > uint64(^uint(0)>>1) {
+		if len(r.records) >= a.cfg.MaxTransfers || req.Bytes > a.cfg.MaxStaging-r.used || req.Bytes > uint64(^uint(0)>>1) {
 			return nil, -9
-		}
-		if r.generation == 0 {
-			var nonce [8]byte
-			for r.generation == 0 {
-				rand.Read(nonce[:])
-				r.generation = le.Uint64(nonce[:])
-			}
 		}
 		s := reservation{request: req, expected: expected, sid: f.SID, op: f.Op, internal: f.Internal, phase: 1, source: source}
 		if req.Mode == 2 {
@@ -166,9 +240,7 @@ func (a *Association) bulk(lane uint8, f Frame) ([]byte, int32) {
 		} else {
 			s.data = make([]byte, req.Bytes)
 		}
-		r.slots = append(r.slots, s)
-		r.used += req.Bytes
-		putToken(reply, Token{uint64(len(r.slots)), r.generation})
+		putToken(reply, r.add(name, s, a.cfg.MaxTransfers))
 		return reply, 0
 	}
 	if len(b) < 16 {
@@ -268,6 +340,7 @@ func (a *Association) bulk(lane uint8, f Frame) ([]byte, int32) {
 func (r *receiver) drop(s *reservation) {
 	clear(s.data)
 	s.data = nil
+	r.free = append(r.free, s.token.Slot)
 	r.used -= s.request.Bytes
 	s.phase = 4
 }
@@ -412,12 +485,9 @@ func (a *Association) TakeSealed(parent Frame, req Transfer) (Token, []byte, err
 	if a.ctx.Err() != nil {
 		return Token{}, nil, ErrClosed
 	}
-	for i := range r.slots {
-		s := &r.slots[i]
-		if s.request == req && s.sid == parent.SID && s.op == parent.Op && s.internal == parent.Internal && s.phase == 2 {
-			s.phase = 3
-			return Token{uint64(i + 1), r.generation}, s.data, nil
-		}
+	if s := r.find(nameOf(parent, req)); s != nil && s.request == req && s.internal == parent.Internal && s.phase == 2 {
+		s.phase = 3
+		return s.token, s.data, nil
 	}
 	return Token{}, nil, ErrDenied
 }
