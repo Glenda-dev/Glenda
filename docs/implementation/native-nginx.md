@@ -234,6 +234,13 @@ python3 -B tests/cluster/libc_move.py --matrix --levels target/v1/evidence/level
 
 树内 GNC1 版本 2 在 16 KiB 快照中增加逻辑打开号高水位和描述符对应的打开身份。别名沿用相同编号，编号最大为 0x7fffffff，耗尽后拒绝分配。接收方拒绝旧快照和代次倒退。两端内核、三个 Unix 模块及 Go 来宾需要一起更新，公开 Native ABI 和 Wait IDL 保持不变。
 
+[混合等待四片结果](./native-libc-mixed.json)把标准输出、控制通道和高号 eventfd 放入同一次 poll 与 pselect。A 和 B 分别检查三个就绪项，再等待两毫秒验证空通道与空 eventfd 超时。低号观察在两端沿用同一逻辑打开号。独立 Go 测试通过替换低号对象，验证原 poll 中两个重复项都返回 POLLNVAL，高号条目没有误报。
+
+```sh
+python3 -B tests/cluster/libc_move.py --matrix --mixed target/v1/evidence/mixed1-{x86_64,aarch64,riscv64,loongarch64}
+go test -race ./services/management/nginx -run Mixed
+```
+
 ## 故障与否决
 
 ### 单机管道与流
