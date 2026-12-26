@@ -12,16 +12,18 @@ from run import Guest, TRACE, command, install, prepare_layer, require, digest, 
 PACKAGES = ['valkey', 'valkey-cli', 'valkey-benchmark']
 
 
-def trial(args, disk, report):
+def trial(args, disk, report, *, guest_script=None, timeout=150):
     expected = disk.parent / "expected"
     expected.write_text("".join(f"{i}\n" for i in range(1, 33)))
-    extras = {'/root/valkey.sh': Path(__file__).with_suffix('.sh'), '/root/expected': expected}
+    extras = {'/root/valkey.sh': guest_script or Path(__file__).with_suffix('.sh'), '/root/expected': expected}
     if args.trace:
         trace = disk.parent / 'trace'
         trace.write_text('all\n')
         extras['/etc/glenda.trace'] = trace
     layer = prepare_layer(args.arch, disk, None, extras)
     report.update(source=layer['source'], image=digest(args.image / 'glenda.img'))
+    if guest_script:
+        report['initial'] = layer['initial_sha256']
     for phase in ('install', 'reboot'):
         out = args.output / phase
         failure = None
@@ -39,7 +41,9 @@ def trial(args, disk, report):
                     require(checksum(g, '/root/kv/dump.rdb') == report['rdb'], 'RDB identity')
                 for package in PACKAGES:
                     command(g, "apk info -e " + package)
-                command(g, "sh /root/valkey.sh " + phase, "valkey-" + phase + "-ok", timeout=150)
+                if guest_script:
+                    require(checksum(g, '/root/valkey.sh') == digest(guest_script), 'script identity')
+                command(g, "sh /root/valkey.sh " + phase, "valkey-" + phase + "-ok", timeout=timeout)
                 if phase == 'install':
                     report['rdb'] = checksum(g, '/root/kv/dump.rdb')
             except (ApplicationFailure, RuntimeError) as exc:

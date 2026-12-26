@@ -1,5 +1,37 @@
 # Valkey 与按需脏页统计
 
+## 四连接 SET 与 GET 实测
+
+从 GitHub [891acd1](https://github.com/Glenda-dev/Glenda/commit/891acd1e9e58e89144a39ba9208b80164d9bf02e) 构建的三架构统一盘上，使用 apk 在来宾中安装官方 valkey、valkey-cli、valkey-benchmark 9.2.2-r0。[两批 12 次引导](valkey-bench-results.json)全部通过。每批每架构启动一个独立私有卷，测试后关机并在同一卷上再次启动，检验 RDB 摘要、数据和文件系统。基准在首次引导时运行。每个架构的第二批使用新卷。
+
+| 架构 | 首批 SET 请求/秒 | 首批 GET 请求/秒 | 复测 SET 请求/秒 | 复测 GET 请求/秒 |
+| --- | ---: | ---: | ---: | ---: |
+| ARM64 | 449.94 | 454.55 | 458.19 | 462.43 |
+| RV64 | 657.89 | 627.94 | 604.23 | 405.27 |
+| AMD64 | 422.83 | 428.72 | 392.54 | 402.01 |
+
+首批按 ARM64、RV64、AMD64 顺序运行，第二批反向。每个客户端和服务器都在同一台单 vCPU、2 GiB 的 QEMU TCG 来宾内，使用回环 TCP 和 4 个连接。两批都固定在宿主逻辑 CPU 19，关闭全量系统调用跟踪。每项先预热 100 个请求，再各跑 3 轮、每轮 400 个请求。表中为三轮每秒请求数的中位数。服务器的 `INFO commandstats` 增量核对每项请求数量，拒绝失败或被拒绝的请求。两批合计 14,400 个计时请求及 1,200 个预热请求。
+
+回放保留每轮 CSV 中的速率、p50 和 p95，以及服务器两次 TIME 之间的微秒数。单项毫秒数从请求数与速率估算。整轮时间包含进程启动。AMD64 的每轮基准工具均报告未知时钟源并放弃 TSC。首版回放器没有识别该提示与时间戳共用一行的输出，首次 AMD64 回放失败。修正后只接纳已知的完整提示和合法的数字时间戳，两批均已复核。另有一次 ARM64 预跑在回放器增加重试字段时出现格式差异，未计入上表。宿主同时运行多个自举编译，尤其 RV64 GET 两批差距明显。这些读数适合用来跟踪该测试环境中的波动，不能代表硬件极限。
+
+在系统卷、网络探针和引导盘就绪后执行。输出目录应保留在本地，包含 APK 安装结果、命令、串口及卷检查记录。沿用相同环境和路径运行最后一条命令即可离线复核。
+
+```bash
+set -eu
+umask 077
+IMAGE=$PWD/target/image/glenda-alpine/release/universal
+out=$(mktemp -d)
+for batch in first second; do
+    arches="aarch64 riscv64 x86_64"
+    if test "$batch" = second; then arches="x86_64 riscv64 aarch64"; fi
+    for arch in $arches; do
+        taskset -c 19 python3 -B tests/apps/valkey_bench.py run "$arch" \
+            --image "$IMAGE" --output "$out/$batch/$arch"
+    done
+done
+python3 -B tests/apps/valkey_bench.py summary --image "$IMAGE" "$out/first" "$out/second"
+```
+
 ## 在同一引导镜像上复测
 
 按 [Alpine 应用实测](README.md) 准备三种系统根卷、动态网络探针、musl 头文件、Clang、QEMU 及固件。确认宿主有足够的可用内存和 /tmp 空间，使用可用的 CPU。每次使用一个新目录。每次只启动一台 2 GiB 虚拟机，克隆 256 MiB 根卷到 /tmp。私有原始记录保存在宿主 target 目录。以下命令在仓库根目录执行。

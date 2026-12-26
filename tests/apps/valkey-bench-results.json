@@ -1,0 +1,564 @@
+{
+  "image": "df9223a71f15e12cb99fe27759a389a3eece527af4fbcb36419efdec31600f54",
+  "manifest": "d879943ba3caf6b21b3582d5e0b0e05cee97b7dba02b3749cc1df64712bbfe0c",
+  "cpus": {
+    "aarch64": "cortex-a72",
+    "riscv64": "rv64",
+    "x86_64": "max"
+  },
+  "vcpus": 1,
+  "memory_mib": 2048,
+  "boot_count": 12,
+  "runs": [
+    {
+      "aarch64": {
+        "arch": "aarch64",
+        "image": "df9223a71f15e12cb99fe27759a389a3eece527af4fbcb36419efdec31600f54",
+        "index": "1929289d35876080211d46da104843cbbf095e8bd9af84b9764e3f9e190b1da5",
+        "versions": {
+          "valkey": "9.2.2-r0",
+          "valkey-cli": "9.2.2-r0",
+          "valkey-benchmark": "9.2.2-r0"
+        },
+        "rdb": "f79dcceee1603f9da4a0415aa4c49461837ca106ac6de70b46ffedd952fa6826",
+        "status": "pass",
+        "install_fsck": 0,
+        "reboot_fsck": 0,
+        "full_syscall_trace": false,
+        "retries": [],
+        "report_sha256": "917ae1fc0b4b5ce6455370fe6988cf4348e17165e56d476b889ff261eaac1844",
+        "clients": 4,
+        "clocksource_fallback_notices": 0,
+        "warmup": {
+          "requests_per_operation": 100,
+          "pair_elapsed_us": 701976,
+          "SET": {
+            "rps": 421.94,
+            "p50_ms": 6.543,
+            "p95_ms": 10.031,
+            "estimated_ms": 237.001
+          },
+          "GET": {
+            "rps": 418.41,
+            "p50_ms": 6.647,
+            "p95_ms": 11.935,
+            "estimated_ms": 239.0
+          }
+        },
+        "samples": [
+          {
+            "requests_per_operation": 400,
+            "pair_elapsed_us": 2015565,
+            "SET": {
+              "rps": 449.94,
+              "p50_ms": 6.543,
+              "p95_ms": 8.727,
+              "estimated_ms": 889.007
+            },
+            "GET": {
+              "rps": 454.55,
+              "p50_ms": 6.503,
+              "p95_ms": 9.951,
+              "estimated_ms": 879.991
+            }
+          },
+          {
+            "requests_per_operation": 400,
+            "pair_elapsed_us": 2004919,
+            "SET": {
+              "rps": 447.43,
+              "p50_ms": 6.543,
+              "p95_ms": 9.575,
+              "estimated_ms": 893.995
+            },
+            "GET": {
+              "rps": 455.58,
+              "p50_ms": 6.503,
+              "p95_ms": 10.295,
+              "estimated_ms": 878.002
+            }
+          },
+          {
+            "requests_per_operation": 400,
+            "pair_elapsed_us": 2012526,
+            "SET": {
+              "rps": 454.55,
+              "p50_ms": 6.447,
+              "p95_ms": 9.695,
+              "estimated_ms": 879.991
+            },
+            "GET": {
+              "rps": 441.01,
+              "p50_ms": 6.607,
+              "p95_ms": 10.175,
+              "estimated_ms": 907.009
+            }
+          }
+        ],
+        "median_rps": {
+          "SET": 449.94,
+          "GET": 454.55
+        },
+        "install_serial": "e52141a0170bb84aac910c9c54e9b51023c1147221c9512a2181db1ff326c086",
+        "reboot_serial": "4a0c893df36d8c6801cf1ca23e0cbf18cf905e190e578873b283d2bfdd0683b3"
+      },
+      "riscv64": {
+        "arch": "riscv64",
+        "image": "df9223a71f15e12cb99fe27759a389a3eece527af4fbcb36419efdec31600f54",
+        "index": "a17170f42e2343de18605b935a3f31d1ab202bcb483b9be8b2d8643cb0a9c4f7",
+        "versions": {
+          "valkey": "9.2.2-r0",
+          "valkey-cli": "9.2.2-r0",
+          "valkey-benchmark": "9.2.2-r0"
+        },
+        "rdb": "1031b544c36e749c1378f31d379e5b49b1ea2ba1e59ef3031d521890e6e53162",
+        "status": "pass",
+        "install_fsck": 0,
+        "reboot_fsck": 0,
+        "full_syscall_trace": false,
+        "retries": [],
+        "report_sha256": "7c9c6c509bbe01395f8bba11324c8f2aee7387f3bdc588a10bf57f258d532859",
+        "clients": 4,
+        "clocksource_fallback_notices": 0,
+        "warmup": {
+          "requests_per_operation": 100,
+          "pair_elapsed_us": 523037,
+          "SET": {
+            "rps": 699.3,
+            "p50_ms": 3.943,
+            "p95_ms": 9.015,
+            "estimated_ms": 143.0
+          },
+          "GET": {
+            "rps": 571.43,
+            "p50_ms": 4.991,
+            "p95_ms": 10.543,
+            "estimated_ms": 175.0
+          }
+        },
+        "samples": [
+          {
+            "requests_per_operation": 400,
+            "pair_elapsed_us": 1456363,
+            "SET": {
+              "rps": 657.89,
+              "p50_ms": 4.911,
+              "p95_ms": 5.735,
+              "estimated_ms": 608.004
+            },
+            "GET": {
+              "rps": 627.94,
+              "p50_ms": 4.983,
+              "p95_ms": 5.855,
+              "estimated_ms": 637.004
+            }
+          },
+          {
+            "requests_per_operation": 400,
+            "pair_elapsed_us": 1449212,
+            "SET": {
+              "rps": 665.56,
+              "p50_ms": 4.935,
+              "p95_ms": 6.655,
+              "estimated_ms": 600.998
+            },
+            "GET": {
+              "rps": 628.93,
+              "p50_ms": 4.951,
+              "p95_ms": 5.583,
+              "estimated_ms": 636.001
+            }
+          },
+          {
+            "requests_per_operation": 400,
+            "pair_elapsed_us": 1464165,
+            "SET": {
+              "rps": 650.41,
+              "p50_ms": 4.935,
+              "p95_ms": 5.823,
+              "estimated_ms": 614.997
+            },
+            "GET": {
+              "rps": 619.2,
+              "p50_ms": 4.959,
+              "p95_ms": 5.607,
+              "estimated_ms": 645.995
+            }
+          }
+        ],
+        "median_rps": {
+          "SET": 657.89,
+          "GET": 627.94
+        },
+        "install_serial": "4206dded0730b9edb3a5afe4d26c31ec5ede452bc0981973f4979132ba04fdf9",
+        "reboot_serial": "3f1b16481fdb1718d7bcfeba5dc04c56bd927006f91cc9b45b9a63dcdfe05dba"
+      },
+      "x86_64": {
+        "arch": "x86_64",
+        "image": "df9223a71f15e12cb99fe27759a389a3eece527af4fbcb36419efdec31600f54",
+        "index": "08967caab1901336c6c3378bb9130cb275f2bcebe99ba616685adef7dfd469da",
+        "versions": {
+          "valkey": "9.2.2-r0",
+          "valkey-cli": "9.2.2-r0",
+          "valkey-benchmark": "9.2.2-r0"
+        },
+        "rdb": "6b5424c2a536b46f18bf893db51088f7b58e54194795d42708d2e9905878c65f",
+        "status": "pass",
+        "install_fsck": 0,
+        "reboot_fsck": 0,
+        "full_syscall_trace": false,
+        "retries": [],
+        "report_sha256": "0e1f25035d033f2d20aa9e9a545b01b087a4e8700122e0f427d449b2e78612cb",
+        "clients": 4,
+        "clocksource_fallback_notices": 4,
+        "warmup": {
+          "requests_per_operation": 100,
+          "pair_elapsed_us": 760746,
+          "SET": {
+            "rps": 389.11,
+            "p50_ms": 6.735,
+            "p95_ms": 10.591,
+            "estimated_ms": 256.997
+          },
+          "GET": {
+            "rps": 416.67,
+            "p50_ms": 6.831,
+            "p95_ms": 12.623,
+            "estimated_ms": 239.998
+          }
+        },
+        "samples": [
+          {
+            "requests_per_operation": 400,
+            "pair_elapsed_us": 2171300,
+            "SET": {
+              "rps": 422.83,
+              "p50_ms": 6.831,
+              "p95_ms": 12.215,
+              "estimated_ms": 946.007
+            },
+            "GET": {
+              "rps": 424.18,
+              "p50_ms": 6.679,
+              "p95_ms": 8.991,
+              "estimated_ms": 942.996
+            }
+          },
+          {
+            "requests_per_operation": 400,
+            "pair_elapsed_us": 2148625,
+            "SET": {
+              "rps": 421.94,
+              "p50_ms": 6.903,
+              "p95_ms": 10.887,
+              "estimated_ms": 948.002
+            },
+            "GET": {
+              "rps": 428.72,
+              "p50_ms": 6.655,
+              "p95_ms": 10.591,
+              "estimated_ms": 933.01
+            }
+          },
+          {
+            "requests_per_operation": 400,
+            "pair_elapsed_us": 2122816,
+            "SET": {
+              "rps": 423.73,
+              "p50_ms": 6.895,
+              "p95_ms": 10.999,
+              "estimated_ms": 943.997
+            },
+            "GET": {
+              "rps": 438.12,
+              "p50_ms": 6.631,
+              "p95_ms": 8.831,
+              "estimated_ms": 912.992
+            }
+          }
+        ],
+        "median_rps": {
+          "SET": 422.83,
+          "GET": 428.72
+        },
+        "install_serial": "c013cda725f987fc37afa273dace318454c3baba12e0030e4621fac1f02e9721",
+        "reboot_serial": "a47f0a10515b115241f13944a1824adfa7038700404610031292db3ea1feae9f"
+      }
+    },
+    {
+      "aarch64": {
+        "arch": "aarch64",
+        "image": "df9223a71f15e12cb99fe27759a389a3eece527af4fbcb36419efdec31600f54",
+        "index": "1929289d35876080211d46da104843cbbf095e8bd9af84b9764e3f9e190b1da5",
+        "versions": {
+          "valkey": "9.2.2-r0",
+          "valkey-cli": "9.2.2-r0",
+          "valkey-benchmark": "9.2.2-r0"
+        },
+        "rdb": "065e246c094beef24b166ed7c3a8d9ff1176f3fc21f60e6375d0606a754c336c",
+        "status": "pass",
+        "install_fsck": 0,
+        "reboot_fsck": 0,
+        "full_syscall_trace": false,
+        "retries": [],
+        "report_sha256": "a85ed3489d01a8ce21ef07b2d786a48d089aceba1fbb90194089b540073ee62d",
+        "clients": 4,
+        "clocksource_fallback_notices": 0,
+        "warmup": {
+          "requests_per_operation": 100,
+          "pair_elapsed_us": 677720,
+          "SET": {
+            "rps": 450.45,
+            "p50_ms": 6.343,
+            "p95_ms": 8.927,
+            "estimated_ms": 222.0
+          },
+          "GET": {
+            "rps": 438.6,
+            "p50_ms": 6.495,
+            "p95_ms": 10.031,
+            "estimated_ms": 227.998
+          }
+        },
+        "samples": [
+          {
+            "requests_per_operation": 400,
+            "pair_elapsed_us": 2020043,
+            "SET": {
+              "rps": 460.3,
+              "p50_ms": 6.511,
+              "p95_ms": 8.119,
+              "estimated_ms": 868.998
+            },
+            "GET": {
+              "rps": 462.96,
+              "p50_ms": 6.415,
+              "p95_ms": 11.015,
+              "estimated_ms": 864.006
+            }
+          },
+          {
+            "requests_per_operation": 400,
+            "pair_elapsed_us": 1991859,
+            "SET": {
+              "rps": 453.51,
+              "p50_ms": 6.503,
+              "p95_ms": 7.983,
+              "estimated_ms": 882.009
+            },
+            "GET": {
+              "rps": 459.24,
+              "p50_ms": 6.431,
+              "p95_ms": 10.247,
+              "estimated_ms": 871.004
+            }
+          },
+          {
+            "requests_per_operation": 400,
+            "pair_elapsed_us": 1977413,
+            "SET": {
+              "rps": 458.19,
+              "p50_ms": 6.567,
+              "p95_ms": 8.031,
+              "estimated_ms": 873.0
+            },
+            "GET": {
+              "rps": 462.43,
+              "p50_ms": 6.431,
+              "p95_ms": 11.047,
+              "estimated_ms": 864.996
+            }
+          }
+        ],
+        "median_rps": {
+          "SET": 458.19,
+          "GET": 462.43
+        },
+        "install_serial": "ae3a076c479860baa63a6e4011a604ed07d31af30fd03f4eadaa0b6341d40ee5",
+        "reboot_serial": "c6df95b731260a2ea52f89c6d86c1bb58cf0cc2537923f62673f3aa2660d9a6f"
+      },
+      "riscv64": {
+        "arch": "riscv64",
+        "image": "df9223a71f15e12cb99fe27759a389a3eece527af4fbcb36419efdec31600f54",
+        "index": "a17170f42e2343de18605b935a3f31d1ab202bcb483b9be8b2d8643cb0a9c4f7",
+        "versions": {
+          "valkey": "9.2.2-r0",
+          "valkey-cli": "9.2.2-r0",
+          "valkey-benchmark": "9.2.2-r0"
+        },
+        "rdb": "63b563493b99b986f74c2357980da9a4f64cbf4136cf24d71cd27e2d55bf7116",
+        "status": "pass",
+        "install_fsck": 0,
+        "reboot_fsck": 0,
+        "full_syscall_trace": false,
+        "retries": [],
+        "report_sha256": "9ebfed79896e076f4e4693d05c61c681dda99082778d1ad34106dafb690ca2ce",
+        "clients": 4,
+        "clocksource_fallback_notices": 0,
+        "warmup": {
+          "requests_per_operation": 100,
+          "pair_elapsed_us": 635679,
+          "SET": {
+            "rps": 598.8,
+            "p50_ms": 5.239,
+            "p95_ms": 8.887,
+            "estimated_ms": 167.001
+          },
+          "GET": {
+            "rps": 537.63,
+            "p50_ms": 5.239,
+            "p95_ms": 12.671,
+            "estimated_ms": 186.002
+          }
+        },
+        "samples": [
+          {
+            "requests_per_operation": 400,
+            "pair_elapsed_us": 2201466,
+            "SET": {
+              "rps": 604.23,
+              "p50_ms": 5.391,
+              "p95_ms": 6.759,
+              "estimated_ms": 662.0
+            },
+            "GET": {
+              "rps": 318.47,
+              "p50_ms": 10.359,
+              "p95_ms": 13.559,
+              "estimated_ms": 1256.005
+            }
+          },
+          {
+            "requests_per_operation": 400,
+            "pair_elapsed_us": 2383966,
+            "SET": {
+              "rps": 392.54,
+              "p50_ms": 9.271,
+              "p95_ms": 11.783,
+              "estimated_ms": 1019.004
+            },
+            "GET": {
+              "rps": 405.27,
+              "p50_ms": 8.791,
+              "p95_ms": 10.663,
+              "estimated_ms": 986.996
+            }
+          },
+          {
+            "requests_per_operation": 400,
+            "pair_elapsed_us": 1536365,
+            "SET": {
+              "rps": 617.28,
+              "p50_ms": 5.167,
+              "p95_ms": 7.199,
+              "estimated_ms": 648.004
+            },
+            "GET": {
+              "rps": 589.97,
+              "p50_ms": 5.303,
+              "p95_ms": 6.351,
+              "estimated_ms": 678.001
+            }
+          }
+        ],
+        "median_rps": {
+          "SET": 604.23,
+          "GET": 405.27
+        },
+        "install_serial": "16d50519a0b4a64a383601dd63fb8f7be359736085a9c1ca6271e7e73477ad1d",
+        "reboot_serial": "27ccfd5ce07e7d261e729aa9a776a79d010e296acd4607006e1e994de6572444"
+      },
+      "x86_64": {
+        "arch": "x86_64",
+        "image": "df9223a71f15e12cb99fe27759a389a3eece527af4fbcb36419efdec31600f54",
+        "index": "08967caab1901336c6c3378bb9130cb275f2bcebe99ba616685adef7dfd469da",
+        "versions": {
+          "valkey": "9.2.2-r0",
+          "valkey-cli": "9.2.2-r0",
+          "valkey-benchmark": "9.2.2-r0"
+        },
+        "rdb": "f9ba36432419596fcd5a26da036802fab4a27e46178eb13c7f0655d8d51ece9b",
+        "status": "pass",
+        "install_fsck": 0,
+        "reboot_fsck": 0,
+        "full_syscall_trace": false,
+        "retries": [],
+        "report_sha256": "ae5fbd654accd6c4c25f180b357809fac2e86beb696eb9f2ad85da6441d539ca",
+        "clients": 4,
+        "clocksource_fallback_notices": 4,
+        "warmup": {
+          "requests_per_operation": 100,
+          "pair_elapsed_us": 815579,
+          "SET": {
+            "rps": 375.94,
+            "p50_ms": 7.383,
+            "p95_ms": 13.279,
+            "estimated_ms": 266.0
+          },
+          "GET": {
+            "rps": 386.1,
+            "p50_ms": 7.575,
+            "p95_ms": 11.735,
+            "estimated_ms": 259.0
+          }
+        },
+        "samples": [
+          {
+            "requests_per_operation": 400,
+            "pair_elapsed_us": 2403069,
+            "SET": {
+              "rps": 392.54,
+              "p50_ms": 7.687,
+              "p95_ms": 10.167,
+              "estimated_ms": 1019.004
+            },
+            "GET": {
+              "rps": 388.73,
+              "p50_ms": 7.599,
+              "p95_ms": 13.127,
+              "estimated_ms": 1028.992
+            }
+          },
+          {
+            "requests_per_operation": 400,
+            "pair_elapsed_us": 3221608,
+            "SET": {
+              "rps": 221.61,
+              "p50_ms": 13.399,
+              "p95_ms": 19.071,
+              "estimated_ms": 1804.973
+            },
+            "GET": {
+              "rps": 402.01,
+              "p50_ms": 7.519,
+              "p95_ms": 11.551,
+              "estimated_ms": 995.0
+            }
+          },
+          {
+            "requests_per_operation": 400,
+            "pair_elapsed_us": 2308637,
+            "SET": {
+              "rps": 394.09,
+              "p50_ms": 7.735,
+              "p95_ms": 10.055,
+              "estimated_ms": 1014.997
+            },
+            "GET": {
+              "rps": 402.01,
+              "p50_ms": 7.399,
+              "p95_ms": 9.863,
+              "estimated_ms": 995.0
+            }
+          }
+        ],
+        "median_rps": {
+          "SET": 392.54,
+          "GET": 402.01
+        },
+        "install_serial": "75816fc42c37c3886ca90465378c3588d2feb6101e077748cb6b19d80e256892",
+        "reboot_serial": "7922f695f1f173ce29c37f0ceb1acb62e013c31daf858f26fbf439480d6e9a50"
+      }
+    }
+  ]
+}
