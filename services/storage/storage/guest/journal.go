@@ -100,7 +100,7 @@ func (d volume) sync(count uint64, mounted bool) uint64 {
 	if d.be(d.js+block+16)&escape != 0 {
 		d.putBE(0, magic)
 	}
-	if r := d.checkpoint(); r != 0 {
+	if r := d.checkpoint(count); r != 0 {
 		return r
 	}
 	return d.finish(sequence, mounted)
@@ -108,12 +108,14 @@ func (d volume) sync(count uint64, mounted bool) uint64 {
 
 // Checkpoint coalesces consecutive home blocks. Replaying these writes any
 // number of times is safe while the committed journal remains published.
-func (d volume) checkpoint() uint64 {
-	for j := uint64(0); j < d.blocks; {
+// remaining includes block zero. sync independently counted the bitmap;
+// replay checked the tag count against a second scan before getting here.
+func (d volume) checkpoint(remaining uint64) uint64 {
+	for j := uint64(0); remaining != 0; {
 		if j != 0 {
 			j = d.nextDirty(j)
 			if j == d.blocks {
-				break
+				return corrupt
 			}
 		}
 		first := j
@@ -121,6 +123,10 @@ func (d volume) checkpoint() uint64 {
 		for j < d.blocks && d.dirty(j) {
 			j++
 		}
+		if j-first > remaining {
+			return corrupt
+		}
+		remaining -= j - first
 		if r := d.transfer(5, first*block, (j-first)*block); r != 0 {
 			return r
 		}
@@ -235,7 +241,7 @@ func (d volume) replay() uint64 {
 		if d.scan(sequence, true) != count || d.validate() != 0 || d.le(super+96)&recoverFlag == 0 {
 			return corrupt
 		}
-		if r := d.checkpoint(); r != 0 {
+		if r := d.checkpoint(count); r != 0 {
 			return r
 		}
 	}

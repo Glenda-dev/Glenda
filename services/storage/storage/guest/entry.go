@@ -68,12 +68,24 @@ func (d volume) dirty(n uint64) bool {
 	return *(*byte)(unsafe.Add(d.marks, n>>3))&(1<<(n&7)) != 0
 }
 
+// The first aligned word has already been checked. Group consecutive
+// empty words without reading beyond the end of the bitmap loan.
+func (d volume) emptySpan(n uint64) uint64 {
+	if n+512 <= d.blocks {
+		w := (*[8]uint64)(unsafe.Add(d.marks, n/8))
+		if w[1]|w[2]|w[3]|w[4]|w[5]|w[6]|w[7] == 0 {
+			return 512
+		}
+	}
+	return 64
+}
+
 // Skip empty words for sparse changes. The public bitmap ABI also
 // permits byte alignment, so never require an unaligned word load.
 func (d volume) nextDirty(n uint64) uint64 {
 	for n < d.blocks {
 		if n&63 == 0 && uintptr(d.marks)&7 == 0 && *(*uint64)(unsafe.Add(d.marks, n/8)) == 0 {
-			n += 64
+			n += d.emptySpan(n)
 		} else if n&7 == 0 && *(*byte)(unsafe.Add(d.marks, n/8)) == 0 {
 			n += 8
 		} else if d.dirty(n) {
@@ -184,17 +196,18 @@ func dispatch(op uint64, d volume, length uint64) uint64 {
 		return 0
 	}
 	count := uint64(1)
-	for j := uint64(0); j < d.blocks; j += 64 {
+	for j := uint64(0); j < d.blocks; {
 		var mask uint64
 		if uintptr(d.marks)&7 == 0 {
 			mask = *(*uint64)(unsafe.Add(d.marks, j/8))
+			if mask == 0 {
+				j += d.emptySpan(j)
+				continue
+			}
 		} else {
 			for i := uint64(0); i < 8; i++ {
 				mask |= uint64(*(*byte)(unsafe.Add(d.marks, j/8+i))) << (8 * i)
 			}
-		}
-		if mask == 0 {
-			continue
 		}
 		if j == 0 {
 			mask &^= 1
@@ -210,6 +223,7 @@ func dispatch(op uint64, d volume, length uint64) uint64 {
 			mask &= mask - 1
 			count++
 		}
+		j += 64
 	}
 	if d.count != nil && *d.count != count-1 {
 		return corrupt
