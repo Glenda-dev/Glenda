@@ -104,7 +104,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("label")
     parser.add_argument("--image", type=Path, required=True)
-    parser.add_argument("--arch", nargs="+", choices=("aarch64", "riscv64", "x86_64"), default=["aarch64", "riscv64"])
+    parser.add_argument("--arch", nargs="+", choices=("aarch64", "riscv64", "x86_64", "loongarch64"), default=["aarch64", "riscv64"])
     parser.add_argument("--execveat", action="store_true")
     parser.add_argument("--chroot", action="store_true")
     parser.add_argument("--seccomp", action="store_true")

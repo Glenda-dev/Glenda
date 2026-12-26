@@ -5,19 +5,26 @@ package guest
 // Filter nodes are immutable once installed. Fork copies the head index;
 // exec deliberately retains it. The dispatcher runs one task at a time,
 // so scanning all live chains gives a stable snapshot for reclamation.
-var filters [33]filterProgram
+// Zero is the end-of-chain sentinel. Keep all 32 program IDs without
+// reserving a 32 KiB program body for that sentinel.
+var filters [32]filterProgram
+
+func filterAt(id uint32) *filterProgram {
+	return &filters[id-1]
+}
+
 var filterScratch [4096]uint16
 
 func freeFilter() uint32 {
-	var used [len(filters)]bool
+	var used [len(filters) + 1]bool
 	for j := 1; j < len(tasks); j++ {
 		if tasks[j].active {
-			for k := tasks[j].filter; k != 0 && !used[k]; k = filters[k].previous {
+			for k := tasks[j].filter; k != 0 && !used[k]; k = filterAt(k).previous {
 				used[k] = true
 			}
 		}
 	}
-	for i := uint32(1); i < uint32(len(filters)); i++ {
+	for i := uint32(1); i <= uint32(len(filters)); i++ {
 		if !used[i] {
 			return i
 		}
@@ -50,8 +57,8 @@ func (p *page) seccomp(t *task, op, flags, arg uint64) int64 {
 		return -22
 	}
 	cost := n
-	for i := t.filter; i != 0; i = filters[i].previous {
-		cost += filters[i].count + 4
+	for i := t.filter; i != 0; i = filterAt(i).previous {
+		cost += filterAt(i).count + 4
 	}
 	if cost > 32768 {
 		return -12
@@ -63,7 +70,7 @@ func (p *page) seccomp(t *task, op, flags, arg uint64) int64 {
 	if p.copyin(code, 0, uint64(n)*8) < 0 {
 		return -14
 	}
-	program := &filters[id]
+	program := filterAt(id)
 	program.count, program.previous = n, t.filter
 	for i := uint32(0); i < n; i++ {
 		program.code[i] = p.word(uint64(i) * 8)
@@ -80,7 +87,7 @@ func (p *page) seccomp(t *task, op, flags, arg uint64) int64 {
 			}
 			head := t.filter
 			for head != 0 && head != other.filter {
-				head = filters[head].previous
+				head = filterAt(head).previous
 			}
 			if head != other.filter {
 				if p.proc(18, uint64(i), 0, 0, 0) < 0 {
@@ -126,8 +133,8 @@ func (p *page) filterCall(t *task, nr uint64) (uint64, bool) {
 		input[2], input[3], input[4], input[5], input[6], input[7] = p[xDI], p[xSI], p[xDX], p[x10], p[x8], p[x9]
 	}
 	result := uint32(scAllow)
-	for k := t.filter; k != 0; k = filters[k].previous {
-		result = combineFilter(result, filters[k].run(&input))
+	for k := t.filter; k != 0; k = filterAt(k).previous {
+		result = combineFilter(result, filterAt(k).run(&input))
 	}
 	action, data := result&scAction, uint64(result&0xffff)
 	if action == scAllow {

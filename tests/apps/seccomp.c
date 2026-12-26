@@ -25,6 +25,8 @@
 #define MACHINE 243
 #elif defined(__x86_64__)
 #define MACHINE 62
+#elif defined(__loongarch64) || defined(__loongarch__)
+#define MACHINE 258
 #endif
 #define ARCH (0xc0000000u | MACHINE)
 
