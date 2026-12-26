@@ -1,0 +1,3800 @@
+{
+  "status": "pass",
+  "boot_count": 84,
+  "platform": "QEMU TCG virt / modern virtio-mmio + TCG q35 / modern virtio-pci + QEMU TCG loongarch64 virt / modern virtio-pci",
+  "physical": "not-run",
+  "alpine": "3.25.1",
+  "live": true,
+  "same_revision": true,
+  "offline_signature_recheck": true,
+  "started": "20261226T070350Z-55cb34",
+  "finished": "2026-12-26T07:20:29.288497+00:00",
+  "commit": "27e9f68f8c4e387a090bdc57e490e13ccaa349fd",
+  "worktree_sha256": "c7c3831f2fb1e9b8a9ef2b7c61cce35efaf0891e3484c8af1936bf2f6ad5e8ed",
+  "modified": false,
+  "acceptance_sha256": "2fe022b6bfaabdb52a8ad7feb04b175d82d3fa3b4423ce6b04308b146854b9b4",
+  "evidence_sha256": "61937ba028f5ec36c87b05fc15351c6e2e032734d4dc43a900413f95f618124a",
+  "image": "09fbbfdd748b64147e21084793f612446619e0fea463da4e273634b190c7fc2d",
+  "manifest": "eeff4cfa06bd16f1cde13b672184892ac5b707d526b8a74713b652ab86f630a2",
+  "product_sha256": "963d3170d0133bd5cf3f248f8f9d5c48df3594e4fc60db22d3e8644eecd5afbf",
+  "binding_sha256": "236f5750dd859a8b2804449f3c2c057871c29ab44ad6f198f9571b683136c34d",
+  "resident_modules": 24,
+  "service_bindings": 27,
+  "results": {
+    "aarch64": {
+      "kernel": "160f98f7508a6b4bc4133985179d7cf0b7c8c57ebef1bd2f7cfeb78f5f0193d4",
+      "loader": "c19b67cd8d7bc3f929282b82e8e148c689871bd7f9f16d580e311f78f3db80f4",
+      "root": "f4257aef43497c02801ac85014694b5665489119eeec6d797cadd3b46aa18bf2",
+      "archive": "ec3045bc27d4fdb0a6f4405f7f8a71058477832225c03f853f062e949d442964",
+      "syscall_counts": {
+        "5": {
+          "returns": 1,
+          "errno": 0
+        },
+        "8": {
+          "returns": 2,
+          "errno": 0
+        },
+        "17": {
+          "returns": 61,
+          "errno": 0
+        },
+        "23": {
+          "returns": 2704,
+          "errno": 0
+        },
+        "24": {
+          "returns": 1170,
+          "errno": 0
+        },
+        "25": {
+          "returns": 9392,
+          "errno": 52
+        },
+        "29": {
+          "returns": 3249,
+          "errno": 529
+        },
+        "32": {
+          "returns": 42,
+          "errno": 0
+        },
+        "34": {
+          "returns": 192,
+          "errno": 158
+        },
+        "35": {
+          "returns": 336,
+          "errno": 190
+        },
+        "36": {
+          "returns": 1001,
+          "errno": 927
+        },
+        "37": {
+          "returns": 1,
+          "errno": 0
+        },
+        "38": {
+          "returns": 27,
+          "errno": 0
+        },
+        "39": {
+          "returns": 2,
+          "errno": 1
+        },
+        "40": {
+          "returns": 4,
+          "errno": 0
+        },
+        "43": {
+          "returns": 2,
+          "errno": 0
+        },
+        "44": {
+          "returns": 54,
+          "errno": 0
+        },
+        "48": {
+          "returns": 40006,
+          "errno": 38604
+        },
+        "49": {
+          "returns": 50,
+          "errno": 0
+        },
+        "50": {
+          "returns": 3,
+          "errno": 0
+        },
+        "52": {
+          "returns": 4,
+          "errno": 0
+        },
+        "53": {
+          "returns": 7,
+          "errno": 0
+        },
+        "54": {
+          "returns": 13,
+          "errno": 0
+        },
+        "55": {
+          "returns": 5,
+          "errno": 0
+        },
+        "56": {
+          "returns": 8671,
+          "errno": 3820
+        },
+        "57": {
+          "returns": 10277,
+          "errno": 19
+        },
+        "59": {
+          "returns": 560,
+          "errno": 0
+        },
+        "61": {
+          "returns": 3757,
+          "errno": 0
+        },
+        "62": {
+          "returns": 327,
+          "errno": 0
+        },
+        "63": {
+          "returns": 31030,
+          "errno": 109
+        },
+        "64": {
+          "returns": 1696,
+          "errno": 8
+        },
+        "65": {
+          "returns": 8,
+          "errno": 0
+        },
+        "66": {
+          "returns": 16842,
+          "errno": 0
+        },
+        "67": {
+          "returns": 124,
+          "errno": 0
+        },
+        "71": {
+          "returns": 26,
+          "errno": 0
+        },
+        "72": {
+          "returns": 4,
+          "errno": 0
+        },
+        "73": {
+          "returns": 16961,
+          "errno": 0
+        },
+        "78": {
+          "returns": 217,
+          "errno": 148
+        },
+        "79": {
+          "returns": 6869,
+          "errno": 2730
+        },
+        "80": {
+          "returns": 3716,
+          "errno": 0
+        },
+        "81": {
+          "returns": 27,
+          "errno": 0
+        },
+        "82": {
+          "returns": 5,
+          "errno": 0
+        },
+        "88": {
+          "returns": 9,
+          "errno": 0
+        },
+        "96": {
+          "returns": 1204,
+          "errno": 0
+        },
+        "101": {
+          "returns": 25,
+          "errno": 0
+        },
+        "103": {
+          "returns": 13,
+          "errno": 0
+        },
+        "113": {
+          "returns": 1643,
+          "errno": 0
+        },
+        "116": {
+          "returns": 2,
+          "errno": 0
+        },
+        "129": {
+          "returns": 82,
+          "errno": 4
+        },
+        "130": {
+          "returns": 2,
+          "errno": 0
+        },
+        "134": {
+          "returns": 3917,
+          "errno": 8
+        },
+        "135": {
+          "returns": 39795,
+          "errno": 0
+        },
+        "137": {
+          "returns": 6,
+          "errno": 0
+        },
+        "139": {
+          "returns": 972,
+          "errno": 778
+        },
+        "142": {
+          "returns": 1,
+          "errno": 0
+        },
+        "144": {
+          "returns": 9,
+          "errno": 0
+        },
+        "146": {
+          "returns": 8,
+          "errno": 0
+        },
+        "154": {
+          "returns": 365,
+          "errno": 197
+        },
+        "155": {
+          "returns": 24,
+          "errno": 0
+        },
+        "156": {
+          "returns": 27,
+          "errno": 0
+        },
+        "157": {
+          "returns": 13,
+          "errno": 3
+        },
+        "158": {
+          "returns": 3,
+          "errno": 0
+        },
+        "159": {
+          "returns": 2,
+          "errno": 0
+        },
+        "160": {
+          "returns": 123,
+          "errno": 0
+        },
+        "161": {
+          "returns": 1,
+          "errno": 0
+        },
+        "166": {
+          "returns": 76,
+          "errno": 0
+        },
+        "167": {
+          "returns": 48,
+          "errno": 32
+        },
+        "172": {
+          "returns": 604,
+          "errno": 0
+        },
+        "173": {
+          "returns": 67,
+          "errno": 0
+        },
+        "174": {
+          "returns": 380,
+          "errno": 0
+        },
+        "175": {
+          "returns": 388,
+          "errno": 0
+        },
+        "176": {
+          "returns": 123,
+          "errno": 0
+        },
+        "177": {
+          "returns": 105,
+          "errno": 0
+        },
+        "179": {
+          "returns": 3,
+          "errno": 0
+        },
+        "198": {
+          "returns": 125,
+          "errno": 1
+        },
+        "200": {
+          "returns": 34,
+          "errno": 0
+        },
+        "201": {
+          "returns": 1,
+          "errno": 0
+        },
+        "202": {
+          "returns": 1,
+          "errno": 0
+        },
+        "203": {
+          "returns": 89,
+          "errno": 72
+        },
+        "204": {
+          "returns": 3,
+          "errno": 0
+        },
+        "206": {
+          "returns": 75,
+          "errno": 3
+        },
+        "207": {
+          "returns": 6,
+          "errno": 0
+        },
+        "208": {
+          "returns": 38,
+          "errno": 37
+        },
+        "209": {
+          "returns": 18,
+          "errno": 0
+        },
+        "210": {
+          "returns": 2,
+          "errno": 0
+        },
+        "211": {
+          "returns": 1,
+          "errno": 0
+        },
+        "212": {
+          "returns": 47,
+          "errno": 0
+        },
+        "214": {
+          "returns": 1727,
+          "errno": 0
+        },
+        "215": {
+          "returns": 23047,
+          "errno": 0
+        },
+        "216": {
+          "returns": 132,
+          "errno": 0
+        },
+        "220": {
+          "returns": 1019,
+          "errno": 0
+        },
+        "221": {
+          "returns": 604,
+          "errno": 4
+        },
+        "222": {
+          "returns": 27070,
+          "errno": 0
+        },
+        "226": {
+          "returns": 1879,
+          "errno": 0
+        },
+        "260": {
+          "returns": 1984,
+          "errno": 957
+        },
+        "278": {
+          "returns": 15,
+          "errno": 0
+        },
+        "436": {
+          "returns": 4,
+          "errno": 0
+        }
+      },
+      "official_files": 39,
+      "qemu": "11.2.0",
+      "probe": "90d14ea9a6c621be01b477b06b6b8133c9eec5e84105ffa3c72c19fb4134b60d",
+      "packages": {
+        "busybox": "1.38.0-r13",
+        "musl": "1.2.6-r7",
+        "alpine-base": "3.25.1-r0",
+        "openrc": "0.64.3-r1",
+        "apk-tools": "3.0.12-r0"
+      },
+      "tests": {
+        "system": {
+          "status": "pass",
+          "boots": 3,
+          "sha256": "4bb3a3743256a5c8dca7fdc1f31038772f05e9eeed515a2ebe2d22b3224b5be4",
+          "syscall_returns": 144381,
+          "syscall_numbers": [
+            5,
+            8,
+            17,
+            23,
+            24,
+            25,
+            29,
+            32,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            48,
+            49,
+            52,
+            53,
+            54,
+            55,
+            56,
+            57,
+            59,
+            61,
+            62,
+            63,
+            64,
+            65,
+            66,
+            71,
+            73,
+            78,
+            79,
+            80,
+            81,
+            82,
+            96,
+            101,
+            103,
+            113,
+            116,
+            129,
+            130,
+            134,
+            135,
+            137,
+            139,
+            142,
+            144,
+            146,
+            154,
+            155,
+            156,
+            157,
+            158,
+            159,
+            160,
+            161,
+            166,
+            167,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            179,
+            198,
+            200,
+            203,
+            206,
+            214,
+            215,
+            220,
+            221,
+            222,
+            226,
+            260,
+            436
+          ],
+          "gates": {
+            "A1": "pass",
+            "A2": "pass",
+            "A3": "pass",
+            "B1": "pass",
+            "B2": "pass"
+          },
+          "protected_logins": 2,
+          "missing_root": "rejected",
+          "persistent_layer": "13bf89989f44dad59cab2b3ce7ec278af40fb37c8c165056d2eb3f71fb528fcf"
+        },
+        "recovery": {
+          "status": "pass",
+          "boots": 2,
+          "sha256": "9833dabe15262dad9dcc60cee6872ed556cb67bff8892be8c859d40e19405b0e",
+          "syscall_returns": 1138,
+          "syscall_numbers": [
+            17,
+            24,
+            25,
+            29,
+            56,
+            57,
+            63,
+            64,
+            66,
+            71,
+            73,
+            79,
+            81,
+            96,
+            134,
+            135,
+            139,
+            154,
+            155,
+            160,
+            172,
+            173,
+            174,
+            175,
+            214,
+            215,
+            220,
+            221,
+            222,
+            226,
+            260
+          ],
+          "interrupted_layer": "a4faf0665e37c0599da899619d2f33d0ecaac3e00795b3a04a246715f3b2c22f",
+          "replay": "pass",
+          "fsck": 0
+        },
+        "N1": {
+          "status": "pass",
+          "boots": 5,
+          "sha256": "c46ef04be9d4a7a5a278b19ee1c1e6ca6b5760c977ee83cbe09072bef9543157",
+          "syscall_returns": 41264,
+          "syscall_numbers": [
+            17,
+            23,
+            24,
+            25,
+            29,
+            32,
+            35,
+            36,
+            38,
+            44,
+            48,
+            50,
+            54,
+            56,
+            57,
+            59,
+            61,
+            62,
+            63,
+            64,
+            66,
+            67,
+            71,
+            73,
+            78,
+            79,
+            80,
+            81,
+            88,
+            96,
+            101,
+            113,
+            134,
+            135,
+            139,
+            154,
+            155,
+            160,
+            166,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            198,
+            200,
+            201,
+            202,
+            203,
+            204,
+            206,
+            207,
+            208,
+            209,
+            210,
+            211,
+            212,
+            214,
+            215,
+            220,
+            221,
+            222,
+            226,
+            260,
+            278
+          ],
+          "packages": {
+            "libmagic": "5.48-r0",
+            "file": "5.48-r0"
+          },
+          "rejected": [
+            "wrong",
+            "bad-index",
+            "bad-package"
+          ],
+          "database": "654fed30ba8b2baa2dcff50a78f502cbec5968e9d70fed5eaf18594513ad53f7"
+        },
+        "N2": {
+          "status": "pass",
+          "boots": 2,
+          "sha256": "e95e46884228bc6069c24b43c4b0ab90755a03503ce6c409fb7b491708db58e8",
+          "syscall_returns": 27687,
+          "syscall_numbers": [
+            17,
+            23,
+            24,
+            25,
+            29,
+            32,
+            35,
+            36,
+            38,
+            44,
+            48,
+            50,
+            54,
+            56,
+            57,
+            59,
+            61,
+            62,
+            63,
+            64,
+            66,
+            72,
+            73,
+            78,
+            79,
+            80,
+            81,
+            88,
+            96,
+            101,
+            113,
+            134,
+            135,
+            139,
+            154,
+            155,
+            160,
+            166,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            198,
+            200,
+            203,
+            206,
+            208,
+            209,
+            210,
+            212,
+            214,
+            215,
+            216,
+            220,
+            221,
+            222,
+            226,
+            260,
+            278
+          ],
+          "openssl": "3.5.10-r0",
+          "executable": "bdfabbc0fbf0a24e634c50355964ffc4348749bc29c45a9073b69f6f251c24c0",
+          "signed_package": "4d719448b4d4e4c65c74d874b3e9d8291ee30d8c6f5f44558a91963493f5c88d",
+          "signed_indexes": [
+            "08e32670ccb6402795e7273cc3dacd53b1fa06b5376e31fc1e6b8fb930332b52",
+            "1929289d35876080211d46da104843cbbf095e8bd9af84b9764e3f9e190b1da5"
+          ],
+          "no_route": 101,
+          "timeout": 110,
+          "retransmissions": 1
+        },
+        "interruption": {
+          "status": "pass",
+          "boots": 3,
+          "sha256": "d7da389a87a225f65078a522c65015d7ea5aeab9e4625829450dc29c1a450ef7",
+          "syscall_returns": 15497,
+          "syscall_numbers": [
+            17,
+            23,
+            25,
+            29,
+            32,
+            35,
+            36,
+            38,
+            44,
+            48,
+            54,
+            56,
+            57,
+            61,
+            62,
+            63,
+            64,
+            66,
+            73,
+            79,
+            80,
+            81,
+            88,
+            96,
+            113,
+            134,
+            135,
+            139,
+            154,
+            155,
+            160,
+            166,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            198,
+            200,
+            203,
+            206,
+            208,
+            209,
+            212,
+            214,
+            215,
+            220,
+            221,
+            222,
+            226,
+            260,
+            278
+          ],
+          "published": false,
+          "unchanged_candidate": true,
+          "apk_status": null,
+          "active_db": "2799f53282b8a794278a0c7910bc4f1bc8b2af970127d4ea73c46dbf51e665cb"
+        },
+        "dependency": {
+          "status": "pass",
+          "boots": 3,
+          "sha256": "b1c816df91524f1bc58859d1566cf758b18e195939b939b8ba0826953896e4bf",
+          "syscall_returns": 19153,
+          "syscall_numbers": [
+            17,
+            23,
+            24,
+            25,
+            29,
+            32,
+            35,
+            36,
+            38,
+            43,
+            44,
+            48,
+            50,
+            54,
+            56,
+            57,
+            59,
+            61,
+            62,
+            63,
+            64,
+            66,
+            73,
+            78,
+            79,
+            80,
+            81,
+            88,
+            96,
+            113,
+            134,
+            135,
+            139,
+            154,
+            155,
+            160,
+            166,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            198,
+            200,
+            203,
+            206,
+            208,
+            209,
+            212,
+            214,
+            215,
+            220,
+            221,
+            222,
+            226,
+            260,
+            278
+          ],
+          "published": false,
+          "unchanged_candidate": false,
+          "apk_status": 1,
+          "active_db": "2799f53282b8a794278a0c7910bc4f1bc8b2af970127d4ea73c46dbf51e665cb"
+        },
+        "saturated": {
+          "status": "pass",
+          "boots": 3,
+          "sha256": "ee6acf5c66f845d0309583f9d62b58c9dbd4f04512499c22b8fb806a088f2cd1",
+          "syscall_returns": 18286,
+          "syscall_numbers": [
+            17,
+            23,
+            24,
+            25,
+            29,
+            32,
+            35,
+            36,
+            38,
+            43,
+            44,
+            48,
+            54,
+            56,
+            57,
+            61,
+            62,
+            63,
+            64,
+            66,
+            73,
+            79,
+            80,
+            81,
+            96,
+            113,
+            134,
+            135,
+            139,
+            154,
+            155,
+            160,
+            166,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            198,
+            200,
+            203,
+            206,
+            208,
+            209,
+            212,
+            214,
+            215,
+            220,
+            221,
+            222,
+            226,
+            260,
+            278
+          ],
+          "published": false,
+          "unchanged_candidate": true,
+          "apk_status": 3,
+          "active_db": "2799f53282b8a794278a0c7910bc4f1bc8b2af970127d4ea73c46dbf51e665cb"
+        }
+      }
+    },
+    "loongarch64": {
+      "kernel": "bb2240f28bda4c158cd4069ce6e59080be58fbad7406d52adb886b4f38610102",
+      "loader": "b4bebae423768f6af772caa14a9de4070b7e4cae28c3cbe0ea93297aa4af1557",
+      "root": "11670ce3374f3bf725b127caa32cbfba40b80f49bdbf44597a776c74e8689010",
+      "archive": "b4f082b6427563d40c51a951f3125371d3d1d6b89468e88009061bcb5500a3ac",
+      "syscall_counts": {
+        "5": {
+          "returns": 1,
+          "errno": 0
+        },
+        "8": {
+          "returns": 2,
+          "errno": 0
+        },
+        "17": {
+          "returns": 61,
+          "errno": 0
+        },
+        "23": {
+          "returns": 2704,
+          "errno": 0
+        },
+        "24": {
+          "returns": 1170,
+          "errno": 0
+        },
+        "25": {
+          "returns": 9393,
+          "errno": 52
+        },
+        "29": {
+          "returns": 3258,
+          "errno": 529
+        },
+        "32": {
+          "returns": 42,
+          "errno": 0
+        },
+        "34": {
+          "returns": 192,
+          "errno": 158
+        },
+        "35": {
+          "returns": 336,
+          "errno": 190
+        },
+        "36": {
+          "returns": 1001,
+          "errno": 927
+        },
+        "37": {
+          "returns": 1,
+          "errno": 0
+        },
+        "39": {
+          "returns": 2,
+          "errno": 1
+        },
+        "40": {
+          "returns": 4,
+          "errno": 0
+        },
+        "43": {
+          "returns": 2,
+          "errno": 0
+        },
+        "44": {
+          "returns": 54,
+          "errno": 0
+        },
+        "48": {
+          "returns": 40006,
+          "errno": 38604
+        },
+        "49": {
+          "returns": 50,
+          "errno": 0
+        },
+        "50": {
+          "returns": 3,
+          "errno": 0
+        },
+        "52": {
+          "returns": 4,
+          "errno": 0
+        },
+        "53": {
+          "returns": 7,
+          "errno": 0
+        },
+        "54": {
+          "returns": 13,
+          "errno": 0
+        },
+        "55": {
+          "returns": 5,
+          "errno": 0
+        },
+        "56": {
+          "returns": 8655,
+          "errno": 3820
+        },
+        "57": {
+          "returns": 10261,
+          "errno": 19
+        },
+        "59": {
+          "returns": 560,
+          "errno": 0
+        },
+        "61": {
+          "returns": 3757,
+          "errno": 0
+        },
+        "62": {
+          "returns": 225,
+          "errno": 0
+        },
+        "63": {
+          "returns": 30921,
+          "errno": 39
+        },
+        "64": {
+          "returns": 1702,
+          "errno": 8
+        },
+        "65": {
+          "returns": 8,
+          "errno": 0
+        },
+        "66": {
+          "returns": 16892,
+          "errno": 0
+        },
+        "67": {
+          "returns": 114,
+          "errno": 0
+        },
+        "71": {
+          "returns": 26,
+          "errno": 0
+        },
+        "72": {
+          "returns": 4,
+          "errno": 0
+        },
+        "73": {
+          "returns": 16944,
+          "errno": 0
+        },
+        "78": {
+          "returns": 217,
+          "errno": 148
+        },
+        "81": {
+          "returns": 27,
+          "errno": 0
+        },
+        "82": {
+          "returns": 5,
+          "errno": 0
+        },
+        "88": {
+          "returns": 9,
+          "errno": 0
+        },
+        "96": {
+          "returns": 1205,
+          "errno": 0
+        },
+        "101": {
+          "returns": 25,
+          "errno": 0
+        },
+        "103": {
+          "returns": 13,
+          "errno": 0
+        },
+        "113": {
+          "returns": 1576,
+          "errno": 0
+        },
+        "116": {
+          "returns": 2,
+          "errno": 0
+        },
+        "129": {
+          "returns": 82,
+          "errno": 5
+        },
+        "130": {
+          "returns": 2,
+          "errno": 0
+        },
+        "134": {
+          "returns": 3924,
+          "errno": 8
+        },
+        "135": {
+          "returns": 39906,
+          "errno": 0
+        },
+        "137": {
+          "returns": 6,
+          "errno": 0
+        },
+        "139": {
+          "returns": 990,
+          "errno": 821
+        },
+        "142": {
+          "returns": 1,
+          "errno": 0
+        },
+        "144": {
+          "returns": 9,
+          "errno": 0
+        },
+        "146": {
+          "returns": 8,
+          "errno": 0
+        },
+        "154": {
+          "returns": 367,
+          "errno": 140
+        },
+        "155": {
+          "returns": 24,
+          "errno": 0
+        },
+        "156": {
+          "returns": 27,
+          "errno": 0
+        },
+        "157": {
+          "returns": 13,
+          "errno": 3
+        },
+        "158": {
+          "returns": 3,
+          "errno": 0
+        },
+        "159": {
+          "returns": 2,
+          "errno": 0
+        },
+        "160": {
+          "returns": 123,
+          "errno": 0
+        },
+        "161": {
+          "returns": 1,
+          "errno": 0
+        },
+        "166": {
+          "returns": 76,
+          "errno": 0
+        },
+        "167": {
+          "returns": 48,
+          "errno": 32
+        },
+        "172": {
+          "returns": 605,
+          "errno": 0
+        },
+        "173": {
+          "returns": 67,
+          "errno": 0
+        },
+        "174": {
+          "returns": 381,
+          "errno": 0
+        },
+        "175": {
+          "returns": 389,
+          "errno": 0
+        },
+        "176": {
+          "returns": 123,
+          "errno": 0
+        },
+        "177": {
+          "returns": 105,
+          "errno": 0
+        },
+        "179": {
+          "returns": 3,
+          "errno": 0
+        },
+        "198": {
+          "returns": 125,
+          "errno": 1
+        },
+        "200": {
+          "returns": 34,
+          "errno": 0
+        },
+        "201": {
+          "returns": 1,
+          "errno": 0
+        },
+        "202": {
+          "returns": 1,
+          "errno": 0
+        },
+        "203": {
+          "returns": 89,
+          "errno": 72
+        },
+        "204": {
+          "returns": 3,
+          "errno": 0
+        },
+        "206": {
+          "returns": 75,
+          "errno": 3
+        },
+        "207": {
+          "returns": 6,
+          "errno": 0
+        },
+        "208": {
+          "returns": 38,
+          "errno": 37
+        },
+        "209": {
+          "returns": 18,
+          "errno": 0
+        },
+        "210": {
+          "returns": 2,
+          "errno": 0
+        },
+        "211": {
+          "returns": 1,
+          "errno": 0
+        },
+        "212": {
+          "returns": 47,
+          "errno": 0
+        },
+        "214": {
+          "returns": 1710,
+          "errno": 0
+        },
+        "215": {
+          "returns": 21850,
+          "errno": 0
+        },
+        "216": {
+          "returns": 96,
+          "errno": 0
+        },
+        "220": {
+          "returns": 1020,
+          "errno": 0
+        },
+        "221": {
+          "returns": 605,
+          "errno": 4
+        },
+        "222": {
+          "returns": 25873,
+          "errno": 0
+        },
+        "226": {
+          "returns": 1881,
+          "errno": 0
+        },
+        "260": {
+          "returns": 1990,
+          "errno": 962
+        },
+        "276": {
+          "returns": 27,
+          "errno": 0
+        },
+        "278": {
+          "returns": 15,
+          "errno": 0
+        },
+        "291": {
+          "returns": 10328,
+          "errno": 2472
+        },
+        "436": {
+          "returns": 4,
+          "errno": 0
+        }
+      },
+      "official_files": 39,
+      "qemu": "11.2.0",
+      "probe": "7df40de49193ddb58cad2687859fe4f2394d196eb6777b929a384a2040b1b848",
+      "packages": {
+        "busybox": "1.38.0-r13",
+        "musl": "1.2.6-r7",
+        "alpine-base": "3.25.1-r0",
+        "openrc": "0.64.3-r1",
+        "apk-tools": "3.0.12-r0"
+      },
+      "tests": {
+        "system": {
+          "status": "pass",
+          "boots": 3,
+          "sha256": "836568d4c367c6a8959cf7dadc341e06a0163b1395c5dd17b920794426045198",
+          "syscall_returns": 144345,
+          "syscall_numbers": [
+            5,
+            8,
+            17,
+            23,
+            24,
+            25,
+            29,
+            32,
+            34,
+            35,
+            36,
+            37,
+            39,
+            40,
+            48,
+            49,
+            52,
+            53,
+            54,
+            55,
+            56,
+            57,
+            59,
+            61,
+            62,
+            63,
+            64,
+            65,
+            66,
+            71,
+            73,
+            78,
+            81,
+            82,
+            96,
+            101,
+            103,
+            113,
+            116,
+            129,
+            130,
+            134,
+            135,
+            137,
+            139,
+            142,
+            144,
+            146,
+            154,
+            155,
+            156,
+            157,
+            158,
+            159,
+            160,
+            161,
+            166,
+            167,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            179,
+            198,
+            200,
+            203,
+            206,
+            214,
+            215,
+            220,
+            221,
+            222,
+            226,
+            260,
+            276,
+            291,
+            436
+          ],
+          "gates": {
+            "A1": "pass",
+            "A2": "pass",
+            "A3": "pass",
+            "B1": "pass",
+            "B2": "pass"
+          },
+          "protected_logins": 2,
+          "missing_root": "rejected",
+          "persistent_layer": "0af77c1cc6b8fb3e28b0bf2a8e175ef38c98dc9d296932df02030d267993cec3"
+        },
+        "recovery": {
+          "status": "pass",
+          "boots": 2,
+          "sha256": "ea61741d2f3621c91296021a284ffa4101d4cb1ab975a08d696df8387f049101",
+          "syscall_returns": 1134,
+          "syscall_numbers": [
+            17,
+            24,
+            25,
+            29,
+            56,
+            57,
+            63,
+            64,
+            66,
+            71,
+            73,
+            81,
+            96,
+            134,
+            135,
+            139,
+            154,
+            155,
+            160,
+            172,
+            173,
+            174,
+            175,
+            214,
+            215,
+            220,
+            221,
+            222,
+            226,
+            260,
+            291
+          ],
+          "interrupted_layer": "2123d025fab083b75f25a69f69b02ae0f337d303dcc034ff11cfde949604a716",
+          "replay": "pass",
+          "fsck": 0
+        },
+        "N1": {
+          "status": "pass",
+          "boots": 5,
+          "sha256": "ccecb42830d394e94ba27961b6691b2aca41233e5104bf3b4ab3ca84a9cb2e06",
+          "syscall_returns": 41028,
+          "syscall_numbers": [
+            17,
+            23,
+            24,
+            25,
+            29,
+            32,
+            35,
+            36,
+            44,
+            48,
+            50,
+            54,
+            56,
+            57,
+            59,
+            61,
+            62,
+            63,
+            64,
+            66,
+            67,
+            71,
+            73,
+            78,
+            81,
+            88,
+            96,
+            101,
+            113,
+            134,
+            135,
+            139,
+            154,
+            155,
+            160,
+            166,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            198,
+            200,
+            201,
+            202,
+            203,
+            204,
+            206,
+            207,
+            208,
+            209,
+            210,
+            211,
+            212,
+            214,
+            215,
+            220,
+            221,
+            222,
+            226,
+            260,
+            276,
+            278,
+            291
+          ],
+          "packages": {
+            "libmagic": "5.48-r0",
+            "file": "5.48-r0"
+          },
+          "rejected": [
+            "wrong",
+            "bad-index",
+            "bad-package"
+          ],
+          "database": "cdd5a1efe810d013d3da9cbb662495301040836ca279e2cd277e5f18fb2bae12"
+        },
+        "N2": {
+          "status": "pass",
+          "boots": 2,
+          "sha256": "cc6e545194ad355539402fa97394a24735da77424be734b11830bde0527df543",
+          "syscall_returns": 25415,
+          "syscall_numbers": [
+            17,
+            23,
+            24,
+            25,
+            29,
+            32,
+            35,
+            36,
+            44,
+            48,
+            50,
+            54,
+            56,
+            57,
+            59,
+            61,
+            62,
+            63,
+            64,
+            66,
+            72,
+            73,
+            78,
+            81,
+            88,
+            96,
+            101,
+            113,
+            134,
+            135,
+            139,
+            154,
+            155,
+            160,
+            166,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            198,
+            200,
+            203,
+            206,
+            208,
+            209,
+            210,
+            212,
+            214,
+            215,
+            216,
+            220,
+            221,
+            222,
+            226,
+            260,
+            276,
+            278,
+            291
+          ],
+          "openssl": "3.5.10-r0",
+          "executable": "14e3a42a00ee3497e1601eef99a82ae1b15c17900687d46607a743ece4772391",
+          "signed_package": "12b8aee8ab14a2e317d5ed331c9bafd60781a1177b9f829277da658d34c09d88",
+          "signed_indexes": [
+            "3a82ee8222eae948de01c4a225256063bf58f18f02d75aa92650ac5e156e26c7",
+            "59196312cb1311ccac30e3392a36ae24e2882c633ddd44380588921614fa4214"
+          ],
+          "no_route": 101,
+          "timeout": 110,
+          "retransmissions": 1
+        },
+        "interruption": {
+          "status": "pass",
+          "boots": 3,
+          "sha256": "e2dbe0fe9ca085da0c44e87b8e527dff549b91fc591d529100d61c69124ed0ee",
+          "syscall_returns": 15418,
+          "syscall_numbers": [
+            17,
+            23,
+            25,
+            29,
+            32,
+            35,
+            36,
+            44,
+            48,
+            54,
+            56,
+            57,
+            61,
+            62,
+            63,
+            64,
+            66,
+            73,
+            81,
+            88,
+            96,
+            113,
+            134,
+            135,
+            139,
+            154,
+            155,
+            160,
+            166,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            198,
+            200,
+            203,
+            206,
+            208,
+            209,
+            212,
+            214,
+            215,
+            220,
+            221,
+            222,
+            226,
+            260,
+            276,
+            278,
+            291
+          ],
+          "published": false,
+          "unchanged_candidate": true,
+          "apk_status": null,
+          "active_db": "196e488c09d2492bc607600abaa89faba676efba07a79d44301ca47012706bbe"
+        },
+        "dependency": {
+          "status": "pass",
+          "boots": 3,
+          "sha256": "16e31130bb9b4ee6a2c65d3975cd28ab4e381f90f01531dc517f6d36b40010fa",
+          "syscall_returns": 19057,
+          "syscall_numbers": [
+            17,
+            23,
+            24,
+            25,
+            29,
+            32,
+            35,
+            36,
+            43,
+            44,
+            48,
+            50,
+            54,
+            56,
+            57,
+            59,
+            61,
+            62,
+            63,
+            64,
+            66,
+            73,
+            78,
+            81,
+            88,
+            96,
+            101,
+            113,
+            134,
+            135,
+            139,
+            154,
+            155,
+            160,
+            166,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            198,
+            200,
+            203,
+            206,
+            208,
+            209,
+            212,
+            214,
+            215,
+            220,
+            221,
+            222,
+            226,
+            260,
+            276,
+            278,
+            291
+          ],
+          "published": false,
+          "unchanged_candidate": false,
+          "apk_status": 1,
+          "active_db": "196e488c09d2492bc607600abaa89faba676efba07a79d44301ca47012706bbe"
+        },
+        "saturated": {
+          "status": "pass",
+          "boots": 3,
+          "sha256": "3b89e8899415c281888deb8ffd9a12f6d671b4fd78fc84f2c4cb2b33d830450a",
+          "syscall_returns": 18186,
+          "syscall_numbers": [
+            17,
+            23,
+            24,
+            25,
+            29,
+            32,
+            35,
+            36,
+            43,
+            44,
+            48,
+            54,
+            56,
+            57,
+            61,
+            62,
+            63,
+            64,
+            66,
+            73,
+            81,
+            96,
+            101,
+            113,
+            134,
+            135,
+            139,
+            154,
+            155,
+            160,
+            166,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            198,
+            200,
+            203,
+            206,
+            208,
+            209,
+            212,
+            214,
+            215,
+            220,
+            221,
+            222,
+            226,
+            260,
+            276,
+            278,
+            291
+          ],
+          "published": false,
+          "unchanged_candidate": true,
+          "apk_status": 3,
+          "active_db": "196e488c09d2492bc607600abaa89faba676efba07a79d44301ca47012706bbe"
+        }
+      }
+    },
+    "riscv64": {
+      "kernel": "e38b05ae8176d988c40a1d186c6492f9537744001177c202c2f6c59f199a9818",
+      "loader": "8b34b56948184b0fa1f5a44e333daf5d31039c508dbcfc8566322f355b5487a4",
+      "root": "a8068d40918802b2c67377721a852ac2d432b86976c401b8204d7546f6b348f6",
+      "archive": "a063c755016f21902d3fee36674737e9dffd2008b610eeefe59221512c93cd72",
+      "syscall_counts": {
+        "5": {
+          "returns": 1,
+          "errno": 0
+        },
+        "8": {
+          "returns": 2,
+          "errno": 0
+        },
+        "17": {
+          "returns": 61,
+          "errno": 0
+        },
+        "23": {
+          "returns": 2704,
+          "errno": 0
+        },
+        "24": {
+          "returns": 1170,
+          "errno": 0
+        },
+        "25": {
+          "returns": 9391,
+          "errno": 52
+        },
+        "29": {
+          "returns": 3249,
+          "errno": 529
+        },
+        "32": {
+          "returns": 42,
+          "errno": 0
+        },
+        "34": {
+          "returns": 192,
+          "errno": 158
+        },
+        "35": {
+          "returns": 336,
+          "errno": 190
+        },
+        "36": {
+          "returns": 1001,
+          "errno": 927
+        },
+        "37": {
+          "returns": 1,
+          "errno": 0
+        },
+        "39": {
+          "returns": 2,
+          "errno": 1
+        },
+        "40": {
+          "returns": 4,
+          "errno": 0
+        },
+        "43": {
+          "returns": 2,
+          "errno": 0
+        },
+        "44": {
+          "returns": 54,
+          "errno": 0
+        },
+        "48": {
+          "returns": 40006,
+          "errno": 38604
+        },
+        "49": {
+          "returns": 50,
+          "errno": 0
+        },
+        "50": {
+          "returns": 3,
+          "errno": 0
+        },
+        "52": {
+          "returns": 4,
+          "errno": 0
+        },
+        "53": {
+          "returns": 7,
+          "errno": 0
+        },
+        "54": {
+          "returns": 13,
+          "errno": 0
+        },
+        "55": {
+          "returns": 5,
+          "errno": 0
+        },
+        "56": {
+          "returns": 8669,
+          "errno": 3820
+        },
+        "57": {
+          "returns": 10275,
+          "errno": 19
+        },
+        "59": {
+          "returns": 560,
+          "errno": 0
+        },
+        "61": {
+          "returns": 3753,
+          "errno": 0
+        },
+        "62": {
+          "returns": 327,
+          "errno": 0
+        },
+        "63": {
+          "returns": 30982,
+          "errno": 123
+        },
+        "64": {
+          "returns": 1701,
+          "errno": 8
+        },
+        "65": {
+          "returns": 8,
+          "errno": 0
+        },
+        "66": {
+          "returns": 16868,
+          "errno": 0
+        },
+        "67": {
+          "returns": 118,
+          "errno": 0
+        },
+        "71": {
+          "returns": 26,
+          "errno": 0
+        },
+        "72": {
+          "returns": 4,
+          "errno": 0
+        },
+        "73": {
+          "returns": 16975,
+          "errno": 0
+        },
+        "78": {
+          "returns": 215,
+          "errno": 146
+        },
+        "79": {
+          "returns": 6609,
+          "errno": 2470
+        },
+        "80": {
+          "returns": 3716,
+          "errno": 0
+        },
+        "81": {
+          "returns": 27,
+          "errno": 0
+        },
+        "82": {
+          "returns": 5,
+          "errno": 0
+        },
+        "88": {
+          "returns": 9,
+          "errno": 0
+        },
+        "96": {
+          "returns": 1204,
+          "errno": 0
+        },
+        "101": {
+          "returns": 26,
+          "errno": 0
+        },
+        "103": {
+          "returns": 13,
+          "errno": 0
+        },
+        "113": {
+          "returns": 1632,
+          "errno": 0
+        },
+        "116": {
+          "returns": 2,
+          "errno": 0
+        },
+        "129": {
+          "returns": 81,
+          "errno": 4
+        },
+        "130": {
+          "returns": 2,
+          "errno": 0
+        },
+        "134": {
+          "returns": 3917,
+          "errno": 8
+        },
+        "135": {
+          "returns": 39795,
+          "errno": 0
+        },
+        "137": {
+          "returns": 6,
+          "errno": 0
+        },
+        "139": {
+          "returns": 971,
+          "errno": 795
+        },
+        "142": {
+          "returns": 1,
+          "errno": 0
+        },
+        "144": {
+          "returns": 9,
+          "errno": 0
+        },
+        "146": {
+          "returns": 8,
+          "errno": 0
+        },
+        "154": {
+          "returns": 365,
+          "errno": 197
+        },
+        "155": {
+          "returns": 24,
+          "errno": 0
+        },
+        "156": {
+          "returns": 27,
+          "errno": 0
+        },
+        "157": {
+          "returns": 13,
+          "errno": 3
+        },
+        "158": {
+          "returns": 3,
+          "errno": 0
+        },
+        "159": {
+          "returns": 2,
+          "errno": 0
+        },
+        "160": {
+          "returns": 123,
+          "errno": 0
+        },
+        "161": {
+          "returns": 1,
+          "errno": 0
+        },
+        "166": {
+          "returns": 76,
+          "errno": 0
+        },
+        "167": {
+          "returns": 48,
+          "errno": 32
+        },
+        "172": {
+          "returns": 604,
+          "errno": 0
+        },
+        "173": {
+          "returns": 67,
+          "errno": 0
+        },
+        "174": {
+          "returns": 380,
+          "errno": 0
+        },
+        "175": {
+          "returns": 388,
+          "errno": 0
+        },
+        "176": {
+          "returns": 123,
+          "errno": 0
+        },
+        "177": {
+          "returns": 105,
+          "errno": 0
+        },
+        "179": {
+          "returns": 3,
+          "errno": 0
+        },
+        "198": {
+          "returns": 125,
+          "errno": 1
+        },
+        "200": {
+          "returns": 34,
+          "errno": 0
+        },
+        "201": {
+          "returns": 1,
+          "errno": 0
+        },
+        "202": {
+          "returns": 1,
+          "errno": 0
+        },
+        "203": {
+          "returns": 89,
+          "errno": 72
+        },
+        "204": {
+          "returns": 3,
+          "errno": 0
+        },
+        "206": {
+          "returns": 75,
+          "errno": 3
+        },
+        "207": {
+          "returns": 6,
+          "errno": 0
+        },
+        "208": {
+          "returns": 38,
+          "errno": 37
+        },
+        "209": {
+          "returns": 18,
+          "errno": 0
+        },
+        "210": {
+          "returns": 2,
+          "errno": 0
+        },
+        "211": {
+          "returns": 1,
+          "errno": 0
+        },
+        "212": {
+          "returns": 47,
+          "errno": 0
+        },
+        "214": {
+          "returns": 1706,
+          "errno": 0
+        },
+        "215": {
+          "returns": 22467,
+          "errno": 0
+        },
+        "216": {
+          "returns": 87,
+          "errno": 0
+        },
+        "220": {
+          "returns": 1019,
+          "errno": 0
+        },
+        "221": {
+          "returns": 604,
+          "errno": 4
+        },
+        "222": {
+          "returns": 26488,
+          "errno": 0
+        },
+        "226": {
+          "returns": 1879,
+          "errno": 0
+        },
+        "258": {
+          "returns": 72,
+          "errno": 3
+        },
+        "259": {
+          "returns": 3,
+          "errno": 0
+        },
+        "260": {
+          "returns": 1992,
+          "errno": 965
+        },
+        "276": {
+          "returns": 27,
+          "errno": 0
+        },
+        "278": {
+          "returns": 15,
+          "errno": 0
+        },
+        "436": {
+          "returns": 4,
+          "errno": 0
+        }
+      },
+      "official_files": 39,
+      "qemu": "11.2.0",
+      "probe": "484841033a4d05fea51aac4a846338543b10f225a4539062672088333d61ac93",
+      "packages": {
+        "busybox": "1.38.0-r13",
+        "musl": "1.2.6-r7",
+        "alpine-base": "3.25.1-r0",
+        "openrc": "0.64.3-r1",
+        "apk-tools": "3.0.12-r0"
+      },
+      "tests": {
+        "system": {
+          "status": "pass",
+          "boots": 3,
+          "sha256": "12cc9493038cf7c321e069cbdf4d0dcefe8785c16cbaae5ea10688d5eda245dc",
+          "syscall_returns": 145650,
+          "syscall_numbers": [
+            5,
+            8,
+            17,
+            23,
+            24,
+            25,
+            29,
+            32,
+            34,
+            35,
+            36,
+            37,
+            39,
+            40,
+            48,
+            49,
+            52,
+            53,
+            54,
+            55,
+            56,
+            57,
+            59,
+            61,
+            62,
+            63,
+            64,
+            65,
+            66,
+            71,
+            73,
+            78,
+            79,
+            80,
+            81,
+            82,
+            96,
+            101,
+            103,
+            113,
+            116,
+            129,
+            130,
+            134,
+            135,
+            137,
+            139,
+            142,
+            144,
+            146,
+            154,
+            155,
+            156,
+            157,
+            158,
+            159,
+            160,
+            161,
+            166,
+            167,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            179,
+            198,
+            200,
+            203,
+            206,
+            214,
+            215,
+            220,
+            221,
+            222,
+            226,
+            258,
+            259,
+            260,
+            276,
+            436
+          ],
+          "gates": {
+            "A1": "pass",
+            "A2": "pass",
+            "A3": "pass",
+            "B1": "pass",
+            "B2": "pass"
+          },
+          "protected_logins": 2,
+          "missing_root": "rejected",
+          "persistent_layer": "9e3f4e896b402a38daa1ab7100c836dd22cdcf6a5f6c30fb36b9ad10adec5888"
+        },
+        "recovery": {
+          "status": "pass",
+          "boots": 2,
+          "sha256": "06df0f6a81077660bb6a6b76139f005fdc21217efd5c7162c2b46bf9688472bf",
+          "syscall_returns": 1130,
+          "syscall_numbers": [
+            17,
+            24,
+            25,
+            29,
+            56,
+            57,
+            63,
+            64,
+            66,
+            71,
+            73,
+            79,
+            81,
+            96,
+            134,
+            135,
+            139,
+            154,
+            155,
+            160,
+            172,
+            173,
+            174,
+            175,
+            214,
+            215,
+            220,
+            221,
+            222,
+            226,
+            260
+          ],
+          "interrupted_layer": "c8d1a7b0b6d7ad41ef9dfb50b1a6e65637165b8eed7cd95b3f78c503f17c5769",
+          "replay": "pass",
+          "fsck": 0
+        },
+        "N1": {
+          "status": "pass",
+          "boots": 5,
+          "sha256": "887578f34342b492fc46c7cde41bf0584ac8b07268feb576830cab0c41b11609",
+          "syscall_returns": 41151,
+          "syscall_numbers": [
+            17,
+            23,
+            24,
+            25,
+            29,
+            32,
+            35,
+            36,
+            44,
+            48,
+            50,
+            54,
+            56,
+            57,
+            59,
+            61,
+            62,
+            63,
+            64,
+            66,
+            67,
+            71,
+            73,
+            78,
+            79,
+            80,
+            81,
+            88,
+            96,
+            101,
+            113,
+            134,
+            135,
+            139,
+            154,
+            155,
+            160,
+            166,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            198,
+            200,
+            201,
+            202,
+            203,
+            204,
+            206,
+            207,
+            208,
+            209,
+            210,
+            211,
+            212,
+            214,
+            215,
+            220,
+            221,
+            222,
+            226,
+            258,
+            260,
+            276,
+            278
+          ],
+          "packages": {
+            "libmagic": "5.48-r0",
+            "file": "5.48-r0"
+          },
+          "rejected": [
+            "wrong",
+            "bad-index",
+            "bad-package"
+          ],
+          "database": "748e8a44a21a27829d36c4aa75159e927e6cededa47abe17f05020f508769680"
+        },
+        "N2": {
+          "status": "pass",
+          "boots": 2,
+          "sha256": "f416adec25488b99e118b73d9c4c4f140bcd9449020f69cf9a67f10f6f3a2336",
+          "syscall_returns": 25136,
+          "syscall_numbers": [
+            17,
+            23,
+            24,
+            25,
+            29,
+            32,
+            35,
+            36,
+            44,
+            48,
+            50,
+            54,
+            56,
+            57,
+            59,
+            61,
+            62,
+            63,
+            64,
+            66,
+            72,
+            73,
+            78,
+            79,
+            80,
+            81,
+            88,
+            96,
+            101,
+            113,
+            134,
+            135,
+            139,
+            154,
+            155,
+            160,
+            166,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            198,
+            200,
+            203,
+            206,
+            208,
+            209,
+            210,
+            212,
+            214,
+            215,
+            216,
+            220,
+            221,
+            222,
+            226,
+            258,
+            260,
+            276,
+            278
+          ],
+          "openssl": "3.5.10-r0",
+          "executable": "e6607906249bda73243d05444f51e5c4d8a2de9af4d6214016c6aa6a1db9b051",
+          "signed_package": "bbd340e1cf4cbda8371cbf0e184a7fb6fd731355c6ad154af44f94a22730ea25",
+          "signed_indexes": [
+            "100fffd78800a66e9a90ac1df6330e41c8aee9197069ef837b421bce4820f97a",
+            "a17170f42e2343de18605b935a3f31d1ab202bcb483b9be8b2d8643cb0a9c4f7"
+          ],
+          "no_route": 101,
+          "timeout": 110,
+          "retransmissions": 1
+        },
+        "interruption": {
+          "status": "pass",
+          "boots": 3,
+          "sha256": "c32523ed4dacfbcfbd6c95405848d375376d289c017fd94d51afad83ce40c80d",
+          "syscall_returns": 15477,
+          "syscall_numbers": [
+            17,
+            23,
+            25,
+            29,
+            32,
+            35,
+            36,
+            44,
+            48,
+            54,
+            56,
+            57,
+            61,
+            62,
+            63,
+            64,
+            66,
+            73,
+            79,
+            80,
+            81,
+            88,
+            96,
+            113,
+            134,
+            135,
+            139,
+            154,
+            155,
+            160,
+            166,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            198,
+            200,
+            203,
+            206,
+            208,
+            209,
+            212,
+            214,
+            215,
+            220,
+            221,
+            222,
+            226,
+            258,
+            260,
+            276,
+            278
+          ],
+          "published": false,
+          "unchanged_candidate": true,
+          "apk_status": null,
+          "active_db": "befef6a25080f8462b7b220926670972d76ccb4fc74379f6a3f48a9011d78c67"
+        },
+        "dependency": {
+          "status": "pass",
+          "boots": 3,
+          "sha256": "f2d2d96f229d03213adbca6b4a9c1b6c8d3d8ab668c306d5922dc7217eb22ed8",
+          "syscall_returns": 19161,
+          "syscall_numbers": [
+            17,
+            23,
+            24,
+            25,
+            29,
+            32,
+            35,
+            36,
+            43,
+            44,
+            48,
+            50,
+            54,
+            56,
+            57,
+            59,
+            61,
+            62,
+            63,
+            64,
+            66,
+            73,
+            78,
+            79,
+            80,
+            81,
+            88,
+            96,
+            101,
+            113,
+            134,
+            135,
+            139,
+            154,
+            155,
+            160,
+            166,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            198,
+            200,
+            203,
+            206,
+            208,
+            209,
+            212,
+            214,
+            215,
+            220,
+            221,
+            222,
+            226,
+            258,
+            260,
+            276,
+            278
+          ],
+          "published": false,
+          "unchanged_candidate": false,
+          "apk_status": 1,
+          "active_db": "befef6a25080f8462b7b220926670972d76ccb4fc74379f6a3f48a9011d78c67"
+        },
+        "saturated": {
+          "status": "pass",
+          "boots": 3,
+          "sha256": "a310b24598067337cebd6417d8490303bf45952ab3fc1c33df65ce6f1a22cae9",
+          "syscall_returns": 18264,
+          "syscall_numbers": [
+            17,
+            23,
+            24,
+            25,
+            29,
+            32,
+            35,
+            36,
+            43,
+            44,
+            48,
+            54,
+            56,
+            57,
+            61,
+            62,
+            63,
+            64,
+            66,
+            73,
+            79,
+            80,
+            81,
+            96,
+            113,
+            134,
+            135,
+            139,
+            154,
+            155,
+            160,
+            166,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            198,
+            200,
+            203,
+            206,
+            208,
+            209,
+            212,
+            214,
+            215,
+            220,
+            221,
+            222,
+            226,
+            258,
+            260,
+            276,
+            278
+          ],
+          "published": false,
+          "unchanged_candidate": true,
+          "apk_status": 3,
+          "active_db": "befef6a25080f8462b7b220926670972d76ccb4fc74379f6a3f48a9011d78c67"
+        }
+      }
+    },
+    "x86_64": {
+      "kernel": "48951949650c32b0fb2e5cc43acd9169b45fb6bf43f2e01e35e2a7b0caf2bbfe",
+      "loader": "d0d71e579d80c1d0e6c56fe7c62b3386875090cba4aff4395b24a1148829e329",
+      "root": "09e9ba5ba8dc6d7cec89fb6917b5789a86d0b0d974493b941b3f3734b071ccba",
+      "archive": "b1382140c8e6c1b83d2aa7a1e2f1ea96d049110e9e75f79ea64af63ec0fa5a53",
+      "syscall_counts": {
+        "0": {
+          "returns": 31095,
+          "errno": 146
+        },
+        "1": {
+          "returns": 1693,
+          "errno": 8
+        },
+        "2": {
+          "returns": 4910,
+          "errno": 2141
+        },
+        "3": {
+          "returns": 10293,
+          "errno": 19
+        },
+        "4": {
+          "returns": 3179,
+          "errno": 2333
+        },
+        "5": {
+          "returns": 3717,
+          "errno": 0
+        },
+        "6": {
+          "returns": 69,
+          "errno": 29
+        },
+        "7": {
+          "returns": 491,
+          "errno": 0
+        },
+        "8": {
+          "returns": 429,
+          "errno": 0
+        },
+        "9": {
+          "returns": 27982,
+          "errno": 0
+        },
+        "10": {
+          "returns": 1879,
+          "errno": 0
+        },
+        "11": {
+          "returns": 22825,
+          "errno": 0
+        },
+        "12": {
+          "returns": 1731,
+          "errno": 0
+        },
+        "13": {
+          "returns": 3917,
+          "errno": 8
+        },
+        "14": {
+          "returns": 39795,
+          "errno": 0
+        },
+        "15": {
+          "returns": 980,
+          "errno": 793
+        },
+        "16": {
+          "returns": 3249,
+          "errno": 531
+        },
+        "17": {
+          "returns": 132,
+          "errno": 0
+        },
+        "19": {
+          "returns": 8,
+          "errno": 0
+        },
+        "20": {
+          "returns": 16846,
+          "errno": 0
+        },
+        "21": {
+          "returns": 3543,
+          "errno": 3214
+        },
+        "22": {
+          "returns": 449,
+          "errno": 0
+        },
+        "23": {
+          "returns": 5,
+          "errno": 0
+        },
+        "25": {
+          "returns": 135,
+          "errno": 0
+        },
+        "32": {
+          "returns": 2704,
+          "errno": 0
+        },
+        "33": {
+          "returns": 1170,
+          "errno": 0
+        },
+        "35": {
+          "returns": 28,
+          "errno": 0
+        },
+        "38": {
+          "returns": 13,
+          "errno": 0
+        },
+        "39": {
+          "returns": 604,
+          "errno": 0
+        },
+        "40": {
+          "returns": 26,
+          "errno": 0
+        },
+        "41": {
+          "returns": 125,
+          "errno": 1
+        },
+        "42": {
+          "returns": 89,
+          "errno": 72
+        },
+        "43": {
+          "returns": 1,
+          "errno": 0
+        },
+        "44": {
+          "returns": 75,
+          "errno": 3
+        },
+        "45": {
+          "returns": 6,
+          "errno": 0
+        },
+        "46": {
+          "returns": 1,
+          "errno": 0
+        },
+        "47": {
+          "returns": 47,
+          "errno": 0
+        },
+        "48": {
+          "returns": 2,
+          "errno": 0
+        },
+        "49": {
+          "returns": 34,
+          "errno": 0
+        },
+        "50": {
+          "returns": 1,
+          "errno": 0
+        },
+        "51": {
+          "returns": 3,
+          "errno": 0
+        },
+        "54": {
+          "returns": 38,
+          "errno": 37
+        },
+        "55": {
+          "returns": 18,
+          "errno": 0
+        },
+        "56": {
+          "returns": 62,
+          "errno": 0
+        },
+        "57": {
+          "returns": 584,
+          "errno": 0
+        },
+        "58": {
+          "returns": 373,
+          "errno": 0
+        },
+        "59": {
+          "returns": 604,
+          "errno": 4
+        },
+        "61": {
+          "returns": 2000,
+          "errno": 975
+        },
+        "62": {
+          "returns": 81,
+          "errno": 4
+        },
+        "63": {
+          "returns": 123,
+          "errno": 0
+        },
+        "72": {
+          "returns": 9391,
+          "errno": 52
+        },
+        "73": {
+          "returns": 42,
+          "errno": 0
+        },
+        "74": {
+          "returns": 5,
+          "errno": 0
+        },
+        "79": {
+          "returns": 61,
+          "errno": 0
+        },
+        "80": {
+          "returns": 50,
+          "errno": 0
+        },
+        "81": {
+          "returns": 3,
+          "errno": 0
+        },
+        "82": {
+          "returns": 1,
+          "errno": 0
+        },
+        "83": {
+          "returns": 159,
+          "errno": 154
+        },
+        "84": {
+          "returns": 2,
+          "errno": 0
+        },
+        "86": {
+          "returns": 1,
+          "errno": 0
+        },
+        "87": {
+          "returns": 43,
+          "errno": 9
+        },
+        "88": {
+          "returns": 951,
+          "errno": 927
+        },
+        "89": {
+          "returns": 156,
+          "errno": 146
+        },
+        "90": {
+          "returns": 7,
+          "errno": 0
+        },
+        "91": {
+          "returns": 4,
+          "errno": 0
+        },
+        "92": {
+          "returns": 2,
+          "errno": 0
+        },
+        "93": {
+          "returns": 5,
+          "errno": 0
+        },
+        "95": {
+          "returns": 76,
+          "errno": 0
+        },
+        "99": {
+          "returns": 3,
+          "errno": 0
+        },
+        "102": {
+          "returns": 380,
+          "errno": 0
+        },
+        "103": {
+          "returns": 2,
+          "errno": 0
+        },
+        "104": {
+          "returns": 123,
+          "errno": 0
+        },
+        "105": {
+          "returns": 8,
+          "errno": 0
+        },
+        "106": {
+          "returns": 9,
+          "errno": 0
+        },
+        "107": {
+          "returns": 388,
+          "errno": 0
+        },
+        "108": {
+          "returns": 105,
+          "errno": 0
+        },
+        "109": {
+          "returns": 365,
+          "errno": 196
+        },
+        "110": {
+          "returns": 67,
+          "errno": 0
+        },
+        "112": {
+          "returns": 13,
+          "errno": 3
+        },
+        "115": {
+          "returns": 3,
+          "errno": 0
+        },
+        "116": {
+          "returns": 2,
+          "errno": 0
+        },
+        "121": {
+          "returns": 24,
+          "errno": 0
+        },
+        "124": {
+          "returns": 27,
+          "errno": 0
+        },
+        "128": {
+          "returns": 6,
+          "errno": 0
+        },
+        "137": {
+          "returns": 2,
+          "errno": 0
+        },
+        "138": {
+          "returns": 54,
+          "errno": 0
+        },
+        "157": {
+          "returns": 48,
+          "errno": 32
+        },
+        "158": {
+          "returns": 620,
+          "errno": 0
+        },
+        "162": {
+          "returns": 27,
+          "errno": 0
+        },
+        "165": {
+          "returns": 4,
+          "errno": 0
+        },
+        "166": {
+          "returns": 2,
+          "errno": 1
+        },
+        "169": {
+          "returns": 1,
+          "errno": 0
+        },
+        "170": {
+          "returns": 1,
+          "errno": 0
+        },
+        "188": {
+          "returns": 1,
+          "errno": 0
+        },
+        "191": {
+          "returns": 2,
+          "errno": 0
+        },
+        "200": {
+          "returns": 2,
+          "errno": 0
+        },
+        "217": {
+          "returns": 3753,
+          "errno": 0
+        },
+        "218": {
+          "returns": 1204,
+          "errno": 0
+        },
+        "228": {
+          "returns": 1661,
+          "errno": 0
+        },
+        "257": {
+          "returns": 3777,
+          "errno": 1679
+        },
+        "258": {
+          "returns": 33,
+          "errno": 4
+        },
+        "260": {
+          "returns": 11,
+          "errno": 0
+        },
+        "262": {
+          "returns": 3621,
+          "errno": 368
+        },
+        "263": {
+          "returns": 291,
+          "errno": 181
+        },
+        "264": {
+          "returns": 26,
+          "errno": 0
+        },
+        "266": {
+          "returns": 50,
+          "errno": 0
+        },
+        "267": {
+          "returns": 59,
+          "errno": 0
+        },
+        "269": {
+          "returns": 36463,
+          "errno": 35390
+        },
+        "271": {
+          "returns": 16507,
+          "errno": 0
+        },
+        "280": {
+          "returns": 9,
+          "errno": 0
+        },
+        "293": {
+          "returns": 111,
+          "errno": 0
+        },
+        "318": {
+          "returns": 15,
+          "errno": 0
+        },
+        "436": {
+          "returns": 4,
+          "errno": 0
+        }
+      },
+      "official_files": 39,
+      "qemu": "11.2.0",
+      "probe": "b038495bfbf888412b2ba24460c58a5c9380346c8aa2b3ca0dba11f553a50066",
+      "packages": {
+        "busybox": "1.38.0-r13",
+        "musl": "1.2.6-r7",
+        "alpine-base": "3.25.1-r0",
+        "openrc": "0.64.3-r1",
+        "apk-tools": "3.0.12-r0"
+      },
+      "tests": {
+        "system": {
+          "status": "pass",
+          "boots": 3,
+          "sha256": "9e050ff98ce7ac0f967c088c1d76caeb34c13794ae0c70a9fb8bf0017335233e",
+          "syscall_returns": 144479,
+          "syscall_numbers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            19,
+            20,
+            21,
+            22,
+            32,
+            33,
+            35,
+            38,
+            39,
+            40,
+            41,
+            42,
+            44,
+            49,
+            56,
+            57,
+            58,
+            59,
+            61,
+            62,
+            63,
+            72,
+            73,
+            74,
+            79,
+            80,
+            82,
+            83,
+            84,
+            86,
+            87,
+            89,
+            90,
+            91,
+            92,
+            93,
+            95,
+            99,
+            102,
+            103,
+            104,
+            105,
+            106,
+            107,
+            108,
+            109,
+            110,
+            112,
+            115,
+            116,
+            121,
+            124,
+            128,
+            157,
+            158,
+            162,
+            165,
+            166,
+            169,
+            170,
+            188,
+            191,
+            200,
+            217,
+            218,
+            228,
+            257,
+            258,
+            262,
+            263,
+            266,
+            267,
+            269,
+            271,
+            293,
+            436
+          ],
+          "gates": {
+            "A1": "pass",
+            "A2": "pass",
+            "A3": "pass",
+            "B1": "pass",
+            "B2": "pass"
+          },
+          "protected_logins": 2,
+          "missing_root": "rejected",
+          "persistent_layer": "f9f5dadf835864c004e6218e71ee301422e9ed44a0ffe489d0e2537f6bd4047b"
+        },
+        "recovery": {
+          "status": "pass",
+          "boots": 2,
+          "sha256": "f46d2b801e06ae7523f76cd1a1a98fa909e5218c506c512b548d939f10640640",
+          "syscall_returns": 1140,
+          "syscall_numbers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            7,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            20,
+            33,
+            39,
+            40,
+            58,
+            59,
+            61,
+            63,
+            72,
+            79,
+            102,
+            107,
+            109,
+            110,
+            121,
+            158,
+            162,
+            218,
+            271
+          ],
+          "interrupted_layer": "bab6454ea2bb085ae25c6307f3101d935e939f9004c223c265d4527a44817829",
+          "replay": "pass",
+          "fsck": 0
+        },
+        "N1": {
+          "status": "pass",
+          "boots": 5,
+          "sha256": "c170a399d0da0b95381d93c2c75712763a397efc1bdb83bdc795ef1731c3feae",
+          "syscall_returns": 41787,
+          "syscall_numbers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            20,
+            21,
+            32,
+            33,
+            35,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50,
+            51,
+            54,
+            55,
+            57,
+            58,
+            59,
+            61,
+            63,
+            72,
+            73,
+            79,
+            81,
+            87,
+            88,
+            89,
+            95,
+            102,
+            104,
+            107,
+            108,
+            109,
+            110,
+            121,
+            138,
+            158,
+            162,
+            217,
+            218,
+            228,
+            257,
+            260,
+            262,
+            263,
+            264,
+            266,
+            269,
+            271,
+            280,
+            293,
+            318
+          ],
+          "packages": {
+            "libmagic": "5.48-r0",
+            "file": "5.48-r0"
+          },
+          "rejected": [
+            "wrong",
+            "bad-index",
+            "bad-package"
+          ],
+          "database": "e150c1c7d0e798f23d0d9d1ef2fab4b428b456fa0620e2ba317ba8e325e2367e"
+        },
+        "N2": {
+          "status": "pass",
+          "boots": 2,
+          "sha256": "8702279b819017b7daf55079596c04d9e4ac7af073a50e01ea1de5c7c8f66d9b",
+          "syscall_returns": 27996,
+          "syscall_numbers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            20,
+            21,
+            23,
+            25,
+            32,
+            33,
+            35,
+            39,
+            41,
+            42,
+            44,
+            47,
+            48,
+            49,
+            54,
+            55,
+            57,
+            58,
+            59,
+            61,
+            63,
+            72,
+            73,
+            79,
+            81,
+            87,
+            88,
+            89,
+            95,
+            102,
+            104,
+            107,
+            108,
+            109,
+            110,
+            121,
+            138,
+            158,
+            162,
+            217,
+            218,
+            228,
+            257,
+            260,
+            262,
+            263,
+            264,
+            269,
+            271,
+            280,
+            293,
+            318
+          ],
+          "openssl": "3.5.10-r0",
+          "executable": "a569bb671be89ea79bf982675014caeb1c3b3b6b7730fc7316d467747b2ca323",
+          "signed_package": "40819d892e70710bf458c42c9d53acefd942c2a1dd72bd413cd9a328c0599c03",
+          "signed_indexes": [
+            "08967caab1901336c6c3378bb9130cb275f2bcebe99ba616685adef7dfd469da",
+            "73cc800aa68f9a3a0ed4ed2766be7d90a5c19dbd2acf5e2fbd33151767e01f1d"
+          ],
+          "no_route": 101,
+          "timeout": 110,
+          "retransmissions": 1
+        },
+        "interruption": {
+          "status": "pass",
+          "boots": 3,
+          "sha256": "c36b979ac2d3af41135c93db842d016d0b475d8ff0327b0fae48c1eef82981cb",
+          "syscall_returns": 15709,
+          "syscall_numbers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            20,
+            21,
+            32,
+            39,
+            41,
+            42,
+            44,
+            47,
+            49,
+            54,
+            55,
+            58,
+            59,
+            61,
+            63,
+            72,
+            73,
+            79,
+            95,
+            102,
+            104,
+            107,
+            108,
+            109,
+            110,
+            121,
+            138,
+            158,
+            162,
+            217,
+            218,
+            228,
+            257,
+            260,
+            262,
+            263,
+            264,
+            266,
+            269,
+            271,
+            280,
+            318
+          ],
+          "published": false,
+          "unchanged_candidate": true,
+          "apk_status": null,
+          "active_db": "0cdd16db0b566a12d954c94d4099dc113f6da4e77465627f31a7ac668ab3857b"
+        },
+        "dependency": {
+          "status": "pass",
+          "boots": 3,
+          "sha256": "8d9af61a8c8ad934c404014cb91b6095936e44afbeae2bf675de6871be70a63a",
+          "syscall_returns": 19385,
+          "syscall_numbers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            20,
+            21,
+            32,
+            33,
+            35,
+            39,
+            41,
+            42,
+            44,
+            47,
+            49,
+            54,
+            55,
+            57,
+            58,
+            59,
+            61,
+            63,
+            72,
+            73,
+            79,
+            81,
+            87,
+            88,
+            89,
+            95,
+            102,
+            104,
+            107,
+            108,
+            109,
+            110,
+            121,
+            137,
+            138,
+            158,
+            162,
+            217,
+            218,
+            228,
+            257,
+            260,
+            262,
+            263,
+            264,
+            266,
+            269,
+            271,
+            280,
+            293,
+            318
+          ],
+          "published": false,
+          "unchanged_candidate": false,
+          "apk_status": 1,
+          "active_db": "0cdd16db0b566a12d954c94d4099dc113f6da4e77465627f31a7ac668ab3857b"
+        },
+        "saturated": {
+          "status": "pass",
+          "boots": 3,
+          "sha256": "d49e73615591cae101d4979b7debc3bdbebe26429294ef5548cd1dd541b0c84f",
+          "syscall_returns": 18511,
+          "syscall_numbers": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            20,
+            21,
+            32,
+            33,
+            35,
+            39,
+            41,
+            42,
+            44,
+            47,
+            49,
+            54,
+            55,
+            58,
+            59,
+            61,
+            63,
+            72,
+            73,
+            79,
+            95,
+            102,
+            104,
+            107,
+            108,
+            109,
+            110,
+            121,
+            137,
+            138,
+            158,
+            162,
+            217,
+            218,
+            228,
+            257,
+            260,
+            262,
+            263,
+            264,
+            266,
+            269,
+            271,
+            318
+          ],
+          "published": false,
+          "unchanged_candidate": true,
+          "apk_status": 3,
+          "active_db": "0cdd16db0b566a12d954c94d4099dc113f6da4e77465627f31a7ac668ab3857b"
+        }
+      }
+    }
+  }
+}

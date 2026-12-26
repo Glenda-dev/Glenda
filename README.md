@@ -96,16 +96,16 @@ The serial channel handles bootstrap, recovery diagnostics and shutdown.
 
 ## Run the verified local bundle
 
-This workspace includes a private [test archive](target/bundles/glenda-alpine-3.25.1-9f01dbb950e1.tar.zst),
-its [checksum](target/bundles/glenda-alpine-3.25.1-9f01dbb950e1.tar.zst.sha256) and
-the [extracted files](target/bundles/glenda-alpine-3.25.1-9f01dbb950e1/README.md).
+This workspace includes a private [test archive](target/bundles/glenda-alpine-3.25.1-09fbbfdd748b.tar.zst),
+its [checksum](target/bundles/glenda-alpine-3.25.1-09fbbfdd748b.tar.zst.sha256) and
+the [extracted files](target/bundles/glenda-alpine-3.25.1-09fbbfdd748b/README.md).
 These generated files live under the ignored `target/` directory. A new
 checkout can use the build commands below. The local launcher needs Linux,
 Python 3.11+, QEMU system emulation, OpenSBI and the EDK II files listed
 under [host setup](#host-setup).
 
 ```sh
-cd target/bundles/glenda-alpine-3.25.1-9f01dbb950e1
+cd target/bundles/glenda-alpine-3.25.1-09fbbfdd748b
 sha256sum -c SHA256SUMS
 python3 run.py aarch64 --ssh
 python3 run.py riscv64 --ssh-command 'uname -m'

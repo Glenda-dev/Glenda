@@ -1,17 +1,17 @@
 # 四架构共盘验证
 
-从 GitHub 的 `next` 分支重新克隆 [d3baa1c](https://github.com/Glenda-dev/Glenda/commit/d3baa1c0bb703cc9d2f9b1d5939e190b4f29eabe) 后，使用四个 UEFI 加载器、一份内核 FatELF 和 24 份服务及驱动 FatELF 制作通用镜像。四台虚拟机都使用 QEMU 11.2.0 TCG、一个虚拟 CPU、2 GiB 内存和自己的 Alpine 3.25.1 系统卷副本。
+从 GitHub 的 `next` 分支重新克隆 [27e9f68](https://github.com/Glenda-dev/Glenda/commit/27e9f68f8c4e387a090bdc57e490e13ccaa349fd) 后，使用四个 UEFI 加载器、一份内核 FatELF 和 24 份服务及驱动 FatELF 制作通用镜像。四台虚拟机都使用 QEMU 11.2.0 TCG、一个虚拟 CPU、2 GiB 内存和自己的 Alpine 3.25.1 系统卷副本。
 
 | 平台 | 主验收 | 补测 | 系统调用返回记录 | `sleep 3` 宿主单核占用中位数 |
 | --- | ---: | ---: | ---: | ---: |
-| ARM64 | 21/21 | 10/10 | 267,114 | 4.40% |
-| RV64 | 21/21 | 10/10 | 265,740 | 3.60% |
-| AMD64 | 21/21 | 10/10 | 268,977 | 5.65% |
-| LoongArch64 | 21/21 | 10/10 | 264,553 | 99.85% |
+| ARM64 | 21/21 | 10/10 | 267,406 | 4.40% |
+| RV64 | 21/21 | 10/10 | 265,969 | 3.76% |
+| AMD64 | 21/21 | 10/10 | 269,007 | 5.66% |
+| LoongArch64 | 21/21 | 10/10 | 264,583 | 3.44% |
 
-[主验收](acceptance/d3baa1c0bb70/main-public.json)覆盖系统服务、日志恢复、两类联网安装、安装中断、依赖错误和磁盘写满。共记录 1,066,384 次系统调用返回，包含预期错误。[补测](acceptance/d3baa1c0bb70/supplement-public.json)覆盖线程上下文、地址转换、向量寄存器、错误绑定、异常介质拒绝和已确认检查点恢复。重新核对原始串口、签名与摘要后，两份结果都与首次生成的文件逐字一致。
+[主验收](acceptance/27e9f68f8c4e/main-public.json)覆盖系统服务、日志恢复、两类联网安装、安装中断、依赖错误和磁盘写满。共记录 1,066,965 次系统调用返回，包含预期错误。[补测](acceptance/27e9f68f8c4e/supplement-public.json)覆盖线程上下文、地址转换、向量寄存器、错误绑定、异常介质拒绝和已确认检查点恢复。重新核对原始串口、签名与摘要后，两份结果都与首次生成的文件逐字一致。
 
-[性能记录](acceptance/d3baa1c0bb70/bench.json)使用同一启动镜像。四轮轮换启动顺序，16 次启动各测 13 项负载，每项采样 5 次，共 1,040 个样本、528 次检查点与 2,656 次屏障。宿主同时运行独立的源码编译任务。表中数据只描述本机模拟环境。
+[性能记录](acceptance/27e9f68f8c4e/bench.json)使用同一启动镜像。四轮轮换启动顺序，16 次启动各测 13 项负载，每项采样 5 次，共 1,040 个样本、528 次检查点与 2,656 次屏障。宿主同时运行独立的源码编译任务。表中数据只描述本机模拟环境。
 
 ## LoongArch64 空闲等待
 
@@ -52,13 +52,13 @@ python3 -B tests/bench/native.py replay target/reports/ipc-new --sha256 "$REPORT
 bash tests/alpine/verify.sh --offline --amd64 --loongarch64
 ```
 
-`--offline` 约束宿主依赖解析。验收仍需要来宾访问软件源。完整步骤见[联网与离线复核](three-isa.md#复现和独立复核)和[四架构计时](../../tests/bench/rounds.md#四架构共盘)。本次 [CI 打包工具](../../tools/ci/README.md)生成的 `glenda.img.zst` 摘要为 `80a9ce75c7601d1463b8de5ea2413d645e6269bc1c6f1123fd2b335680ffd6f5`。解压后核对镜像摘要 `9f01dbb950e176fd89ac35106c943f388e23bf4b40fa0cc028d80dfc35337c07`，四架构均经 SSH 核验架构、发行版和 apk-tools 3.0.12-r0。根卷和登录材料独立于发布镜像。
+`--offline` 约束宿主依赖解析。验收仍需要来宾访问软件源。完整步骤见[联网与离线复核](three-isa.md#复现和独立复核)和[四架构计时](../../tests/bench/rounds.md#四架构共盘)。本次 [CI 打包工具](../../tools/ci/README.md)生成的 `glenda.img.zst` 摘要为 `deaf2a29681d6b89ebd573c23d7c74a2a12217b15dcbedc5c7ff963bc357c11f`。解压后核对镜像摘要 `09fbbfdd748b64147e21084793f612446619e0fea463da4e273634b190c7fc2d`，四架构均经 SSH 核验架构、发行版和 apk-tools 3.0.12-r0。根卷和登录材料独立于发布镜像。
 
 ## 试用包与联网应用
 
-[试用包记录](acceptance/d3baa1c0bb70/trial.json)使用同一张启动盘。逐架构在真实宿主伪终端执行默认串口登录、诊断 shell 和 SSH。普通启动由 BusyBox init 进入 OpenRC。命令模式传输 65,537 字节二进制数据并检查退出码 37，交互终端检查退出码 23，主动断开检查退出码 129。包内只读初始卷保持原样。
+[试用包记录](acceptance/27e9f68f8c4e/trial.json)使用同一张启动盘。逐架构在真实宿主伪终端执行默认串口登录、诊断 shell 和 SSH。普通启动由 BusyBox init 进入 OpenRC。命令模式传输 65,537 字节二进制数据并检查退出码 37，交互终端检查退出码 23，主动断开检查退出码 129。包内只读初始卷保持原样。
 
-[应用结果](acceptance/d3baa1c0bb70/apps.json)来自同一启动镜像，使用后来增加 LoongArch64 支持的[测试程序](https://github.com/Glenda-dev/Glenda/commit/6ded961e5ba633eb068672575923c243eaba5be5)。四台来宾通过 TUNA 镜像获取并校验 apk 包，在同盘重启前后运行 jq、bzip2、SQLite、curl、Git、wget 与 Lua。独立回放与首次生成的摘要一致。此前较早版本的 [SSH 入口检查](acceptance/891acd1e9e58/ssh-cli.json)另行覆盖多种容量的工作卷。
+[应用结果](acceptance/27e9f68f8c4e/apps.json)来自同一启动镜像，使用[联网应用测试程序](../../tests/apps/README.md)。四台来宾通过 TUNA 镜像获取并校验 apk 包，在同盘重启前后运行 jq、bzip2、SQLite、curl、Git、wget 与 Lua。独立回放与首次生成的摘要一致。此前较早版本的 [SSH 入口检查](acceptance/891acd1e9e58/ssh-cli.json)另行覆盖多种容量的工作卷。
 
 ## LoongArch64 大内存启动
 
