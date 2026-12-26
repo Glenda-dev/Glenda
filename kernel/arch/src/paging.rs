@@ -12,8 +12,8 @@ use glenda_core::boot::{
 pub const PAGE: u64 = 4096;
 pub const BIG: u64 = 2 << 20;
 pub const USER: u32 = 1 << 31;
-// Both architectures ignore descriptors with bit zero clear. This marker
-// exists only at level 21 and cannot be mistaken for a page-aligned PA.
+// This marker exists only at level 21 and cannot be mistaken for a
+// page-aligned PA. Software walkers must explicitly treat it as a hole.
 pub const RESERVED: u64 = 2;
 
 /// The primary mapping and address-conversion authority are deliberately
@@ -179,7 +179,11 @@ impl Tables {
             return Err("map geometry");
         }
         while bytes > 0 {
-            let block = machine::MACHINE != 258 && bytes >= BIG && (va | pa) & (BIG - 1) == 0;
+            // LoongArch pairs two 1 MiB translations for a 2 MiB leaf.
+            // Keep user, executable and device mappings at 4 KiB there.
+            let block = bytes >= BIG
+                && (va | pa) & (BIG - 1) == 0
+                && (machine::MACHINE != 258 || (flags == 3 && attr == 0));
             let shift = if block { 21 } else { 12 };
             let mut page = root;
             let mut level = machine::TOP;

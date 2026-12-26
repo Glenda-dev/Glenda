@@ -242,6 +242,8 @@ extern "C" fn glenda_boot(va: u64, bytes: u64, magic: u64, hwid: u64, sp: u64) -
     let mut tables = Tables::new(&boot).unwrap_or_else(|e| fail(e));
     crate::user::prepare(boot, &mut tables).unwrap_or_else(|e| fail(e));
     crate::smp::prepare(boot, &mut tables).unwrap_or_else(|e| fail(e));
+    #[cfg(target_arch = "loongarch64")]
+    machine::install_refill(&boot);
     machine::activate(tables.root, tables.low);
     if machine::root() != tables.root {
         fail("new translation root");

@@ -59,3 +59,16 @@ bash tests/alpine/verify.sh --offline --amd64 --loongarch64
 [试用包记录](acceptance/d3baa1c0bb70/trial.json)使用同一张启动盘。逐架构在真实宿主伪终端执行默认串口登录、诊断 shell 和 SSH。普通启动由 BusyBox init 进入 OpenRC。命令模式传输 65,537 字节二进制数据并检查退出码 37，交互终端检查退出码 23，主动断开检查退出码 129。包内只读初始卷保持原样。
 
 [应用结果](acceptance/d3baa1c0bb70/apps.json)来自同一启动镜像，使用后来增加 LoongArch64 支持的[测试程序](https://github.com/Glenda-dev/Glenda/commit/6ded961e5ba633eb068672575923c243eaba5be5)。四台来宾通过 TUNA 镜像获取并校验 apk 包，在同盘重启前后运行 jq、bzip2、SQLite、curl、Git、wget 与 Lua。独立回放与首次生成的摘要一致。此前较早版本的 [SSH 入口检查](acceptance/891acd1e9e58/ssh-cli.json)另行覆盖多种容量的工作卷。
+
+## LoongArch64 大内存启动
+
+固件交接时仍提供 16 MiB CorePool。14 GiB 和 16 GiB 内存若逐页直接映射，单是末级页表就需要约 28 MiB 和 32 MiB。内核在切换地址空间前把 TLBRENTRY 指向自身常驻代码的物理地址，最后一级目录对齐且长度足够的普通 PLV0 可写区间使用 2 MiB 叶。每个叶对应两个 1 MiB 翻译。可执行区、设备、用户页和需要逐帧调整权限的用户池别名保留 4 KiB 粒度。
+
+根据 [QEMU 的 LoongArch 页表遍历实现](https://github.com/qemu/qemu/blob/master/target/loongarch/tcg/tlb_helper.c)，LDDIR 对读取的目录值应用物理地址掩码。内核在直接寻址的重填入口读取完整的末级目录项，以保留 NX 高位，再由 LDPTE 生成奇偶对。空项和保留项会生成无效的 4 KiB 对，避免沿用先前大页的大小。
+
+[QEMU 大内存测试](../../tests/boot/loongarch64_paging.py)复制根卷，用本机临时 QMP 套接字暂停虚拟 CPU 读取重填寄存器，要求观察到两种页大小及 PLV0、NX、可写、缓存一致且地址连续的大页对。它检查直接映射的覆盖量，进入 shell 后正常关机并在停机副本上执行 e2fsck。以下两档均用 QEMU TCG 和同一份 256 MiB Alpine 卷实测，直接映射分别为 14,916,730,880 和 17,064,206,336 字节，具体长度随固件内存布局变化。
+
+```sh
+python3 -B tests/boot/loongarch64_paging.py --memory-mib 14336
+python3 -B tests/boot/loongarch64_paging.py --memory-mib 16384
+```

@@ -21,6 +21,43 @@ glenda_secondary_high:
 
 .text
 .balign 4096
+.globl glenda_refill
+.hidden glenda_refill
+glenda_refill:
+    # Refill runs in direct-address mode. Save both scratch registers
+    # without using the interrupted stack. KS0 belongs to trap entry.
+    csrwr $t0, 0x8b
+    csrwr $t1, 0x31
+    csrrd $t0, 0x1b
+    lddir $t0, $t0, 3
+    beqz $t0, .Lmissing
+    lddir $t0, $t0, 2
+    beqz $t0, .Lmissing
+    # LDDIR can mask the directory value to PALEN. Load the full word at
+    # VA[29:21] to preserve NX on a 2 MiB leaf. LDPTE handles either size.
+    csrrd $t1, 0x89
+    bstrpick.d $t1, $t1, 29, 21
+    alsl.d $t0, $t1, $t0, 3
+    ld.d $t0, $t0, 0
+    sltui $t1, $t0, 3
+    bnez $t1, .Lmissing  # zero or RESERVED
+    ldpte $t0, 0
+    ldpte $t0, 1
+    b .Lfill
+.Lmissing:
+    # An invalid pair must never inherit the preceding huge-page size.
+    li.w $t0, 12
+    li.w $t1, 63
+    csrxchg $t0, $t1, 0x8e
+    csrwr $zero, 0x8c
+    csrwr $zero, 0x8d
+.Lfill:
+    tlbfill
+    csrrd $t1, 0x31
+    csrrd $t0, 0x8b
+    ertn
+
+.balign 4096
 .globl glenda_fault_vector
 .hidden glenda_fault_vector
 glenda_fault_vector:

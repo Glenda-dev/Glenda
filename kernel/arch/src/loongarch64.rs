@@ -1,4 +1,4 @@
-//! LoongArch64 PLV0 host, paired 4 KiB translations, ASID zero.
+//! LoongArch64 PLV0 host, paired 4 KiB or 1 MiB translations, ASID zero.
 use crate::platform::UART;
 use core::arch::{asm, global_asm};
 use glenda_core::{
@@ -81,8 +81,11 @@ pub fn child(pte: u64) -> Option<u64> {
     (pte != 0 && pte & !0x0000_ffff_ffff_f000 == 0).then_some(pte)
 }
 pub fn leaf(pa: u64, flags: u32, attr: u16, block: bool) -> u64 {
-    assert!(!block);
     let mut pte = pa | 1;
+    if block {
+        assert!(pa & (crate::paging::BIG - 1) == 0 && flags == 3 && attr == 0);
+        pte |= 1 << 6; // HUGE in the last directory, HGLOBAL remains clear.
+    }
     if attr == 0 {
         pte |= 16;
     }
@@ -96,6 +99,19 @@ pub fn leaf(pa: u64, flags: u32, attr: u16, block: bool) -> u64 {
         pte |= 12 | (1 << 63);
     }
     pte
+}
+pub fn install_refill(boot: &BootInfo<'_>) {
+    unsafe extern "C" {
+        fn glenda_refill();
+    }
+    let pa = boot.image_pa() + (glenda_refill as *const () as u64 - boot.image_va());
+    assert_eq!(pa & 4095, 0);
+    // SAFETY: TLBRENTRY takes a physical address. This resident, aligned
+    // vector is position independent and handles both the loader and kernel
+    // roots. Install it before publishing the first huge directory leaf.
+    unsafe {
+        asm!("csrwr {}, 0x88", "ibar 0", inout(reg) pa => _, options(nostack));
+    }
 }
 pub fn activate(root: u64, low: u64) {
     // SAFETY: Interrupts are masked, stack and kernel text remain mapped.
