@@ -10,11 +10,12 @@ from unittest.mock import patch
 
 import compare
 import report
+import replay
 from test_compare import fake_boot, write_json
 
 
-def boot(arch, path, image, binary, offsets=False):
-    fake_boot(arch, path, image, binary, offsets)
+def boot(arch, path, image, binary, offsets=False, fragmented=False):
+    fake_boot(arch, path, image, binary, offsets, fragmented)
     launch = path / "run/launch.json"
     data = json.loads(launch.read_bytes())
     data["command"] += ["-cpu", {"riscv64":"rv64","aarch64":"cortex-a72","x86_64":"max"}[arch]]
@@ -26,14 +27,14 @@ def boot(arch, path, image, binary, offsets=False):
     data["qemu"] += f" ({path.parents[2]})"
     serial = path / "run/serial.log"
     with serial.open("a") as stream:
-        if not offsets and image.name == "after":
+        if not (offsets or fragmented) and image.name == "after":
             stream.write("\n" + "GLENDA:COMMIT seq=1 blocks=3\nGLENDA:FLUSH status=0\n" * 33 +
                          "GLENDA:SYNC_STATS count=33 barriers=170 total_ns=100 read_ns=2 "
                          "write_ns=3 flush_ns=90\n")
         elif image.name == "before":
             stream.write("\nGLENDA:TRACE t=1 a=123 b=0x0 c=0x0 d=0xffffffffffffffda\n")
-    write_json(path / "run/result.json", dict(returncode=0, serial=compare.digest(serial)))
-    data["checkpoints"] = compare.guest.checkpoints(serial.read_text(), offsets)
+    write_json(path / "run/result.json", dict(returncode=0, serial=compare.digest(serial), layer="c"*64))
+    data["checkpoints"] = compare.guest.checkpoints(serial.read_text(), offsets, fragmented)
     write_json(bench, data)
 
 
@@ -54,11 +55,11 @@ class ReportTests(unittest.TestCase):
                                     results={a: dict(root="a" * 64) for a in compare.ARCHES}))
         self.measure(self.base)
 
-    def measure(self, path, offsets=False, arches=compare.ARCHES):
+    def measure(self, path, offsets=False, arches=compare.ARCHES, fragmented=False):
         with patch.object(compare.guest, "run", side_effect=boot), patch.object(
-                compare.guest, "compile_workload", side_effect=lambda a, p, offsets: p.write_text(a)), \
+                compare.guest, "compile_workload", side_effect=lambda a, p, offsets, fragmented: p.write_text(a)), \
                 redirect_stdout(StringIO()):
-            compare.compare(self.root / "before", self.root / "after", path, 2, arches, offsets)
+            compare.compare(self.root / "before", self.root / "after", path, 2, arches, offsets, fragmented)
 
     def test_three_isa_audit_and_machine_identity(self):
         base = self.root / "three"
@@ -79,6 +80,25 @@ class ReportTests(unittest.TestCase):
         write_json(launch, row)
         with self.assertRaises(RuntimeError):
             report.report(base, self.audit)
+
+    def test_fragmented_replay(self):
+        other = self.root / "fragmented"
+        self.measure(other, fragmented=True)
+        result = report.report(other, self.audit)
+        for arch in compare.ARCHES:
+            self.assertEqual(result["arches"][arch]["workloads"].keys(), compare.guest.FRAGMENTED.keys())
+        args = (other, self.root/"before", self.root/"after", self.root)
+        with patch.object(replay, "digest", side_effect=lambda p: "a"*64 if p.name == "system.ext4"
+                          else compare.digest(p)):
+            self.assertEqual(replay.replay(*args, fragmented=True)["arches"], result["arches"])
+            with self.assertRaises(RuntimeError):
+                replay.replay(*args)
+            path = other/"aarch64/1/before/bench.json"
+            data = json.loads(path.read_bytes())
+            data["layout"]["fragmented"] = data["layout"]["contiguous"]
+            write_json(path, data)
+            with self.assertRaisesRegex(RuntimeError, "extent count"):
+                replay.replay(*args, fragmented=True)
 
     def test_offset_export_and_mixed_arches(self):
         other = self.root / "offsets"
@@ -175,7 +195,7 @@ class ReportTests(unittest.TestCase):
         serial = run / "serial.log"
         with serial.open("a") as stream:
             stream.write("GLENDA:TRACE t=1 a=287 b=0x0 c=0x0 d=0xffffffffffffffda\n")
-        write_json(run / "result.json", dict(returncode=0, serial=compare.digest(serial)))
+        write_json(run / "result.json", dict(returncode=0, serial=compare.digest(serial), layer="c"*64))
         with self.assertRaisesRegex(RuntimeError, "candidate ENOSYS"):
             report.report(self.base, self.audit)
 

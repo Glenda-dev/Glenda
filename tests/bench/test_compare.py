@@ -16,26 +16,33 @@ def write_json(path, data):
     path.write_text(json.dumps(data))
 
 
-def transcript(ns, offsets=False):
+def transcript(ns, offsets=False, fragmented=False):
     lines = [f"GLENDA_BENCH {name} {i} {count} {size} {count * (ns + i - 2)}"
-             for name, (count, size) in (guest.OFFSETS if offsets else guest.CASES).items() for i in range(5)]
+             for name, (count, size) in guest.cases_for(offsets, fragmented).items() for i in range(5)]
     return "\n".join(lines + ["GLENDA_BENCH_DONE", "GLENDA:ENVIRONMENT_REAPED"])
 
 
-def fake_boot(arch, path, image, binary, offsets=False):
+def layout():
+    header = "Level Entries       Logical      Physical Length Flags\n"
+    return dict(layer="c"*64, contiguous=header+" 0/ 0 1/ 1 0 - 15 200 - 215 16 \n",
+                fragmented=header+"".join(f" 1/ 1 {i+1}/ 16 {i} - {i} {100+2*i} - {100+2*i} 1 \n"
+                                          for i in range(16)))
+
+
+def fake_boot(arch, path, image, binary, offsets=False, fragmented=False):
     path.mkdir(parents=True)
     (path / "bench").write_bytes(binary.read_bytes())
     run = path / "run"
     run.mkdir()
     ns = int(path.parent.name) * (20 if image.name == "before" else 10)
-    bench = transcript(ns, offsets).split("GLENDA:ENVIRONMENT_REAPED")[0] + "G_0123456789=0\n"
+    bench = transcript(ns, offsets, fragmented).split("GLENDA:ENVIRONMENT_REAPED")[0] + "G_0123456789=0\n"
     sleep = "G_9876543210=0\n"
     serial = bench + sleep + "GLENDA:ENVIRONMENT_REAPED\n"
-    if offsets:
+    if offsets or fragmented:
         serial += ("GLENDA:COMMIT seq=1 blocks=3\nGLENDA:FLUSH status=0\n" * 2 +
                    "GLENDA:SYNC_STATS count=2 barriers=11 total_ns=100 read_ns=2 write_ns=3 flush_ns=90\n")
     (run / "serial.log").write_text(serial)
-    write_json(run / "result.json", dict(returncode=0, serial=digest(run / "serial.log")))
+    write_json(run / "result.json", dict(returncode=0, serial=digest(run / "serial.log"), layer="c"*64))
     write_json(run / "input.json", [
         dict(data=r"/bench; printf '\n%s=%s\n' G_0123456789 " + '"$?"\n', offset=0),
         dict(data=r"sleep 3; printf '\n%s=%s\n' G_9876543210 " + '"$?"\n', offset=len(bench)),
@@ -53,7 +60,7 @@ def fake_boot(arch, path, image, binary, offsets=False):
         arch=arch, image_sha256=sha, fixture_sha256="a" * 64, binary_sha256=digest(binary),
         qemu="QEMU emulator version 1", backend=guest.backend(arch, command), clock="CLOCK_MONOTONIC",
         idle=dict(cpu_ticks=3, wall_ns=3000000000, clk_tck=100, host_core_percent=1),
-        results=guest.parse_results(serial, offsets)))
+        results=guest.parse_results(serial, offsets, fragmented), **({"layout": layout()} if fragmented else {})))
 
 
 class ComparisonTests(unittest.TestCase):
@@ -68,11 +75,11 @@ class ComparisonTests(unittest.TestCase):
         self.output = self.base / "output"
         self.arch = "aarch64"
 
-    def measure(self, n=1, offsets=False):
+    def measure(self, n=1, offsets=False, fragmented=False):
         with redirect_stdout(StringIO()), patch.object(guest, "run", side_effect=fake_boot), patch.object(
-                guest, "compile_workload", side_effect=lambda arch, path, offsets: path.write_text(arch)):
+                guest, "compile_workload", side_effect=lambda arch, path, offsets, fragmented: path.write_text(arch)):
             return compare.compare(self.base / "before", self.base / "after",
-                                   self.output, n, [self.arch], offsets)["arches"][self.arch]
+                                   self.output, n, [self.arch], offsets, fragmented)["arches"][self.arch]
 
     def test_alternation_and_summary(self):
         report = self.measure(3)
@@ -93,6 +100,26 @@ class ComparisonTests(unittest.TestCase):
                 self.assertEqual(sha, digest(self.output / boot["path"] / name))
         with self.assertRaises(FileExistsError):
             self.measure()
+
+    def test_fragmented(self):
+        result = self.measure(fragmented=True)
+        self.assertEqual(result["workloads"].keys(), guest.FRAGMENTED.keys())
+        self.assertEqual([b["checkpoints"]["count"] for b in result["boots"]], [2, 2])
+        text = transcript(10, fragmented=True)
+        for bad in (text.replace("128 65536", "64 65536", 1), transcript(10), transcript(10, True)):
+            with self.assertRaises(RuntimeError):
+                guest.parse_results(bad, fragmented=True)
+        with self.assertRaises(RuntimeError):
+            guest.checkpoints(text, fragmented=True)
+        original = layout()
+        for key, old, new in (("layer", "c", "d"), ("fragmented", "1/ 1", "0/ 0"),
+                              ("fragmented", "102 - 102", "101 - 101"),
+                              ("fragmented", "102 - 102", "200 - 200"),
+                              ("fragmented", "1 - 1 ", "2 - 2 "),
+                              ("fragmented", " 1 \n", " 1 Uninit\n"),
+                              ("contiguous", "200 - 215", "200 - 214")):
+            with self.subTest(old=old), self.assertRaises(RuntimeError):
+                guest.verify_layout(original | {key: original[key].replace(old, new, 1)}, original["layer"])
 
     def test_offsets(self):
         report = self.measure(offsets=True)

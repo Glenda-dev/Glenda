@@ -52,13 +52,57 @@ CASES = {
     "fdatasync_4k": (6, 4096),
 }
 OFFSETS = {f"{op}_off{i}": (64, 65536) for op in ("pread", "pwrite") for i in range(8)}
+FRAGMENTED = {"pread_contiguous_64k": (128, 65536), "pread_fragmented_64k": (128, 65536)}
 
 
-def compile_workload(arch, out, offsets=False):
+def suite_options(parser):
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--offsets", action="store_true", help="measure 64 KiB I/O at offsets 0–7")
+    group.add_argument("--fragmented", action="store_true", help="compare single and 16-extent 64 KiB reads")
+
+
+def cases_for(offsets, fragmented):
+    require(not (offsets and fragmented), "conflicting benchmark suites")
+    return FRAGMENTED if fragmented else OFFSETS if offsets else CASES
+
+
+def verify_layout(layout, layer_sha):
+    """Recheck the stopped layer's debugfs dump_extents -l output."""
+    require(layout["layer"] == layer_sha and re.fullmatch("[0-9a-f]{64}", layer_sha),
+            "different stopped layer")
+    blocks = set()
+    for name, depth, count, length in (("contiguous", 0, 1, 16), ("fragmented", 1, 16, 1)):
+        lines = layout[name].splitlines()
+        require(len(lines) == count + 1 and lines[0].split() ==
+                ["Level", "Entries", "Logical", "Physical", "Length", "Flags"], "wrong extent count")
+        next_block = None
+        for i, line in enumerate(lines[1:]):
+            row = re.fullmatch(r"\s*(\d+)/\s*(\d+)\s+(\d+)/\s*(\d+)\s+(\d+)\s*-\s*(\d+)"
+                               r"\s+(\d+)\s*-\s*(\d+)\s+(\d+)\s*", line)
+            require(row, "invalid or unwritten extent")
+            level, max_depth, index, total, lo, hi, first, last, size = map(int, row.groups())
+            require((level, max_depth, index, total, lo, hi, size) ==
+                    (depth, depth, i + 1, count, i * length, (i + 1) * length - 1, length)
+                    and first > 0 and last == first + length - 1 and first != next_block
+                    and blocks.isdisjoint(range(first, last + 1)), "unexpected extent mapping")
+            blocks.update(range(first, last + 1))
+            next_block = last + 1
+
+
+def inspect_layout(layer, stopped_sha):
+    layout = {"layer": digest(layer)}
+    for name in ("contiguous", "fragmented"):
+        layout[name] = sp.check_output(["debugfs", "-R", f"dump_extents -l /var/tmp/glenda-{name}", layer],
+                                       text=True, env=dict(os.environ, LC_ALL="C"))
+    verify_layout(layout, stopped_sha)
+    return layout
+
+
+def compile_workload(arch, out, offsets=False, fragmented=False):
     root = TARGET / "alpine" / arch / "probe-sysroot"
     lib = root / "usr/lib"
     require((lib / "libc.so").is_file(), f"run tests/alpine/probe/build.py {arch} first")
-    src = ROOT / "tests/bench" / ("offsets.c" if offsets else "workload.c")
+    src = ROOT / "tests/bench" / ("fragmented.c" if fragmented else "offsets.c" if offsets else "workload.c")
     sp.run([
         "clang", f"--target={arch}-linux-musl", f"--sysroot={root}", "-fuse-ld=lld",
         "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-fPIE", "-pie",
@@ -90,8 +134,8 @@ def idle_load(guest):
                 host_core_percent=used * 1e11 / (hz * elapsed))
 
 
-def parse_results(console, offsets=False):
-    cases = OFFSETS if offsets else CASES
+def parse_results(console, offsets=False, fragmented=False):
+    cases = cases_for(offsets, fragmented)
     rows = defaultdict(list)
     require(console.count("GLENDA_BENCH_DONE") == 1, "incomplete run")
     for line in console.splitlines():
@@ -113,19 +157,19 @@ def parse_results(console, offsets=False):
     return results
 
 
-def checkpoints(serial, offsets=False):
+def checkpoints(serial, offsets=False, fragmented=False):
     """Measure the explicit checkpoints, including setup and shutdown."""
     lines = [line for line in serial.splitlines() if line.startswith("GLENDA:SYNC_STATS")]
     if not lines:  # Archived kernels predate the device timers.
-        require(not offsets, "missing offset checkpoint timers")
+        require(not (offsets or fragmented), "missing checkpoint timers")
         return None
     match = re.fullmatch(r"GLENDA:SYNC_STATS count=(\d+) barriers=(\d+) total_ns=(\d+) "
                          r"read_ns=(\d+) write_ns=(\d+) flush_ns=(\d+)", lines[0])
     require(len(lines) == 1 and match, "invalid checkpoint timers")
     count, barriers, total, read, write, flush = map(int, match.groups())
-    # Both suites sync after allocation and at shutdown. Only the original
+    # All suites sync after allocation and at shutdown. Only the original
     # suite also syncs once at warm-up and during each timed fdatasync.
-    expected = 2 if offsets else 3 + 5 * CASES["fdatasync_4k"][0]
+    expected = 2 if offsets or fragmented else 3 + 5 * CASES["fdatasync_4k"][0]
     require(count == expected == serial.count("GLENDA:FLUSH status=0")
             and count == serial.count("GLENDA:COMMIT seq="), "missing benchmark checkpoint")
     require(count * 5 + 1 <= barriers <= count * 6 and
@@ -135,7 +179,7 @@ def checkpoints(serial, offsets=False):
                 write_ns=write, flush_ns=flush, flush_percent=100 * flush / total)
 
 
-def run(arch, output, image, workload=None, offsets=False):
+def run(arch, output, image, workload=None, offsets=False, fragmented=False):
     output = output.resolve()
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
     base = TARGET / "alpine" / arch
@@ -143,7 +187,7 @@ def run(arch, output, image, workload=None, offsets=False):
     require(info["initial_sha256"] == digest(base / "system.ext4"), "wrong fixture")
     binary = output / "bench"
     if workload is None:
-        compile_workload(arch, binary, offsets)
+        compile_workload(arch, binary, offsets, fragmented)
     else:
         shutil.copy(workload, binary)
     with tempfile.TemporaryDirectory(dir=output) as td:
@@ -155,11 +199,14 @@ def run(arch, output, image, workload=None, offsets=False):
         with Guest(arch, output / "run", layer, image) as guest:
             guest.expect("/ # ")
             _, console = guest.command("/bench", timeout=300)
-            results = parse_results(console, offsets)
+            results = parse_results(console, offsets, fragmented)
             idle = idle_load(guest)
             guest.send("exit 0")
             guest.finish()
         sp.run(["e2fsck", "-fn", layer], check=True, stdout=sp.DEVNULL)
+        if fragmented:
+            stopped = json.loads((output / "run/result.json").read_bytes())
+            layout = inspect_layout(layer, stopped["layer"])
     for name, row in results.items():
         print(arch, name, f"{row['median_ns']/1000:.3f} us/op",
               f"{row['mib_s']:.2f} MiB/s" if row["mib_s"] else "", flush=True)
@@ -168,7 +215,9 @@ def run(arch, output, image, workload=None, offsets=False):
     summary = dict(arch=arch, backend=backend(arch, launch["command"]), clock="CLOCK_MONOTONIC", qemu=version,
                    binary_sha256=digest(binary), image_sha256=digest(image / "glenda.img"),
                    fixture_sha256=info["initial_sha256"], results=results, idle=idle,
-                   checkpoints=checkpoints(guest.serial.decode(errors="replace"), offsets))
+                   checkpoints=checkpoints(guest.serial.decode(errors="replace"), offsets, fragmented))
+    if fragmented:
+        summary["layout"] = layout
     require(launch["image"] == summary["image_sha256"], "image changed during benchmark")
     print(arch, "sleep 3", f"{idle['host_core_percent']:.2f}% host CPU", flush=True)
     (output / "bench.json").write_text(json.dumps(summary, indent=2) + "\n")
@@ -179,8 +228,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--image", type=Path, default=IMAGE)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--offsets", action="store_true", help="measure 64 KiB I/O at offsets 0–7")
+    suite_options(parser)
     parser.add_argument("arches", nargs="+", choices=("aarch64", "riscv64", "x86_64"))
     args = parser.parse_args()
     for arch in args.arches:
-        run(arch, args.output / arch, args.image.resolve(), offsets=args.offsets)
+        run(arch, args.output / arch, args.image.resolve(), offsets=args.offsets, fragmented=args.fragmented)

@@ -31,7 +31,7 @@ def checked_file(base, path):
     return path
 
 
-def replay_arch(base, arch, repetitions, recorded, accepted, offsets=False):
+def replay_arch(base, arch, repetitions, recorded, accepted, offsets=False, fragmented=False):
     boots = recorded["boots"]
     require(len(boots) == 2 * repetitions, f"{arch}: wrong boot count")
     order = []
@@ -46,7 +46,7 @@ def replay_arch(base, arch, repetitions, recorded, accepted, offsets=False):
             checked_file(base, path / name)
         order.append((side, path))
 
-    replay = compare.summarize(arch, order, base, offsets)
+    replay = compare.summarize(arch, order, base, offsets, fragmented)
     for boot in replay["boots"]:
         boot["enosys"] = {str(k): v for k, v in boot["enosys"].items()}
     require(canonical(replay) == canonical(recorded),
@@ -107,10 +107,12 @@ def report(base, main_public, expected=None):
     images = None
     # Select one suite for the whole report. Replay checks its exact cases,
     # trial counts and checkpoints against the serial output of every boot.
-    offsets = set(data["arches"]["aarch64"]["workloads"]) == compare.guest.OFFSETS.keys()
+    names = set(data["arches"]["aarch64"]["workloads"])
+    offsets = names == compare.guest.OFFSETS.keys()
+    fragmented = names == compare.guest.FRAGMENTED.keys()
     for arch in sorted(main["results"]):
         pair, arches[arch] = replay_arch(base, arch, n, data["arches"][arch],
-                                         main["results"][arch], offsets)
+                                         main["results"][arch], offsets, fragmented)
         require(pair["before"] != pair["after"] == main["image"]
                 and (images is None or images == pair), f"{arch}: inconsistent images")
         images = pair

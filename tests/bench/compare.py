@@ -20,7 +20,7 @@ SIDES = ("before", "after")
 FILES = ("bench.json", "run/launch.json", "run/result.json", "run/serial.log", "run/input.json")
 
 
-def read_boot(arch, path, base, offsets=False):
+def read_boot(arch, path, base, offsets=False, fragmented=False):
     data = json.loads((path / "bench.json").read_text())
     launch = json.loads((path / "run/launch.json").read_text())
     result = json.loads((path / "run/result.json").read_text())
@@ -42,13 +42,15 @@ def read_boot(arch, path, base, offsets=False):
     missing = Counter(int(m[2]) for m in TRACE.finditer(raw)
                       if int(m[2]) < 1000 and int(m[5], 16) == 2**64 - 38)
     serial = clean(raw).decode(errors="replace")
-    stats = guest.checkpoints(serial, offsets)
+    stats = guest.checkpoints(serial, offsets, fragmented)
+    if fragmented:
+        guest.verify_layout(data["layout"], result["layer"])
     if "checkpoints" in data:
         require(stats == data["checkpoints"], f"{path}: inconsistent checkpoint evidence")
     require(b"GLENDA:ENVIRONMENT_REAPED" in raw[inputs[-1]["offset"]:]
             and "GLENDA:FAIL" not in serial, f"{path}: incomplete shutdown")
-    require(guest.parse_results(bench[:status.start()], offsets) == data["results"]
-            == guest.parse_results(serial, offsets),
+    require(guest.parse_results(bench[:status.start()], offsets, fragmented) == data["results"]
+            == guest.parse_results(serial, offsets, fragmented),
             f"{path}: inconsistent samples")
     require(data["binary_sha256"] == digest(path / "bench"), f"{path}: wrong workload PIE")
     require(data["backend"] == guest.backend(arch, launch["command"]) and data["clock"] == "CLOCK_MONOTONIC"
@@ -84,14 +86,14 @@ def distribution(values):
     return dict(median=median(values), min=min(values), max=max(values), boots=values)
 
 
-def summarize(arch, boots, base, offsets=False):
+def summarize(arch, boots, base, offsets=False, fragmented=False):
     """Consume (side, boot directory) pairs in actual launch order."""
     runs = {side: [] for side in SIDES}
     images = {}
     sources = []
     identity = None
     for side, path in boots:
-        data, current, source = read_boot(arch, path, base, offsets)
+        data, current, source = read_boot(arch, path, base, offsets, fragmented)
         require(side != "after" or not source["enosys"],
                 f"{path}: candidate ENOSYS {source['enosys']}")
         if identity is None:
@@ -104,7 +106,7 @@ def summarize(arch, boots, base, offsets=False):
     require(len(runs["before"]) == len(runs["after"]) > 0, "unbalanced boots")
 
     workloads = {}
-    for name, (count, size) in (guest.OFFSETS if offsets else guest.CASES).items():
+    for name, (count, size) in guest.cases_for(offsets, fragmented).items():
         row = dict(operations=count, bytes_per_op=size)
         for side, records in runs.items():
             samples = [r["results"][name] for r in records]
@@ -122,13 +124,13 @@ def summarize(arch, boots, base, offsets=False):
                 sleep_3_host_core_percent=idle)
 
 
-def analyze(before, after, arches=ARCHES, base=Path("."), offsets=False):
+def analyze(before, after, arches=ARCHES, base=Path("."), offsets=False, fragmented=False):
     """Review two existing guest.py output roots without launching any guests."""
     return {arch: summarize(arch, [("before", Path(before) / arch), ("after", Path(after) / arch)],
-                            base, offsets) for arch in arches}
+                            base, offsets, fragmented) for arch in arches}
 
 
-def compare(before, after, output, repetitions, arches, offsets=False):
+def compare(before, after, output, repetitions, arches, offsets=False, fragmented=False):
     require(repetitions > 0 and len(set(arches)) == len(arches), "invalid repetitions or arches")
     output = output.resolve()
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -137,15 +139,15 @@ def compare(before, after, output, repetitions, arches, offsets=False):
     reports = {}
     for arch in arches:
         binary = output / f"bench-{arch}"
-        guest.compile_workload(arch, binary, offsets)
+        guest.compile_workload(arch, binary, offsets, fragmented)
         boots = []
         for i in range(repetitions):
             for side in (SIDES if i % 2 == 0 else reversed(SIDES)):
                 path = output / arch / str(i + 1) / side
                 print(f"{arch} round {i + 1}: {side}", flush=True)
-                guest.run(arch, path, images[side], binary, offsets)
+                guest.run(arch, path, images[side], binary, offsets, fragmented)
                 boots.append((side, path))
-        report = summarize(arch, boots, output, offsets)
+        report = summarize(arch, boots, output, offsets, fragmented)
         require(report["image_sha256"] == expected, f"{arch}: image changed between boots")
         reports[arch] = report
         print(f"{arch} geometric mean speedup {report['geomean_speedup']:.4f}x", flush=True)
@@ -159,6 +161,6 @@ if __name__ == "__main__":
     for option in ("before", "after", "output"):
         parser.add_argument("--" + option, type=Path, required=True)
     parser.add_argument("--repetitions", type=int, default=3)
-    parser.add_argument("--offsets", action="store_true", help="measure 64 KiB I/O at offsets 0–7")
+    guest.suite_options(parser)
     parser.add_argument("arches", nargs="+", choices=SUPPORTED)
     compare(**vars(parser.parse_args()))

@@ -73,6 +73,28 @@ mixed runs. The 16 ratios have equal weight within this separate suite.
 Use the per-offset results to evaluate the corresponding copy paths.
 These operations use a hot file range and exclude synchronization.
 
+## Fragmented file reads
+
+Use `--fragmented` on `guest.py`, `compare.py` and `replay.py` to run or
+review the [extent workload](fragmented.c). The guest alternates writes to two
+files in 4 KiB units, writes a contiguous control and syncs before timing.
+Each file gets five batches of 128 reads of the entire 64 KiB range. The
+order alternates between batches. Content, EOF and guard checks are outside
+the timed sections. The gap file is removed before shutdown.
+
+After a clean shutdown and e2fsck, the runner checks both files with
+`debugfs dump_extents -l`. It requires one inline extent for the control
+and 16 nonconsecutive physical blocks in one external leaf for the other
+file. Replay checks the saved layout against the stopped layer digest and
+recomputes the samples from the serial log. The disposable layer is released
+after inspection.
+
+```sh
+python3 -B tests/bench/compare.py --fragmented --before "$A" --after "$B" \
+  --output "$OUT" --repetitions 6 aarch64 riscv64 x86_64
+python3 -B tests/bench/replay.py --fragmented "$OUT" --before "$A" --after "$B"
+```
+
 ## Replay and publish results
 
 Use a trusted `main-public.json` from the live Alpine dual-ISA audit. The
