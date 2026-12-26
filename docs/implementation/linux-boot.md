@@ -17,6 +17,21 @@ cargo xtask --config loongarch64-linux run --disk target/alpine --shell -v
 
 发布包的 `run.py` 在解压目录内运行，包内已选好配套卷。当前启动器使用独立的 QEMU stdio chardev，并将其接到串口。终端上的 Ctrl-C 由来宾处理。串口默认执行发行版的 init。对已准备好的登录卷，启动器只在临时层修改 root 密码，并在本地终端显示权限为 0600 的口令文件路径。请从第二个终端读取该文件，登录后执行 `poweroff`。SSH 走本地回环端口、一次性密钥和固定主机公钥校验。SSH 启动脚本需要诊断 shell 和可安装或已安装的 Dropbear。
 
+### 同一启动介质搭配不同的根卷
+
+四个 `*-linux` 预设选择内核、服务和硬件架构，`--disk` 指定根卷。路径按调用者的工作目录解析，带空格的路径请加引号。传入目录时优先选择对应架构的子目录，再使用其中的 `system.ext4`。也可以显式传入文件。软链接别名和目标卷各自有清单时，两份清单的架构、发行版和根卷摘要必须一致。
+
+```sh
+cargo xtask --config loongarch64-linux run --disk target/debian/portable
+cargo xtask --config loongarch64-linux run --offline --disk target/debian/portable/loongarch64 --ssh
+cargo xtask --config aarch64-linux run --disk "./private disks/other.raw" --shell
+cargo xtask media x86_64-linux aarch64-linux riscv64-linux loongarch64-linux --test --disk ./roots
+```
+
+同一目录树中的各架构可使用不同的发行版。验收时，指向已准备的 `target/alpine/<架构>/system.ext4` 的链接也可使用 Alpine 的签名基线、网络和故障测试。完整配置的 Debian 卷按清单选择对应验收，原三架构使用 trixie，LoongArch64 单独使用 forky。未识别的盘执行通用启动检查，只验证诊断 shell、挂载、刷盘、关机和源卷保持不变，不代表发行版验收。只要目录中有不支持在线测试的选中根卷，`--live` 就会报错。
+
+常规 `run` 按内核默认顺序启动发行版 init。任意裸盘沿用自己的登录设置。SSH 模式改用诊断 shell 启动临时会话。标准 Alpine 测试卷在 `--offline` 时使用宿主已准备的签名软件包。其他根卷优先使用已安装的 Dropbear 和 dropbearkey，只有经识别且带内置离线包镜像的 Alpine 卷才会从卷内安装。Debian 服务卷需预装 dropbear-bin。
+
 ## PID 1 与日志
 
 默认依次尝试 `/sbin/init`、`/etc/init`、`/bin/init` 和 `/bin/sh -i`。只有找不到可执行程序才尝试下一个。旧验收盘里明确写入的、由 root 持有且组和其他人均不可写的 `/etc/glenda.boot` 仍支持内容 `init\n`。Alpine 用 BusyBox init 启动 OpenRC 的 sysinit、boot、default 和 shutdown。Debian 验收卷使用原版 SysV init、getty、PAM 和 cron。可以在串口输入以下命令核对运行状态。

@@ -208,65 +208,68 @@ fn prepare_alpine(root: &Path, arches: &[&str], offline: bool) -> Result<()> {
     exec(cmd.args(arches))
 }
 
-fn acceptance(root: &Path, media: &media::Media, cli: &Cli) -> Result<()> {
-    if !media
-        .symbols
-        .keys()
-        .all(|isa| cli.alpine_fixture(root, *isa))
-    {
-        let selected = cli.disk.as_deref().context("test requires a root volume")?;
-        for isa in media.symbols.keys() {
-            let disk = disk::resolve(selected, *isa, true)?;
-            disk.verify(&disk.path)?;
-            let check = if disk.distribution.as_deref() == Some("Debian") {
-                "tests/debian/check.py"
-            } else {
-                ensure!(!cli.live, "this root disk has no live repository test");
-                "tests/boot/rootfs.py"
-            };
-            exec(
-                Command::new("python3")
-                    .current_dir(root)
-                    .args(["-B", check, isa.name(), "--disk"])
-                    .arg(disk.path.canonicalize()?)
-                    .arg("--image")
-                    .arg(media.disk.parent().context("media directory")?)
-                    .args(cli.live.then_some("--live")),
-            )?;
+fn acceptance_commands(root: &Path, media: &media::Media, cli: &Cli) -> Result<Vec<Command>> {
+    let selected = cli.disk.as_deref().context("test requires a root volume")?;
+    let image = media.disk.parent().context("media directory")?;
+    let mut commands = Vec::new();
+    let mut alpine = Vec::new();
+    // A shared ESP can serve a different distribution for each ISA.
+    for &isa in media.symbols.keys() {
+        let disk = disk::resolve(selected, isa, true)?;
+        if disk.prepared_for(&root.join("target/alpine"), isa) {
+            alpine.push(isa.name());
+            continue;
         }
-        return Ok(());
+        disk.verify(&disk.path)?;
+        let check = if disk.distribution.as_deref() == Some("Debian") {
+            "tests/debian/check.py"
+        } else {
+            ensure!(!cli.live, "this root disk has no live repository test");
+            "tests/boot/rootfs.py"
+        };
+        let mut cmd = Command::new("python3");
+        cmd.current_dir(root)
+            .args(["-B", check, isa.name(), "--disk"])
+            .arg(&disk.path)
+            .arg("--image")
+            .arg(image)
+            .args(cli.live.then_some("--live"));
+        commands.push(cmd);
     }
-    let mut cmd = Command::new("python3");
-    cmd.current_dir(root)
-        .arg("tests/alpine/accept.py")
-        .arg("--image")
-        .arg(media.disk.parent().context("media directory")?);
-    for isa in media.symbols.keys() {
-        cmd.arg("--arch").arg(isa.name());
+    if !alpine.is_empty() {
+        let mut cmd = Command::new("python3");
+        cmd.current_dir(root)
+            .arg("tests/alpine/accept.py")
+            .arg("--image")
+            .arg(image);
+        for arch in alpine {
+            cmd.args(["--arch", arch]);
+        }
+        cmd.args(cli.offline.then_some("--offline"))
+            .args(cli.live.then_some("--live"));
+        commands.push(cmd);
     }
-    if cli.offline {
-        cmd.arg("--offline");
+    Ok(commands)
+}
+
+fn acceptance(root: &Path, media: &media::Media, cli: &Cli) -> Result<()> {
+    for mut command in acceptance_commands(root, media, cli)? {
+        exec(&mut command)?;
     }
-    if cli.live {
-        cmd.arg("--live");
-    }
-    exec(&mut cmd)
+    Ok(())
 }
 
 fn tests(
     plan: &Plan,
     offline: bool,
     revision: Option<&str>,
-    alpine: bool,
+    fixtures: &[&str],
     targets: &str,
 ) -> Result<()> {
     let root = &plan.root;
+    let alpine = !fixtures.is_empty();
     if plan.config.modules.contains_key("linux-persona") && alpine {
-        prepare_alpine(
-            root,
-            &targets.split_whitespace().collect::<Vec<_>>(),
-            offline,
-        )?;
+        prepare_alpine(root, fixtures, offline)?;
     }
     let mut cmd = Command::new("cargo");
     cmd.current_dir(root).args(["test", "--workspace"]);
@@ -326,7 +329,8 @@ fn tests(
                 .env("GOTOOLCHAIN", "local");
         }
         if alpine {
-            go.env("GLENDA_REQUIRE_ALPINE", "1");
+            go.env("GLENDA_REQUIRE_ALPINE", "1")
+                .env("GLENDA_TEST_ARCHES", fixtures.join(" "));
         }
         exec(&mut go)?;
         exec(
@@ -339,7 +343,7 @@ fn tests(
         exec(
             Command::new("python3")
                 .arg("tests/alpine/test_host.py")
-                .env("GLENDA_TEST_ARCHES", targets)
+                .env("GLENDA_TEST_ARCHES", fixtures.join(" "))
                 .current_dir(root),
         )?;
     }
@@ -420,16 +424,54 @@ fn ssh_command(plan: &Plan, media: &media::Media, offline: bool) -> Result<Comma
     Ok(cmd)
 }
 
+fn launch_ssh(plan: &Plan, media: &media::Media, cli: &Cli, disk: &disk::Disk) -> Result<Command> {
+    if disk.prepared_for(&plan.root.join("target/alpine"), plan.isa()) {
+        let mut cmd = ssh_command(plan, media, cli.offline)?;
+        cmd.arg(format!("--cmdline={}", cli.boot_args()?));
+        return Ok(cmd);
+    }
+    // The generic runner uses installed Dropbear or a mirror inside the
+    // volume. It selects its own shell once, including on an offline run.
+    let mut cmd = Command::new("python3");
+    cmd.current_dir(&plan.root)
+        .args([
+            "-B",
+            "tools/selfhost/run.py",
+            plan.isa().name(),
+            "--ssh",
+            "--disk",
+        ])
+        .arg(&disk.path)
+        .arg("--image")
+        .arg(media.disk.parent().context("media directory")?)
+        .arg(format!(
+            "--cmdline={}",
+            cli.cmdline.as_deref().unwrap_or_default()
+        ));
+    if cli.verbose {
+        cmd.arg("-v");
+    }
+    cmd.arg("--memory-mib").arg(disk.memory_mib()?.to_string());
+    Ok(cmd)
+}
+
 impl Cli {
     fn alpine_fixture(&self, root: &Path, isa: Isa) -> bool {
         let prepared = root.join("target/alpine");
         self.disk.as_deref().is_some_and(|p| {
+            if let Ok(volume) = disk::resolve(p, isa, true) {
+                return volume.prepared_for(&prepared, isa);
+            }
+            // Only provision missing lab inputs. Existing malformed sidecars
+            // must reach check_disk instead of being mistaken for a fresh setup.
+            if prepared.join(isa.name()).join("system.ext4").exists() {
+                return false;
+            }
             p == prepared
                 || (p == Path::new("target/alpine")
                     && std::env::current_dir().is_ok_and(|cwd| cwd == root))
                 || p.canonicalize()
                     .is_ok_and(|path| prepared.canonicalize().is_ok_and(|known| path == known))
-                || disk::resolve(p, isa, true).is_ok_and(|disk| disk.prepared_for(&prepared, isa))
         })
     }
     fn check_disk(&self, plan: &Plan) -> Result<()> {
@@ -637,7 +679,11 @@ fn run(cli: Cli) -> Result<()> {
                     a,
                     cli.offline,
                     rev.as_deref(),
-                    plans.iter().all(|p| cli.alpine_fixture(&root, p.isa())),
+                    &plans
+                        .iter()
+                        .filter(|p| cli.alpine_fixture(&root, p.isa()))
+                        .map(|p| p.isa().name())
+                        .collect::<Vec<_>>(),
                     &arches,
                 ),
             )?;
@@ -759,7 +805,9 @@ fn run(cli: Cli) -> Result<()> {
                 &plan,
                 cli.offline,
                 rev.as_deref(),
-                cli.alpine_fixture(&root, plan.isa()),
+                cli.alpine_fixture(&root, plan.isa())
+                    .then_some(plan.isa().name())
+                    .as_slice(),
                 plan.isa().name(),
             ),
         )?;
@@ -790,34 +838,8 @@ fn run(cli: Cli) -> Result<()> {
                 ),
             )?;
             stage(7, disk.verify(&disk.path))?;
-            let mut cmd = if disk.prepared_for(&root.join("target/alpine"), plan.isa()) {
-                let mut cmd = stage(7, ssh_command(&plan, &media, cli.offline))?;
-                cmd.arg(format!("--cmdline={}", cli.boot_args()?));
-                cmd
-            } else {
-                let mut cmd = Command::new("python3");
-                cmd.current_dir(&root)
-                    .args([
-                        "-B",
-                        "tools/selfhost/run.py",
-                        plan.isa().name(),
-                        "--ssh",
-                        "--disk",
-                    ])
-                    .arg(disk.path.canonicalize()?)
-                    .arg("--image")
-                    .arg(media.disk.parent().context("media directory")?)
-                    .arg(format!(
-                        "--cmdline={}",
-                        cli.cmdline.as_deref().unwrap_or_default()
-                    ));
-                if cli.verbose {
-                    cmd.arg("-v");
-                }
-                cmd.arg("--memory-mib").arg(disk.memory_mib()?.to_string());
-                cmd
-            };
-            return stage(7, Err(cmd.exec()).context("launch tools/selfhost/ssh.py"));
+            let mut cmd = stage(7, launch_ssh(&plan, &media, &cli, &disk))?;
+            return stage(7, Err(cmd.exec()).context("launch root disk SSH helper"));
         }
         Action::Run { ssh: false } => qemu::Action::Run,
         _ => unreachable!(),
@@ -1066,11 +1088,168 @@ mod tests {
         fs::create_dir_all(&arch).unwrap();
         let image = arch.join("system.ext4");
         fs::write(&image, b"").unwrap();
+        fs::create_dir(arch.join("system")).unwrap();
+        fs::write(
+            arch.join("system/manifest.json"),
+            br#"{"arch":"x86_64","machine":62,"initial_sha256":"test"}"#,
+        )
+        .unwrap();
         for path in [&lab, &arch, &image] {
             let cli =
                 Cli::try_parse_from(["glenda", "test", "--disk", path.to_str().unwrap()]).unwrap();
             assert!(cli.alpine_fixture(tmp.path(), Isa::X86_64));
             assert_eq!(cli.alpine_fixture(tmp.path(), Isa::Aarch64), path == &lab);
+        }
+    }
+
+    #[test]
+    fn mixed_media_routes_each_disk_and_preserves_live_and_offline() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir_in(".").unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let lab = root.join("target/alpine");
+        let mixed = root.join("mixed roots");
+        fs::create_dir_all(&mixed).unwrap();
+        let mut data = [0u8; 4096];
+        data[1028] = 1;
+        data[1048] = 2;
+        data[1080..1082].copy_from_slice(&0xef53u16.to_le_bytes());
+        let arches = [Isa::Aarch64, Isa::X86_64, Isa::Riscv64, Isa::Loongarch64];
+        let media = media::Media {
+            disk: root.join("some image/glenda.img"),
+            symbols: arches.map(|arch| (arch, PathBuf::new())).into(),
+        };
+        for isa in arches {
+            let dir = mixed.join(isa.name());
+            fs::create_dir_all(dir.join("system")).unwrap();
+            fs::write(dir.join("system.ext4"), data).unwrap();
+            let info = serde_json::json!({"arch":isa.name(), "machine":isa.machine(),
+                "initial_sha256":digest(&data), "distribution":"Debian"});
+            fs::write(dir.join("system/manifest.json"), info.to_string()).unwrap();
+        }
+        let commands = |live: bool| {
+            let mut args = vec![
+                "glenda",
+                "test",
+                "--offline",
+                "--disk",
+                mixed.to_str().unwrap(),
+            ];
+            if live {
+                args.push("--live");
+            }
+            let cli = Cli::try_parse_from(args).unwrap();
+            acceptance_commands(&root, &media, &cli).map(|list| {
+                list.iter()
+                    .map(|cmd| {
+                        assert_eq!(cmd.get_current_dir(), Some(root.as_path()));
+                        cmd.get_args()
+                            .map(|a| a.to_str().unwrap().to_owned())
+                            .collect::<Vec<_>>()
+                    })
+                    .collect::<Vec<_>>()
+            })
+        };
+        let debian = commands(true).unwrap();
+        assert_eq!(debian.len(), 4);
+        for isa in arches {
+            assert!(debian.iter().any(|args| args[1] == "tests/debian/check.py"
+                && args[2] == isa.name()
+                && Path::new(&args[4]) == mixed.join(isa.name()).join("system.ext4")
+                && args.last().unwrap() == "--live"));
+        }
+        let arm = lab.join("aarch64");
+        fs::create_dir_all(&lab).unwrap();
+        fs::rename(mixed.join("aarch64"), &arm).unwrap();
+        symlink(&arm, mixed.join("aarch64")).unwrap();
+        let manifest = arm.join("system/manifest.json");
+        let mut info: serde_json::Value =
+            serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
+        info.as_object_mut().unwrap().remove("distribution");
+        fs::write(&manifest, info.to_string()).unwrap();
+        let group = commands(true).unwrap();
+        assert_eq!(group.len(), 4);
+        let alpine = group
+            .iter()
+            .find(|args| args[0] == "tests/alpine/accept.py")
+            .unwrap();
+        assert_eq!(&alpine[3..], ["--arch", "aarch64", "--offline", "--live"]);
+        fs::remove_file(&manifest).unwrap();
+        assert!(commands(true).is_err());
+        let plain = commands(false).unwrap();
+        assert!(
+            plain
+                .iter()
+                .any(|args| args[1] == "tests/boot/rootfs.py" && args[2] == "aarch64")
+        );
+        assert!(
+            !plain
+                .iter()
+                .any(|args| args.iter().any(|a| a == "--offline" || a == "--live"))
+        );
+    }
+
+    #[test]
+    fn offline_ssh_keeps_relative_raw_or_debian_selection() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .unwrap();
+        let plan = inputs(&root, Some("loongarch64-linux")).unwrap();
+        let tmp = tempfile::tempdir_in(".").unwrap();
+        let parent = tmp.path().canonicalize().unwrap();
+        let folder = parent.join("loongarch64");
+        let path = folder.join("system.ext4");
+        fs::create_dir_all(folder.join("system")).unwrap();
+        fs::File::create(&path).unwrap().set_len(512 << 20).unwrap();
+        let media = media::Media {
+            disk: root.join("some image/glenda.img"),
+            symbols: Default::default(),
+        };
+        let cwd = std::env::current_dir().unwrap();
+        for label in [false, true] {
+            if label {
+                fs::write(folder.join("system/manifest.json"),
+                    br#"{"arch":"loongarch64","machine":258,"initial_sha256":"test","distribution":"Debian"}"#).unwrap();
+            }
+            for selected in [&parent, &folder, &path] {
+                for input in [selected.as_path(), selected.strip_prefix(&cwd).unwrap()] {
+                    let cli = Cli::try_parse_from([
+                        "glenda",
+                        "--offline",
+                        "run",
+                        "--ssh",
+                        "--disk",
+                        input.to_str().unwrap(),
+                        "-v",
+                    ])
+                    .unwrap();
+                    let disk = disk::resolve(input, plan.isa(), true).unwrap();
+                    let cmd = launch_ssh(&plan, &media, &cli, &disk).unwrap();
+                    assert_eq!(cmd.get_current_dir(), Some(root.as_path()));
+                    let args = cmd
+                        .get_args()
+                        .map(|a| a.to_str().unwrap())
+                        .collect::<Vec<_>>();
+                    assert_eq!(
+                        args,
+                        [
+                            "-B",
+                            "tools/selfhost/run.py",
+                            "loongarch64",
+                            "--ssh",
+                            "--disk",
+                            path.to_str().unwrap(),
+                            "--image",
+                            media.disk.parent().unwrap().to_str().unwrap(),
+                            "--cmdline=",
+                            "-v",
+                            "--memory-mib",
+                            "3072"
+                        ]
+                    );
+                }
+            }
         }
     }
 

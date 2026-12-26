@@ -22,10 +22,21 @@ def launch(arch, image, disk, directory):
     return command(arch, image, disk, directory, memory_mib=RAM[mib], persist=True)
 
 
-def verify(raw):
-    require(b"GLENDA:ROOT_AUTHORIZED epoch=1" in raw and b"GLENDA:FAIL" not in raw
-            and not ssh.storage_fault(raw) and b"GLENDA:FLUSH status=0" in raw
-            and raw.count(b"GLENDA:ENVIRONMENT_REAPED") == 1, "bad root mount or shutdown")
+def verify(raw, size, shutdown):
+    # Require this disk's complete mount sequence and a successful shutdown
+    # flush. A flush from an earlier write or sync is insufficient.
+    lines = raw.splitlines()
+    previous = -1
+    for event in (f"GLENDA:ROOT_DEVICE bytes={size}".encode(), b"GLENDA:JOURNAL status=0",
+                  b"GLENDA:MOUNT root=2", b"GLENDA:ROOT_AUTHORIZED epoch=1"):
+        require(lines.count(event) == 1 and lines.index(event) > previous, "bad root mount sequence")
+        previous = lines.index(event)
+    tail = raw[shutdown:].splitlines()
+    require(not any(b"GLENDA:" + marker in raw for marker in
+                    (b"FAIL", b"FAULT", b"DENIED", b"EXCEPTION", b"BOOT_ABORTED"))
+            and not ssh.storage_fault(raw) and b"GLENDA:FLUSH status=0" in tail
+            and raw.count(b"GLENDA:ENVIRONMENT_REAPED") == 1
+            and tail[-1] == b"GLENDA:ENVIRONMENT_REAPED", "bad root shutdown")
 
 
 def main():
@@ -56,7 +67,7 @@ def main():
             guest.command("sync", 120)
             guest.send("exit 0")
             guest.finish(120)
-        verify(guest.serial)
+        verify(guest.serial, source.stat().st_size, guest.sent[-1]["offset"])
         with (report / "final.fsck").open("xb") as log:
             sp.run(["e2fsck", "-fn", disk], stdout=log, stderr=sp.STDOUT, check=True)
         require(digest(source) == original, "source disk changed")

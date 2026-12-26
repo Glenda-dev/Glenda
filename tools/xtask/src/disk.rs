@@ -35,36 +35,44 @@ pub fn resolve(input: &Path, isa: Isa, system: bool) -> Result<Disk> {
         isa.name(),
         path.display()
     );
-    let metadata = match path.file_name().and_then(|p| p.to_str()) {
-        Some("system.ext4") => Some(("system/manifest.json", "initial_sha256")),
-        Some("base.ext4") => Some(("manifest.json", "base_sha256")),
-        _ => None,
-    };
+    // Resolve relative paths before any subprocess changes directory. A file
+    // alias must not discard a manifest adjacent to the actual volume.
+    let actual = path.canonicalize()?;
     let mut disk = Disk {
-        path,
+        path: actual.clone(),
         distribution: None,
         expected: None,
     };
-    if let Some((file, field)) = metadata {
-        let manifest = disk
-            .path
+    for candidate in [&path, &actual] {
+        let (file, field) = match candidate.file_name().and_then(|p| p.to_str()) {
+            Some("system.ext4") => ("system/manifest.json", "initial_sha256"),
+            Some("base.ext4") => ("manifest.json", "base_sha256"),
+            _ => continue,
+        };
+        let manifest = candidate
             .parent()
             .context("no root disk parent")?
             .join(file);
-        if manifest.try_exists()? {
+        if manifest.try_exists()? || manifest.is_symlink() {
             let info: serde_json::Value = serde_json::from_slice(&fs::read(&manifest)?)?;
             ensure!(
                 info["arch"] == isa.name() && info["machine"] == isa.machine(),
                 "root disk architecture does not match {}",
                 isa.name()
             );
-            disk.expected = Some(
-                info[field]
-                    .as_str()
-                    .context("missing root disk digest")?
-                    .into(),
-            );
-            disk.distribution = info["distribution"].as_str().map(str::to_owned);
+            let digest = info[field].as_str().context("missing root disk digest")?;
+            let distribution = info["distribution"].as_str();
+            if let Some(previous) = &disk.expected {
+                ensure!(
+                    previous == digest && disk.distribution.as_deref() == distribution,
+                    "conflicting root disk manifests"
+                );
+            }
+            disk.expected = Some(digest.to_owned());
+            disk.distribution = distribution.map(str::to_owned);
+        }
+        if path == actual {
+            break;
         }
     }
     Ok(disk)
@@ -72,13 +80,14 @@ pub fn resolve(input: &Path, isa: Isa, system: bool) -> Result<Disk> {
 
 impl Disk {
     pub fn prepared_for(&self, base: &Path, isa: Isa) -> bool {
-        let Some(path) = self.path.canonicalize().ok() else {
-            return false;
-        };
-        base.join(isa.name())
-            .join("system.ext4")
-            .canonicalize()
-            .is_ok_and(|known| path == known)
+        // A raw or Debian volume in the lab directory is not an Alpine fixture.
+        self.expected.is_some()
+            && self.distribution.is_none()
+            && base
+                .join(isa.name())
+                .join("system.ext4")
+                .canonicalize()
+                .is_ok_and(|known| self.path == known)
     }
 
     pub fn memory_mib(&self) -> Result<u32> {
@@ -172,7 +181,7 @@ mod tests {
         let path = minimal(&arch);
         for root in [dir.path(), arch.as_path(), path.as_path()] {
             let disk = resolve(root, Isa::Aarch64, true).unwrap();
-            assert!(disk.prepared_for(dir.path(), Isa::Aarch64));
+            assert!(!disk.prepared_for(dir.path(), Isa::Aarch64));
             assert!(!disk.prepared_for(dir.path(), Isa::Riscv64));
             assert!(disk.memory_mib().is_err());
             let temporary = tempfile::tempdir().unwrap();
@@ -192,6 +201,36 @@ mod tests {
         let disk = resolve(&path, Isa::Aarch64, true).unwrap();
         assert_eq!(disk.distribution.as_deref(), Some("Debian"));
         assert!(disk.verify(&path).is_err());
+    }
+
+    #[test]
+    fn aliases_preserve_the_target_manifest_and_reject_conflicts() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let path = minimal(root);
+        let raw = root.join("custom raw");
+        symlink(&path, &raw).unwrap();
+        let sidecar = root.join("system/manifest.json");
+        fs::create_dir(root.join("system")).unwrap();
+        let info = serde_json::json!({"arch":"aarch64","machine":183,"distribution":"Debian",
+            "initial_sha256":crate::digest(&fs::read(&path).unwrap())});
+        fs::write(&sidecar, info.to_string()).unwrap();
+        let disk = resolve(&raw, Isa::Aarch64, true).unwrap();
+        assert_eq!(disk.path, path);
+        assert_eq!(disk.distribution.as_deref(), Some("Debian"));
+        disk.verify(&disk.path).unwrap();
+        assert!(resolve(&raw, Isa::X86_64, true).is_err());
+        let alias = root.join("alias");
+        fs::create_dir_all(alias.join("system")).unwrap();
+        symlink(&path, alias.join("system.ext4")).unwrap();
+        let mut conflicting = info;
+        conflicting["initial_sha256"] = "other".into();
+        fs::write(alias.join("system/manifest.json"), conflicting.to_string()).unwrap();
+        assert!(resolve(&alias, Isa::Aarch64, true).is_err());
+        fs::remove_file(&sidecar).unwrap();
+        symlink("missing", sidecar).unwrap();
+        assert!(resolve(&raw, Isa::Aarch64, true).is_err());
     }
 
     #[test]
