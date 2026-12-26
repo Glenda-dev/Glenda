@@ -173,3 +173,38 @@ python3 -B tests/selfhost/linux_entry.py "$RUN/linux" --arch arm64 --sha256 "$an
 检查程序先复核三份文件的摘要、内核配置、ELF 及镜像头。RV64 还校验双 magic、装载偏移、映像版本及与 ELF 可执行入口一致的首 64 字节。它用单核 QEMU TCG 和 512 MiB 内存直接启动 Linux，未接入磁盘、网络或 initramfs。GDB 经私有 Unix 套接字依次观察 `start_kernel`、`rest_init` 和 `kernel_init`，要求三个程序计数器逐一匹配符号表。随后停止这台独立虚拟机。该检查验证固定虚拟地址的 Linux 6.12 内核已开始初始化，不涉及 Linux 用户态。Glenda 的自举重启仍单独使用 UEFI 和 FatELF。
 
 [宿主预检](../../docs/implementation/linux-entry-host.json)记录了三种镜像的哈希和实际观察到的入口。三者均用宿主 LLVM 编译 Linux 6.12，各自重复一次增量构建，三份校验值保持一致。其用途是核对构建配方、导出格式和入口检测方法。Glenda 来宾编译需单独提供 GitHub 检出、来宾内 apk 安装、SSH 日志、停机卷和产物复核记录。
+
+## 三台构建机的汇总复核
+
+三台来宾分别在各自的卷中从 GitHub 克隆同一提交。为每份产物单独运行上面的停机卷复核，保存 `summary.json` 及其可信 SHA-256。汇总工具从这些已核验的摘要开始，不接触运行中的工作卷。以下为 Bash 示例，`$ARM`、`$RV`、`$AMD` 分别指向相应构建成功的输出目录，各个 `*_PIN` 均来自先前独立保留的摘要。
+
+### Glenda
+
+先对每张来宾产生的 GPT 盘执行[原盘验收](../../tests/alpine/sealed.md)，分别保留批次目录和 `sealed-public.json` 的 SHA-256。再用[三架构复核器](../../tests/selfhost/glenda_matrix.py)核对来源、工作树、构建输入、三架构 ELF、独立重启及主验收和补测。只有三张盘各自经过全套验收才会写入汇总。
+
+```bash
+python3 -B tests/selfhost/glenda_matrix.py \
+  --run "$ARM/media" "$ARM/summary.json" "$ARM_PIN" "$ARM_BATCH" "$ARM_SEALED_PIN" \
+  --run "$RV/media" "$RV/summary.json" "$RV_PIN" "$RV_BATCH" "$RV_SEALED_PIN" \
+  --run "$AMD/media" "$AMD/summary.json" "$AMD_PIN" "$AMD_BATCH" "$AMD_SEALED_PIN" \
+  --output "$BUILD/glenda-public.json"
+```
+
+### Linux
+
+使用三份 Linux 构建目录及其对应的停机复核摘要。下列命令分别核对三组编译产物、直接引导独立的 Linux 内核、重放已有的 GDB 记录。`LINUX_PIN` 为第二步结束后另存的 `linux-public.json` 的摘要。
+
+若构建曾中断，生成各自的摘要时请按时间顺序传入所有 `--previous` 目录。复核器要求每次标记为 `interrupted` 的尝试都有停机卷检查摘要，且下一次尝试的 `recovered_from` 与该次报告摘要一致。仅有 SSH 退出码 255 不能判定虚拟机被强制停止。
+
+```bash
+runs=(
+  --run "$ARM/linux" "$ARM/summary.json" "$ARM_PIN"
+  --run "$RV/linux" "$RV/summary.json" "$RV_PIN"
+  --run "$AMD/linux" "$AMD/summary.json" "$AMD_PIN"
+)
+python3 -B tests/selfhost/linux_matrix.py check "${runs[@]}"
+python3 -B tests/selfhost/linux_matrix.py boot "${runs[@]}" --batch "$BUILD/linux-entry"
+python3 -B tests/selfhost/linux_matrix.py replay "${runs[@]}" --batch "$BUILD/linux-entry" --sha256 "$LINUX_PIN"
+```
+
+[复核器](../../tests/selfhost/linux_matrix.py)要求源码归档、配置、vmlinux 与架构引导文件均匹配构建记录。直接引导不附加磁盘或网卡。三处断点证明内核运行到 `kernel_init`，这项检查不包含 Linux 用户空间。可分享的汇总文件为 `glenda-public.json` 和 `linux-public.json`。私有目录保留在本机。
