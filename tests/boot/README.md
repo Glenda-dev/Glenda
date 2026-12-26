@@ -10,6 +10,21 @@ pages are retired before running user code.
 Set `GLENDA_OVMF_CODE` and `GLENDA_OVMF_VARS` for custom OVMF paths.
 The default accelerator is TCG. Set `GLENDA_X86_ACCEL=kvm` on a KVM host.
 
+Run `bash tests/boot/media_repro.sh` to build committed HEAD offline in
+two clean directories with different lengths, one containing spaces. This
+compares the complete Alpine GPT disk, all UEFI loaders, signed index,
+FatELF files, bindings, and original ELF and check files byte for byte. It
+uses a fresh shared test key that is destroyed on exit. Expect new signatures
+on separate invocations. Keep the host toolchain, LLGo, GenFw and Cargo
+cache fixed. The test needs about 2 GiB of scratch space. The existing
+[PE timestamp test](loader_repro.py) independently varies SOURCE_DATE_EPOCH.
+
+Before path remapping, the RV64 GenFw CodeView record and debug information
+in all three kernels embedded the build root. On the same host, a repeat of
+`2280a1c` with the path fixes and a fixed development key produced 113
+identical files. The disk SHA-256 was
+`1fe7a1bc77bd086f918fc0df6fbfadd62ad090546c6345e8b8e45dce4a0ac965`.
+
 The debug run stops at four hardware breakpoints in sequence. GDB checks
 the kernel entry, the first trusted BootGet and the raw register returns of
 unprivileged Query and Short Accept. Each architecture must resume to PASS

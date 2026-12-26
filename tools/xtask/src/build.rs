@@ -152,6 +152,21 @@ fn genfw(plan: &Plan) -> PathBuf {
         })
 }
 
+fn convert_loader(tool: &Path, loader_dir: &Path, output: &Path) -> Result<Command> {
+    // GenFw writes its input argument verbatim into the CodeView record.
+    // Resolve relative tool overrides before changing the child's directory.
+    let mut cmd = Command::new(if tool.components().count() > 1 {
+        std::path::absolute(tool)?
+    } else {
+        tool.to_owned()
+    });
+    cmd.current_dir(loader_dir)
+        .args(["-e", "UEFI_APPLICATION", "-o"])
+        .arg(output)
+        .arg("glenda-loader");
+    Ok(cmd)
+}
+
 pub struct Artifacts {
     pub modules: BTreeMap<String, Vec<u8>>,
     pub system: Option<Binaries>,
@@ -247,6 +262,10 @@ fn graph_for_jobs(plan: &Plan, offline: bool, jobs: Option<usize>) -> Result<Str
     if plan.config.product.kind == Kind::Modules {
         return Ok(graph);
     }
+    ensure!(
+        !plan.root.as_os_str().as_encoded_bytes().contains(&0x1f),
+        "workspace path contains Cargo's rustflag separator"
+    );
     for (rule, target, package, bin, profile) in [
         (
             "kernel",
@@ -283,8 +302,14 @@ fn graph_for_jobs(plan: &Plan, offline: bool, jobs: Option<usize>) -> Result<Str
         } else {
             ""
         };
-        // All shell substitutions below are drawn from validated names or constants.
-        graph.push_str(&format!("rule {rule}\n  command = env -u CARGO_ENCODED_RUSTFLAGS RUSTFLAGS='{flags}' cargo build {net} {opt} --target-dir {dir}/{rule} --package {package} --target {target}\n  description = {rule} {target} {profile}\n{cargo_pool}  restat = 1\nbuild {dir}/{rule}/{target}/{profile}/{bin}: {rule} always\n"));
+        // Cargo splits plain RUSTFLAGS on whitespace. Encode the fixed arguments
+        // and append one path argument, expanded by the shell in Ninja's cwd.
+        let flags = flags
+            .split_ascii_whitespace()
+            .chain(["--remap-path-prefix="])
+            .collect::<Vec<_>>()
+            .join("\x1f");
+        graph.push_str(&format!("rule {rule}\n  command = env -u RUSTFLAGS CARGO_ENCODED_RUSTFLAGS='{flags}'\"$$(pwd -P)\"=/glenda cargo build {net} {opt} --target-dir {dir}/{rule} --package {package} --target {target}\n  description = {rule} {target} {profile}\n{cargo_pool}  restat = 1\nbuild {dir}/{rule}/{target}/{profile}/{bin}: {rule} always\n"));
     }
     Ok(graph)
 }
@@ -358,12 +383,7 @@ pub fn compile(plan: &Plan, offline: bool, revision: Option<&str>) -> Result<Art
     } else {
         let temp = tempfile::tempdir_in(&loader_dir)?;
         let output = temp.path().join(platform.efi);
-        exec(
-            Command::new(genfw(plan))
-                .args(["-e", "UEFI_APPLICATION", "-o"])
-                .arg(&output)
-                .arg(loader_dir.join("glenda-loader")),
-        )?;
+        exec(&mut convert_loader(&genfw(plan), &loader_dir, &output)?)?;
         fs::read(output)?
     };
     stage(5, archive::firmware(&loader, isa))?;
@@ -421,6 +441,80 @@ pub fn resolve_llgo(root: &Path, offline: bool) -> Result<String> {
     );
     println!("LLGo NewGen dev {revision}");
     Ok(revision)
+}
+
+#[test]
+fn rustflags_preserve_workspace_as_one_argument() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let cwd = temp.path().join("space ' $HOME \" test");
+    fs::create_dir(&cwd).unwrap();
+    let remap = format!(
+        "--remap-path-prefix={}=/glenda",
+        cwd.canonicalize().unwrap().display()
+    );
+    for arch in ["aarch64", "riscv64", "x86_64"] {
+        let plan = crate::inputs(root, Some(&format!("{arch}-alpine"))).unwrap();
+        let graph = graph_for_jobs(&plan, true, None).unwrap();
+        let commands: Vec<_> = graph
+            .lines()
+            .filter_map(|line| {
+                line.strip_prefix("  command = ")?
+                    .split_once(" cargo build ")
+                    .map(|(env, _)| env)
+            })
+            .collect();
+        assert_eq!(commands.len(), 2);
+        for (i, prefix) in commands.into_iter().enumerate() {
+            // Expand Ninja's literal dollar escape and probe the child environment.
+            let probe = format!(
+                "{} sh -c 'test -z \"${{RUSTFLAGS+x}}\" && printf %s \"$CARGO_ENCODED_RUSTFLAGS\"'",
+                prefix.replace("$$", "$")
+            );
+            let out = Command::new("sh")
+                .current_dir(&cwd)
+                .env("RUSTFLAGS", "inherited")
+                .env("CARGO_ENCODED_RUSTFLAGS", "inherited")
+                .args(["-c", &probe])
+                .output()
+                .unwrap();
+            assert!(out.status.success());
+            let flags = std::str::from_utf8(&out.stdout).unwrap();
+            let mut args: Vec<_> = flags.split('\x1f').collect();
+            assert_eq!(args.pop(), Some(remap.as_str()));
+            match (i, arch) {
+                (0, "riscv64") => {
+                    assert_eq!(args, ["-Ccode-model=medium", "-Crelocation-model=static"])
+                }
+                (0, "x86_64") => assert_eq!(
+                    args,
+                    [
+                        "-Ccode-model=kernel",
+                        "-Crelocation-model=static",
+                        "-Cno-redzone=yes",
+                        "--cfg",
+                        r#"curve25519_dalek_backend="serial""#
+                    ]
+                ),
+                _ => assert!(args.is_empty()),
+            }
+        }
+    }
+}
+
+#[test]
+fn genfw_uses_stable_input_name() {
+    let dir = Path::new("/workspace with spaces/loader");
+    let out = dir.join("temp/BOOTRISCV64.EFI");
+    let tool = Path::new("relative tools/GenFw");
+    let cmd = convert_loader(tool, dir, &out).unwrap();
+    assert_eq!(cmd.get_current_dir(), Some(dir));
+    assert_eq!(cmd.get_program(), std::path::absolute(tool).unwrap());
+    assert_eq!(cmd.get_args().nth(3), Some(out.as_os_str()));
+    assert_eq!(cmd.get_args().last().unwrap(), "glenda-loader");
 }
 
 #[test]

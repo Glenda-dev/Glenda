@@ -806,7 +806,7 @@ mod tests {
             "x86_64-unknown-none",
             "x86_64-unknown-uefi",
             "-Cno-redzone=yes",
-            r#"--cfg curve25519_dalek_backend="serial""#,
+            "--cfg\x1fcurve25519_dalek_backend=\"serial\"",
             "glenda-loader.efi",
             "tools/llgo/build.sh x86_64",
             "services/network/network/build.sh x86_64",
