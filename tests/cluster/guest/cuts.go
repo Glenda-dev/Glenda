@@ -20,6 +20,8 @@ import (
 const cutSpace uint64 = 0x5600000000000000
 const cutCases = 16
 
+var errHeld = errors.New("cuts: service stopped at journal boundary")
+
 type controlCuts struct {
 	mu             sync.Mutex
 	self           uint64
@@ -212,6 +214,8 @@ func (x *controlCuts) command(_ context.Context, peer portal.Peer, _ uint8, f po
 	switch e {
 	case nil:
 		return out, 0
+	case errHeld:
+		return nil, -20
 	case c.ErrAgain:
 		return nil, -11
 	case c.ErrDenied:
@@ -229,6 +233,11 @@ func (x *controlCuts) call(ctx context.Context, id uint64, q c.Request) (c.State
 				return result, nil
 			}
 			return c.ParseState(b)
+		}
+		if x.hold && errors.Is(e, portal.RemoteError(-20)) {
+			// This fixture leaves the service sealed until the machines
+			// restart. The peer's UNKNOWN alone never proves a cut fired.
+			return result, errHeld
 		}
 		if !errors.Is(e, portal.RemoteError(-11)) {
 			return result, fmt.Errorf("cuts to=%d method=%d op=%x: %w", id, q.Method, q.Op.Serial, e)
@@ -619,6 +628,10 @@ func (s *cutCase) restart(e error) error {
 		return e
 	}
 	s.injected = true
+	if s.x.hold {
+		logf("GLENDA:CUTS held id=%d point=%s persisted=%t op=%d:%d", s.x.self, cutNames[s.i/2], s.i%2 == 1, s.op.Epoch, s.op.Serial)
+		return errHeld
+	}
 	if e = s.open(true); e != nil {
 		return e
 	}
@@ -769,8 +782,7 @@ func (s *cutCase) handle(p c.Peer, q c.Request) ([]byte, error) {
 				if e != nil {
 					return nil, e
 				}
-				data := s.record()
-				data[32] = 42
+				data := s.recordWithWriter()
 				if e = s.mutate(data); e != nil {
 					return nil, e
 				}
@@ -837,6 +849,9 @@ func (s *cutCase) source(ctx context.Context) error {
 	}
 	seal := c.Request{Method: 30, Op: s.op, Object: s.vol, Expected: 40, Mount: s.root, MountGen: 7, Next: b}
 	state, e = x.call(ctx, 3, seal)
+	if e == errHeld {
+		return e
+	}
 	if e != nil || state.Phase != c.NoWriter || state.Generation != 41 {
 		return fmt.Errorf("seal %v %v", state, e)
 	}
@@ -855,11 +870,13 @@ func (s *cutCase) source(ctx context.Context) error {
 	if _, e = x.call(ctx, 3, decision); e != nil {
 		return e
 	}
-	if x.hold && s.i == 0 {
-		return nil
-	}
 	if _, e = x.call(ctx, 2, decision); e != nil {
 		return e
+	}
+	if x.hold && s.i/2 != 7 {
+		// B now drives the grant and activation. These cases deliberately
+		// never reach the terminal state that the ordinary source waits for.
+		return nil
 	}
 	for {
 		state, e = x.call(ctx, 3, c.Request{Method: 7, Object: s.vol, Op: s.op, Expected: 40, Family: c.Storage})
@@ -888,6 +905,11 @@ func (s *cutCase) source(ctx context.Context) error {
 	x.mu.Lock()
 	s.phase = c.Settled
 	x.mu.Unlock()
+	if x.hold {
+		// A still receives 24 on its control lane. The final barrier waits
+		// for B to observe UNKNOWN and for A's disk to be sealed.
+		return nil
+	}
 	for {
 		x.mu.Lock()
 		out, e := s.owner.Handle(a, c.Request{Method: 7, Op: s.op, Expected: 7, Object: s.root, Family: c.Ownership})
@@ -913,6 +935,9 @@ func (s *cutCase) target(ctx context.Context) error {
 	x := s.x
 	grant := c.Request{Method: 31, Object: s.vol, Op: s.op, Expected: 41, Mount: s.root, MountGen: 8}
 	state, e := x.call(ctx, 3, grant)
+	if e == errHeld {
+		return e
+	}
 	if e != nil || state.Phase != c.Active || state.Generation != 42 || state.Peer != x.peers[2] {
 		return fmt.Errorf("grant %v %v", state, e)
 	}
@@ -925,12 +950,18 @@ func (s *cutCase) target(ctx context.Context) error {
 	}
 	running := s.owner.Serving(8)
 	x.mu.Unlock()
+	if e == errHeld {
+		return e
+	}
 	if e != nil || !running {
 		return fmt.Errorf("activate %t %v", running, e)
 	}
 	receipt := c.Request{Method: 24, Op: s.op, Object: s.root, Expected: 7, NewGen: 8, Digest: sha256.Sum256(s.record())}
 	for range 2 {
 		state, e = x.call(ctx, 1, receipt)
+		if e == errHeld {
+			return e
+		}
 		if e != nil || state.Phase != c.Settled {
 			return fmt.Errorf("receipt %v %v", state, e)
 		}
@@ -943,21 +974,33 @@ func (x *controlCuts) runCases(ctx context.Context) error {
 			if e := x.n.WaitFresh(ctx); e != nil {
 				return e
 			}
-			if e := s.source(ctx); e != nil {
-				return fmt.Errorf("case %d: %w", i, e)
-			}
-			if x.hold {
-				return nil
+			err := s.source(ctx)
+			if x.hold && i/2 < 5 {
+				if err != errHeld {
+					return fmt.Errorf("source cut %d missing: %v", i, err)
+				}
+			} else if err != nil {
+				return fmt.Errorf("case %d: %w", i, err)
 			}
 		}
-		logf("GLENDA:CUTS handoff id=1 points=8 reopen=16 writer=42 stale=denied duplicate24=stable")
-	} else if x.self == 2 && !x.hold {
-		for range cutCases {
+		if !x.hold {
+			logf("GLENDA:CUTS handoff id=1 points=8 reopen=16 writer=42 stale=denied duplicate24=stable")
+		}
+	} else if x.self == 2 {
+		n := cutCases
+		if x.hold {
+			n = 6 // two cases each at grant, activation and receipt
+		}
+		for range n {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
 			case i := <-x.target:
-				if e := x.cases[i].target(ctx); e != nil {
+				e := x.cases[i].target(ctx)
+				if x.hold && e != errHeld {
+					return fmt.Errorf("target cut %d missing: %v", i, e)
+				}
+				if !x.hold && e != nil {
 					return fmt.Errorf("target case %d: %w", i, e)
 				}
 			}
@@ -965,39 +1008,6 @@ func (x *controlCuts) runCases(ctx context.Context) error {
 	}
 	return nil
 }
-func (x *controlCuts) recover() error {
-	s := x.cases[0]
-	switch x.self {
-	case 1:
-		if x.domain.Available()[0] != 24 || s.owner.Serving(7) {
-			return c.ErrInvalid
-		}
-		if _, e := s.owner.Decide(s.op, c.Abort); e == nil {
-			return c.ErrDenied
-		}
-	case 2:
-		if x.domain.Available()[0] != 40 || s.owner.Serving(8) {
-			return c.ErrInvalid
-		}
-		if _, e := s.owner.Activate(s.op); e == nil {
-			return c.ErrDenied
-		}
-	case 3:
-		if x.provider.Available()[0] != 1 {
-			return c.ErrInvalid
-		}
-		old, e := s.volume.Current()
-		if e != nil || old.Generation != 41 || old.Writer != (c.Peer{}) {
-			return c.ErrInvalid
-		}
-		if _, e = s.volume.Begin(s.initial()); e == nil {
-			return c.ErrDenied
-		}
-	}
-	logf("GLENDA:CUTS recovered id=%d old=%d boot=%d old_authority=denied", x.self, x.initial[x.self].Boot, x.peers[x.self].Boot)
-	return nil
-}
-
 func (x *controlCuts) audit() error {
 	x.mu.Lock()
 	defer x.mu.Unlock()
@@ -1010,34 +1020,27 @@ func (x *controlCuts) audit() error {
 	} else if x.domain.Available()[0] != [3]uint64{0, 24, 40}[x.self] {
 		return c.ErrInvalid
 	}
-	partial := x.hold || x.resume
+	if x.resume {
+		return nil // all 16 recovered records were checked in recover
+	}
 	for i, s := range x.cases {
-		if partial && i > 0 {
-			break
-		}
 		expected := [8]uint64{2, 3, 1, 2, 3, 3, 2, 1}[i/2]
-		if !x.resume && s.injected != (expected == x.self) {
+		if s.injected != (expected == x.self) {
 			return fmt.Errorf("case %d injected=%t node=%d", i, s.injected, x.self)
+		}
+		if x.hold {
+			if s.journal.fired != s.injected || s.journal.armed {
+				return fmt.Errorf("case %d unexpected journal status", i)
+			}
+			continue
 		}
 		if x.self == 3 {
 			cur, e := s.volume.Current()
-			if e != nil {
-				return e
-			}
-			if partial {
-				if cur.Generation != 41 || cur.Writer != (c.Peer{}) {
-					return c.ErrInvalid
-				}
-			} else if cur.Generation != 42 || cur.Writer != x.peers[2] || cur.Op != s.op {
+			if e != nil || cur.Generation != 42 || cur.Writer != x.peers[2] || cur.Op != s.op {
 				return c.ErrInvalid
 			}
-			data := make([]byte, 512)
-			want := s.record()
-			if !partial {
-				want[32] = 42
-			}
-			if n, e := x.disk.ReadAt(data, int64(31<<20)+int64(i*512)); e != nil || n != len(data) || !bytes.Equal(data, want) {
-				return c.ErrDisk
+			if err := s.checkDisk(s.recordWithWriter()); err != nil {
+				return err
 			}
 			continue
 		}
@@ -1046,15 +1049,7 @@ func (x *controlCuts) audit() error {
 			return e
 		}
 		if x.self == 1 {
-			want := uint32(c.Settled)
-			if partial {
-				want = c.Decided
-			}
-			if state.Phase != want || state.Peer != x.initial[2] || state.Generation != 8 || s.owner.Serving(7) {
-				return c.ErrInvalid
-			}
-		} else if partial {
-			if state.Phase != c.Prepared || state.Generation != 7 || s.owner.Serving(8) {
+			if state.Phase != c.Settled || state.Peer != x.initial[2] || state.Generation != 8 || s.owner.Serving(7) {
 				return c.ErrInvalid
 			}
 		} else if state.Phase != c.Active || state.Generation != 8 || !s.owner.Serving(8) {

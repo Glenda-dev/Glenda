@@ -450,6 +450,11 @@ def run_phase(opts,scratch,result,phase,rc):
                 guests.wait_for({1:required})
             else:
                 guests.wait_for({i:[f"GLENDA:CUTS recovered id={i} old={result['boots'][0][i]['boot']} boot={online[i]['boot']} old_authority=denied".encode()] for i in NODES})
+            if not opts.cold_only:
+                import cuts
+                count = cuts.verify({i: guests.check(i) for i in NODES},
+                                    result["boots"][0][1]["boot"], phase == "recovered")
+                result.setdefault("held_operations", {})[phase] = count
             result.setdefault("cuts",{})[phase]=state
             print("verified control",phase,state,flush=True)
         elif with_actors and opts.workload=="nginx":
