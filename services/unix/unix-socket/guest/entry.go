@@ -70,6 +70,7 @@ type socket struct {
 	listener, peerCred                    credential
 	id, domain, kind, net, peer, shutdown uint64
 	local, remote                         name
+	port, suggested                       uint64 // NETLINK_ROUTE port IDs
 	bound, awaitingAccept                 bool
 	backlog, first, total                 uint64
 	pending                               [8]uint64
@@ -465,6 +466,25 @@ func Entry(op, arg uint64) uint64 {
 	return uint64(p.dispatch(op, loan{addr(p[2])}))
 }
 
+// UDP uses the otherwise idle pending ring for local send failures, not
+// incoming data. Each entry holds a packed IPv4 endpoint and a 16-bit errno.
+// No ICMP errors are inferred from timeouts or from unrelated traffic.
+const receiveErrors = 11
+
+func (s *socket) recordError(dest uint64, rc int64) {
+	if s.options[receiveErrors-4] == 0 || s.total == uint64(len(s.pending)) {
+		return
+	}
+	if dest == 0 {
+		dest = s.peer
+	}
+	if dest == 0 || dest>>48 != 0 || (rc != -90 && rc != -101) {
+		return
+	}
+	s.pending[(s.first+s.total)%uint64(len(s.pending))] = uint64(-rc)<<48 | dest
+	s.total++
+}
+
 func (p *page) dispatch(op uint64, buf loan) int64 {
 	a, b, c, d := p[4], p[5], p[6], p[7]
 	switch op {
@@ -488,10 +508,11 @@ func (p *page) dispatch(op uint64, buf loan) int64 {
 		}
 		return int64(s.id)
 	case 1, 19:
-		if a != 1 && a != 2 || op == 19 && a != 1 {
+		if a != 1 && a != 2 && a != routeDomain || op == 19 && a != 1 {
 			return -97
 		}
-		if b != 1 && b != 2 && !(b == 5 && op == 19 && a == 1) {
+		if a == routeDomain && b != 2 && b != 3 ||
+			a != routeDomain && b != 1 && b != 2 && !(b == 5 && op == 19 && a == 1) {
 			return -94
 		}
 		s := allocate(a, b)
@@ -509,6 +530,9 @@ func (p *page) dispatch(op uint64, buf loan) int64 {
 			s.peerCred = credential{c, p[28], p[29]}
 			peer.peerCred = s.peerCred
 			return int64(s.id | peer.id<<32)
+		}
+		if a == routeDomain {
+			s.suggested = uint64(uint32(c))
 		}
 		if a == 2 {
 			r := p.net(1, b, 0, 0, 0)
@@ -529,7 +553,18 @@ func (p *page) dispatch(op uint64, buf loan) int64 {
 	if op == 20 {
 		return int64(s.domain | s.kind<<8)
 	}
+	udp := s.domain == 2 && s.kind == 2
 	if (op == 16 || op == 17) && b >= 4 && b < 16 {
+		if b == receiveErrors {
+			if !udp {
+				return -92
+			}
+			if op == 16 && c == 0 {
+				s.first, s.total = 0, 0
+			} else if c != 0 {
+				c = 1
+			}
+		}
 		if op == 16 {
 			s.options[b-4] = c
 			return 0
@@ -543,10 +578,44 @@ func (p *page) dispatch(op uint64, buf loan) int64 {
 		}
 		return s.unix(op, b, c, d, buf, p[3], credential{pid, p[28], p[29]})
 	}
+	if s.domain == routeDomain {
+		return p.route(s, op, b, c, d, buf)
+	}
 	if op < 2 || op > 18 {
 		return -38
 	}
+	if udp && op == 6 && c&0x2000 != 0 { // MSG_ERRQUEUE is always nonblocking.
+		if c & ^uint64(0x2000|64|32|2) != 0 {
+			return -95
+		}
+		if b > p[3]-16 {
+			return -14
+		}
+		if s.total == 0 {
+			return again
+		}
+		item := s.pending[s.first]
+		buf.store(b, item&((1<<48)-1))
+		buf.store(b+8, item>>48)
+		s.first = (s.first + 1) % uint64(len(s.pending))
+		s.total--
+		return 0
+	}
 	r := p.net(op, s.net, b, c, d)
+	if udp {
+		switch op {
+		case 4:
+			if r == 0 {
+				s.peer = b
+			}
+		case 5:
+			s.recordError(c, r)
+		case 7:
+			if r >= 0 && s.total != 0 {
+				r |= 8 // POLLERR, even if not requested
+			}
+		}
+	}
 	if op == 2 {
 		s.id = 0
 	}

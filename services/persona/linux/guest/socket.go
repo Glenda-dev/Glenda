@@ -14,14 +14,20 @@ func (p *page) installSocket(id, flags uint64) int64 {
 	return fd
 }
 func (p *page) newSocket(domain, kind, protocol, pair, pid uint64, isPair bool) int64 {
-	if domain != 1 && domain != 2 {
+	if domain != 1 && domain != 2 && !(domain == 16 && !isPair) {
 		return -97
 	}
 	if kind & ^uint64(0x8080f) != 0 {
 		return -22
 	}
 	typ := kind & 15
-	if typ != 1 && typ != 2 && !(typ == 5 && domain == 1 && isPair) {
+	if domain == 16 {
+		// AF_NETLINK accepts SOCK_DGRAM and SOCK_RAW. Only protocol 0
+		// (NETLINK_ROUTE) has a backing service.
+		if typ != 2 && typ != 3 {
+			return -94
+		}
+	} else if typ != 1 && typ != 2 && !(typ == 5 && domain == 1 && isPair) {
 		return -94
 	}
 	if protocol != 0 && (domain != 2 || typ == 1 && protocol != 6 || typ == 2 && protocol != 17) {
@@ -93,6 +99,15 @@ func (p *page) inAddress(domain, addr, size, offset uint64) int64 {
 		}
 		return int64(p.be(scratch+4, 4)<<16 | p.be(scratch+2, 2))
 	}
+	if domain == 16 {
+		if size < 12 {
+			return -22
+		}
+		if uint32(p.word(scratch+8)) != 0 {
+			return -1 // no multicast subscriptions or transmission
+		}
+		return int64(uint32(p.word(scratch + 4)))
+	}
 	if size > 110 || offset > scratch-108 {
 		return -22
 	}
@@ -119,6 +134,9 @@ func (p *page) outAddress(domain, value, off, addr, addrlen uint64) int64 {
 	if domain == 2 {
 		p.putBE(tmp+2, 2, value)
 		p.putBE(tmp+4, 4, value>>16)
+	} else if domain == 16 {
+		p.set(tmp, domain|value<<32)
+		size = 12 // sockaddr_nl with zero padding and groups
 	} else {
 		if value > 108 {
 			return -22
@@ -464,6 +482,9 @@ func (p *page) transfer(t *task, fd, id, domain, kind, ptr, count, flags, name, 
 		r = p.sock(6, id, size, receiveFlags, 0)
 	}
 	if r == -11 {
+		if flags&0x2000 != 0 {
+			return -11
+		}
 		return p.socketWait(t, fd, id, flags, 4)
 	}
 	if r < 0 {
@@ -501,7 +522,31 @@ func (p *page) finishMessage(domain, ptr, count, flags, name, nlen, msg uint64, 
 	}
 	if vector {
 		var length uint64
-		if right == 129 {
+		if domain == 2 && flags&0x2000 != 0 {
+			resultFlags |= 0x2000 // MSG_ERRQUEUE
+			length = control.size
+			if control.addr == 0 || length < 16 {
+				length = 0
+			}
+			if length < 48 {
+				resultFlags |= 8 // MSG_CTRUNC
+			} else {
+				length = 48
+			}
+			if length != 0 {
+				// cmsghdr + sock_extended_err + AF_UNSPEC offender.
+				errno := p.word(size + 8)
+				p.set(0, length)
+				p.set(8, 11<<32)       // SOL_IP, IP_RECVERR
+				p.set(16, errno|1<<32) // SO_EE_ORIGIN_LOCAL
+				p.set(24, 0)
+				p.set(32, 0)
+				p.set(40, 0)
+				if p.copyout(control.addr, 0, length) < 0 {
+					return -14
+				}
+			}
+		} else if right == 129 {
 			resultFlags |= 8 // MSG_CTRUNC
 		} else if right != 0 {
 			length = control.size
@@ -599,8 +644,12 @@ func (p *page) sockOption(id, domain, kind, level, opt, val, length uint64, set 
 		default:
 			return -92
 		}
+	} else if domain == 16 && level == 270 && opt == 12 {
+		key = 10 // NETLINK_GET_STRICT_CHK
 	} else if domain == 2 && level == 6 && opt == 1 {
 		key = 1
+	} else if domain == 2 && kind == 2 && level == 0 && opt == 11 {
+		key = 11 // IP_RECVERR on IPv4 datagram sockets
 	} else if domain == 2 && level == 0 && opt == 2 {
 		key = 3
 	} else {
@@ -613,6 +662,12 @@ func (p *page) sockOption(id, domain, kind, level, opt, val, length uint64, set 
 	if set {
 		if fixed >= 0 {
 			return -92
+		}
+		if key == 11 && length > 0 && length < 4 {
+			if p.copyin(val, 0, 1) < 0 {
+				return -14
+			}
+			return p.sock(16, id, key, uint64(p.get(0)), 0)
 		}
 		if length < size {
 			return -22
@@ -797,6 +852,8 @@ func (p *page) socketIOCTL(t *task, fd, cmd, arg uint64) int64 {
 		if eth {
 			p.set(16, 1|uint64(p.netStat(1))<<16)
 		}
+	case 0x8942: // SIOCGIFTXQLEN: both interfaces submit directly.
+		p.set(16, 0)
 	case 0x8933:
 		if loop {
 			p.set(16, 1)
