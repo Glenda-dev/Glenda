@@ -27,7 +27,7 @@ func (p *page) refresh() int64 {
 	return p.core(18, p[8], p[9], p[10], p[11])
 }
 
-func (p *page) clone(t *task, flags, stack, ptid, tls, ctid uint64) int64 {
+func (p *page) cloneTask(t *task, flags, stack, ptid, tls, ctid uint64, resetHandlers bool) int64 {
 	// The supported thread profile matches musl and Go. Other sharing
 	// combinations cannot silently acquire the full process table.
 	const vfork = 0x4000
@@ -78,7 +78,10 @@ func (p *page) clone(t *task, flags, stack, ptid, tls, ctid uint64) int64 {
 			p[tp] = tls
 		}
 	}
-	r := p.core(13, slot, share, 0, 0)
+	// vfork shares memory until exec or exit but keeps a private fd table.
+	// posix_spawn publishes exec failures to the suspended parent this way.
+	shareVM := (flags & 0x100) >> 8
+	r := p.core(13, slot, shareVM, 0, 0)
 	p[i], p[p.spreg()], p[65], p[tp] = saved, oldSP, oldTLS, oldTP
 	if r < 0 {
 		p.proc(3, slot, 0, 0, 0)
@@ -117,6 +120,9 @@ func (p *page) clone(t *task, flags, stack, ptid, tls, ctid uint64) int64 {
 	}
 	child := &tasks[slot]
 	*child = *t
+	if flags&0x100 != 0 { // CLONE_VM, including vfork
+		child.rseq = rseqState{}
+	}
 	child.usage = accounting{}
 	child.aioWait, child.aioDone = 0, 0
 	child.leader, child.tgid = owner, 0
@@ -129,6 +135,13 @@ func (p *page) clone(t *task, flags, stack, ptid, tls, ctid uint64) int64 {
 		leader := t.shared()
 		child.actions = leader.actions
 		child.mmap, child.brk = leader.mmap, leader.brk
+	}
+	if resetHandlers {
+		for i := 1; i <= 64; i++ {
+			if child.actions[i][0] != 1 {
+				child.actions[i] = [4]uint64{}
+			}
+		}
 	}
 	child.alarm, child.alarmPeriod, child.deadline = 0, 0, 0
 	child.setTid, child.clearTid, child.tid, child.robust = 0, 0, 0, 0
@@ -173,6 +186,7 @@ func (p *page) exit(t *task, status uint64) uint64 {
 	changedIO |= waiting
 	p.proc(4, status, 0, 0, 0)
 	t.parent = 0
+	t.rseq = rseqState{}
 	t.active = false
 	if p[21] == 1 {
 		// Quiesce and release all surviving descendants before checkpoint.
@@ -203,7 +217,7 @@ func (p *page) exit(t *task, status uint64) uint64 {
 func (p *page) schedule() uint64 {
 	p.terminalSignals()
 	p.proc(13, 0, 0, 0, 0)
-	mask, pending, epoch := p[8], p[9], p[12]
+	mask, pending, epoch, adjusted := p[8], p[9], p[12], p[13]
 	for i := uint64(1); i <= 64; i++ {
 		if tasks[i].exiting {
 			mask &^= uint64(1) << (i - 1)
@@ -221,6 +235,14 @@ func (p *page) schedule() uint64 {
 		return 2
 	}
 	current := p[21]
+	// Keep the ordinary round-robin path when all contenders have nice 0.
+	if adjusted&mask != 0 && mask&(mask-1) != 0 {
+		next := p.proc(13, 0, 2, mask, 0)
+		if next < 1 || next > 64 || mask&(1<<(next-1)) == 0 {
+			return ^uint64(4)
+		}
+		mask = uint64(1) << (next - 1)
+	}
 	ranked := mask>>current | mask<<(64-current)
 	pos := p.call(1, 1, ranked, 0, 0, 0)
 	if pos < 1 || pos > 64 {
@@ -240,6 +262,11 @@ func (p *page) schedule() uint64 {
 		p.set(0, p[22])
 		p.copyout(t.setTid, 0, 4)
 		t.setTid = 0
+	}
+	// A timer, blocking call or voluntary yield can all switch threads.
+	// Check the selected context at resume, never a stale slot during idle.
+	if !p.rseqResume(t) {
+		return p.rseqFault(t)
 	}
 	return p.signals(t)
 }
@@ -273,7 +300,10 @@ func (p *page) process(t *task, n, a, b, c, d, e uint64) int64 {
 		}
 		return r
 	case 220:
-		return p.clone(t, a, b, c, d, e)
+		if p[1] == 258 { // LoongArch passes child_tid before tls.
+			d, e = e, d
+		}
+		return p.cloneTask(t, a, b, c, d, e, false)
 	case 221:
 		return p.execveat(t, atCwd, a, b, c, 0)
 	case 281:

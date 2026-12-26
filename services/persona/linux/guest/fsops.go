@@ -224,6 +224,8 @@ func (p *page) fsChange(n, a, b, c, d, e uint64) int64 {
 		mode := c & 07777 &^ p[30]
 		if n == 34 {
 			mode |= 0040000
+		} else if c&0170000 == 0010000 {
+			mode |= 0010000
 		} else {
 			if c&0170000 != 0 && c&0170000 != 0100000 {
 				return -95

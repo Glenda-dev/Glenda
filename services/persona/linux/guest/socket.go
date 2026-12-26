@@ -13,6 +13,21 @@ func (p *page) installSocket(id, flags uint64) int64 {
 	}
 	return fd
 }
+
+// AF_NETLINK port IDs are u32. Bit 32 in the internal port argument carries
+// the checked CAP_NET_ADMIN of the opener or the current sender. Never take
+// that bit from a sockaddr, message flags, or the netlink payload.
+func (t *task) socketPort(domain, port uint64) uint64 {
+	if domain != 16 {
+		return port
+	}
+	port = uint64(uint32(port))
+	if t.euid == 0 && t.capBound&(1<<12) != 0 {
+		port |= 1 << 32
+	}
+	return port
+}
+
 func (p *page) newSocket(domain, kind, protocol, pair, pid uint64, isPair bool) int64 {
 	if domain != 1 && domain != 2 && !(domain == 16 && !isPair) {
 		return -97
@@ -214,7 +229,7 @@ func (p *page) unixAddress(fd, n, create uint64) (uint64, int64) {
 
 func (p *page) socket(t *task, n, a, b, c, d, e, f uint64) int64 {
 	if n == 198 || n == 199 {
-		return p.newSocket(a, b, c, d, p.getpid(t), n == 199)
+		return p.newSocket(a, b, c, d, t.socketPort(a, p.getpid(t)), n == 199)
 	}
 	r := p.files(31, a, 0, 0, 0)
 	if r < 0 {
@@ -346,7 +361,7 @@ func (p *page) socket(t *task, n, a, b, c, d, e, f uint64) int64 {
 
 // Linux 64-bit msghdr uses a 16-byte cmsghdr aligned to 8 bytes.
 // This profile transfers one descriptor per Unix stream control message.
-type socketControl struct{ addr, size, fd uint64 }
+type socketControl struct{ addr, size, fd, pid, ids uint64 }
 
 func (p *page) message(t *task, fd, id, domain, kind, msg, flags uint64, send bool) int64 {
 	if p.copyin(msg, 0, 56) < 0 {
@@ -355,25 +370,45 @@ func (p *page) message(t *task, fd, id, domain, kind, msg, flags uint64, send bo
 	name, nlen, vec, nvec := p.word(0), uint64(uint32(p.word(8))), p.word(16), p.word(24)
 	control := socketControl{addr: p.word(32), size: p.word(40)}
 	if send && control.size != 0 {
-		if domain != 1 || kind != 1 || name != 0 && nlen != 0 {
+		if domain != 1 {
 			return -95
 		}
-		if control.size < 20 {
-			return -22
+		if control.size >= 28 && control.size <= 32 {
+			if p.copyin(control.addr, 0, 28) < 0 {
+				return -14
+			}
+			if p.word(8) != 1|2<<32 {
+				return -95
+			}
+			if p.word(0) != 28 {
+				return -22
+			}
+			if p.word(16) != p.getpid(t)|t.uid<<32 || uint64(uint32(p.word(24))) != t.gid {
+				return -1
+			}
+			// Never forward untrusted control bytes as credentials.
+			control.size = 0
+		} else {
+			if kind != 1 || name != 0 && nlen != 0 {
+				return -95
+			}
+			if control.size < 20 {
+				return -22
+			}
+			if control.size > 24 {
+				return -95
+			}
+			if p.copyin(control.addr, 0, 20) < 0 {
+				return -14
+			}
+			if p.word(0) != 20 {
+				return -22
+			}
+			if p.word(8) != 1|1<<32 {
+				return -95
+			}
+			control.fd = uint64(uint32(p.word(16)))
 		}
-		if control.size > 24 {
-			return -95
-		}
-		if p.copyin(control.addr, 0, 20) < 0 {
-			return -14
-		}
-		if p.word(0) != 20 {
-			return -22
-		}
-		if p.word(8) != 1|1<<32 {
-			return -95
-		}
-		control.fd = uint64(uint32(p.word(16)))
 	}
 	if nvec > 1024 {
 		return -90
@@ -449,7 +484,10 @@ func (p *page) transfer(t *task, fd, id, domain, kind, ptr, count, flags, name, 
 		} else if domain == 1 && kind == 1 && destination == 0 {
 			r = p.files(58, fd, size, flags, 0)
 		} else {
-			r = p.sock(5, id, size, destination, flags)
+			if domain == 1 {
+				p[18] = p.getpid(t)
+			}
+			r = p.sock(5, id, size, t.socketPort(domain, destination), flags)
 		}
 		if r == -32 && flags&0x4000 == 0 {
 			p.proc(11, p[22], 13, 0, 0)
@@ -468,7 +506,9 @@ func (p *page) transfer(t *task, fd, id, domain, kind, ptr, count, flags, name, 
 	if domain == 1 && kind == 1 {
 		options := uint64(0)
 		if vector && control.addr != 0 && control.size >= 20 {
-			options = 1
+			if control.size >= 52 || p.sock(17, id, 12, 0, 0) == 0 {
+				options = 1
+			}
 		}
 		if flags&0x40000000 != 0 {
 			options |= 2
@@ -489,6 +529,9 @@ func (p *page) transfer(t *task, fd, id, domain, kind, ptr, count, flags, name, 
 	}
 	if r < 0 {
 		return r
+	}
+	if domain == 1 && vector {
+		control.pid, control.ids = p[16], p[17]
 	}
 	rc := p.finishMessage(domain, ptr, count, flags, name, nlen, msg, vector, control, right, size, scratch, r)
 	if rc < 0 && right != 0 && right != 129 {
@@ -545,6 +588,11 @@ func (p *page) finishMessage(domain, ptr, count, flags, name, nlen, msg uint64, 
 				if p.copyout(control.addr, 0, length) < 0 {
 					return -14
 				}
+			}
+		} else if control.pid != 0 {
+			length = p.credentialControl(control, right, &resultFlags)
+			if length != 0 && p.copyout(control.addr, 0, length) < 0 {
+				return -14
 			}
 		} else if right == 129 {
 			resultFlags |= 8 // MSG_CTRUNC
@@ -626,6 +674,11 @@ func (p *page) sockOption(id, domain, kind, level, opt, val, length uint64, set 
 			key = 2
 		case 15:
 			key = 9
+		case 16:
+			if domain != 1 {
+				return -92
+			}
+			key = 12 // SO_PASSCRED
 		case 20:
 			key = 4
 		case 21:

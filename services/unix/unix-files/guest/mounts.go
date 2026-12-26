@@ -44,9 +44,14 @@ func (p *page) mount(op, targetLen, typeLen, flags uint64) uint64 {
 			if i == 0 || i == runMount && p.mounted(lockMount) || i == 3 && (p.mounted(4) || p.mounted(6)) {
 				return busy
 			}
+			for j := 1; j < len(opening); j++ {
+				if opening[j].id != 0 && p.inVolume(opening[j].node, node) {
+					return busy
+				}
+			}
 			for j := 1; j < len(objects); j++ {
 				o := &objects[j]
-				if o.refs > 0 && o.kind == socketKind && p.inVolume(o.socketNode, node) {
+				if o.refs > 0 && o.pathNode != 0 && p.inVolume(o.pathNode, node) {
 					return busy
 				}
 				if o.refs > 0 && o.kind != socketKind && o.kind != pipe && p.inVolume(o.inode, node) {

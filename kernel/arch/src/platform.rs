@@ -1,12 +1,14 @@
 //! The selected platform presents one already mapped boot record, a private
 //! stack per CPU and a diagnostic UART alias established by the EFI adapter.
 
+use crate::log_buffer::LogBuffer;
 use crate::{machine, paging::Tables};
 use core::{
     fmt::{self, Write},
     panic::PanicInfo,
     ptr,
 };
+use glenda_boot_options::{Level, Options};
 use glenda_core::cspace::Space;
 use glenda_core::{
     boot::{BootInfo, Entry, MAX_BYTES},
@@ -38,39 +40,101 @@ impl Write for Console {
 }
 
 const LOG_BYTES: usize = 16384;
-struct Diagnostics {
-    bytes: [u8; LOG_BYTES],
-    len: usize,
-}
-impl Write for Diagnostics {
-    fn write_str(&mut self, s: &str) -> fmt::Result {
-        let n = s.len().min(LOG_BYTES - self.len);
-        self.bytes[self.len..self.len + n].copy_from_slice(&s.as_bytes()[..n]);
-        self.len += n;
-        Ok(())
-    }
-}
-static DIAGNOSTICS: Mutex<Diagnostics> = Mutex::new(Diagnostics {
-    bytes: [0; LOG_BYTES],
-    len: 0,
-});
+static DIAGNOSTICS: Mutex<LogBuffer<LOG_BYTES>> = Mutex::new(LogBuffer::new());
+static BOOT_PAGE: Once<[u8; glenda_boot_options::PAGE]> = Once::new();
+static SETTINGS: Once<Options<'static>> = Once::new();
+static CLOCK: Once<(u64, u64)> = Once::new();
 
 pub fn diagnostics(out: &mut [u8], clear: bool) -> u64 {
-    let mut log = DIAGNOSTICS.lock();
-    let n = out.len().min(log.len);
-    out[..n].copy_from_slice(&log.bytes[log.len - n..log.len]);
-    if clear {
-        log.len = 0;
-    }
-    n as u64
+    DIAGNOSTICS.lock().last(out, clear) as u64
 }
 
-pub fn log(args: fmt::Arguments) {
+fn remember(args: fmt::Arguments) {
     if let Some(mut diag) = DIAGNOSTICS.try_lock() {
         let _ = diag.write_fmt(args);
         let _ = diag.write_char('\n');
     }
+}
+
+pub fn log(args: fmt::Arguments) {
+    remember(args);
     trace(args)
+}
+
+pub fn options() -> &'static Options<'static> {
+    SETTINGS
+        .get()
+        .expect("kernel command line before boot validation")
+}
+
+fn read_options(boot: &BootInfo<'_>, va: u64, bytes: u64) -> Result<(), &'static str> {
+    const TRAILER: usize = MAX_BYTES - glenda_boot_options::PAGE;
+    // The GBI1 record ends before the optional trailer. An older loader
+    // may supply a smaller allocation and therefore no trailer at all.
+    let page = BOOT_PAGE.call_once(|| {
+        let mut page = [0; glenda_boot_options::PAGE];
+        if bytes <= TRAILER as u64
+            && boot.memory().any(|r| {
+                r.kind == glenda_core::boot::BOOT_DATA
+                    && r.va == va
+                    && r.flags & 7 == 1
+                    && r.bytes >= MAX_BYTES as u64
+            })
+        {
+            // SAFETY: The verified read-only range covers the complete
+            // page. Snapshot once before changing the translation root.
+            unsafe {
+                ptr::copy_nonoverlapping(
+                    (va as *const u8).add(TRAILER),
+                    page.as_mut_ptr(),
+                    page.len(),
+                )
+            }
+        }
+        page
+    });
+    let options = glenda_boot_options::decode(page)?;
+    SETTINGS.call_once(|| options);
+    CLOCK.call_once(|| (machine::ticks(), boot.clock_hz()));
+    Ok(())
+}
+
+/// Machine-readable startup records remain available through klogctl.
+/// Verbose and audit boots also stream them to the serial terminal.
+pub fn show_details() -> bool {
+    matches!(options().level, Level::Verbose | Level::Audit)
+}
+
+pub fn detail(args: fmt::Arguments) {
+    remember(args);
+    if show_details() {
+        trace(args)
+    }
+}
+
+pub fn elapsed_ticks() -> u64 {
+    machine::ticks().wrapping_sub(CLOCK.get().expect("no boot clock").0)
+}
+
+pub fn status(area: &str, args: fmt::Arguments) {
+    if matches!(options().level, Level::Quiet | Level::Audit) {
+        return;
+    }
+    let &(start, hz) = CLOCK.get().expect("no boot clock");
+    let ms = machine::ticks().saturating_sub(start).saturating_mul(1000) / hz;
+    log(format_args!(
+        "[{:>5}.{:03}] {:<9} {}",
+        ms / 1000,
+        ms % 1000,
+        area,
+        args
+    ));
+}
+
+pub fn debug(area: &str, args: fmt::Arguments) {
+    if options().level == Level::Verbose {
+        status(area, args)
+    }
 }
 
 pub fn trace(args: fmt::Arguments) {
@@ -135,7 +199,46 @@ extern "C" fn glenda_boot(va: u64, bytes: u64, magic: u64, hwid: u64, sp: u64) -
     if boot.first_pc() != BASE + 0x100 || boot.mode() != 1 || !machine::verify(&boot) {
         fail("platform mismatch");
     }
+    read_options(&boot, va, bytes).unwrap_or_else(|e| fail(e));
+    let arch = match machine::MACHINE {
+        62 => "AMD64",
+        183 => "ARM64",
+        243 => "RV64",
+        258 => "LoongArch64",
+        _ => "unknown",
+    };
+    status(
+        "Glenda",
+        format_args!(
+            "{}  |  UEFI  |  {} CPU(s)  |  {} Hz timer",
+            arch,
+            boot.cpu_count(),
+            boot.clock_hz()
+        ),
+    );
     log(format_args!("GLENDA:BOOTINFO"));
+    let available = boot
+        .memory()
+        .filter(|r| r.kind == glenda_core::boot::FREE)
+        .map(|r| r.bytes)
+        .sum::<u64>();
+    status(
+        "Memory",
+        format_args!(
+            "{} MiB available in {} memory regions, 4 KiB pages",
+            available >> 20,
+            boot.memory().count()
+        ),
+    );
+    debug(
+        "Firmware",
+        format_args!(
+            "GBI1 {} bytes, boot CPU {}, {} module records",
+            bytes,
+            hwid,
+            boot.modules().count()
+        ),
+    );
     let mut tables = Tables::new(&boot).unwrap_or_else(|e| fail(e));
     crate::user::prepare(boot, &mut tables).unwrap_or_else(|e| fail(e));
     crate::smp::prepare(boot, &mut tables).unwrap_or_else(|e| fail(e));
@@ -144,6 +247,14 @@ extern "C" fn glenda_boot(va: u64, bytes: u64, magic: u64, hwid: u64, sp: u64) -
         fail("new translation root");
     }
     log(format_args!("GLENDA:ROOT"));
+    debug(
+        "Paging",
+        format_args!(
+            "Activated {}-bit virtual addressing, {} MiB direct map",
+            machine::BITS,
+            tables.mapped >> 20
+        ),
+    );
     log(format_args!(
         "root={:#x} direct_bytes={} cpus={}",
         tables.root,

@@ -36,6 +36,13 @@ func (d volume) validate() uint64 {
 		uint64(d.le(block+8)) != d.table || d.le(block+40) != 0 {
 		return unsupported
 	}
+	// Noncompact volumes have two groups per flex and 256-byte inodes.
+	if d.blocks != blocks && (uint64(d.le(super)) != d.blocks/4 ||
+		d.le(super+32) != 32768 || d.le(super+40) != 8192 || d.le(super+88)&0xffff != 256 ||
+		d.le(super+252)>>16 != 64 || d.le(super+372)&255 != 1 ||
+		uint64(d.le(super+204)>>16) != d.blocks/2048-1) {
+		return unsupported
+	}
 	if d.le(super+1020) != d.checksum() {
 		return corrupt
 	}

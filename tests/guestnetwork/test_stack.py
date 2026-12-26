@@ -30,6 +30,7 @@ def exercise():
 
     assert call(100, 0x563412005452, secrets.randbits(64),
                 c.addressof(c.c_ubyte.from_buffer(memory)), len(memory)) == 0
+    assert call(14, 19) == 0x10049
     loop = (0x7f000001 << 16) | 5000
     dns = (0x0a000203 << 16) | 53
     server, client = call(1, 1), call(1, 1)
@@ -65,6 +66,7 @@ def exercise():
     assert call(6, udp, 1, 34) == 3
     assert call(6, udp, 8) == 3 and loan.raw[:3] == b"udp"
     assert call(15, 0x0a00020f, 24, 0, 0x0a000203) == 0
+    assert call(14, 19) == 0x10049
     assert call(5, other, 3, (0x01010101 << 16) | 53) == -101
     assert call(15, 0x0a00020f, 24, 0x0a000202, 0x0a000203) == 0
     print("Loopback ARP/TCP/UDP, MSG_PEEK, half-close, route removal passed", flush=True)

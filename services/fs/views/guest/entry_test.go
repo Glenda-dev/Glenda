@@ -4,6 +4,7 @@ package guest
 
 import (
 	"bytes"
+	"encoding/binary"
 	"runtime"
 	"testing"
 	"unsafe"
@@ -25,8 +26,22 @@ func TestSnapshots(t *testing.T) {
 	var calls uint64
 	network := uint64(144)
 	pid := uint64(77)
+	named := false
 	HostGate = func(g, h, op, a, b, c, d uint64) uint64 {
 		calls++
+		if h == 0 && op == 20 && a == 11 {
+			for i := 0; i < 16; i++ {
+				buf[i] = byte(255 - i)
+			}
+			buf[6], buf[8] = 0x49, 0xb7
+			return 16
+		}
+		if h == 0 && op == 20 && a == 9 {
+			for j := 0; j < 6; j++ {
+				binary.LittleEndian.PutUint64(buf[8*j:], uint64(j+257))
+			}
+			return 48
+		}
 		if h == 0 && op == 20 && a == 4 {
 			return 2
 		}
@@ -36,13 +51,31 @@ func TestSnapshots(t *testing.T) {
 		if h == 8 && op == 18 && a == 3 {
 			clear(p[7:19])
 			p[8], p[9], p[14] = pid, 5, 1000
+			if named {
+				p[17] = 2
+			}
 			return 2
+		}
+		if h == 8 && op == 26 && a == 3 && b == pid && named {
+			clear(p[7:19])
+			p[8], p[9] = 0x6867666564636261, 0x6f6e6d6c6b6a69
+			return 0
 		}
 		t.Fatalf("unexpected grant %d/%d/%d", h, op, a)
 		return invalid
 	}
 	defer func() { HostGate = nil }()
-	for _, arch := range []uint64{62, 183, 243} {
+	if invoke(viewsRead, procBootID, 0, 8192, 0) != 37 || string(buf[:37]) != "fffefdfc-fbfa-49f8-b7f6-f5f4f3f2f1f0\n" {
+		t.Fatal("boot ID", string(buf[:37]))
+	}
+	if invoke(viewsRead, procBootID, 8, 5, 0) != 5 || string(buf[:5]) != "-fbfa" {
+		t.Fatal("boot ID slice")
+	}
+	nstat := invoke(viewsRead, procStat, 0, 8192, 0)
+	if int64(nstat) < 0 || string(buf[:nstat]) != "cpu  257 0 258 259 0 0 0 0 0 0\ncpu0 257 0 258 259 0 0 0 0 0 0\nintr 260\nctxt 261\nbtime 262\n" {
+		t.Fatal("processor accounting", nstat)
+	}
+	for _, arch := range []uint64{62, 183, 243, 258} {
 		p[1] = arch
 		n := invoke(viewsRead, procCPU, 0, 8192, 0)
 		if n > 8192 || bytes.Count(buf[:n], []byte("processor")) != 2 || bytes.Contains(buf[:n], []byte("riscv64")) != (arch == 243) || bytes.Contains(buf[:n], []byte("x86_64")) != (arch == 62) {
@@ -70,6 +103,21 @@ func TestSnapshots(t *testing.T) {
 	if n > 8192 || !bytes.Contains(buf[:n], []byte("Name:\tshell\nState:\tT (stopped)")) {
 		t.Fatal("status", n)
 	}
+	p[18] = pid
+	if invoke(viewsRead, procTaskComm|3<<16, 0, 8192, 5) != 6 || string(buf[:6]) != "shell\n" {
+		t.Fatal("exec comm")
+	}
+	named = true
+	p[18] = pid
+	if invoke(viewsRead, procTaskComm|3<<16, 7, 9, 5) != 9 || string(buf[:9]) != "hijklmno\n" {
+		t.Fatal("renamed partial comm")
+	}
+	p[18] = pid
+	n = invoke(viewsRead, procTaskStat|3<<16, 0, 8192, 5)
+	if n > 8192 || !bytes.HasPrefix(buf[:n], []byte("77 (abcdefghijklmno) T 5 ")) {
+		t.Fatal("renaming corrupted process snapshot")
+	}
+	named = false
 	p[18] = pid
 	pid++
 	if invoke(viewsRead, procTaskEnv|3<<16, 0, 8192, 10) != noEntry {

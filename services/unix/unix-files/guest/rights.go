@@ -19,7 +19,7 @@ var streamRights [64]rightQueue
 func (q *rightQueue) discard(p *page) uint64 {
 	for q.count != 0 {
 		item := &q.items[q.count-1]
-		if rc := objects[item.index].release(p); int64(rc) < 0 {
+		if rc := release(p, item.index); int64(rc) < 0 {
 			return rc
 		}
 		q.count--
@@ -129,9 +129,11 @@ func (o *description) receiveRight(p *page, t *task, count, flags, options uint6
 		} else {
 			result = limit + 1
 			if !peek {
-				if rc := objects[first.index].release(p); int64(rc) < 0 {
+				pid, ids := p[16], p[17]
+				if rc := release(p, first.index); int64(rc) < 0 {
 					return rc
 				}
+				p[16], p[17] = pid, ids
 			}
 		}
 		if !peek {

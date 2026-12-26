@@ -11,6 +11,7 @@ glenda-core = { path = "../core" }
 native-bench = []
 
 [target.'cfg(target_os = "none")'.dependencies]
+glenda-boot-options = { path = "../../boot/options" }
 glenda-core = { path = "../core" }
 spin = { version = "0.9.9", default-features = false, features = ["once", "spin_mutex"] }
 glenda-module = { path = "../../runtime/module" }

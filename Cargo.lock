@@ -403,6 +403,7 @@ version = "0.1.0"
 dependencies = [
  "arm-gic",
  "arm-sysregs",
+ "glenda-boot-options",
  "glenda-core",
  "glenda-go-runtime",
  "glenda-module",
@@ -411,6 +412,10 @@ dependencies = [
  "sha2",
  "spin",
 ]
+
+[[package]]
+name = "glenda-boot-options"
+version = "0.1.0"
 
 [[package]]
 name = "glenda-build"
@@ -422,6 +427,7 @@ dependencies = [
  "ed25519-dalek",
  "elf",
  "getrandom",
+ "glenda-boot-options",
  "glenda-idl",
  "glenda-module",
  "heck",
@@ -474,6 +480,7 @@ dependencies = [
  "bytemuck",
  "elf",
  "fdt",
+ "glenda-boot-options",
  "hex",
  "r-efi",
  "serde",

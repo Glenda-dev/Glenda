@@ -14,6 +14,7 @@ const (
 	dirty       = ^uint64(116)
 	regular     = 0x8000
 	socketNode  = 0xc000
+	fifoNode    = 0x1000
 	directory   = 0x4000
 	symlink     = 0xa000
 	block       = 4096
@@ -119,7 +120,8 @@ func dispatch(op uint64, p *[512]uint64, d region, length uint64, b region, capa
 		checkedMount = 0
 		nextLeaf = 0
 	}
-	if length != blocks*block && length != 4<<30 && length != 6<<30 && length != 8<<30 {
+	if length != blocks*block && length != 512<<20 && length != 1<<30 && length != 2<<30 &&
+		length != 4<<30 && length != 6<<30 && length != 8<<30 {
 		return invalid
 	}
 	d.units = length / block

@@ -30,6 +30,63 @@ impl<'fw> Boot<'fw> {
         Ok(Self { services, image })
     }
 
+    /// A graphical boot manager may store binary private data here. Only
+    /// consume a NUL-terminated UTF-16 command line with printable ASCII.
+    pub fn load_options(&self, out: &mut [u8; glenda_boot_options::MAX + 1]) -> Result<usize> {
+        let mut guid = loaded_image::PROTOCOL_GUID;
+        let mut loaded = ptr::null_mut();
+        // SAFETY: UEFI owns this protocol and its associated LoadOptions
+        // bytes until the application exits boot services. Byte reads avoid
+        // assuming an alignment for that opaque optional data.
+        let bytes = unsafe {
+            if (self.services.handle_protocol)(self.image, &mut guid, &mut loaded).is_error()
+                || loaded.is_null()
+            {
+                return Err("no loaded image protocol");
+            }
+            let image = &*loaded.cast::<loaded_image::Protocol>();
+            let len = image.load_options_size as usize;
+            if image.load_options.is_null() || len < 2 || !len.is_multiple_of(2) {
+                return Ok(0);
+            }
+            if len > 4096 {
+                return Err("oversized EFI load options");
+            }
+            slice::from_raw_parts(image.load_options.cast::<u8>(), len)
+        };
+        if !bytes.ends_with(&[0, 0]) {
+            return Ok(0);
+        }
+        let mut n = 0;
+        for pair in bytes[..bytes.len() - 2].chunks_exact(2) {
+            if pair[1] != 0 || !(0x20..=0x7e).contains(&pair[0]) {
+                return Ok(0);
+            }
+            if n >= out.len() {
+                return Err("oversized EFI command line");
+            }
+            out[n] = pair[0];
+            n += 1;
+        }
+        // An EFI shell includes argv[0] in the optional string.
+        let line = core::str::from_utf8(&out[..n]).map_err(|_| "EFI options")?;
+        let skip = line
+            .split_ascii_whitespace()
+            .next()
+            .filter(|p| {
+                p.as_bytes()
+                    .last_chunk::<4>()
+                    .is_some_and(|x| x.eq_ignore_ascii_case(b".efi"))
+            })
+            .map_or(0, |p| {
+                n - line[line.find(p).unwrap_or(0) + p.len()..]
+                    .trim_start()
+                    .len()
+            });
+        out.copy_within(skip..n, 0);
+        Ok(n - skip)
+    }
+
     pub fn nonce(&self) -> Result<u64> {
         let mut count = 0;
         // SAFETY: Firmware writes a single u64 into a local output slot.

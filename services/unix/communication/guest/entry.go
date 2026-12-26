@@ -17,9 +17,10 @@ const (
 )
 
 type stream struct {
-	generation, head, used uint64
-	data                   [capacity]byte
-	reader, writer         bool
+	generation, head, used  uint64
+	data                    [capacity]byte
+	reader, writer          uint64
+	node, readSeq, writeSeq uint64
 }
 
 var streams [128]stream
@@ -29,12 +30,13 @@ func address(a uint64) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer
 func allocate() uint64 {
 	for i := 0; i < len(streams); i++ {
 		s := &streams[i]
-		if s.reader || s.writer || s.generation == 1<<56-1 {
+		if s.reader != 0 || s.writer != 0 || s.generation == 1<<56-1 {
 			continue
 		}
 		s.generation++
 		s.head, s.used = 0, 0
-		s.reader, s.writer = true, true
+		s.reader, s.writer = 1, 1
+		s.node, s.readSeq, s.writeSeq = 0, 0, 0
 		return s.generation<<7 | uint64(i)
 	}
 	return tableFull
@@ -66,13 +68,13 @@ func (s *stream) transfer(b *[4 << 20]byte, pos, count uint64, write bool) {
 	}
 }
 func (s *stream) peek(b *[4 << 20]byte, count uint64) uint64 {
-	if !s.reader {
+	if s.reader == 0 {
 		return badFD
 	}
 	if count == 0 {
 		return 0
 	}
-	if s.used == 0 && s.writer {
+	if s.used == 0 && s.writer != 0 {
 		return again
 	}
 	if count > s.used {
@@ -83,7 +85,7 @@ func (s *stream) peek(b *[4 << 20]byte, count uint64) uint64 {
 }
 
 func (s *stream) consume(count uint64) uint64 {
-	if !s.reader {
+	if s.reader == 0 {
 		return badFD
 	}
 	if count > s.used {
@@ -102,13 +104,13 @@ func (s *stream) read(b *[4 << 20]byte, count uint64) uint64 {
 	return s.consume(got)
 }
 func (s *stream) write(b *[4 << 20]byte, count uint64) uint64 {
-	if !s.writer {
+	if s.writer == 0 {
 		return badFD
 	}
 	if count == 0 {
 		return 0
 	}
-	if !s.reader {
+	if s.reader == 0 {
 		return broken
 	}
 	if space := capacity - s.used; count > space {
@@ -129,14 +131,14 @@ func (s *stream) poll(side, events uint64) uint64 {
 		if s.used != 0 {
 			mask = events & 0x41
 		}
-		if !s.writer {
+		if s.writer == 0 {
 			mask |= 0x10
 		}
 	} else {
 		if s.used < capacity {
 			mask = events & 0x104
 		}
-		if !s.reader {
+		if s.reader == 0 {
 			mask |= 8
 		}
 	}
@@ -160,8 +162,11 @@ func Entry(op, arg uint64) uint64 {
 		return allocate()
 	}
 	id, b := p[4], p[5]
+	if op == 9 {
+		return openFIFO(p, id, b, p[6])
+	}
 	s := &streams[id&127]
-	if id>>7 != s.generation || (!s.reader && !s.writer) {
+	if id>>7 != s.generation || (s.reader == 0 && s.writer == 0) {
 		return badFD
 	}
 	switch op {
@@ -178,20 +183,29 @@ func Entry(op, arg uint64) uint64 {
 		}
 		return s.write(data, b)
 	case 4, 5:
-		if b > 1 || b == 0 && !s.reader || b == 1 && !s.writer {
+		if b > 2 || b == 2 && (s.node == 0 || op == 5) || b != 1 && s.reader == 0 || b != 0 && s.writer == 0 {
 			return badFD
 		}
 		if op == 5 {
 			return s.poll(b, p[6])
 		}
-		if b == 0 {
-			s.reader = false
-		} else {
-			s.writer = false
+		if b != 1 {
+			s.reader--
+		}
+		if b != 0 {
+			s.writer--
 		}
 		return 0
 	case 6:
 		return s.used
+	case 10:
+		if s.node == 0 || b > 1 {
+			return invalid
+		}
+		if b == 0 && s.writeSeq != p[6] || b == 1 && s.readSeq != p[6] {
+			return 1
+		}
+		return 0
 	// UnixFiles is the only caller. It serializes peek and consume within
 	// one entry; neither operation retains a pointer to the loan.
 	case 8:

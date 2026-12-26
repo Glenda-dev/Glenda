@@ -6,7 +6,7 @@ const M: u64 = 1 << 20;
 const G: u64 = 1 << 30;
 const ALIGN: u64 = 2 * M;
 pub const SMALL: u64 = 256 * M;
-pub const LARGE_VOLUMES: [u64; 3] = [4 * G, 6 * G, 8 * G];
+pub const LARGE_VOLUMES: [u64; 6] = [512 * M, G, 2 * G, 4 * G, 6 * G, 8 * G];
 pub const LARGE_META: u64 = 32 * M;
 pub const ALLOCATOR: u64 = 0xffff_ffe0_0000_0000;
 const _: () = assert!(ALLOCATOR >= 0xffff_ffc0_0000_0000);
@@ -76,14 +76,17 @@ impl Layout {
         })
     }
 
-    /// A small grant skips the early MMIO size hint. When the negotiated
+    /// A short grant cannot fund the hinted volume. When the negotiated
     /// capacity is valid but cannot fit, report the grant shortage during
     /// normal device teardown. Never start I/O on a mismatched volume.
     pub fn check_capacity(&self, grant: u64, reported: i64) -> Result<(), &'static str> {
         if reported == self.volume as i64 {
             return Ok(());
         }
-        if grant < LARGE_VOLUMES[0] && LARGE_VOLUMES.contains(&(reported as u64)) {
+        if self.volume == SMALL
+            && LARGE_VOLUMES.contains(&(reported as u64))
+            && Self::new(self.start, grant, reported as u64).is_err()
+        {
             return Err("resident arena capacity");
         }
         Err("root device capacity")
@@ -111,12 +114,16 @@ mod tests {
         let layout = Layout::new(G, 2 * G, SMALL).unwrap();
         assert_eq!(layout.check_capacity(2 * G, SMALL as i64), Ok(()));
         for size in LARGE_VOLUMES {
+            let minimum = size + 832 * M;
+            assert_eq!(Layout::new(G, minimum, size).unwrap().user(), 512 * M);
+            assert!(Layout::new(G + 4096, minimum, size).is_err());
+            assert!(Layout::new(G + 4096, minimum + ALIGN, size).is_ok());
             assert_eq!(
-                layout.check_capacity(2 * G, size as i64),
+                layout.check_capacity(minimum - 1, size as i64),
                 Err("resident arena capacity")
             );
             assert_eq!(
-                layout.check_capacity(12 * G, size as i64),
+                layout.check_capacity(minimum, size as i64),
                 Err("root device capacity")
             );
         }
@@ -150,7 +157,7 @@ mod tests {
 
     #[test]
     fn wide_dma_and_aliases() {
-        for root in [4 * G, 6 * G, 8 * G] {
+        for root in LARGE_VOLUMES {
             for base in [G + 4096, 4 * G, 8 * G] {
                 let p = Layout::new(base, root + 4 * G, root).unwrap();
                 assert_eq!(p.volume, root);
@@ -168,6 +175,8 @@ mod tests {
         assert_eq!(Layout::new(G, 20 * G, 8 * G).unwrap().user(), 8 * G);
         for (base, bytes, volume) in [
             (G, G, 8 * G),
+            (0, 16 * G, 768 * M),
+            (0, 16 * G, 3 * G),
             (0, 16 * G, 5 * G),
             (u64::MAX, 1, SMALL),
             (1 << 48, G, SMALL),

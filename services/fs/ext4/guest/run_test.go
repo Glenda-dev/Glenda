@@ -234,3 +234,21 @@ func BenchmarkAllocateWriteTruncate(b *testing.B) {
 		})
 	}
 }
+
+func TestMidVolumeReservations(t *testing.T) {
+	for _, p := range []struct{ units, table, journal uint64 }{
+		{1 << 17, 69, 32833},
+		{1 << 18, 133, 163969},
+		{2 << 18, 261, 295169},
+	} {
+		d := region{units: p.units}
+		// Two 512-block inode tables follow the four bitmap blocks.
+		first := p.table + 1024
+		if d.dataRange(first-1, 1) || !d.dataRange(first, 1) ||
+			d.dataRange(p.journal, 1) || d.dataRange(p.journal+4095, 2) ||
+			!d.dataRange(p.journal+4096, 1) ||
+			!d.dataRange(p.units-1, 1) || d.dataRange(p.units-1, 2) {
+			t.Fatalf("incorrect reservations for %d blocks", p.units)
+		}
+	}
+}

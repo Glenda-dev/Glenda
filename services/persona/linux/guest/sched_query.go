@@ -42,12 +42,17 @@ func (p *page) schedAttr(pid int32, dest uint64, size, flags uint32) int64 {
 	if slot := p.visibleTask(pid); slot < 0 {
 		return slot
 	}
+	raw := p.proc(24, 0, 0, uint64(pid), 0)
+	if raw < 0 {
+		return raw
+	}
 	length := uint64(size)
 	if length > 56 {
 		length = 56
 	}
 	p.zero(uint64(size))
-	p.set(0, length) // size, SCHED_OTHER
+	p.set(0, length)                  // size, SCHED_OTHER
+	p.set(16, uint64(uint32(20-raw))) // sched_nice, sched_priority=0
 	p.set(24, schedIntervalNS)
 	p.set(48, 1024<<32) // unrestricted utilization range [0,1024]
 	return p.copyout(dest, 0, uint64(size))

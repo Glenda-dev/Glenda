@@ -29,7 +29,7 @@ func (d region) orphanLeaf(num, i uint64) uint64 {
 		return dirty
 	}
 	kind := d.short(i) & 0xf000
-	if kind == socketNode {
+	if kind == socketNode || kind == fifoNode {
 		if d.word(i+32)&0x80000 != 0 || d.word(i+28) != 0 || d.short(i+116) != 0 {
 			return dirty
 		}

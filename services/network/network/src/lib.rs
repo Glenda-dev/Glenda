@@ -605,6 +605,15 @@ impl Stack {
             11 => self.dev.local,
             12 => 1500,
             13 => self.dev.requests,
+            // The local queue is always attached. Report it up only while
+            // the actual stack contains the exact IPv4 loopback prefix.
+            19 => {
+                if self.iface.ip_addrs().contains(&IpCidr::new(ip(LOCAL), 8)) {
+                    0x10049 // LOWER_UP | RUNNING | LOOPBACK | UP
+                } else {
+                    0x8 // LOOPBACK
+                }
+            }
             _ => return Err(-22),
         })
     }

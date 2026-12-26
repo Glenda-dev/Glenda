@@ -229,7 +229,7 @@ fn merges_coalesced_firmware_ranges_and_preserves_handoff_ownership() {
     let blob = payload(&[243]);
     let image = Image::parse(&blob, 243).unwrap();
     let platform = Platform {
-        pci: [None; 2],
+        pci: Default::default(),
         local_apic: None,
         isa: Isa::Riscv64,
         cpus: [13, 4].into_iter().collect(),
@@ -296,7 +296,7 @@ fn hands_off_read_only_modules_with_distinct_padded_names() {
     let blob = payload(&[183]);
     let image = Image::parse(&blob, 183).unwrap();
     let platform = Platform {
-        pci: [None; 2],
+        pci: Default::default(),
         local_apic: None,
         isa: Isa::Arm64,
         cpus: [0].into_iter().collect(),
@@ -475,7 +475,7 @@ fn sipi_workspace_is_low_exclusive_and_never_a_free_grant() {
     let blob = payload(&[62]);
     let image = Image::parse(&blob, 62).unwrap();
     let platform = Platform {
-        pci: [None; 2],
+        pci: Default::default(),
         local_apic: Some(0xfee0_0000),
         isa: Isa::X86_64,
         cpus: [9, 27].into_iter().collect(),

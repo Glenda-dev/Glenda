@@ -62,8 +62,9 @@ func (n *name) equal(other *name) bool {
 }
 
 type packet struct {
-	from name
-	size uint64
+	sender credential
+	from   name
+	size   uint64
 }
 type credential struct{ pid, uid, gid uint64 }
 type socket struct {
@@ -71,7 +72,7 @@ type socket struct {
 	id, domain, kind, net, peer, shutdown uint64
 	local, remote                         name
 	port, suggested                       uint64 // NETLINK_ROUTE port IDs
-	bound, awaitingAccept                 bool
+	bound, awaitingAccept, routeAdmin     bool
 	backlog, first, total                 uint64
 	pending                               [8]uint64
 	head, used, index, count              uint64
@@ -126,7 +127,7 @@ func (s *socket) connect(n *name, caller credential) int64 {
 	}
 	dst := lookup(n)
 	if dst == nil {
-		if n.inode != 0 {
+		if n.inode != 0 || n.n != 0 && n.data[0] == 0 {
 			return -111
 		}
 		return -2
@@ -166,7 +167,7 @@ func (s *socket) connect(n *name, caller credential) int64 {
 	return 0
 }
 
-func (s *socket) send(buf loan, n, path, flags uint64) int64 {
+func (s *socket) send(buf loan, n, path, flags uint64, sender credential) int64 {
 	if flags & ^uint64(0x40|0x4000|0x8000) != 0 {
 		return -95
 	}
@@ -223,6 +224,7 @@ func (s *socket) send(buf loan, n, path, flags uint64) int64 {
 			return again
 		}
 		msg := &dst.packets[(dst.index+dst.count)%16]
+		msg.sender = sender
 		msg.from = s.local
 		msg.size = n
 		dst.count++
@@ -232,6 +234,20 @@ func (s *socket) send(buf loan, n, path, flags uint64) int64 {
 		}
 		if n > free {
 			n = free
+		}
+		if n != 0 && dst.passCred() {
+			// Stream credentials change only at sender boundaries. Reuse the
+			// packet metadata ring without imposing record semantics on reads.
+			tail := &dst.packets[(dst.index+dst.count+15)%16]
+			if dst.count == 0 || tail.sender.pid != sender.pid || tail.sender.uid != sender.uid || tail.sender.gid != sender.gid {
+				if dst.count == 16 {
+					return again
+				}
+				tail = &dst.packets[(dst.index+dst.count)%16]
+				tail.sender, tail.size = sender, 0
+				dst.count++
+			}
+			tail.size += n
 		}
 	}
 	for i := uint64(0); i < n; i++ {
@@ -276,6 +292,9 @@ func (s *socket) recv(buf loan, n, flags, cap uint64) int64 {
 		}
 		return again
 	}
+	if s.kind == 1 && s.count != 0 {
+		count = s.packets[s.index].size
+	}
 	if cap-n-8 >= from.n {
 		buf.store(n, from.n)
 		from.write(buf, n+8)
@@ -289,6 +308,14 @@ func (s *socket) recv(buf loan, n, flags, cap uint64) int64 {
 	}
 	if flags&2 == 0 {
 		drop := copied
+		if s.kind == 1 && s.count != 0 {
+			m := &s.packets[s.index]
+			m.size -= copied
+			if m.size == 0 {
+				s.index = (s.index + 1) % 16
+				s.count--
+			}
+		}
 		if s.kind != 1 {
 			drop = count
 			s.index = (s.index + 1) % 16
@@ -329,7 +356,7 @@ func (s *socket) poll(mask uint64) int64 {
 	return int64(ready & (mask | 24))
 }
 
-func (s *socket) unix(op, b, c, d uint64, buf loan, cap uint64, caller credential) int64 {
+func (s *socket) unix(p *page, op, b, c, d uint64, buf loan, cap uint64, caller credential) int64 {
 	switch op {
 	case 2:
 		for s.total != 0 {
@@ -350,6 +377,9 @@ func (s *socket) unix(op, b, c, d uint64, buf loan, cap uint64, caller credentia
 		path.load(buf, 0, b)
 		path.inode = c
 		if op == 4 {
+			if s.passCred() && !s.bound {
+				s.autobind()
+			}
 			return s.connect(&path, caller)
 		}
 		if s.bound || path.n == 0 {
@@ -365,10 +395,19 @@ func (s *socket) unix(op, b, c, d uint64, buf loan, cap uint64, caller credentia
 		if b > cap || c>>63 == 0 && (c > 108 || c > cap-b) {
 			return -14
 		}
-		return s.send(buf, b, c, d)
+		if s.kind == 2 && s.passCred() && !s.bound {
+			s.autobind()
+		}
+		return s.send(buf, b, c, d, credential{p[18], p[26], p[27]})
 	case 6:
 		if b > cap-8 {
 			return -14
+		}
+		// Operation 6 returns the sender in existing metadata slots.
+		p[16], p[17] = 0, 0
+		if s.passCred() && s.count != 0 && s.shutdown&1 == 0 {
+			sender := s.packets[s.index].sender
+			p[16], p[17] = sender.pid, sender.uid|sender.gid<<32
 		}
 		return s.recv(buf, b, c, cap)
 	case 7:
@@ -441,7 +480,7 @@ func (s *socket) unix(op, b, c, d uint64, buf loan, cap uint64, caller credentia
 		}
 		return int64(peer.id | peer.used<<32)
 	case 18:
-		if s.count != 0 {
+		if s.kind != 1 && s.count != 0 {
 			return int64(s.packets[s.index].size)
 		}
 		return int64(s.used)
@@ -533,6 +572,7 @@ func (p *page) dispatch(op uint64, buf loan) int64 {
 		}
 		if a == routeDomain {
 			s.suggested = uint64(uint32(c))
+			s.routeAdmin = p[28] == 0 && c>>32 == 1
 		}
 		if a == 2 {
 			r := p.net(1, b, 0, 0, 0)
@@ -555,6 +595,15 @@ func (p *page) dispatch(op uint64, buf loan) int64 {
 	}
 	udp := s.domain == 2 && s.kind == 2
 	if (op == 16 || op == 17) && b >= 4 && b < 16 {
+		if b == passCredentials {
+			if s.domain != 1 {
+				return -92
+			}
+			if op == 16 {
+				s.setPassCred(c != 0)
+				return 0
+			}
+		}
 		if b == receiveErrors {
 			if !udp {
 				return -92
@@ -576,7 +625,7 @@ func (p *page) dispatch(op uint64, buf loan) int64 {
 		if op == 11 {
 			pid = c
 		}
-		return s.unix(op, b, c, d, buf, p[3], credential{pid, p[28], p[29]})
+		return s.unix(p, op, b, c, d, buf, p[3], credential{pid, p[28], p[29]})
 	}
 	if s.domain == routeDomain {
 		return p.route(s, op, b, c, d, buf)

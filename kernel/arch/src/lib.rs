@@ -7,6 +7,8 @@
 mod carrier;
 #[cfg(target_os = "none")]
 mod leaf;
+#[cfg(target_os = "none")]
+mod log_buffer;
 #[cfg(all(target_os = "none", target_arch = "loongarch64"))]
 #[path = "loongarch64.rs"]
 mod machine;

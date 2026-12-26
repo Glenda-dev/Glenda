@@ -14,6 +14,9 @@ func (o *description) stat(p *page) uint64 {
 		return 0
 	}
 	if o.kind == pipe {
+		if o.pathNode != 0 {
+			return p.fs(4, o.pathNode, 0, 0, 0)
+		}
 		p.synthetic(0)
 		p[8], p[9] = o.inode, 0010600
 		return 0

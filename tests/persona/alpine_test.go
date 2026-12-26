@@ -177,9 +177,15 @@ func checkStack(t *testing.T, l linux.Launch, p *linux.Plan) {
 	if pop() != uint64(len(l.Args)) {
 		t.Fatal("argc")
 	}
+	var end uint64
 	for _, group := range [][]string{l.Args, l.Env} {
 		for _, s := range group {
-			if !bytes.HasPrefix(at(pop()), []byte(s+"\x00")) {
+			start := pop()
+			if end != 0 && start != end {
+				t.Fatal("argv/envp not contiguous in ascending order")
+			}
+			end = start + uint64(len(s)+1)
+			if !bytes.HasPrefix(at(start), []byte(s+"\x00")) {
 				t.Fatal("startup string")
 			}
 		}
@@ -201,12 +207,12 @@ func checkStack(t *testing.T, l linux.Launch, p *linux.Plan) {
 		}
 		aux[k] = v
 	}
-	for k, want := range map[uint64]uint64{3: p.Program.PHDR, 4: 56, 5: p.Program.PHNum, 6: 4096, 7: p.Loader.Base, 8: 0, 9: p.Program.Entry, 11: 42, 12: 43, 13: 44, 14: 45, 16: 1, 17: 100, 23: 1, 26: 2} {
+	for k, want := range map[uint64]uint64{3: p.Program.PHDR, 4: 56, 5: p.Program.PHNum, 6: 4096, 7: p.Loader.Base, 8: 0, 9: p.Program.Entry, 11: 42, 12: 43, 13: 44, 14: 45, 16: 1, 17: 100, 23: 1, 26: 2, 27: 28, 28: 32} {
 		if got, ok := aux[k]; !ok || got != want {
 			t.Fatalf("auxv %d got %d want %d", k, got, want)
 		}
 	}
-	if len(aux) != 17 || !bytes.HasPrefix(at(aux[25]), l.Random[:]) || !bytes.HasPrefix(at(aux[31]), []byte(l.ExecName+"\x00")) {
+	if len(aux) != 19 || !bytes.HasPrefix(at(aux[25]), l.Random[:]) || !bytes.HasPrefix(at(aux[31]), []byte(l.ExecName+"\x00")) {
 		t.Fatal("auxv pointers")
 	}
 }

@@ -71,6 +71,12 @@ func TestAlpine(t *testing.T) {
 				if uint64(sp) != want.SP || !bytes.Equal(stack, want.Stack.Data) {
 					t.Fatalf("stack %s got %#x want %#x", path, sp, want.SP)
 				}
+				// Test the raw stack independently of the other builder.
+				first := binary.LittleEndian.Uint64(stack[uint64(sp)-want.Stack.Address+8:])
+				if first < want.Stack.Address || first+uint64(len(blob)) > l.StackTop ||
+					!bytes.HasPrefix(stack[first-want.Stack.Address:], blob) {
+					t.Fatal("process title area does not contain argv followed by envp")
+				}
 				for _, bad := range []string{"relative", "/../", "//", "/./", "/a\x00"} {
 					mod := bytes.Clone(data)
 					copy(mod[main.InterpOffset:], bad)

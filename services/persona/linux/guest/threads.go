@@ -68,6 +68,7 @@ func (p *page) exitOne(t *task, status uint64) uint64 {
 		if p.proc(22, 3, 0, 0, 0) < 0 {
 			return ^uint64(4)
 		}
+		t.rseq = rseqState{}
 		t.exiting, t.exitCode = true, status
 		return p.schedule()
 	}

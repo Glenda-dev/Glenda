@@ -42,7 +42,7 @@ func (t *task) socketPath(p *page, o *description, n, create uint64) uint64 {
 		}
 		return node
 	}
-	if o.socketNode != 0 {
+	if o.pathNode != 0 {
 		return invalid
 	}
 	if p.data()[n-1] == '/' {
@@ -80,7 +80,7 @@ func (t *task) socketPath(p *page, o *description, n, create uint64) uint64 {
 		p.fs(9, dir, 0, length, 0)
 		return rc
 	}
-	o.socketNode = node
+	o.pathNode = node
 	if isBound(node) {
 		node &^= bound
 	}

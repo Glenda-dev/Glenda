@@ -36,6 +36,12 @@ func TestAsyncRoles(t *testing.T) {
 		if (policy(8, consumer)&(1<<22) != 0) != (consumer == 16) {
 			t.Fatal("parent death signal authority", consumer)
 		}
+		if (policy(8, consumer)&(1<<25) != 0) != (consumer == 16) || (policy(8, consumer)&(1<<26) != 0) != (consumer == 24) {
+			t.Fatal("process name authority", consumer)
+		}
+		if (policy(8, consumer)&(1<<24) != 0) != (consumer == 16) {
+			t.Fatal("nice adjustment authority", consumer)
+		}
 		if (policy(8, consumer)&(1<<23) != 0) != (consumer == 16) {
 			t.Fatal("dump policy authority", consumer)
 		}
@@ -51,7 +57,7 @@ func TestAsyncRoles(t *testing.T) {
 		if (policy(9, consumer)&(1<<62) != 0) != (consumer == 16) {
 			t.Fatal("transfer authority", consumer)
 		}
-		if got := policy(11, consumer); consumer == 9 && got != through(8) || consumer != 9 && got != 0 {
+		if got := policy(11, consumer); consumer == 9 && got != through(10) || consumer != 9 && got != 0 {
 			t.Fatal("pipe authority", consumer, got)
 		}
 		if (policy(9, consumer)&(1<<58) != 0) != (consumer == 16) {

@@ -1,10 +1,12 @@
-// Read-only NETLINK_ROUTE requests share the ordinary socket table, poll
+// NETLINK_ROUTE requests share the ordinary socket table, poll
 // path and datagram buffers. The network service remains the sole owner of
 // live interface state. It exports a single snapshot in the shared loan.
 package guest
 
 const (
 	routeDomain = 16
+	newLink     = 16
+	loopStatus  = 19
 	getLink     = 18
 	getAddr     = 22
 	getRoute    = 26
@@ -59,7 +61,7 @@ func (p *page) route(s *socket, op, b, c, d uint64, buf loan) int64 {
 		if b > p[3] {
 			return -14
 		}
-		if c != 0 {
+		if uint32(c) != 0 || c>>32 > 1 {
 			return -111
 		}
 		if d & ^uint64(64|0x4000) != 0 {
@@ -68,7 +70,7 @@ func (p *page) route(s *socket, op, b, c, d uint64, buf loan) int64 {
 		if rc := s.bindPort(0); rc < 0 {
 			return rc
 		}
-		return p.routeQuery(s, buf, b)
+		return p.routeQuery(s, buf, b, s.routeAdmin && p[28] == 0 && c>>32 == 1)
 	case 6:
 		if b > p[3]-8 {
 			return -14
@@ -291,10 +293,10 @@ func (w *routeReply) publish(first uint64) int64 {
 	return 0
 }
 
-type routeSnapshot [19]uint64
+type routeSnapshot [20]uint64
 
 func (w *routeReply) link(v *routeSnapshot, idx, flags uint64) {
-	typ, mtu, state, mac, carrier, iface := uint64(772), uint64(65536), uint64(0), uint64(0), uint64(1), uint64(0x10049)
+	typ, mtu, state, mac, carrier, iface := uint64(772), uint64(65536), uint64(0), uint64(0), uint64(1), v[loopStatus]
 	rx, tx, rxbytes, txbytes, rxdrop, txdrop := v[11], v[11], v[16], v[16], v[18], v[18]
 	if idx == 2 {
 		typ, mtu, state, mac, carrier, iface = 1, v[12], 2, v[1], v[0], 0x1003
@@ -441,7 +443,34 @@ func (w *routeReply) messages(v *routeSnapshot) {
 	}
 }
 
-func (p *page) routeQuery(s *socket, buf loan, n uint64) int64 {
+// Accept only the idempotent ifinfomsg used
+// by ip link set dev lo up. No attributes, extra messages or other changes
+// can share this acknowledgment. Check the same live flags as RTM_GETLINK.
+func (p *page) confirmLoopUp(q *routeRequest, buf loan, n uint64, admin bool) int64 {
+	if q.flags&1 == 0 {
+		return -22
+	}
+	if !admin {
+		return -1
+	}
+	if q.length < 32 || n != q.length {
+		return -22
+	}
+	if q.length != 32 || q.flags & ^uint64(1|4) != 0 || buf.le(16, 4) != 0 ||
+		buf.le(20, 4) != 1 || buf.le(24, 4) != 1 || buf.le(28, 4) != 1 {
+		return -95
+	}
+	flags := p.net(14, loopStatus, 0, 0, 0)
+	if flags < 0 {
+		return flags
+	}
+	if flags&0x9 != 0x9 { // IFF_UP | IFF_LOOPBACK
+		return -95
+	}
+	return 0
+}
+
+func (p *page) routeQuery(s *socket, buf loan, n uint64, admin bool) int64 {
 	if n < 16 {
 		return -22
 	}
@@ -450,16 +479,24 @@ func (p *page) routeQuery(s *socket, buf loan, n uint64) int64 {
 		return -22
 	}
 	// Some iproute2 requests send a fixed-size structure with an unused
-	// tail. Parse only nlmsg_len, never interpreting padding as attributes.
+	// tail. Only queries tolerate padding after nlmsg_len.
 	w := routeReply{s: s, q: &q}
-	rc := q.parse(buf, s.options[10-4] != 0)
+	var rc int64
+	if q.op == newLink {
+		rc = p.confirmLoopUp(&q, buf, n, admin)
+		if rc == 0 && q.flags&4 == 0 {
+			return int64(n)
+		}
+	} else {
+		rc = q.parse(buf, s.options[10-4] != 0)
+	}
 	first := uint64(0)
 	if rc == 0 {
 		if !q.dump && (q.op == getLink || q.op == getAddr) && q.index == 0 {
 			rc = -22
 		}
 	}
-	if rc == 0 {
+	if rc == 0 && q.op != newLink {
 		// Capture the query before the gateway can overwrite the shared
 		// loan. The callback never sees a guest pointer or a raw netlink
 		// message. Keys 1..18 are the same report used by /proc/net.
@@ -473,6 +510,13 @@ func (p *page) routeQuery(s *socket, buf loan, n uint64) int64 {
 				return carrier
 			}
 			v[0] = uint64(carrier)
+			if q.index == 0 || q.index == 1 {
+				flags := p.net(14, loopStatus, 0, 0, 0)
+				if flags < 0 {
+					return flags
+				}
+				v[loopStatus] = uint64(flags)
+			}
 		}
 		status := p.net(14, 14, 0, 0, 0)
 		if status < 0 {

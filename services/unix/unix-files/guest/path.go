@@ -166,7 +166,7 @@ func (p *page) walk(root, dir, n uint64, follow, parent, creating bool, mode uin
 	}
 }
 
-func (t *task) path(p *page, op, dfd, flags, n, mode uint64) uint64 {
+func (t *task) path(p *page, op, dfd, flags, n, mode, waiter uint64) uint64 {
 	if n >= 4096 {
 		return tooLong
 	}
@@ -309,6 +309,10 @@ func (t *task) path(p *page, op, dfd, flags, n, mode uint64) uint64 {
 			if err := p.fs(8, node, 0, 0, 0); int64(err) < 0 {
 				return err
 			}
+		}
+	case 0010000:
+		if flags&pathOnly == 0 {
+			return t.openFIFO(p, waiter, fd, node, flags)
 		}
 	case 0140000:
 		if flags&pathOnly == 0 {

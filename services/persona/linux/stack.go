@@ -30,23 +30,30 @@ func (p *Plan) stack(l Launch) error {
 	aux := [...]uint64{
 		3, p.Program.PHDR, 4, 56, 5, p.Program.PHNum, 6, Page, 7, p.Loader.Base, 8, 0, 9, p.Program.Entry,
 		11, uint64(l.UID), 12, uint64(l.EUID), 13, uint64(l.GID), 14, uint64(l.EGID),
-		16, l.HWCap, 17, 100, 23, secure, 25, random, 26, l.HWCap2, 31, name, 0, 0,
+		16, l.HWCap, 17, 100, 23, secure, 25, random, 26, l.HWCap2, 31, name,
+		27, 28, 28, 32, // AT_RSEQ_FEATURE_SIZE, AT_RSEQ_ALIGN
+		0, 0,
 	}
 	words := len(l.Args) + len(l.Env) + 3 + len(aux)
 	if words*8 > cursor {
 		return ErrStack
 	}
-	vector := make([]uint64, 1, words)
+	// Push backwards into a downward-growing stack so argv and envp
+	// describe one contiguous, forward-ordered string area.
+	vector := make([]uint64, len(l.Args)+len(l.Env)+3, words)
 	vector[0] = uint64(len(l.Args))
-	for _, group := range [][]string{l.Args, l.Env} {
-		for _, s := range group {
-			address := push(s)
+	for group, values := range [][]string{l.Env, l.Args} {
+		first := 1
+		if group == 0 {
+			first += len(l.Args) + 1
+		}
+		for j := len(values) - 1; j >= 0; j-- {
+			address := push(values[j])
 			if address == 0 {
 				return ErrStack
 			}
-			vector = append(vector, address)
+			vector[first+j] = address
 		}
-		vector = append(vector, 0)
 	}
 	cursor = (cursor - words*8) &^ 15
 	if cursor < 0 {

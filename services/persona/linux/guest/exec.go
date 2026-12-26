@@ -8,19 +8,57 @@ import "unsafe"
 var executable, execName [4096]byte
 var arguments [argArea]byte
 
+const initEnv = "HOME=/root\x00PATH=/sbin:/usr/sbin:/bin:/usr/bin\x00TERM=vt100\x00USER=root\x00SHELL=/bin/sh\x00"
+
 func (p *page) initial() int64 {
-	const env = "HOME=/root\x00PATH=/sbin:/usr/sbin:/bin:/usr/bin\x00TERM=vt100\x00USER=root\x00SHELL=/bin/sh\x00"
+	// init= is an explicit boot request, so failure must not silently
+	// launch a different program. Do not interpret the path as shell text.
+	size := p.core(20, 7, 0, 0, 0)
+	if size < 0 || size > 255 {
+		return -22
+	}
+	if size > 0 {
+		shell := size == 7
+		for i := int64(0); i < size; i++ {
+			c := p.get(uint64(i))
+			shell = shell && c == "/bin/sh"[i]
+			executable[i], arguments[i] = c, c
+		}
+		if shell {
+			return p.start("/bin/sh", "/bin/sh\x00-i\x00"+initEnv, 2)
+		}
+		arguments[size] = 0
+		for i := 0; i < len(initEnv); i++ {
+			arguments[int(size)+1+i] = initEnv[i]
+		}
+		var unreadable uint64
+		return p.load(uint64(size), uint64(size)+1+uint64(len(initEnv)), 1, 5, imageSource{dir: atCwd}, &unreadable)
+	}
 	const selectInit = "/etc/glenda.boot"
 	p.text(0, selectInit)
 	n := p.call(4, 19, 2, 0, uint64(len(selectInit)), 0)
-	if n == -2 {
-		return p.start("/bin/sh", "/bin/sh\x00-i\x00"+env, 2)
+	if n != -2 {
+		// Preserve the explicitly selected, root-owned init used by
+		// boot-to-boot acceptance. Treat malformed selectors as errors.
+		if n != 5 || p[11] != 0 || p[9]&0022 != 0 || p.get(0) != 'i' || p.get(1) != 'n' || p.get(2) != 'i' || p.get(3) != 't' || p.get(4) != '\n' {
+			return -22
+		}
+		return p.start("/sbin/init", "/sbin/init\x00"+initEnv, 1)
 	}
-	if n != 5 || p[11] != 0 || p[9]&0022 != 0 || p.get(0) != 'i' || p.get(1) != 'n' || p.get(2) != 'i' || p.get(3) != 't' || p.get(4) != '\n' {
-		return -22
+	// The distribution's init is PID 1 on a normal disk. Only fall
+	// through on absent programs. A damaged init must fail closed.
+	if rc := p.start("/sbin/init", "/sbin/init\x00"+initEnv, 1); rc != -2 {
+		return rc
 	}
-	return p.start("/sbin/init", "/sbin/init\x00"+env, 1)
+	if rc := p.start("/etc/init", "/etc/init\x00"+initEnv, 1); rc != -2 {
+		return rc
+	}
+	if rc := p.start("/bin/init", "/bin/init\x00"+initEnv, 1); rc != -2 {
+		return rc
+	}
+	return p.start("/bin/sh", "/bin/sh\x00-i\x00"+initEnv, 2)
 }
+
 func (p *page) start(name, blob string, argc uint64) int64 {
 	for i := 0; i < len(name); i++ {
 		executable[i] = name[i]
@@ -153,6 +191,7 @@ func (p *page) execveat(t *task, dir, pathname, argv, envp, flags uint64) int64 
 	if p.core(15, 1, 0, 0, 0) < 0 {
 		return -5
 	}
+	t.rseq = rseqState{}
 	p.dropAIO(p[21], aioExec)
 	if p.cutViews(p[21], 0, userLimit) < 0 || !p.dropSiblings() {
 		return -5
@@ -426,7 +465,7 @@ func (p *page) load(nameLen, blobLen, argc, envc uint64, src imageSource, unread
 	used := stackTop - uint64(sp)
 	if p[21] == 1 {
 		aux := argArea - used + 8*(argc+envc+3)
-		for j := uint64(0); j < 18; j++ {
+		for j := uint64(0); j < 20; j++ {
 			p.core(11, 1020, p.word(aux+j*16), p.word(aux+j*16+8), 0)
 		}
 	}
@@ -464,7 +503,11 @@ func (p *page) load(nameLen, blobLen, argc, envc uint64, src imageSource, unread
 				}
 			}
 		}
-		p.core(25, nameLen, argvLen, kind, 0)
+		var trace uint64
+		if traceAll {
+			trace = 1
+		}
+		p.core(25, nameLen, argvLen, kind, trace)
 	}
 	if r := p.files(15, nameLen, argvLen, blobLen-argvLen, 0); r < 0 {
 		return r

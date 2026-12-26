@@ -15,8 +15,14 @@ type page [512]uint64
 func (p *page) call(h, op, a, b, c, d uint64) int64 {
 	return int64(invoke(p[0], h, op, a, b, c, d))
 }
-func (p *page) core(op, a, b, c, d uint64) int64     { return p.call(0, op, a, b, c, d) }
-func (p *page) files(op, a, b, c, d uint64) int64    { return p.call(9, op, a, b, c, d) }
+func (p *page) core(op, a, b, c, d uint64) int64 { return p.call(0, op, a, b, c, d) }
+func (p *page) files(op, a, b, c, d uint64) int64 {
+	// Write and sendmsg carry the sending thread group's PID, not the TID.
+	if (op == 4 || op == 44 || op == 58) && p[21] < uint64(len(tasks)) {
+		p[18] = p.getpid(&tasks[p[21]])
+	}
+	return p.call(9, op, a, b, c, d)
+}
 func (p *page) copyin(user, off, size uint64) int64  { return p.core(5, user, off, size, 0) }
 func (p *page) copyout(user, off, size uint64) int64 { return p.core(4, user, off, size, 0) }
 func (p *page) get(i uint64) byte                    { return elfAt(uintptr(p[2])).get(i) }
@@ -77,6 +83,9 @@ const (
 )
 
 type task struct {
+	rseq                                                           rseqState
+	fifoEpoch                                                      uint64
+	fifoPending                                                    bool
 	filter                                                         uint32
 	usage                                                          accounting
 	leader, tgid                                                   uint64
@@ -106,7 +115,7 @@ type task struct {
 }
 
 var tasks [65]task
-var traceAll bool
+var traceAll, traceDiagnostics bool
 
 // argreg returns the syscall result register. On AMD64 the first argument is separate.
 func (p *page) argreg() uint64 {
@@ -123,7 +132,7 @@ func (p *page) argreg() uint64 {
 }
 
 func (p *page) trace(id, a, b, c uint64) {
-	if traceAll || id < 1000 || p[21] == 1 && id <= 1003 {
+	if traceAll || traceDiagnostics && (id < 1000 || p[21] == 1 && id <= 1003) {
 		p.core(11, id, a, b, c)
 	}
 }
@@ -142,10 +151,12 @@ func (p *page) enter(op uint64) uint64 {
 			return ^uint64(4)
 		}
 		t.active = true
-		t.capBound = 1<<0 | 1<<1 | 1<<3 | 1<<4 | 1<<5 | 1<<6 | 1<<7 | 1<<10 | 1<<12 | 1<<18 | 1<<21 | 1<<22 | 1<<27
+		t.capBound = 1<<0 | 1<<1 | 1<<3 | 1<<4 | 1<<5 | 1<<6 | 1<<7 | 1<<10 | 1<<12 | 1<<18 | 1<<21 | 1<<22 | 1<<23 | 1<<27
 		const traceFile = "/etc/glenda.trace"
 		p.text(0, traceFile)
 		traceAll = p.call(4, 19, 2, 0, uint64(len(traceFile)), 0) == 4 && p[11] == 0 && p[9]&0022 == 0 && p.word(0)&0xffffffff == 0x0a6c6c61
+		traceAll = traceAll || p.core(20, 8, 0, 0, 0) == 1
+		traceDiagnostics = p.core(20, 10, 0, 0, 0) == 1
 		t.mask = 022
 		t.limits()
 		p.credentials(t)
@@ -252,7 +263,7 @@ func (p *page) trap(t *task) uint64 {
 	if !t.active {
 		return 0
 	}
-	if n == 124 || n == 220 {
+	if n == 124 || n == 220 || n == 435 && v > 0 {
 		return p.schedule()
 	}
 	return p.signals(t)

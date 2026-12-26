@@ -41,7 +41,7 @@ func policy(provider, target uint64) uint64 {
 	case 24<<8 | 9:
 		return through(4) // dynamic views
 	case 8<<8 | 24:
-		return 1 << 18 // authorized process snapshot
+		return 1<<18 | 1<<26 // authorized process snapshot and comm
 	case 13<<8 | 24:
 		return 1 << 14 // network statistics
 	case 3<<8 | 4:
@@ -55,7 +55,7 @@ func policy(provider, target uint64) uint64 {
 	case 1<<8 | 16:
 		return 1 << 1 // execution
 	case 8<<8 | 16:
-		return through(19) | 1<<22 | 1<<23 // process, parent death signal and dump policy
+		return through(19) | 1<<22 | 1<<23 | 1<<24 | 1<<25 // process, parent death signal, dump policy, nice and comm
 	case 9<<8 | 16: // unix-files
 		return through(62)
 	case 10<<8 | 16:
@@ -69,7 +69,7 @@ func policy(provider, target uint64) uint64 {
 	case 10<<8 | 9:
 		return through(14) &^ (1 << 5) // terminal
 	case 11<<8 | 9:
-		return through(8) // pipes
+		return through(10) // pipes and FIFO rendezvous
 	case 13<<8 | 9:
 		return 1<<2 | 1<<5 | 1<<6 | 1<<7 | 1<<10 | 1<<14 | 1<<18 | 1<<21 | 1<<22 // sockets
 	case 15<<8 | 13:

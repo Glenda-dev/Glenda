@@ -123,6 +123,11 @@ fn load(boot: Boot<'_>, system: &efi::SystemTable) -> Result<core::convert::Infa
         glenda_loader::platform::Platform::discover(arch::ISA, id, dtb, hz, pa_bits, nonce)?;
     #[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
     let (platform, dtb) = arch::platform(boot.services, system, id, hz, pa_bits, nonce)?;
+    let mut command_line = [0; glenda_boot_options::MAX + 1];
+    let mut len = crate::fw_cfg::command_line(&mut command_line)?;
+    if len == 0 {
+        len = boot.load_options(&mut command_line)?;
+    }
     let layout = Layout::new(&platform, dtb.len() as u64)?;
     let area = boot.allocate(layout.bytes)?;
     let offset = layout.dtb_offset as usize;
@@ -138,6 +143,7 @@ fn load(boot: Boot<'_>, system: &efi::SystemTable) -> Result<core::convert::Infa
         dtb.len() as u64,
         arch::enter as *const () as u64 & !(PAGE - 1),
     )?;
+    record.command_line(&command_line[..len])?;
     #[cfg(target_arch = "x86_64")]
     if platform.cpus.len() > 1 {
         let ap = boot.allocate_below(8192, 0x9ffff)?;

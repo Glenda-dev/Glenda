@@ -25,7 +25,14 @@ func TestBuildVolumes(t *testing.T) {
 			t.Skip(tool)
 		}
 	}
-	for _, size := range []string{"4G", "6G", "8G"} {
+	for _, profile := range []struct {
+		size       string
+		mib, table int
+	}{
+		{"512M", 512, 69}, {"1G", 1024, 133}, {"2G", 2048, 261},
+		{"4G", 4096, 517}, {"6G", 6144, 773}, {"8G", 8192, 1029},
+	} {
+		size := profile.size
 		t.Run(size, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "build.ext4")
 			if b, err := exec.Command("mke2fs", "-q", "-b", "4096", "-t", "ext4", "-J", "size=16", "-G", "2", "-i", "16384", "-E", "lazy_itable_init=0,lazy_journal_init=0", "-O", "^orphan_file,^metadata_csum_seed", path, size).CombinedOutput(); err != nil {
@@ -36,7 +43,7 @@ func TestBuildVolumes(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer disk.Close()
-			data, err := syscall.Mmap(int(disk.Fd()), 0, int(size[0]-'0')<<30, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_PRIVATE)
+			data, err := syscall.Mmap(int(disk.Fd()), 0, profile.mib<<20, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_PRIVATE)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -64,6 +71,13 @@ func TestBuildVolumes(t *testing.T) {
 				}
 				return r
 			}
+			// A displaced journal must fail before any recovery I/O.
+			at := profile.table*block + 7*256 + 60
+			data[at] ^= 1
+			if r := int64(storage.CallVolume(1, 55, data, marks)); r != -95 || d.calls != 0 {
+				t.Fatalf("relocated journal: status %d calls %d", r, d.calls)
+			}
+			data[at] ^= 1
 			journal(1)
 			if call(1, 0, 0, nil) != 2 || call(18, 2, 0, nil) != 0 || p[13] != uint64(len(data))/16384 {
 				t.Fatal("wrong mount geometry")

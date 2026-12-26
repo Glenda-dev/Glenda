@@ -136,6 +136,9 @@ pub mod protocols {
         pub struct Protocol {
             header: [usize; 3],
             pub device_handle: Handle,
+            _file_path_and_reserved: [usize; 2],
+            pub load_options_size: u32,
+            pub load_options: *mut core::ffi::c_void,
         }
     }
     pub mod simple_file_system {
@@ -199,7 +202,7 @@ mod tests {
         }
         protocol!(file, open, close, read, get_position, set_position);
         protocol!(pci_io, pci, get_location);
-        protocol!(loaded_image, device_handle);
+        protocol!(loaded_image, device_handle, load_options_size, load_options);
         protocol!(simple_file_system, open_volume);
     }
 }

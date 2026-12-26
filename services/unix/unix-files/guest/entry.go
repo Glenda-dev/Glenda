@@ -47,7 +47,7 @@ type fd struct {
 	index   uint16
 	cloexec bool
 }
-type description struct{ generation, refs, kind, inode, offset, flags, owner, parent, lock, socketNode uint64 }
+type description struct{ generation, refs, kind, inode, offset, flags, owner, parent, lock, pathNode uint64 }
 type task struct {
 	cwd, root uint64
 	files     [limit]fd
@@ -160,7 +160,7 @@ func (t *task) install(num, kind, inode, flags, owner uint64) uint64 {
 			o.flags = flags &^ (closeExec | create | exclusive | truncate | 0x100)
 			o.owner = owner
 			o.parent = 0
-			o.socketNode = 0
+			o.pathNode = 0
 			o.lock = 0
 			t.files[num].index = uint16(i)
 			t.files[num].cloexec = flags&closeExec != 0
@@ -200,7 +200,7 @@ func (t *task) close(p *page, num uint64) uint64 {
 		return 0
 	}
 	o := &objects[f.index]
-	if rc := o.release(p); int64(rc) < 0 {
+	if rc := release(p, f.index); int64(rc) < 0 {
 		return rc
 	}
 	if o.kind == regular {
@@ -211,7 +211,8 @@ func (t *task) close(p *page, num uint64) uint64 {
 	return 0
 }
 
-func (o *description) release(p *page) uint64 {
+func release(p *page, index uint16) uint64 {
+	o := &objects[index]
 	if o.refs == 1 {
 		var rc uint64
 		if o.kind == pidKind {
@@ -224,23 +225,26 @@ func (o *description) release(p *page) uint64 {
 			if rc = o.discardRights(p); int64(rc) < 0 {
 				return rc
 			}
-			if o.socketNode != 0 {
-				if rc = p.reference(22, o.socketNode); int64(rc) < 0 {
+			if o.pathNode != 0 {
+				if rc = p.reference(22, o.pathNode); int64(rc) < 0 {
 					return rc
 				}
-				o.socketNode = 0
+				o.pathNode = 0
 			}
 			rc = p.socket(2, o.inode, 0, 0, 0)
 			if rc == 0 {
 				o.releaseAsync(p)
 			}
 		} else if o.kind == pipe {
-			rc = p.ipc(4, o.inode, o.flags&1, 0)
+			rc = p.closeStream(o.inode, o.pathNode, o.flags)
 		} else {
 			rc = p.reference(22, o.inode)
 		}
 		if int64(rc) < 0 {
 			return rc
+		}
+		if o.kind == regular {
+			dropLocks(ofdOwner(index), o.inode)
 		}
 	}
 	o.refs--
@@ -365,6 +369,11 @@ func Entry(op, arg uint64) uint64 {
 		}
 	}
 	waiter := slot
+	if op == 16 && opening[waiter].id != 0 {
+		if rc := p.cancelFIFO(waiter); int64(rc) < 0 {
+			return rc
+		}
+	}
 	if owner := tableOwner[slot]; owner != 0 {
 		if op == 16 {
 			tableOwner[slot] = 0
@@ -391,6 +400,14 @@ func Entry(op, arg uint64) uint64 {
 		}
 	}
 	a, b, c, d := p[4], p[5], p[6], p[7]
+	if op == 1 && c == 0 && a == 0 && d == 0 {
+		if b == cancelFIFO {
+			return p.cancelFIFO(waiter)
+		}
+		if b == resumeFIFO {
+			return t.resumeFIFO(p, waiter)
+		}
+	}
 	if op == transferMethod {
 		if a&spliceBit != 0 {
 			return t.splice(p, a&^spliceBit, b, c, d)
@@ -476,9 +493,9 @@ func Entry(op, arg uint64) uint64 {
 	case 30:
 		return t.attachSocket(p, a, b)
 	case 1, 8, 9:
-		return t.path(p, op, a, b, c, d)
+		return t.path(p, op, a, b, c, d, waiter)
 	case 23:
-		return t.path(p, op, a, 0, b, 0)
+		return t.path(p, op, a, 0, b, 0, waiter)
 	case 20:
 		return t.pipe2(p, a)
 	case 21:
@@ -499,9 +516,9 @@ func Entry(op, arg uint64) uint64 {
 		if p[28] != 0 {
 			return ^uint64(0)
 		}
-		return t.path(p, op, atCWD, 0, a, 0)
+		return t.path(p, op, atCWD, 0, a, 0, waiter)
 	case 12:
-		return t.path(p, op, atCWD, 0, a, 0)
+		return t.path(p, op, atCWD, 0, a, 0, waiter)
 	case 13:
 		return t.getcwd(p, a)
 	case 14:
@@ -672,7 +689,7 @@ func Entry(op, arg uint64) uint64 {
 	case 32:
 		return o.flock(b)
 	case 33:
-		return o.recordLock(p, b)
+		return o.recordLock(p, b, t.files[a].index)
 	case 61:
 		return t.socketPath(p, o, b, c)
 	case 31:

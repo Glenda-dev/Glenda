@@ -9,7 +9,7 @@ use crate::{
         layout::{ALLOCATOR, LARGE_META, LARGE_VOLUMES, Layout, SMALL},
     },
     paging::{PAGE, Tables},
-    platform::{INITIAL, UART, fail, log},
+    platform::{INITIAL, UART, debug, detail, fail, log, options, show_details, status},
     tasks::{self, Frame, Trap},
     vm::Vm,
 };
@@ -60,6 +60,7 @@ type Reply = Result<u64, i64>;
 type Record = [u64; 512];
 
 struct Host {
+    boot_id: [u8; 16],
     layout: Layout,
     entries: [u64; ROLES.len()],
     approved: Routes,
@@ -70,6 +71,13 @@ struct Host {
     slot: AtomicU64,
     vm: Mutex<Vm>,
     sync_stats: Mutex<SyncStats>,
+    // Only the dispatch CPU updates these. A service may read them while
+    // the dispatched thread is stopped and its loan is exclusively held.
+    user_ticks: AtomicU64,
+    idle_ticks: AtomicU64,
+    switches: AtomicU64,
+    timers: AtomicU64,
+    boot_seconds: u64,
 }
 
 // One serialized storage call can issue multiple nested driver operations.
@@ -124,7 +132,19 @@ pub fn run(
     crate::smp::start();
     crate::preempt::finish();
     crate::sources::initialize(boot)?;
-    log(format_args!(
+    let mut boot_id = [0_u8; 16];
+    crate::sources::random(&mut boot_id).map_err(|_| "boot UUID entropy")?;
+    boot_id[6] = boot_id[6] & 0x0f | 0x40;
+    boot_id[8] = boot_id[8] & 0x3f | 0x80;
+    status(
+        "Clock",
+        format_args!("Local timer and wall clock ready, entropy source initialized"),
+    );
+    status(
+        "Services",
+        format_args!("Starting {} authenticated modules", N - 1),
+    );
+    detail(format_args!(
         "GLENDA:CLOCK utc_ns={}",
         crate::sources::wall_ns()
     ));
@@ -192,6 +212,7 @@ pub fn run(
                 let high = u64::from(capacity.add(1).read_volatile());
                 if let Some(size) = (low | high << 32).checked_mul(512)
                     && LARGE_VOLUMES.contains(&size)
+                    && Layout::new(base, bytes, size).is_ok()
                 {
                     volume = size;
                 }
@@ -206,7 +227,7 @@ pub fn run(
         return Err("resident arena capacity");
     }
     if volume != SMALL {
-        log(format_args!(
+        detail(format_args!(
             "GLENDA:ARENA bytes={} volume={} user={} base={:#x}",
             layout.end() - layout.start,
             volume,
@@ -318,7 +339,7 @@ pub fn run(
             3,
             0,
         )?;
-        log(format_args!(
+        detail(format_args!(
             "GLENDA:RESIDENT {} h={} entry={:#x}",
             image.name, h, image.entry
         ));
@@ -329,7 +350,15 @@ pub fn run(
     // Copy the authenticated table before dropping the boot-file mapping.
     let policy = index.policy().ok_or("missing resident bindings")?;
     let approved = policy.routes;
-    log(format_args!(
+    status(
+        "Services",
+        format_args!(
+            "{} services bound through {} authorized routes",
+            N - 1,
+            approved.len()
+        ),
+    );
+    detail(format_args!(
         "GLENDA:BINDINGS edges={} catalog={}",
         approved.len(),
         policy.catalog
@@ -343,6 +372,7 @@ pub fn run(
         ..EMPTY
     };
     let host = HOST.call_once(|| Host {
+        boot_id,
         layout,
         entries,
         approved,
@@ -353,13 +383,20 @@ pub fn run(
         slot: AtomicU64::new(1),
         vm: Mutex::new(vm),
         sync_stats: Mutex::new(SyncStats::default()),
+        user_ticks: AtomicU64::new(0),
+        idle_ticks: AtomicU64::new(0),
+        switches: AtomicU64::new(0),
+        timers: AtomicU64::new(0),
+        boot_seconds: crate::sources::wall_ns()
+            .saturating_sub(boot.clock_scale().nanos(crate::platform::elapsed_ticks()))
+            / 1_000_000_000,
     });
     let roles = entries
         .iter()
         .enumerate()
         .fold(0_u64, |m, (i, &e)| m | (u64::from(e != 0) << i));
     let epoch = host.manage(1, [roles, bytes, boot.clock_hz(), handle])?;
-    log(format_args!(
+    detail(format_args!(
         "GLENDA:PARTITION epoch={epoch} roles={roles:#x}"
     ));
     host.vm.lock().claim(epoch)?;
@@ -388,9 +425,19 @@ pub fn run(
                     )
                 }
             };
-            log(format_args!(
+            detail(format_args!(
                 "GLENDA:DEVICE role={role} virtio={id} version={version}"
             ));
+            debug(
+                "Virtio",
+                format_args!(
+                    "{}  transport={}  version={}  device={}",
+                    if role == BLK { "block" } else { "network" },
+                    if PCI { "PCI" } else { "MMIO" },
+                    version,
+                    id
+                ),
+            );
             if host.manage(2, [epoch, va, magic | version << 32, id]) != Ok(role) {
                 return Err(if role == BLK {
                     "root device unavailable"
@@ -408,8 +455,15 @@ pub fn run(
         }
         block = true;
         let capacity = host.block(3, layout.loan + 8 * M, 0);
-        log(format_args!("GLENDA:ROOT_DEVICE bytes={capacity}"));
-        layout.check_capacity(bytes, capacity)?;
+        detail(format_args!("GLENDA:ROOT_DEVICE bytes={capacity}"));
+        layout.check_capacity(bytes - (layout.start - base), capacity)?;
+        status(
+            "Storage",
+            format_args!(
+                "vda  {} MiB  |  virtio-blk  |  checking ext4 journal",
+                capacity / (M as i64)
+            ),
+        );
         host.session(epoch, &mut persona)
     })();
     // Attempt independent shutdown steps even if another device is stuck.
@@ -448,10 +502,14 @@ pub fn run(
         ));
         return Err(error);
     }
-    log(format_args!(
+    detail(format_args!(
         "GLENDA:MEMORY_RETURNED bytes={}",
         host.vm.lock().free_bytes()
     ));
+    status(
+        "Shutdown",
+        format_args!("User processes reaped and service memory released"),
+    );
     log(format_args!("GLENDA:ENVIRONMENT_REAPED"));
     machine::shutdown()
 }
@@ -468,6 +526,22 @@ impl Host {
                 "GLENDA:BLOCK_ERROR op={op} offset={off} bytes={size} status={result}"
             ));
         }
+        if result == -110 && (4..=6).contains(&op) {
+            // SAFETY: The block service is stopped. Its control page is
+            // separate from the quarantined queue and DMA volume.
+            let (hz, ticks, gap, samples) = unsafe {
+                let words = DEVICE as *const u64;
+                (
+                    words.add(3).read(),
+                    words.add(5).read(),
+                    words.add(6).read(),
+                    words.add(7).read(),
+                )
+            };
+            log(format_args!(
+                "GLENDA:BLOCK_TIMEOUT op={op} hz={hz} ticks={ticks} max_gap_ticks={gap} samples={samples}"
+            ));
+        }
         result
     }
 
@@ -482,7 +556,9 @@ impl Host {
             stats.count += 1;
             stats.ticks = stats.ticks.saturating_add(elapsed);
         }
-        log(format_args!("GLENDA:FLUSH status={status}"));
+        if status != 0 || unmount || show_details() {
+            log(format_args!("GLENDA:FLUSH status={status}"));
+        }
         if status != 0 {
             return Err(status);
         }
@@ -550,23 +626,36 @@ impl Host {
             }
         }
         let result = self.call(5, 1, [0; 4]);
-        log(format_args!("GLENDA:JOURNAL status={result}"));
+        detail(format_args!("GLENDA:JOURNAL status={result}"));
         if result != 0 {
             return Err("volume replay");
         }
         let mount = self.call(4, 1, [0; 4]);
-        log(format_args!("GLENDA:MOUNT root={mount}"));
+        detail(format_args!("GLENDA:MOUNT root={mount}"));
         if mount != 2 {
             return Err("root mount");
         }
         self.manage(3, [epoch, self.layout.volume, mount as u64, 0])?;
-        log(format_args!("GLENDA:ROOT_AUTHORIZED epoch={epoch}"));
+        status(
+            "VFS",
+            format_args!("Mounted /dev/vda on / (ext4, read-write)"),
+        );
+        status(
+            "Network",
+            format_args!("virtio-net ready, loopback and eth0 available"),
+        );
+        detail(format_args!("GLENDA:ROOT_AUTHORIZED epoch={epoch}"));
         *persona = true;
         let mut op = 1;
         let mut args = [0; 4];
         let mut armed = false;
         let mut copied = 0_u64;
         let mut idle = 0_u64;
+        let mut previous = None;
+        let mut sleeping = 0_u64;
+        let mut running = 0_u64;
+        let mut switches = 0_u64;
+        let mut timers = 0_u64;
         loop {
             self.transfer(false);
             let result = self.call(ENV, op, args);
@@ -575,12 +664,12 @@ impl Host {
                 0 => (),
                 1 => {
                     machine::stop_timer()?;
-                    log(format_args!("GLENDA:USER_COW faults={copied}"));
-                    log(format_args!("GLENDA:IDLE waits={idle}"));
+                    detail(format_args!("GLENDA:USER_COW faults={copied}"));
+                    detail(format_args!("GLENDA:IDLE waits={idle}"));
                     self.checkpoint(true).map_err(|_| "final checkpoint")?;
                     let stats = self.sync_stats.lock();
                     let [read, write, flush] = stats.driver.map(|t| self.scale.nanos(t));
-                    log(format_args!(
+                    detail(format_args!(
                         "GLENDA:SYNC_STATS count={} barriers={} total_ns={} read_ns={read} write_ns={write} flush_ns={flush}",
                         stats.count,
                         stats.barriers,
@@ -597,9 +686,15 @@ impl Host {
                     let delta = next.saturating_sub(self.nanos()).min(5_000_000);
                     if delta > 10_000 {
                         let ticks = self.scale.ticks_ceil(delta);
-                        let deadline = machine::ticks().saturating_add(ticks);
+                        let start = machine::ticks();
+                        let deadline = start.saturating_add(ticks);
                         machine::arm_timer(deadline)?;
                         machine::wait_until_timer(deadline)?;
+                        sleeping += machine::ticks().wrapping_sub(start);
+                        self.idle_ticks.store(sleeping, Relaxed);
+                        timers += 1;
+                        self.timers.store(timers, Relaxed);
+                        previous = None;
                         armed = false;
                         idle += 1;
                     }
@@ -613,6 +708,11 @@ impl Host {
                 }
             }
             let slot = self.slot.load(Relaxed) as usize;
+            if previous != Some(slot) {
+                switches += 1;
+                self.switches.store(switches, Relaxed);
+                previous = Some(slot);
+            }
             let root = self.vm.lock().resume_root();
             let mut users = CONTEXTS.lock();
             let ctx = &mut users[slot];
@@ -627,9 +727,12 @@ impl Host {
                 armed = true;
             }
             let trap = loop {
+                let start = machine::ticks();
                 // SAFETY: The private root and pinned user frame correspond
                 // to the selected, stopped thread. No other CPU is running.
                 let trap = unsafe { tasks::run(frame, root) };
+                running += machine::ticks().wrapping_sub(start);
+                self.user_ticks.store(running, Relaxed);
                 let Trap::Fault {
                     address,
                     write: true,
@@ -654,6 +757,8 @@ impl Host {
             op = match trap {
                 Trap::Syscall => 2,
                 Trap::Timer => {
+                    timers += 1;
+                    self.timers.store(timers, Relaxed);
                     armed = false;
                     3
                 }
@@ -962,6 +1067,53 @@ impl Host {
                 1 => Ok(self.vm.lock().free_bytes()),
                 4 => Ok(1),
                 5 => Ok(self.layout.volume),
+                6 | 7 => {
+                    let data = if a == 6 {
+                        options().text
+                    } else {
+                        options().init.unwrap_or("")
+                    };
+                    if data.len() > LIMIT as usize {
+                        return Err(-22);
+                    }
+                    // SAFETY: The command line was bounded and copied out of
+                    // firmware memory. This operation exclusively lends the
+                    // control page's data window to the owner for this call.
+                    unsafe { ptr::copy_nonoverlapping(data.as_ptr(), LOAN as *mut u8, data.len()) };
+                    Ok(data.len() as u64)
+                }
+                8 => Ok(u64::from(options().trace_syscalls)),
+                10 => Ok(u64::from(show_details())),
+                11 => {
+                    // SAFETY: The current service owns the data loan. The UUID
+                    // is immutable for this boot and smaller than the loan.
+                    unsafe { ptr::copy_nonoverlapping(self.boot_id.as_ptr(), LOAN as *mut u8, 16) };
+                    Ok(16)
+                }
+                9 => {
+                    // Linux /proc/stat reports USER_HZ (100 Hz) irrespective
+                    // of the platform clock or timer frequency. There is one
+                    // dispatch CPU. Time outside user mode and WFI belongs
+                    // to the kernel and its resident services.
+                    let total = crate::platform::elapsed_ticks();
+                    let user = self.user_ticks.load(Relaxed);
+                    let idle = self.idle_ticks.load(Relaxed);
+                    let system = total.saturating_sub(user).saturating_sub(idle);
+                    let fields = [
+                        self.scale.nanos(user) / 10_000_000,
+                        self.scale.nanos(system) / 10_000_000,
+                        self.scale.nanos(idle) / 10_000_000,
+                        self.timers.load(Relaxed),
+                        self.switches.load(Relaxed),
+                        self.boot_seconds,
+                    ];
+                    // SAFETY: The data window holds at least a page. This
+                    // synchronous snapshot is smaller and the guest is stopped.
+                    unsafe {
+                        ptr::copy_nonoverlapping(fields.as_ptr(), LOAN as *mut u64, fields.len())
+                    };
+                    Ok(core::mem::size_of_val(&fields) as u64)
+                }
                 _ => Err(-22),
             },
             22 => {
@@ -993,9 +1145,16 @@ impl Host {
                 } else {
                     ""
                 };
-                crate::platform::trace(format_args!(
-                    "GLENDA:IMAGE slot={slot} pid={pid} kind={c} path={path} detail={detail}"
-                ));
+                if pid == 1 && c == 0 {
+                    status("Linux", format_args!("Starting PID 1  {}", path));
+                } else if pid == 1 && c == 2 {
+                    debug("ELF", format_args!("PID 1 interpreter  {}", path));
+                }
+                if d == 1 || show_details() {
+                    crate::platform::trace(format_args!(
+                        "GLENDA:IMAGE slot={slot} pid={pid} kind={c} path={path} detail={detail}"
+                    ));
+                }
                 Ok(0)
             }
             26 => {
@@ -1128,7 +1287,9 @@ fn diagnostic_text(s: &[u8]) -> &str {
 #[unsafe(no_mangle)]
 #[inline(never)]
 extern "C" fn glenda_committed(sequence: u64, blocks: u64) {
-    crate::platform::trace(format_args!("GLENDA:COMMIT seq={sequence} blocks={blocks}"));
+    if show_details() {
+        crate::platform::trace(format_args!("GLENDA:COMMIT seq={sequence} blocks={blocks}"));
+    }
 }
 
 #[cfg(target_arch = "x86_64")]

@@ -14,10 +14,10 @@ func (p *page) lock(t *task, fd, cmd, arg uint64, bsd bool) int64 {
 		return -14
 	}
 	r := p.files(33, fd, cmd, 0, 0)
-	if r == -11 && cmd == 7 {
+	if r == -11 && (cmd == 7 || cmd == 38) {
 		t.blocked = true
 	}
-	if r >= 0 && cmd == 5 && p.copyout(arg, 0, 32) < 0 {
+	if r >= 0 && (cmd == 5 || cmd == 36) && p.copyout(arg, 0, 32) < 0 {
 		return -14
 	}
 	return r
@@ -229,6 +229,7 @@ func (t *task) limits() {
 	t.soft[4] = 0
 	t.soft[6], t.hard[6] = 64, 64
 	t.soft[7], t.hard[7] = 128, 128
+	t.soft[13], t.hard[13] = 0, 0 // RLIMIT_NICE
 }
 
 func (p *page) klog(t *task, action, user, size uint64) int64 {
@@ -275,15 +276,23 @@ func (p *page) prctl(t *task, op, a, b, c, d uint64) int64 {
 			return -22
 		}
 		return p.seccomp(t, 1, 0, b)
-	case 15:
-		if p.copyin(a, 0, 15) < 0 {
-			return -14
+	case 15: // PR_SET_NAME, truncated to TASK_COMM_LEN minus the NUL
+		n := p.cstring(a, 15, 15)
+		if n < 0 {
+			return n
 		}
-		for i := uint64(0); i < 15; i++ {
-			t.name[i] = p.get(i)
+		var name [16]byte
+		var packed [2]uint64
+		for i := uint64(0); i < uint64(n); i++ {
+			name[i] = p.get(i)
+			packed[i/8] |= uint64(name[i]) << ((i % 8) * 8)
 		}
+		if rc := p.proc(25, packed[0], packed[1], 0, 0); rc < 0 {
+			return rc
+		}
+		t.name = name
 		return 0
-	case 16:
+	case 16: // PR_GET_NAME
 		for i := uint64(0); i < 16; i++ {
 			p.put(i, t.name[i])
 		}

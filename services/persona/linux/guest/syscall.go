@@ -153,7 +153,7 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 	case 24:
 		return p.files(10, a, b, c, 1)
 	case 25:
-		if b >= 5 && b <= 7 {
+		if b >= 5 && b <= 7 || b >= 36 && b <= 38 {
 			return p.lock(t, a, b, c, false)
 		}
 		return p.files(11, a, b, c, 0)
@@ -214,6 +214,20 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		return p.timespec(b, 1)
 	case 137:
 		return p.timedSignal(t, a, b, c, d)
+	case 140, 141:
+		mode, value := uint64(0), uint64(0)
+		if n == 140 {
+			mode = 1
+			if t.euid == 0 && t.capBound&(1<<23) != 0 {
+				mode = 2
+			}
+			limit := t.soft[13]
+			if limit > 40 {
+				limit = 40
+			}
+			value = limit<<32 | uint64(uint32(c))
+		}
+		return p.proc(24, mode, uint64(uint32(a)), uint64(uint32(b)), value)
 	case 142:
 		return p.reboot(t, a, b, c)
 	case 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 158, 159:
@@ -248,11 +262,7 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		}
 		return p.files(12, uint64(k), 0, 0, 0)
 	case 56:
-		k := p.path(b)
-		if k < 0 {
-			return k
-		}
-		return p.files(1, uint64(int64(int32(a))), c, uint64(k), d&^t.mask)
+		return p.openAt(t, a, b, c, d)
 	case 57:
 		return p.files(2, a, 0, 0, 0)
 	case 59:
@@ -328,6 +338,8 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 			return -14
 		}
 		return 8
+	case 293:
+		return p.rseqCall(t, a, uint32(b), uint32(c), uint32(d))
 	case 283: // private expedited barrier on the single scheduled CPU
 		if b != 0 {
 			return -22
@@ -359,6 +371,8 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		return p.sleep(t, 1, 0, a, b)
 	case 115:
 		return p.sleep(t, a, b, c, d)
+	case 435:
+		return p.clone3(t, a, b)
 	case 124, 129, 130, 131, 154, 155, 156, 157, 220, 221, 260, 281:
 		return p.process(t, n, a, b, c, d, e)
 	case 132:

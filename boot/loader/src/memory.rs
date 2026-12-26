@@ -156,7 +156,10 @@ const _: () = {
     assert!(offset_of!(Header, mem_off) == 128 && offset_of!(Header, first_pc) == 168);
     assert!(offset_of!(Header, first_stack_bytes) == 224);
     assert!(size_of::<BootModule>() == 48 && offset_of!(BootModule, name_off) == 24);
-    assert!(256 + 256 * 64 + RANGE_BYTES + MODULE_BYTES + MAX_ITEMS * 256 <= INFO_BYTES);
+    assert!(
+        256 + 256 * 64 + RANGE_BYTES + MODULE_BYTES + MAX_ITEMS * 256
+            <= INFO_BYTES - glenda_boot_options::PAGE
+    );
 };
 
 pub struct Layout {
@@ -197,10 +200,17 @@ pub struct Record<'a> {
     modules: &'a mut [BootModule],
     names: &'a mut [u8],
     names_used: usize,
+    options: &'a mut [u8],
     next_va: u64,
 }
 
 impl<'a> Record<'a> {
+    /// Reserve a trailer outside the GBI1 record. It shares the validated,
+    /// read-only BootData mapping but never overlaps any embedded table.
+    pub fn command_line(&mut self, bytes: &[u8]) -> Result<()> {
+        glenda_boot_options::encode(bytes, self.options)
+    }
+
     /// Optional ABI 1 §19. Older cores can leave it out of the intersection.
     pub fn offer_native_call(&mut self) {
         self.header.available |= 1 << 8;
@@ -223,6 +233,7 @@ impl<'a> Record<'a> {
         // The final UEFI descriptor count is unknown until boot services
         // exit. Reserve fixed capacities so no in-place moves are necessary.
         info.fill(0);
+        let (info, options) = info.split_at_mut(INFO_BYTES - glenda_boot_options::PAGE);
         let (header, tail) = info.split_at_mut(size_of::<Header>());
         let (cpus, tail) = tail.split_at_mut(size_of::<Cpu>() * platform.cpus.len());
         let (ranges, tail) = tail.split_at_mut(RANGE_BYTES);
@@ -299,6 +310,7 @@ impl<'a> Record<'a> {
             modules: bytemuck::cast_slice_mut(modules),
             names,
             names_used: 0,
+            options,
             next_va: MODULE_BASE,
         };
         let mut end = 0;

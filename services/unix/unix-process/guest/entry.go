@@ -13,6 +13,12 @@ const (
 )
 
 type process struct {
+	// The executable basename belongs to unix-files. A PR_SET_NAME override
+	// belongs to this thread, survives fork and is cleared on exec.
+	named                            bool
+	comm                             [2]uint64
+	nice                             int32
+	credit                           int64
 	creator, deathSignal             uint64
 	gid, egid, ticks, leader         uint64
 	state, pid, ppid, pgid, sid      uint64
@@ -198,6 +204,8 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 				return -11
 			}
 			*child = process{state: live, pid: s.next, ppid: s.procs[owner].pid, leader: c, pgid: t.pgid, sid: t.sid, uid: t.uid, euid: t.euid, exit: a, ticks: b, gid: t.gid, egid: t.egid}
+			child.nice = t.nice
+			child.named, child.comm = t.named, t.comm
 			child.creator = t.pid
 			child.noDump = s.procs[owner].noDump
 			if c != 0 {
@@ -359,10 +367,16 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 			p[10] = s.procs[a].pending
 			return 0
 		}
-		p[8], p[9], p[12] = 0, 0, s.childEpoch
+		if b == 2 {
+			return s.weighted(slot, c)
+		}
+		p[8], p[9], p[12], p[13] = 0, 0, s.childEpoch, 0
 		for i := uint64(1); i < uint64(len(s.procs)); i++ {
 			if s.procs[i].state == live {
 				p[8] |= uint64(1) << (i - 1)
+				if s.procs[i].nice != 0 {
+					p[13] |= uint64(1) << (i - 1)
+				}
 				if s.procs[i].pending != 0 {
 					p[9] |= uint64(1) << (i - 1)
 				}
@@ -381,6 +395,7 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 			return -22
 		}
 		t.exec = true
+		t.named, t.comm = false, [2]uint64{}
 		t.noDump = a != 0 || t.uid != t.euid || t.gid != t.egid
 		return 0
 	case 16:
@@ -397,11 +412,33 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 		v := &s.procs[a]
 		p[8], p[9], p[10], p[11] = v.pid, v.ppid, v.pgid, v.sid
 		p[12], p[13], p[14], p[15], p[16] = v.uid, v.gid, v.euid, v.egid, v.ticks
+		p[18] = uint64(int64(v.nice))
 		p[17] = 0
 		if s.memoryOwner(v).noDump {
 			p[17] = 1
 		}
+		if v.named {
+			p[17] |= 2
+		}
 		return int64(v.state)
+	case 25:
+		if b>>56 != 0 {
+			return -22
+		}
+		t.named, t.comm = true, [2]uint64{a, b}
+		return 0
+	case 26:
+		if a == 0 || a >= uint64(len(s.procs)) {
+			return -3
+		}
+		v := &s.procs[a]
+		if v.state == none || v.pid != b || !v.named {
+			return -3
+		}
+		p[8], p[9] = v.comm[0], v.comm[1]
+		return 0
+	case 24:
+		return s.priority(t, a, b, c, p[7])
 	case 23:
 		owner := s.memoryOwner(t)
 		switch a {

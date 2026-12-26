@@ -9,6 +9,7 @@ name = "glenda"
 path = "src/main.rs"
 
 [dependencies]
+glenda-boot-options = { path = "../../boot/options" }
 glenda-idl = { path = "../idl" }
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }

@@ -31,12 +31,43 @@ func (p *page) status(base, state, length uint64) uint64 {
 		i = b.text(b.decimal(0, now/1000000000), ".")
 		b[i], b[i+1] = '0'+byte(now/100000000%10), '0'+byte(now/10000000%10)
 		i = b.text(i+2, " 0.00\n")
+	case procStat:
+		// The kernel accounts the single dispatch CPU, including WFI. Copy
+		// all six words before rendering into the same loan.
+		n := call(p[0], 0, 20, 9, 0, 0, 0)
+		if int64(n) < 0 {
+			return n
+		}
+		var counters [6]uint64
+		if n != uint64(len(counters)*8) {
+			return ioError
+		}
+		for k := range counters {
+			for j := 0; j < 8; j++ {
+				counters[k] |= uint64(b[8*k+j]) << (8 * j)
+			}
+		}
+		for j := 0; j < 2; j++ {
+			if j == 0 {
+				i = b.text(i, "cpu  ")
+			} else {
+				i = b.text(i, "cpu0 ")
+			}
+			i = b.decimal(i, counters[0])
+			i = b.decimal(b.text(i, " 0 "), counters[1])
+			i = b.decimal(b.text(i, " "), counters[2])
+			i = b.text(i, " 0 0 0 0 0 0\n")
+		}
+		i = b.decimal(b.text(i, "intr "), counters[3])
+		i = b.decimal(b.text(i, "\nctxt "), counters[4])
+		i = b.decimal(b.text(i, "\nbtime "), counters[5])
+		i = b.text(i, "\n")
 	case procCPU:
 		cpus := call(p[0], 0, 20, 4, 0, 0, 0)
 		if int64(cpus) < 0 {
 			return cpus
 		}
-		if cpus == 0 || cpus > 64 || (p[1] != 62 && p[1] != 183 && p[1] != 243) {
+		if cpus == 0 || cpus > 64 || (p[1] != 62 && p[1] != 183 && p[1] != 243 && p[1] != 258) {
 			return ioError
 		}
 		for j := uint64(0); j < cpus; j++ {
@@ -45,6 +76,8 @@ func (p *page) status(base, state, length uint64) uint64 {
 				i = b.text(i, "\nmodel name\t: x86_64\n\n")
 			} else if p[1] == 183 {
 				i = b.text(i, "\nCPU architecture: 8\n\n")
+			} else if p[1] == 258 {
+				i = b.text(i, "\nmodel name\t: loongarch64\n\n")
 			} else {
 				i = b.text(i, "\nmodel name\t: riscv64\n\n")
 			}
@@ -81,17 +114,48 @@ func (p *page) status(base, state, length uint64) uint64 {
 		i = b.text(0, "252:0\n")
 	case procFilesystems:
 		i = b.text(0, "\text4\nnodev\tproc\nnodev\tsysfs\nnodev\tdevtmpfs\nnodev\tdevpts\nnodev\ttmpfs\n")
+	case procBootID:
+		n := call(p[0], 0, 20, 11, 0, 0, 0)
+		if int64(n) < 0 {
+			return n
+		}
+		if n != 16 {
+			return ioError
+		}
+		// Expand in reverse so the input and output can share the loan.
+		const digits = "0123456789abcdef"
+		i = 36
+		b[i] = '\n'
+		for j := 16; j > 0; j-- {
+			if j == 4 || j == 6 || j == 8 || j == 10 {
+				i--
+				b[i] = '-'
+			}
+			v := b[j-1]
+			b[i-2], b[i-1] = digits[v>>4], digits[v&15]
+			i -= 2
+		}
+		return 37
 	case procCmdline:
-		// Firmware does not furnish a Linux kernel command line.
-		i = b.text(0, "\n")
+		n := call(p[0], 0, 20, 6, 0, 0, 0)
+		if int64(n) < 0 || n > 1023 {
+			return invalid
+		}
+		i = b.text(n, "\n")
 	case procTaskEnv, procTaskCmd:
 		if length > 4096 {
 			return invalid
 		}
 		return length
-	case procStatus, procTaskStat:
+	case procStatus, procTaskStat, procTaskComm:
 		if length > 15 {
 			return invalid
+		}
+		if base == procTaskComm {
+			for j := uint64(0); j < length; j++ {
+				b[j] = b[4096+j]
+			}
+			return b.text(length, "\n")
 		}
 		if base == procStatus {
 			i = b.text(0, "Name:\t")
@@ -115,6 +179,14 @@ func (p *page) status(base, state, length uint64) uint64 {
 				v := uint64(0)
 				if k <= 6 {
 					v = p[k+5]
+				} else if k == 18 {
+					v = uint64(20 + int64(p[18]))
+				} else if k == 19 {
+					if int64(p[18]) < 0 {
+						i = b.decimal(b.text(i, " -"), -p[18])
+						continue
+					}
+					v = p[18]
 				} else if k == 20 {
 					v = 1
 				} else if k == 22 {

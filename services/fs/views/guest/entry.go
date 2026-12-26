@@ -53,7 +53,8 @@ func Entry(op, arg uint64) uint64 {
 		return invalid
 	}
 	mount := base == procTaskMounts || base == procTaskInfo
-	task := mount || base == procStatus || base == procTaskStat || base == procTaskCmd || base == procTaskEnv
+	hasName := base == procStatus || base == procTaskStat || base == procTaskComm
+	task := mount || hasName || base == procTaskCmd || base == procTaskEnv
 	if mount != (op == viewsMounts) || task != (slot != 0) || (!task && length != 0) {
 		return invalid
 	}
@@ -73,6 +74,32 @@ func Entry(op, arg uint64) uint64 {
 		}
 		if p[8] != pid {
 			return noEntry
+		}
+		if hasName && p[17]&2 != 0 {
+			// Ordinary exec names need no extra call. Revalidate the PID for
+			// renamed threads and preserve the rest of the process snapshot.
+			var saved [11]uint64
+			for i := 0; i < len(saved); i++ {
+				saved[i] = p[8+i]
+			}
+			rc := call(p[0], 8, 26, slot, pid, 0, 0)
+			if rc == ^uint64(2) {
+				return noEntry
+			}
+			if rc != 0 {
+				return ioError
+			}
+			b := p.data()
+			for length = 0; length < 15; length++ {
+				ch := byte(p[8+length/8] >> ((length % 8) * 8))
+				if ch == 0 {
+					break
+				}
+				b[4096+length] = ch
+			}
+			for i := 0; i < len(saved); i++ {
+				p[8+i] = saved[i]
+			}
 		}
 	}
 	if mount {

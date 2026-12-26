@@ -41,7 +41,12 @@ func (o *description) flock(flags uint64) uint64 {
 type regionLock struct{ inode, slot, pid, start, end, kind uint64 }
 
 var locks [1024]regionLock
-var holdsLocks [65]bool
+
+// Slots 1..64 identify process file tables. Description indices occupy
+// a disjoint range and cannot be reused until release drops their locks.
+var holdsLocks [len(tasks) + len(objects)]bool
+
+func ofdOwner(index uint16) uint64 { return uint64(len(tasks)) + uint64(index) }
 
 func dropLocks(slot, inode uint64) {
 	if !holdsLocks[slot] {
@@ -80,14 +85,23 @@ func (b *buffer) store64(pos, v uint64) {
 
 // Intervals are half-open. A zero length extends to the end of the signed
 // offset range. Reserve room for a possible split before changing any locks.
-func (o *description) recordLock(p *page, cmd uint64) uint64 {
+func (o *description) recordLock(p *page, cmd uint64, index uint16) uint64 {
 	if o.flags&pathOnly != 0 {
 		return badFD
+	}
+	slot, pid := p[21], p.pid()
+	b := p.data()
+	if cmd >= 36 && cmd <= 38 {
+		// Linux struct flock requires l_pid == 0 for every OFD request.
+		if uint32(b.load64(24)) != 0 {
+			return invalid
+		}
+		slot, pid = ofdOwner(index), uint64(0xffffffff)
+		cmd -= 31
 	}
 	if cmd < 5 || cmd > 7 || o.kind != regular {
 		return invalid
 	}
-	b := p.data()
 	kind := uint64(b[0]) | uint64(b[1])<<8
 	if kind > 2 || kind == 2 && cmd == 5 {
 		return invalid
@@ -123,7 +137,6 @@ func (o *description) recordLock(p *page, cmd uint64) uint64 {
 			return ^uint64(74)
 		}
 	}
-	slot := p[21]
 	free, need := 0, 0
 	if kind != 2 {
 		need++
@@ -204,7 +217,7 @@ func (o *description) recordLock(p *page, cmd uint64) uint64 {
 				l.slot = 0
 			}
 		}
-		addLock(o.inode, slot, p.pid(), start, end, kind)
+		addLock(o.inode, slot, pid, start, end, kind)
 	}
 	return 0
 }

@@ -72,6 +72,13 @@ func (p *page) handler(t *task, sig, sender, fault uint64) uint64 {
 }
 
 func (p *page) signalFrame(t *task, sig, sender, fault uint64, info *syscallTrap) uint64 {
+	if !p.rseqResume(t) {
+		return p.rseqFault(t)
+	}
+	return p.writeSignalFrame(t, sig, sender, fault, info)
+}
+
+func (p *page) writeSignalFrame(t *task, sig, sender, fault uint64, info *syscallTrap) uint64 {
 	act := t.shared().actions[sig]
 	spreg := p.spreg()
 	top := p[spreg]

@@ -121,21 +121,26 @@ protocol UnixProcess {
     21 fd_signal(waiter u64, mask u64, consume u64) -> u64
     22 parent_death(action u64, signal u64) -> u64
     23 dump_policy(write u64, value u64) -> u64
+    24 priority(mode u64, which u64, who u64, value u64) -> u64
+    25 set_task_name(low u64, high u64) -> u64
+    26 task_name(slot u64, pid u64) -> u64
 }
 
 rights UnixProcess.linux-persona = {
     initialize, reserve_child, cancel_child, exit_task, wait_child, identity,
     new_session, set_group, get_group, get_session, signal, dequeue, probe, stop_task,
-    mark_exec, set_credentials, find_slot, snapshot, drop_thread, parent_death, dump_policy
+    mark_exec, set_credentials, find_slot, snapshot, drop_thread, parent_death, dump_policy, priority, set_task_name
 }
 rights UnixProcess.unix-files = {
     find_slot, snapshot, async_io, fd_signal
 }
 rights UnixProcess.views = {
-    snapshot
+    snapshot, task_name
 }
 
 protocol UnixFiles {
+    // Zero path_len, dir_fd=0 and flags 1<<63 or 1<<62 resume or
+    // cancel this thread's pending named-pipe open. No user flags use these bits.
     1 open_at(dir_fd u64, flags u64, path_len u64, mode u64) -> u64
     2 close(fd u64) -> u64
     3 read(fd u64, count u64) -> u64
@@ -253,10 +258,13 @@ protocol Communication {
     6 available(stream u64) -> u64
     7 peek(stream u64, count u64) -> u64
     8 consume(stream u64, count u64) -> u64
+    // An open endpoint is retained while a blocking open waits for a peer.
+    9 open_fifo(inode u64, access u64, nonblock u64) -> u64
+    10 fifo_connected(stream u64, side u64, sequence u64) -> u64
 }
 
 rights Communication.unix-files = {
-    allocate, read, write, close, poll, available, peek, consume
+    allocate, read, write, close, poll, available, peek, consume, open_fifo, fifo_connected
 }
 
 protocol UnixWait {

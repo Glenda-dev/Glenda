@@ -69,6 +69,28 @@ func (o *description) level(p *page, events, slot uint64) uint64 {
 		return p.socket(7, o.inode, events, 0, 0)
 	case pipe:
 		ready := p.ipc(5, o.inode, o.flags&1, events)
+		if int64(ready) < 0 {
+			return ready
+		}
+		if o.flags&3 == 2 {
+			write := p.ipc(5, o.inode, 1, events)
+			if int64(write) < 0 {
+				return write
+			}
+			ready |= write
+		} else if ready&0x10 != 0 && o.pathNode != 0 && o.offset != 0 {
+			// A read-only nonblocking open reports EOF immediately but no
+			// HUP until a writer has actually joined and left this FIFO.
+			connected := p.ipc(10, o.inode, 0, o.offset-1)
+			if int64(connected) < 0 {
+				return connected
+			}
+			if connected == 0 {
+				ready &^= 0x10
+			} else {
+				o.offset = 0
+			}
+		}
 		// A write of at most PIPE_BUF bytes cannot make partial progress.
 		if ready == 4 && count > 1 && count <= 4096 {
 			used := p.ipc(6, o.inode, 0, 0)

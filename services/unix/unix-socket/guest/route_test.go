@@ -42,6 +42,9 @@ func TestRouteSocket(t *testing.T) {
 	}
 	reads := 0
 	HostGate = func(g, h, op, a, b, c, d uint64) uint64 {
+		if h == 15 && op == 14 && a == loopStatus {
+			return 0x10049
+		}
 		if h != 15 || op != 14 || a != 0 && a != 14 {
 			t.Fatal("unexpected network method", h, op, a)
 		}
@@ -108,5 +111,89 @@ func TestRouteSocket(t *testing.T) {
 	}
 	if call(2, id, 0, 0, 0) != 0 || call(3, open(), 42, 0, 0) != 0 {
 		t.Fatal("bind not released")
+	}
+}
+
+func TestLoopUp(t *testing.T) {
+	var data [1024]byte
+	p := page{3: uint64(len(data))}
+	buf := loan{unsafe.Pointer(&data[0])}
+	call := func(op, a, b, c uint64) int64 {
+		p[4], p[5], p[6], p[7] = a, b, c, 0
+		return p.dispatch(op, buf)
+	}
+	const admin = 1 << 32
+	open := func(port uint64) uint64 {
+		id := call(1, 16, 3, port)
+		if id <= 0 {
+			t.Fatal(id)
+		}
+		t.Cleanup(func() { call(2, uint64(id), 0, 0) })
+		return uint64(id)
+	}
+	id, plain := open(admin|42), open(43)
+	status := int64(0x10049)
+	checks := 0
+	HostGate = func(g, h, op, a, b, c, d uint64) uint64 {
+		if h != 15 || op != 14 || a != 19 || b|c|d != 0 {
+			t.Fatal("unexpected network operation", h, op, a)
+		}
+		checks++
+		clear(data[:])
+		return uint64(status)
+	}
+	defer func() { HostGate = nil }()
+	check := func(sock, caller, off, value, n uint64, want int32) {
+		t.Helper()
+		clear(data[:])
+		// Debian iproute2: RTM_NEWLINK REQUEST|ACK, lo, IFF_UP.
+		for i, v := range []uint32{32, 5<<16 | 16, 123, 0, 0, 1, 1, 1} {
+			binary.LittleEndian.PutUint32(data[i*4:], v)
+		}
+		data[off] = byte(value)
+		if r := call(5, sock, n, caller); r != int64(n) {
+			t.Fatal("send", r)
+		}
+		if want == 0 && off == 6 && value == 1 {
+			if call(7, sock, 1, 0) != 0 {
+				t.Fatal("unsolicited ack")
+			}
+			return
+		}
+		if call(6, sock, 128, 0) != 36 || buf.le(4, 2) != 2 || buf.le(6, 2) != 0x100 ||
+			buf.le(8, 4) != 123 || int32(buf.le(16, 4)) != want || buf.le(28, 4) != 123 ||
+			call(7, sock, 1, 0) != 0 {
+			t.Fatalf("offset %d, got %d, want %d", off, int32(buf.le(16, 4)), want)
+		}
+	}
+	check(plain, admin, 0, 32, 32, -1)
+	check(id, 0, 0, 32, 32, -1)
+	p[28] = 1000
+	check(id, admin, 0, 32, 32, -1)
+	p[28] = 0
+	check(id, admin, 4, 24, 32, -1)
+	check(id, admin, 4, 20, 32, -1)
+	check(id, admin, 0, 31, 31, -22)
+	check(id, admin, 0, 32, 36, -22)
+	check(id, admin, 0, 36, 36, -95)
+	for _, change := range [][2]uint64{{6, 13}, {7, 4}, {16, 2}, {17, 1}, {18, 1}, {20, 2}, {24, 0}, {28, 3}} {
+		check(id, admin, change[0], change[1], 32, -95)
+	}
+	if checks != 0 {
+		t.Fatal("invalid request reached stack")
+	}
+	for _, state := range []int64{1, 8, 0, -100, 0x10049, 0x10049} {
+		status = state
+		want := int32(-95)
+		if state < 0 {
+			want = int32(state)
+		} else if state == 0x10049 {
+			want = 0
+		}
+		check(id, admin, 0, 32, 32, want)
+	}
+	check(id, admin, 6, 1, 32, 0)
+	if checks != 7 {
+		t.Fatal("stale interface state", checks)
 	}
 }

@@ -32,6 +32,7 @@ const (
 	procUptime
 	procVersion
 	procCPU
+	procStat
 	procNet
 	procNetDev
 	procNetRoute
@@ -86,6 +87,9 @@ const (
 	sysLoRXBytes
 	sysLoTXBytes
 	procTaskSmaps
+	procTaskComm
+	procRandom
+	procBootID
 	procTask
 	procFDLink
 	ptsSlave

@@ -63,8 +63,8 @@ func BuildStack(scratch uintptr, size, top uint64, program, loader *ELF, cfg *St
 	if cfg.ExecLen >= 32*elfPage || cfg.Argc > size/8 || cfg.Envc > size/8 || cfg.BlobLen > size {
 		return -7
 	}
-	// argc, two NULLs, 17 aux entries and AT_NULL.
-	words := cfg.Argc + cfg.Envc + 3 + 36
+	// argc, two NULLs, 19 aux entries and AT_NULL.
+	words := cfg.Argc + cfg.Envc + 3 + 40
 	if words*8+cfg.BlobLen+cfg.ExecLen+1+16 > size {
 		return -7
 	}
@@ -91,7 +91,11 @@ func BuildStack(scratch uintptr, size, top uint64, program, loader *ELF, cfg *St
 		}
 		b.put(cursor+i, c)
 	}
-	sp := (cursor - cfg.BlobLen - words*8) &^ 15
+	// Linux places the argv strings in ascending address order followed
+	// immediately by envp. Programs including login reuse this exact range
+	// to set their process title. The vectors have separate NULL entries.
+	cursor -= cfg.BlobLen
+	sp := (cursor - words*8) &^ 15
 	b.word(sp, cfg.Argc)
 	pos := sp + 8
 	var start uint64
@@ -106,11 +110,10 @@ func BuildStack(scratch uintptr, size, top uint64, program, loader *ELF, cfg *St
 		if end-start >= 32*elfPage {
 			return -7
 		}
-		cursor -= end - start + 1
 		for j := start; j < end; j++ {
-			b.put(cursor+(j-start), blob.get(j))
+			b.put(cursor+j, blob.get(j))
 		}
-		b.word(pos, bottom+cursor)
+		b.word(pos, bottom+cursor+start)
 		pos += 8
 		if i+1 == cfg.Argc {
 			pos += 8
@@ -128,7 +131,9 @@ func BuildStack(scratch uintptr, size, top uint64, program, loader *ELF, cfg *St
 	aux := [...]uint64{
 		3, program.PHDR, 4, 56, 5, program.PHNum, 6, elfPage, 7, base, 8, 0, 9, program.Entry,
 		11, cfg.UID, 12, cfg.EUID, 13, cfg.GID, 14, cfg.EGID,
-		16, cfg.HWCap, 17, 100, 23, cfg.Secure, 25, top - 16, 26, cfg.HWCap2, 31, execfn, 0, 0,
+		16, cfg.HWCap, 17, 100, 23, cfg.Secure, 25, top - 16, 26, cfg.HWCap2, 31, execfn,
+		27, 28, 28, 32, // AT_RSEQ_FEATURE_SIZE, AT_RSEQ_ALIGN
+		0, 0,
 	}
 	for i := 0; i < len(aux); i++ {
 		b.word(pos+uint64(i)*8, aux[i])

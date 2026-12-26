@@ -52,6 +52,8 @@ func spec(id uint64) (uint64, string, uint64, uint64) {
 		return procRoot, "uptime", 0100444, 0
 	case procVersion:
 		return procRoot, "version", 0100444, 0
+	case procStat:
+		return procRoot, "stat", 0100444, 0
 	case procCPU:
 		return procRoot, "cpuinfo", 0100444, 0
 	case procNet:
@@ -74,6 +76,10 @@ func spec(id uint64) (uint64, string, uint64, uint64) {
 		return procKernel, "ostype", 0100444, 0
 	case procRelease:
 		return procKernel, "osrelease", 0100444, 0
+	case procRandom:
+		return procKernel, "random", 0040555, 0
+	case procBootID:
+		return procRandom, "boot_id", 0100444, 0
 	case procHotplug:
 		return procKernel, "hotplug", 0100644, 0
 	case procDevices:
@@ -86,6 +92,8 @@ func spec(id uint64) (uint64, string, uint64, uint64) {
 		return procTask, "exe", 0120777, 0
 	case procTaskCwd:
 		return procTask, "cwd", 0120777, 0
+	case procTaskComm:
+		return procTask, "comm", 0100444, 0
 	case procTaskStat:
 		return procTask, "stat", 0100444, 0
 	case procStatus:

@@ -28,7 +28,7 @@ func (o *description) status(p *page, off, count uint64) uint64 {
 				b[4096+j] = linkMount.path[j]
 			}
 		}
-	case procTaskEnv, procTaskCmd, procStatus, procTaskStat:
+	case procTaskEnv, procTaskCmd, procStatus, procTaskStat, procTaskComm:
 		if slot == 0 || slot >= uint64(len(tasks)) {
 			return noEntry
 		}

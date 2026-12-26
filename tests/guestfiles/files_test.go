@@ -112,7 +112,9 @@ func setup(t testing.TB, machine uint64, disk []byte) *session {
 		}
 		if h == 11 {
 			cp[4], cp[5], cp[6], cp[7] = a, b, c, d
-			return ipc.Entry(op, uint64(uintptr(unsafe.Pointer(&cp))))
+			rc := ipc.Entry(op, uint64(uintptr(unsafe.Pointer(&cp))))
+			copy(s.p[7:19], cp[7:19])
+			return rc
 		}
 		if h == 0 && op == 10 && a == 0 && b == 4 {
 			copy(s.buf, "test")

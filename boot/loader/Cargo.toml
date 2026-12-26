@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+glenda-boot-options = { path = "../options" }
 arrayvec = { version = "0.7", default-features = false, features = ["serde"] }
 bytemuck = { version = "1", features = ["derive"] }
 elf = { version = "0.8", default-features = false }

@@ -12,6 +12,7 @@
 // frames, MTU and outbound ARP requests, respectively. MACs are little endian.
 // Key 14 returns 18 little-endian u64s. Keys 1..13 are followed by wire
 // RX bytes, acknowledged TX bytes, local bytes, TX drops and local drops.
+// Key 19 returns loopback interface flags from the active IP stack.
 // Operation 15 sets address, prefix, gateway and DNS. A zero gateway removes
 // the default route. Address changes with active sockets return -EBUSY.
 //

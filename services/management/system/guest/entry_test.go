@@ -169,7 +169,7 @@ func TestPublishedEdges(t *testing.T) {
 	}
 	h.invoke(3, e, 256<<20, 2, 0)
 	check(20)
-	if cache[9][11] != 0x1fe || cache[9][24] != 0x1e || cache[24][8] != 1<<18 || cache[24][13] != 1<<14 {
+	if cache[9][11] != 0x7fe || cache[9][24] != 0x1e || cache[24][8] != 1<<18|1<<26 || cache[24][13] != 1<<14 {
 		t.Fatal("view permissions")
 	}
 	if cache[12][9] != 1<<21 || cache[12][14] != 0x1e || cache[12][21] != 0x3e || cache[16][12] != 0x3e {
@@ -179,7 +179,7 @@ func TestPublishedEdges(t *testing.T) {
 	// The Linux persona controls the signalfd description through op 59.
 	const filesFromLinux = 1<<63 - 2
 	const processFromFiles = 1<<17 | 1<<18 | 1<<20 | 1<<21
-	const processFromLinux = 1<<20 - 2 | 1<<22 | 1<<23
+	const processFromLinux = 1<<20 - 2 | 1<<22 | 1<<23 | 1<<24 | 1<<25
 	if cache[16][13] != (1<<21-2|1<<23) || cache[16][9] != filesFromLinux || cache[9][8] != processFromFiles || cache[16][8] != processFromLinux {
 		t.Fatalf("file and process permissions: linux/files=%#x files/process=%#x linux/process=%#x",
 			cache[16][9], cache[9][8], cache[16][8])
@@ -207,7 +207,7 @@ func BenchmarkBootPolicy(b *testing.B) {
 }
 
 func TestExpandedArena(t *testing.T) {
-	for _, volume := range []uint64{4 << 30, 6 << 30, 8 << 30} {
+	for _, volume := range []uint64{512 << 20, 1 << 30, 2 << 30, 4 << 30, 6 << 30, 8 << 30} {
 		h := setup(t, 243)
 		charge := volume + (320 << 20) + (2 << 30)
 		p := &h.banks[17]

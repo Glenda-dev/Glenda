@@ -143,6 +143,12 @@ func dispatch(op uint64, d volume, length uint64) uint64 {
 	switch length {
 	case volumeBytes:
 		d.table, d.journal = 37, 32801
+	case 512 << 20:
+		d.table, d.journal = 69, 32833
+	case 1 << 30:
+		d.table, d.journal = 133, 163969
+	case 2 << 30:
+		d.table, d.journal = 261, 295169
 	case 4 << 30:
 		d.table, d.journal = 517, 557056
 	case 6 << 30:

@@ -36,7 +36,7 @@ var waiting, changedIO uint64
 // Only registrations already present at publication need an early probe.
 func notifyIO(n uint64) {
 	switch n {
-	case 2, 24, 25, 29, 57, 63, 64, 65, 66, 68, 70, 71, 74, 76, 129, 130, 131, 286, 287, 202, 203, 206, 207, 210, 211, 212, 221, 242, 243, 269:
+	case 2, 24, 25, 29, 56, 57, 63, 64, 65, 66, 68, 70, 71, 74, 76, 129, 130, 131, 286, 287, 202, 203, 206, 207, 210, 211, 212, 221, 242, 243, 269:
 		changedIO |= waiting
 	}
 }
@@ -87,6 +87,10 @@ func (p *page) finishWait(t *task, result int64) int64 {
 
 func (p *page) abandonWait(t *task) {
 	p.cancelWait()
+	if t.fifoPending {
+		p.files(1, 0, 1<<62, 0, 0)
+		t.fifoPending = false
+	}
 	if t.blocked && (t.waitnr == 63 || t.waitnr == 65 || t.waitnr == 286) {
 		p.call(10, 5, 1, 0, 0, 0)
 	}
@@ -283,6 +287,10 @@ func (p *page) filterWaits(mask, pending, epoch uint64) (uint64, uint64) {
 		}
 		t := &tasks[i]
 		switch t.waitnr {
+		case 56: // A FIFO peer opened after this thread began waiting.
+			if t.fifoEpoch != fifoEpoch {
+				continue
+			}
 		case 4: // io_getevents: a completion or destruction wakes the waiter.
 			owner := t.leader
 			if owner == 0 {

@@ -98,6 +98,12 @@ func (d region) dataRange(n, size uint64) bool {
 	switch d.limit() {
 	case blocks:
 		log = 32801
+	case 1 << 17:
+		log = 32833
+	case 1 << 18:
+		log = 163969
+	case 2 << 18:
+		log = 295169
 	case 4 << 18:
 		log = 557056
 	case 6 << 18:
@@ -123,7 +129,7 @@ func (d region) allocatorValid() bool {
 	return d.checkGroups()
 }
 func (d region) checkGroups() bool {
-	if d.short(1024+206) != d.limit()/2048-1 {
+	if d.short(1024+206) != d.limit()/2048-1 || (d.limit() != blocks && d.byteAt(1024+372) != 1) {
 		return false
 	}
 	for group := uint64(0); group < d.limit()/32768; group++ {
