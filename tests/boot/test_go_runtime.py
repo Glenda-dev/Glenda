@@ -1,7 +1,7 @@
 """Host-only checks for the versioned boot diagnostic transcript."""
 import unittest
 
-from go_runtime import NOTIFY_EDGE, NOTIFY_WAKE, WATCH, WAKE, TICKETS, ENTRY, POLICY, EVENTS, MARK, MARKERS, SCAN, DECISION, verify
+from go_runtime import NOTIFY_EDGE, NOTIFY_WAKE, WATCH, WAKE, TICKETS, ENTRY, POLICY, EVENTS, MARK, PINS, MARKERS, SCAN, DECISION, verify
 
 INDEX = "1" * 64
 TIMING = " n=1000 ticks=1000 p50=1 p99=1 p999=1 max=1"
@@ -257,7 +257,7 @@ class DiagnosticTranscript(unittest.TestCase):
                         verify(self.serial(events), "aarch64", INDEX, version=other)
 
     def test_parked_marking_per_generation(self):
-        self.assertEqual(tuple(line for line in MARKERS if line not in MARK), EVENTS[17])
+        self.assertEqual(tuple(line for line in EVENTS[18] if line not in MARK), EVENTS[17])
         self.assertEqual(len(MARK), 16)
         for n, marker in enumerate(MARK, 1):
             i = MARKERS.index(marker)
@@ -275,6 +275,27 @@ class DiagnosticTranscript(unittest.TestCase):
             events[i] = events[i].replace(field, f"{name}={int(value)+1}")
             with self.subTest(field=field), self.assertRaises(RuntimeError):
                 verify(self.serial(events), "aarch64", INDEX)
+
+    def test_external_pins_per_generation(self):
+        self.assertEqual(tuple(line for line in MARKERS if line not in PINS), EVENTS[18])
+        self.assertEqual(len(PINS), 16)
+        for n, marker in enumerate(PINS, 1):
+            i = MARKERS.index(marker)
+            self.assertEqual(MARKERS[i-1], "GLENDA:GO_RETURN result=42 release=1")
+            self.assertTrue(MARKERS[i+1].startswith("GLENDA:GO_GC "))
+            for j in (i-1, i+1, MARKERS.index(PINS[n % 16])):
+                events = list(MARKERS)
+                events[i], events[j] = events[j], events[i]
+                with self.subTest(generation=n, swap=j), self.assertRaises(RuntimeError):
+                    verify(self.serial(events), "aarch64", INDEX)
+        for marker in PINS[:2]:
+            for field in marker.split()[1:]:
+                name, value = field.split("=")
+                wrong = ("callback" if value == "reader" else "reader") if name == "busy" else str(int(value)+1)
+                events = list(MARKERS)
+                events[MARKERS.index(marker)] = marker.replace(field, f"{name}={wrong}")
+                with self.subTest(field=field), self.assertRaises(RuntimeError):
+                    verify(self.serial(events), "aarch64", INDEX)
 
     def test_retirement_footprint(self):
         serial = self.serial(MARKERS)

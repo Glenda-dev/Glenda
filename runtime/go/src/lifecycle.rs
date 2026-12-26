@@ -3,9 +3,11 @@
 //! The owner serializes events and supplies fresh instance generations.
 //! The native adapter lends pool slots to a trusted generated entry. Its
 //! caller owns the ABI boundary, shadow stack and per-carrier TLS.
+mod pins;
 mod receive;
 pub mod select;
 use super::{Error, Function, Layout};
+pub use pins::{Callback, LayoutReader, ReceiveLayout};
 pub use receive::Delivery;
 
 const RECEIVE: Layout<'static> = Layout {
@@ -54,6 +56,7 @@ struct Record {
 pub struct Executor<'a, const TASKS: usize> {
     function: Function<'static>,
     channel: Option<u64>,
+    pins: pins::Pins,
     pool: &'a mut [[u64; 4]],
     tasks: [Option<Record>; TASKS],
     current: Option<Task>,
@@ -79,6 +82,7 @@ impl<'a, const TASKS: usize> Executor<'a, TASKS> {
                 layout: RECEIVE,
             },
             channel: None,
+            pins: pins::Pins::default(),
             pool,
             tasks: [None; TASKS],
             current: None,
@@ -359,10 +363,16 @@ impl<'a, const TASKS: usize> Executor<'a, TASKS> {
     }
 
     /// Permanently close admission. False leaves the instance pinned for
-    /// draining. True covers only executor references. The loader must
-    /// separately retire callbacks, metadata readers and external leases.
+    /// draining. This covers tasks and registered Receive readers and
+    /// callbacks. The loader remains responsible for other external leases.
     pub fn drain(&mut self) -> bool {
         self.draining = true;
+        self.tasks_drained() && self.pins.empty()
+    }
+
+    /// A stopped owner's task-only check. External registrations may still
+    /// be live. Only a successful retire permits detaching the instance.
+    pub fn tasks_drained(&self) -> bool {
         !self.faulted
             && self.tasks.iter().all(Option::is_none)
             && self.current.is_none()
@@ -371,7 +381,7 @@ impl<'a, const TASKS: usize> Executor<'a, TASKS> {
     }
 
     /// Close admission and detach both dispatch entries only after every
-    /// task, staged frame and pending continuation has left the pool.
+    /// frame, task, registered reader and callback has drained.
     /// A busy instance retains its entries so existing work can finish.
     pub fn retire(&mut self) -> Result<(), Error> {
         if self.function.resume == 0 {

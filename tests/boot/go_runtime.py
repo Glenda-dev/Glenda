@@ -21,7 +21,7 @@ LEGACY = (
 )
 
 
-VERSION = 18
+VERSION = 19
 SCHEMA = f"glenda-go-runtime-v{VERSION}"
 RETIRE = re.compile(r"GLENDA:GO_RETIRE generation=([0-9]+) tables=([0-9]+) scrubbed=([0-9]+)")
 TRANSFER = "GLENDA:GO_TRANSFER tasks=2 stacks=2 guards=3 tls=2 replies=1 ack=1"
@@ -184,9 +184,24 @@ def marked_events():
             yield next(marks)
 
 
-MARKERS = tuple(marked_events())
+V18 = tuple(marked_events())
+PINS = tuple(f"GLENDA:GO_PINS generation={n} bytes=32 pointer_bytes=32 bitmap=9 "
+             "replay_reject=1 admission_reject=3 "
+             f"busy={'reader' if n % 2 else 'callback'} released_reject=4 previous_reject={4 if n > 1 else 0}"
+             for n in range(1, 17))
+
+
+def pinned_events():
+    pins = iter(PINS)
+    for event in V18:
+        yield event
+        if event == LEGACY[5]:
+            yield next(pins)
+
+
+MARKERS = tuple(pinned_events())
 EVENTS = {1: LEGACY, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: V10,
-          11: V11, 12: V12, 13: V13, 14: V14, 15: V15, 16: V16, 17: V17, 18: MARKERS}
+          11: V11, 12: V12, 13: V13, 14: V14, 15: V15, 16: V16, 17: V17, 18: V18, 19: MARKERS}
 
 
 def progress(line, previous, clock, owner):

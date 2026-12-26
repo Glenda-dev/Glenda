@@ -10,6 +10,7 @@ use glenda_go_runtime::{
 };
 
 mod mark;
+mod pins;
 mod select;
 
 type Frame = [u64; 4];
@@ -29,6 +30,7 @@ pub(super) struct Retired {
     task: Task,
     wait: Wait,
     allocation: Allocation,
+    pins: pins::Held,
 }
 
 #[repr(C)]
@@ -158,7 +160,16 @@ impl Carrier<'_, '_> {
     }
 
     fn resume(&mut self, e: &mut Executor<'_, 2>, entry: u64, task: Task, ready: bool) -> Delivery {
-        e.resume_receive(task, |parent, child, value| {
+        e.resume_receive(task, self.resume_call(entry, ready))
+            .unwrap()
+    }
+
+    fn resume_call(
+        &mut self,
+        entry: u64,
+        ready: bool,
+    ) -> impl FnOnce(&mut Frame, &mut Frame, u64) -> Option<u64> {
+        move |parent, child, value| {
             self.lend(parent, child);
             self.available = ready;
             self.channel = value;
@@ -167,8 +178,7 @@ impl Carrier<'_, '_> {
                 0 if self.released => Some(self.output),
                 _ => fail("Go resume"),
             }
-        })
-        .unwrap()
+        }
     }
 
     fn measure(&mut self, e: &mut Executor<'_, 2>, entry: u64) {
@@ -376,6 +386,7 @@ pub(super) fn run(image: &Image, table_bytes: u64, old: Option<&Retired>) -> Ret
     heap.link(other, 0, Some(dead)).unwrap();
     let parameter = heap.address(root).unwrap() + 8;
     let mut retired = None;
+    let mut replay = 0;
     let mut c = carrier(&mut heap, live_child, parameter, STACK + STACK_BYTES);
     let resume = c.invoke(image.entry, 0);
     require(
@@ -401,7 +412,9 @@ pub(super) fn run(image: &Image, table_bytes: u64, old: Option<&Retired>) -> Ret
                 fail("Go wait")
             };
             c.suspended = 0;
+            let pins = pins::Held::acquire(&mut e, wait, old);
             retired = Some(Retired {
+                pins,
                 generation,
                 table_bytes,
                 task,
@@ -424,6 +437,7 @@ pub(super) fn run(image: &Image, table_bytes: u64, old: Option<&Retired>) -> Ret
             e.exit(other).unwrap();
             require(e.roots(&mut [0]).unwrap() == [parameter]);
             require(e.retire() == Err(Error::State));
+            pins::closed(&mut e, wait);
             log(format_args!("GLENDA:GO_SUSPEND frames=2 unload=busy"));
             for ready in [false, true] {
                 c.check_roots(e.roots(&mut [0]).unwrap(), usize::from(!ready));
@@ -451,6 +465,7 @@ pub(super) fn run(image: &Image, table_bytes: u64, old: Option<&Retired>) -> Ret
                             e.signal(wait, message) == Ok(true)
                                 && e.signal(wait, 99) == Err(Error::Stale),
                         );
+                        replay += pins.reject_replay(&mut e);
                         let result = peer.resume(&mut e, image.entry, task, true);
                         require(
                             result == Delivery::Complete(42) && peer.released && peer.shadow == 0,
@@ -465,7 +480,8 @@ pub(super) fn run(image: &Image, table_bytes: u64, old: Option<&Retired>) -> Ret
                     Delivery::Complete(value)
                 } else {
                     require(e.signal(wait, 0).unwrap() && e.signal(wait, 99).is_err());
-                    c.resume(&mut e, image.entry, task, false)
+                    e.resume_callback(pins.callback, c.resume_call(image.entry, false))
+                        .unwrap()
                 };
                 require(e.signal(wait, 99).is_err());
                 match (ready, result) {
@@ -483,7 +499,8 @@ pub(super) fn run(image: &Image, table_bytes: u64, old: Option<&Retired>) -> Ret
         }
         e.exit(task).unwrap();
     }
-    require(e.retire() == Ok(()) && e.retire() == Err(Error::Stale));
+    let retired = retired.unwrap();
+    retired.pins.finish(&mut e, &retired, replay);
     require(c.invoke(image.entry, 3) == 0 && c.invoke(image.entry, 4) == 0);
     c.registered = false;
     c.parameter = 0;
@@ -496,7 +513,7 @@ pub(super) fn run(image: &Image, table_bytes: u64, old: Option<&Retired>) -> Ret
         "GLENDA:GO_GC shadow=2 parked=1 resuspended=0 drained=2 reuse=1"
     ));
     log(format_args!("GLENDA:GO_DRAIN"));
-    retired.unwrap()
+    retired
 }
 
 // The original receiver owns the reply ID, which never crosses the
