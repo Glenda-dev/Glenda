@@ -19,7 +19,7 @@ type process struct {
 	uid, euid, pending, exit, status uint64
 	senders                          [65]uint64
 	origin                           [65]signalOrigin
-	exec, changed                    bool
+	exec, changed, noDump            bool
 }
 
 type namespace struct {
@@ -28,6 +28,15 @@ type namespace struct {
 }
 
 var space namespace
+
+// Threads share an address space with the leader. An ordinary child
+// inherits a copy of the policy even when created from a worker thread.
+func (s *namespace) memoryOwner(t *process) *process {
+	if t.leader != 0 {
+		return &s.procs[t.leader]
+	}
+	return t
+}
 
 func (s *namespace) find(pid uint64) *process {
 	if pid != 0 {
@@ -190,6 +199,7 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 			}
 			*child = process{state: live, pid: s.next, ppid: s.procs[owner].pid, leader: c, pgid: t.pgid, sid: t.sid, uid: t.uid, euid: t.euid, exit: a, ticks: b, gid: t.gid, egid: t.egid}
 			child.creator = t.pid
+			child.noDump = s.procs[owner].noDump
 			if c != 0 {
 				child.creator = s.procs[owner].creator
 				child.ppid = s.procs[owner].ppid
@@ -367,11 +377,16 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 		s.post(s.find(t.ppid), 17, t.pid)
 		return 0
 	case 15:
+		if a > 1 || t.leader != 0 {
+			return -22
+		}
 		t.exec = true
+		t.noDump = a != 0 || t.uid != t.euid || t.gid != t.egid
 		return 0
 	case 16:
 		if t.euid != b || t.egid != p[7] {
 			t.deathSignal = 0
+			s.memoryOwner(t).noDump = true
 		}
 		t.uid, t.euid, t.gid, t.egid = a, b, c, p[7]
 		return 0
@@ -382,7 +397,26 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 		v := &s.procs[a]
 		p[8], p[9], p[10], p[11] = v.pid, v.ppid, v.pgid, v.sid
 		p[12], p[13], p[14], p[15], p[16] = v.uid, v.gid, v.euid, v.egid, v.ticks
+		p[17] = 0
+		if s.memoryOwner(v).noDump {
+			p[17] = 1
+		}
 		return int64(v.state)
+	case 23:
+		owner := s.memoryOwner(t)
+		switch a {
+		case 0:
+			if owner.noDump {
+				return 0
+			}
+			return 1
+		case 1:
+			if b <= 1 {
+				owner.noDump = b == 0
+				return 0
+			}
+		}
+		return -22
 	case 17:
 		other := s.find(a)
 		if other == nil || (t.euid != 0 && other.uid != t.uid) {

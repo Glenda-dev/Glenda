@@ -51,10 +51,26 @@ func (p *page) process(slot uint64) uint64 {
 	if slot == p[21] {
 		p[8], p[9], p[10], p[11] = p.pid(), p[23], p[24], p[25]
 		p[12], p[13], p[14], p[15], p[16] = p[26], p[27], p[28], p[29], 0
+		p[17] = 0
 		return 1
 	}
 	return state
 }
+
+// The process service owns the address-space policy. Recheck it when
+// following an existing proc link or using an already open directory.
+// The resident profile has one privileged UID and no ptrace interface.
+func (p *page) mayInspect(slot uint64) bool {
+	if slot == 0 || slot >= uint64(len(tasks)) {
+		return false
+	}
+	if slot == p[21] || p[28] == 0 {
+		return true
+	}
+	return int64(p.process(slot)) > 0 && p[17] == 0 &&
+		p[28] == p[12] && p[28] == p[14] && p[29] == p[13] && p[29] == p[15]
+}
+
 func (p *page) virtualLookup(dir, n uint64) uint64 {
 	b := p.data()
 	base, slot := baseNode(dir), ownerSlot(dir)
@@ -84,6 +100,12 @@ func (p *page) virtualLookup(dir, n uint64) uint64 {
 		if parent == base && b.matches(0, n, name) {
 			if id == procTaskSmaps && slot != p[21] {
 				return ^uint64(12)
+			}
+			switch id {
+			case procTaskEnv, procTaskFD, procTaskExe, procTaskCwd:
+				if !p.mayInspect(slot) {
+					return ^uint64(12)
+				}
 			}
 			if id == devRoot && !p.mounted(3) || id == procRoot && !p.mounted(1) || id == sysRoot && !p.mounted(2) {
 				return 0
@@ -117,6 +139,9 @@ func (p *page) virtualLookup(dir, n uint64) uint64 {
 			return procTask | s<<16
 		}
 	case procTaskFD:
+		if !p.mayInspect(slot) {
+			return ^uint64(12)
+		}
 		if slot > 0 && slot <= 64 && value < limit && tasks[slot].files[value].index != 0 {
 			return procFDLink | slot<<16 | value<<24
 		}
@@ -166,6 +191,9 @@ func (p *page) synthetic(node uint64) {
 func (p *page) virtualEntry(dir, cookie uint64) uint64 {
 	b := p.data()
 	base, slot := baseNode(dir), ownerSlot(dir)
+	if base == procTaskFD && !p.mayInspect(slot) {
+		return ^uint64(12)
+	}
 	if cookie < 2 {
 		p[7], p[8], p[9] = cookie+1, dir, 0040555
 		if cookie == 0 {
@@ -235,6 +263,12 @@ func (p *page) virtualEntry(dir, cookie uint64) uint64 {
 func (p *page) virtualLink(node, max uint64) uint64 {
 	b := p.data()
 	slot := ownerSlot(node)
+	switch baseNode(node) {
+	case procTaskExe, procTaskCwd, procFDLink:
+		if !p.mayInspect(slot) {
+			return ^uint64(12)
+		}
+	}
 	t := &tasks[slot]
 	var n uint64
 	switch baseNode(node) {

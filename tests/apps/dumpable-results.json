@@ -1,0 +1,50 @@
+[
+  {
+    "arch": "aarch64",
+    "image": "df9223a71f15e12cb99fe27759a389a3eece527af4fbcb36419efdec31600f54",
+    "manifest": "d879943ba3caf6b21b3582d5e0b0e05cee97b7dba02b3749cc1df64712bbfe0c",
+    "program": "09099ebdd2036f89a89f98abdf266bda9292a208faf4abfb86cbca83978fc9e4",
+    "serial": "b90a064791214631895ead46a40791ecdcbf5bcf8ef502f1406752f49087c80c",
+    "layers": {
+      "initial": "18720d78d94373c4a0fe99675025e0e17b2aa6654392dec039c5206dd97b82c0",
+      "final": "37bee33ca0e3b342698bb8e3786eac25fec7579561ff46ee8534a5bcaf9e9281",
+      "fsck": "aba2d1725e66427be82530c5e10deda5257682743abfcbb83222d65a8b3d3d91"
+    },
+    "get": 22,
+    "set_success": 15,
+    "invalid_rejected": 3,
+    "status": "pass"
+  },
+  {
+    "arch": "riscv64",
+    "image": "df9223a71f15e12cb99fe27759a389a3eece527af4fbcb36419efdec31600f54",
+    "manifest": "d879943ba3caf6b21b3582d5e0b0e05cee97b7dba02b3749cc1df64712bbfe0c",
+    "program": "4a84a9f801f65028af4bb71f19eeae2c2c568bc7d1db2b9b2bf5ca81ecfc4a8e",
+    "serial": "800a569e6de4c3ebf29935fc44e7a5c7c8bfe81ece8115943207222ac9d2d833",
+    "layers": {
+      "initial": "1db978bf8006f5ad7b298b396b77d69b9409ebdf89bfcf74ed40fcf156a13dc9",
+      "final": "a5fd7fd73751387f2ba39cdc0787cba960a0e4792395ef3329dcb3c4a95f4b65",
+      "fsck": "e777106f3a6ced32854996ac39ff47f75ceff7948b231ae1aad05578c0ed9f4b"
+    },
+    "get": 22,
+    "set_success": 15,
+    "invalid_rejected": 3,
+    "status": "pass"
+  },
+  {
+    "arch": "x86_64",
+    "image": "df9223a71f15e12cb99fe27759a389a3eece527af4fbcb36419efdec31600f54",
+    "manifest": "d879943ba3caf6b21b3582d5e0b0e05cee97b7dba02b3749cc1df64712bbfe0c",
+    "program": "5ddc2863549553fb65f379438bcc2cbcaaafa49e06553910f13037c31b0366f0",
+    "serial": "0af3c6a265ed1326f9f9c40fd86a4e367cda70baab04f972034893e809b4aa4c",
+    "layers": {
+      "initial": "91b3ff470469facf0944f9eb39b5960ed50ec9198664d1953259e71525ca529b",
+      "final": "401f276ee5a3b50ab8323b9bef1c125a88a13a1c8a932cf374436aee6a3ffbfe",
+      "fsck": "b5143dc0d24e4cd655443aaa0c9a1bc6bf10ee8281875441cbd6d16b8d34b783"
+    },
+    "get": 22,
+    "set_success": 15,
+    "invalid_rejected": 3,
+    "status": "pass"
+  }
+]

@@ -259,6 +259,10 @@ func (p *page) prctl(t *task, op, a, b, c, d uint64) int64 {
 		}
 		p.set(0, uint64(sig))
 		return p.copyout(a, 0, 4)
+	case 3: // PR_GET_DUMPABLE
+		return p.proc(23, 0, 0, 0, 0)
+	case 4: // PR_SET_DUMPABLE
+		return p.proc(23, 1, a, 0, 0)
 	case 21: // PR_GET_SECCOMP
 		if t.filter != 0 {
 			return 2

@@ -55,7 +55,7 @@ func policy(provider, target uint64) uint64 {
 	case 1<<8 | 16:
 		return 1 << 1 // execution
 	case 8<<8 | 16:
-		return through(19) | 1<<22 // process
+		return through(19) | 1<<22 | 1<<23 // process, parent death signal and dump policy
 	case 9<<8 | 16: // unix-files
 		return through(62)
 	case 10<<8 | 16:

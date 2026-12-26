@@ -63,6 +63,23 @@ PYTHON
 
 早期 half-trial 介质缺少 eventfd2，curl 返回 27。G4 已实现并授权所需接口。首次 ARM64 上的单次 Wget 请求返回 4，改为最多三次请求后从全新卷完整重跑。同一公网仓库的可用性会波动。G7 的 ARM64 复测通过，RV64 曾在拉取依赖和 bzip2 时遇到 TLS 错误，未计入上表。
 
+## 进程的 dumpable 状态
+
+OpenSSH 的外部 sftp-server 在 ARM64 上调用 `PR_SET_DUMPABLE(0)` 时曾收到 EINVAL 并退出。当前 Linux persona 将 `PR_GET_DUMPABLE` 和 `PR_SET_DUMPABLE` 交给 UnixProcess。只有 persona 获得树内方法 23 的权限。进程组内共享地址空间的线程读取同一状态，普通 fork 复制一份。有效 UID 或 GID 改变时清除此状态。普通可读映像的 exec 成功后按真实与有效身份重新设置。任一被执行文件或解释器不可读时保持关闭。此配置没有 core 文件生成、ptrace 或完整的 Linux 能力模型。
+
+[动态 musl 探针](dumpable.c)在三个架构各验证了线程与 fork、失败和成功的 exec、凭据变化、仅执行映像、三种非法参数，以及同一非特权身份能否按目标状态访问测试进程自己的 environ 和 exe 路径。测试只检查能否打开 environ，没有读取其中的内容。初次构建漏更新资源服务的权限表，绑定被拒，内核回收了本次启动。修正后使用统一镜像 `df9223a71f15` 完成[三架构回放](dumpable-results.json)。另在宿主运行不涉及用户切换的公共子集。
+
+```sh
+set -eu
+OUT=$(mktemp -d)
+cc -Wall -Wextra -Werror -O2 -pthread tests/apps/dumpable.c -o "$OUT/native"
+"$OUT/native"
+for arch in aarch64 riscv64 x86_64; do
+    python3 -B tests/apps/dumpable.py "$arch" --image "$IMAGE" --output "$OUT/$arch"
+    python3 -B tests/apps/dumpable.py "$arch" --image "$IMAGE" --output "$OUT/$arch" --replay
+done
+```
+
 ## 事件与进程接口
 
 使用已授权 UnixFiles 34–40 和相应进程调用的构建，并准备待测架构的 probe-sysroot、Clang 和 LLD。以下用例将动态 musl 测试程序预置到独立根卷副本，检查非阻塞事件计数器、超时、子进程写入唤醒、64 位用户数据和管道边沿重置。另检查 pidfd、waitid、WNOWAIT、wait4、子任务计时与 clone 的 PID 文件描述符。AMD64 额外检查 TLS、stat、信号返回和 XMM。具备 execveat 的新构建另加 `--execveat`，检查目录描述符、空路径、重命名后的可执行文件、符号链接、脚本、CLOEXEC 和 AT_EXECFN。与上面的 apk 用例分开计数。

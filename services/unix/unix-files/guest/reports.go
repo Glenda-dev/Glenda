@@ -35,6 +35,9 @@ func (o *description) status(p *page, off, count uint64) uint64 {
 		}
 		t := &tasks[slot]
 		if base == procTaskEnv {
+			if !p.mayInspect(slot) {
+				return ^uint64(12)
+			}
 			n = t.envBytes
 			for j := uint64(0); j < n; j++ {
 				b[j] = t.env[j]

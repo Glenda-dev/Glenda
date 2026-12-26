@@ -28,7 +28,8 @@ func (p *page) start(name, blob string, argc uint64) int64 {
 	for i := 0; i < len(blob); i++ {
 		arguments[i] = blob[i]
 	}
-	return p.load(uint64(len(name)), uint64(len(blob)), argc, 5, imageSource{dir: atCwd})
+	var unreadable uint64
+	return p.load(uint64(len(name)), uint64(len(blob)), argc, 5, imageSource{dir: atCwd}, &unreadable)
 }
 
 // Only the initial lookup uses the execveat descriptor. PT_INTERP and
@@ -142,7 +143,8 @@ func (p *page) execveat(t *task, dir, pathname, argv, envp, flags uint64) int64 
 	if r := p.core(14, 0, 0, 0, 0); r < 0 {
 		return r
 	}
-	if r := p.load(src.skip+uint64(n), total, argc, envc, src); r < 0 {
+	var unreadable uint64
+	if r := p.load(src.skip+uint64(n), total, argc, envc, src, &unreadable); r < 0 {
 		if p.core(15, 0, 0, 0, 0) < 0 {
 			return -5
 		}
@@ -154,7 +156,9 @@ func (p *page) execveat(t *task, dir, pathname, argv, envp, flags uint64) int64 
 	if p.cutViews(p[21], 0, userLimit) < 0 || !p.dropSiblings() {
 		return -5
 	}
-	p.proc(15, 0, 0, 0, 0)
+	if p.proc(15, unreadable, 0, 0, 0) < 0 {
+		return -5
+	}
 	for i := 1; i <= 64; i++ {
 		if t.actions[i][0] != 1 {
 			t.actions[i] = [4]uint64{}
@@ -238,7 +242,7 @@ func (p *page) install(elf *ELF, ino, prefix uint64) int64 {
 
 // Resolve relative paths against the selected directory. No descriptor, file
 // offset, or old address-space mapping is consumed by a failed exec.
-func (p *page) image(nameLen, bias uint64, elf *ELF, src imageSource) int64 {
+func (p *page) image(nameLen, bias uint64, elf *ELF, src imageSource, unreadable *uint64) int64 {
 	if r := p.files(8, src.dir, src.flags|fsReachable, nameLen, 0); r < 0 {
 		return r
 	}
@@ -247,6 +251,11 @@ func (p *page) image(nameLen, bias uint64, elf *ELF, src imageSource) int64 {
 	}
 	if p[9]&0170000 != 0100000 || !p.fsPermission(1, true) {
 		return -13
+	}
+	// Accumulate across the script, executable and ELF interpreter. Change
+	// the process-wide policy only after the new address space commits.
+	if !p.fsPermission(4, true) {
+		*unreadable = 1
 	}
 	ino, n := p[8], p[10]
 	prefix := n
@@ -342,7 +351,7 @@ func (p *page) script(nameLen, blobLen uint64) (uint64, uint64, int64) {
 	return length, total, count
 }
 
-func (p *page) load(nameLen, blobLen, argc, envc uint64, src imageSource) int64 {
+func (p *page) load(nameLen, blobLen, argc, envc uint64, src imageSource, unreadable *uint64) int64 {
 	original := nameLen
 	for i := uint64(0); i < original; i++ {
 		execName[i] = executable[i]
@@ -356,7 +365,7 @@ func (p *page) load(nameLen, blobLen, argc, envc uint64, src imageSource) int64 
 		for i := src.skip; i < nameLen; i++ {
 			p.put(i-src.skip, executable[i])
 		}
-		r := p.image(nameLen-src.skip, 0x400000, &program, src)
+		r := p.image(nameLen-src.skip, 0x400000, &program, src, unreadable)
 		if r == 0 {
 			break
 		}
@@ -382,7 +391,7 @@ func (p *page) load(nameLen, blobLen, argc, envc uint64, src imageSource) int64 
 		if p[21] == 1 {
 			p.core(25, program.InterpLen, 0, 2, 0)
 		}
-		if r := p.image(program.InterpLen, 0x40000000, &interp, imageSource{dir: atCwd}); r < 0 {
+		if r := p.image(program.InterpLen, 0x40000000, &interp, imageSource{dir: atCwd}, unreadable); r < 0 {
 			return r
 		}
 		entry = interp.Entry

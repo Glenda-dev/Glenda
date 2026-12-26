@@ -36,6 +36,9 @@ func TestAsyncRoles(t *testing.T) {
 		if (policy(8, consumer)&(1<<22) != 0) != (consumer == 16) {
 			t.Fatal("parent death signal authority", consumer)
 		}
+		if (policy(8, consumer)&(1<<23) != 0) != (consumer == 16) {
+			t.Fatal("dump policy authority", consumer)
+		}
 		if (policy(8, consumer)&(1<<20) != 0) != (consumer == 9) {
 			t.Fatal("SIGIO notification authority", consumer)
 		}
