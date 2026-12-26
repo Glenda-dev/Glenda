@@ -213,7 +213,16 @@ use `GLENDA_X86_ACCEL=kvm cargo xtask --config x86_64-alpine run --alpine`.
 KVM requests host CPU features. The published timing samples use TCG.
 
 RV64 builds prepare GenFw from a digest-checked EDK II source archive.
-Go modules use the same resolved LLGo NewGen revision for all three targets.
+Go modules use one LLGo NewGen revision for all three targets. Online builds
+resolve the upstream dev head once. Offline builds reuse the latest verified
+product snapshot. Set `GLENDA_LLGO_REV` to a full lowercase commit hash to
+select a specific revision in either mode. For example, to prepare the
+reviewed snapshot for offline use, run
+`GLENDA_LLGO_REV=36993b18d86e4b77221249972831fdeec2773038 tools/llgo/resolve.sh --online`.
+The separate Go runtime diagnostics use that reviewed snapshot and leave
+the product selection unchanged. To prepare only the diagnostic compiler,
+run `tools/llgo/resolve.sh --online --diagnostic` before going offline.
+
 Generated artifacts, dependency caches, test credentials and private
 captures stay in `target/`. Keep the signing seed in `target/host/keys/`
 private. Removing it requires rebuilding all kernels and signing new

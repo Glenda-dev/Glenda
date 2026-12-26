@@ -2,10 +2,19 @@
 # Requires one prior resolve.sh invocation.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-export GOWORK=off GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local LC_ALL=C
-go test ./services/executive/execution
+tools/llgo/test-resolve.sh
 host=target/host/llgo
 rev=${GLENDA_LLGO_REV-$(cat "$host/revision")}
+[[ $rev =~ ^[a-f0-9]{40}$ ]]
+# Receive is a separate, audited runtime harness. Its IR and execution.elf
+# are never linked together. Keep testing the product revision on the leaf.
+probe=$rev
+if [[ $rev != 36993b18d86e4b77221249972831fdeec2773038 ]]; then
+    probe=$(tools/llgo/resolve.sh "${1:---offline}" --diagnostic)
+fi
+echo "LLGo execution $rev, Receive diagnostic $probe"
+export GOWORK=off GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local LC_ALL=C
+go test ./services/executive/execution
 export GLENDA_LLGO_REV="$rev"
 src=$PWD/tools/llgo/testdata
 read -ra arches <<< "${GLENDA_TEST_ARCHES:-aarch64 riscv64}"
@@ -13,7 +22,7 @@ for arch in "${arches[@]}"; do
     [[ $arch == aarch64 || $arch == riscv64 || $arch == x86_64 ]] || exit 2
     dir=$PWD/target/llgo-test/$arch
     tools/llgo/build.sh "$arch" "$dir/execution.elf" --offline
-    "$host/llgo.$rev" ir -cache-dir "$host/cache/$rev/$arch" -O2 -gc precise -coro stackless \
+    "$host/llgo.$probe" ir -cache-dir "$host/cache/$probe/$arch" -O2 -gc precise -coro stackless \
         -triple "$arch-unknown-none-elf" -o "$dir/probe.ll" ./tools/llgo/testdata
     tools/llgo/receive.sh "$arch" "$dir"
     (

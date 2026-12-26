@@ -41,6 +41,18 @@ pub extern "C" fn bounds(_: usize, _: usize) -> ! {
     fault()
 }
 
+// NewGen checks unsafe.Slice length, pointer arithmetic and nonempty
+// slices over nil. Both panic paths have the same no-argument ABI.
+#[unsafe(export_name = "runtime.panicunsafeslicelen")]
+pub extern "C" fn slice_length() -> ! {
+    fault()
+}
+
+#[unsafe(export_name = "runtime.panicunsafeslicenilptr")]
+pub extern "C" fn slice_nil() -> ! {
+    fault()
+}
+
 #[cold]
 fn fault() -> ! {
     // SAFETY: Raise a synchronous privileged exception. The resident

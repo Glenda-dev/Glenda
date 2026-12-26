@@ -424,16 +424,17 @@ pub fn resolve(plan: &Plan, offline: bool) -> Result<Option<String>> {
     if !plan.native.values().any(|m| m.language == "go") {
         return Ok(None);
     }
-    resolve_llgo(&plan.root, offline).map(Some)
+    resolve_llgo(&plan.root, offline, false).map(Some)
 }
 
-pub fn resolve_llgo(root: &Path, offline: bool) -> Result<String> {
+pub fn resolve_llgo(root: &Path, offline: bool, diagnostic: bool) -> Result<String> {
     let result = Command::new(root.join("tools/llgo/resolve.sh"))
         .current_dir(root)
         .arg(if offline { "--offline" } else { "--online" })
+        .args(diagnostic.then_some("--diagnostic"))
         .stderr(std::process::Stdio::inherit())
         .output()?;
-    ensure!(result.status.success(), "LLGo dev resolution failed");
+    ensure!(result.status.success(), "LLGo revision resolution failed");
     let revision = String::from_utf8(result.stdout)?.trim().to_owned();
     ensure!(
         revision.len() == 40 && revision.bytes().all(|b| b.is_ascii_hexdigit()),

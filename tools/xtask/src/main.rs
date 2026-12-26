@@ -236,6 +236,7 @@ fn tests(
         exec(
             Command::new(root.join("tools/llgo/test.sh"))
                 .current_dir(root)
+                .arg(if offline { "--offline" } else { "--online" })
                 .env("GLENDA_LLGO_REV", rev)
                 .env("GLENDA_TEST_ARCHES", targets),
         )?;
@@ -415,7 +416,7 @@ fn run(cli: Cli) -> Result<()> {
             .map(|arch| inputs(&root, Some(&format!("{arch}-uefi-release"))))
             .into_iter()
             .collect::<Result<Vec<_>>>()?;
-        let rev = stage(3, build::resolve_llgo(&root, cli.offline))?;
+        let rev = stage(3, build::resolve_llgo(&root, cli.offline, false))?;
         let mut binaries = Vec::new();
         for plan in &mut plans {
             ensure!(
@@ -441,7 +442,7 @@ fn run(cli: Cli) -> Result<()> {
             .map(|arch| inputs(&root, Some(&format!("{arch}-uefi-base"))))
             .into_iter()
             .collect::<Result<Vec<_>>>()?;
-        let rev = stage(3, build::resolve_llgo(&root, cli.offline))?;
+        let rev = stage(3, build::resolve_llgo(&root, cli.offline, true))?;
         let mut binaries = Vec::new();
         for plan in &mut plans {
             ensure!(

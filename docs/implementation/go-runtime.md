@@ -2,6 +2,12 @@
 
 本文记录 [Go 运行时 v1 设计](../design/KERNEL_GO_RUNTIME_V1.md) 的实现边界。下述验证使用离线 LLGo NewGen dev 快照 `36993b18d86e4b77221249972831fdeec2773038`。在线解析新版本后必须重新执行检查。
 
+普通产品在线构建解析一次 dev 头，离线构建使用缓存中最近一次通过解析器校验的产品快照。设置 `GLENDA_LLGO_REV` 可在两种模式下指定完整的 40 位小写提交哈希。离线缺少相应来源归档或校验信息时直接报错。初始审定快照使用仓库内固定的 SHA-256，自托管 stage0 保留独立的清单和二进制核验。
+
+`go-diagnostic`、`go-chain-diagnostic` 及独立 Receive 探针只使用上述审定快照。可先运行 `tools/llgo/resolve.sh --online --diagnostic` 准备离线输入。这条命令保留普通产品的版本选择。execution 入口和常驻服务仍按普通产品的编译器版本测试，Receive 探针单独链接，审定结果不外推至新版本。
+
+用 `tools/llgo/test-resolve.sh` 离线检查版本选择和错误路径。准备好产品编译器后，运行 `tools/llgo/test-resident.sh` 检查 Linux persona、storage 和 ext4 的宿主单测与三架构常驻链接，无需启动虚拟机。NewGen `5ef8a76ac996d95aeea8295bf90e290412a5b481` 为大数组值遍历引入堆分配，因此 AIO 按数组指针遍历。该版本为 `unsafe.Slice` 生成的长度和空指针异常调用进入常驻运行时已有的同步故障路径。
+
 ## 可复核的入口
 
 在已准备 Rust 裸机目标、Clang、LLVM、LLD、QEMU 用户态模拟器和 LLGo 离线源的宿主执行以下命令。

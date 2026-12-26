@@ -15,11 +15,13 @@ type aioContext struct {
 	events                           [256]aioEvent
 }
 
+// Range over the array pointer. Copying this 96 KiB array for iteration
+// can require a heap allocation in a resident without an allocator.
 var aioContexts [16]aioContext
 var aioSequence uint64
 
 func findAIO(owner, id uint64) *aioContext {
-	for i := range aioContexts {
+	for i := range &aioContexts {
 		ctx := &aioContexts[i]
 		if ctx.owner == owner && ctx.id == id && id != 0 {
 			return ctx
@@ -34,7 +36,7 @@ const (
 )
 
 func (p *page) dropAIO(owner, reason uint64) {
-	for i := range aioContexts {
+	for i := range &aioContexts {
 		ctx := &aioContexts[i]
 		if ctx.owner == owner {
 			ctx.owner = 0
@@ -53,7 +55,7 @@ func (p *page) setupAIO(owner, n, ptr uint64) int64 {
 	if n > uint64(len(aioContexts[0].events)) || aioSequence == 1<<63-1 {
 		return -11
 	}
-	for i := range aioContexts {
+	for i := range &aioContexts {
 		ctx := &aioContexts[i]
 		if ctx.owner == 0 {
 			aioSequence++
