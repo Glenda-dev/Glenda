@@ -26,8 +26,20 @@ interpret files or own a mount.
   contains a 72-byte record with magic GEO1, inode u32, shared offset u64,
   size u64, filesystem UUID and SHA-256 of the contents. The target
   validates inode, UUID, size and contents before activation. It restores
-  the offset rather than reopening at zero. This schema deliberately omits
+  the offset at activation. This schema deliberately omits
   deleted objects, aliases, locks, private mappings and dirty caches.
+* The separate `handles` workload uses
+  [glenda.ext4.OpenFile@2.0.0](../../fs/vfs/transfer.go). Its GEO2 header
+  contains the magic, count and filesystem UUID in 24 bytes. Each of up
+  to 192 sorted rows occupies 48 bytes and names the FD, the first FD for
+  the same description, inode generation, unlink state, inode, offset
+  and a lock range. Import validates the original inode and each alias.
+  A renamed inode stays open alongside a new file at the old path. The
+  last alias releases its lock and the final close of a deleted file
+  frees the orphan. No cached page travels in the record. B first fetches
+  the data page from C after A is gone. The paged block cache and JBD2
+  path run in the native Go service. GEO1 is retained for its narrower
+  single-file deployment.
 * A forces its final write and stops modifying the file before sending
   the final snapshot. C advances volume generation 40 to 41 without a
   writer, rejects an actual old-session flush, verifies A's decision and

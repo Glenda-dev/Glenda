@@ -1,0 +1,1262 @@
+[
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 3,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "aarch64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "4dfe2ff6659e7e8d",
+    "boots": [
+      6,
+      5,
+      8
+    ],
+    "app": "ce053438d315151cec021763ae6f2f20",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 932087328,
+    "context_bytes": 1056,
+    "extension_bytes": 520,
+    "cq": {
+      "send": 553,
+      "recv": 553,
+      "write": 2,
+      "read": 3
+    },
+    "inputs": "721e97ac53ad6ee2c29bf213144f5612e2a1272e08012ff5f26371c43cc25ee3"
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 3,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "loongarch64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "5de2d0530844352a",
+    "boots": [
+      6,
+      7,
+      5
+    ],
+    "app": "3f53a4bbdc1142edbefd76ac03632ba1",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 1116450240,
+    "context_bytes": 808,
+    "extension_bytes": 272,
+    "cq": {
+      "send": 403,
+      "recv": 403,
+      "write": 2,
+      "read": 3
+    },
+    "inputs": "a31c8aba94c358fc6f8c3bb14e60d8b8555c1981e22bd65955fbd04488cd84e4"
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 3,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "riscv64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "1177d594023bf403",
+    "boots": [
+      6,
+      5,
+      7
+    ],
+    "app": "90b66578a16ad20db8485d5074c07040",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 856372700,
+    "context_bytes": 800,
+    "extension_bytes": 264,
+    "cq": {
+      "send": 488,
+      "recv": 488,
+      "write": 2,
+      "read": 3
+    },
+    "inputs": "141f750451be27e8f1d9e839de4c64513759494ce2f20e2184153dba092ebee3"
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 3,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "x86_64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "b39284870be8e6e1",
+    "boots": [
+      6,
+      5,
+      7
+    ],
+    "app": "8de0798128be339b11209f1ecdc0fd54",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 1148654292,
+    "context_bytes": 1368,
+    "extension_bytes": 832,
+    "cq": {
+      "send": 518,
+      "recv": 517,
+      "write": 2,
+      "read": 3
+    },
+    "inputs": "1c78d7a44e361aa9c1a270fe54dbe557aad6545ad744d745a6670e603a02fc56"
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "aarch64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 0,
+    "image": "4dfe2ff6659e7e8d",
+    "boots": [
+      7,
+      5,
+      6
+    ],
+    "app": "521088a4269fea32774483591c4bfc4e",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 910711008,
+    "context_bytes": 1056,
+    "extension_bytes": 520,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "44344f7756901e5eb1a23b073d25011b4f79b21c9421305151208be7fc2e7bb0"
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "loongarch64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 0,
+    "image": "5de2d0530844352a",
+    "boots": [
+      7,
+      5,
+      6
+    ],
+    "app": "cf15813d1fc11f7f19f71a23e201d1cc",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 1056259890,
+    "context_bytes": 808,
+    "extension_bytes": 272,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "992829c7beef92f172505a3a4c94fc26c1987f711eec069e9ec7e206f300e99d"
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "riscv64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 0,
+    "image": "1177d594023bf403",
+    "boots": [
+      7,
+      6,
+      5
+    ],
+    "app": "8b0370a23dcbfb2c153110d58ad7e434",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 1032366900,
+    "context_bytes": 800,
+    "extension_bytes": 264,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "35a138dfd0217999fd0ec7b0b253768b646715fefb19a6994f884f0bf18092d1"
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "x86_64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 0,
+    "image": "b39284870be8e6e1",
+    "boots": [
+      6,
+      5,
+      7
+    ],
+    "app": "cb4cac3ad2f423b23d55c42f21e8a53c",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 997461267,
+    "context_bytes": 1368,
+    "extension_bytes": 832,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "5f5a438ec65fb57c094beb5f25a8e9337037790d8def996de030605ec165685f"
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "aarch64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "4dfe2ff6659e7e8d",
+    "boots": [
+      6,
+      5,
+      7
+    ],
+    "app": "00c7ac7732103763938e6631584e61fc",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 1088469088,
+    "context_bytes": 1056,
+    "extension_bytes": 520,
+    "cq": {
+      "send": 405,
+      "recv": 405,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "46a8cc8b78bf42593b868a383169b176224d5b421bf8b83bb550f1a5b75a995b"
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "loongarch64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "5de2d0530844352a",
+    "boots": [
+      7,
+      6,
+      5
+    ],
+    "app": "90f263c2f400c72c31e8d8eca23631eb",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 1200582570,
+    "context_bytes": 808,
+    "extension_bytes": 272,
+    "cq": {
+      "send": 349,
+      "recv": 349,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "09712974366860f40fb5412e14a4998f8045422ca8d2f7b0d20010839a9c4fea"
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "riscv64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "1177d594023bf403",
+    "boots": [
+      5,
+      7,
+      6
+    ],
+    "app": "5646ad7d7a545e0bb35c7a21c37f6d20",
+    "operations": {
+      "mapping": "5:288230376151711745",
+      "thread": "5:288230376151711744"
+    },
+    "freeze_to_retire_ns": 968020500,
+    "context_bytes": 800,
+    "extension_bytes": 264,
+    "cq": {
+      "send": 366,
+      "recv": 366,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "b5b03c892645a92e62c4be0750d79f553cfa39e838873b704131214c156b1378"
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "x86_64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "b39284870be8e6e1",
+    "boots": [
+      6,
+      5,
+      7
+    ],
+    "app": "f452349fa9e10e3760e1d47f150014f6",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 858108552,
+    "context_bytes": 1368,
+    "extension_bytes": 832,
+    "cq": {
+      "send": 521,
+      "recv": 521,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "c9ca2119b06d7cefdaca43b197e44c2fb5dc9fa7b6e3ac703f2303d66b750faf"
+  },
+  {
+    "variant": "move-queued",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 3,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "aarch64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "1299aaf988b64d54",
+    "boots": [
+      7,
+      5,
+      6
+    ],
+    "app": "184903d9441d4fed5864e1500c0609e3",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 1010302240,
+    "context_bytes": 1056,
+    "extension_bytes": 520,
+    "cq": {
+      "send": 394,
+      "recv": 394,
+      "write": 2,
+      "read": 3
+    },
+    "inputs": "707e6bcf973e25df1e2839c002ca97e8fddfddcac16850330242f79961691f42"
+  },
+  {
+    "variant": "move-queued",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 3,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "loongarch64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "213e74bd4727be6b",
+    "boots": [
+      6,
+      5,
+      7
+    ],
+    "app": "dfa997c9a823308b35703bee5501e853",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 1137746810,
+    "context_bytes": 808,
+    "extension_bytes": 272,
+    "cq": {
+      "send": 369,
+      "recv": 369,
+      "write": 2,
+      "read": 3
+    },
+    "inputs": "d2435a7ad2b3bef25c9e591e10d51378d0027ea4dfb5424502fb6d04c927be8b"
+  },
+  {
+    "variant": "move-queued",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 3,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "riscv64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "82fd77472fca85dd",
+    "boots": [
+      5,
+      6,
+      7
+    ],
+    "app": "48e5cb39785423a4fc5f06d9b2b5d17f",
+    "operations": {
+      "mapping": "5:288230376151711745",
+      "thread": "5:288230376151711744"
+    },
+    "freeze_to_retire_ns": 792441400,
+    "context_bytes": 800,
+    "extension_bytes": 264,
+    "cq": {
+      "send": 372,
+      "recv": 372,
+      "write": 2,
+      "read": 3
+    },
+    "inputs": "e00a5191fdfe27034f5de662b68782a55f0be150a2608cfd96caae64cbe5c298"
+  },
+  {
+    "variant": "move-queued",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 3,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "x86_64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "324e47aa615ae511",
+    "boots": [
+      7,
+      6,
+      5
+    ],
+    "app": "3c36342107a46cedf751a72625ef9740",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 801132450,
+    "context_bytes": 1368,
+    "extension_bytes": 832,
+    "cq": {
+      "send": 393,
+      "recv": 393,
+      "write": 2,
+      "read": 3
+    },
+    "inputs": "97b02525bd09fd4fb1ca27ba0e67107738017b4eb920030748fd9c2f986f34ff"
+  },
+  {
+    "variant": "move-queued",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "aarch64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 0,
+    "image": "1299aaf988b64d54",
+    "boots": [
+      6,
+      7,
+      5
+    ],
+    "app": "bf5a05dd3ba7c2cfff09468c30025b34",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 1026099872,
+    "context_bytes": 1056,
+    "extension_bytes": 520,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "ac592ac22c0dce57981d103c86056b840a0164cc244723a8fc901dc5cee2f660"
+  },
+  {
+    "variant": "move-queued",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "loongarch64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 0,
+    "image": "213e74bd4727be6b",
+    "boots": [
+      6,
+      5,
+      7
+    ],
+    "app": "4bcb71bdfdb6b79d8d6131e43dc591fd",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 1094768780,
+    "context_bytes": 808,
+    "extension_bytes": 272,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "b5a2d26fd64cb27b8e250f84726a2fe75b0f112e7fccba85656b8e26f83bc353"
+  },
+  {
+    "variant": "move-queued",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "riscv64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 0,
+    "image": "82fd77472fca85dd",
+    "boots": [
+      7,
+      6,
+      5
+    ],
+    "app": "c9c3fe943f0c36ba8b65dc00ad4db993",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 1158408000,
+    "context_bytes": 800,
+    "extension_bytes": 264,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "ebb75b99d2df14bed4f008ee8b82145fc63bd1612ccff8e42c49f77db8d959a4"
+  },
+  {
+    "variant": "move-queued",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "x86_64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 0,
+    "image": "324e47aa615ae511",
+    "boots": [
+      7,
+      5,
+      6
+    ],
+    "app": "2d12cec085933c24d7290cdb913b8fdc",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 949972814,
+    "context_bytes": 1368,
+    "extension_bytes": 832,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "231db86fa9aebaef4d914885c15d2d0f400e82583b8d1c5dddbfb3adfd7f62a8"
+  },
+  {
+    "variant": "move-queued",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "aarch64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "1299aaf988b64d54",
+    "boots": [
+      5,
+      6,
+      7
+    ],
+    "app": "edb57b24f05334dca225f38834e2e3b3",
+    "operations": {
+      "mapping": "5:288230376151711745",
+      "thread": "5:288230376151711744"
+    },
+    "freeze_to_retire_ns": 1149009888,
+    "context_bytes": 1056,
+    "extension_bytes": 520,
+    "cq": {
+      "send": 485,
+      "recv": 485,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "3b1198349b3ea42e6c7621099f96491faec4310748a276948a1d772d27dc2547"
+  },
+  {
+    "variant": "move-queued",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "loongarch64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "213e74bd4727be6b",
+    "boots": [
+      5,
+      6,
+      7
+    ],
+    "app": "6a63caa9969a0a878a64c3411c891fe0",
+    "operations": {
+      "mapping": "5:288230376151711745",
+      "thread": "5:288230376151711744"
+    },
+    "freeze_to_retire_ns": 1038438820,
+    "context_bytes": 808,
+    "extension_bytes": 272,
+    "cq": {
+      "send": 461,
+      "recv": 462,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "907fbcb996eca26ae4479fbcc868f09ee8040c36b5e02c87fa5946896311f6b4"
+  },
+  {
+    "variant": "move-queued",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "riscv64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "82fd77472fca85dd",
+    "boots": [
+      5,
+      6,
+      7
+    ],
+    "app": "68c99ce10e3db6a9c552026d59527738",
+    "operations": {
+      "mapping": "5:288230376151711745",
+      "thread": "5:288230376151711744"
+    },
+    "freeze_to_retire_ns": 855791500,
+    "context_bytes": 800,
+    "extension_bytes": 264,
+    "cq": {
+      "send": 470,
+      "recv": 470,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "1c412f7b55138e8bc685b4386e52ac7db0cd7da8475f8e1b9832bc875bb1f76d"
+  },
+  {
+    "variant": "move-queued",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "x86_64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "324e47aa615ae511",
+    "boots": [
+      7,
+      6,
+      5
+    ],
+    "app": "396f2deabfdadb6e53d2d4dd27fa311d",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 1145101737,
+    "context_bytes": 1368,
+    "extension_bytes": 832,
+    "cq": {
+      "send": 370,
+      "recv": 370,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "2fdb2c33a7a3a87dfc3968a21d370d2afc5c977a042d730997c1ae7751c4af4b"
+  },
+  {
+    "variant": "move",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 3,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "aarch64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "f69e223645dec2b7",
+    "boots": [
+      7,
+      6,
+      5
+    ],
+    "app": "195d2de86db1cb86466a9fa0e2f81452",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 571672944,
+    "context_bytes": 1056,
+    "extension_bytes": 520,
+    "cq": {
+      "send": 348,
+      "recv": 348,
+      "write": 2,
+      "read": 3
+    },
+    "inputs": "d847cb4d35e59fab13247b2aa27e0468aefeca112faf76108f384ddf03f6fa3b"
+  },
+  {
+    "variant": "move",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 3,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "loongarch64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "f18d4de73a57b868",
+    "boots": [
+      5,
+      7,
+      6
+    ],
+    "app": "6ff4e5a169846c3504e378e37af52641",
+    "operations": {
+      "mapping": "5:288230376151711745",
+      "thread": "5:288230376151711744"
+    },
+    "freeze_to_retire_ns": 796947200,
+    "context_bytes": 808,
+    "extension_bytes": 272,
+    "cq": {
+      "send": 333,
+      "recv": 333,
+      "write": 2,
+      "read": 3
+    },
+    "inputs": "832bed83c198699c6ad26c3a062bb57e7bbbae89ba3ab62247634bad33066016"
+  },
+  {
+    "variant": "move",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 3,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "riscv64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "2b83c10de4e4910f",
+    "boots": [
+      5,
+      6,
+      7
+    ],
+    "app": "ca8b296ecb9f1bd31b5d20c83d88990c",
+    "operations": {
+      "mapping": "5:288230376151711745",
+      "thread": "5:288230376151711744"
+    },
+    "freeze_to_retire_ns": 577762800,
+    "context_bytes": 800,
+    "extension_bytes": 264,
+    "cq": {
+      "send": 469,
+      "recv": 468,
+      "write": 2,
+      "read": 3
+    },
+    "inputs": "ac313c6b6c78b709c2f5a5bb4d6ed1f32da03a9cf4b27e66da0aad24e63201f9"
+  },
+  {
+    "variant": "move",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 3,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "x86_64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "f62b2d19de245041",
+    "boots": [
+      7,
+      6,
+      5
+    ],
+    "app": "a2351f33bdc6d37b4419eff080842892",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 496369242,
+    "context_bytes": 1368,
+    "extension_bytes": 832,
+    "cq": {
+      "send": 435,
+      "recv": 435,
+      "write": 2,
+      "read": 3
+    },
+    "inputs": "7f6d63bc7baf192927b310b3f0cadca5bf4f02047ef30cfc38c6c022355c7a4a"
+  },
+  {
+    "variant": "move",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "aarch64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 0,
+    "image": "f69e223645dec2b7",
+    "boots": [
+      7,
+      5,
+      6
+    ],
+    "app": "5c26ecaf54425fd1355efc894cb1ecde",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 519763952,
+    "context_bytes": 1056,
+    "extension_bytes": 520,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "64fdcbaa7426b78a7420a076cf1b6eb8b9e74a6eb169ee715fb438ee94743713"
+  },
+  {
+    "variant": "move",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "loongarch64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 0,
+    "image": "f18d4de73a57b868",
+    "boots": [
+      6,
+      5,
+      7
+    ],
+    "app": "0e87a5211c1ea44a83f6424362fd0200",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 771651720,
+    "context_bytes": 808,
+    "extension_bytes": 272,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "8c2099752b1f2d5453f7cd630ef80c3b70c44eb360db3a8f07999f88bf58b2b0"
+  },
+  {
+    "variant": "move",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "riscv64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 0,
+    "image": "2b83c10de4e4910f",
+    "boots": [
+      7,
+      6,
+      5
+    ],
+    "app": "487d57f63629cae1390a0c2b161d7344",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 714967900,
+    "context_bytes": 800,
+    "extension_bytes": 264,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "f7d7e44b76f74b23ffe2f6377641ee601b2b8f44afd4dab3ad3c173964b71ca1"
+  },
+  {
+    "variant": "move",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "x86_64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 0,
+    "image": "f62b2d19de245041",
+    "boots": [
+      5,
+      6,
+      7
+    ],
+    "app": "5dc2a38fe6f8f3d3999648e426a437f3",
+    "operations": {
+      "mapping": "5:288230376151711745",
+      "thread": "5:288230376151711744"
+    },
+    "freeze_to_retire_ns": 444722209,
+    "context_bytes": 1368,
+    "extension_bytes": 832,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "97b39591b58ea791ca5f4ac5302c27e7c1922d60c218b18a78a2f05af8a532f7"
+  },
+  {
+    "variant": "move",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "aarch64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "f69e223645dec2b7",
+    "boots": [
+      7,
+      5,
+      6
+    ],
+    "app": "117db021172878ca2da119a23432a052",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 550680992,
+    "context_bytes": 1056,
+    "extension_bytes": 520,
+    "cq": {
+      "send": 336,
+      "recv": 336,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "849ea2fd8dba4a50edaec7eb0d06cfbbd62bc5d96731cbd04c574951779d8dcc"
+  },
+  {
+    "variant": "move",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "loongarch64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "f18d4de73a57b868",
+    "boots": [
+      5,
+      6,
+      7
+    ],
+    "app": "b977f996275d3ddd18a6ee086b72c881",
+    "operations": {
+      "mapping": "5:288230376151711745",
+      "thread": "5:288230376151711744"
+    },
+    "freeze_to_retire_ns": 942918880,
+    "context_bytes": 808,
+    "extension_bytes": 272,
+    "cq": {
+      "send": 357,
+      "recv": 356,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "e00136731debe097cb694b3a50610ae8c3ac588b60b233d3f3c0acb039bda371"
+  },
+  {
+    "variant": "move",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "riscv64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "2b83c10de4e4910f",
+    "boots": [
+      6,
+      5,
+      7
+    ],
+    "app": "11c2739434d62d11dac56d1c321b998f",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 527603200,
+    "context_bytes": 800,
+    "extension_bytes": 264,
+    "cq": {
+      "send": 423,
+      "recv": 423,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "65020c8b3dd7f342790a97c0d0ac2411f2e6d04dd9ba6edb473dd5e5d3d081e9"
+  },
+  {
+    "variant": "move",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "x86_64",
+    "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+    "profile": 1,
+    "image": "f62b2d19de245041",
+    "boots": [
+      6,
+      5,
+      7
+    ],
+    "app": "fe859295f1cabac34548cc25f71978fd",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 505808959,
+    "context_bytes": 1368,
+    "extension_bytes": 832,
+    "cq": {
+      "send": 374,
+      "recv": 374,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "02c05af4fd0d4ec65712ae209fd70bf5986a556e593135d3ab9a8114d12a88d1"
+  }
+]

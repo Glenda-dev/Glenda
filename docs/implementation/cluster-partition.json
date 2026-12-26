@@ -1,0 +1,383 @@
+{
+  "workload": "partition",
+  "status": "simulation_pass",
+  "cases": 8,
+  "trials": [
+    {
+      "arch": "aarch64",
+      "profile": 1,
+      "kernel": "d2f6e36674956ad43933d93c9859fa345de4c2d6df9dd598ff74310b07538e69",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "partition",
+      "outcome": {
+        "seconds": 1.9100540410727262,
+        "nodes": 3,
+        "transport": "RXE",
+        "old_sid": "denied"
+      },
+      "inputs": "96a4fc9e0e320e4ceee35441889f23937b5278e1d271467587fb565672e5d07c",
+      "boots": {
+        "fresh": [
+          7,
+          6,
+          5
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "9817ec1bfbf101cc3711f5c8b3786445",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 913,
+                "rx_packets": 2107,
+                "tx_bytes": 470158,
+                "rx_bytes": 963922
+              },
+              "cq": {
+                "send": 240,
+                "recv": 240,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 1036,
+                "rx_packets": 2016,
+                "tx_bytes": 480416,
+                "rx_bytes": 956282
+              },
+              "cq": {
+                "send": 302,
+                "recv": 302,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 1097,
+                "rx_packets": 1967,
+                "tx_bytes": 485690,
+                "rx_bytes": 952386
+              },
+              "cq": {
+                "send": 336,
+                "recv": 336,
+                "write": 2,
+                "read": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "profile": 1,
+      "kernel": "d2f6e36674956ad43933d93c9859fa345de4c2d6df9dd598ff74310b07538e69",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "partition",
+      "outcome": {
+        "seconds": 1.8590875826776028,
+        "nodes": 3,
+        "transport": "RXE",
+        "old_sid": "denied"
+      },
+      "inputs": "29e7c679ede8f77127e626d5cf8e062a94285c8b171719a4b7a314282625e93a",
+      "boots": {
+        "fresh": [
+          7,
+          5,
+          6
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "564e71ed86ff8661cef57f809246776d",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 874,
+                "rx_packets": 1962,
+                "tx_bytes": 466464,
+                "rx_bytes": 950752
+              },
+              "cq": {
+                "send": 218,
+                "recv": 218,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 928,
+                "rx_packets": 1924,
+                "tx_bytes": 470728,
+                "rx_bytes": 947940
+              },
+              "cq": {
+                "send": 249,
+                "recv": 249,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 1052,
+                "rx_packets": 1813,
+                "tx_bytes": 481684,
+                "rx_bytes": 938186
+              },
+              "cq": {
+                "send": 312,
+                "recv": 312,
+                "write": 2,
+                "read": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "riscv64",
+      "profile": 1,
+      "kernel": "d2f6e36674956ad43933d93c9859fa345de4c2d6df9dd598ff74310b07538e69",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "partition",
+      "outcome": {
+        "seconds": 2.009204052388668,
+        "nodes": 3,
+        "transport": "RXE",
+        "old_sid": "denied"
+      },
+      "inputs": "1df5ac8ed1153202b81c45193ed31f77a6b8a0d20d9e15ad70da25272afeafa7",
+      "boots": {
+        "fresh": [
+          6,
+          5,
+          7
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "8ddab8e5d9d9d8ae541f10b0ff8da988",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 1008,
+                "rx_packets": 1807,
+                "tx_bytes": 478920,
+                "rx_bytes": 936546
+              },
+              "cq": {
+                "send": 286,
+                "recv": 286,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 917,
+                "rx_packets": 1927,
+                "tx_bytes": 469966,
+                "rx_bytes": 948146
+              },
+              "cq": {
+                "send": 245,
+                "recv": 245,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 919,
+                "rx_packets": 1938,
+                "tx_bytes": 469242,
+                "rx_bytes": 950076
+              },
+              "cq": {
+                "send": 243,
+                "recv": 243,
+                "write": 2,
+                "read": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "x86_64",
+      "profile": 1,
+      "kernel": "d2f6e36674956ad43933d93c9859fa345de4c2d6df9dd598ff74310b07538e69",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "partition",
+      "outcome": {
+        "seconds": 2.060131112113595,
+        "nodes": 3,
+        "transport": "RXE",
+        "old_sid": "denied"
+      },
+      "inputs": "b5ca6e6984b165aaaedd1936fcc2bfda964e3e125bb47427a8574c0701486c3c",
+      "boots": {
+        "fresh": [
+          7,
+          6,
+          5
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "798ec4ad99f271f073ee5414152ab475",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 962,
+                "rx_packets": 2533,
+                "tx_bytes": 474940,
+                "rx_bytes": 1004066
+              },
+              "cq": {
+                "send": 262,
+                "recv": 261,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 1242,
+                "rx_packets": 2270,
+                "tx_bytes": 500096,
+                "rx_bytes": 980350
+              },
+              "cq": {
+                "send": 404,
+                "recv": 404,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 1311,
+                "rx_packets": 2230,
+                "tx_bytes": 505786,
+                "rx_bytes": 977392
+              },
+              "cq": {
+                "send": 442,
+                "recv": 442,
+                "write": 2,
+                "read": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "aarch64",
+      "profile": 0,
+      "kernel": "d2f6e36674956ad43933d93c9859fa345de4c2d6df9dd598ff74310b07538e69",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "partition",
+      "outcome": {
+        "seconds": 2.920613808557391,
+        "nodes": 3,
+        "transport": "tap",
+        "old_sid": "denied"
+      },
+      "inputs": "bb28adfaf7dd3fecc619344c6ec52a56ad341d69fadff916eef9420171db8d61",
+      "boots": {
+        "fresh": [
+          7,
+          6,
+          5
+        ]
+      },
+      "fabric": {}
+    },
+    {
+      "arch": "loongarch64",
+      "profile": 0,
+      "kernel": "d2f6e36674956ad43933d93c9859fa345de4c2d6df9dd598ff74310b07538e69",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "partition",
+      "outcome": {
+        "seconds": 2.8254109881818295,
+        "nodes": 3,
+        "transport": "tap",
+        "old_sid": "denied"
+      },
+      "inputs": "64b43d74a258139ca64e9e8c78bc789fa9536781986edb7116295cec44738403",
+      "boots": {
+        "fresh": [
+          6,
+          7,
+          5
+        ]
+      },
+      "fabric": {}
+    },
+    {
+      "arch": "riscv64",
+      "profile": 0,
+      "kernel": "d2f6e36674956ad43933d93c9859fa345de4c2d6df9dd598ff74310b07538e69",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "partition",
+      "outcome": {
+        "seconds": 2.920630196109414,
+        "nodes": 3,
+        "transport": "tap",
+        "old_sid": "denied"
+      },
+      "inputs": "d6807aac326b98fbb0b69d37cbe53d68663243cd100c08c233217a4fb8a95d43",
+      "boots": {
+        "fresh": [
+          5,
+          6,
+          7
+        ]
+      },
+      "fabric": {}
+    },
+    {
+      "arch": "x86_64",
+      "profile": 0,
+      "kernel": "d2f6e36674956ad43933d93c9859fa345de4c2d6df9dd598ff74310b07538e69",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "partition",
+      "outcome": {
+        "seconds": 2.8287717290222645,
+        "nodes": 3,
+        "transport": "tap",
+        "old_sid": "denied"
+      },
+      "inputs": "df72072a46609375544b5ee964ea5f8843cb78b0bb725bd56dab5195f3106411",
+      "boots": {
+        "fresh": [
+          5,
+          7,
+          6
+        ]
+      },
+      "fabric": {}
+    }
+  ]
+}

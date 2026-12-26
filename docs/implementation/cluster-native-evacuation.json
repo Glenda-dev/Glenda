@@ -1,0 +1,2525 @@
+[
+  {
+    "trial": "ev15ev-rc-aarch64",
+    "arch": "aarch64",
+    "qemu": "QEMU emulator version 11.2.0",
+    "method": 9,
+    "profile": 1,
+    "volume": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+    "response_bytes": 524569,
+    "progress": 20,
+    "tasks": 20,
+    "again": 0,
+    "submitted": 65536,
+    "tcp_short": 0,
+    "tcp_bytes": {
+      "1": 262861,
+      "2": 65810,
+      "3": 196929
+    },
+    "client_ns": {
+      "concurrent": 6958340292,
+      "original": 25214773263,
+      "supervisor": 14207021018,
+      "keepalive": 736287088,
+      "new_range": 2034715087,
+      "read_pause": 21166873791,
+      "resume_to_end": 1442286491
+    },
+    "wait_registrations": {
+      "46": 74,
+      "47": 28
+    },
+    "layout": {
+      "allocations": 0,
+      "removals": 0,
+      "last_sequence": 1,
+      "peak_bytes": 0,
+      "live_bytes": 0,
+      "live_extents": 0
+    },
+    "execution": {
+      "app": "0a006d179a8190aff3271899fe83875a",
+      "boots": [
+        7,
+        5
+      ],
+      "build": "fd594dba8b3c8486a5a1cd5dcc164c4e0a4a3037563155509dd1483e2ff942f4",
+      "plan": "90319146bf9763eb195e264cabe5f10c8e6c2a77069cabf9d029530552a7dc49",
+      "eventfd": 130,
+      "event_loop": {
+        "node": 1,
+        "pid": 3,
+        "tid": 3,
+        "run": 1
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "matches": [
+        {
+          "task": 0,
+          "run_B": 110,
+          "provider_B": 118,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 0,
+          "length": 32768,
+          "done_B": 121,
+          "queued_A": 194,
+          "dispatch_A": 202,
+          "handler_A": 203,
+          "completion_A": 204
+        },
+        {
+          "task": 2,
+          "run_B": 138,
+          "provider_B": 140,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 65536,
+          "length": 32768,
+          "done_B": 143,
+          "queued_A": 268,
+          "dispatch_A": 342,
+          "handler_A": 343,
+          "completion_A": 344
+        },
+        {
+          "task": 4,
+          "run_B": 158,
+          "provider_B": 160,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 33269,
+          "length": 32768,
+          "done_B": 163,
+          "queued_A": 378,
+          "dispatch_A": 388,
+          "handler_A": 389,
+          "completion_A": 390
+        }
+      ],
+      "transferred_waits": [
+        {
+          "tid": 5,
+          "epoch": 144115188075855873,
+          "serial": 72
+        },
+        {
+          "tid": 3,
+          "epoch": 144115188075855873,
+          "serial": 76
+        }
+      ],
+      "control": {
+        "4": "8dc3cddc2d1ee0c58351f5f82afd3f4e3632e7d3841bd9a72a28a69a2777ae5f",
+        "5": "d40f16764908af6667d27a94f515b846026634f0b28e8965badd3eb388ddb43d"
+      },
+      "barrier": {
+        "task": 0,
+        "begin_B": 112,
+        "progress": [
+          {
+            "line_B": 114,
+            "rpc": 18014398509482078,
+            "epoch": 144115188075855873,
+            "serial": 21
+          },
+          {
+            "line_B": 116,
+            "rpc": 18014398509482081,
+            "epoch": 144115188075855873,
+            "serial": 21
+          }
+        ],
+        "end_B": 117
+      }
+    },
+    "input_sha256": {
+      "fresh-1.log": "ea23f37255064023d0e8f865aae3abf50de90ff89da88ff05dde667bb2419fcf",
+      "fresh-2.log": "8fc1f7e2e845590d1d0fad028fd8c5f25de49309ad4bc69ede503a17f97f4bbf",
+      "fresh-3.log": "e181e9e8d8b02eb4b0edc5bd67634a8b4b20f4260c29bf895a2b5ed05dab3e78",
+      "membership.json": "9c3798f3e4641244bc22b42983d7b1cedf732c54b6fe6b2b5cb74702998d8a0a",
+      "e2fsck.log": "04b58b5f09d89eaef12273b9b05d259a844f43c5d7a8d7edd5ee7488e95981b1",
+      "fresh-evacuation.jsonl": "99de919744ed01ee4c77c6501d1d082917cfe8bc6679ebb1f2579ddb3cdfe5d5"
+    }
+  },
+  {
+    "trial": "ev15ev-rc-loongarch64",
+    "arch": "loongarch64",
+    "qemu": "QEMU emulator version 11.2.0",
+    "method": 9,
+    "profile": 1,
+    "volume": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+    "response_bytes": 524569,
+    "progress": 20,
+    "tasks": 20,
+    "again": 0,
+    "submitted": 65536,
+    "tcp_short": 0,
+    "tcp_bytes": {
+      "1": 262861,
+      "2": 65810,
+      "3": 196929
+    },
+    "client_ns": {
+      "concurrent": 2837138491,
+      "original": 16592068512,
+      "supervisor": 11348579471,
+      "keepalive": 393299394,
+      "new_range": 1386683459,
+      "read_pause": 14187095946,
+      "resume_to_end": 850598613
+    },
+    "wait_registrations": {
+      "46": 74,
+      "47": 27
+    },
+    "layout": {
+      "allocations": 0,
+      "removals": 0,
+      "last_sequence": 1,
+      "peak_bytes": 0,
+      "live_bytes": 0,
+      "live_extents": 0
+    },
+    "execution": {
+      "app": "8f84972d2d92a55047a45724764383c1",
+      "boots": [
+        7,
+        6
+      ],
+      "build": "fd594dba8b3c8486a5a1cd5dcc164c4e0a4a3037563155509dd1483e2ff942f4",
+      "plan": "e58f1513e99dcff43d68a57ca8110172155f2aea6dfa659169cba2f4ecc1f5df",
+      "eventfd": 130,
+      "event_loop": {
+        "node": 1,
+        "pid": 3,
+        "tid": 3,
+        "run": 1
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "matches": [
+        {
+          "task": 0,
+          "run_B": 249,
+          "provider_B": 257,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 0,
+          "length": 32768,
+          "done_B": 260,
+          "queued_A": 332,
+          "dispatch_A": 340,
+          "handler_A": 341,
+          "completion_A": 342
+        },
+        {
+          "task": 2,
+          "run_B": 275,
+          "provider_B": 277,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 501,
+          "length": 32768,
+          "done_B": 280,
+          "queued_A": 436,
+          "dispatch_A": 441,
+          "handler_A": 442,
+          "completion_A": 472
+        },
+        {
+          "task": 5,
+          "run_B": 302,
+          "provider_B": 304,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 66037,
+          "length": 1,
+          "done_B": 307,
+          "queued_A": 539,
+          "dispatch_A": 548,
+          "handler_A": 549,
+          "completion_A": 550
+        }
+      ],
+      "transferred_waits": [
+        {
+          "tid": 5,
+          "epoch": 144115188075855873,
+          "serial": 65
+        },
+        {
+          "tid": 3,
+          "epoch": 144115188075855873,
+          "serial": 78
+        }
+      ],
+      "control": {
+        "4": "79c313647806e7ff8b3b4104332291a51604099ae777270908d67d3f5e2e76f8",
+        "5": "ffad9fb9a02725e5b33f5f6d51782a53b837f56cae4f90e1f182fc008c16d4ec"
+      },
+      "barrier": {
+        "task": 0,
+        "begin_B": 251,
+        "progress": [
+          {
+            "line_B": 254,
+            "rpc": 18014398509482080,
+            "epoch": 144115188075855873,
+            "serial": 21
+          },
+          {
+            "line_B": 255,
+            "rpc": 18014398509482082,
+            "epoch": 144115188075855873,
+            "serial": 21
+          }
+        ],
+        "end_B": 256
+      }
+    },
+    "input_sha256": {
+      "fresh-1.log": "df8130d7c3a004f23484cf52aa4bf115ed069894c5a8446f3bc3428b9f9360d4",
+      "fresh-2.log": "948e6561c00612152dfea5201c402fefc22ce902c78d79c3c312fb953a92c656",
+      "fresh-3.log": "d7f6e3d9822ea5a729ee72e20be5e13d8d1f0d8d7321791623281394004226c0",
+      "membership.json": "917b9b098af21914858b4157cefd5a4c9eab09197c728d492a6d11e4626559e4",
+      "e2fsck.log": "866f183071dbe943bb1fcc90be7ae321fef502b7be5f85fce9ee32550d2789f4",
+      "fresh-evacuation.jsonl": "916f17b96dbaf5791ec73fdb88702e19e4085d794b1e806d015c13865d2634a5"
+    }
+  },
+  {
+    "trial": "ev15ev-rc-riscv64",
+    "arch": "riscv64",
+    "qemu": "QEMU emulator version 11.2.0",
+    "method": 9,
+    "profile": 1,
+    "volume": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+    "response_bytes": 524569,
+    "progress": 20,
+    "tasks": 20,
+    "again": 0,
+    "submitted": 65536,
+    "tcp_short": 1,
+    "tcp_bytes": {
+      "1": 262861,
+      "2": 65810,
+      "3": 196929
+    },
+    "client_ns": {
+      "concurrent": 2790045098,
+      "original": 15727457857,
+      "supervisor": 10491912758,
+      "keepalive": 309927856,
+      "new_range": 1080113053,
+      "read_pause": 13283328009,
+      "resume_to_end": 920269379
+    },
+    "wait_registrations": {
+      "46": 70,
+      "47": 29
+    },
+    "layout": {
+      "allocations": 0,
+      "removals": 0,
+      "last_sequence": 1,
+      "peak_bytes": 0,
+      "live_bytes": 0,
+      "live_extents": 0
+    },
+    "execution": {
+      "app": "dc3055348a53b8eeee56e3763a057eca",
+      "boots": [
+        7,
+        5
+      ],
+      "build": "fd594dba8b3c8486a5a1cd5dcc164c4e0a4a3037563155509dd1483e2ff942f4",
+      "plan": "b769015fe0f3a8abdd8a99667c13ec92331b5e9214c1b8e0213c812fe9d67fae",
+      "eventfd": 130,
+      "event_loop": {
+        "node": 1,
+        "pid": 3,
+        "tid": 3,
+        "run": 1
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "matches": [
+        {
+          "task": 0,
+          "run_B": 173,
+          "provider_B": 180,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 0,
+          "length": 32768,
+          "done_B": 183,
+          "queued_A": 258,
+          "dispatch_A": 266,
+          "handler_A": 267,
+          "completion_A": 268
+        },
+        {
+          "task": 2,
+          "run_B": 197,
+          "provider_B": 199,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 65536,
+          "length": 32768,
+          "done_B": 202,
+          "queued_A": 330,
+          "dispatch_A": 404,
+          "handler_A": 405,
+          "completion_A": 406
+        },
+        {
+          "task": 4,
+          "run_B": 215,
+          "provider_B": 217,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 33269,
+          "length": 32768,
+          "done_B": 220,
+          "queued_A": 439,
+          "dispatch_A": 448,
+          "handler_A": 449,
+          "completion_A": 450
+        }
+      ],
+      "transferred_waits": [
+        {
+          "tid": 5,
+          "epoch": 144115188075855873,
+          "serial": 68
+        },
+        {
+          "tid": 3,
+          "epoch": 144115188075855873,
+          "serial": 72
+        }
+      ],
+      "control": {
+        "4": "816db255a5e88381b8c721581d9d92dc4a77827b48e14e6510fc5486e48fdfa7",
+        "5": "219f0b0c22a1b92f337f49d3ab3d55d962d61e3927772cd1c9cbed96e1e2234e"
+      },
+      "barrier": {
+        "task": 0,
+        "begin_B": 175,
+        "progress": [
+          {
+            "line_B": 177,
+            "rpc": 18014398509482081,
+            "epoch": 144115188075855873,
+            "serial": 21
+          },
+          {
+            "line_B": 178,
+            "rpc": 18014398509482083,
+            "epoch": 144115188075855873,
+            "serial": 21
+          }
+        ],
+        "end_B": 179
+      }
+    },
+    "input_sha256": {
+      "fresh-1.log": "8f6655692c56d530ef8eedcba10568d43f3d55ecf5477a928a0707bb8ddb14a7",
+      "fresh-2.log": "d9ce17fc4b1a6b3a4e86fd1c4625c8f652f07720d5f83f6aa9929304e5ffd483",
+      "fresh-3.log": "2138385f5da30b9733fbb818cc077955775dd13501084ca480200642394bed30",
+      "membership.json": "e90e09dd44dfd19ed4e124fb09c184f37433011b9d349f1e92f86e3cc556b727",
+      "e2fsck.log": "40d55da0ee91ec254dc1f810a492071991b7e2632f2d984c3efb3c02e821499c",
+      "fresh-evacuation.jsonl": "4f9edd7f3caf6123349149bb3a2bf9c93629bb53801e38d4d778a9a16ebe1e55"
+    }
+  },
+  {
+    "trial": "ev15ev-rc-x86_64",
+    "arch": "x86_64",
+    "qemu": "QEMU emulator version 11.2.0",
+    "method": 9,
+    "profile": 1,
+    "volume": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+    "response_bytes": 524569,
+    "progress": 20,
+    "tasks": 20,
+    "again": 0,
+    "submitted": 65536,
+    "tcp_short": 0,
+    "tcp_bytes": {
+      "1": 262861,
+      "2": 65810,
+      "3": 196929
+    },
+    "client_ns": {
+      "concurrent": 3999452268,
+      "original": 21088826635,
+      "supervisor": 13052840262,
+      "keepalive": 513868828,
+      "new_range": 1863524305,
+      "read_pause": 17053528518,
+      "resume_to_end": 1421400756
+    },
+    "wait_registrations": {
+      "46": 72,
+      "47": 27
+    },
+    "layout": {
+      "allocations": 0,
+      "removals": 0,
+      "last_sequence": 1,
+      "peak_bytes": 0,
+      "live_bytes": 0,
+      "live_extents": 0
+    },
+    "execution": {
+      "app": "cdc37538cd6b0e997fcfa59e28d548c0",
+      "boots": [
+        7,
+        6
+      ],
+      "build": "fd594dba8b3c8486a5a1cd5dcc164c4e0a4a3037563155509dd1483e2ff942f4",
+      "plan": "2d2cc8073e9f5ccfd7e799152684633187f6325ebcf6acdffe6ed488578a119b",
+      "eventfd": 130,
+      "event_loop": {
+        "node": 1,
+        "pid": 3,
+        "tid": 3,
+        "run": 1
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "matches": [
+        {
+          "task": 0,
+          "run_B": 110,
+          "provider_B": 117,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 0,
+          "length": 32768,
+          "done_B": 120,
+          "queued_A": 195,
+          "dispatch_A": 204,
+          "handler_A": 205,
+          "completion_A": 206
+        },
+        {
+          "task": 2,
+          "run_B": 136,
+          "provider_B": 138,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 501,
+          "length": 32768,
+          "done_B": 141,
+          "queued_A": 300,
+          "dispatch_A": 305,
+          "handler_A": 306,
+          "completion_A": 336
+        },
+        {
+          "task": 5,
+          "run_B": 164,
+          "provider_B": 166,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 66037,
+          "length": 1,
+          "done_B": 169,
+          "queued_A": 403,
+          "dispatch_A": 412,
+          "handler_A": 413,
+          "completion_A": 414
+        }
+      ],
+      "transferred_waits": [
+        {
+          "tid": 5,
+          "epoch": 144115188075855873,
+          "serial": 65
+        },
+        {
+          "tid": 3,
+          "epoch": 144115188075855873,
+          "serial": 78
+        }
+      ],
+      "control": {
+        "4": "018b8fbbc1b300d256c699b8c723f26e011067eabb3a5ac6b80507dfe8c22e2b",
+        "5": "60dbf10c9a97b7bd42a747f2af4dbb22e990490575232091d0072edc65f76767"
+      },
+      "barrier": {
+        "task": 0,
+        "begin_B": 112,
+        "progress": [
+          {
+            "line_B": 114,
+            "rpc": 18014398509482079,
+            "epoch": 144115188075855873,
+            "serial": 21
+          },
+          {
+            "line_B": 115,
+            "rpc": 18014398509482081,
+            "epoch": 144115188075855873,
+            "serial": 21
+          }
+        ],
+        "end_B": 116
+      }
+    },
+    "input_sha256": {
+      "fresh-1.log": "6cf6402b25c5f6f2cbdd7a01afd6cf770461da80776b8ded70fe038daecc3422",
+      "fresh-2.log": "81c07f66297a1f4df24baffce3cd96d772a0b33f39aadd8ddddc1832580c8d00",
+      "fresh-3.log": "738419da4ace52f5e46db39d2667a368be2e8b8d79896475b4edf2a318de9fa0",
+      "membership.json": "20b359cc9c7d28dce13b1af0111d67bfde1408e1bdbcfa135eda27a4fff5fe2b",
+      "e2fsck.log": "c6056a03555faf5697516b4eace9f7fb2d8a57ca40646d6c1051bcffd63e053f",
+      "fresh-evacuation.jsonl": "eac5f146dbc4a671c16c9d2bf152229d8aa52e702a7682051616be6e3003a23d"
+    }
+  },
+  {
+    "trial": "ev15ev-tls-aarch64",
+    "arch": "aarch64",
+    "qemu": "QEMU emulator version 11.2.0",
+    "method": 9,
+    "profile": 0,
+    "volume": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+    "response_bytes": 524569,
+    "progress": 20,
+    "tasks": 20,
+    "again": 0,
+    "submitted": 65536,
+    "tcp_short": 0,
+    "tcp_bytes": {
+      "1": 262861,
+      "2": 65810,
+      "3": 196929
+    },
+    "client_ns": {
+      "concurrent": 3454238109,
+      "original": 19654229864,
+      "supervisor": 12741717573,
+      "keepalive": 384553352,
+      "new_range": 1470734282,
+      "read_pause": 16199334596,
+      "resume_to_end": 1266528086
+    },
+    "wait_registrations": {
+      "46": 70,
+      "47": 27
+    },
+    "layout": {
+      "allocations": 0,
+      "removals": 0,
+      "last_sequence": 1,
+      "peak_bytes": 0,
+      "live_bytes": 0,
+      "live_extents": 0
+    },
+    "execution": {
+      "app": "e37bb512abd24edb1628b64e851d598d",
+      "boots": [
+        6,
+        5
+      ],
+      "build": "fd594dba8b3c8486a5a1cd5dcc164c4e0a4a3037563155509dd1483e2ff942f4",
+      "plan": "c07b465c6e16393568eb7f73525aeec8ecea47a5056c6f5bd4bef6ae298a362d",
+      "eventfd": 130,
+      "event_loop": {
+        "node": 1,
+        "pid": 3,
+        "tid": 3,
+        "run": 1
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "matches": [
+        {
+          "task": 0,
+          "run_B": 104,
+          "provider_B": 112,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 0,
+          "length": 32768,
+          "done_B": 115,
+          "queued_A": 187,
+          "dispatch_A": 196,
+          "handler_A": 197,
+          "completion_A": 198
+        },
+        {
+          "task": 2,
+          "run_B": 131,
+          "provider_B": 133,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 501,
+          "length": 32768,
+          "done_B": 136,
+          "queued_A": 293,
+          "dispatch_A": 298,
+          "handler_A": 299,
+          "completion_A": 328
+        },
+        {
+          "task": 4,
+          "run_B": 148,
+          "provider_B": 150,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 33269,
+          "length": 32768,
+          "done_B": 153,
+          "queued_A": 348,
+          "dispatch_A": 356,
+          "handler_A": 357,
+          "completion_A": 375
+        }
+      ],
+      "transferred_waits": [
+        {
+          "tid": 5,
+          "epoch": 144115188075855873,
+          "serial": 70
+        },
+        {
+          "tid": 3,
+          "epoch": 144115188075855873,
+          "serial": 74
+        }
+      ],
+      "control": {
+        "4": "8dc3cddc2d1ee0c58351f5f82afd3f4e3632e7d3841bd9a72a28a69a2777ae5f",
+        "5": "d40f16764908af6667d27a94f515b846026634f0b28e8965badd3eb388ddb43d"
+      },
+      "barrier": {
+        "task": 0,
+        "begin_B": 106,
+        "progress": [
+          {
+            "line_B": 109,
+            "rpc": 18014398509482077,
+            "epoch": 144115188075855873,
+            "serial": 21
+          },
+          {
+            "line_B": 110,
+            "rpc": 18014398509482079,
+            "epoch": 144115188075855873,
+            "serial": 21
+          }
+        ],
+        "end_B": 111
+      }
+    },
+    "input_sha256": {
+      "fresh-1.log": "0e28a5c2c75513e14b5dc9e2c6e15cce1d8030772390f5d72826cfce12709881",
+      "fresh-2.log": "15a187f918b2979adec0cab95da7deb9ec15c470781b0ebb46fc82929d48a977",
+      "fresh-3.log": "44424dcb752b9d76afb9f680fb561489eb17a47313515a24e20dbce366a9ba06",
+      "membership.json": "cfc0824137df4abc7068872eeb0017c2841b8ac7baa7525e72eff8f7353e33a3",
+      "e2fsck.log": "a6a5e669609102d4e00e9974f134ccb1496ff4e1dd09456c41cccd949ea13c4a",
+      "fresh-evacuation.jsonl": "42d537918e5ce8b111d4b9b51eb769a2df6dd537dc59c9132a27b405e634f2ab"
+    }
+  },
+  {
+    "trial": "ev15ev-tls-loongarch64",
+    "arch": "loongarch64",
+    "qemu": "QEMU emulator version 11.2.0",
+    "method": 9,
+    "profile": 0,
+    "volume": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+    "response_bytes": 524569,
+    "progress": 20,
+    "tasks": 20,
+    "again": 0,
+    "submitted": 65536,
+    "tcp_short": 0,
+    "tcp_bytes": {
+      "1": 262861,
+      "2": 65810,
+      "3": 196929
+    },
+    "client_ns": {
+      "concurrent": 1627865923,
+      "original": 14919075589,
+      "supervisor": 11695596788,
+      "keepalive": 361249645,
+      "new_range": 1027393613,
+      "read_pause": 13324458163,
+      "resume_to_end": 790438340
+    },
+    "wait_registrations": {
+      "46": 72,
+      "47": 27
+    },
+    "layout": {
+      "allocations": 0,
+      "removals": 0,
+      "last_sequence": 1,
+      "peak_bytes": 0,
+      "live_bytes": 0,
+      "live_extents": 0
+    },
+    "execution": {
+      "app": "f5a9f49b5e267bc40d10f08a79348d7e",
+      "boots": [
+        7,
+        5
+      ],
+      "build": "fd594dba8b3c8486a5a1cd5dcc164c4e0a4a3037563155509dd1483e2ff942f4",
+      "plan": "e58f1513e99dcff43d68a57ca8110172155f2aea6dfa659169cba2f4ecc1f5df",
+      "eventfd": 130,
+      "event_loop": {
+        "node": 1,
+        "pid": 3,
+        "tid": 3,
+        "run": 1
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "matches": [
+        {
+          "task": 0,
+          "run_B": 238,
+          "provider_B": 245,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 0,
+          "length": 32768,
+          "done_B": 248,
+          "queued_A": 323,
+          "dispatch_A": 331,
+          "handler_A": 332,
+          "completion_A": 333
+        },
+        {
+          "task": 2,
+          "run_B": 263,
+          "provider_B": 265,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 501,
+          "length": 32768,
+          "done_B": 268,
+          "queued_A": 427,
+          "dispatch_A": 432,
+          "handler_A": 433,
+          "completion_A": 462
+        },
+        {
+          "task": 5,
+          "run_B": 290,
+          "provider_B": 292,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 66037,
+          "length": 1,
+          "done_B": 295,
+          "queued_A": 529,
+          "dispatch_A": 538,
+          "handler_A": 539,
+          "completion_A": 540
+        }
+      ],
+      "transferred_waits": [
+        {
+          "tid": 5,
+          "epoch": 144115188075855873,
+          "serial": 65
+        },
+        {
+          "tid": 3,
+          "epoch": 144115188075855873,
+          "serial": 78
+        }
+      ],
+      "control": {
+        "4": "79c313647806e7ff8b3b4104332291a51604099ae777270908d67d3f5e2e76f8",
+        "5": "ffad9fb9a02725e5b33f5f6d51782a53b837f56cae4f90e1f182fc008c16d4ec"
+      },
+      "barrier": {
+        "task": 0,
+        "begin_B": 240,
+        "progress": [
+          {
+            "line_B": 242,
+            "rpc": 18014398509482078,
+            "epoch": 144115188075855873,
+            "serial": 21
+          },
+          {
+            "line_B": 243,
+            "rpc": 18014398509482080,
+            "epoch": 144115188075855873,
+            "serial": 21
+          }
+        ],
+        "end_B": 244
+      }
+    },
+    "input_sha256": {
+      "fresh-1.log": "8b7585c5538eadfca3dd8c60a7451873d832ee1111b485d8d7b85bc98885dbf3",
+      "fresh-2.log": "4badc2254905cf57a38398da064b186491b2061b6a9c1fe5266059d4aca24bbd",
+      "fresh-3.log": "485f9501e4454fd10dda6c56e89243a89a45fff51e22cd7c3ebace8f4bac3507",
+      "membership.json": "365a8a56d066c5a7987d23bb5482bb4aec4c7d353fa915faf8980b5475c4268e",
+      "e2fsck.log": "ad06305749a073578976b64433243520e43adc883c6d7d59a5dff3d57879453c",
+      "fresh-evacuation.jsonl": "7faf9ce051265afc179d6245ad7bc711f046a5ecb29f1c8d85fe388c05fa9a61"
+    }
+  },
+  {
+    "trial": "ev15ev-tls-riscv64",
+    "arch": "riscv64",
+    "qemu": "QEMU emulator version 11.2.0",
+    "method": 9,
+    "profile": 0,
+    "volume": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+    "response_bytes": 524569,
+    "progress": 20,
+    "tasks": 20,
+    "again": 0,
+    "submitted": 65536,
+    "tcp_short": 0,
+    "tcp_bytes": {
+      "1": 262861,
+      "2": 65810,
+      "3": 196929
+    },
+    "client_ns": {
+      "concurrent": 2061992729,
+      "original": 15481938598,
+      "supervisor": 11585808104,
+      "keepalive": 259123994,
+      "new_range": 984077231,
+      "read_pause": 13648788835,
+      "resume_to_end": 918708567
+    },
+    "wait_registrations": {
+      "46": 64,
+      "47": 27
+    },
+    "layout": {
+      "allocations": 0,
+      "removals": 0,
+      "last_sequence": 1,
+      "peak_bytes": 0,
+      "live_bytes": 0,
+      "live_extents": 0
+    },
+    "execution": {
+      "app": "279e270c514f6392f7223f4f5d71b854",
+      "boots": [
+        7,
+        5
+      ],
+      "build": "fd594dba8b3c8486a5a1cd5dcc164c4e0a4a3037563155509dd1483e2ff942f4",
+      "plan": "b769015fe0f3a8abdd8a99667c13ec92331b5e9214c1b8e0213c812fe9d67fae",
+      "eventfd": 130,
+      "event_loop": {
+        "node": 1,
+        "pid": 3,
+        "tid": 3,
+        "run": 1
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "matches": [
+        {
+          "task": 0,
+          "run_B": 159,
+          "provider_B": 167,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 0,
+          "length": 32768,
+          "done_B": 170,
+          "queued_A": 244,
+          "dispatch_A": 252,
+          "handler_A": 253,
+          "completion_A": 254
+        },
+        {
+          "task": 2,
+          "run_B": 184,
+          "provider_B": 186,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 501,
+          "length": 32768,
+          "done_B": 189,
+          "queued_A": 348,
+          "dispatch_A": 353,
+          "handler_A": 354,
+          "completion_A": 384
+        },
+        {
+          "task": 4,
+          "run_B": 202,
+          "provider_B": 204,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 33269,
+          "length": 32768,
+          "done_B": 207,
+          "queued_A": 403,
+          "dispatch_A": 411,
+          "handler_A": 412,
+          "completion_A": 430
+        }
+      ],
+      "transferred_waits": [
+        {
+          "tid": 5,
+          "epoch": 144115188075855873,
+          "serial": 70
+        },
+        {
+          "tid": 3,
+          "epoch": 144115188075855873,
+          "serial": 74
+        }
+      ],
+      "control": {
+        "4": "816db255a5e88381b8c721581d9d92dc4a77827b48e14e6510fc5486e48fdfa7",
+        "5": "219f0b0c22a1b92f337f49d3ab3d55d962d61e3927772cd1c9cbed96e1e2234e"
+      },
+      "barrier": {
+        "task": 0,
+        "begin_B": 161,
+        "progress": [
+          {
+            "line_B": 164,
+            "rpc": 18014398509482075,
+            "epoch": 144115188075855873,
+            "serial": 21
+          },
+          {
+            "line_B": 165,
+            "rpc": 18014398509482077,
+            "epoch": 144115188075855873,
+            "serial": 21
+          }
+        ],
+        "end_B": 166
+      }
+    },
+    "input_sha256": {
+      "fresh-1.log": "ce1cac17284f6ad7590a8bf5e38e27acb91ae4b5325db00bcafbc9d50ffd20b0",
+      "fresh-2.log": "80665ab825ba73d5b80c35153b260e7ad784d30af6e1eb569cf5e8ee2761d41c",
+      "fresh-3.log": "a6faada731f17c6930a06b81ab5e4523d865692d0dddd8108d74aa831492cf9f",
+      "membership.json": "cb584a18be3c2772dde64165af24455d2ba3340682ac2fde31bdf8d9a669aef7",
+      "e2fsck.log": "bb9e8e8c1bd826f89353f01a7eb111a22c4153c9fda632e30224ed21597062ea",
+      "fresh-evacuation.jsonl": "6894cfcb442dae5e495784808bbd4380d870a442cd6835104b7380de6c4242b1"
+    }
+  },
+  {
+    "trial": "ev15ev-tls-x86_64",
+    "arch": "x86_64",
+    "qemu": "QEMU emulator version 11.2.0",
+    "method": 9,
+    "profile": 0,
+    "volume": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+    "response_bytes": 524569,
+    "progress": 20,
+    "tasks": 20,
+    "again": 0,
+    "submitted": 65536,
+    "tcp_short": 1,
+    "tcp_bytes": {
+      "1": 262861,
+      "2": 65810,
+      "3": 196929
+    },
+    "client_ns": {
+      "concurrent": 2900469197,
+      "original": 18070982615,
+      "supervisor": 12549502312,
+      "keepalive": 364860903,
+      "new_range": 1177332119,
+      "read_pause": 15451572939,
+      "resume_to_end": 997105251
+    },
+    "wait_registrations": {
+      "46": 64,
+      "47": 29
+    },
+    "layout": {
+      "allocations": 0,
+      "removals": 0,
+      "last_sequence": 1,
+      "peak_bytes": 0,
+      "live_bytes": 0,
+      "live_extents": 0
+    },
+    "execution": {
+      "app": "2100d9a11454eb8e54a8086f04df8018",
+      "boots": [
+        7,
+        5
+      ],
+      "build": "fd594dba8b3c8486a5a1cd5dcc164c4e0a4a3037563155509dd1483e2ff942f4",
+      "plan": "2d2cc8073e9f5ccfd7e799152684633187f6325ebcf6acdffe6ed488578a119b",
+      "eventfd": 130,
+      "event_loop": {
+        "node": 1,
+        "pid": 3,
+        "tid": 3,
+        "run": 1
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "matches": [
+        {
+          "task": 0,
+          "run_B": 97,
+          "provider_B": 105,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 0,
+          "length": 32768,
+          "done_B": 108,
+          "queued_A": 182,
+          "dispatch_A": 191,
+          "handler_A": 192,
+          "completion_A": 193
+        },
+        {
+          "task": 2,
+          "run_B": 124,
+          "provider_B": 126,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 65536,
+          "length": 32768,
+          "done_B": 129,
+          "queued_A": 255,
+          "dispatch_A": 328,
+          "handler_A": 329,
+          "completion_A": 330
+        },
+        {
+          "task": 4,
+          "run_B": 140,
+          "provider_B": 142,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 33269,
+          "length": 32768,
+          "done_B": 145,
+          "queued_A": 364,
+          "dispatch_A": 373,
+          "handler_A": 374,
+          "completion_A": 375
+        }
+      ],
+      "transferred_waits": [
+        {
+          "tid": 5,
+          "epoch": 144115188075855873,
+          "serial": 68
+        },
+        {
+          "tid": 3,
+          "epoch": 144115188075855873,
+          "serial": 72
+        }
+      ],
+      "control": {
+        "4": "018b8fbbc1b300d256c699b8c723f26e011067eabb3a5ac6b80507dfe8c22e2b",
+        "5": "60dbf10c9a97b7bd42a747f2af4dbb22e990490575232091d0072edc65f76767"
+      },
+      "barrier": {
+        "task": 0,
+        "begin_B": 99,
+        "progress": [
+          {
+            "line_B": 102,
+            "rpc": 18014398509482075,
+            "epoch": 144115188075855873,
+            "serial": 21
+          },
+          {
+            "line_B": 103,
+            "rpc": 18014398509482077,
+            "epoch": 144115188075855873,
+            "serial": 21
+          }
+        ],
+        "end_B": 104
+      }
+    },
+    "input_sha256": {
+      "fresh-1.log": "3dd6d6cf5865005e5a8b58ccd9f8a8cb1a78769ac1d4b1262fbc9f0c25eb7f5e",
+      "fresh-2.log": "f7d8efa8883b352302e0a962a5563ceea5ff5a8d09bf179b34f10fb2e9b2f425",
+      "fresh-3.log": "9cca903fec54076308bab0f966aa29e7bbbf882fb1f9087ae54a0ea10fff9e02",
+      "membership.json": "981837e213891769e6016f747cc5d3ddb03e5b9696e7d82b699362a10b08716a",
+      "e2fsck.log": "80a03cce8b453d0c50a3a5d6da4c693cb23a1599881da4b76c8e8a08bbc9e668",
+      "fresh-evacuation.jsonl": "92ae7f96fa87c430af30183c9b37420ff9bb7c9ede389c927b1a7efc937c55b0"
+    }
+  },
+  {
+    "trial": "ev15sf-rc-aarch64",
+    "arch": "aarch64",
+    "qemu": "QEMU emulator version 11.2.0",
+    "method": 12,
+    "profile": 1,
+    "volume": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+    "response_bytes": 524569,
+    "progress": 20,
+    "tasks": 21,
+    "again": 1,
+    "submitted": 65536,
+    "tcp_short": 0,
+    "tcp_bytes": {
+      "1": 262861,
+      "2": 65810,
+      "3": 196929
+    },
+    "client_ns": {
+      "concurrent": 3861783843,
+      "original": 17420040509,
+      "supervisor": 9546426894,
+      "keepalive": 545882468,
+      "new_range": 1613197436,
+      "read_pause": 13410432642,
+      "resume_to_end": 1717541200
+    },
+    "wait_registrations": {
+      "46": 77,
+      "47": 38
+    },
+    "layout": {
+      "allocations": 0,
+      "removals": 0,
+      "last_sequence": 1,
+      "peak_bytes": 0,
+      "live_bytes": 0,
+      "live_extents": 0
+    },
+    "execution": {
+      "app": "a0d14944727ac5969e7571256e22a4f3",
+      "boots": [
+        5,
+        7
+      ],
+      "build": "87d19d87be65bde1c5ec9f89dbb6df92695c607092e35b2d62b1415e3c554190",
+      "plan": "997c44a616ce17805b1db19c12608dec7c3fda166c858b8e11da296561ad0721",
+      "eventfd": 130,
+      "event_loop": {
+        "node": 1,
+        "pid": 3,
+        "tid": 3,
+        "run": 1
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "matches": [
+        {
+          "task": 0,
+          "run_B": 112,
+          "provider_B": 122,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 0,
+          "length": 32768,
+          "done_B": 125,
+          "queued_A": 203,
+          "dispatch_A": 305,
+          "handler_A": 306,
+          "completion_A": 307
+        },
+        {
+          "task": 2,
+          "run_B": 142,
+          "provider_B": 145,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 32768,
+          "length": 32524,
+          "done_B": 148,
+          "queued_A": 323,
+          "dispatch_A": 336,
+          "handler_A": 337,
+          "completion_A": 359
+        },
+        {
+          "task": 3,
+          "run_B": 156,
+          "provider_B": 159,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 33269,
+          "length": 32768,
+          "done_B": 162,
+          "queued_A": 351,
+          "dispatch_A": 399,
+          "handler_A": 400,
+          "completion_A": 401
+        },
+        {
+          "task": 5,
+          "run_B": 175,
+          "provider_B": 178,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 66037,
+          "length": 1,
+          "done_B": 181,
+          "queued_A": 414,
+          "dispatch_A": 446,
+          "handler_A": 447,
+          "completion_A": 448
+        }
+      ],
+      "transferred_waits": [
+        {
+          "tid": 5,
+          "epoch": 144115188075855873,
+          "serial": 69
+        },
+        {
+          "tid": 3,
+          "epoch": 144115188075855873,
+          "serial": 80
+        }
+      ],
+      "control": {
+        "4": "8dc3cddc2d1ee0c58351f5f82afd3f4e3632e7d3841bd9a72a28a69a2777ae5f",
+        "5": "d40f16764908af6667d27a94f515b846026634f0b28e8965badd3eb388ddb43d"
+      },
+      "barrier": {
+        "task": 0,
+        "begin_B": 114,
+        "progress": [
+          {
+            "line_B": 118,
+            "rpc": 18014398509482092,
+            "epoch": 144115188075855873,
+            "serial": 23
+          },
+          {
+            "line_B": 119,
+            "rpc": 18014398509482093,
+            "epoch": 144115188075855873,
+            "serial": 23
+          }
+        ],
+        "end_B": 120
+      }
+    },
+    "input_sha256": {
+      "fresh-1.log": "023ff2078947c9383b7997ef994823fdb8300e957b1c91489b697e4df60a3039",
+      "fresh-2.log": "8ec116f4a5c839abbab0f653d4e4e42d77edbdee7eaecddd854df8349a5ff89c",
+      "fresh-3.log": "750d81ca6d90b10d081060c3c597a844999c489b334179d7c8c7ef990d648b00",
+      "membership.json": "e6c48d25b0377de63f3ab82daa3ebcd11228d6e9aa89e25ca04d0f612f185f07",
+      "e2fsck.log": "89a205da0847949d7be59f4fb5e353544dea945f4677a2fdf14e73e2eedca3c6",
+      "fresh-evacuation.jsonl": "bb04f728bccee9cbe1ef516fa20b0d46d8381333bcb833ffda344f38da4a09ee"
+    }
+  },
+  {
+    "trial": "ev15sf-rc-loongarch64",
+    "arch": "loongarch64",
+    "qemu": "QEMU emulator version 11.2.0",
+    "method": 12,
+    "profile": 1,
+    "volume": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+    "response_bytes": 524569,
+    "progress": 20,
+    "tasks": 21,
+    "again": 1,
+    "submitted": 65536,
+    "tcp_short": 0,
+    "tcp_bytes": {
+      "1": 262861,
+      "2": 65810,
+      "3": 196929
+    },
+    "client_ns": {
+      "concurrent": 2996491108,
+      "original": 19700057135,
+      "supervisor": 13340591133,
+      "keepalive": 418011005,
+      "new_range": 1323923710,
+      "read_pause": 16338524583,
+      "resume_to_end": 1460664023
+    },
+    "wait_registrations": {
+      "46": 78,
+      "47": 37
+    },
+    "layout": {
+      "allocations": 0,
+      "removals": 0,
+      "last_sequence": 1,
+      "peak_bytes": 0,
+      "live_bytes": 0,
+      "live_extents": 0
+    },
+    "execution": {
+      "app": "1850cee9550143c538b1f1c66cdc8140",
+      "boots": [
+        7,
+        5
+      ],
+      "build": "87d19d87be65bde1c5ec9f89dbb6df92695c607092e35b2d62b1415e3c554190",
+      "plan": "e58f1513e99dcff43d68a57ca8110172155f2aea6dfa659169cba2f4ecc1f5df",
+      "eventfd": 130,
+      "event_loop": {
+        "node": 1,
+        "pid": 3,
+        "tid": 3,
+        "run": 1
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "matches": [
+        {
+          "task": 0,
+          "run_B": 253,
+          "provider_B": 263,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 0,
+          "length": 32768,
+          "done_B": 266,
+          "queued_A": 342,
+          "dispatch_A": 374,
+          "handler_A": 375,
+          "completion_A": 376
+        },
+        {
+          "task": 2,
+          "run_B": 281,
+          "provider_B": 284,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 501,
+          "length": 32768,
+          "done_B": 287,
+          "queued_A": 462,
+          "dispatch_A": 474,
+          "handler_A": 475,
+          "completion_A": 502
+        },
+        {
+          "task": 5,
+          "run_B": 310,
+          "provider_B": 313,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 66037,
+          "length": 1,
+          "done_B": 316,
+          "queued_A": 579,
+          "dispatch_A": 594,
+          "handler_A": 595,
+          "completion_A": 596
+        }
+      ],
+      "transferred_waits": [
+        {
+          "tid": 5,
+          "epoch": 144115188075855873,
+          "serial": 68
+        },
+        {
+          "tid": 3,
+          "epoch": 144115188075855873,
+          "serial": 80
+        }
+      ],
+      "control": {
+        "4": "79c313647806e7ff8b3b4104332291a51604099ae777270908d67d3f5e2e76f8",
+        "5": "ffad9fb9a02725e5b33f5f6d51782a53b837f56cae4f90e1f182fc008c16d4ec"
+      },
+      "barrier": {
+        "task": 0,
+        "begin_B": 255,
+        "progress": [
+          {
+            "line_B": 259,
+            "rpc": 18014398509482094,
+            "epoch": 144115188075855873,
+            "serial": 23
+          },
+          {
+            "line_B": 260,
+            "rpc": 18014398509482096,
+            "epoch": 144115188075855873,
+            "serial": 23
+          }
+        ],
+        "end_B": 261
+      }
+    },
+    "input_sha256": {
+      "fresh-1.log": "683f2e831f2519f4616bf94ea9d248705b9e84974609cf36f7fa6b80e5c26255",
+      "fresh-2.log": "af83aaef74bc827a1ffab2625c14141dc7216a5a00b9364c1d98a162e48f3bd4",
+      "fresh-3.log": "1e4d979642ca70c9be51abd0f982a5a8c2e76d3fae4ca1850d88a81db544c254",
+      "membership.json": "09dde3ab63fdb88d04f2ff283cf77b1b51a8c22eb8ca2b7b8fdfe3b05eec59d5",
+      "e2fsck.log": "a3039c2f0f537e17de48e1543c38c03202af97c8445fe41b300abfe9cde3f516",
+      "fresh-evacuation.jsonl": "099b5497f3f037264309a605b69a9f2e941123cfd223be3e05fff55ada4e994c"
+    }
+  },
+  {
+    "trial": "ev15sf-rc-riscv64",
+    "arch": "riscv64",
+    "qemu": "QEMU emulator version 11.2.0",
+    "method": 12,
+    "profile": 1,
+    "volume": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+    "response_bytes": 524569,
+    "progress": 20,
+    "tasks": 21,
+    "again": 1,
+    "submitted": 65536,
+    "tcp_short": 0,
+    "tcp_bytes": {
+      "1": 262861,
+      "2": 65810,
+      "3": 196929
+    },
+    "client_ns": {
+      "concurrent": 2782892157,
+      "original": 14560934633,
+      "supervisor": 8538903503,
+      "keepalive": 366220501,
+      "new_range": 1281052317,
+      "read_pause": 11323039134,
+      "resume_to_end": 1112530509
+    },
+    "wait_registrations": {
+      "46": 73,
+      "47": 36
+    },
+    "layout": {
+      "allocations": 0,
+      "removals": 0,
+      "last_sequence": 1,
+      "peak_bytes": 0,
+      "live_bytes": 0,
+      "live_extents": 0
+    },
+    "execution": {
+      "app": "a3393cf758dd1078420b17d1d63cfffd",
+      "boots": [
+        6,
+        5
+      ],
+      "build": "87d19d87be65bde1c5ec9f89dbb6df92695c607092e35b2d62b1415e3c554190",
+      "plan": "833e9f7fb3ee79651aa485a32459be46b19386d3c4bc8c977bfec8f37207b77d",
+      "eventfd": 130,
+      "event_loop": {
+        "node": 1,
+        "pid": 3,
+        "tid": 3,
+        "run": 1
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "matches": [
+        {
+          "task": 0,
+          "run_B": 178,
+          "provider_B": 187,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 0,
+          "length": 32768,
+          "done_B": 190,
+          "queued_A": 266,
+          "dispatch_A": 298,
+          "handler_A": 299,
+          "completion_A": 300
+        },
+        {
+          "task": 2,
+          "run_B": 205,
+          "provider_B": 208,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 501,
+          "length": 32768,
+          "done_B": 211,
+          "queued_A": 386,
+          "dispatch_A": 398,
+          "handler_A": 399,
+          "completion_A": 421
+        },
+        {
+          "task": 4,
+          "run_B": 224,
+          "provider_B": 227,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 33269,
+          "length": 32768,
+          "done_B": 230,
+          "queued_A": 438,
+          "dispatch_A": 461,
+          "handler_A": 462,
+          "completion_A": 480
+        },
+        {
+          "task": 5,
+          "run_B": 239,
+          "provider_B": 242,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 66037,
+          "length": 1,
+          "done_B": 245,
+          "queued_A": 492,
+          "dispatch_A": 505,
+          "handler_A": 506,
+          "completion_A": 507
+        }
+      ],
+      "transferred_waits": [
+        {
+          "tid": 5,
+          "epoch": 144115188075855873,
+          "serial": 67
+        },
+        {
+          "tid": 3,
+          "epoch": 144115188075855873,
+          "serial": 80
+        }
+      ],
+      "control": {
+        "4": "816db255a5e88381b8c721581d9d92dc4a77827b48e14e6510fc5486e48fdfa7",
+        "5": "219f0b0c22a1b92f337f49d3ab3d55d962d61e3927772cd1c9cbed96e1e2234e"
+      },
+      "barrier": {
+        "task": 0,
+        "begin_B": 180,
+        "progress": [
+          {
+            "line_B": 183,
+            "rpc": 18014398509482097,
+            "epoch": 144115188075855873,
+            "serial": 23
+          },
+          {
+            "line_B": 184,
+            "rpc": 18014398509482099,
+            "epoch": 144115188075855873,
+            "serial": 23
+          }
+        ],
+        "end_B": 185
+      }
+    },
+    "input_sha256": {
+      "fresh-1.log": "7f2defdd624194ffa16da9cd554ff444bb47c564e965b5529c38d7d159656ab2",
+      "fresh-2.log": "1b52641ea84781a7bf8b7042d4135d64deacbc907a53c8d64fb5f0b3f5a555d2",
+      "fresh-3.log": "d9cf2a9f0879381e075d6288497553a7b07e81b97fd9ab5c10ab8e9e62a50cc8",
+      "membership.json": "91d7aa08fc4775b750637132dfb69a0cdf842e7ee0a7b4eb892d3a1c6531493d",
+      "e2fsck.log": "1e6b3bd8f0825517e827a0d77f3d1488418aab5ff9ce1992ca5f116b9dafc027",
+      "fresh-evacuation.jsonl": "84e6bf6ebd3bd9cb6f7535815c791c06d364c9cfe547494c63cb0b46a5fcd751"
+    }
+  },
+  {
+    "trial": "ev15sf-rc-x86_64",
+    "arch": "x86_64",
+    "qemu": "QEMU emulator version 11.2.0",
+    "method": 12,
+    "profile": 1,
+    "volume": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+    "response_bytes": 524569,
+    "progress": 20,
+    "tasks": 21,
+    "again": 1,
+    "submitted": 65536,
+    "tcp_short": 0,
+    "tcp_bytes": {
+      "1": 262861,
+      "2": 65810,
+      "3": 196929
+    },
+    "client_ns": {
+      "concurrent": 2991069215,
+      "original": 13711841454,
+      "supervisor": 7511400603,
+      "keepalive": 464623259,
+      "new_range": 1469019477,
+      "read_pause": 10504018577,
+      "resume_to_end": 1346242037
+    },
+    "wait_registrations": {
+      "46": 71,
+      "47": 38
+    },
+    "layout": {
+      "allocations": 0,
+      "removals": 0,
+      "last_sequence": 1,
+      "peak_bytes": 0,
+      "live_bytes": 0,
+      "live_extents": 0
+    },
+    "execution": {
+      "app": "78b1d86d825a6711d906f6de548118eb",
+      "boots": [
+        5,
+        6
+      ],
+      "build": "87d19d87be65bde1c5ec9f89dbb6df92695c607092e35b2d62b1415e3c554190",
+      "plan": "5e8156a342e8a36905314fdee5e041e71391fd76af5c336120700a765ab49936",
+      "eventfd": 130,
+      "event_loop": {
+        "node": 1,
+        "pid": 3,
+        "tid": 3,
+        "run": 1
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "matches": [
+        {
+          "task": 0,
+          "run_B": 108,
+          "provider_B": 117,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 0,
+          "length": 32768,
+          "done_B": 120,
+          "queued_A": 198,
+          "dispatch_A": 299,
+          "handler_A": 300,
+          "completion_A": 301
+        },
+        {
+          "task": 2,
+          "run_B": 137,
+          "provider_B": 140,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 32768,
+          "length": 32524,
+          "done_B": 143,
+          "queued_A": 317,
+          "dispatch_A": 330,
+          "handler_A": 331,
+          "completion_A": 352
+        },
+        {
+          "task": 3,
+          "run_B": 151,
+          "provider_B": 154,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 33269,
+          "length": 32768,
+          "done_B": 157,
+          "queued_A": 344,
+          "dispatch_A": 393,
+          "handler_A": 394,
+          "completion_A": 395
+        },
+        {
+          "task": 5,
+          "run_B": 167,
+          "provider_B": 170,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 66037,
+          "length": 1,
+          "done_B": 173,
+          "queued_A": 407,
+          "dispatch_A": 436,
+          "handler_A": 437,
+          "completion_A": 438
+        }
+      ],
+      "transferred_waits": [
+        {
+          "tid": 5,
+          "epoch": 144115188075855873,
+          "serial": 65
+        },
+        {
+          "tid": 3,
+          "epoch": 144115188075855873,
+          "serial": 76
+        }
+      ],
+      "control": {
+        "4": "018b8fbbc1b300d256c699b8c723f26e011067eabb3a5ac6b80507dfe8c22e2b",
+        "5": "60dbf10c9a97b7bd42a747f2af4dbb22e990490575232091d0072edc65f76767"
+      },
+      "barrier": {
+        "task": 0,
+        "begin_B": 110,
+        "progress": [
+          {
+            "line_B": 113,
+            "rpc": 18014398509482090,
+            "epoch": 144115188075855873,
+            "serial": 23
+          },
+          {
+            "line_B": 114,
+            "rpc": 18014398509482092,
+            "epoch": 144115188075855873,
+            "serial": 23
+          }
+        ],
+        "end_B": 115
+      }
+    },
+    "input_sha256": {
+      "fresh-1.log": "92302381a2c2aa4d2a3ac0d4a4298dbca0f4de3178ce61a8b4c0c1d592972511",
+      "fresh-2.log": "f771ebdcfcd139051949c739a578ff24cd5ad146972b7a7ebceecb9593a6fd92",
+      "fresh-3.log": "8e39a4ca8f93995a78fdab02c66d1670e665348322d2bee48f5afec79a2ca099",
+      "membership.json": "71539d01f0668fa614cba3d23cc5bffeea17c6738150389fbccb28b9dccf05a2",
+      "e2fsck.log": "aa81130b75ffe45d04840124dd497397d10c36bf0a82653966868f60b186d556",
+      "fresh-evacuation.jsonl": "3ee02cdfbd9e45f1db29120a9db7aa61495b19f8e2c151668e8de44c63f767fc"
+    }
+  },
+  {
+    "trial": "ev15sf-tls-aarch64",
+    "arch": "aarch64",
+    "qemu": "QEMU emulator version 11.2.0",
+    "method": 12,
+    "profile": 0,
+    "volume": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+    "response_bytes": 524569,
+    "progress": 20,
+    "tasks": 21,
+    "again": 1,
+    "submitted": 65536,
+    "tcp_short": 0,
+    "tcp_bytes": {
+      "1": 262861,
+      "2": 65810,
+      "3": 196929
+    },
+    "client_ns": {
+      "concurrent": 5140959712,
+      "original": 24230627769,
+      "supervisor": 14189861085,
+      "keepalive": 550735614,
+      "new_range": 1934534913,
+      "read_pause": 19332175225,
+      "resume_to_end": 1713057242
+    },
+    "wait_registrations": {
+      "46": 72,
+      "47": 37
+    },
+    "layout": {
+      "allocations": 0,
+      "removals": 0,
+      "last_sequence": 1,
+      "peak_bytes": 0,
+      "live_bytes": 0,
+      "live_extents": 0
+    },
+    "execution": {
+      "app": "3c7961b77a5e649aa3c9a37ede993707",
+      "boots": [
+        6,
+        5
+      ],
+      "build": "87d19d87be65bde1c5ec9f89dbb6df92695c607092e35b2d62b1415e3c554190",
+      "plan": "c07b465c6e16393568eb7f73525aeec8ecea47a5056c6f5bd4bef6ae298a362d",
+      "eventfd": 130,
+      "event_loop": {
+        "node": 1,
+        "pid": 3,
+        "tid": 3,
+        "run": 1
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "matches": [
+        {
+          "task": 0,
+          "run_B": 106,
+          "provider_B": 116,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 0,
+          "length": 32768,
+          "done_B": 119,
+          "queued_A": 195,
+          "dispatch_A": 228,
+          "handler_A": 229,
+          "completion_A": 230
+        },
+        {
+          "task": 2,
+          "run_B": 136,
+          "provider_B": 139,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 501,
+          "length": 32768,
+          "done_B": 142,
+          "queued_A": 317,
+          "dispatch_A": 329,
+          "handler_A": 330,
+          "completion_A": 351
+        },
+        {
+          "task": 4,
+          "run_B": 153,
+          "provider_B": 156,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 33269,
+          "length": 32768,
+          "done_B": 159,
+          "queued_A": 369,
+          "dispatch_A": 392,
+          "handler_A": 393,
+          "completion_A": 411
+        }
+      ],
+      "transferred_waits": [
+        {
+          "tid": 5,
+          "epoch": 144115188075855873,
+          "serial": 73
+        },
+        {
+          "tid": 3,
+          "epoch": 144115188075855873,
+          "serial": 76
+        }
+      ],
+      "control": {
+        "4": "8dc3cddc2d1ee0c58351f5f82afd3f4e3632e7d3841bd9a72a28a69a2777ae5f",
+        "5": "d40f16764908af6667d27a94f515b846026634f0b28e8965badd3eb388ddb43d"
+      },
+      "barrier": {
+        "task": 0,
+        "begin_B": 108,
+        "progress": [
+          {
+            "line_B": 112,
+            "rpc": 18014398509482091,
+            "epoch": 144115188075855873,
+            "serial": 23
+          },
+          {
+            "line_B": 113,
+            "rpc": 18014398509482093,
+            "epoch": 144115188075855873,
+            "serial": 23
+          }
+        ],
+        "end_B": 114
+      }
+    },
+    "input_sha256": {
+      "fresh-1.log": "c9edc6d4e783d2fdcbe2042974f943ce252b9bd31745423849ab02cc4c128f66",
+      "fresh-2.log": "b8798b810607f562f8d28719af9dded3ff87dbdfb6a3f2e5d9eeef03db3522d9",
+      "fresh-3.log": "ed089c451dbeda0b13061135d6cfbc9cc88c0a59302e78c11583667e3d4eab2d",
+      "membership.json": "f3751775ee7a5f57b3bc814bbfd2ce6923f722719f5072f611937d884d6be992",
+      "e2fsck.log": "369145ace332c97407303d0b0294d910154bd4d93025e8bb780b84fd701b497a",
+      "fresh-evacuation.jsonl": "7f606e0ec97cd38a15bed885071df07ebb0d0335d9789ddcfa43db7066a5d2ab"
+    }
+  },
+  {
+    "trial": "ev15sf-tls-loongarch64",
+    "arch": "loongarch64",
+    "qemu": "QEMU emulator version 11.2.0",
+    "method": 12,
+    "profile": 0,
+    "volume": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+    "response_bytes": 524569,
+    "progress": 20,
+    "tasks": 21,
+    "again": 1,
+    "submitted": 65536,
+    "tcp_short": 0,
+    "tcp_bytes": {
+      "1": 262861,
+      "2": 65810,
+      "3": 196929
+    },
+    "client_ns": {
+      "concurrent": 1830098692,
+      "original": 15505715366,
+      "supervisor": 11631621639,
+      "keepalive": 314776568,
+      "new_range": 1064045506,
+      "read_pause": 13462990152,
+      "resume_to_end": 1006612854
+    },
+    "wait_registrations": {
+      "46": 71,
+      "47": 36
+    },
+    "layout": {
+      "allocations": 0,
+      "removals": 0,
+      "last_sequence": 1,
+      "peak_bytes": 0,
+      "live_bytes": 0,
+      "live_extents": 0
+    },
+    "execution": {
+      "app": "3168ae524d374e1bcb7c219ef3d72e5f",
+      "boots": [
+        5,
+        6
+      ],
+      "build": "87d19d87be65bde1c5ec9f89dbb6df92695c607092e35b2d62b1415e3c554190",
+      "plan": "f3359a0123be90eccabe9deb605f7a86aa62c269ddbe1cfda9a87abc4324463f",
+      "eventfd": 130,
+      "event_loop": {
+        "node": 1,
+        "pid": 3,
+        "tid": 3,
+        "run": 1
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "matches": [
+        {
+          "task": 0,
+          "run_B": 240,
+          "provider_B": 250,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 0,
+          "length": 32768,
+          "done_B": 253,
+          "queued_A": 330,
+          "dispatch_A": 431,
+          "handler_A": 432,
+          "completion_A": 433
+        },
+        {
+          "task": 2,
+          "run_B": 268,
+          "provider_B": 272,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 32768,
+          "length": 32524,
+          "done_B": 275,
+          "queued_A": 448,
+          "dispatch_A": 461,
+          "handler_A": 462,
+          "completion_A": 484
+        },
+        {
+          "task": 3,
+          "run_B": 283,
+          "provider_B": 286,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 33269,
+          "length": 32768,
+          "done_B": 289,
+          "queued_A": 476,
+          "dispatch_A": 524,
+          "handler_A": 525,
+          "completion_A": 526
+        },
+        {
+          "task": 5,
+          "run_B": 300,
+          "provider_B": 303,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 66037,
+          "length": 1,
+          "done_B": 306,
+          "queued_A": 538,
+          "dispatch_A": 567,
+          "handler_A": 568,
+          "completion_A": 569
+        }
+      ],
+      "transferred_waits": [
+        {
+          "tid": 5,
+          "epoch": 144115188075855873,
+          "serial": 68
+        },
+        {
+          "tid": 3,
+          "epoch": 144115188075855873,
+          "serial": 80
+        }
+      ],
+      "control": {
+        "4": "79c313647806e7ff8b3b4104332291a51604099ae777270908d67d3f5e2e76f8",
+        "5": "ffad9fb9a02725e5b33f5f6d51782a53b837f56cae4f90e1f182fc008c16d4ec"
+      },
+      "barrier": {
+        "task": 0,
+        "begin_B": 242,
+        "progress": [
+          {
+            "line_B": 246,
+            "rpc": 18014398509482091,
+            "epoch": 144115188075855873,
+            "serial": 23
+          },
+          {
+            "line_B": 247,
+            "rpc": 18014398509482093,
+            "epoch": 144115188075855873,
+            "serial": 23
+          }
+        ],
+        "end_B": 248
+      }
+    },
+    "input_sha256": {
+      "fresh-1.log": "ccd217e950c5150607fe9c81f4b1c48d41346ad1699ed4278a42312ebbf63b5c",
+      "fresh-2.log": "ba99f3082ab6e3c041cf3825130a52e7858416795042b702820c960ae857f005",
+      "fresh-3.log": "eb9d55a03fe24c00a2671818c444153e99090b795af2b620c4c4e7f982878e3e",
+      "membership.json": "6eebb864c403681d59c47684341984af9e470b3575508d62e12d24d580510fac",
+      "e2fsck.log": "1d3ba98eede70890706f4cf7617614e8c29ad7084f50ff7b069fef5108e2a721",
+      "fresh-evacuation.jsonl": "91faf3f52046dbf5f8482a3726d9c979957bd32b0ba72dd545f25f470d7fe6fc"
+    }
+  },
+  {
+    "trial": "ev15sf-tls-riscv64",
+    "arch": "riscv64",
+    "qemu": "QEMU emulator version 11.2.0",
+    "method": 12,
+    "profile": 0,
+    "volume": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+    "response_bytes": 524569,
+    "progress": 20,
+    "tasks": 21,
+    "again": 1,
+    "submitted": 65536,
+    "tcp_short": 0,
+    "tcp_bytes": {
+      "1": 262861,
+      "2": 65810,
+      "3": 196929
+    },
+    "client_ns": {
+      "concurrent": 1652400529,
+      "original": 15816497335,
+      "supervisor": 12050177789,
+      "keepalive": 269580284,
+      "new_range": 1016567331,
+      "read_pause": 13703947691,
+      "resume_to_end": 944961439
+    },
+    "wait_registrations": {
+      "46": 63,
+      "47": 36
+    },
+    "layout": {
+      "allocations": 0,
+      "removals": 0,
+      "last_sequence": 1,
+      "peak_bytes": 0,
+      "live_bytes": 0,
+      "live_extents": 0
+    },
+    "execution": {
+      "app": "b383f84e555acd8ad43a6eae9b11df4a",
+      "boots": [
+        7,
+        5
+      ],
+      "build": "87d19d87be65bde1c5ec9f89dbb6df92695c607092e35b2d62b1415e3c554190",
+      "plan": "b769015fe0f3a8abdd8a99667c13ec92331b5e9214c1b8e0213c812fe9d67fae",
+      "eventfd": 130,
+      "event_loop": {
+        "node": 1,
+        "pid": 3,
+        "tid": 3,
+        "run": 1
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "matches": [
+        {
+          "task": 0,
+          "run_B": 166,
+          "provider_B": 175,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 0,
+          "length": 32768,
+          "done_B": 178,
+          "queued_A": 254,
+          "dispatch_A": 354,
+          "handler_A": 356,
+          "completion_A": 357
+        },
+        {
+          "task": 3,
+          "run_B": 200,
+          "provider_B": 203,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 33269,
+          "length": 32768,
+          "done_B": 206,
+          "queued_A": 405,
+          "dispatch_A": 453,
+          "handler_A": 454,
+          "completion_A": 455
+        },
+        {
+          "task": 5,
+          "run_B": 217,
+          "provider_B": 220,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 66037,
+          "length": 1,
+          "done_B": 223,
+          "queued_A": 467,
+          "dispatch_A": 496,
+          "handler_A": 497,
+          "completion_A": 498
+        }
+      ],
+      "transferred_waits": [
+        {
+          "tid": 5,
+          "epoch": 144115188075855873,
+          "serial": 60
+        },
+        {
+          "tid": 3,
+          "epoch": 144115188075855873,
+          "serial": 72
+        }
+      ],
+      "control": {
+        "4": "816db255a5e88381b8c721581d9d92dc4a77827b48e14e6510fc5486e48fdfa7",
+        "5": "219f0b0c22a1b92f337f49d3ab3d55d962d61e3927772cd1c9cbed96e1e2234e"
+      },
+      "barrier": {
+        "task": 0,
+        "begin_B": 168,
+        "progress": [
+          {
+            "line_B": 171,
+            "rpc": 18014398509482092,
+            "epoch": 144115188075855873,
+            "serial": 23
+          },
+          {
+            "line_B": 172,
+            "rpc": 18014398509482094,
+            "epoch": 144115188075855873,
+            "serial": 23
+          }
+        ],
+        "end_B": 173
+      }
+    },
+    "input_sha256": {
+      "fresh-1.log": "29170fceafe95ad3dfbeccc6fa320bff8c9a8b1b0061029afde3378b1c5e6df9",
+      "fresh-2.log": "ec7c2a79b477c83f19e108c950027fbddf188ad952216775656ba517e3811735",
+      "fresh-3.log": "c67202fc0c3a1243179ec3079afe439ab98f1e0528470b57fed92b5534a8b90e",
+      "membership.json": "3c67ca07575917b3607cd176b3ff08448a9224896a5ace1a074b941bbe2e635f",
+      "e2fsck.log": "f82ff76e55aefb1605e9dbb9106997e3e77f9cb681b0eb1926164fa973b5bff5",
+      "fresh-evacuation.jsonl": "ded43d23c27e0430feabc3d8e657ef8e9067e5b113d6cf283c2f4ba20905cc61"
+    }
+  },
+  {
+    "trial": "ev15sf-tls-x86_64",
+    "arch": "x86_64",
+    "qemu": "QEMU emulator version 11.2.0",
+    "method": 12,
+    "profile": 0,
+    "volume": "57c481293092bbf697428730a557a0992c03908f8dcd04c36a8a5ddc3d2e2344",
+    "response_bytes": 524569,
+    "progress": 20,
+    "tasks": 21,
+    "again": 1,
+    "submitted": 65536,
+    "tcp_short": 0,
+    "tcp_bytes": {
+      "1": 262861,
+      "2": 65810,
+      "3": 196929
+    },
+    "client_ns": {
+      "concurrent": 2646449983,
+      "original": 18931730483,
+      "supervisor": 12629855726,
+      "keepalive": 443558813,
+      "new_range": 2128360592,
+      "read_pause": 15277967576,
+      "resume_to_end": 1665472236
+    },
+    "wait_registrations": {
+      "46": 72,
+      "47": 38
+    },
+    "layout": {
+      "allocations": 0,
+      "removals": 0,
+      "last_sequence": 1,
+      "peak_bytes": 0,
+      "live_bytes": 0,
+      "live_extents": 0
+    },
+    "execution": {
+      "app": "0068bbd934f00af101e3b5221e6e8f0a",
+      "boots": [
+        7,
+        5
+      ],
+      "build": "87d19d87be65bde1c5ec9f89dbb6df92695c607092e35b2d62b1415e3c554190",
+      "plan": "2d2cc8073e9f5ccfd7e799152684633187f6325ebcf6acdffe6ed488578a119b",
+      "eventfd": 130,
+      "event_loop": {
+        "node": 1,
+        "pid": 3,
+        "tid": 3,
+        "run": 1
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "matches": [
+        {
+          "task": 0,
+          "run_B": 100,
+          "provider_B": 110,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 0,
+          "length": 32768,
+          "done_B": 113,
+          "queued_A": 189,
+          "dispatch_A": 291,
+          "handler_A": 292,
+          "completion_A": 293
+        },
+        {
+          "task": 2,
+          "run_B": 127,
+          "provider_B": 130,
+          "fd": 132,
+          "object": 6,
+          "inode": 15,
+          "offset": 32768,
+          "length": 32524,
+          "done_B": 133,
+          "queued_A": 308,
+          "dispatch_A": 321,
+          "handler_A": 322,
+          "completion_A": 344
+        },
+        {
+          "task": 3,
+          "run_B": 141,
+          "provider_B": 144,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 33269,
+          "length": 32768,
+          "done_B": 147,
+          "queued_A": 336,
+          "dispatch_A": 384,
+          "handler_A": 385,
+          "completion_A": 386
+        },
+        {
+          "task": 5,
+          "run_B": 156,
+          "provider_B": 159,
+          "fd": 134,
+          "object": 8,
+          "inode": 15,
+          "offset": 66037,
+          "length": 1,
+          "done_B": 162,
+          "queued_A": 398,
+          "dispatch_A": 431,
+          "handler_A": 432,
+          "completion_A": 433
+        }
+      ],
+      "transferred_waits": [
+        {
+          "tid": 5,
+          "epoch": 144115188075855873,
+          "serial": 58
+        },
+        {
+          "tid": 3,
+          "epoch": 144115188075855873,
+          "serial": 70
+        }
+      ],
+      "control": {
+        "4": "018b8fbbc1b300d256c699b8c723f26e011067eabb3a5ac6b80507dfe8c22e2b",
+        "5": "60dbf10c9a97b7bd42a747f2af4dbb22e990490575232091d0072edc65f76767"
+      },
+      "barrier": {
+        "task": 0,
+        "begin_B": 102,
+        "progress": [
+          {
+            "line_B": 106,
+            "rpc": 18014398509482091,
+            "epoch": 144115188075855873,
+            "serial": 23
+          },
+          {
+            "line_B": 107,
+            "rpc": 18014398509482093,
+            "epoch": 144115188075855873,
+            "serial": 23
+          }
+        ],
+        "end_B": 108
+      }
+    },
+    "input_sha256": {
+      "fresh-1.log": "279281792f0269bfee7faf76621819e8ec0ad578a2b0d439f2dc247819be7264",
+      "fresh-2.log": "3a97c1243c922b7f9daa9208d3b2d6b81bff4ce347c04ad2490f6e872dd86e4d",
+      "fresh-3.log": "a5ed63aecabf877afef221b8b1132bffb708673b74558ba4fd5aaa24d3db61a6",
+      "membership.json": "3d951603d4d003c7aa0cce7974ed9b3a530a996c8246ba3cdf2c00e08eb85d84",
+      "e2fsck.log": "47a58002d6821ca0a49ac5f1d4ed6b125fb42905a32f266567f3cfed7e943b05",
+      "fresh-evacuation.jsonl": "9d01c6c98348133c329b6b8b28e9e73f1e73082f40ed11cb5b8b7e3db9ca62f7"
+    }
+  }
+]

@@ -1,0 +1,5857 @@
+{
+  "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+  "status": "simulation_pass",
+  "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+  "cases": 32,
+  "has_single": true,
+  "trials": [
+    {
+      "arch": "aarch64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 1,
+      "sendfile": false,
+      "web": 4,
+      "machine": {
+        "machine": "virt,acpi=off,gic-version=3",
+        "cpu": "cortex-a72",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A/B",
+      "binary_sha256": "c86814718d02d30a64f3e821fee10e96dc241ca97b1516cfde3f9ce17ec88474",
+      "config_sha256": "565e4cf1f0ee14ba093b6ff0c331c3765a8f1c392e51e69a4c3b81688c0d3bcb",
+      "report_sha256": "1778de4d551d39cddd7ddc7b5aa5030a602529c37164a0fbc1a7694c85de546a",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          898580464
+        ],
+        "by_tid_ns": {
+          "4": 898580464
+        },
+        "storage_totals": null
+      },
+      "transition": null,
+      "acceptance_waits": {
+        "observed": 0,
+        "by_target": {}
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "dd78e58f9b6d083312c7eb0b76c58c2c4009d7adbc427628f9564987bf3e70c4",
+      "fabric": {
+        "app": "bf69b90310d6063cdd92a5c911e7c40c",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 13186,
+              "rx_packets": 23344,
+              "tx_bytes": 2008602,
+              "rx_bytes": 3730308
+            },
+            "cq": {
+              "send": 6182,
+              "recv": 6181,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 15349,
+              "rx_packets": 21475,
+              "tx_bytes": 2314146,
+              "rx_bytes": 3452202
+            },
+            "cq": {
+              "send": 7173,
+              "recv": 7173,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 8220,
+              "rx_packets": 28785,
+              "tx_bytes": 1437074,
+              "rx_bytes": 4346612
+            },
+            "cq": {
+              "send": 3749,
+              "recv": 3749,
+              "write": 2,
+              "read": 2
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "2823e01e4b5b7a5548f9d03c83a3c70da9ca5b0be98ef4855bfe5110b251b6c8",
+        "esp": "cc101543b10d8b2a5b1ecc0f30024d6d21d8c5907aeffac6d7e9c3155776b87e",
+        "log": "237351371310296a5b4175e7613915d33ab74fbca908129a9854c99c97700c59",
+        "nofile": 128,
+        "rate": 15.539176327902217,
+        "latency_us": {
+          "100": 76127,
+          "50": 61457,
+          "95": 76127,
+          "99": 76127
+        }
+      },
+      "cache": null,
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "task_witnesses": 9,
+      "overlap": false,
+      "waiters": 0,
+      "prefix": 328609,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 0.7892082500905343,
+          "latency_us": {
+            "50": 1195891,
+            "95": 1833155,
+            "99": 1833155,
+            "100": 1833155
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 0.9136742275235828,
+          "latency_us": {
+            "50": 1035440,
+            "95": 1562966,
+            "99": 1562966,
+            "100": 1562966
+          },
+          "max_same_socket_completion_gap_ns": 1264627419,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        }
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 1,
+      "sendfile": false,
+      "web": 4,
+      "machine": {
+        "machine": "virt,acpi=on",
+        "cpu": "la464",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A/B",
+      "binary_sha256": "dcc5f833c24bff0ea4ff9b8b39b5c63da5cfadb4548991b0113be9ee014371e4",
+      "config_sha256": "565e4cf1f0ee14ba093b6ff0c331c3765a8f1c392e51e69a4c3b81688c0d3bcb",
+      "report_sha256": "edac85c80a19cd22c6aa38a8a40b1aa7b68b28c91fa4404011ea585f450432f1",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          1057747880
+        ],
+        "by_tid_ns": {
+          "4": 1057747880
+        },
+        "storage_totals": null
+      },
+      "transition": null,
+      "acceptance_waits": {
+        "observed": 0,
+        "by_target": {}
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "3a115fb7f829214d2ed008dc736b928bbbe2a0c3ac663b35fe6d0f1f212abcc1",
+      "fabric": {
+        "app": "e296f6f0fcf72f91a8a669c48a38ed16",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 10631,
+              "rx_packets": 17828,
+              "tx_bytes": 1773106,
+              "rx_bytes": 3227312
+            },
+            "cq": {
+              "send": 4907,
+              "recv": 4906,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 14032,
+              "rx_packets": 14726,
+              "tx_bytes": 2203780,
+              "rx_bytes": 2829056
+            },
+            "cq": {
+              "send": 6504,
+              "recv": 6504,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 4038,
+              "rx_packets": 25017,
+              "tx_bytes": 1048838,
+              "rx_bytes": 4008428
+            },
+            "cq": {
+              "send": 1653,
+              "recv": 1653,
+              "write": 2,
+              "read": 2
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "2823e01e4b5b7a5548f9d03c83a3c70da9ca5b0be98ef4855bfe5110b251b6c8",
+        "esp": "cc101543b10d8b2a5b1ecc0f30024d6d21d8c5907aeffac6d7e9c3155776b87e",
+        "log": "8e64e17e105e81ea02d33c911838b144c34a0ac2c3afd8e5f7a2b4add1601c8a",
+        "nofile": 128,
+        "rate": 20.364792242584688,
+        "latency_us": {
+          "100": 74993,
+          "50": 47333,
+          "95": 74993,
+          "99": 74993
+        }
+      },
+      "cache": null,
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "task_witnesses": 9,
+      "overlap": false,
+      "waiters": 0,
+      "prefix": 328609,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 1.8378541968065338,
+          "latency_us": {
+            "50": 542498,
+            "95": 576453,
+            "99": 576453,
+            "100": 576453
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.5056333974015357,
+          "latency_us": {
+            "50": 385385,
+            "95": 513316,
+            "99": 513316,
+            "100": 513316
+          },
+          "max_same_socket_completion_gap_ns": 447179228,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        }
+      }
+    },
+    {
+      "arch": "riscv64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 1,
+      "sendfile": false,
+      "web": 4,
+      "machine": {
+        "machine": "virt,acpi=off",
+        "cpu": "rv64",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A/B",
+      "binary_sha256": "4346df80df5a1a95fb55bd298cde5d34ea0b58cc8797f2b9bd79820bcde55974",
+      "config_sha256": "565e4cf1f0ee14ba093b6ff0c331c3765a8f1c392e51e69a4c3b81688c0d3bcb",
+      "report_sha256": "a08d92f5b168a77ce0eca3e33ea189dfd0e7ab1cc60a5abc02f122ef516e4693",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          634166700
+        ],
+        "by_tid_ns": {
+          "4": 634166700
+        },
+        "storage_totals": null
+      },
+      "transition": null,
+      "acceptance_waits": {
+        "observed": 0,
+        "by_target": {}
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "4bd41c1e58eac6f11ac3d15fa446f831f641c740cfd23d1106ed95b8f18df1da",
+      "fabric": {
+        "app": "7270533da3712411e8224b9daf5e7347",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 12286,
+              "rx_packets": 17202,
+              "tx_bytes": 1927518,
+              "rx_bytes": 3163308
+            },
+            "cq": {
+              "send": 5714,
+              "recv": 5714,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 13201,
+              "rx_packets": 16618,
+              "tx_bytes": 2119858,
+              "rx_bytes": 3004164
+            },
+            "cq": {
+              "send": 6088,
+              "recv": 6089,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 4229,
+              "rx_packets": 25827,
+              "tx_bytes": 1066526,
+              "rx_bytes": 4079308
+            },
+            "cq": {
+              "send": 1751,
+              "recv": 1751,
+              "write": 2,
+              "read": 2
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "2823e01e4b5b7a5548f9d03c83a3c70da9ca5b0be98ef4855bfe5110b251b6c8",
+        "esp": "cc101543b10d8b2a5b1ecc0f30024d6d21d8c5907aeffac6d7e9c3155776b87e",
+        "log": "fb499ce4108a2130a50bbbf1f758816381b9874ddf47ef1af2c39c503fff510a",
+        "nofile": 128,
+        "rate": 19.338947883724625,
+        "latency_us": {
+          "100": 82872,
+          "50": 42923,
+          "95": 82872,
+          "99": 82872
+        }
+      },
+      "cache": null,
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "task_witnesses": 9,
+      "overlap": false,
+      "waiters": 0,
+      "prefix": 328609,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 1.7159377936014073,
+          "latency_us": {
+            "50": 563965,
+            "95": 686668,
+            "99": 686668,
+            "100": 686668
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.490539467288666,
+          "latency_us": {
+            "50": 379637,
+            "95": 515262,
+            "99": 515262,
+            "100": 515262
+          },
+          "max_same_socket_completion_gap_ns": 443477812,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        }
+      }
+    },
+    {
+      "arch": "x86_64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 1,
+      "sendfile": false,
+      "web": 4,
+      "machine": {
+        "machine": "q35",
+        "cpu": "max",
+        "accel": "tcg",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A/B",
+      "binary_sha256": "ab552fd208445d55de95ec7e2bd1f2e0e570e5d63f8b5540a552a323644c8438",
+      "config_sha256": "565e4cf1f0ee14ba093b6ff0c331c3765a8f1c392e51e69a4c3b81688c0d3bcb",
+      "report_sha256": "c1643a94d46f3d0aba68b2d721a03c8f1ce629b8a27cbe4b514d14604f5f37f4",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          1147625401
+        ],
+        "by_tid_ns": {
+          "4": 1147625401
+        },
+        "storage_totals": null
+      },
+      "transition": null,
+      "acceptance_waits": {
+        "observed": 0,
+        "by_target": {}
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "190206c03533d79ba74419b22a2540cb95aa183379c6e2d7fe7ef381409fb776",
+      "fabric": {
+        "app": "6f50171920d49218fee2d58cc9a5ad62",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 12795,
+              "rx_packets": 22327,
+              "tx_bytes": 1974156,
+              "rx_bytes": 3636910
+            },
+            "cq": {
+              "send": 5988,
+              "recv": 5988,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 14943,
+              "rx_packets": 20369,
+              "tx_bytes": 2276566,
+              "rx_bytes": 3350576
+            },
+            "cq": {
+              "send": 6999,
+              "recv": 6999,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 7559,
+              "rx_packets": 28022,
+              "tx_bytes": 1376362,
+              "rx_bytes": 4277476
+            },
+            "cq": {
+              "send": 3412,
+              "recv": 3413,
+              "write": 2,
+              "read": 2
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "2823e01e4b5b7a5548f9d03c83a3c70da9ca5b0be98ef4855bfe5110b251b6c8",
+        "esp": "cc101543b10d8b2a5b1ecc0f30024d6d21d8c5907aeffac6d7e9c3155776b87e",
+        "log": "44f303e207c2b83bd8bacac9efcda73d85349144da7b61a8c4de1a82a16c23b7",
+        "nofile": 128,
+        "rate": 19.55695922718595,
+        "latency_us": {
+          "100": 93608,
+          "50": 41261,
+          "95": 93608,
+          "99": 93608
+        }
+      },
+      "cache": null,
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "task_witnesses": 9,
+      "overlap": false,
+      "waiters": 0,
+      "prefix": 328609,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 0.9003398131038477,
+          "latency_us": {
+            "50": 1088405,
+            "95": 1231062,
+            "99": 1231062,
+            "100": 1231062
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 1.3790661483537567,
+          "latency_us": {
+            "50": 685834,
+            "95": 952025,
+            "99": 952025,
+            "100": 952025
+          },
+          "max_same_socket_completion_gap_ns": 799450670,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        }
+      }
+    },
+    {
+      "arch": "aarch64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 0,
+      "sendfile": false,
+      "web": 4,
+      "machine": {
+        "machine": "virt,acpi=off,gic-version=3",
+        "cpu": "cortex-a72",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A/B",
+      "binary_sha256": "c86814718d02d30a64f3e821fee10e96dc241ca97b1516cfde3f9ce17ec88474",
+      "config_sha256": "565e4cf1f0ee14ba093b6ff0c331c3765a8f1c392e51e69a4c3b81688c0d3bcb",
+      "report_sha256": "198e1979b28f3cf1be0782d7e26f5a042b82ea85ae79744c8f8a2fd2d99b2400",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          742465504
+        ],
+        "by_tid_ns": {
+          "4": 742465504
+        },
+        "storage_totals": null
+      },
+      "transition": null,
+      "acceptance_waits": {
+        "observed": 0,
+        "by_target": {}
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "da89426d8a73da3334d9ca9d1117842e50e36d3e4f96a0ab07c3e7690e12dc78",
+      "fabric": {
+        "app": "c23d9effab7ae6d8b17ba24b061c3728",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 21,
+              "rx_packets": 47,
+              "tx_bytes": 1630,
+              "rx_bytes": 3666
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 22,
+              "rx_packets": 44,
+              "tx_bytes": 1700,
+              "rx_bytes": 3400
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 19,
+              "rx_packets": 33,
+              "tx_bytes": 1430,
+              "rx_bytes": 2330
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "2823e01e4b5b7a5548f9d03c83a3c70da9ca5b0be98ef4855bfe5110b251b6c8",
+        "esp": "cc101543b10d8b2a5b1ecc0f30024d6d21d8c5907aeffac6d7e9c3155776b87e",
+        "log": "237351371310296a5b4175e7613915d33ab74fbca908129a9854c99c97700c59",
+        "nofile": 128,
+        "rate": 15.539176327902217,
+        "latency_us": {
+          "100": 76127,
+          "50": 61457,
+          "95": 76127,
+          "99": 76127
+        }
+      },
+      "cache": null,
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "task_witnesses": 9,
+      "overlap": false,
+      "waiters": 0,
+      "prefix": 328609,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 1.1076675110316043,
+          "latency_us": {
+            "50": 894256,
+            "95": 977766,
+            "99": 977766,
+            "100": 977766
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 1.4755736886300954,
+          "latency_us": {
+            "50": 649247,
+            "95": 915067,
+            "99": 915067,
+            "100": 915067
+          },
+          "max_same_socket_completion_gap_ns": 731634980,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        }
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 0,
+      "sendfile": false,
+      "web": 4,
+      "machine": {
+        "machine": "virt,acpi=on",
+        "cpu": "la464",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A/B",
+      "binary_sha256": "dcc5f833c24bff0ea4ff9b8b39b5c63da5cfadb4548991b0113be9ee014371e4",
+      "config_sha256": "565e4cf1f0ee14ba093b6ff0c331c3765a8f1c392e51e69a4c3b81688c0d3bcb",
+      "report_sha256": "9c42490b5bc7c7e8a1750dc1c5605500e6b2b3b0cb8ac2c71719b0f59a74c3da",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          1258318190
+        ],
+        "by_tid_ns": {
+          "4": 1258318190
+        },
+        "storage_totals": null
+      },
+      "transition": null,
+      "acceptance_waits": {
+        "observed": 0,
+        "by_target": {}
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "d16a64d64f56e0fdb7a43cc154849f3b1534b997c302abc4847e218112321175",
+      "fabric": {
+        "app": "9365e08dbd1c630f7e39290e99899de4",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 25,
+              "rx_packets": 44,
+              "tx_bytes": 1912,
+              "rx_bytes": 3416
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 20,
+              "rx_packets": 44,
+              "tx_bytes": 1520,
+              "rx_bytes": 3432
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 21,
+              "rx_packets": 40,
+              "tx_bytes": 1630,
+              "rx_bytes": 3040
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "2823e01e4b5b7a5548f9d03c83a3c70da9ca5b0be98ef4855bfe5110b251b6c8",
+        "esp": "cc101543b10d8b2a5b1ecc0f30024d6d21d8c5907aeffac6d7e9c3155776b87e",
+        "log": "8e64e17e105e81ea02d33c911838b144c34a0ac2c3afd8e5f7a2b4add1601c8a",
+        "nofile": 128,
+        "rate": 20.364792242584688,
+        "latency_us": {
+          "100": 74993,
+          "50": 47333,
+          "95": 74993,
+          "99": 74993
+        }
+      },
+      "cache": null,
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "task_witnesses": 9,
+      "overlap": false,
+      "waiters": 0,
+      "prefix": 328609,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.154812869798197,
+          "latency_us": {
+            "50": 441819,
+            "95": 558608,
+            "99": 558608,
+            "100": 558608
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 3.0207732906183584,
+          "latency_us": {
+            "50": 305775,
+            "95": 410990,
+            "99": 410990,
+            "100": 410990
+          },
+          "max_same_socket_completion_gap_ns": 401206106,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        }
+      }
+    },
+    {
+      "arch": "riscv64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 0,
+      "sendfile": false,
+      "web": 4,
+      "machine": {
+        "machine": "virt,acpi=off",
+        "cpu": "rv64",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A/B",
+      "binary_sha256": "4346df80df5a1a95fb55bd298cde5d34ea0b58cc8797f2b9bd79820bcde55974",
+      "config_sha256": "565e4cf1f0ee14ba093b6ff0c331c3765a8f1c392e51e69a4c3b81688c0d3bcb",
+      "report_sha256": "55b123fc2627e7c2cb83e2af6ea140ba26d6953166b5dcd220052f624c6ab340",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          908223600
+        ],
+        "by_tid_ns": {
+          "4": 908223600
+        },
+        "storage_totals": null
+      },
+      "transition": null,
+      "acceptance_waits": {
+        "observed": 0,
+        "by_target": {}
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "976d4f4b3b0e803950c9a15972784a386b022d86715c0a565e9caf53eae1706a",
+      "fabric": {
+        "app": "5a9bd428d981508af181b409119e8dc8",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 25,
+              "rx_packets": 51,
+              "tx_bytes": 1926,
+              "rx_bytes": 4054
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 26,
+              "rx_packets": 47,
+              "tx_bytes": 2048,
+              "rx_bytes": 3626
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 22,
+              "rx_packets": 46,
+              "tx_bytes": 1700,
+              "rx_bytes": 3536
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "2823e01e4b5b7a5548f9d03c83a3c70da9ca5b0be98ef4855bfe5110b251b6c8",
+        "esp": "cc101543b10d8b2a5b1ecc0f30024d6d21d8c5907aeffac6d7e9c3155776b87e",
+        "log": "fb499ce4108a2130a50bbbf1f758816381b9874ddf47ef1af2c39c503fff510a",
+        "nofile": 128,
+        "rate": 19.338947883724625,
+        "latency_us": {
+          "100": 82872,
+          "50": 42923,
+          "95": 82872,
+          "99": 82872
+        }
+      },
+      "cache": null,
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "task_witnesses": 9,
+      "overlap": false,
+      "waiters": 0,
+      "prefix": 328609,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.21477403655603,
+          "latency_us": {
+            "50": 430355,
+            "95": 499484,
+            "99": 499484,
+            "100": 499484
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.575532065486895,
+          "latency_us": {
+            "50": 383716,
+            "95": 506305,
+            "99": 506305,
+            "100": 506305
+          },
+          "max_same_socket_completion_gap_ns": 416762999,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        }
+      }
+    },
+    {
+      "arch": "x86_64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 0,
+      "sendfile": false,
+      "web": 4,
+      "machine": {
+        "machine": "q35",
+        "cpu": "max",
+        "accel": "tcg",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A/B",
+      "binary_sha256": "ab552fd208445d55de95ec7e2bd1f2e0e570e5d63f8b5540a552a323644c8438",
+      "config_sha256": "565e4cf1f0ee14ba093b6ff0c331c3765a8f1c392e51e69a4c3b81688c0d3bcb",
+      "report_sha256": "37596694fa5f7df1d38658429f207a7274dc7a703a027edb26af9523451cefa2",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          639250017
+        ],
+        "by_tid_ns": {
+          "4": 639250017
+        },
+        "storage_totals": null
+      },
+      "transition": null,
+      "acceptance_waits": {
+        "observed": 0,
+        "by_target": {}
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "11254275b542ee176aa4f7107ef24653f2c46fe45dd6ca659debe9ea9ca6ec64",
+      "fabric": {
+        "app": "4756c23d4d95d10b42eb24feb7e33df5",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 24,
+              "rx_packets": 43,
+              "tx_bytes": 1720,
+              "rx_bytes": 3370
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 16,
+              "rx_packets": 43,
+              "tx_bytes": 1180,
+              "rx_bytes": 3350
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 16,
+              "rx_packets": 35,
+              "tx_bytes": 1200,
+              "rx_bytes": 2630
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "2823e01e4b5b7a5548f9d03c83a3c70da9ca5b0be98ef4855bfe5110b251b6c8",
+        "esp": "cc101543b10d8b2a5b1ecc0f30024d6d21d8c5907aeffac6d7e9c3155776b87e",
+        "log": "44f303e207c2b83bd8bacac9efcda73d85349144da7b61a8c4de1a82a16c23b7",
+        "nofile": 128,
+        "rate": 19.55695922718595,
+        "latency_us": {
+          "100": 93608,
+          "50": 41261,
+          "95": 93608,
+          "99": 93608
+        }
+      },
+      "cache": null,
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "task_witnesses": 9,
+      "overlap": false,
+      "waiters": 0,
+      "prefix": 328609,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 1.4394345486996176,
+          "latency_us": {
+            "50": 677464,
+            "95": 779228,
+            "99": 779228,
+            "100": 779228
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 1.9223958914115165,
+          "latency_us": {
+            "50": 508536,
+            "95": 725919,
+            "99": 725919,
+            "100": 725919
+          },
+          "max_same_socket_completion_gap_ns": 543862178,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        }
+      }
+    },
+    {
+      "arch": "aarch64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 1,
+      "sendfile": true,
+      "web": 4,
+      "machine": {
+        "machine": "virt,acpi=off,gic-version=3",
+        "cpu": "cortex-a72",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A/B",
+      "binary_sha256": "c86814718d02d30a64f3e821fee10e96dc241ca97b1516cfde3f9ce17ec88474",
+      "config_sha256": "57f91d94f8d558e5890b8c99c9d119b4054df353b227dea65ed4915080fe40b8",
+      "report_sha256": "623412142182e2520a69638b9fd5a9361895545a515ffb1b39c51e0111c15155",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          848416816
+        ],
+        "by_tid_ns": {
+          "4": 848416816
+        },
+        "storage_totals": null
+      },
+      "transition": null,
+      "acceptance_waits": {
+        "observed": 0,
+        "by_target": {}
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "2c547d27d7450755592de668c3900ade2d193406819f63c12ea7856c03234ee7",
+      "fabric": {
+        "app": "55f34dea17e84d008b9f67b5ce27e288",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 11540,
+              "rx_packets": 21232,
+              "tx_bytes": 1529676,
+              "rx_bytes": 3375892
+            },
+            "cq": {
+              "send": 5512,
+              "recv": 5511,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 14020,
+              "rx_packets": 18992,
+              "tx_bytes": 2030540,
+              "rx_bytes": 2894368
+            },
+            "cq": {
+              "send": 6605,
+              "recv": 6606,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 7426,
+              "rx_packets": 25853,
+              "tx_bytes": 1362264,
+              "rx_bytes": 3586978
+            },
+            "cq": {
+              "send": 3340,
+              "recv": 3341,
+              "write": 2,
+              "read": 2
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "33122528d68a067bdd402706b328c296f2b27c68a83a2a5c64b310587568e49f",
+        "esp": "e15955868558dd74fcaddf4e67843ffead368a054f66d6cddfc6d854791f0c45",
+        "log": "681f5643f70c059e14b17bc4e806ddfc4e1ecb07354d6085ec67c597b4b3c986",
+        "nofile": 128,
+        "rate": 14.095730201612032,
+        "latency_us": {
+          "100": 81011,
+          "50": 73033,
+          "95": 81011,
+          "99": 81011
+        }
+      },
+      "cache": null,
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "task_witnesses": 9,
+      "overlap": false,
+      "waiters": 0,
+      "prefix": 328609,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 1.0590996448504744,
+          "latency_us": {
+            "50": 955469,
+            "95": 1176024,
+            "99": 1176024,
+            "100": 1176024
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 1.1993937150167422,
+          "latency_us": {
+            "50": 769230,
+            "95": 1113025,
+            "99": 1113025,
+            "100": 1113025
+          },
+          "max_same_socket_completion_gap_ns": 1113094279,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        }
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 1,
+      "sendfile": true,
+      "web": 4,
+      "machine": {
+        "machine": "virt,acpi=on",
+        "cpu": "la464",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A/B",
+      "binary_sha256": "dcc5f833c24bff0ea4ff9b8b39b5c63da5cfadb4548991b0113be9ee014371e4",
+      "config_sha256": "57f91d94f8d558e5890b8c99c9d119b4054df353b227dea65ed4915080fe40b8",
+      "report_sha256": "7101f367c692bc2c2eb89a6515326405427686593a70b5466da82cca6d7fcb01",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          1254621820
+        ],
+        "by_tid_ns": {
+          "4": 1254621820
+        },
+        "storage_totals": null
+      },
+      "transition": null,
+      "acceptance_waits": {
+        "observed": 0,
+        "by_target": {}
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "a40c00828e43189acb878fafeca21f67848d83659052d204f19978387c56b614",
+      "fabric": {
+        "app": "ff9884822f33a0d71cc9e4facaf0dd49",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 10087,
+              "rx_packets": 18080,
+              "tx_bytes": 1397734,
+              "rx_bytes": 3089072
+            },
+            "cq": {
+              "send": 4782,
+              "recv": 4781,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 12515,
+              "rx_packets": 15910,
+              "tx_bytes": 1897290,
+              "rx_bytes": 2609468
+            },
+            "cq": {
+              "send": 5843,
+              "recv": 5843,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 5775,
+              "rx_packets": 22856,
+              "tx_bytes": 1208470,
+              "rx_bytes": 3318406
+            },
+            "cq": {
+              "send": 2521,
+              "recv": 2521,
+              "write": 2,
+              "read": 2
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "33122528d68a067bdd402706b328c296f2b27c68a83a2a5c64b310587568e49f",
+        "esp": "e15955868558dd74fcaddf4e67843ffead368a054f66d6cddfc6d854791f0c45",
+        "log": "9e2bc8cf6c20b21a795e8e2039da2b96410825088f30c1be5740d25ce298d2f7",
+        "nofile": 128,
+        "rate": 30.40403333095665,
+        "latency_us": {
+          "100": 45422,
+          "50": 31264,
+          "95": 45422,
+          "99": 45422
+        }
+      },
+      "cache": null,
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "task_witnesses": 9,
+      "overlap": false,
+      "waiters": 0,
+      "prefix": 328609,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 1.7361468498145802,
+          "latency_us": {
+            "50": 594784,
+            "95": 658904,
+            "99": 658904,
+            "100": 658904
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.011857669408637,
+          "latency_us": {
+            "50": 474032,
+            "95": 704335,
+            "99": 704335,
+            "100": 704335
+          },
+          "max_same_socket_completion_gap_ns": 704404625,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        }
+      }
+    },
+    {
+      "arch": "riscv64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 1,
+      "sendfile": true,
+      "web": 4,
+      "machine": {
+        "machine": "virt,acpi=off",
+        "cpu": "rv64",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A/B",
+      "binary_sha256": "4346df80df5a1a95fb55bd298cde5d34ea0b58cc8797f2b9bd79820bcde55974",
+      "config_sha256": "57f91d94f8d558e5890b8c99c9d119b4054df353b227dea65ed4915080fe40b8",
+      "report_sha256": "a5f4222c4e5bea1e590d08e00be93d509b74a715149adf5c1134d3fd929b0a1f",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          658513100
+        ],
+        "by_tid_ns": {
+          "4": 658513100
+        },
+        "storage_totals": null
+      },
+      "transition": null,
+      "acceptance_waits": {
+        "observed": 0,
+        "by_target": {}
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "4c01331abfb050e71c6df3fcc108a7576b259ce943e94d79717f58b0bcc046cf",
+      "fabric": {
+        "app": "5750b2aa965081419137c5416a899bc1",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 9794,
+              "rx_packets": 17540,
+              "tx_bytes": 1369284,
+              "rx_bytes": 3032050
+            },
+            "cq": {
+              "send": 4648,
+              "recv": 4649,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 12205,
+              "rx_packets": 15379,
+              "tx_bytes": 1866148,
+              "rx_bytes": 2560596
+            },
+            "cq": {
+              "send": 5685,
+              "recv": 5686,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 5565,
+              "rx_packets": 22402,
+              "tx_bytes": 1189082,
+              "rx_bytes": 3273906
+            },
+            "cq": {
+              "send": 2406,
+              "recv": 2407,
+              "write": 2,
+              "read": 2
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "33122528d68a067bdd402706b328c296f2b27c68a83a2a5c64b310587568e49f",
+        "esp": "e15955868558dd74fcaddf4e67843ffead368a054f66d6cddfc6d854791f0c45",
+        "log": "21e2b2977190aba7e5c66dcaea98025844cc9287a7173f387485dbc34659436e",
+        "nofile": 128,
+        "rate": 25.76955572729304,
+        "latency_us": {
+          "100": 50044,
+          "50": 37128,
+          "95": 50044,
+          "99": 50044
+        }
+      },
+      "cache": null,
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "task_witnesses": 9,
+      "overlap": false,
+      "waiters": 0,
+      "prefix": 328609,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 1.7864790445347971,
+          "latency_us": {
+            "50": 585524,
+            "95": 722661,
+            "99": 722661,
+            "100": 722661
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.3349352867466697,
+          "latency_us": {
+            "50": 407924,
+            "95": 558225,
+            "99": 558225,
+            "100": 558225
+          },
+          "max_same_socket_completion_gap_ns": 558317308,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        }
+      }
+    },
+    {
+      "arch": "x86_64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 1,
+      "sendfile": true,
+      "web": 4,
+      "machine": {
+        "machine": "q35",
+        "cpu": "max",
+        "accel": "tcg",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A/B",
+      "binary_sha256": "ab552fd208445d55de95ec7e2bd1f2e0e570e5d63f8b5540a552a323644c8438",
+      "config_sha256": "57f91d94f8d558e5890b8c99c9d119b4054df353b227dea65ed4915080fe40b8",
+      "report_sha256": "75f54286e8733f79c0d3a3f9b83027dc1c03c48bfc0250141152b3e0e8b36295",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          723187447
+        ],
+        "by_tid_ns": {
+          "4": 723187447
+        },
+        "storage_totals": null
+      },
+      "transition": null,
+      "acceptance_waits": {
+        "observed": 0,
+        "by_target": {}
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "963727456072b0c08561682cce58078e2c1d4b7c123cf8b71d0db260b9ee63d6",
+      "fabric": {
+        "app": "b6c61d0e6d5bed5a53050c1b8915a3c9",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 11121,
+              "rx_packets": 20441,
+              "tx_bytes": 1491548,
+              "rx_bytes": 3300458
+            },
+            "cq": {
+              "send": 5310,
+              "recv": 5310,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 13653,
+              "rx_packets": 18146,
+              "tx_bytes": 1997408,
+              "rx_bytes": 2816244
+            },
+            "cq": {
+              "send": 6412,
+              "recv": 6412,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 7000,
+              "rx_packets": 25061,
+              "tx_bytes": 1322188,
+              "rx_bytes": 3515102
+            },
+            "cq": {
+              "send": 3124,
+              "recv": 3125,
+              "write": 2,
+              "read": 2
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "33122528d68a067bdd402706b328c296f2b27c68a83a2a5c64b310587568e49f",
+        "esp": "e15955868558dd74fcaddf4e67843ffead368a054f66d6cddfc6d854791f0c45",
+        "log": "34e536c7acf6fa356d8f58dfcc2cddc0cada7567fc52e43d71181a77ce746fe8",
+        "nofile": 128,
+        "rate": 21.605034840776103,
+        "latency_us": {
+          "100": 70372,
+          "50": 40942,
+          "95": 70372,
+          "99": 70372
+        }
+      },
+      "cache": null,
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "task_witnesses": 9,
+      "overlap": false,
+      "waiters": 0,
+      "prefix": 328609,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 1.188503567717992,
+          "latency_us": {
+            "50": 850013,
+            "95": 1010499,
+            "99": 1010499,
+            "100": 1010499
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 1.5003759784662558,
+          "latency_us": {
+            "50": 657893,
+            "95": 759409,
+            "99": 759409,
+            "100": 759409
+          },
+          "max_same_socket_completion_gap_ns": 740145712,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        }
+      }
+    },
+    {
+      "arch": "aarch64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 0,
+      "sendfile": true,
+      "web": 4,
+      "machine": {
+        "machine": "virt,acpi=off,gic-version=3",
+        "cpu": "cortex-a72",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A/B",
+      "binary_sha256": "c86814718d02d30a64f3e821fee10e96dc241ca97b1516cfde3f9ce17ec88474",
+      "config_sha256": "57f91d94f8d558e5890b8c99c9d119b4054df353b227dea65ed4915080fe40b8",
+      "report_sha256": "688a2300d86ae6f8f13fe78336fad066f4045e129b89c5a5b1593511d9065e8d",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          773968576
+        ],
+        "by_tid_ns": {
+          "4": 773968576
+        },
+        "storage_totals": null
+      },
+      "transition": null,
+      "acceptance_waits": {
+        "observed": 0,
+        "by_target": {}
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "13dd5a929d50fdeddc2f36d5e5cc9e275e6d8eb19d6e225f3e2476935c6da65e",
+      "fabric": {
+        "app": "192d84dbd953750da50236637a6f5772",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 22,
+              "rx_packets": 42,
+              "tx_bytes": 1700,
+              "rx_bytes": 3220
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 21,
+              "rx_packets": 43,
+              "tx_bytes": 1630,
+              "rx_bytes": 3290
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 21,
+              "rx_packets": 43,
+              "tx_bytes": 1590,
+              "rx_bytes": 3330
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "33122528d68a067bdd402706b328c296f2b27c68a83a2a5c64b310587568e49f",
+        "esp": "e15955868558dd74fcaddf4e67843ffead368a054f66d6cddfc6d854791f0c45",
+        "log": "681f5643f70c059e14b17bc4e806ddfc4e1ecb07354d6085ec67c597b4b3c986",
+        "nofile": 128,
+        "rate": 14.095730201612032,
+        "latency_us": {
+          "100": 81011,
+          "50": 73033,
+          "95": 81011,
+          "99": 81011
+        }
+      },
+      "cache": null,
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "task_witnesses": 9,
+      "overlap": false,
+      "waiters": 0,
+      "prefix": 328609,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 1.0229898091584317,
+          "latency_us": {
+            "50": 1021574,
+            "95": 1214699,
+            "99": 1214699,
+            "100": 1214699
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 1.6060892455617506,
+          "latency_us": {
+            "50": 598243,
+            "95": 857685,
+            "99": 857685,
+            "100": 857685
+          },
+          "max_same_socket_completion_gap_ns": 660781295,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        }
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 0,
+      "sendfile": true,
+      "web": 4,
+      "machine": {
+        "machine": "virt,acpi=on",
+        "cpu": "la464",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A/B",
+      "binary_sha256": "dcc5f833c24bff0ea4ff9b8b39b5c63da5cfadb4548991b0113be9ee014371e4",
+      "config_sha256": "57f91d94f8d558e5890b8c99c9d119b4054df353b227dea65ed4915080fe40b8",
+      "report_sha256": "730280fe297ad6e889a528f05958fe6626a7dbbe542cceec2ff3c60191ff2171",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          1032976500
+        ],
+        "by_tid_ns": {
+          "4": 1032976500
+        },
+        "storage_totals": null
+      },
+      "transition": null,
+      "acceptance_waits": {
+        "observed": 0,
+        "by_target": {}
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "2ca09f6c116e9fb6c9f20cab2ea1071e7b1bee073529f57673a978a274281b17",
+      "fabric": {
+        "app": "4b428d86299c31b7ba112bd035ee6c2b",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 26,
+              "rx_packets": 47,
+              "tx_bytes": 2040,
+              "rx_bytes": 3662
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 25,
+              "rx_packets": 41,
+              "tx_bytes": 1860,
+              "rx_bytes": 3110
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 15,
+              "rx_packets": 47,
+              "tx_bytes": 1110,
+              "rx_bytes": 3610
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "33122528d68a067bdd402706b328c296f2b27c68a83a2a5c64b310587568e49f",
+        "esp": "e15955868558dd74fcaddf4e67843ffead368a054f66d6cddfc6d854791f0c45",
+        "log": "9e2bc8cf6c20b21a795e8e2039da2b96410825088f30c1be5740d25ce298d2f7",
+        "nofile": 128,
+        "rate": 30.40403333095665,
+        "latency_us": {
+          "100": 45422,
+          "50": 31264,
+          "95": 45422,
+          "99": 45422
+        }
+      },
+      "cache": null,
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "task_witnesses": 9,
+      "overlap": false,
+      "waiters": 0,
+      "prefix": 328609,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.9446028060830955,
+          "latency_us": {
+            "50": 321517,
+            "95": 402403,
+            "99": 402403,
+            "100": 402403
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 3.7511614997999994,
+          "latency_us": {
+            "50": 260680,
+            "95": 334535,
+            "99": 334535,
+            "100": 334535
+          },
+          "max_same_socket_completion_gap_ns": 310003781,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        }
+      }
+    },
+    {
+      "arch": "riscv64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 0,
+      "sendfile": true,
+      "web": 4,
+      "machine": {
+        "machine": "virt,acpi=off",
+        "cpu": "rv64",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A/B",
+      "binary_sha256": "4346df80df5a1a95fb55bd298cde5d34ea0b58cc8797f2b9bd79820bcde55974",
+      "config_sha256": "57f91d94f8d558e5890b8c99c9d119b4054df353b227dea65ed4915080fe40b8",
+      "report_sha256": "aee77a536c23731ff5fd2a80136218142c7c8cdb5e440eb393e6b9da988e17ec",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          644731300
+        ],
+        "by_tid_ns": {
+          "4": 644731300
+        },
+        "storage_totals": null
+      },
+      "transition": null,
+      "acceptance_waits": {
+        "observed": 0,
+        "by_target": {}
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "e8e78bde564c9507e8317f859f7ce87612ff8507be20235bd93e77480503f27a",
+      "fabric": {
+        "app": "bc8772ef3f15f61133d07aa176fb53c7",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 23,
+              "rx_packets": 43,
+              "tx_bytes": 1790,
+              "rx_bytes": 3350
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 21,
+              "rx_packets": 43,
+              "tx_bytes": 1630,
+              "rx_bytes": 3330
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 21,
+              "rx_packets": 41,
+              "tx_bytes": 1630,
+              "rx_bytes": 3170
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "33122528d68a067bdd402706b328c296f2b27c68a83a2a5c64b310587568e49f",
+        "esp": "e15955868558dd74fcaddf4e67843ffead368a054f66d6cddfc6d854791f0c45",
+        "log": "21e2b2977190aba7e5c66dcaea98025844cc9287a7173f387485dbc34659436e",
+        "nofile": 128,
+        "rate": 25.76955572729304,
+        "latency_us": {
+          "100": 50044,
+          "50": 37128,
+          "95": 50044,
+          "99": 50044
+        }
+      },
+      "cache": null,
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "task_witnesses": 9,
+      "overlap": false,
+      "waiters": 0,
+      "prefix": 328609,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.3265925508677574,
+          "latency_us": {
+            "50": 420473,
+            "95": 530105,
+            "99": 530105,
+            "100": 530105
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 3.3230135629626005,
+          "latency_us": {
+            "50": 302029,
+            "95": 341098,
+            "99": 341098,
+            "100": 341098
+          },
+          "max_same_socket_completion_gap_ns": 327518917,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        }
+      }
+    },
+    {
+      "arch": "x86_64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 0,
+      "sendfile": true,
+      "web": 4,
+      "machine": {
+        "machine": "q35",
+        "cpu": "max",
+        "accel": "tcg",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A/B",
+      "binary_sha256": "ab552fd208445d55de95ec7e2bd1f2e0e570e5d63f8b5540a552a323644c8438",
+      "config_sha256": "57f91d94f8d558e5890b8c99c9d119b4054df353b227dea65ed4915080fe40b8",
+      "report_sha256": "8f9e598e9592969fd4dd98be684639c6a02dbea99a2a0ef710493da045b88ba2",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          596068355
+        ],
+        "by_tid_ns": {
+          "4": 596068355
+        },
+        "storage_totals": null
+      },
+      "transition": null,
+      "acceptance_waits": {
+        "observed": 0,
+        "by_target": {}
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "b44ab5f5b9f6c0f97428b5c1f5ca1596e3828862711254a1150a636c5388926b",
+      "fabric": {
+        "app": "60aa951f70e6b7f0b149868139ba5480",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 22,
+              "rx_packets": 46,
+              "tx_bytes": 1700,
+              "rx_bytes": 3596
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 22,
+              "rx_packets": 45,
+              "tx_bytes": 1720,
+              "rx_bytes": 3490
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 23,
+              "rx_packets": 41,
+              "tx_bytes": 1790,
+              "rx_bytes": 2990
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "33122528d68a067bdd402706b328c296f2b27c68a83a2a5c64b310587568e49f",
+        "esp": "e15955868558dd74fcaddf4e67843ffead368a054f66d6cddfc6d854791f0c45",
+        "log": "34e536c7acf6fa356d8f58dfcc2cddc0cada7567fc52e43d71181a77ce746fe8",
+        "nofile": 128,
+        "rate": 21.605034840776103,
+        "latency_us": {
+          "100": 70372,
+          "50": 40942,
+          "95": 70372,
+          "99": 70372
+        }
+      },
+      "cache": null,
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "task_witnesses": 9,
+      "overlap": false,
+      "waiters": 0,
+      "prefix": 328609,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 1.4223305200104543,
+          "latency_us": {
+            "50": 684622,
+            "95": 896323,
+            "99": 896323,
+            "100": 896323
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.071713799760844,
+          "latency_us": {
+            "50": 483001,
+            "95": 622070,
+            "99": 622070,
+            "100": 622070
+          },
+          "max_same_socket_completion_gap_ns": 516119788,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 0,
+            "by_target": {}
+          }
+        }
+      }
+    },
+    {
+      "arch": "aarch64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 1,
+      "sendfile": false,
+      "web": 12,
+      "machine": {
+        "machine": "virt,acpi=off,gic-version=3",
+        "cpu": "cortex-a72",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A-offline",
+      "binary_sha256": "c86814718d02d30a64f3e821fee10e96dc241ca97b1516cfde3f9ce17ec88474",
+      "config_sha256": "565e4cf1f0ee14ba093b6ff0c331c3765a8f1c392e51e69a4c3b81688c0d3bcb",
+      "report_sha256": "fb25c0334457e72801c93cdca609cb1fa65d474e47e116334fb01787e7ec3342",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          952324512,
+          1739101888,
+          118433792,
+          758601328
+        ],
+        "by_tid_ns": {
+          "4": 952324512,
+          "5": 1739101888,
+          "3": 118433792,
+          "2": 758601328
+        },
+        "storage_totals": {
+          "useful": 10904,
+          "staged": 10976,
+          "pause_ns": 664136032,
+          "review_ns": 727733824,
+          "dropped": 0
+        }
+      },
+      "transition": {
+        "concurrent_request_ns": 6958340292,
+        "client_barrier_ns": 14207021018,
+        "to_source_stop_ns": 4973613420,
+        "stop_to_read_ns": 9233526865,
+        "paused_read_ns": 21166873791,
+        "scheduler_pause_ns": null,
+        "longest_original_progress_gap_ns": 21166873791
+      },
+      "acceptance_waits": {
+        "observed": 102,
+        "by_target": {
+          "46": 74,
+          "47": 28
+        }
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "3e53811d31674e6e57336116de57f64d580c3ba6e4a51f9eb224e4fa50ee3a0d",
+      "fabric": {
+        "app": "0a006d179a8190aff3271899fe83875a",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 4743,
+              "rx_packets": 9088,
+              "tx_bytes": 1035254,
+              "rx_bytes": 1967852
+            },
+            "cq": {
+              "send": 2073,
+              "recv": 2074,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 9987,
+              "rx_packets": 13098,
+              "tx_bytes": 1914054,
+              "rx_bytes": 2594384
+            },
+            "cq": {
+              "send": 4478,
+              "recv": 4478,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 8377,
+              "rx_packets": 14747,
+              "tx_bytes": 1561294,
+              "rx_bytes": 2950994
+            },
+            "cq": {
+              "send": 3785,
+              "recv": 3784,
+              "write": 2,
+              "read": 2
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "2823e01e4b5b7a5548f9d03c83a3c70da9ca5b0be98ef4855bfe5110b251b6c8",
+        "esp": "cc101543b10d8b2a5b1ecc0f30024d6d21d8c5907aeffac6d7e9c3155776b87e",
+        "log": "237351371310296a5b4175e7613915d33ab74fbca908129a9854c99c97700c59",
+        "nofile": 128,
+        "rate": 15.539176327902217,
+        "latency_us": {
+          "100": 76127,
+          "50": 61457,
+          "95": 76127,
+          "99": 76127
+        }
+      },
+      "cache": {
+        "hits": 93953,
+        "misses": 107904,
+        "fetched": 118784,
+        "calls": 8,
+        "evictions": 0
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "task_witnesses": 3,
+      "overlap": true,
+      "waiters": 2,
+      "prefix": 524569,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 1.5742731035044495,
+          "latency_us": {
+            "50": 618904,
+            "95": 826765,
+            "99": 826765,
+            "100": 826765
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 68,
+            "by_target": {
+              "47": 30,
+              "46": 38
+            }
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 1.9161212874676534,
+          "latency_us": {
+            "50": 487433,
+            "95": 766214,
+            "99": 766214,
+            "100": 766214
+          },
+          "max_same_socket_completion_gap_ns": 659053593,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 59,
+            "by_target": {
+              "47": 21,
+              "46": 38
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 1,
+      "sendfile": false,
+      "web": 12,
+      "machine": {
+        "machine": "virt,acpi=on",
+        "cpu": "la464",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A-offline",
+      "binary_sha256": "dcc5f833c24bff0ea4ff9b8b39b5c63da5cfadb4548991b0113be9ee014371e4",
+      "config_sha256": "565e4cf1f0ee14ba093b6ff0c331c3765a8f1c392e51e69a4c3b81688c0d3bcb",
+      "report_sha256": "591f6a2b40656be607d33c8f0aa66226632f6f6c8399ddf163820aef8805c2c9",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          1085322980,
+          1518627530,
+          81859670,
+          1450932420
+        ],
+        "by_tid_ns": {
+          "4": 1085322980,
+          "5": 1518627530,
+          "3": 81859670,
+          "2": 1450932420
+        },
+        "storage_totals": {
+          "useful": 10904,
+          "staged": 10976,
+          "pause_ns": 406277960,
+          "review_ns": 261895190,
+          "dropped": 0
+        }
+      },
+      "transition": {
+        "concurrent_request_ns": 2837138491,
+        "client_barrier_ns": 11348579471,
+        "to_source_stop_ns": 4725220864,
+        "stop_to_read_ns": 6623543289,
+        "paused_read_ns": 14187095946,
+        "scheduler_pause_ns": null,
+        "longest_original_progress_gap_ns": 14187095946
+      },
+      "acceptance_waits": {
+        "observed": 101,
+        "by_target": {
+          "46": 74,
+          "47": 27
+        }
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "62f6b5df521e2a64617537d26d7af463cfa7b8f5c9f624d380056abd73d6f3fd",
+      "fabric": {
+        "app": "8f84972d2d92a55047a45724764383c1",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 4563,
+              "rx_packets": 9249,
+              "tx_bytes": 1016558,
+              "rx_bytes": 2017446
+            },
+            "cq": {
+              "send": 1982,
+              "recv": 1983,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 10525,
+              "rx_packets": 13383,
+              "tx_bytes": 2002078,
+              "rx_bytes": 2627762
+            },
+            "cq": {
+              "send": 4729,
+              "recv": 4729,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 8871,
+              "rx_packets": 15135,
+              "tx_bytes": 1615878,
+              "rx_bytes": 3023218
+            },
+            "cq": {
+              "send": 4020,
+              "recv": 4018,
+              "write": 2,
+              "read": 2
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "2823e01e4b5b7a5548f9d03c83a3c70da9ca5b0be98ef4855bfe5110b251b6c8",
+        "esp": "cc101543b10d8b2a5b1ecc0f30024d6d21d8c5907aeffac6d7e9c3155776b87e",
+        "log": "8e64e17e105e81ea02d33c911838b144c34a0ac2c3afd8e5f7a2b4add1601c8a",
+        "nofile": 128,
+        "rate": 20.364792242584688,
+        "latency_us": {
+          "100": 74993,
+          "50": 47333,
+          "95": 74993,
+          "99": 74993
+        }
+      },
+      "cache": {
+        "hits": 93953,
+        "misses": 107904,
+        "fetched": 118784,
+        "calls": 8,
+        "evictions": 0
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "task_witnesses": 3,
+      "overlap": true,
+      "waiters": 2,
+      "prefix": 524569,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.568946292576091,
+          "latency_us": {
+            "50": 377454,
+            "95": 453994,
+            "99": 453994,
+            "100": 453994
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 62,
+            "by_target": {
+              "47": 30,
+              "46": 32
+            }
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 3.7573511749119892,
+          "latency_us": {
+            "50": 258271,
+            "95": 330684,
+            "99": 330684,
+            "100": 330684
+          },
+          "max_same_socket_completion_gap_ns": 271709451,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 49,
+            "by_target": {
+              "47": 21,
+              "46": 28
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "riscv64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 1,
+      "sendfile": false,
+      "web": 12,
+      "machine": {
+        "machine": "virt,acpi=off",
+        "cpu": "rv64",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A-offline",
+      "binary_sha256": "4346df80df5a1a95fb55bd298cde5d34ea0b58cc8797f2b9bd79820bcde55974",
+      "config_sha256": "565e4cf1f0ee14ba093b6ff0c331c3765a8f1c392e51e69a4c3b81688c0d3bcb",
+      "report_sha256": "5d7ee92bbbb28913867bdd84505b315906a5b95a5cdbdfe4152b5ab30197f739",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          762796800,
+          1131624700,
+          86833700,
+          814881600
+        ],
+        "by_tid_ns": {
+          "4": 762796800,
+          "5": 1131624700,
+          "3": 86833700,
+          "2": 814881600
+        },
+        "storage_totals": {
+          "useful": 10904,
+          "staged": 10976,
+          "pause_ns": 442618900,
+          "review_ns": 234815900,
+          "dropped": 0
+        }
+      },
+      "transition": {
+        "concurrent_request_ns": 2790045098,
+        "client_barrier_ns": 10491912758,
+        "to_source_stop_ns": 3566865956,
+        "stop_to_read_ns": 6925233194,
+        "paused_read_ns": 13283328009,
+        "scheduler_pause_ns": null,
+        "longest_original_progress_gap_ns": 13283328009
+      },
+      "acceptance_waits": {
+        "observed": 99,
+        "by_target": {
+          "46": 70,
+          "47": 29
+        }
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "46d2bf88fb00afd6753897df2687e3b75ee12b4f46a5d0331889aae078169225",
+      "fabric": {
+        "app": "dc3055348a53b8eeee56e3763a057eca",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 4223,
+              "rx_packets": 8139,
+              "tx_bytes": 985518,
+              "rx_bytes": 1880536
+            },
+            "cq": {
+              "send": 1815,
+              "recv": 1816,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 10179,
+              "rx_packets": 12330,
+              "tx_bytes": 1964104,
+              "rx_bytes": 2528800
+            },
+            "cq": {
+              "send": 4573,
+              "recv": 4573,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 8170,
+              "rx_packets": 14464,
+              "tx_bytes": 1549876,
+              "rx_bytes": 2955728
+            },
+            "cq": {
+              "send": 3662,
+              "recv": 3660,
+              "write": 2,
+              "read": 2
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "2823e01e4b5b7a5548f9d03c83a3c70da9ca5b0be98ef4855bfe5110b251b6c8",
+        "esp": "cc101543b10d8b2a5b1ecc0f30024d6d21d8c5907aeffac6d7e9c3155776b87e",
+        "log": "fb499ce4108a2130a50bbbf1f758816381b9874ddf47ef1af2c39c503fff510a",
+        "nofile": 128,
+        "rate": 19.338947883724625,
+        "latency_us": {
+          "100": 82872,
+          "50": 42923,
+          "95": 82872,
+          "99": 82872
+        }
+      },
+      "cache": {
+        "hits": 93953,
+        "misses": 107904,
+        "fetched": 118784,
+        "calls": 8,
+        "evictions": 0
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "task_witnesses": 3,
+      "overlap": true,
+      "waiters": 2,
+      "prefix": 524569,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.8395395979014584,
+          "latency_us": {
+            "50": 330676,
+            "95": 428959,
+            "99": 428959,
+            "100": 428959
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 52,
+            "by_target": {
+              "47": 30,
+              "46": 22
+            }
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 3.3479869667407254,
+          "latency_us": {
+            "50": 308501,
+            "95": 356291,
+            "99": 356291,
+            "100": 356291
+          },
+          "max_same_socket_completion_gap_ns": 356360289,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 51,
+            "by_target": {
+              "47": 21,
+              "46": 30
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "x86_64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 1,
+      "sendfile": false,
+      "web": 12,
+      "machine": {
+        "machine": "q35",
+        "cpu": "max",
+        "accel": "tcg",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A-offline",
+      "binary_sha256": "ab552fd208445d55de95ec7e2bd1f2e0e570e5d63f8b5540a552a323644c8438",
+      "config_sha256": "565e4cf1f0ee14ba093b6ff0c331c3765a8f1c392e51e69a4c3b81688c0d3bcb",
+      "report_sha256": "a0c58b40cb85d1c7ca2908b9d60ddc0235d719c822da9fc36f322bc224884106",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          1048453317,
+          1440720118,
+          91356990,
+          761834511
+        ],
+        "by_tid_ns": {
+          "4": 1048453317,
+          "5": 1440720118,
+          "3": 91356990,
+          "2": 761834511
+        },
+        "storage_totals": {
+          "useful": 10904,
+          "staged": 10976,
+          "pause_ns": 576942551,
+          "review_ns": 312874796,
+          "dropped": 0
+        }
+      },
+      "transition": {
+        "concurrent_request_ns": 3999452268,
+        "client_barrier_ns": 13052840262,
+        "to_source_stop_ns": 4018821385,
+        "stop_to_read_ns": 9034147053,
+        "paused_read_ns": 17053528518,
+        "scheduler_pause_ns": null,
+        "longest_original_progress_gap_ns": 17053528518
+      },
+      "acceptance_waits": {
+        "observed": 99,
+        "by_target": {
+          "46": 72,
+          "47": 27
+        }
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "bdba2e1fffc357869f4db8bf06406601279d2809bdbf49bdecd978bf0778b867",
+      "fabric": {
+        "app": "cdc37538cd6b0e997fcfa59e28d548c0",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 4399,
+              "rx_packets": 8612,
+              "tx_bytes": 1003106,
+              "rx_bytes": 1955776
+            },
+            "cq": {
+              "send": 1899,
+              "recv": 1900,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 9630,
+              "rx_packets": 12289,
+              "tx_bytes": 1912452,
+              "rx_bytes": 2519230
+            },
+            "cq": {
+              "send": 4295,
+              "recv": 4294,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 7923,
+              "rx_packets": 14061,
+              "tx_bytes": 1519198,
+              "rx_bytes": 2918806
+            },
+            "cq": {
+              "send": 3548,
+              "recv": 3547,
+              "write": 2,
+              "read": 2
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "2823e01e4b5b7a5548f9d03c83a3c70da9ca5b0be98ef4855bfe5110b251b6c8",
+        "esp": "cc101543b10d8b2a5b1ecc0f30024d6d21d8c5907aeffac6d7e9c3155776b87e",
+        "log": "44f303e207c2b83bd8bacac9efcda73d85349144da7b61a8c4de1a82a16c23b7",
+        "nofile": 128,
+        "rate": 19.55695922718595,
+        "latency_us": {
+          "100": 93608,
+          "50": 41261,
+          "95": 93608,
+          "99": 93608
+        }
+      },
+      "cache": {
+        "hits": 93953,
+        "misses": 107904,
+        "fetched": 118784,
+        "calls": 8,
+        "evictions": 0
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "task_witnesses": 3,
+      "overlap": true,
+      "waiters": 2,
+      "prefix": 524569,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 1.9193944640294731,
+          "latency_us": {
+            "50": 508752,
+            "95": 627587,
+            "99": 627587,
+            "100": 627587
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 62,
+            "by_target": {
+              "47": 30,
+              "46": 32
+            }
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.9767605869727864,
+          "latency_us": {
+            "50": 330254,
+            "95": 439803,
+            "99": 439803,
+            "100": 439803
+          },
+          "max_same_socket_completion_gap_ns": 362881503,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 55,
+            "by_target": {
+              "47": 21,
+              "46": 34
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "aarch64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 0,
+      "sendfile": false,
+      "web": 12,
+      "machine": {
+        "machine": "virt,acpi=off,gic-version=3",
+        "cpu": "cortex-a72",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A-offline",
+      "binary_sha256": "c86814718d02d30a64f3e821fee10e96dc241ca97b1516cfde3f9ce17ec88474",
+      "config_sha256": "565e4cf1f0ee14ba093b6ff0c331c3765a8f1c392e51e69a4c3b81688c0d3bcb",
+      "report_sha256": "ad5e713ffda184540fe1b69a9823b16dd8d545ad8663b6c3440b12dea234a3dd",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          1142285232,
+          1333546864,
+          71272080,
+          956129872
+        ],
+        "by_tid_ns": {
+          "4": 1142285232,
+          "5": 1333546864,
+          "3": 71272080,
+          "2": 956129872
+        },
+        "storage_totals": {
+          "useful": 10904,
+          "staged": 10976,
+          "pause_ns": 512975264,
+          "review_ns": 395591856,
+          "dropped": 0
+        }
+      },
+      "transition": {
+        "concurrent_request_ns": 3454238109,
+        "client_barrier_ns": 12741717573,
+        "to_source_stop_ns": 3700272317,
+        "stop_to_read_ns": 9041588043,
+        "paused_read_ns": 16199334596,
+        "scheduler_pause_ns": null,
+        "longest_original_progress_gap_ns": 16199334596
+      },
+      "acceptance_waits": {
+        "observed": 97,
+        "by_target": {
+          "46": 70,
+          "47": 27
+        }
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "7686462c04db0e902637925e9be09ef124050b402e073f1c8198d2f04860b76b",
+      "fabric": {
+        "app": "e37bb512abd24edb1628b64e851d598d",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 23,
+              "rx_packets": 46,
+              "tx_bytes": 1830,
+              "rx_bytes": 3608
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 24,
+              "rx_packets": 46,
+              "tx_bytes": 1876,
+              "rx_bytes": 3632
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 23,
+              "rx_packets": 43,
+              "tx_bytes": 1802,
+              "rx_bytes": 3330
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "2823e01e4b5b7a5548f9d03c83a3c70da9ca5b0be98ef4855bfe5110b251b6c8",
+        "esp": "cc101543b10d8b2a5b1ecc0f30024d6d21d8c5907aeffac6d7e9c3155776b87e",
+        "log": "237351371310296a5b4175e7613915d33ab74fbca908129a9854c99c97700c59",
+        "nofile": 128,
+        "rate": 15.539176327902217,
+        "latency_us": {
+          "100": 76127,
+          "50": 61457,
+          "95": 76127,
+          "99": 76127
+        }
+      },
+      "cache": {
+        "hits": 93953,
+        "misses": 107904,
+        "fetched": 118784,
+        "calls": 8,
+        "evictions": 0
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "task_witnesses": 3,
+      "overlap": true,
+      "waiters": 2,
+      "prefix": 524569,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.015050934506953,
+          "latency_us": {
+            "50": 483111,
+            "95": 669119,
+            "99": 669119,
+            "100": 669119
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 62,
+            "by_target": {
+              "47": 30,
+              "46": 32
+            }
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 3.003523666987532,
+          "latency_us": {
+            "50": 304542,
+            "95": 464282,
+            "99": 464282,
+            "100": 464282
+          },
+          "max_same_socket_completion_gap_ns": 368033510,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 57,
+            "by_target": {
+              "47": 21,
+              "46": 36
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 0,
+      "sendfile": false,
+      "web": 12,
+      "machine": {
+        "machine": "virt,acpi=on",
+        "cpu": "la464",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A-offline",
+      "binary_sha256": "dcc5f833c24bff0ea4ff9b8b39b5c63da5cfadb4548991b0113be9ee014371e4",
+      "config_sha256": "565e4cf1f0ee14ba093b6ff0c331c3765a8f1c392e51e69a4c3b81688c0d3bcb",
+      "report_sha256": "b7d27573009cb96f00a1897a301794dd4e8d5e01b8403212385befeb41653d3f",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          1083692080,
+          701186690,
+          59898820,
+          1228435930
+        ],
+        "by_tid_ns": {
+          "4": 1083692080,
+          "5": 701186690,
+          "3": 59898820,
+          "2": 1228435930
+        },
+        "storage_totals": {
+          "useful": 10904,
+          "staged": 10976,
+          "pause_ns": 279185240,
+          "review_ns": 292469510,
+          "dropped": 0
+        }
+      },
+      "transition": {
+        "concurrent_request_ns": 1627865923,
+        "client_barrier_ns": 11695596788,
+        "to_source_stop_ns": 3265225872,
+        "stop_to_read_ns": 8430540854,
+        "paused_read_ns": 13324458163,
+        "scheduler_pause_ns": null,
+        "longest_original_progress_gap_ns": 13324458163
+      },
+      "acceptance_waits": {
+        "observed": 99,
+        "by_target": {
+          "46": 72,
+          "47": 27
+        }
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "b02bf238a4fdeb2875226892341c0a1c2ec586472a336b7de381fd8489a72758",
+      "fabric": {
+        "app": "f5a9f49b5e267bc40d10f08a79348d7e",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 22,
+              "rx_packets": 47,
+              "tx_bytes": 1740,
+              "rx_bytes": 3746
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 22,
+              "rx_packets": 44,
+              "tx_bytes": 1720,
+              "rx_bytes": 3440
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 23,
+              "rx_packets": 41,
+              "tx_bytes": 1810,
+              "rx_bytes": 3170
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "2823e01e4b5b7a5548f9d03c83a3c70da9ca5b0be98ef4855bfe5110b251b6c8",
+        "esp": "cc101543b10d8b2a5b1ecc0f30024d6d21d8c5907aeffac6d7e9c3155776b87e",
+        "log": "8e64e17e105e81ea02d33c911838b144c34a0ac2c3afd8e5f7a2b4add1601c8a",
+        "nofile": 128,
+        "rate": 20.364792242584688,
+        "latency_us": {
+          "100": 74993,
+          "50": 47333,
+          "95": 74993,
+          "99": 74993
+        }
+      },
+      "cache": {
+        "hits": 93953,
+        "misses": 107904,
+        "fetched": 118784,
+        "calls": 8,
+        "evictions": 0
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "task_witnesses": 3,
+      "overlap": true,
+      "waiters": 2,
+      "prefix": 524569,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 3.028790522070272,
+          "latency_us": {
+            "50": 317956,
+            "95": 411388,
+            "99": 411388,
+            "100": 411388
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 58,
+            "by_target": {
+              "47": 30,
+              "46": 28
+            }
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 4.034864059563141,
+          "latency_us": {
+            "50": 240491,
+            "95": 320345,
+            "99": 320345,
+            "100": 320345
+          },
+          "max_same_socket_completion_gap_ns": 257106477,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 55,
+            "by_target": {
+              "47": 21,
+              "46": 34
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "riscv64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 0,
+      "sendfile": false,
+      "web": 12,
+      "machine": {
+        "machine": "virt,acpi=off",
+        "cpu": "rv64",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A-offline",
+      "binary_sha256": "4346df80df5a1a95fb55bd298cde5d34ea0b58cc8797f2b9bd79820bcde55974",
+      "config_sha256": "565e4cf1f0ee14ba093b6ff0c331c3765a8f1c392e51e69a4c3b81688c0d3bcb",
+      "report_sha256": "fa32252e97b3dc5603722c1184816e1212af13b19464ce3371954b8b341e5995",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          602767100,
+          880431200,
+          59392000,
+          699957500
+        ],
+        "by_tid_ns": {
+          "4": 602767100,
+          "5": 880431200,
+          "3": 59392000,
+          "2": 699957500
+        },
+        "storage_totals": {
+          "useful": 10904,
+          "staged": 10976,
+          "pause_ns": 364848200,
+          "review_ns": 317102800,
+          "dropped": 0
+        }
+      },
+      "transition": {
+        "concurrent_request_ns": 2061992729,
+        "client_barrier_ns": 11585808104,
+        "to_source_stop_ns": 2849597287,
+        "stop_to_read_ns": 8736364205,
+        "paused_read_ns": 13648788835,
+        "scheduler_pause_ns": null,
+        "longest_original_progress_gap_ns": 13648788835
+      },
+      "acceptance_waits": {
+        "observed": 91,
+        "by_target": {
+          "46": 64,
+          "47": 27
+        }
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "13e8972663ecb621843cf933bca5c944e8e9dc79d9d3ba8b25ea176d2539260c",
+      "fabric": {
+        "app": "279e270c514f6392f7223f4f5d71b854",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 22,
+              "rx_packets": 48,
+              "tx_bytes": 1716,
+              "rx_bytes": 3808
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 24,
+              "rx_packets": 46,
+              "tx_bytes": 1876,
+              "rx_bytes": 3616
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 24,
+              "rx_packets": 44,
+              "tx_bytes": 1876,
+              "rx_bytes": 3420
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "2823e01e4b5b7a5548f9d03c83a3c70da9ca5b0be98ef4855bfe5110b251b6c8",
+        "esp": "cc101543b10d8b2a5b1ecc0f30024d6d21d8c5907aeffac6d7e9c3155776b87e",
+        "log": "fb499ce4108a2130a50bbbf1f758816381b9874ddf47ef1af2c39c503fff510a",
+        "nofile": 128,
+        "rate": 19.338947883724625,
+        "latency_us": {
+          "100": 82872,
+          "50": 42923,
+          "95": 82872,
+          "99": 82872
+        }
+      },
+      "cache": {
+        "hits": 93953,
+        "misses": 107904,
+        "fetched": 118784,
+        "calls": 8,
+        "evictions": 0
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "task_witnesses": 3,
+      "overlap": true,
+      "waiters": 2,
+      "prefix": 524569,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.9418759985157386,
+          "latency_us": {
+            "50": 310755,
+            "95": 480411,
+            "99": 480411,
+            "100": 480411
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 58,
+            "by_target": {
+              "47": 30,
+              "46": 28
+            }
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.94207581297591,
+          "latency_us": {
+            "50": 318166,
+            "95": 428576,
+            "99": 428576,
+            "100": 428576
+          },
+          "max_same_socket_completion_gap_ns": 428638232,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 57,
+            "by_target": {
+              "47": 21,
+              "46": 36
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "x86_64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 0,
+      "sendfile": false,
+      "web": 12,
+      "machine": {
+        "machine": "q35",
+        "cpu": "max",
+        "accel": "tcg",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A-offline",
+      "binary_sha256": "ab552fd208445d55de95ec7e2bd1f2e0e570e5d63f8b5540a552a323644c8438",
+      "config_sha256": "565e4cf1f0ee14ba093b6ff0c331c3765a8f1c392e51e69a4c3b81688c0d3bcb",
+      "report_sha256": "3bf1754a9902354b0b2d6f009f3f7fff90d0627b90f109e2feffbdf8164da543",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          912769283,
+          1315145469,
+          132209670,
+          752223617
+        ],
+        "by_tid_ns": {
+          "4": 912769283,
+          "5": 1315145469,
+          "3": 132209670,
+          "2": 752223617
+        },
+        "storage_totals": {
+          "useful": 10904,
+          "staged": 10976,
+          "pause_ns": 519397779,
+          "review_ns": 368618871,
+          "dropped": 0
+        }
+      },
+      "transition": {
+        "concurrent_request_ns": 2900469197,
+        "client_barrier_ns": 12549502312,
+        "to_source_stop_ns": 3716532132,
+        "stop_to_read_ns": 8833130076,
+        "paused_read_ns": 15451572939,
+        "scheduler_pause_ns": null,
+        "longest_original_progress_gap_ns": 15451572939
+      },
+      "acceptance_waits": {
+        "observed": 93,
+        "by_target": {
+          "46": 64,
+          "47": 29
+        }
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "1b1b1dffcd88a6bc754eb186fe225051826f66143c6e811f840c1fef9f748217",
+      "fabric": {
+        "app": "2100d9a11454eb8e54a8086f04df8018",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 21,
+              "rx_packets": 47,
+              "tx_bytes": 1630,
+              "rx_bytes": 3718
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 24,
+              "rx_packets": 44,
+              "tx_bytes": 1840,
+              "rx_bytes": 3396
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 24,
+              "rx_packets": 43,
+              "tx_bytes": 1860,
+              "rx_bytes": 3290
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "2823e01e4b5b7a5548f9d03c83a3c70da9ca5b0be98ef4855bfe5110b251b6c8",
+        "esp": "cc101543b10d8b2a5b1ecc0f30024d6d21d8c5907aeffac6d7e9c3155776b87e",
+        "log": "44f303e207c2b83bd8bacac9efcda73d85349144da7b61a8c4de1a82a16c23b7",
+        "nofile": 128,
+        "rate": 19.55695922718595,
+        "latency_us": {
+          "100": 93608,
+          "50": 41261,
+          "95": 93608,
+          "99": 93608
+        }
+      },
+      "cache": {
+        "hits": 93953,
+        "misses": 107904,
+        "fetched": 118784,
+        "calls": 8,
+        "evictions": 0
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 9
+      },
+      "task_witnesses": 3,
+      "overlap": true,
+      "waiters": 2,
+      "prefix": 524569,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.5559893459974083,
+          "latency_us": {
+            "50": 375247,
+            "95": 480035,
+            "99": 480035,
+            "100": 480035
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 62,
+            "by_target": {
+              "47": 30,
+              "46": 32
+            }
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 3.5205687243881902,
+          "latency_us": {
+            "50": 262342,
+            "95": 368971,
+            "99": 368971,
+            "100": 368971
+          },
+          "max_same_socket_completion_gap_ns": 343007736,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 57,
+            "by_target": {
+              "47": 21,
+              "46": 36
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "aarch64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 1,
+      "sendfile": true,
+      "web": 12,
+      "machine": {
+        "machine": "virt,acpi=off,gic-version=3",
+        "cpu": "cortex-a72",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A-offline",
+      "binary_sha256": "c86814718d02d30a64f3e821fee10e96dc241ca97b1516cfde3f9ce17ec88474",
+      "config_sha256": "57f91d94f8d558e5890b8c99c9d119b4054df353b227dea65ed4915080fe40b8",
+      "report_sha256": "287e02d36c316cc8cbdef80abea0f7d25f6e5fdab0c980163ca4e2b85f5c8761",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          727369776,
+          1618114592,
+          135406880,
+          1082847600
+        ],
+        "by_tid_ns": {
+          "4": 727369776,
+          "5": 1618114592,
+          "3": 135406880,
+          "2": 1082847600
+        },
+        "storage_totals": {
+          "useful": 10904,
+          "staged": 10976,
+          "pause_ns": 614530144,
+          "review_ns": 629967728,
+          "dropped": 0
+        }
+      },
+      "transition": {
+        "concurrent_request_ns": 3861783843,
+        "client_barrier_ns": 9546426894,
+        "to_source_stop_ns": 5230714677,
+        "stop_to_read_ns": 4315918786,
+        "paused_read_ns": 13410432642,
+        "scheduler_pause_ns": null,
+        "longest_original_progress_gap_ns": 13410432642
+      },
+      "acceptance_waits": {
+        "observed": 115,
+        "by_target": {
+          "46": 77,
+          "47": 38
+        }
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "d2c27a36b421632ad9f8040a875d401ac928546eba72b8d5b91ae28fad9fc4ef",
+      "fabric": {
+        "app": "a0d14944727ac5969e7571256e22a4f3",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 4877,
+              "rx_packets": 7380,
+              "tx_bytes": 919030,
+              "rx_bytes": 1718098
+            },
+            "cq": {
+              "send": 2204,
+              "recv": 2204,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 8875,
+              "rx_packets": 11278,
+              "tx_bytes": 1749018,
+              "rx_bytes": 2265080
+            },
+            "cq": {
+              "send": 3966,
+              "recv": 3964,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 6440,
+              "rx_packets": 13792,
+              "tx_bytes": 1350092,
+              "rx_bytes": 2672056
+            },
+            "cq": {
+              "send": 2821,
+              "recv": 2821,
+              "write": 2,
+              "read": 2
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "33122528d68a067bdd402706b328c296f2b27c68a83a2a5c64b310587568e49f",
+        "esp": "e15955868558dd74fcaddf4e67843ffead368a054f66d6cddfc6d854791f0c45",
+        "log": "681f5643f70c059e14b17bc4e806ddfc4e1ecb07354d6085ec67c597b4b3c986",
+        "nofile": 128,
+        "rate": 14.095730201612032,
+        "latency_us": {
+          "100": 81011,
+          "50": 73033,
+          "95": 81011,
+          "99": 81011
+        }
+      },
+      "cache": {
+        "hits": 97047,
+        "misses": 71798,
+        "fetched": 90112,
+        "calls": 9,
+        "evictions": 0
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "task_witnesses": 4,
+      "overlap": true,
+      "waiters": 2,
+      "prefix": 524569,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.0512091666660393,
+          "latency_us": {
+            "50": 482764,
+            "95": 546123,
+            "99": 546123,
+            "100": 546123
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 53,
+            "by_target": {
+              "47": 21,
+              "46": 32
+            }
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.653765248913282,
+          "latency_us": {
+            "50": 371044,
+            "95": 450800,
+            "99": 450800,
+            "100": 450800
+          },
+          "max_same_socket_completion_gap_ns": 394486029,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 54,
+            "by_target": {
+              "47": 22,
+              "46": 32
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 1,
+      "sendfile": true,
+      "web": 12,
+      "machine": {
+        "machine": "virt,acpi=on",
+        "cpu": "la464",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A-offline",
+      "binary_sha256": "dcc5f833c24bff0ea4ff9b8b39b5c63da5cfadb4548991b0113be9ee014371e4",
+      "config_sha256": "57f91d94f8d558e5890b8c99c9d119b4054df353b227dea65ed4915080fe40b8",
+      "report_sha256": "34ca2c9b0dd8644936063cff47ead73c3fa41e22a93a5e39ea508b397936d307",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          1463844500,
+          1221441860,
+          74505930,
+          1549672600
+        ],
+        "by_tid_ns": {
+          "4": 1463844500,
+          "5": 1221441860,
+          "3": 74505930,
+          "2": 1549672600
+        },
+        "storage_totals": {
+          "useful": 10904,
+          "staged": 10976,
+          "pause_ns": 439569390,
+          "review_ns": 282881720,
+          "dropped": 0
+        }
+      },
+      "transition": {
+        "concurrent_request_ns": 2996491108,
+        "client_barrier_ns": 13340591133,
+        "to_source_stop_ns": 4508098101,
+        "stop_to_read_ns": 8832627918,
+        "paused_read_ns": 16338524583,
+        "scheduler_pause_ns": null,
+        "longest_original_progress_gap_ns": 16338524583
+      },
+      "acceptance_waits": {
+        "observed": 115,
+        "by_target": {
+          "46": 78,
+          "47": 37
+        }
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "dbb44711fb95b8139fb261939acc00b01634b3e7d7c0925c44b41ea028cfa7fa",
+      "fabric": {
+        "app": "1850cee9550143c538b1f1c66cdc8140",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 4425,
+              "rx_packets": 9294,
+              "tx_bytes": 876230,
+              "rx_bytes": 1898156
+            },
+            "cq": {
+              "send": 1980,
+              "recv": 1981,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 10900,
+              "rx_packets": 13740,
+              "tx_bytes": 1944892,
+              "rx_bytes": 2505328
+            },
+            "cq": {
+              "send": 4970,
+              "recv": 4970,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 9354,
+              "rx_packets": 15363,
+              "tx_bytes": 1632724,
+              "rx_bytes": 2824676
+            },
+            "cq": {
+              "send": 4275,
+              "recv": 4273,
+              "write": 2,
+              "read": 2
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "33122528d68a067bdd402706b328c296f2b27c68a83a2a5c64b310587568e49f",
+        "esp": "e15955868558dd74fcaddf4e67843ffead368a054f66d6cddfc6d854791f0c45",
+        "log": "9e2bc8cf6c20b21a795e8e2039da2b96410825088f30c1be5740d25ce298d2f7",
+        "nofile": 128,
+        "rate": 30.40403333095665,
+        "latency_us": {
+          "100": 45422,
+          "50": 31264,
+          "95": 45422,
+          "99": 45422
+        }
+      },
+      "cache": {
+        "hits": 93452,
+        "misses": 75393,
+        "fetched": 90112,
+        "calls": 8,
+        "evictions": 0
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "task_witnesses": 3,
+      "overlap": true,
+      "waiters": 2,
+      "prefix": 524569,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.5586843623284805,
+          "latency_us": {
+            "50": 381676,
+            "95": 499203,
+            "99": 499203,
+            "100": 499203
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 59,
+            "by_target": {
+              "47": 21,
+              "46": 38
+            }
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 3.2048252957240044,
+          "latency_us": {
+            "50": 303806,
+            "95": 368926,
+            "99": 368926,
+            "100": 368926
+          },
+          "max_same_socket_completion_gap_ns": 369032059,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 62,
+            "by_target": {
+              "47": 22,
+              "46": 40
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "riscv64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 1,
+      "sendfile": true,
+      "web": 12,
+      "machine": {
+        "machine": "virt,acpi=off",
+        "cpu": "rv64",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A-offline",
+      "binary_sha256": "4346df80df5a1a95fb55bd298cde5d34ea0b58cc8797f2b9bd79820bcde55974",
+      "config_sha256": "57f91d94f8d558e5890b8c99c9d119b4054df353b227dea65ed4915080fe40b8",
+      "report_sha256": "f60a39075d68cba185d2e49da2a53fc91c7093d5c393d0085e4e4a8329cfa745",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          1031586300,
+          1556691500,
+          114774100,
+          960702900
+        ],
+        "by_tid_ns": {
+          "4": 1031586300,
+          "5": 1556691500,
+          "3": 114774100,
+          "2": 960702900
+        },
+        "storage_totals": {
+          "useful": 10904,
+          "staged": 10976,
+          "pause_ns": 518924400,
+          "review_ns": 692005800,
+          "dropped": 0
+        }
+      },
+      "transition": {
+        "concurrent_request_ns": 2782892157,
+        "client_barrier_ns": 8538903503,
+        "to_source_stop_ns": 4925289429,
+        "stop_to_read_ns": 3613780506,
+        "paused_read_ns": 11323039134,
+        "scheduler_pause_ns": null,
+        "longest_original_progress_gap_ns": 11323039134
+      },
+      "acceptance_waits": {
+        "observed": 109,
+        "by_target": {
+          "46": 73,
+          "47": 36
+        }
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "3b7d4fc29f70aafa0749ff053f424126cd4cadb81b285bcd0aef931ade626728",
+      "fabric": {
+        "app": "a3393cf758dd1078420b17d1d63cfffd",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 5026,
+              "rx_packets": 7691,
+              "tx_bytes": 930952,
+              "rx_bytes": 1751586
+            },
+            "cq": {
+              "send": 2249,
+              "recv": 2250,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 9349,
+              "rx_packets": 11739,
+              "tx_bytes": 1799002,
+              "rx_bytes": 2310358
+            },
+            "cq": {
+              "send": 4167,
+              "recv": 4166,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 6749,
+              "rx_packets": 14407,
+              "tx_bytes": 1382758,
+              "rx_bytes": 2733422
+            },
+            "cq": {
+              "send": 2975,
+              "recv": 2976,
+              "write": 2,
+              "read": 2
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "33122528d68a067bdd402706b328c296f2b27c68a83a2a5c64b310587568e49f",
+        "esp": "e15955868558dd74fcaddf4e67843ffead368a054f66d6cddfc6d854791f0c45",
+        "log": "21e2b2977190aba7e5c66dcaea98025844cc9287a7173f387485dbc34659436e",
+        "nofile": 128,
+        "rate": 25.76955572729304,
+        "latency_us": {
+          "100": 50044,
+          "50": 37128,
+          "95": 50044,
+          "99": 50044
+        }
+      },
+      "cache": {
+        "hits": 93452,
+        "misses": 75393,
+        "fetched": 90112,
+        "calls": 8,
+        "evictions": 0
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "task_witnesses": 4,
+      "overlap": true,
+      "waiters": 2,
+      "prefix": 524569,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 3.1082258743341633,
+          "latency_us": {
+            "50": 290964,
+            "95": 411175,
+            "99": 411175,
+            "100": 411175
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 53,
+            "by_target": {
+              "47": 21,
+              "46": 32
+            }
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 3.7570052612906317,
+          "latency_us": {
+            "50": 250388,
+            "95": 309806,
+            "99": 309806,
+            "100": 309806
+          },
+          "max_same_socket_completion_gap_ns": 296443995,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 60,
+            "by_target": {
+              "47": 22,
+              "46": 38
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "x86_64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 1,
+      "sendfile": true,
+      "web": 12,
+      "machine": {
+        "machine": "q35",
+        "cpu": "max",
+        "accel": "tcg",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A-offline",
+      "binary_sha256": "ab552fd208445d55de95ec7e2bd1f2e0e570e5d63f8b5540a552a323644c8438",
+      "config_sha256": "57f91d94f8d558e5890b8c99c9d119b4054df353b227dea65ed4915080fe40b8",
+      "report_sha256": "9514d05b49ec10f8b68241726f4f8a9c83410bce7b84048e591f1856c6a63a2e",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          667835490,
+          1295449648,
+          108983644,
+          718955909
+        ],
+        "by_tid_ns": {
+          "4": 667835490,
+          "5": 1295449648,
+          "3": 108983644,
+          "2": 718955909
+        },
+        "storage_totals": {
+          "useful": 10904,
+          "staged": 10976,
+          "pause_ns": 537525970,
+          "review_ns": 452891979,
+          "dropped": 0
+        }
+      },
+      "transition": {
+        "concurrent_request_ns": 2991069215,
+        "client_barrier_ns": 7511400603,
+        "to_source_stop_ns": 3900476361,
+        "stop_to_read_ns": 3611078462,
+        "paused_read_ns": 10504018577,
+        "scheduler_pause_ns": null,
+        "longest_original_progress_gap_ns": 10504018577
+      },
+      "acceptance_waits": {
+        "observed": 109,
+        "by_target": {
+          "46": 71,
+          "47": 38
+        }
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "c222db01e3429791e2426bf2375286fef43861d98047e3a4775c98419b8e4dec",
+      "fabric": {
+        "app": "78b1d86d825a6711d906f6de548118eb",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 4450,
+              "rx_packets": 6784,
+              "tx_bytes": 880016,
+              "rx_bytes": 1661344
+            },
+            "cq": {
+              "send": 1988,
+              "recv": 1989,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 8389,
+              "rx_packets": 10453,
+              "tx_bytes": 1703522,
+              "rx_bytes": 2188800
+            },
+            "cq": {
+              "send": 3720,
+              "recv": 3720,
+              "write": 2,
+              "read": 2
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 6045,
+              "rx_packets": 12873,
+              "tx_bytes": 1312932,
+              "rx_bytes": 2587082
+            },
+            "cq": {
+              "send": 2622,
+              "recv": 2623,
+              "write": 2,
+              "read": 2
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "33122528d68a067bdd402706b328c296f2b27c68a83a2a5c64b310587568e49f",
+        "esp": "e15955868558dd74fcaddf4e67843ffead368a054f66d6cddfc6d854791f0c45",
+        "log": "34e536c7acf6fa356d8f58dfcc2cddc0cada7567fc52e43d71181a77ce746fe8",
+        "nofile": 128,
+        "rate": 21.605034840776103,
+        "latency_us": {
+          "100": 70372,
+          "50": 40942,
+          "95": 70372,
+          "99": 70372
+        }
+      },
+      "cache": {
+        "hits": 97047,
+        "misses": 71798,
+        "fetched": 90112,
+        "calls": 9,
+        "evictions": 0
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "task_witnesses": 4,
+      "overlap": true,
+      "waiters": 2,
+      "prefix": 524569,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.374408785657461,
+          "latency_us": {
+            "50": 382043,
+            "95": 508151,
+            "99": 508151,
+            "100": 508151
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 55,
+            "by_target": {
+              "47": 21,
+              "46": 34
+            }
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.8919986493811045,
+          "latency_us": {
+            "50": 343799,
+            "95": 367444,
+            "99": 367444,
+            "100": 367444
+          },
+          "max_same_socket_completion_gap_ns": 361393640,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 62,
+            "by_target": {
+              "47": 22,
+              "46": 40
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "aarch64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 0,
+      "sendfile": true,
+      "web": 12,
+      "machine": {
+        "machine": "virt,acpi=off,gic-version=3",
+        "cpu": "cortex-a72",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A-offline",
+      "binary_sha256": "c86814718d02d30a64f3e821fee10e96dc241ca97b1516cfde3f9ce17ec88474",
+      "config_sha256": "57f91d94f8d558e5890b8c99c9d119b4054df353b227dea65ed4915080fe40b8",
+      "report_sha256": "f605f9590ae110584f010746a99fcd5ebf474201dc959024b4330d760e98d413",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          1180632576,
+          1776157360,
+          99306416,
+          806606352
+        ],
+        "by_tid_ns": {
+          "4": 1180632576,
+          "5": 1776157360,
+          "3": 99306416,
+          "2": 806606352
+        },
+        "storage_totals": {
+          "useful": 10904,
+          "staged": 10976,
+          "pause_ns": 677529440,
+          "review_ns": 314440560,
+          "dropped": 0
+        }
+      },
+      "transition": {
+        "concurrent_request_ns": 5140959712,
+        "client_barrier_ns": 14189861085,
+        "to_source_stop_ns": 4655741974,
+        "stop_to_read_ns": 9534284862,
+        "paused_read_ns": 19332175225,
+        "scheduler_pause_ns": null,
+        "longest_original_progress_gap_ns": 19332175225
+      },
+      "acceptance_waits": {
+        "observed": 109,
+        "by_target": {
+          "46": 72,
+          "47": 37
+        }
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "de0369ce67213c6bf83ace66ea979351f5f264ae0c369991a14bd61f00f76f01",
+      "fabric": {
+        "app": "3c7961b77a5e649aa3c9a37ede993707",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 23,
+              "rx_packets": 44,
+              "tx_bytes": 1826,
+              "rx_bytes": 3436
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 23,
+              "rx_packets": 47,
+              "tx_bytes": 1770,
+              "rx_bytes": 3682
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 21,
+              "rx_packets": 44,
+              "tx_bytes": 1610,
+              "rx_bytes": 3240
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "33122528d68a067bdd402706b328c296f2b27c68a83a2a5c64b310587568e49f",
+        "esp": "e15955868558dd74fcaddf4e67843ffead368a054f66d6cddfc6d854791f0c45",
+        "log": "681f5643f70c059e14b17bc4e806ddfc4e1ecb07354d6085ec67c597b4b3c986",
+        "nofile": 128,
+        "rate": 14.095730201612032,
+        "latency_us": {
+          "100": 81011,
+          "50": 73033,
+          "95": 81011,
+          "99": 81011
+        }
+      },
+      "cache": {
+        "hits": 93452,
+        "misses": 75393,
+        "fetched": 90112,
+        "calls": 8,
+        "evictions": 0
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "task_witnesses": 3,
+      "overlap": true,
+      "waiters": 2,
+      "prefix": 524569,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.112503740895562,
+          "latency_us": {
+            "50": 436950,
+            "95": 600213,
+            "99": 600213,
+            "100": 600213
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 55,
+            "by_target": {
+              "47": 21,
+              "46": 34
+            }
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.3039398985022315,
+          "latency_us": {
+            "50": 430157,
+            "95": 571612,
+            "99": 571612,
+            "100": 571612
+          },
+          "max_same_socket_completion_gap_ns": 571684191,
+          "provider_bytes_by_tid": {
+            "4": 995,
+            "5": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 58,
+            "by_target": {
+              "47": 22,
+              "46": 36
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 0,
+      "sendfile": true,
+      "web": 12,
+      "machine": {
+        "machine": "virt,acpi=on",
+        "cpu": "la464",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A-offline",
+      "binary_sha256": "dcc5f833c24bff0ea4ff9b8b39b5c63da5cfadb4548991b0113be9ee014371e4",
+      "config_sha256": "57f91d94f8d558e5890b8c99c9d119b4054df353b227dea65ed4915080fe40b8",
+      "report_sha256": "dbc18ab3394fe4b361703ad0215ac8fedc113b7c8c9c41cbe4d68c6db02cab2c",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          1239239820,
+          692123600,
+          63859740,
+          1292783370
+        ],
+        "by_tid_ns": {
+          "4": 1239239820,
+          "5": 692123600,
+          "3": 63859740,
+          "2": 1292783370
+        },
+        "storage_totals": {
+          "useful": 10904,
+          "staged": 10976,
+          "pause_ns": 308614850,
+          "review_ns": 518421210,
+          "dropped": 0
+        }
+      },
+      "transition": {
+        "concurrent_request_ns": 1830098692,
+        "client_barrier_ns": 11631621639,
+        "to_source_stop_ns": 3502790232,
+        "stop_to_read_ns": 8128981084,
+        "paused_read_ns": 13462990152,
+        "scheduler_pause_ns": null,
+        "longest_original_progress_gap_ns": 13462990152
+      },
+      "acceptance_waits": {
+        "observed": 107,
+        "by_target": {
+          "46": 71,
+          "47": 36
+        }
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "2eca203c0d2a540d5a0e8ba5c11291de66cd87b7f3709aae95cc898492d0ab05",
+      "fabric": {
+        "app": "3168ae524d374e1bcb7c219ef3d72e5f",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 23,
+              "rx_packets": 42,
+              "tx_bytes": 1790,
+              "rx_bytes": 3260
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 18,
+              "rx_packets": 46,
+              "tx_bytes": 1300,
+              "rx_bytes": 3560
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 21,
+              "rx_packets": 40,
+              "tx_bytes": 1610,
+              "rx_bytes": 3000
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "33122528d68a067bdd402706b328c296f2b27c68a83a2a5c64b310587568e49f",
+        "esp": "e15955868558dd74fcaddf4e67843ffead368a054f66d6cddfc6d854791f0c45",
+        "log": "9e2bc8cf6c20b21a795e8e2039da2b96410825088f30c1be5740d25ce298d2f7",
+        "nofile": 128,
+        "rate": 30.40403333095665,
+        "latency_us": {
+          "100": 45422,
+          "50": 31264,
+          "95": 45422,
+          "99": 45422
+        }
+      },
+      "cache": {
+        "hits": 97047,
+        "misses": 71798,
+        "fetched": 90112,
+        "calls": 9,
+        "evictions": 0
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "task_witnesses": 4,
+      "overlap": true,
+      "waiters": 2,
+      "prefix": 524569,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 3.235812253226158,
+          "latency_us": {
+            "50": 283779,
+            "95": 389126,
+            "99": 389126,
+            "100": 389126
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 57,
+            "by_target": {
+              "47": 21,
+              "46": 36
+            }
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 3.448928467124229,
+          "latency_us": {
+            "50": 299650,
+            "95": 325111,
+            "99": 325111,
+            "100": 325111
+          },
+          "max_same_socket_completion_gap_ns": 321152955,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 60,
+            "by_target": {
+              "47": 22,
+              "46": 38
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "riscv64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 0,
+      "sendfile": true,
+      "web": 12,
+      "machine": {
+        "machine": "virt,acpi=off",
+        "cpu": "rv64",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A-offline",
+      "binary_sha256": "4346df80df5a1a95fb55bd298cde5d34ea0b58cc8797f2b9bd79820bcde55974",
+      "config_sha256": "57f91d94f8d558e5890b8c99c9d119b4054df353b227dea65ed4915080fe40b8",
+      "report_sha256": "f67fe89528e07ff455f3ddbe00c07b60ed4e5761473279859f655fae749103a1",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          824904700,
+          1037081200,
+          74715800,
+          862828300
+        ],
+        "by_tid_ns": {
+          "4": 824904700,
+          "5": 1037081200,
+          "3": 74715800,
+          "2": 862828300
+        },
+        "storage_totals": {
+          "useful": 10904,
+          "staged": 10976,
+          "pause_ns": 519792100,
+          "review_ns": 385492900,
+          "dropped": 0
+        }
+      },
+      "transition": {
+        "concurrent_request_ns": 1652400529,
+        "client_barrier_ns": 12050177789,
+        "to_source_stop_ns": 3517995043,
+        "stop_to_read_ns": 8532315999,
+        "paused_read_ns": 13703947691,
+        "scheduler_pause_ns": null,
+        "longest_original_progress_gap_ns": 13703947691
+      },
+      "acceptance_waits": {
+        "observed": 99,
+        "by_target": {
+          "46": 63,
+          "47": 36
+        }
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "ade71a904f424db185f0a9dd611230fefa0bdfb44382e73da3ef7e3cda4ad2b8",
+      "fabric": {
+        "app": "b383f84e555acd8ad43a6eae9b11df4a",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 23,
+              "rx_packets": 45,
+              "tx_bytes": 1786,
+              "rx_bytes": 3470
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 24,
+              "rx_packets": 44,
+              "tx_bytes": 1840,
+              "rx_bytes": 3380
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 22,
+              "rx_packets": 46,
+              "tx_bytes": 1520,
+              "rx_bytes": 3540
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "33122528d68a067bdd402706b328c296f2b27c68a83a2a5c64b310587568e49f",
+        "esp": "e15955868558dd74fcaddf4e67843ffead368a054f66d6cddfc6d854791f0c45",
+        "log": "21e2b2977190aba7e5c66dcaea98025844cc9287a7173f387485dbc34659436e",
+        "nofile": 128,
+        "rate": 25.76955572729304,
+        "latency_us": {
+          "100": 50044,
+          "50": 37128,
+          "95": 50044,
+          "99": 50044
+        }
+      },
+      "cache": {
+        "hits": 97047,
+        "misses": 71798,
+        "fetched": 90112,
+        "calls": 9,
+        "evictions": 0
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "task_witnesses": 3,
+      "overlap": true,
+      "waiters": 2,
+      "prefix": 524569,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 3.3440329334327967,
+          "latency_us": {
+            "50": 256737,
+            "95": 380201,
+            "99": 380201,
+            "100": 380201
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 53,
+            "by_target": {
+              "47": 23,
+              "46": 30
+            }
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 3.90386752911996,
+          "latency_us": {
+            "50": 250431,
+            "95": 346498,
+            "99": 346498,
+            "100": 346498
+          },
+          "max_same_socket_completion_gap_ns": 266636510,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 58,
+            "by_target": {
+              "47": 22,
+              "46": 36
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "x86_64",
+      "revision": "15e45a0044859ab7d1e135005c6a1f8d62bbf398",
+      "profile": 0,
+      "sendfile": true,
+      "web": 12,
+      "machine": {
+        "machine": "q35",
+        "cpu": "max",
+        "accel": "tcg",
+        "smp": "1",
+        "m": "2048"
+      },
+      "qemu": "QEMU emulator version 11.2.0",
+      "deployment": "A-offline",
+      "binary_sha256": "ab552fd208445d55de95ec7e2bd1f2e0e570e5d63f8b5540a552a323644c8438",
+      "config_sha256": "57f91d94f8d558e5890b8c99c9d119b4054df353b227dea65ed4915080fe40b8",
+      "report_sha256": "cd98c1f85753f753106aa90f2149f2fb6032e581026a60f62c2c9736257a6450",
+      "source_metrics": {
+        "freeze_to_retire_ns": [
+          639600687,
+          1445027642,
+          75681691,
+          592898435
+        ],
+        "by_tid_ns": {
+          "4": 639600687,
+          "5": 1445027642,
+          "3": 75681691,
+          "2": 592898435
+        },
+        "storage_totals": {
+          "useful": 10904,
+          "staged": 10976,
+          "pause_ns": 635430128,
+          "review_ns": 214182356,
+          "dropped": 0
+        }
+      },
+      "transition": {
+        "concurrent_request_ns": 2646449983,
+        "client_barrier_ns": 12629855726,
+        "to_source_stop_ns": 3498559884,
+        "stop_to_read_ns": 9131463178,
+        "paused_read_ns": 15277967576,
+        "scheduler_pause_ns": null,
+        "longest_original_progress_gap_ns": 15277967576
+      },
+      "acceptance_waits": {
+        "observed": 110,
+        "by_target": {
+          "46": 72,
+          "47": 38
+        }
+      },
+      "concurrency": 1,
+      "requests_per_client": 10,
+      "kernel": "79e7b69c755bf216f3d0e4baede76c3bd9aefdb0bbad867f205ab1789da1b013",
+      "nofile": 192,
+      "inputs": "548bdf5840a4f7238590a50cf71a99a9111c4476e9507962c6a8114b5e2abe9b",
+      "fabric": {
+        "app": "0068bbd934f00af101e3b5221e6e8f0a",
+        "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+        "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+        "totals": {
+          "1": {
+            "ethernet": {
+              "tx_packets": 20,
+              "rx_packets": 43,
+              "tx_bytes": 1540,
+              "rx_bytes": 3330
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "2": {
+            "ethernet": {
+              "tx_packets": 20,
+              "rx_packets": 43,
+              "tx_bytes": 1520,
+              "rx_bytes": 3270
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          },
+          "3": {
+            "ethernet": {
+              "tx_packets": 25,
+              "rx_packets": 36,
+              "tx_bytes": 1930,
+              "rx_bytes": 2680
+            },
+            "cq": {
+              "send": 0,
+              "recv": 0,
+              "write": 0,
+              "read": 0
+            }
+          }
+        }
+      },
+      "baseline": {
+        "report": "33122528d68a067bdd402706b328c296f2b27c68a83a2a5c64b310587568e49f",
+        "esp": "e15955868558dd74fcaddf4e67843ffead368a054f66d6cddfc6d854791f0c45",
+        "log": "34e536c7acf6fa356d8f58dfcc2cddc0cada7567fc52e43d71181a77ce746fe8",
+        "nofile": 128,
+        "rate": 21.605034840776103,
+        "latency_us": {
+          "100": 70372,
+          "50": 40942,
+          "95": 70372,
+          "99": 70372
+        }
+      },
+      "cache": {
+        "hits": 97047,
+        "misses": 71798,
+        "fetched": 90112,
+        "calls": 9,
+        "evictions": 0
+      },
+      "io": {
+        "node": 2,
+        "pid": 3,
+        "tid": 4,
+        "run": 2,
+        "method": 12
+      },
+      "task_witnesses": 4,
+      "overlap": true,
+      "waiters": 2,
+      "prefix": 524569,
+      "batches": {
+        "small_fresh": {
+          "connections": 10,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 2.4022964820484445,
+          "latency_us": {
+            "50": 397427,
+            "95": 599733,
+            "99": 599733,
+            "100": 599733
+          },
+          "max_same_socket_completion_gap_ns": null,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 53,
+            "by_target": {
+              "47": 21,
+              "46": 32
+            }
+          }
+        },
+        "keepalive": {
+          "connections": 1,
+          "requests": 10,
+          "bytes": 1990,
+          "requests_per_second": 3.1759726096296546,
+          "latency_us": {
+            "50": 301523,
+            "95": 402030,
+            "99": 402030,
+            "100": 402030
+          },
+          "max_same_socket_completion_gap_ns": 346669787,
+          "provider_bytes_by_tid": {
+            "5": 995,
+            "4": 995
+          },
+          "again": 0,
+          "copy": {
+            "provider_staged_bytes_lower_bound": 1990,
+            "all_layers_bytes": null
+          },
+          "wait_registrations": {
+            "observed": 60,
+            "by_target": {
+              "47": 22,
+              "46": 38
+            }
+          }
+        }
+      }
+    }
+  ]
+}
