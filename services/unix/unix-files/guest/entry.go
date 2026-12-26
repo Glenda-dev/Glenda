@@ -233,6 +233,7 @@ func release(p *page, index uint16) uint64 {
 	o := &objects[index]
 	if o.refs == 1 {
 		var rc uint64
+
 		if o.kind == notifyKind {
 			q := &notifications[o.inode]
 			for i := range q.watches {
@@ -268,6 +269,9 @@ func release(p *page, index uint16) uint64 {
 		}
 		if int64(rc) < 0 {
 			return rc
+		}
+		if o.kind == contextKind || o.kind == treeKind {
+			mountContexts[o.parent] = mountContext{}
 		}
 		if o.kind == regular {
 			dropLocks(ofdOwner(index), o.inode)
@@ -532,6 +536,9 @@ func Entry(op, arg uint64) uint64 {
 	if op == 27 {
 		if t.root != volumeRoot {
 			return ^uint64(0)
+		}
+		if a == 457 || a == 458 {
+			return p.queryMount(a, b, c, d)
 		}
 		return p.mount(a, b, c, d)
 	}

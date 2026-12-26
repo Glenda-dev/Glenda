@@ -16,6 +16,8 @@ type ramNode struct {
 }
 type ramFS struct {
 	ready       bool
+	quota       [4]uint64
+	mountMode   [4]uint16 // initial permissions, independent of subsequent chmod
 	coveredLock uint64
 	nodes       [2048]ramNode
 	next        [3801]uint16
@@ -44,6 +46,7 @@ func (p *page) ram() *ramFS {
 			if j == 1 {
 				n.mode = 0040755
 			}
+			r.mountMode[j] = uint16(n.mode & 07777)
 			n.links = 2
 			n.ctime, n.mtime, n.atime = p[19], p[19], p[19]
 		}
@@ -196,6 +199,9 @@ func (r *ramFS) resize(n *ramNode, size uint64) uint64 {
 	}
 	old, need := (n.size+4095)/4096, (size+4095)/4096
 	if need > old {
+		if r.exceeds(n.volumeID, need-old) {
+			return noSpace
+		}
 		free := uint64(0)
 		for i := 1; i < len(r.next); i++ {
 			if r.next[i] == 0 {
@@ -392,6 +398,7 @@ func (r *ramFS) operate(p *page, op, id, arg, count, extra uint64) uint64 {
 				p[11]++
 			}
 		}
+		r.limitStat(p, n.volumeID)
 		p[12] = p[11]
 		for j := 1; j < len(r.nodes); j++ {
 			if r.nodes[j].mode == 0 && r.nodes[j].target == 0 {

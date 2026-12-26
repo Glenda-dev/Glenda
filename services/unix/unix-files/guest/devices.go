@@ -19,7 +19,7 @@ func (t *task) openDevice(p *page, fd, node, flags uint64) uint64 {
 		rc = call(p[0], 10, 6, 0, 0, 0, 0)
 		if rc < 16 {
 			node = ptsMaster | rc<<24
-			permissions[16+rc] = deviceOwner{mode: 0020620, uid: p[28], gid: 5}
+			permissions[16+rc] = deviceOwner{mode: ptsMode, uid: p[28], gid: 5}
 			kind = console
 		}
 	case ptsSlave:

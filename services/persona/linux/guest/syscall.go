@@ -258,6 +258,8 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		return p.rlimit(t, a, b, c, d)
 	case 179:
 		return p.sysinfo(a)
+	case 428, 429, 430, 431, 432, 433, 442:
+		return p.mountAPI(t, n, a, b, c, d, e)
 	case 39, 40:
 		return p.mount(n, a, b, c, d, e)
 	case 46:
@@ -348,6 +350,8 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		return p.times(t, a)
 	case 165:
 		return p.rusage(t, a, b)
+	case 457, 458:
+		return p.mountInfo(n, a, b, c, uint64(uint32(d)))
 	case 425:
 		return p.ringSetup(t, uint64(uint32(a)), b)
 	case 426:

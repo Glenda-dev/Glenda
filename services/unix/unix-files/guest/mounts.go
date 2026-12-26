@@ -47,6 +47,9 @@ func (p *page) mount(op, targetLen, typeLen, flags uint64) uint64 {
 	if p[28] != 0 {
 		return ^uint64(0)
 	}
+	if op >= 429 && op <= 433 || op == 442 {
+		return tasks[p[21]].mountAPI(p, op, targetLen, typeLen, flags)
+	}
 	if targetLen >= 4096 || typeLen > 64 {
 		return invalid
 	}
@@ -95,6 +98,7 @@ func (p *page) mount(op, targetLen, typeLen, flags uint64) uint64 {
 			}
 			if i >= 5 {
 				p.ram().discard(node)
+				p.ram().quota[node-ramBase] = 0
 			}
 			unmounted |= 1 << i
 			return 0
@@ -129,6 +133,10 @@ func (p *page) mount(op, targetLen, typeLen, flags uint64) uint64 {
 			tmpMounted = true
 		}
 		if flags&32 == 0 {
+			if i >= 5 {
+				r := p.ram()
+				r.mountMode[node-ramBase] = uint16(r.node(node).mode & 07777)
+			}
 			mountEpoch[mountNumber(i)]++
 		}
 		mountFlags[i] = flags & 15

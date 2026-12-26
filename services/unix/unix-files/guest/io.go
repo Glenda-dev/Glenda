@@ -1,7 +1,13 @@
 package guest
 
 func (o *description) stat(p *page) uint64 {
-	if o.kind == notifyKind || o.kind == signalKind || o.kind == eventKind || o.kind == epollKind || o.kind == pidKind || o.kind == ringKind {
+	if o.kind == treeKind {
+		s := &mountContexts[o.parent]
+		p.synthetic(0)
+		p[8], p[9], p[13] = 1, 0040000|s.mode, 2
+		return 0
+	}
+	if o.kind == contextKind || o.kind == notifyKind || o.kind == signalKind || o.kind == eventKind || o.kind == epollKind || o.kind == pidKind || o.kind == ringKind {
 		p.synthetic(0)
 		p[8], p[9] = 0, 0600
 		return 0
@@ -29,6 +35,9 @@ func (o *description) stat(p *page) uint64 {
 }
 
 func (o *description) seek(p *page, delta, whence uint64) uint64 {
+	if o.kind == contextKind {
+		return illegalSeek
+	}
 	if o.flags&pathOnly != 0 {
 		return badFD
 	}
@@ -59,6 +68,12 @@ func (o *description) seek(p *page, delta, whence uint64) uint64 {
 }
 
 func (o *description) transfer(p *page, op, count, position, appendFlags uint64) uint64 {
+	if o.kind == contextKind {
+		if op == 3 {
+			return ^uint64(60)
+		}
+		return badFD
+	}
 	writing := op == 4 || op == 19
 	explicit := op >= 18
 	// Linux RWF_APPEND and RWF_NOAPPEND are per-call overrides. Never
