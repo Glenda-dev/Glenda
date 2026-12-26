@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 
+from app_summary import repository_evidence
 from run import TRACE, digest, require
 from console import clean, command_interval
 
@@ -98,6 +99,7 @@ def postgres(folder, arch, image, transport):
         require(info[stage + '_fsck'] == 0 and info[stage + '_auth'] == auth
                 and info[stage + '_tally'] == 3, 'database state')
         if stage == 'install':
+            result.update(repository_evidence(info, base, load(base / 'input.json'), raw))
             check('/signalprobe', 'signalfd passed')
             require(info['probe_sha256'] == digest(folder / 'signalfd'), 'signal probe')
             if transport == 'local':

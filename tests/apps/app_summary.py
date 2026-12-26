@@ -11,7 +11,10 @@ import sys
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
-import run
+if __package__:
+    from . import run
+else:
+    import run
 from console import PLATFORMS, TARGET, TRACE, check_fixture_fsck, clean, command_interval, digest, require
 
 ARCHES = {"aarch64": 183, "riscv64": 243, "x86_64": 62}
@@ -37,6 +40,50 @@ def repository_fields(report):
         return {}
     require(report.get("repository") == run.REPO, "repository mismatch")
     return {"repository": run.REPO}
+
+
+def repository_evidence(report, directory, inputs=None, raw=None):
+    """Bind a mirrored install to the selected repository and successful update.
+
+    OpenSSH retains only the command log. Other workloads retain serial evidence.
+    """
+    fields = repository_fields(report)
+    path = directory / "commands.jsonl"
+    if not fields and not path.exists():
+        return fields  # Older official summaries did not require a command log.
+    commands = [json.loads(line, object_pairs_hook=unique) for line in path.read_bytes().splitlines()]
+    writes = [row for row in commands if row["command"].endswith(">/root/main.repo")]
+    if not fields and not writes:
+        return fields
+    echo = f"echo {run.REPO} >/root/main.repo"
+    require(len(writes) == 1 and writes[0]["command"] == echo and writes[0]["exit"] == 0,
+            "repository command mismatch")
+    if not fields:
+        return fields
+    update = run.APK + "update"
+    updates = [row for row in commands if row["command"] == update]
+    require(1 <= len(updates) <= 3 and commands.index(writes[0]) < commands.index(updates[0])
+            and all(type(row["exit"]) is int for row in updates)
+            and updates[-1]["exit"] == 0 and all(row["exit"] != 0 for row in updates[:-1]),
+            "missing or repeated successful update")
+    for row in updates[:-1]:
+        require("TLS: unspecified error" in row["output"] and not re.search(
+            r"signature|certificate|permission denied|no space", row["output"], re.I),
+            "non-retryable index failure")
+    output = updates[-1]["output"]
+    if inputs is not None:
+        _, status = command_interval(inputs, raw, echo)
+        require(status[1] == "0", "repository setup failed")
+        # A TLS retry repeats the command. Match each attempt to its own tag.
+        positions = [i for i, row in enumerate(inputs) if row["data"].startswith(update + ";")]
+        require(len(positions) == len(updates) and positions[-1]+1 < len(inputs), "missing update")
+        for i, row in zip(positions, updates, strict=True):
+            interval = [inputs[i], dict(offset=inputs[i+1]["offset"], data="")]
+            text, status = command_interval(interval, raw, update)
+            require(int(status[1]) == row["exit"] and text[:status.start(1)] == row["output"],
+                    "repository update mismatch")
+    run.require_index(output, report["arch"])
+    return fields
 
 
 def check_report(report, arch, image):

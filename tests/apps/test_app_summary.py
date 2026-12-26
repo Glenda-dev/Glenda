@@ -1,5 +1,8 @@
 """Host-only tests using synthetic shell exchanges and no private evidence."""
+import json
+from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -67,6 +70,41 @@ class ReplayTests(unittest.TestCase):
 
     def replay(self):
         audit.Replay(self.arch, *self.capture()).replay(True, self.report)
+
+    def test_extended_repository_evidence(self):
+        repo = run.guest_repository("tuna")
+        update = "apk --no-progress --repositories-file /root/main.repo update"
+        report = dict(arch=self.arch, repository=repo)
+        self.lines = [[f"echo {repo} >/root/main.repo", 0, ""],
+                      [update, 1, "TLS: unspecified error"],
+                      [update, 0, f"v3.25.1-1-gabcd [{repo}]\nOK: 30 distinct packages available"]]
+        raw, inputs, rows = self.capture()
+        with tempfile.TemporaryDirectory() as tmp, patch.object(run, "REPO", repo), \
+                patch.object(run, "APK", update.removesuffix("update")):
+            folder = Path(tmp)
+            path = folder / "commands.jsonl"
+            path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            for serial in ((), (inputs, raw)):
+                self.assertEqual(audit.repository_evidence(report, folder, *serial), {"repository": repo})
+            with self.assertRaisesRegex(RuntimeError, "update mismatch"):
+                audit.repository_evidence(report, folder, inputs, raw.replace(b"30 distinct", b"31 distinct"))
+            with self.assertRaisesRegex(RuntimeError, "update mismatch"):
+                audit.repository_evidence(report, folder, inputs, raw.replace(b"unspecified", b"other"))
+            text = path.read_text()
+            for failure in ("signature", "certificate", "permission denied", "no space", "other error"):
+                with self.subTest(failure=failure), self.assertRaisesRegex(RuntimeError, "non-retryable"):
+                    path.write_text(text.replace("TLS: unspecified error", failure))
+                    audit.repository_evidence(report, folder)
+            path.write_text(text)
+            with patch.object(run, "REPO", run.guest_repository("official")):
+                with self.assertRaisesRegex(RuntimeError, "repository command"):
+                    audit.repository_evidence({}, folder)
+            path.write_text(path.read_text().replace(repo, run.guest_repository("nju")))
+            with self.assertRaisesRegex(RuntimeError, "repository command"):
+                audit.repository_evidence(report, folder)
+            path.unlink()
+            with patch.object(run, "REPO", run.guest_repository("official")):
+                self.assertEqual(audit.repository_evidence({}, folder), {})
 
     def test_install(self):
         self.replay()

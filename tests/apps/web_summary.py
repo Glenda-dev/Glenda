@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import sys
 
+from app_summary import repository_evidence
 from run import TRACE, digest, require
 from console import PLATFORMS, check_fixture_fsck, clean, command_interval
 
@@ -124,6 +125,8 @@ def summarize(directory, seen=None):
         }
         inputs = json.loads((folder / "input.json").read_text())
         raw = (folder / "serial.log").read_bytes()
+        if phase == "install":
+            summary.update(repository_evidence(data, folder, inputs, raw))
         session = digest(folder / "serial.log")
         require(result["serial"] == session and result["returncode"] == 0
                 and result["layer"] == data["post_" + phase]

@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 
 from openssh import ARCHES, KINDS, SSHD, check_events, digest, require
+from apps.app_summary import repository_evidence
 
 
 def read(path):
@@ -34,6 +35,7 @@ def verify(base, arch, image):
             and session["authorization_removed"] and session["temporary_files_removed"]
             and session["fsck"] == 0 and re.fullmatch(r"[0-9._a-z-]+", session["version"]),
             "unexpected server, transfer, syscall or cleanup result")
+    origin = repository_evidence(session, out)
     trace = {}
     with (out / "syscalls.tsv").open() as f:
         next(f)
@@ -65,7 +67,7 @@ def verify(base, arch, image):
             login.update(device=conn["device"], terminal_value=42)
             for name in ("sendmsg", "recvmsg"):
                 login[name + "_one_byte"] = sum(e["name"] == name and e["result"] == 1 for e in rows)
-    return dict(openssh=session["version"], logins=logins, bytes=1024, enosys=[], fsck=0,
+    return dict(**origin, openssh=session["version"], logins=logins, bytes=1024, enosys=[], fsck=0,
                 authorization_removed=True, temporary_files_removed=True, rights="pass",
                 abi_report_sha256=digest(abi / "report.json"), ssh_report_sha256=digest(out / "report.json"))
 

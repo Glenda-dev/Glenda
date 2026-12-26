@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 from statistics import median
 
+from app_summary import repository_evidence
 from run import TRACE, digest, require
 from console import clean, command_interval
 from valkey import PACKAGES
@@ -54,6 +55,7 @@ def verify(folder):
                 and 'Valkey is now ready to exit' in text, 'Valkey session')
         if phase == 'install':
             require('transaction-concurrency-expiry-ok' in lines, 'transaction')
+            origin = repository_evidence(info, base, inputs, raw)
             verified, rc = command_interval(inputs, raw, 'apk verify /var/cache/apk/APKINDEX.*.tar.gz')
             indexes = re.findall(r'^(/var/cache/apk/APKINDEX\.[a-f0-9]+\.tar\.gz): OK$', verified, re.M)
             require(rc[1] == '0' and len(indexes) == 1, 'signed APKINDEX')
@@ -74,7 +76,7 @@ def verify(folder):
             require('DB loaded from disk' in text, 'RDB load')
     require(all(trace), 'expected full tracing')
     return {k: info[k] for k in ('arch', 'image', 'index', 'versions', 'rdb', 'status', 'install_fsck',
-                                 'reboot_fsck', 'install_enosys', 'reboot_enosys')} | dict(
+                                 'reboot_fsck', 'install_enosys', 'reboot_enosys')} | origin | dict(
         traced=True, arm64_madvise_4k_ok=advice, clients=4, requests_per_test=100, benchmark=rows, report_sha256=digest(path))
 
 

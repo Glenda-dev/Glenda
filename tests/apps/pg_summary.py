@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 import re
 
+from app_summary import repository_evidence
 from run import digest, require
 from console import clean, command_interval
 from pg_wal import read, run_as
@@ -108,6 +109,7 @@ def verify(folder, arch, image):
             require(status[1] == '0' and 'PG_DONE_' + phase in text.splitlines(), 'server phase')
             output[phase] = dict(layer=expected, fsck=0)
             if phase == 'prepare':
+                output.update(repository_evidence(info, base, inputs, raw))
                 verified, rc = command_interval(inputs, raw, 'apk verify /var/cache/apk/APKINDEX.*.tar.gz')
                 require(rc[1] == '0', 'signature')
                 index = capture(verified, r'^(/var/cache/apk/APKINDEX\.[0-9a-f]+\.tar\.gz): OK$')
