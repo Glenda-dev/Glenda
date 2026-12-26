@@ -21,6 +21,11 @@ def require(ok, message):
 def trial(folder, placement, count):
     raw = (folder / "vm1.json").read_bytes()
     doc = json.loads(raw)
+    historical = "release" not in doc
+    require(doc.setdefault("clock", "normal") in ("normal", "icount-shift1-single"), "unknown clock")
+    require(isinstance(doc.setdefault("release", False), bool), "invalid build profile")
+    require(isinstance(doc.setdefault("links", False), bool), "invalid links option")
+    require(type(doc.setdefault("samples", 0)) is int and 0 <= doc["samples"] <= 1000, "invalid samples")
     boots = doc.pop("boots")
     require(count > 0 and doc["reset"] is True and len(boots) == count, "expected complete reset series")
     require(re.fullmatch("[0-9a-f]{64}", doc["esp_sha256"]), "expected --build-once")
@@ -46,7 +51,9 @@ def trial(folder, placement, count):
         data = (folder / f"boot-{i}.log").read_bytes()
         require(sha(data) == boot["log_sha256"], f"{placement} {i}: serial mismatch")
         require(
-            boot["manager"] == management(data, placement, 4, doc["image"], True) == boots[0]["manager"],
+            boot["manager"]
+            == management(data, placement, 4, doc["image"], True, historical=historical)
+            == boots[0]["manager"],
             "manager changed",
         )
         require(boot["host"] == boots[0]["host"], "host artifacts changed")
@@ -61,6 +68,11 @@ def trial(folder, placement, count):
         parts = data.split(b"GLENDA:VM1 system reset 1")
         require(len(parts) == 2, "reset count")
         for j, part in enumerate(parts):
+            if doc["samples"]:
+                require(
+                    boot["faults"] == 2 and part.count(b"VM1 block EIO ok") == 1,
+                    "missing block fault recovery",
+                )
             for marker in (
                 b"VM1 Linux /init",
                 b"VM1 SMP migrated 0-1-0",
@@ -77,7 +89,13 @@ def trial(folder, placement, count):
             min(boot[k] for k in ("tx", "rx", "flush", "written", "read")) >= 2,
             "incomplete peer receipts",
         )
-        records = receipts(data, 2)
+        if doc["samples"]:
+            require(
+                min(boot["tx"], boot["rx"], boot["flush"], boot["written"] // 512, boot["read"] // 512)
+                >= 2 * (doc["samples"] + 1),
+                "missing peer sample traffic",
+            )
+        records = receipts(data, 2, doc["links"], doc["samples"])
         require(records == boot["runs"], "run records changed")
         for record in records:
             require({k: record[k] for k in keys} == expected, "unexpected configuration drift")
@@ -98,6 +116,32 @@ def trial(folder, placement, count):
         "suspended_scan",
         "pause_charged",
     )
+    if not historical:
+        counters += ("wait_0703", "wait_retired")
+    if doc["links"]:
+        counters += (
+            "link_traps",
+            "link_exits",
+            "link_bells",
+            "link_wakes",
+            "link_lines",
+            "link_retired",
+            "link_stale",
+        )
+    if doc["samples"]:
+        measurements = {}
+        for idx, (kind, amount) in enumerate([("block", 1024), ("ethernet", 128)]):
+            times = sorted(item[idx] for run in runs for item in run["io_ns"])
+            n = len(times)
+            measurements[kind] = dict(
+                count=n,
+                useful_bytes=n * amount,
+                total_ns=sum(times),
+                simulated_Bps=n * amount * 10**9 // sum(times),
+                p50_ns=times[(n * 50 + 99) // 100 - 1],
+                p99_ns=times[(n * 99 + 99) // 100 - 1],
+            )
+        doc["measurements"] = measurements
     return dict(
         **doc,
         report_sha256=sha(raw),
@@ -107,6 +151,7 @@ def trial(folder, placement, count):
         uefi_boots=count,
         linux_boots=len(runs),
         resets=count,
+        short_reads=sum(b.get("faults", 0) for b in boots),
         peer_totals={k: sum(b[k] for b in boots) for k in ("tx", "rx", "flush", "read", "written")},
         totals={k: sum(r[k] for r in runs) for k in counters},
         min_pause_ticks=min(r["pause_ticks"] for r in runs),
@@ -115,7 +160,20 @@ def trial(folder, placement, count):
 
 def compare(kernel, user, rounds):
     k, u = trial(kernel, "kernel", rounds), trial(user, "user", rounds)
-    for name in ("image", "initramfs", "config", "reference_config", "qemu", "accelerator", "cpu"):
+    for name in (
+        "volume",
+        "image",
+        "initramfs",
+        "config",
+        "reference_config",
+        "qemu",
+        "accelerator",
+        "clock",
+        "release",
+        "links",
+        "samples",
+        "cpu",
+    ):
         require(k[name] == u[name], f"unmatched {name}")
     require(
         k["manager"]["manager_sha256"] != u["manager"]["manager_sha256"],
@@ -124,10 +182,45 @@ def compare(kernel, user, rounds):
     return dict(kernel=k, user=u)
 
 
+def compare_links(base, linked, placement, rounds):
+    normal, fast = (trial(folder, placement, rounds) for folder in (base, linked))
+    require(not normal["links"] and fast["links"], "expected ordinary and linked runs")
+    require(normal["samples"] > 0, "missing measurements")
+    for name in (
+        "volume",
+        "image",
+        "initramfs",
+        "reference_config",
+        "qemu",
+        "accelerator",
+        "clock",
+        "release",
+        "samples",
+        "cpu",
+    ):
+        require(normal[name] == fast[name], f"unmatched {name}")
+    for name in ("BOOTAA64.EFI", "kernel.fatelf"):
+        require(normal["host"][name] == fast["host"][name], f"unmatched {name}")
+    for name in ("manager_sha256", "slices", "registration", "manager_el", "placement"):
+        require(normal["manager"][name] == fast["manager"][name], f"unmatched {name}")
+    require(normal["config"] == fast["config"], "guest or host configuration changed")
+    for field in ("tx", "rx", "flush", "written"):
+        require(normal["peer_totals"][field] == fast["peer_totals"][field], f"unmatched peer {field}")
+    require(normal["short_reads"] == fast["short_reads"] == rounds * 2, "block fault parity")
+    require(normal["esp_sha256"] != fast["esp_sha256"], "identical signed roots")
+    return dict(ordinary=normal, linked=fast)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("kernel", type=Path)
-    p.add_argument("user", type=Path)
+    p.add_argument("first", type=Path, help="kernel series or ordinary series")
+    p.add_argument("--compare-links", choices=("kernel", "user"), metavar="PLACEMENT")
+    p.add_argument("second", type=Path, help="user series or linked series")
     p.add_argument("--rounds", type=int, default=100)
     args = p.parse_args()
-    print(json.dumps(compare(args.kernel, args.user, args.rounds), indent=2))
+    out = (
+        compare_links(args.first, args.second, args.compare_links, args.rounds)
+        if args.compare_links
+        else compare(args.first, args.second, args.rounds)
+    )
+    print(json.dumps(out, indent=2))

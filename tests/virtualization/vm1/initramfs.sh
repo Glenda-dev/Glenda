@@ -6,7 +6,15 @@ out=$(realpath -m "$1")
 mkdir -p "$(dirname "$out")"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-clang --target=aarch64-linux-gnu -fuse-ld=lld -nostdlib -ffreestanding -Os -static \
+options=()
+if [[ $# -gt 1 ]]; then
+    if [[ $# != 2 || ! $2 =~ ^([1-9][0-9]{0,2}|1000)$ ]]; then
+        echo "expected 1..1000 samples" >&2
+        exit 2
+    fi
+    options+=("-DIO_SAMPLES=$2")
+fi
+clang "${options[@]}" --target=aarch64-linux-gnu -fuse-ld=lld -nostdlib -ffreestanding -Os -static \
     -fno-stack-protector -Wl,--build-id=none -o "$work/init" "$(dirname "$0")/init.c"
 cd "$work"
 chmod 755 init

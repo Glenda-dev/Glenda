@@ -126,3 +126,57 @@ fn active_priority_drop_keeps_pending_latch_after_line_release() {
     gic::mmio(&mut vm, 0x08000284, 4, Some(1 << 16)).unwrap();
     assert!(vm.candidate(0, 255).is_none());
 }
+
+#[test]
+fn all_list_registers_active_keep_their_owners_and_leave_one_pending() {
+    let mut vm = root();
+    let mut f = Frame::default();
+    // Use SPIs 32..48 so all 17 sources are in the same bitmap.
+    gic::mmio(&mut vm, 0x08000104, 4, Some(0x1ffff)).unwrap();
+    gic::mmio(&mut vm, 0x08000204, 4, Some(0x1ffff)).unwrap();
+    for i in 0..16 {
+        gic::load(&vm, 0, &mut f, 16);
+        assert_eq!(f.lr[i] as u32, 32 + i as u32);
+        let prior = f.lr;
+        f.lr[i] = (prior[i] & !(1 << 62)) | 1 << 63;
+        gic::reclaim(&mut vm, 0, &mut f, prior).unwrap();
+    }
+    let prior = f.lr;
+    gic::load(&vm, 0, &mut f, 16);
+    assert_eq!(f.lr, prior);
+    assert_eq!(gic::mmio(&mut vm, 0x08000304, 4, None), Ok(0xffff));
+    assert_eq!(gic::mmio(&mut vm, 0x08000204, 4, None), Ok(1 << 16));
+    f.lr[6] = 0;
+    gic::reclaim(&mut vm, 0, &mut f, prior).unwrap();
+    gic::load(&vm, 0, &mut f, 16);
+    assert_eq!(f.lr[6] as u32, 48);
+    for i in 0..16 {
+        if i != 6 {
+            assert_eq!(f.lr[i], prior[i]);
+        }
+    }
+    let prior = f.lr;
+    f.lr.fill(0);
+    gic::reclaim(&mut vm, 0, &mut f, prior).unwrap();
+    assert_eq!(gic::mmio(&mut vm, 0x08000304, 4, None), Ok(0));
+    assert_eq!(gic::mmio(&mut vm, 0x08000204, 4, None), Ok(0));
+}
+
+#[test]
+fn level_and_software_latch_are_independent_for_both_pending_aliases() {
+    let mut vm = root();
+    let bit = 1 << 16;
+    gic::lines(&mut vm, 1).unwrap();
+    gic::mmio(&mut vm, 0x08000204, 4, Some(bit)).unwrap();
+    gic::mmio(&mut vm, 0x08000284, 4, Some(bit)).unwrap();
+    for off in [0x204, 0x284] {
+        assert_eq!(gic::mmio(&mut vm, 0x08000000 + off, 4, None), Ok(bit));
+    }
+    gic::lines(&mut vm, 0).unwrap();
+    assert_eq!(gic::mmio(&mut vm, 0x08000204, 4, None), Ok(0));
+    gic::mmio(&mut vm, 0x08000204, 4, Some(bit)).unwrap();
+    gic::lines(&mut vm, 0).unwrap();
+    assert_eq!(gic::mmio(&mut vm, 0x08000284, 4, None), Ok(bit));
+    gic::mmio(&mut vm, 0x08000284, 4, Some(bit)).unwrap();
+    assert_eq!(gic::mmio(&mut vm, 0x08000204, 4, None), Ok(0));
+}

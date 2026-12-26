@@ -5,13 +5,15 @@
 use super::*;
 use glenda_core::{
     cspace::{STALE, Space},
-    hypervisor::{Domain, Leaf, Lease, Loan, PinnedRam, Sources},
+    hypervisor::{Domain, Leaf, Lease, PinnedRam, Sources},
 };
 use hypervisor::{
     Config,
     demand::{Fill, GPA},
 };
 
+#[path = "../../../kernel/arch/src/startup/virtual_machine/guest_ram/pins/ledger.rs"]
+mod ledger;
 const TARGET: u64 = GPA - 256;
 const STATUS: u64 = GPA + 4096;
 const USED: u64 = GPA + 8192;
@@ -46,7 +48,8 @@ secondary:
     mov w11,#2
     str w11,[x10]
     add x13,x12,#8192
-    ldarh w14,[x13]
+    add x18,x13,#2
+    ldarh w14,[x18]
     cmp w14,#1
     b.ne failed
     ldrb w14,[x12,#4096-1]
@@ -69,7 +72,18 @@ secondary:
     b.ne 1b
     mov w11,#3
     str w11,[x10]
-    ldarh w14,[x13]
+    add x18,x13,#2
+    ldarh w14,[x18]
+    cmp w14,#2
+    b.ne failed
+    ldr w14,[x13,#12]
+    cmp w14,#7
+    b.ne failed
+    ldr w14,[x13,#16]
+    cmp w14,#257
+    b.ne failed
+    add x15,x12,#4096
+    ldrb w14,[x15]
     cmp w14,#1
     b.ne failed
     ldr w14,[x12]
@@ -118,42 +132,90 @@ impl PinnedRam for Page {
     }
 }
 struct Device {
+    pins: ledger::Pins,
     cfg: Config,
     stage: u64,
     pending: Option<Fill>,
     reads: u64,
     drained: bool,
+    old: Option<(u64, Fill)>,
 }
 impl Device {
-    fn transfer(
-        &self,
-        owner: &mut Domain,
-        loan: &Loan<4>,
-        addr: u64,
-        buf: &mut [u8],
-    ) -> Result<(), i64> {
+    fn transfer(&mut self, owner: &mut Domain, addr: u64, buf: &mut [u8]) -> Result<(), i64> {
         // SAFETY: called only by the serialized VHE monitor.
         let (leaf, pa) = unsafe { self.cfg.resolve(owner.vm.info()[0], addr).unwrap() };
-        loan.check(leaf, addr, buf.len() as u64, true)?;
+        self.pins.check(leaf, addr, buf, true)?;
         owner.transfer(addr, true, buf, &mut Page(leaf, pa))
     }
     fn read_block(&mut self, owner: &mut Domain, revoke: bool) {
         let cfg = self.cfg;
         let vm = owner.vm.info()[0];
-        let mut loan = Loan::<4>::empty();
-        loan.acquire(&owner.vm, 3, self.stage).unwrap();
-        for (addr, n) in [(TARGET, 4096), (STATUS, 1), (USED, 12)] {
-            loan.append(&owner.vm, addr, n, true, |gpa| {
-                // SAFETY: all frames are stopped for this immutable walk.
-                Ok(unsafe { cfg.resolve(vm, gpa) }.unwrap().0)
-            })
-            .unwrap();
+        let cursor = revoke as u64;
+        // SAFETY: only this stopped monitor owns the guest translation
+        // tables and may modify the production queue ledger.
+        unsafe {
+            if !revoke {
+                assert!(
+                    self.pins
+                        .command(
+                            &mut owner.vm,
+                            cfg,
+                            [
+                                1,
+                                3,
+                                1,
+                                8,
+                                USED + 4096,
+                                USED + 8192,
+                                cfg.ram_gpa + cfg.ram_bytes,
+                                0
+                            ]
+                        )
+                        .is_err()
+                );
+                assert!(
+                    self.pins
+                        .command(&mut owner.vm, cfg, [1, 3, 1, 8, USED, USED + 8192, USED, 0])
+                        .is_err()
+                );
+                self.pins
+                    .command(
+                        &mut owner.vm,
+                        cfg,
+                        [1, 3, 1, 8, USED + 4096, USED + 8192, USED, 0],
+                    )
+                    .unwrap();
+            }
+            let begin = [2, 3, 1, 2, 7, cursor, 0, 0];
+            self.pins.command(&mut owner.vm, cfg, begin).unwrap();
+            assert!(self.pins.command(&mut owner.vm, cfg, begin).is_err());
+            assert!(
+                self.pins
+                    .command(&mut owner.vm, cfg, [3, 3, 1, USED, 4, 1, 0, 0])
+                    .is_err()
+            );
+            self.pins
+                .command(&mut owner.vm, cfg, [3, 3, 1, TARGET, 4096, 1, 0, 0])
+                .unwrap();
+            self.pins
+                .command(&mut owner.vm, cfg, [3, 3, 1, STATUS, 1, 1, 0, 0])
+                .unwrap();
+            self.pins
+                .command(&mut owner.vm, cfg, [4, 3, 1, 0, 0, 0, 0, 0])
+                .unwrap();
+            assert!(
+                self.pins
+                    .command(&mut owner.vm, cfg, [6, 3, 1, 0, 0, 0, 0, 0])
+                    .is_err()
+            );
+            assert!(self.pins.drain(vm).is_err());
         }
+        assert!(self.transfer(owner, USED + 2, &mut [1, 0]).is_err());
         self.reads += 1;
         let mut buf: [u8; 4096] = core::array::from_fn(|i| i as u8);
         let mut pos = 0;
         for n in [256, 992, 992, 992, 864] {
-            self.transfer(owner, &loan, TARGET + pos as u64, &mut buf[pos..pos + n])
+            self.transfer(owner, TARGET + pos as u64, &mut buf[pos..pos + n])
                 .unwrap();
             pos += n;
             if revoke {
@@ -161,10 +223,9 @@ impl Device {
                 // device. Withdraw before scrubbing and regranting.
                 unsafe {
                     let (old, pa) = cfg.resolve(vm, GPA).unwrap();
-                    assert!(loan.references(vm, old.map_id));
                     assert!(cfg.withdraw(&mut owner.vm, old.map_id).is_err());
                     owner.gate(3, ticks()).unwrap();
-                    assert!(loan.revoke(vm, old.map_id));
+                    assert!(self.pins.revoke(vm, old.map_id));
                     cfg.withdraw(&mut owner.vm, old.map_id).unwrap();
                     core::ptr::write_bytes(pa as *mut u8, 0, 4096);
                     owner.gate(2, ticks()).unwrap();
@@ -172,10 +233,10 @@ impl Device {
                     assert_ne!(cfg.publish(&mut owner.vm, next).unwrap(), old.map_id);
                     assert!(cfg.publish(&mut owner.vm, self.pending.unwrap()).is_err());
                     assert_eq!(
-                        self.transfer(owner, &loan, GPA, &mut buf[pos..pos + 992]),
+                        self.transfer(owner, GPA, &mut buf[pos..pos + 992]),
                         Err(STALE)
                     );
-                    assert_eq!(self.transfer(owner, &loan, USED, &mut [2, 0]), Err(STALE));
+                    assert!(self.transfer(owner, USED + 2, &mut [2, 0]).is_err());
                     assert!(
                         core::slice::from_raw_parts(pa as *const u8, 4096)
                             .iter()
@@ -185,22 +246,45 @@ impl Device {
                 break;
             }
         }
-        if !revoke {
-            assert_eq!(pos, 4096);
-            self.transfer(owner, &loan, STATUS, &mut [0]).unwrap();
-            self.transfer(
-                owner,
-                &loan,
-                USED + 4,
-                &mut ((4097u64 << 32) | 7).to_le_bytes(),
-            )
+        assert_eq!(pos, if revoke { 256 } else { 4096 });
+        // Status and used retain distinct pins. Report only the prefix
+        // proven stored on the original mapping plus the status byte.
+        self.transfer(owner, STATUS, &mut [u8::from(revoke)])
             .unwrap();
-            self.transfer(owner, &loan, USED, &mut 1u16.to_le_bytes())
+        self.transfer(
+            owner,
+            USED + 4 + 8 * cursor,
+            &mut ((((pos + 1) as u64) << 32) | 7).to_le_bytes(),
+        )
+        .unwrap();
+        self.transfer(owner, USED + 2, &mut ((cursor + 1) as u16).to_le_bytes())
+            .unwrap();
+        // SAFETY: original serialized owner and root.
+        unsafe {
+            self.pins
+                .command(&mut owner.vm, cfg, [5, 3, 1, 1, 0, 0, 0, 0])
                 .unwrap();
-        } else {
-            assert_eq!(pos, 256)
+            if revoke {
+                self.pins
+                    .command(&mut owner.vm, cfg, [6, 3, 1, 0, 0, 0, 0, 0])
+                    .unwrap();
+                self.pins
+                    .command(
+                        &mut owner.vm,
+                        cfg,
+                        [1, 3, 2, 8, USED + 4096, USED + 8192, USED, 0],
+                    )
+                    .unwrap();
+                for stale in [
+                    [2, 3, 1, 2, 7, 0, 0, 0],
+                    [5, 3, 1, 1, 0, 0, 0, 0],
+                    [6, 3, 1, 0, 0, 0, 0, 0],
+                ] {
+                    assert_eq!(self.pins.command(&mut owner.vm, cfg, stale), Err(STALE));
+                }
+                assert_eq!(self.pins.drain(vm), Ok([2, 2, 2, 1]));
+            }
         }
-        loan.release(vm, 3, self.stage).unwrap();
     }
 }
 impl hypervisor::Monitor for Device {
@@ -219,7 +303,13 @@ impl hypervisor::Monitor for Device {
                 1 => {
                     assert_eq!(w[1], 0);
                     assert!(cfg.resolve(owner.vm.info()[0], GPA).is_err());
+                    let (old, fill) = self.old.take().unwrap();
+                    assert_ne!(owner.vm.info()[0], old);
+                    // The late supplier has the same GPA and a recycled
+                    // table PA, but no authority on this new root.
                     self.pending = Some(cfg.request(&mut owner.vm)?);
+                    assert!(cfg.publish(&mut owner.vm, fill).is_err());
+                    assert!(cfg.resolve(owner.vm.info()[0], GPA).is_err());
                 }
                 2 => {
                     assert_eq!(w[1], 1);
@@ -262,25 +352,48 @@ pub fn run() -> ! {
     space.install(1, 1, 4, 1 << 19, true).unwrap();
     space.install(2, 2, 4, 1 << 17, true).unwrap();
     space.install(3, 3, 1, 0x211, true).unwrap();
-    let mut lease = Lease::acquire(
-        &mut space,
-        Sources {
-            authority: 1,
-            cpu: 2,
-            ram: 3,
-            base: 0x44100000,
-            len: 0x2bf00000,
-            features: 0x809,
-        },
-        cfg.backing(),
-    )
-    .unwrap();
+    let grants = || Sources {
+        authority: 1,
+        cpu: 2,
+        ram: 3,
+        base: 0x44100000,
+        len: 0x2bf00000,
+        features: 0x809,
+    };
+    assert!(
+        Lease::acquire(
+            &mut space,
+            Sources {
+                features: 9,
+                ..grants()
+            },
+            cfg.backing()
+        )
+        .is_err()
+    );
+    assert!(
+        Lease::acquire(
+            &mut space,
+            Sources {
+                authority: 2,
+                ..grants()
+            },
+            cfg.backing()
+        )
+        .is_err()
+    );
+    let mut overlap = cfg.backing();
+    overlap.tables = overlap.ram;
+    assert!(Lease::acquire(&mut space, grants(), overlap).is_err());
+    let mut lease = Lease::acquire(&mut space, grants(), cfg.backing()).unwrap();
     let mut device = Device {
+        pins: ledger::Pins::new(),
         cfg,
         stage: 0,
         pending: None,
         reads: 0,
         drained: false,
+        old: None,
     };
     // SAFETY: the standalone machine has no other allocations in this grant.
     unsafe {
@@ -289,6 +402,41 @@ pub fn run() -> ! {
         assert!(bytes < 4096);
         core::ptr::copy_nonoverlapping(begin, cfg.ram_pa as *mut u8, bytes);
         ((cfg.ram_pa + STATUS - cfg.ram_gpa) as *mut u8).write(0xff);
+        // Drop the monitor at the first trapped MMIO, before publishing
+        // its pending leaf. The error must not let EL1 pass that store.
+        struct Interrupted(Option<(u64, Fill)>, Config);
+        impl hypervisor::Monitor for Interrupted {
+            fn call(&mut self, w: &mut [u64; 16], owner: &mut Domain) -> Result<(), &'static str> {
+                if w[0] == 3 {
+                    w[2] = 0;
+                    return Ok(());
+                }
+                assert!(self.0.is_none());
+                assert_eq!((w[0], w[2], w[4]), (2, 0xa000000, 1));
+                // SAFETY: same stopped guest and root as the successful trial.
+                self.0 = Some((owner.vm.info()[0], unsafe {
+                    self.1.request(&mut owner.vm)?
+                }));
+                Err("test controller exited")
+            }
+        }
+        let mut abort = Interrupted(None, cfg);
+        assert_eq!(
+            hypervisor::launch(cfg, &mut abort, lease.consume(&space).unwrap()),
+            Err("test controller exited")
+        );
+        assert!(lease.consume(&space).is_err());
+        assert!(
+            core::slice::from_raw_parts(
+                cfg.tables_pa as *const u8,
+                hypervisor::RESERVE_BYTES as usize
+            )
+            .iter()
+            .all(|b| *b == 0)
+        );
+        device.old = abort.0;
+        lease.release(&mut space).unwrap();
+        lease = Lease::acquire(&mut space, grants(), cfg.backing()).unwrap();
         let stop = hypervisor::launch(cfg, &mut device, lease.consume(&space).unwrap()).unwrap();
         assert_eq!(stop, hypervisor::Stop::Shutdown)
     }
@@ -296,7 +444,7 @@ pub fn run() -> ! {
     lease.release(&mut space).unwrap();
     let _ = writeln!(
         Uart,
-        "VM1_RACE PASS gpa=46000f00 pieces=256,992,992,992,864 join=1 prefix=256 stale=denied reads=2 live=0"
+        "VM1_RACE PASS gpa=46000f00 pieces=256,992,992,992,864 join=1 prefix=256 stale=denied reads=2 live=0 status=IOERR used=257 reset=1 provider_exit=1 late_fill=denied"
     );
     quit()
 }

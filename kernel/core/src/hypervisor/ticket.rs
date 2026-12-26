@@ -7,6 +7,7 @@ use crate::cspace::Space;
 
 #[derive(Clone, Copy)]
 pub enum Drain {
+    Unlink { vm: u64, id: u64 },
     Gate { vm: u64, seq: u64, action: u64 },
     Reset { id: u64, generation: u64 },
 }
@@ -34,6 +35,7 @@ impl Vm {
             Ok(())
         };
         match request {
+            Drain::Unlink { vm, id } => self.unlink(vm, id, reserve)?,
             Drain::Gate {
                 vm,
                 seq,
@@ -73,6 +75,7 @@ impl Ticket {
             return Err(STALE);
         }
         let result = match self.request {
+            Drain::Unlink { id, .. } => vm.finish_unlink(id),
             Drain::Gate { seq, .. } => vm
                 .finish_gate(seq + 1)
                 .map(|(state, seq)| (state as u64, seq)),

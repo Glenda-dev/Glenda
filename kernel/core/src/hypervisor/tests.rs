@@ -816,3 +816,5 @@ fn stage2_loan_rejects_same_gpa_replacement_and_stale_release() {
     assert_eq!(loan.release(ROOT, 1, 7), Err(STALE));
     assert_eq!(loan.current(ROOT, 1, 8), Ok(()));
 }
+
+mod link_tests;

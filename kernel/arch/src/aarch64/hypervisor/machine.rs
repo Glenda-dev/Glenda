@@ -226,7 +226,9 @@ pub(super) fn boot(
     hw: &hardware::Hardware,
     owner: &mut Domain,
 ) -> Result<Stop> {
-    core_result(owner.setup(cfg.arg1 == 0))?;
+    let links = monitor.links();
+    let bells = links && cfg.arg1 == 0;
+    core_result(owner.setup_links(cfg.arg1 == 0, links))?;
     // Audit every hardware leaf before authorizing the first VCPU entry.
     // KHI deliberately leaves the rest of its last four MiB inaccessible.
     let limit = if cfg.arg1 == 0 {
@@ -271,6 +273,12 @@ pub(super) fn boot(
         cpu.frame.x[1] = cfg.arg1;
         cpu.online = i == 0;
     }
+    if bells {
+        let mut w = [0; 16];
+        w[0] = 11;
+        w[2] = oid;
+        call(owner, monitor, &mut w)?;
+    }
     core_result(owner.gate(1, 0))?;
     let epoch = ticks();
     core_result(owner.gate(2, epoch))?;
@@ -307,7 +315,11 @@ pub(super) fn boot(
             call(owner, monitor, &mut w)?;
             if w[2] != levels {
                 levels = w[2];
-                gic::lines(&mut owner.vm, levels)?;
+                if links {
+                    report.lines += core_result(owner.set_levels(levels))?;
+                } else {
+                    gic::lines(&mut owner.vm, levels)?;
+                }
             }
             poll = now.wrapping_add(quantum);
         }
@@ -347,9 +359,24 @@ pub(super) fn boot(
         f.pc = core_result(owner.vm.guest_pc(run))?;
         gic::load(&owner.vm, run.id, f, hw.lists);
         let old = f.lr;
-        hw.enter(f, run.id, epoch)?;
+        // A notification does not end the 0905 decision. The physical
+        // deadline remains armed, including across a sequence of stores.
+        let ready = monitor.ready_bells();
+        let mut signalled = false;
+        loop {
+            hw.enter(f, run.id, epoch)?;
+            report.entries += 1;
+            if !bells
+                || ready == 0
+                || !core_result(owner.post_bell(run, f.pc, trap(cfg, f), ready))?
+            {
+                break;
+            }
+            signalled = true;
+            report.bells += 1;
+            f.pc = core_result(owner.vm.guest_pc(run))?;
+        }
         let spent = core_result(owner.settle(run, ticks()))?;
-        report.entries += 1;
         if f.vector == 1 {
             report.budget_exits += 1;
             acknowledge_timer()?
@@ -368,6 +395,17 @@ pub(super) fn boot(
         };
         let entry = core_result(owner.vm.leave(run, pc, f.esr, reason, spent))?.words;
         monitor.resume(run, entry[0])?;
+        if signalled {
+            let mut w = [0; 16];
+            w[0] = 11;
+            w[2] = oid;
+            w[3] = core_result(owner.take_bells())?;
+            if w[3] == 0 {
+                return Err("VM1 lost bell");
+            }
+            call(owner, monitor, &mut w)?;
+            report.bell_wakes += 1;
+        }
         let mut power = Power::Continue;
         let (action, value) = match entry[3] {
             1 if cfg.lazy() && entry[6] & !4095 == demand::GPA => {
@@ -466,6 +504,11 @@ pub(super) fn boot(
             Power::Reset | Power::Shutdown => {
                 core_result(owner.gate(3, 0))?;
                 monitor.quiesce(oid)?;
+                if links {
+                    report.lines += owner.set_levels(0).map_err(|_| "VM1 lower device lines")?;
+                    (report.retired_links, report.stale_links) =
+                        owner.retire_links().map_err(|_| "VM1 unlink provider")?;
+                }
                 // SAFETY: read the final receipt before table retirement.
                 (report.demand_creates, report.demand_joins) = unsafe { cfg.demand_counts() };
                 hardware::invalidate();

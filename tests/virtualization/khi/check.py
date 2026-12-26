@@ -209,6 +209,7 @@ def main():
     parser.add_argument("--glenda", type=Path)
     parser.add_argument("--dev-slice", action="store_true")
     parser.add_argument("--release", action="store_true")
+    parser.add_argument("--links", action="store_true", help="use 0328 for SPI 64 in the hardware backend only")
     parser.add_argument("--resource-probe", action="store_true")
     parser.add_argument("--icount", action="store_true",
                         help="functional tests only, use the fixed instruction clock and single-threaded TCG")
@@ -271,6 +272,12 @@ def main():
             policy.write_text(placement + "\n")
             for i in range(args.rounds):
                 for stem, boot, mode in MODES:
+                    links = args.links and boot == "xnu-vm"
+                    link_policy = policy.parent/"chimera.links"
+                    if links:
+                        link_policy.write_bytes(b"khi-v1")
+                    else:
+                        link_policy.unlink(missing_ok=True)
                     move = args.move_probe and boot == "xnu-hosted"
                     selection = policy.parent/"chimera.move"
                     if move:
@@ -302,6 +309,13 @@ def main():
                     stw=b"GLENDA:VM1 STW roots=1 reachable=2 reclaimed=1 completed_during_stw=1 released=2 stale=1"
                     if data.count(stw)!=int(boot=="xnu-vm"):
                         raise RuntimeError("suspended root or late callback evidence missing")
+                    if data.count(b"GLENDA:LINKS ")!=int(links):
+                        raise RuntimeError("unexpected notification profile")
+                    if links:
+                        m=re.search(rb"GLENDA:LINKS root=([1-9]\d*) traps=([1-9]\d*) exits=([1-9]\d*) bells=0 wakes=0 lines=([1-9]\d*) retired=1 stale=1\r?\n",data)
+                        if not m or m[2]!=m[3] or int(m[4])%2:
+                            raise RuntimeError("unbalanced KHI line or unexpected MMIO acceleration")
+                        proof["irq_link"]={"root":int(m[1]),"exits":int(m[3]),"changes":int(m[4])}
                     proof["suspended_sweep"]=boot=="xnu-vm"
                     proof["execution_calls"]=want_calls
                     proof["moved"]=move

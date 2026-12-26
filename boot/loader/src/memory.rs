@@ -229,7 +229,7 @@ impl<'a> Record<'a> {
         if self.header.machine != 183 {
             return Err("VM1 requires AArch64");
         }
-        self.header.available |= 0x808;
+        self.header.available |= 0x1808;
         self.header.require |= 0x808;
         Ok(())
     }

@@ -37,7 +37,34 @@ python3 -B tests/virtualization/vm1/series.py "$out/kernel" "$out/user" >"$out/c
 
 [series.py](../../tests/virtualization/vm1/series.py) 默认逐份检查两个目录各 100 轮的原始串口摘要和事件顺序，复核 vm1.json 中的管理授权、两次运行回执与最后卷内容，要求两种部署使用不同管理模块且客体输入、CPU 和 DTB 配置一致。只做后续模块或设备变更的冒烟复验时，使用两个新目录，三次命令均传 `--rounds 2`。不同构建的证据不得拼成连续长测。
 
-两种部署均须经过 UEFI 和内核对 GMI1 的双重批准，两个保底服务上线，经 0510 打开分区视图。kernel 的管理程序在 EL2 执行，经 040A 注册，获 4 项授权。user 的管理程序在 EL0 执行，经 0520 注册，获 5 项授权。两者均无 admin。Linux 复位时重新发出客体启动事件，保留同一个管理程序。最后关闭视图，检查管理模块完整生命周期、退役以及映射清零。
+脚本忽略外部的 GLENDA_VM_ICOUNT。普通 TCG 使用默认时钟。功能复验时，两次 check.py 命令都显式增加 `--icount --timeout 300`，QEMU 使用 `-accel tcg,thread=single -icount shift=1,align=off,sleep=off`。报告的 clock 分别为 normal 和 icount-shift1-single，比较工具拒绝混用。两种时钟都严格检查保底预算、客体暂停和 CPU 计费。指令计时的 100 毫秒指模拟计数器时长，不能用作实际时延、真机并发或调度抖动证据。
+
+早期 GMI1 普通 TCG 试次在 kernel 模式连续完成 38 轮后，下一轮保底服务 1 超时 4376 ticks，未到达 Linux。随后 user 试次完成 3 轮，人工终止。两组都不计入完整长测。后续功能复验切换至包含 C2/6 和 C3 的构建。
+
+两种部署均须经过 UEFI 和内核对 GMI1 的双重批准，两个保底服务上线，经 0510 打开分区视图。当前 kernel 的管理程序在 EL2 执行，经 040A 注册，获 5 项授权。user 的管理程序在 EL0 执行，经 0520 注册，获 6 项授权。当前 GMI1 声明两项绑定，要求 0510 execution 关闭回执。历史单绑定 C3 保存 4、5 项授权，只在重放旧证据时按原值检查。两者均无 admin。Linux 复位时重新发出客体启动事件，保留同一个管理程序。最后关闭视图，检查管理模块完整生命周期、退役以及映射清零。
+
+### 位 12 对照
+
+使用支持位 12 的同一构建。两次装配的签名根不同，启用时才写入内容精确为 `vm1-v1` 的 `etc/glenda/chimera.links`。按同一种管理部署比较，目录须各自独立。
+
+```bash
+for placement in kernel user; do
+    for profile in ordinary links; do
+        extra=()
+        if [[ $profile == links ]]; then extra=(--links); fi
+        python3 -B tests/virtualization/vm1/check.py "$out/linux/arch/arm64/boot/Image" \
+            --report "$out/$profile-$placement" --placement "$placement" \
+            --release --offline --build-once --reset --rounds 2 --timeout 300 \
+            --samples 100 "${extra[@]}"
+    done
+    python3 -B tests/virtualization/vm1/series.py --rounds 2 --compare-links "$placement" \
+        "$out/ordinary-$placement" "$out/links-$placement" >"$out/$placement-links.json"
+done
+```
+
+- `--samples N` 仅改变测试 initramfs。每次 Linux 引导先对 8 MiB 偏移的一次 512 B 直读注入零字节响应，要求原程序收到 EIO，并在同一文件描述符继续成功读写。两条路径都校验错误次数、成功收发、刷新、有效载荷和最终卷摘要。
+- 随后严格串行执行 N 组样本。块设备每组直写 512 B、fsync、清空缓冲、直读 512 B。以太网每组开包套接字、查询接口、发 64 B、收 64 B、验证响应并关闭。Linux 使用 CLOCK_MONOTONIC_RAW，全部结束后才输出序号和两个纳秒间隔。每条路径合并所有引导，以离散秩向上取整计算 p50 和 p99。模拟吞吐为有效双向字节数除以各自操作总时长，不含两类操作之间的空隙。
+- 普通路径每次硬件返回均需 Go 交接。启用时每个 `bell` 沿用原许可和截止时间直接重入，`entries = link_exits + link_bells`，`link_exits = handoffs = resumes`。通知可以合并，`link_wakes` 记录收割次数，`wake` 记录独立的 WFI 唤醒。另核对七条链接均已退役且旧引用遭拒。仿真数据仅用于功能对照。
 
 ### 如何核对报告
 
@@ -56,13 +83,16 @@ python3 -B tests/virtualization/vm1/series.py "$out/kernel" "$out/user" >"$out/c
 | hz、pause_ticks、pause_charged | 硬件计数频率、暂停期间的虚拟 tick 增量、暂停新增扣账。只有实际核对扣账不变后才记录零 |
 | entries、budget_irq、ticks0、ticks1 | 进入后返回的硬件切片数、宿主预算定时器中断数和两个运行者分别结算的计数器 tick |
 | wfi、wake、sgi、on、off | WFI 退出、登记等待后恢复的次数、ICC_SGI1R 陷入、成功 CPU_ON 和 CPU_OFF 次数。已存在待办的 WFI 无须登记等待 |
+| wait_0703、wait_retired | 新版实际挂入 0703 的 WFI 次数，以及整个根退役时尚未由原运行者领取的结果数。两者之差必须等于 wake，退役后不能留下等待票据 |
 | root、log_sha256 | 退役的域 3 根标识，以及原始启动日志的 SHA-256 |
 
 [独立 HAL 夹具](../../tests/virtualization/hal/README.md) 支持同一个 EL2 实例连续重建 100 次根，另有无 VHE、KHI 只读页写入、GIC 活动源路由、锁存及列表寄存器检查。夹具借助宿主内存后备和外部 Go 进程，绕过 UEFI、签名装载和 LLGo 临时复制窗口。应分别记录两类测试的轮次和结果。
 
+新版的 WFI 先取得运行者通知的本地序号，再用 090D 查询、登记并复查。没有现成事件时以同一个 090C 绑定的非零位和 WAIT 权进入 0703。根锁下按原通知对象和 SIGNAL 权发布，并只在发布成功后消耗唤醒请求。运行者再次获调度时按原代次、原退出 ID 和本地等待票据领取结果。暂停仅投递通知，不替运行者领取。整个根退役后撤销未领取票据。当前串行后端在所有运行者都挂起时才让宿主核等待下一个设备或定时器事件。
+
 ## 权限与寿命
 
-1. [加载器](../../boot/loader/src/firmware.rs) 对硬件产品保留 EL2，要求位 3 和 11。内核实测 EL2、VHE、GIC 和二阶段能力后取交集。[引导目录](../../kernel/core/src/invoke.rs) 只在有效配置上给出 kind 7 DOMAIN，0409 校验对应来源后返回 32 位 IPA 的三级几何。位 12 不可用。
+1. [加载器](../../boot/loader/src/firmware.rs) 对硬件产品保留 EL2，要求位 3 和 11。内核实测 EL2、VHE、GIC 和二阶段能力后取交集。[引导目录](../../kernel/core/src/invoke.rs) 只在有效配置上给出 kind 7 DOMAIN，0409 校验对应来源后返回 32 位 IPA 的三级几何。支持位 12 的硬件构建需另有签名配置才会使用通知链接。
 2. [核心域所有者](../../kernel/core/src/hypervisor/domain.rs) 同时保活 CPU0 调度权、普通 RAM 和硬件权。核验物理范围，不允许表页覆盖客体 RAM。预留的 256 KiB 包括硬件表和所有者记录。专用启动空间以 0101/0102、F=1 形状建立域 3 根，以 F=0 建立 VCPU。管理权、运行者和复制入口分开。每次 0905 消费绑定运行者的一份许可。暂停、退役和复位经过票据确认。
 3. [机器层](../../kernel/arch/src/aarch64/hypervisor.rs) 在真实 EL2 建立二阶段表，按最终叶检查范围和权限。硬件执行入口保存并恢复 EL1 系统寄存器、计时、GIC、浮点和 SIMD 现场。两个运行者在单个宿主核串行执行。切片之外才调用设备模型。
 4. [受限复制](../../kernel/arch/src/startup/virtual_machine/guest_ram.rs) 在装载后撤除硬件客体整片 RAM 的宿主直映。Go 侧每次提交不跨 4 KiB、长度至多 992 字节的 GPA 请求。Rust 核对实际二阶段叶，按 0323/0324 检查读写权限，仅为一次复制建立无执行权的临时页面，完成后立即断开并失效。自然对齐的 1、2、4、8 字节访问使用 acquire/release。KHI 已用环和事件页只允许生产者在其专用页上发布，客体保持只读。
@@ -72,4 +102,24 @@ python3 -B tests/virtualization/vm1/series.py "$out/kernel" "$out/user" >"$out/c
 
 - 本路径使用预分配 RAM，允许一个保留页按需安装二阶段叶。跨页分片、旧 mapID、门控、唤醒与撤权有核心回归。Linux 正常启动长测不覆盖规范 §5.2 的第二叶并发缺页归并、首段写入后强制替换、延迟回执与真实设备撤销的组合场景。
 - 已有专用引导所有者、串行设备和实际预算中断。仍需验证独立服务跨宿主核运行、独立控制进程退出后的恢复、全部旧门铃与设备写回竞态。通用对象管理和调度服务不由本测试覆盖。
-- 设备为 VirtIO-MMIO 虚拟设备，卷和以太网对端由测试进程提供。没有直通、DMA 隔离或位 12 加速对照。仿真记录不能作为物理时延或性能基线。
+- 设备为 VirtIO-MMIO 虚拟设备，卷和以太网对端由测试进程提供。没有直通或 DMA 隔离。仿真记录不能作为物理时延或性能基线。
+
+## 复验结果与阶段
+
+[C4/5 双绑定普通时钟样本](vm1-c45.json)使用四片 GMI1、release、C4/5 和 0703。以上两次构建命令加 `--release`，三次命令均设置 `--rounds 2`。两个部署各 2 次 UEFI 冷启动，每轮原卷复位一次，共 8 次 Linux 启动。每个客体退役均有 1 个暂停根、2 个可达对象、1 次回收及冻结期间到达的完成回执，解除 2 个保留项后拒绝过期完成。未启用通知加速。
+
+| 管理部署 | 硬件进入、Go 移交与恢复各计 | 0703 登记 | 运行者恢复 | 整根退役结算 | 暂停扣账 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| kernel | 21988 | 3455 | 3452 | 3 | 0 |
+| user | 21340 | 3158 | 3157 | 1 | 0 |
+
+[负例回执](vm1-negative.json)保留每阶段日志摘要和实际核对的判据。位 12 版本还校验门铃不重放、截止时间不变、撤权复核、中断独占、队列复位后旧路径失效和未获准的写值不截断。运行下列命令可重建原始日志。
+
+```sh
+python3 -B tests/virtualization/vm1/negative.py "$out/linux/arch/arm64/boot/Image" \
+    --report "$out/negative" --glenda "$(command -v glenda)"
+```
+
+- 构建入口拒绝 x86_64、riscv64、loongarch64 启动 VM1。核心核对权限、缺少位 11、失效授权、地址冲突、异常 PC 不确定、原运行者失效等。
+- [HAL 试验](../../tests/virtualization/hal/README.md)在实际 QEMU 验证无 VHE、只读页写入、跨页撤权、独立状态写回、队列复位、控制器回调中断和下一实例的迟到建页。GIC 的列表填满试验直接使用生产 MMIO 解码器和 LR 回收逻辑，输入寄存器快照由测试生成。
+- 以上检查未覆盖真实控制进程在独立执行核上突然退出后的通用恢复策略。生产 VM1 的控制器、设备和两个客体运行者由同一物理核序列化。

@@ -1,0 +1,79 @@
+{
+  "image": "d366df76f135c13fe29ae20f933f36991eec816c45b06d8a1f8071452bdadd20",
+  "checks": {
+    "x86_64": {
+      "exit": 2,
+      "receipts": [
+        "VM1 and KHI require an AArch64 running machine"
+      ],
+      "sha256": "2824224970dec4099f0a1c7eebafb42f0a5cd94df126a9414a818eb92ed44936"
+    },
+    "riscv64": {
+      "exit": 2,
+      "receipts": [
+        "VM1 and KHI require an AArch64 running machine"
+      ],
+      "sha256": "7e4dc0faaba5f1556f81f3c5ab0d3879ab9f420a56cdf1549d339fc06285c25c"
+    },
+    "loongarch64": {
+      "exit": 2,
+      "receipts": [
+        "VM1 and KHI require an AArch64 running machine"
+      ],
+      "sha256": "8297d3ce803685f5e1b5ca86a3db05ed28d61550c96c4d8f25f68f3459004c10"
+    },
+    "build-core": {
+      "exit": 0,
+      "receipts": [],
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "core": {
+      "exit": 0,
+      "receipts": [
+        "vm1_boot_authority_geometry_and_checked_entry ... ok",
+        "vm1_feature_and_layout_checks ... ok",
+        "mmio_width_sign_extension_and_ambiguous_pc ... ok",
+        "lost_runner_is_recalled_and_exit_cannot_be_claimed ... ok",
+        "stage2_loan_rejects_same_gpa_replacement_and_stale_release ... ok",
+        "bell_exact_once_keeps_deadline_and_rechecks_revocation ... ok",
+        "exclusive_spi_rejects_proxies_preserves_latch_and_waits_for_active ... ok"
+      ],
+      "sha256": "59183b28a440437fc6de49b0439bf44043031da633d8f4eafb26866fa85e8a96"
+    },
+    "devices": {
+      "exit": 0,
+      "receipts": [
+        "PASS: TestConsoleIRQAndReset",
+        "PASS: TestBlockReadWriteFlushAcrossPages",
+        "PASS: TestStopWinsAndCleanupRequiresEvidence",
+        "PASS: TestDeviceResetLateCompletionAndPhysicalRefusal",
+        "PASS: TestBellEligibilityDoesNotSurviveQueueReset",
+        "PASS: TestSlowBellDoesNotTruncateRejectedValue"
+      ],
+      "sha256": "d64bbe470d8f2e56e2460170febdc0ead7e6258b3d5fecef44be89fa1df48de8"
+    },
+    "race": {
+      "exit": 0,
+      "receipts": [
+        "VM1_RACE PASS gpa=46000f00 pieces=256,992,992,992,864 join=1 prefix=256 stale=denied reads=2 live=0 status=IOERR used=257 reset=1 provider_exit=1 late_fill=denied"
+      ],
+      "sha256": "912e50b4b866d9ae5b19ecc6eac8e6c3a08eee8c54e56af24aa9ec9ecd51b306"
+    },
+    "initramfs": {
+      "exit": 0,
+      "receipts": [],
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "hardware": {
+      "exit": 0,
+      "receipts": [
+        "all_list_registers_active_keep_their_owners_and_leave_one_pending ... ok",
+        "level_and_software_latch_are_independent_for_both_pending_aliases ... ok",
+        "refused on cortex-a72: VM1 requires VHE and GICv3",
+        "refused on neoverse-n1: VM1 stage 2 permission fault",
+        "VM1 cycle 2/2 completed"
+      ],
+      "sha256": "bf3abe002f37f98a68822d338845f2028118273863523e1f8b24c02372fb9786"
+    }
+  }
+}

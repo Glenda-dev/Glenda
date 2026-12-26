@@ -41,7 +41,7 @@ impl Config {
 
 pub fn supported() -> u64 {
     if hardware::Hardware::probe().is_ok() {
-        0x809
+        0x1809
     } else {
         0
     }
@@ -63,6 +63,11 @@ pub struct Report {
     pub demand_creates: u64,
     pub demand_joins: u64,
     pub entries: u64,
+    pub bells: u64,
+    pub bell_wakes: u64,
+    pub lines: u64,
+    pub retired_links: u64,
+    pub stale_links: u64,
     pub budget_exits: u64,
     pub wfi: u64,
     pub wake: u64,
@@ -75,6 +80,8 @@ pub struct Report {
 }
 
 pub trait Monitor {
+    fn links(&self)->bool {false}
+    fn ready_bells(&self)->u64 {0}
     // Pure HAL clients have no language runtime to suspend.
     fn suspend(&mut self, _run: glenda_core::hypervisor::Run) -> Result<()> {
         Ok(())

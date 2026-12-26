@@ -28,6 +28,7 @@ const EXEC: u64 = 27;
 const RAM: u64 = 35;
 const CPU: u64 = 36;
 const ACCESS: u64 = 37;
+mod devices;
 pub const RESERVE_BYTES: u64 = 256 << 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,6 +76,7 @@ pub struct Lease {
     views: [View; 3],
     features: u64,
     backing: Backing,
+    producer: Option<(View, u64)>,
     consumed: bool,
 }
 
@@ -84,6 +86,7 @@ pub struct Launch {
     views: [View; 3],
     features: u64,
     partition: u64,
+    producer: Option<View>,
 }
 
 impl BootInfo<'_> {
@@ -115,7 +118,24 @@ impl BootInfo<'_> {
                 return Err(DENIED);
             }
         }
-        Lease::acquire(s, sources, b)
+        let mut lease = Lease::acquire(s, sources, b)?;
+        if self.features() & 4096 != 0 {
+            let h = crate::invoke::SELF;
+            let grant = s.lookup(h).and_then(|v| {
+                if v.ty != 5 || v.oid != h {
+                    return Err(DENIED);
+                }
+                Ok((v, s.admit(h, Q | BIND)?))
+            });
+            match grant {
+                Ok(item) => lease.producer = Some(item),
+                Err(error) => {
+                    lease.release(s)?;
+                    return Err(error);
+                }
+            }
+        }
+        Ok(lease)
     }
 }
 
@@ -168,6 +188,7 @@ impl Lease {
             features: src.features,
             backing: b,
             consumed: false,
+            producer: None,
         })
     }
     pub fn consume<const N: usize>(&mut self, s: &Space<N>) -> Result<Launch, i64> {
@@ -179,17 +200,26 @@ impl Lease {
                 return Err(DENIED);
             }
         }
+        if let Some((v, _)) = self.producer
+            && s.lookup(crate::invoke::SELF)? != v
+        {
+            return Err(DENIED);
+        }
         self.consumed = true;
         Ok(Launch {
             backing: self.backing,
             views: self.views,
             features: self.features,
             partition: s.partition(),
+            producer: self.producer.map(|(v, _)| v),
         })
     }
     pub fn release<const N: usize>(self, s: &mut Space<N>) -> Result<(), i64> {
         if self.instance != s.identity() {
             return Err(DENIED);
+        }
+        if let Some((_, id)) = self.producer {
+            s.complete(id)?;
         }
         for id in self.uses {
             s.complete(id)?;
@@ -327,6 +357,7 @@ struct Channel {
 }
 
 pub struct Domain {
+    devices: devices::Endpoints,
     channels: [Channel; 8],
     pub vm: Vm,
     space: Space<40>,
@@ -416,6 +447,7 @@ impl Launch {
             space.derive_at(VCPU + i, RUNNER, 0, Some(EXEC + i))?;
         }
         Ok(Domain {
+            devices: devices::Endpoints::install(&mut space, oid, self.producer)?,
             channels: core::array::from_fn(|i| Channel {
                 notification: crate::ipc::Notification::new(oid + NOTIFY + i as u64),
                 sleeper: None,
@@ -491,7 +523,9 @@ impl Domain {
         } else {
             VCPU + id
         };
-        let binding = if op == 0x90c {
+        let binding = if op == 0x326 {
+            self.devices.grant(&self.space, caller, body)?
+        } else if op == 0x90c {
             Some(Binding {
                 owner: runner.caller,
                 notify_oid: self.space.lookup(NOTIFY + id)?.oid,
@@ -563,6 +597,9 @@ impl Domain {
         }
     }
     pub fn setup(&mut self, private: bool) -> Result<(), i64> {
+        self.setup_links(private, false)
+    }
+    pub fn setup_links(&mut self, private: bool, enable: bool) -> Result<(), i64> {
         self.done(
             0x320,
             0,
@@ -573,14 +610,17 @@ impl Domain {
                 256,
                 1,
                 self.host.frequency,
-                private as u64,
-                0,
+                private as u64 | (enable as u64) << 1,
+                if enable { 7 } else { 0 },
                 0x08000000,
                 0x02030000,
                 0,
             ],
             0,
         )?;
+        if enable {
+            self.install_links(private)?;
+        }
         Ok(())
     }
     pub fn configure(&mut self, id: u64, pc: u64, args: [u64; 2]) -> Result<u64, i64> {

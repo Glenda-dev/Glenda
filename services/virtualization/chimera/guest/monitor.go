@@ -26,6 +26,7 @@ type device struct {
 }
 
 type vm struct {
+	fast                      fastLinks
 	stale                     bool
 	copied                    uint64
 	loans                     bool
@@ -79,12 +80,21 @@ func Dispatch(p []uint64) {
 		return
 	}
 	switch op {
+	case 11:
+		if !machine.consumeBells(p[2], p[3]) {
+			return
+		}
 	case 8, 9:
 		if !machine.indirect || machine.kh.backend == 2 || !machine.carrier.transfer(op, p) {
 			return
 		}
 	case 1, 2:
 		if machine.kh.backend != 0 {
+			return
+		}
+		// A rejected fast match cannot become a different valid bell
+		// when converting the VMM exit payload to a register value.
+		if op == 2 && p[2]&0xffff == 0x50 && p[4]>>32 != 0 {
 			return
 		}
 		val, ok := machine.mmio(p[2], p[3], op == 2, uint32(p[4]))
@@ -121,6 +131,9 @@ func Dispatch(p []uint64) {
 		return
 	}
 	if !machine.fault {
+		if machine.fast.root != 0 && (op == 1 || op == 2 || op == 3 || op == 11) {
+			p[12] = machine.readyBells()
+		}
 		p[0] = 0
 	}
 }

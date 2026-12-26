@@ -41,6 +41,9 @@ static int block(void) {
     return 1;
 }
 #include "hotplug.h"
+#ifdef IO_SAMPLES
+#include "samples.h"
+#endif
 void _start(void) {
     say("VM1 Linux /init\n");
     mount("devtmpfs","/dev");
@@ -59,6 +62,12 @@ void _start(void) {
     say(hotplug()?"VM1 hotplug off-on ok\n":"VM1 hotplug failure\n");
     say(block()?"VM1 block flush ok\n":"VM1 no block\n");
     say(network()?"VM1 net peer ok\n":"VM1 no net reply\n");
+#ifdef IO_SAMPLES
+    if (!sample_io()) {
+        say("VM1 sample failure\n");
+        poweroff();
+    }
+#endif
     say("VM1 console ready\n");
     char input[64];
     long count=sys(63,0,(word)input,sizeof(input),0,0);

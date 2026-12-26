@@ -138,13 +138,15 @@ impl Vm {
         if ctx.guest_root != self.oid || (op < 0x900 && view.oid != self.oid) {
             return Err(WRONG_TYPE);
         }
-        if ctx.host.features & 0x808 != 0x808 || (0x326..=0x328).contains(&op) {
+        if ctx.host.features & 0x808 != 0x808
+            || ((0x326..=0x328).contains(&op) && ctx.host.features & 4096 == 0)
+        {
             return Err(UNSUPPORTED);
         }
         let used = match op {
             0x321 | 0x901 | 0x90a => 0,
-            0x320 | 0x903 | 0x904 | 0x908 | 0x909 => 1,
-            0x902 => 2,
+            0x320 | 0x326 | 0x903 | 0x904 | 0x908 | 0x909 => 1,
+            0x327 | 0x902 => 2,
             0x322 | 0x325 | 0x905 => 3,
             _ => 4,
         };
@@ -218,6 +220,27 @@ impl Vm {
                 }
                 (d, 0)
             }
+            0x326 => {
+                input(tx, op, 80, 1)?;
+                (
+                    self.link(
+                        space,
+                        req.handle,
+                        a,
+                        words(&tx[32..]),
+                        ctx.binding.ok_or(DENIED)?,
+                    )?,
+                    0,
+                )
+            }
+            0x327 => {
+                return Ok(Outcome::Pending(self.submit(
+                    space,
+                    ctx.caller.principal,
+                    Drain::Unlink { vm: a, id: b },
+                )?));
+            }
+            0x328 => (self.line(space, ctx.caller, req.args)?, 0),
             0x325 => {
                 let n = input(tx, op, 24, 32)?;
                 if c != n as u64 {

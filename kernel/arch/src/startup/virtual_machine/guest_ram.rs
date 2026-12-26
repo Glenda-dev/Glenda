@@ -20,6 +20,8 @@ pub(super) struct Provider<'a> {
     pub stopped: bool,
     pub resumes: u64,
     pub pause: bool,
+    pub links: bool,
+    pub ready_bells:u64,
     pub management: &'a mut super::manager::Manager,
     pub khi: bool,
     pub count: &'a mut u64,
@@ -70,6 +72,8 @@ impl Provider<'_> {
 }
 
 impl hypervisor::Monitor for Provider<'_> {
+    fn links(&self)->bool {self.links}
+    fn ready_bells(&self)->u64 {self.ready_bells}
     fn suspend(&mut self, run: Run)->Result<()> {
         if run.caller.direct || self.pending.is_some() || ACTIVE.lock().is_some() {
             return Err("VM1 live service loan");
@@ -114,6 +118,10 @@ impl hypervisor::Monitor for Provider<'_> {
         if self.khi { Ok(()) } else { pins::drain(root) }
     }
     fn retired(&mut self, r: &hypervisor::Report) {
+        if self.links {
+            log(format_args!("GLENDA:LINKS root={} traps={} exits={} bells={} wakes={} lines={} retired={} stale={}",
+                r.root,r.entries,r.entries-r.bells,r.bells,r.bell_wakes,r.lines,r.retired_links,r.stale_links));
+        }
         if self.cfg.arg1 == 0 {
             log(format_args!(
                 "GLENDA:VM1 retired root={} host_mask={} leaves={} entries={} budget_irq={} wfi={} wake={} wait_0703={} wait_retired={} sgi={} on={} off={} ticks0={} ticks1={} demand_creates={} demand_joins={}",
@@ -173,6 +181,9 @@ impl hypervisor::Monitor for Provider<'_> {
         result.map_err(|_|"VM1 call without Go permit")??;
         if words[0] != 0 {
             return Err("VM1 provider rejected command");
+        }
+        if self.links && !self.khi && matches!(op,1|2|3|11) {
+            self.ready_bells=words[12];
         }
         if (self.khi && op == 4 && words[9] == 1) || (!self.khi && matches!(op, 1 | 2)) {
             self.management.observe()?;

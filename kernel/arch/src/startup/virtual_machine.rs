@@ -155,6 +155,12 @@ pub(super) fn run(
 ) -> Result<()> {
     let hosted = kind == Personality::XnuHosted;
     let khi = kind != Personality::Vm1;
+    let links = match root.get(b"etc/glenda/chimera.links") {
+        Ok(b"vm1-v1") if !khi => true,
+        Ok(b"khi-v1") if khi && !hosted => true,
+        Ok(_) => return Err("invalid VM notification profile"),
+        Err(_) => false,
+    };
     let move_user = match root.get(b"etc/glenda/chimera.move") {
         Ok(b"external-v1\n") if hosted => true,
         Ok(_) => return Err("invalid external workload"),
@@ -303,6 +309,7 @@ pub(super) fn run(
                 management: &mut management,
                 khi,
                 pause: serial_peer && !khi,
+                links, ready_bells:0,
             };
             // SAFETY: The signed monitor has installed the image and its
             // arguments. All RAM and table pages are disjoint boot grants. No

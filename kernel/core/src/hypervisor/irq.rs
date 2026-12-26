@@ -52,6 +52,14 @@ impl Default for Distributor {
 }
 
 impl Distributor {
+    pub(super) fn line_idle(&self, intid: u32) -> bool {
+        let s = self.sources[SHARED + intid as usize - 32];
+        !s.edge && !s.line && s.active == 0
+    }
+    pub(super) fn line_high(&self, intid: u32) -> bool {
+        self.sources[SHARED + intid as usize - 32].line
+    }
+
     pub fn initialize(&mut self) {
         self.seq = 1;
         for (i, s) in self.sources[..SHARED].iter_mut().enumerate() {
@@ -176,6 +184,16 @@ impl Distributor {
 }
 
 impl Vm {
+    pub(super) fn commit_line(&mut self, intid: u32, level: bool) -> Result<u64, i64> {
+        let source = &mut self.irq.sources[SHARED + intid as usize - 32];
+        if source.line != level {
+            self.irq.seq = self.irq.seq.checked_add(1).ok_or(EXHAUSTED)?;
+            source.line = level;
+            self.update_wake();
+        }
+        Ok(self.irq.seq)
+    }
+
     pub fn irq(&mut self, vm: u64, expected: u64, ops: &mut [IrqOp]) -> Result<(u64, u64), i64> {
         self.accepting()?;
         if vm != self.oid || (expected != 0 && expected != self.irq.seq) {
@@ -191,6 +209,12 @@ impl Vm {
                 return Err(INVALID);
             }
             indices[i] = self.irq.validate(q, self.plan.count)?;
+            if write
+                && (matches!(q.field, 5 | 13) || q.field == 3 && q.value != 0)
+                && self.links.exclusive(q.intid)
+            {
+                return Err(DENIED);
+            }
             for p in &ops[..i] {
                 if p.target == q.target
                     && p.intid == q.intid
@@ -360,6 +384,9 @@ impl Vm {
             return Err(DENIED);
         }
         let i = self.source(id, u32::try_from(vector).map_err(|_| RANGE)?)?;
+        if self.links.exclusive(vector as u32) {
+            return Err(DENIED);
+        }
         let s = self.irq.sources[i];
         if s.route as u64 != id || (kind == 1) != s.edge {
             return Err(DENIED);

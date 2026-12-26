@@ -11,6 +11,7 @@ mod domain;
 mod invoke;
 pub use domain::{Backing, Domain, Launch, Lease, RESERVE_BYTES, Sources, layout};
 mod irq;
+mod links;
 pub use invoke::{Context, Outcome, Permit, required_rights};
 mod ticket;
 pub use ticket::{Drain, Ticket};
@@ -61,6 +62,7 @@ struct Plan {
     mask: u64,
     frequency: u64,
     options: u64,
+    links: u64,
     trap: (u64, u64),
     limit: u64,
 }
@@ -97,12 +99,11 @@ impl Plan {
             || !(32..=52).contains(&host.ipa_bits)
             || host.frequency == 0
             || (freq != 0 && freq != host.frequency)
-            || options & 2 != 0
+            || (options & 2 != 0 && host.features & 4096 == 0)
         {
-            // No notification acceleration unless both directions are implemented.
             return Err(UNSUPPORTED);
         }
-        if links != 0 {
+        if (options & 2 == 0 && links != 0) || (options & 2 != 0 && !(1..=32).contains(&links)) {
             return Err(INVALID);
         }
         let limit = 1 << host.ipa_bits;
@@ -115,6 +116,7 @@ impl Plan {
             mask,
             frequency: host.frequency,
             options,
+            links,
             trap: (base, end),
             limit,
         })
@@ -143,6 +145,7 @@ pub struct Vm {
     plan: Plan,
     cpus: [run::Cpu; MAX_CPU],
     irq: irq::Distributor,
+    links: links::Links,
 }
 
 impl Vm {
@@ -212,7 +215,7 @@ impl Vm {
             p.mask,
             p.frequency,
             p.options,
-            0,
+            p.links,
             self.mask(|c| c.configured),
             self.mask(|c| c.binding.is_some() && !c.revoked),
             self.mask(|c| c.executing),
@@ -336,7 +339,7 @@ impl Vm {
                 }
             }
             (State::Running, 3) => State::Pausing,
-            (State::Paused | State::Preparing, 4) => State::Retiring,
+            (State::Paused | State::Preparing, 4) if self.links.empty() => State::Retiring,
             (_, 1..=4) => return Err(BUSY),
             _ => return Err(INVALID),
         };

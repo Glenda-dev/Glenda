@@ -168,7 +168,7 @@ fn start() -> ! {
             space.install(3, 3, 1, 0x211, true).unwrap();
             // The stand-alone harness owns all RAM and the local CPU.
             if params[5] >= 99 {
-                assert_eq!(hypervisor::supported(), 0x809);
+                assert_eq!(hypervisor::supported() & 0x809, 0x809);
             }
             // Preparation performs an independent hardware probe even on
             // the intentional negative test using Cortex-A72.
