@@ -4,7 +4,10 @@ import argparse
 import json
 from pathlib import Path
 import re
+import shutil
+import subprocess as sp
 import sys
+import tempfile
 import time
 
 sys.dont_write_bytecode = True
@@ -16,6 +19,34 @@ HERE = Path(__file__).resolve().parent
 APPS = {"words": HERE / "words.c", "shm": HERE.parent / "apps/shm.c"}
 RUNS = (("words", "off"), ("words", "on"), ("shm", "on"))
 MESSAGE = "SMP_WORD pairs=4 requeued=128 delivered=128 duplicates=0"
+ROOT = HERE.parents[1]
+
+
+def compiler_runtime(mirror, base, arch, work):
+    # Static musl printf pulls in quad-float helpers even for integer formats.
+    # Resolve the real target runtime from the authenticated Alpine package set.
+    sys.path.insert(0, str(ROOT / "tools/selfhost"))
+    from packages import native_apk, sources, verify
+
+    apk = native_apk(base / "packages", work, work, True)
+    archive, _ = sources(arch, work / "source", base / arch / "source")
+    manifest = json.loads((mirror / arch / "manifest.json").read_text())
+    check(manifest["arch"] == arch and manifest["mini_sha256"] == digest(archive),
+          "wrong package set")
+    row = manifest["packages"]["libgcc-static"]
+    name = f'libgcc-static-{row["version"]}.apk'
+    check(row["path"] == f"main/{arch}/{name}" and "/" not in name, "bad runtime package")
+    package = work / name
+    shutil.copyfile(mirror / row["path"], package)
+    check(digest(package) == row["sha256"], "libgcc package changed")
+    sp.run(["tar", "-xzf", archive, "-C", work, "./etc/apk/keys"], check=True)
+    verify([*apk, "--root", work, "--arch", arch, "--no-network", "--no-cache",
+            "--repositories-file", "/dev/null"], [package])
+    sp.run(["tar", "--ignore-zeros", "--warning=no-unknown-keyword", "-xzf", package,
+            "-C", work, "--no-same-owner", "--no-same-permissions", "usr/lib/gcc"], check=True)
+    libraries = list(work.glob(f"usr/lib/gcc/{arch}-alpine-linux-musl/*/libgcc.a"))
+    check(len(libraries) == 1, "missing or ambiguous runtime")
+    return libraries
 
 
 def parse(path, arch, cpus, app, route):
@@ -78,6 +109,7 @@ def main():
     p.add_argument("--cpus", choices=COUNTS, nargs="+", type=int, default=[4])
     p.add_argument("--min-memory-gib", type=int, default=6)
     p.add_argument("--root", type=Path, default=BASE)
+    p.add_argument("--mirror", type=Path, default=ROOT / "target/selfhost-apk")
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--report", type=Path)
     mode.add_argument("--replay", type=Path)
@@ -93,9 +125,15 @@ def main():
     out.mkdir(parents=True)
     root = args.root / args.arch
     disk = root / "base.ext4"
-    for app, source in APPS.items():
-        build(root / "probe-sysroot", out / app, args.arch, source)
+    with tempfile.TemporaryDirectory() as td:
+        runtime = ([] if args.arch == "x86_64" else compiler_runtime(
+            args.mirror, args.root, args.arch, Path(td)))
+        for app, source in APPS.items():
+            build(root / "probe-sysroot", out / app, args.arch, source,
+                  runtime=runtime if app == "shm" else ())
+        libs = [digest(lib) for lib in runtime]
     meta = dict(arch=args.arch, cpus=args.cpus, image=digest(args.image), disk=digest(disk),
+                compiler_runtime=libs,
                 sources={a: digest(s) for a, s in APPS.items()},
                 binaries={a: digest(out / a) for a in APPS})
     (out / "inputs.json").write_text(json.dumps(meta, indent=2) + "\n")

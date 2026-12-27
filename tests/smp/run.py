@@ -34,7 +34,7 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def build(sysroot, app, arch="x86_64", source=HERE / "threads.c"):
+def build(sysroot, app, arch="x86_64", source=HERE / "threads.c", *, runtime=()):
     lib = sysroot / "usr/lib"
     if arch != "x86_64":
         flags = ["-mno-outline-atomics"] if arch == "aarch64" else []
@@ -52,6 +52,7 @@ def build(sysroot, app, arch="x86_64", source=HERE / "threads.c"):
                 lib / "crti.o",
                 source,
                 lib / "libc.a",
+                *runtime,
                 lib / "crtn.o",
                 "-o",
                 app,
