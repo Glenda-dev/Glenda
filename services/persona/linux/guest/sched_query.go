@@ -57,3 +57,45 @@ func (p *page) schedAttr(pid int32, dest uint64, size, flags uint32) int64 {
 	p.set(48, 1024<<32) // unrestricted utilization range [0,1024]
 	return p.copyout(dest, 0, uint64(size))
 }
+
+// sched_getaffinity returns the configured mask width in machine words.
+// A hole in the online set must not change the numbering of other CPUs.
+func (p *page) schedAffinity(pid int32, length, dest uint64) int64 {
+	if length < 8 || length&7 != 0 {
+		return -22
+	}
+	if slot := p.visibleTask(pid); slot < 0 {
+		return slot
+	}
+	var mask [4]uint64
+	var size, limit uint64
+	for i := uint64(0); i == 0 || i < size; i++ {
+		rc := p.core(20, 12, i, 0, 0)
+		if rc < 0 {
+			return rc
+		}
+		if i == 0 {
+			size, limit = p[12], p[13]
+		}
+		id := uint64(rc)
+		if size == 0 || size > limit || limit > 256 || id >= limit || p[12] != size || p[13] != limit {
+			return -5
+		}
+		bit := uint64(1) << (id % 64)
+		if mask[id/64]&bit != 0 {
+			return -5
+		}
+		mask[id/64] |= bit
+	}
+	bytes := (limit + 63) / 64 * 8
+	if length < bytes {
+		return -22
+	}
+	for off := uint64(0); off < bytes; off += 8 {
+		p.set(off, mask[off/8])
+	}
+	if p.copyout(dest, 0, bytes) < 0 {
+		return -14
+	}
+	return int64(bytes)
+}

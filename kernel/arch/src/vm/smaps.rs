@@ -75,7 +75,7 @@ impl Vm {
         if self.tracking[self.slot] {
             return Ok(());
         }
-        self.retire_user();
+        self.edit_root(self.current);
         let mut addr = FIRST;
         while addr < LIMIT {
             let (value, next) = self.tables.lookup(self.current, addr)?;
@@ -112,7 +112,7 @@ impl Vm {
             addr = next;
         }
         self.track_writes()?;
-        self.retire_user();
+        self.edit_root(self.current);
         self.edit_aliases(bytes, |vm| {
             let mut addr = va;
             while addr < end {

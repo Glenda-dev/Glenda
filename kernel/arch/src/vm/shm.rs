@@ -46,7 +46,7 @@ impl Vm {
             1 if size != 0 && matches!(perm, 1 | 3) => {
                 let end = range(arg, size)?;
                 self.map_capacity(arg, end, false)?;
-                self.retire_user();
+                self.edit_root(self.current);
                 for pos in (arg..end).step_by(PAGE as usize) {
                     let result = self.attach_page(pos, src + (pos - arg), perm);
                     if let Err(e) = result {

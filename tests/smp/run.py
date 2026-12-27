@@ -85,7 +85,7 @@ def build(sysroot, app, arch="x86_64", source=HERE / "threads.c"):
     )
 
 
-def launch(image, root, app, cpus, log, arch="x86_64"):
+def launch(image, root, app, cpus, log, arch="x86_64", *, offline=None, extra=()):
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         layer = tmp / "run.ext4"
@@ -94,16 +94,46 @@ def launch(image, root, app, cpus, log, arch="x86_64"):
         check(b"Allocated inode:" in result, "failed to install test executable")
         read = sp.check_output(["debugfs", "-R", "cat /threads", layer])
         check(read == app.read_bytes(), "test executable readback mismatch")
+        options = ["init=/threads", "glenda.log=audit", *extra]
+        if offline is not None:
+            options.append(f"glenda.cpu.offline={offline}")
         args = (
             firmware(arch, image, tmp, cpus)
             + devices(arch, layer)
-            + kernel_args("init=/threads glenda.log=audit", verbose=True)
+            + kernel_args(" ".join(options), verbose=True)
         )
         if "-accel" not in args:
             args += ["-accel", "tcg"]
         check(args[args.index("-accel") + 1] == "tcg", "TCG is required for this comparison")
         with log.open("xb") as f:
             sp.run(args, stdin=sp.DEVNULL, stdout=f, stderr=sp.STDOUT, timeout=150, check=True)
+
+
+def symmetric_work(lines, entries, cpus):
+    active = set(range(cpus))
+    check(lines.count(f"GLENDA:DISPATCH_SET cpus={cpus} first=0 offline=256") == 1,
+          "wrong online processor set")
+    retired = f"GLENDA:CPU_RETIRED count={cpus}"
+    check(lines.count(retired) == 1 and lines.index(retired) < lines.index("GLENDA:FLUSH status=0"),
+          "CPU shutdown incomplete")
+    check(lines.count(f"GLENDA:CPU_OVERLAP width={cpus}") == 1, "no full overlap")
+    spans = list(entries("GLENDA:CPU_SPAN", "cpu slot tid decision root start end"))
+    work = list(entries("GLENDA:CPU_WORK", "cpu entries calls services dispatch timers"))
+    times = list(entries("GLENDA:CPU_TIME", "cpu user_ns system_ns idle_ns policy_wait_ns idle_ipi user_ipi"))
+    for records in (spans, work, times):
+        check(len(records) == cpus and {r["cpu"] for r in records} == active, "invalid CPU set")
+    for field in ("slot", "tid", "decision"):
+        check(len({s[field] for s in spans if s[field] > 0}) == cpus, "repeated or missing " + field)
+    check(all(s["slot"] <= 64 and s["root"] and s["root"] % 4096 == 0 for s in spans),
+          "invalid mapped frame")
+    overlap = min(s["end"] for s in spans) - max(s["start"] for s in spans)
+    check(overlap > 0, "no common user interval")
+    check(all(s["entries"] and s["dispatch"] and s["services"] and
+              s["timers"] + s["calls"] <= s["entries"] for s in work), "invalid execution counts")
+    check(all(s["user_ns"] > 0 and s["system_ns"] > 0 for s in times), "unmeasured CPU")
+    timers = sum(s["timers"] for s in work)
+    check(timers > 0, "no timer preemption")
+    return dict(peak=cpus, overlap_ticks=overlap, timers=timers, cpu_work=work, cpu_time=times)
 
 
 def parse(log, cpus, arch="x86_64", remap=False):
@@ -129,8 +159,10 @@ def parse(log, cpus, arch="x86_64", remap=False):
             check(
                 boot and int(boot[1]) < (cpus if arch == "riscv64" else 1), "unexpected online set"
             )
+    symmetric = any(row.startswith("GLENDA:DISPATCH_SET ") for row in lines)
     if arch == "loongarch64":
         check_loongarch_aps(lines, cpus)
+    if arch == "loongarch64" and not symmetric:
         parked = [line for line in lines if line.startswith("GLENDA:AP_PARK ")]
         expected = [f"GLENDA:AP_PARK peers={cpus - 1}"] if cpus > 1 else []
         check(parked == expected, "AP retirement mismatch")
@@ -172,51 +204,56 @@ def parse(log, cpus, arch="x86_64", remap=False):
             and work["elapsed_ns"] > 0,
             "pthread mismatch",
         )
-    (row,) = entries("GLENDA:USER_SMP", "batches completed timers peak overlap_ns peer_ns join_ns")
-    peers = list(entries("GLENDA:USER_PEER", "batch cpu slot tid start end"))
-    groups = list(entries("GLENDA:USER_GROUP", "batch width slot tid root start end"))
-    aps = {int(line.split()[1].split("=")[1]) for line in lines if line.startswith("GLENDA:AP ")}
-    if arch != "x86_64":
-        aps = set(range(1, cpus))
-    peak = 1
-    for group in groups:
-        cohort = [p for p in peers if p["batch"] == group["batch"]]
-        check(
-            len(cohort) + 1 == group["width"]
-            and peak < group["width"] <= cpus
-            and group["batch"] < row["batches"],
-            "bad parallel group",
-        )
-        peak = group["width"]
-        check(
-            group["root"] > 0
-            and group["root"] % 4096 == 0
-            and len({p["cpu"] for p in cohort} & aps) == peak - 1,
-            "bad CPU or user root",
-        )
-        for p in cohort:
-            peers.remove(p)
-        cohort.append(group)
-        for key in ["slot", "tid"]:
-            check(len({p[key] for p in cohort if p[key] > 0}) == peak, "duplicate thread")
-        check(
-            max(p["start"] for p in cohort) < min(p["end"] for p in cohort),
-            "missing common execution interval",
-        )
-    check(not peers and peak == row["peak"] == cpus, "missing or unmatched CPU execution")
-    if cpus == 1:
-        check(not any(v for k, v in row.items() if k != "peak"), "single CPU claimed peer work")
+    if symmetric:
+        row = symmetric_work(lines, entries, cpus)
     else:
-        check(
-            0 < row["timers"] <= row["completed"]
-            and 0 < row["overlap_ns"] <= row["peer_ns"]
-            and 0 < row["batches"] <= row["completed"] <= row["batches"] * (cpus - 1),
-            "invalid CPU accounting",
-        )
+        (row,) = entries("GLENDA:USER_SMP", "batches completed timers peak overlap_ns peer_ns join_ns")
+        peers = list(entries("GLENDA:USER_PEER", "batch cpu slot tid start end"))
+        groups = list(entries("GLENDA:USER_GROUP", "batch width slot tid root start end"))
+        aps = {int(line.split()[1].split("=")[1]) for line in lines if line.startswith("GLENDA:AP ")}
+        if arch != "x86_64":
+            aps = set(range(1, cpus))
+        peak = 1
+        for group in groups:
+            cohort = [p for p in peers if p["batch"] == group["batch"]]
+            check(
+                len(cohort) + 1 == group["width"]
+                and peak < group["width"] <= cpus
+                and group["batch"] < row["batches"],
+                "bad parallel group",
+            )
+            peak = group["width"]
+            check(
+                group["root"] > 0
+                and group["root"] % 4096 == 0
+                and len({p["cpu"] for p in cohort} & aps) == peak - 1,
+                "bad CPU or user root",
+            )
+            for p in cohort:
+                peers.remove(p)
+            cohort.append(group)
+            for key in ["slot", "tid"]:
+                check(len({p[key] for p in cohort if p[key] > 0}) == peak, "duplicate thread")
+            check(
+                max(p["start"] for p in cohort) < min(p["end"] for p in cohort),
+                "missing common execution interval",
+            )
+        check(not peers and peak == row["peak"] == cpus, "missing or unmatched CPU execution")
+        if cpus == 1:
+            check(not any(v for k, v in row.items() if k != "peak"), "single CPU claimed peer work")
+        else:
+            check(
+                0 < row["timers"] <= row["completed"]
+                and 0 < row["overlap_ns"] <= row["peer_ns"]
+                and 0 < row["batches"] <= row["completed"] <= row["batches"] * (cpus - 1),
+                "invalid CPU accounting",
+            )
     markers = (
         "GLENDA:AP ",
         "GLENDA:AP_RETIRED ",
         "GLENDA:AP_PARK ",
+        "GLENDA:CPU_",
+        "GLENDA:DISPATCH_SET ",
         "GLENDA:USER_PEER ",
         "GLENDA:USER_GROUP ",
         "GLENDA:USER_SMP ",

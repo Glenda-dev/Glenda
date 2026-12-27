@@ -2,22 +2,25 @@
 
 package guest
 
-// Per-thread Linux rseq registration. The resident guest schedules a single
-// virtual CPU, so CPU, NUMA node and the address-space concurrency ID are 0.
+// Per-thread Linux rseq registration. The CPU number is also a unique
+// concurrency ID within the current address space. All lanes share node 0.
 type rseqState struct {
 	addr      uint64
 	size, sig uint32
 }
 
 func (p *page) rseqIDs(addr uint64, unregister bool) bool {
-	p.set(0, 0)
+	var cpu uint64
 	if unregister {
 		p.set(0, 0xffffffff00000000) // cpu_id = RSEQ_CPU_ID_UNINITIALIZED
+	} else {
+		cpu = p.returnCPU()
+		p.set(0, cpu|cpu<<32)
 	}
 	if p.copyout(addr, 0, 8) < 0 {
 		return false
 	}
-	p.set(0, 0)
+	p.set(0, cpu<<32) // node_id, mm_cid
 	return p.copyout(addr+20, 0, 8) == 0
 }
 

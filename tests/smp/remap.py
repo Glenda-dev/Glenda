@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify repeated AArch64, RV64 and LoongArch64 user data and code replacement in a shared root."""
+"""Verify repeated AMD64, AArch64, RV64 and LoongArch64 user data and code replacement in a shared root."""
 
 import argparse
 import json
@@ -16,7 +16,7 @@ def main():
     parser.add_argument("--image", type=Path)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--replay", type=Path)
-    parser.add_argument("--arch", choices=("aarch64", "riscv64", "loongarch64"), default="aarch64")
+    parser.add_argument("--arch", choices=MACHINES, default="aarch64")
     parser.add_argument("--root", type=Path)
     parser.add_argument("--sysroot", type=Path)
     opts = parser.parse_args()
@@ -47,7 +47,7 @@ def main():
             launch(opts.image, opts.root, app, 4, log, opts.arch)
     inputs = json.loads((directory / "inputs.json").read_text())
     arch = inputs["arch"]
-    check(arch in ("aarch64", "riscv64", "loongarch64") and (inputs["machine"], inputs["cpu"]) == MACHINES[arch]
+    check(arch in MACHINES and (inputs["machine"], inputs["cpu"]) == MACHINES[arch]
           and inputs["accel"] == "tcg", "invalid remap platform")
     result = parse(log, 4, arch, remap=True)
     print(json.dumps(dict(inputs=inputs, run=result), indent=2))

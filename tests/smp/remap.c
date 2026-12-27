@@ -62,6 +62,9 @@ int main(void) {
 #elif defined(__aarch64__)
         code[0] = 0x52800000u | (g << 5); // mov w0, #g
         code[1] = 0xd65f03c0u;            // ret
+#elif defined(__x86_64__)
+        code[0] = 0xb8u | (g << 8); // mov eax, immediate
+        code[1] = 0xc300u;          // high byte of immediate, ret
 #else
 #error Unsupported remap instruction set
 #endif

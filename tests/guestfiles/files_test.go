@@ -82,6 +82,10 @@ func setup(t testing.TB, machine uint64, disk []byte) *session {
 		pin.Unpin()
 	})
 	views.HostGate = func(g, h, op, a, b, c, d uint64) uint64 {
+		if h == 0 && op == 20 && a == 12 {
+			view[12], view[13] = 3, 65
+			return [...]uint64{0, 1, 64}[b]
+		}
 		if h == 8 && op == 18 {
 			if a != s.p[21] {
 				return ^uint64(2)
@@ -505,6 +509,8 @@ func TestReportsMountsAndPTY(t *testing.T) {
 	read("/proc/uptime", "12.34")
 	read("/proc/meminfo", "65536 kB")
 	read("/proc/cpuinfo", "riscv64")
+	read("/proc/cpuinfo", "processor\t: 64")
+	read("/sys/devices/system/cpu/online", "0-1,64\n")
 	read("/proc/self/mountinfo", " /run rw - tmpfs")
 	read("/proc/mounts", "/dev/vda / ext4")
 	read("/proc/self/stat", "123 (")

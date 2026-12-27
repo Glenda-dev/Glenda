@@ -128,7 +128,7 @@ impl Vm {
         {
             return Err("Linux cohort root");
         }
-        self.retire_user();
+        self.edit_root(self.current);
         let window = self.cohort.bind(file)?;
         self.cohort.root = self.current;
         let mut va = FIRST;
@@ -149,7 +149,7 @@ impl Vm {
                         // SAFETY: private source has no live user and the
                         // temporary destination is held by this owner.
                         unsafe {
-                            core::ptr::copy_nonoverlapping(alias as *const u8, dst, PAGE as usize)
+                            crate::usercopy::fragment(alias as *const u8, dst, PAGE as usize)
                         }
                     })?;
                     if frame.perm & WRITE != 0 || self.shared(i) {
@@ -190,6 +190,8 @@ impl Vm {
     /// Ordered chunks are sent on the same authenticated link before the
     /// first continuation and whenever a mapping changes. No PA is sent.
     pub(crate) fn export_cohort(&mut self, file: &FilePermit, p: &mut [u64; 176]) -> Check<bool> {
+        // The exported digest and shared image can span multiple roots.
+        crate::resident::parallel::quiesce();
         if self.cohort.root == 0 || self.cohort.dirty {
             self.prepare_cohort(file)?;
         }
@@ -215,10 +217,21 @@ impl Vm {
             n += 1;
             self.cohort.digest.update(word.to_le_bytes());
             if !shared {
-                // SAFETY: halted private frame with a checked readable alias.
-                let bytes =
-                    unsafe { core::slice::from_raw_parts(self.alias(f) as *const u8, 4096) };
-                self.cohort.digest.update(bytes)
+                // Digest only private scratch. Never borrow an alias that
+                // might be visible to a concurrent user or fabric peer.
+                let mut chunk = [0u8; 256];
+                for off in (0..PAGE).step_by(chunk.len()) {
+                    // SAFETY: Each complete chunk stays in this pinned
+                    // frame and is disjoint from our private stack.
+                    unsafe {
+                        crate::usercopy::fragment(
+                            (self.alias(f) + off) as *const u8,
+                            chunk.as_mut_ptr(),
+                            chunk.len(),
+                        )
+                    }
+                    self.cohort.digest.update(chunk);
+                }
             }
         }
         p[5] = n as u64;
@@ -244,6 +257,7 @@ impl Vm {
         {
             return Err("Linux page order");
         }
+        self.edit_root(self.current);
         let window = self.cohort.bind(file)?;
         if p[4] & 1 != 0 {
             if self.cohort.cursor != 0 && self.cohort.cursor < LIMIT {
@@ -290,7 +304,7 @@ impl Vm {
                 fabric::with_range(&window, idx * PAGE, PAGE, false, |src| {
                     // SAFETY: the registered storage is readable and
                     // temporarily aliased only for copying to private RAM.
-                    unsafe { core::ptr::copy_nonoverlapping(src, page.as_mut_ptr(), 4096) }
+                    unsafe { crate::usercopy::fragment(src, page.as_mut_ptr(), 4096) }
                 })?;
                 self.cohort.digest.update(page);
                 self.write(va, &page, None)
@@ -321,7 +335,7 @@ impl Vm {
         self.cohort.cursor == LIMIT && self.frame(pc).is_ok_and(|f| f.perm == 5)
     }
     pub(crate) fn drop_replica(&mut self) -> Check<()> {
-        self.retire_user();
+        self.edit_root(self.current);
         let w = self.cohort.window.ok_or("missing Linux window")?;
         let mut va = FIRST;
         while va < LIMIT {

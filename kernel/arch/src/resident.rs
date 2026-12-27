@@ -1,4 +1,4 @@
-//! Single-CPU resident module host. All components are signed, privileged,
+//! SMP resident module host. All components are signed, privileged,
 //! mutually trusted native code. No user-mode pointer is dereferenced by
 //! the gateway. Calls lend the data window synchronously down an acyclic
 //! chain and return to a separate stack and control page for each subject.
@@ -40,8 +40,8 @@ const SYSTEM: u64 = 17;
 const NET: u64 = 19;
 const N: usize = ROLES.len();
 // The product's pinned grants, indexed by caller, provider and operation.
-// Only the signed supervisor publishes a generation. On this CPU a change
-// occurs exclusively between requests while publication is sealed.
+// Only the signed supervisor publishes a generation, before opening or
+// after draining all CPU mailboxes.
 static METHOD: [[AtomicU64; N]; N] = [const { [const { AtomicU64::new(0) }; N] }; N];
 const SLOTS: usize = 65;
 const fn control(h: u64) -> u64 {
@@ -51,7 +51,7 @@ type Reply = Result<u64, i64>;
 type Record = [u64; 512];
 
 mod remote;
-mod parallel;
+pub(crate) mod parallel;
 
 struct Host {
     embedded: bool,
@@ -69,8 +69,7 @@ struct Host {
     slot: AtomicU64,
     vm: Mutex<Vm>,
     sync_stats: Mutex<SyncStats>,
-    // Only the dispatch CPU updates these. A service may read them while
-    // the dispatched thread is stopped and its loan is exclusively held.
+    // Per-CPU counters are folded here for aggregate queries.
     user_ticks: AtomicU64,
     idle_ticks: AtomicU64,
     switches: AtomicU64,
@@ -137,8 +136,7 @@ fn stage<'a>(
         ..ram
     };
     let mut tables = Tables::temporary(boot, pool)?;
-    #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
-    parallel::map_stacks(boot, &mut tables)?;
+    if !embedded { parallel::map_stacks(boot, &mut tables)?; }
     let root = tables.root;
     tables.map(root, pool.va, pa, pool.bytes, 3, 0)?;
     for r in boot.memory().filter(|r| crate::hardware::resident_region(*r, embedded)) {
@@ -331,7 +329,7 @@ pub fn run(
     // A successful resident boot shuts down directly and never reaches
     // the native user fixture. Complete AP startup on the kernel root
     // before granting any service access to the arena or devices.
-    crate::smp::user::start();
+    crate::smp::user::start(boot);
     crate::preempt::finish();
     crate::sources::initialize(boot)?;
     let mut boot_id = [0_u8; 16];
@@ -684,179 +682,18 @@ impl Host {
         );
         detail(format_args!("GLENDA:ROOT_AUTHORIZED epoch={epoch}"));
         *persona = true;
-        let mut group = parallel::Group::new(self);
-        let mut op = 1;
-        let mut args = [0; 4];
-        let mut armed = false;
-        let mut copied = 0_u64;
-        let mut idle = 0_u64;
-        let mut previous = None;
-        let mut sleeping = 0_u64;
-        let mut running = 0_u64;
-        let mut switches = 0_u64;
-        let mut timers = 0_u64;
-        loop {
-            self.transfer(false);
-            let result = self.call(ENV, op, args);
-            self.transfer(true);
-            match result {
-                0 => (),
-                1 => {
-                    machine::stop_timer()?;
-                    group.finish(self);
-                    if let Some(r) = self.remote.lock().as_mut() {
-                        r.finish(self.scale.hz())?;
-                    }
-                    detail(format_args!("GLENDA:USER_COW faults={copied}"));
-                    detail(format_args!("GLENDA:IDLE waits={idle}"));
-                    self.checkpoint(true).map_err(|_| "final checkpoint")?;
-                    let stats = self.sync_stats.lock();
-                    let [read, write, flush] = stats.driver.map(|t| self.scale.nanos(t));
-                    detail(format_args!(
-                        "GLENDA:SYNC_STATS count={} barriers={} total_ns={} read_ns={read} write_ns={write} flush_ns={flush}",
-                        stats.count,
-                        stats.barriers,
-                        self.scale.nanos(stats.ticks)
-                    ));
-                    return Ok(());
-                }
-                2 => {
-                    // The persona caps I/O waits at 1 ms and extends pure
-                    // sleep to 5 ms. Never exceed its earliest deadline.
-                    // The boot CPU owns the timer and all services are stopped.
-                    // SAFETY: The caller suspended after writing its reply.
-                    let next = unsafe { (control(ENV) as *const u64).add(8).read() };
-                    let delta = next.saturating_sub(self.nanos()).min(5_000_000);
-                    if delta > 10_000 {
-                        let ticks = self.scale.ticks_ceil(delta);
-                        let start = machine::ticks();
-                        let deadline = start.saturating_add(ticks);
-                        machine::arm_timer(deadline)?;
-                        machine::wait_until_timer(deadline)?;
-                        sleeping += machine::ticks().wrapping_sub(start);
-                        self.idle_ticks.store(sleeping, Relaxed);
-                        timers += 1;
-                        self.timers.store(timers, Relaxed);
-                        previous = None;
-                        armed = false;
-                        idle += 1;
-                    }
-                    op = 3;
-                    args = [0; 4];
-                    continue;
-                }
-                3 => {
-                    (op, args) = parallel::Group::pending();
-                    if !matches!(op, 2 | 4) {
-                        return Err("invalid pending peer trap");
-                    }
-                    continue;
-                }
-                error => {
-                    log(format_args!("GLENDA:DISPATCH op={op} error={error}"));
-                    return Err("environment dispatch");
-                }
-            }
-            let slot = self.slot.load(Relaxed) as usize;
-            if previous != Some(slot) {
-                switches += 1;
-                self.switches.store(switches, Relaxed);
-                previous = Some(slot);
-            }
-            let root = self.vm.lock().resume_root();
-            let mut users = CONTEXTS.lock();
-            let ctx = &mut users[slot];
-            if ctx.root != root || ctx.saved != 0 {
-                return Err("context/root mismatch");
-            }
-            if slot != 1
-                && ctx.root == users[1].root
-                && let Some(r) = self.remote.lock().as_mut()
-            {
-                let delivered = r.select(&mut self.vm.lock(), &mut users[slot])?;
-                args = [0; 4];
-                op = if delivered { 2 } else { 3 };
-                continue;
-            }
-            // A syscall must not refresh the running budget. The timer
-            // remains pending while IRQs are masked on a service stack.
-            if !armed {
-                let deadline = machine::ticks() + self.scale.hz() / 100;
-                machine::arm_timer(deadline)?;
-                group.arm(deadline);
-                armed = true;
-            }
-            let mut batch = if group.offered(self.scale.hz()) {
-                drop(users);
-                let result = group.run(self, slot, root, &mut copied)?;
-                users = CONTEXTS.lock();
-                result
-            } else {
-                None
-            };
-            let frame = &mut users[slot].frame;
-            let trap = loop {
-                let (trap, elapsed) = batch.take().unwrap_or_else(|| {
-                    let start = machine::ticks();
-                    // SAFETY: The private root and pinned user frame correspond
-                    // to the selected, stopped thread. All peers are stopped.
-                    let trap = unsafe { tasks::run(frame, root) };
-                    (trap, machine::ticks().wrapping_sub(start))
-                });
-                running += elapsed;
-                self.user_ticks.store(running, Relaxed);
-                let Trap::Fault {
-                    address,
-                    write: true,
-                    execute: false,
-                } = trap
-                else {
-                    break trap;
-                };
-                // A resolved write fault changes no user register or
-                // scheduling decision. Retry the faulting instruction under
-                // the same timer budget, after republishing the checked root.
-                let mut vm = self.vm.lock();
-                let Ok(private) = vm.cow(address & !(PAGE - 1)) else {
-                    break trap;
-                };
-                if vm.resume_root() != root {
-                    return Err("CoW changed private root");
-                }
-                copied += u64::from(private);
-            };
-            args = [0; 4];
-            op = match trap {
-                Trap::Syscall => 2,
-                Trap::Timer => {
-                    timers += 1;
-                    self.timers.store(timers, Relaxed);
-                    armed = false;
-                    3
-                }
-                Trap::Fault {
-                    address,
-                    write,
-                    execute,
-                } => {
-                    log(format_args!(
-                        "GLENDA:FAULT slot={slot} pc={:#x} sp={:#x} addr={address:#x} write={write} execute={execute}",
-                        frame.pc,
-                        frame.sp()
-                    ));
-                    args = [address, write as u64, execute as u64, 0];
-                    4
-                }
-                Trap::Exception { cause, value } => {
-                    log(format_args!(
-                        "GLENDA:EXCEPTION slot={slot} pc={:#x} cause={cause:#x} value={value:#x}",
-                        frame.pc
-                    ));
-                    args = [value, 0, 0, cause];
-                    4
-                }
-            };
+        parallel::session(self)?;
+        if let Some(r) = self.remote.lock().as_mut() {
+            r.finish(self.scale.hz())?;
         }
+        self.checkpoint(true).map_err(|_| "final checkpoint")?;
+        let stats = self.sync_stats.lock();
+        let [read, write, flush] = stats.driver.map(|t| self.scale.nanos(t));
+        detail(format_args!(
+            "GLENDA:SYNC_STATS count={} barriers={} total_ns={} read_ns={read} write_ns={write} flush_ns={flush}",
+            stats.count, stats.barriers, self.scale.nanos(stats.ticks)
+        ));
+        Ok(())
     }
 
     fn transfer(&self, save: bool) {
@@ -1058,6 +895,8 @@ impl Host {
     }
 
     fn mechanism(&self, op: u64, [a, b, c, d]: [u64; 4]) -> Reply {
+        // The VM drains relevant readers only at a PTE edit. Ordinary
+        // copyin/out use the architecture usercopy routines under a loan.
         match op {
             1 => self.vm.lock().map(a, b, c, d).map(|()| 0),
             2 => self.vm.lock().unmap(a, b).map(|()| 0),
@@ -1168,6 +1007,19 @@ impl Host {
             13..=18 => self.context(op, a, b, c, d),
             19 => self.checkpoint(false),
             20 => match a {
+                12 if c | d == 0 => parallel::cpu_info(self, b),
+                14 if self.owner.load(Relaxed)==ENV && b|c|d==0 => {
+                    let root=self.vm.lock().root();
+                    parallel::quiesce_root(root);
+                    core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+                    Ok(0)
+                },
+                13 if self.owner.load(Relaxed)==ENV && b|c|d==0 => {
+                    // A synchronized filter change invalidates outstanding
+                    // local operation descriptors before policy publication.
+                    parallel::quiesce();
+                    Ok(0)
+                },
                 0 => Ok(self.vm.lock().total_bytes()),
                 1 => Ok(self.vm.lock().free_bytes()),
                 4 => Ok(1),
@@ -1210,10 +1062,8 @@ impl Host {
                 }
                 9 => {
                     // Linux /proc/stat reports USER_HZ (100 Hz) irrespective
-                    // of the platform clock or timer frequency. There is one
-                    // dispatch CPU. Time outside user mode and WFI belongs
-                    // to the kernel and its resident services.
-                    let total = crate::platform::elapsed_ticks();
+                    // of the platform clock. Account for each online CPU.
+                    let total = crate::platform::elapsed_ticks().saturating_mul(parallel::cpu_count());
                     let user = self.user_ticks.load(Relaxed);
                     let idle = self.idle_ticks.load(Relaxed);
                     let system = total.saturating_sub(user).saturating_sub(idle);
@@ -1399,9 +1249,11 @@ impl Host {
                     if n == a as usize || target.saved != 0 || target.root == 0 {
                         return Err(-22);
                     }
+                    parallel::quiesce_root(target.root);
                     if !other_owner(&users, a as usize, target.root) {
                         vm.destroy(target.root)?;
                     }
+                    parallel::cancel(a as usize);
                     users[a as usize] = EMPTY;
                 }
                 17 => {

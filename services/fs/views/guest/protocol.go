@@ -86,6 +86,9 @@ const (
 	sysTXBytes
 	sysLoRXBytes
 	sysLoTXBytes
+	sysSystem
+	sysCPU
+	sysOnline
 	procTaskSmaps
 	procTaskComm
 	procRandom

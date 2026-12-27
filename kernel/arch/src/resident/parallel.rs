@@ -1,199 +1,372 @@
-//! Parallel user intervals only. The boot CPU remains the sole owner of
-//! the Persona control page, syscall dispatcher and VM mutations. Shared
-//! translations are stable until every participating CPU has returned.
+//! The firmware entry role ends at the enrollment barrier. Each admitted
+//! CPU runs the same loop with its own inbox, execution cursor, timer and
+//! register frame. A returning CPU enters the signed service graph itself.
+//! Policy calls serialize access to the single trusted ENV page. No such
+//! lock is held across user execution or idle. Mappings use a separate
+//! drain barrier, so ordinary local traps do not rendezvous with peers.
 use super::*;
-use crate::smp::user::{self, PEERS, Ticket};
+use crate::smp::{
+    self,
+    permit::{Cursor, Owners, Permit},
+    user,
+};
+use core::sync::atomic::{
+    AtomicBool, AtomicUsize,
+    Ordering::{AcqRel, Acquire, Release, SeqCst},
+};
+use glenda_core::boot::MAX_CPUS;
+use spin::mutex::TicketMutex;
 
-#[derive(Default)]
-pub(super) struct Group {
-    deadline: u64,
-    batches: u64,
-    completed: u64,
-    preempted: u64,
-    overlap: u64,
-    peak: usize,
-    waited: u64,
-    running: u64,
+mod dispatch;
+mod execution;
+mod stats;
+use dispatch::{Policy, Return};
+use stats::Stats;
+pub(super) use stats::{cpu_count, cpu_info};
+type Check<T = ()> = Result<T, &'static str>;
+
+struct Domain {
+    ids: [usize; MAX_CPUS],
+    count: usize,
+    root: u64,
+    low: u64,
+    hz: u64,
 }
 
-impl Group {
-    pub fn new(host: &Host) -> Self {
-        let peers = if host.remote.lock().is_some() {
-            0
-        } else {
-            user::peers()
+impl Domain {
+    fn cpus(&self) -> &[usize] {
+        &self.ids[..self.count]
+    }
+}
+
+static DOMAIN: Once<Domain> = Once::new();
+static POLICY: TicketMutex<Policy> = TicketMutex::new(Policy::new());
+static ONLINE: AtomicUsize = AtomicUsize::new(0);
+static ARRIVED: AtomicUsize = AtomicUsize::new(0);
+static RETIRED: AtomicUsize = AtomicUsize::new(0);
+static CLOSING: AtomicBool = AtomicBool::new(false);
+static NOTIFIED: AtomicBool = AtomicBool::new(false);
+// Zero permits all live roots, a nonzero value closes that root. A
+// transaction touching another root upgrades before its first edit.
+const ALL_ROOTS: u64 = u64::MAX;
+static SEALED: AtomicU64 = AtomicU64::new(0);
+static LIVE: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
+static LOCAL_EPOCH: AtomicU64 = AtomicU64::new(1);
+static CANCELLED: AtomicU64 = AtomicU64::new(0);
+static LANES: [Lane; MAX_CPUS] = [const { Lane::new() }; MAX_CPUS];
+
+#[derive(Clone, Copy)]
+struct Local {
+    version: u64,
+    number: usize,
+    result: usize,
+    tid_op: u64,
+    pid_op: u64,
+    pid: u64,
+    parent: u64,
+    parent_op: u64,
+    time_op: u64,
+    cpu_op: u64,
+    first: usize,
+    second: usize,
+    clocks: u64,
+}
+
+struct Run {
+    grant: Permit,
+    frame: Frame,
+    local: Option<Local>,
+}
+
+enum Work {
+    Execute(Run),
+    Poll(u64),
+}
+
+// Separate cache lines for each CPU. The signal word never stands in for
+// the work itself. A masked, coalesced or delayed interrupt is harmless.
+#[repr(align(128))]
+struct Lane {
+    ready: AtomicBool,
+    occupied: AtomicBool,
+    sleeping: AtomicBool,
+    mapping_epoch: AtomicU64,
+    reading: AtomicU64,
+    work: Mutex<Option<Work>>,
+    stats: Stats,
+}
+
+impl Lane {
+    const fn new() -> Self {
+        Self {
+            ready: AtomicBool::new(false),
+            occupied: AtomicBool::new(false),
+            sleeping: AtomicBool::new(false),
+            mapping_epoch: AtomicU64::new(0),
+            reading: AtomicU64::new(0),
+            work: Mutex::new(None),
+            stats: Stats::new(),
+        }
+    }
+
+    fn submit(&self, from: usize, to: usize, work: Work) -> Check {
+        if self.occupied.swap(true, AcqRel) || self.work.lock().replace(work).is_some() {
+            return Err("processor inbox occupied");
+        }
+        self.ready.store(true, SeqCst);
+        if from != to && self.sleeping.load(SeqCst) {
+            smp::kick(to)?;
+        }
+        Ok(())
+    }
+
+    fn take(&self, cpu: usize, domain: &Domain) -> Check<Option<Work>> {
+        loop {
+            if CLOSING.load(SeqCst) {
+                return Ok(None);
+            }
+            if self.ready.swap(false, Acquire) {
+                return self
+                    .work
+                    .lock()
+                    .take()
+                    .map(Some)
+                    .ok_or("empty processor inbox");
+            }
+            // A publication either sees sleeping, or this recheck sees
+            // ready. Never go to sleep while holding the inbox lock.
+            self.sleeping.store(true, SeqCst);
+            if !self.ready.load(SeqCst) && !CLOSING.load(SeqCst) {
+                let begin = machine::ticks();
+                smp::idle(cpu, begin.saturating_add(domain.hz / 10))?;
+                self.stats
+                    .idle
+                    .fetch_add(machine::ticks().wrapping_sub(begin), Relaxed);
+            }
+            self.sleeping.store(false, SeqCst);
+        }
+    }
+}
+
+pub(crate) fn published() -> bool {
+    DOMAIN.get().is_some()
+}
+
+fn domain() -> &'static Domain {
+    DOMAIN.get().expect("unpublished scheduler")
+}
+
+// Only a service owner may close the reader gate. Readers leave their
+// architecture-specific user root and release their flag *before* waiting
+// for the policy lock. Thus a mapping editor never waits on its own lock.
+pub(crate) fn quiesce() {
+    quiesce_root(ALL_ROOTS)
+}
+
+fn blocked(root: u64, seal: u64) -> bool {
+    root != 0 && (seal == root || seal == ALL_ROOTS)
+}
+
+pub(crate) fn quiesce_root(root: u64) {
+    if !published() {
+        return;
+    }
+    let old = SEALED.load(SeqCst);
+    if blocked(root, old) {
+        return;
+    }
+    let target = if root == 0 || old != 0 {
+        ALL_ROOTS
+    } else {
+        root
+    };
+    SEALED.store(target, SeqCst);
+    LOCAL_EPOCH.fetch_add(1, AcqRel);
+    let d = domain();
+    let start = machine::ticks();
+    for &cpu in d.cpus() {
+        if blocked(LANES[cpu].reading.load(SeqCst), target) {
+            smp::kick(cpu).unwrap_or_else(|e| fail(e));
+        }
+    }
+    for &cpu in d.cpus() {
+        while blocked(LANES[cpu].reading.load(SeqCst), target) {
+            if machine::ticks().wrapping_sub(start) > d.hz.saturating_mul(5) {
+                fail("user root still active")
+            }
+            core::hint::spin_loop();
+        }
+    }
+}
+
+// Cancellation is called from the trusted context teardown method, already
+// holding POLICY. Do not reacquire that lock. A delayed receipt carries its
+// old decision ID and cannot update a reused slot.
+pub(super) fn cancel(slot: usize) {
+    if published() && LIVE[slot].swap(0, SeqCst) != 0 {
+        CANCELLED.fetch_or(1 << (slot - 1), Release);
+    }
+}
+
+fn finish(cpu: usize, d: &Domain) -> Check {
+    quiesce();
+    CLOSING.store(true, SeqCst);
+    for &other in d.cpus() {
+        if cpu != other {
+            smp::kick(other)?;
+        }
+    }
+    NOTIFIED.store(true, Release);
+    Ok(())
+}
+
+fn run(cpu: usize, host: &Host, d: &Domain) -> Check {
+    let lane = &LANES[cpu];
+    let mut cursor = Cursor::default();
+    let mut previous = 0;
+    if ONLINE.fetch_add(1, AcqRel) + 1 == d.count {
+        // The last arriving worker performs the first policy invocation.
+        // There is no processor identity check or dedicated service CPU.
+        let mut policy = POLICY.lock();
+        if policy.service(host, cpu, d, Return::Start)? {
+            return finish(cpu, d);
+        }
+        SEALED.store(0, SeqCst);
+    } else {
+        while ONLINE.load(Acquire) < d.count {
+            core::hint::spin_loop();
+        }
+    }
+    while let Some(work) = lane.take(cpu, d)? {
+        let result = match work {
+            Work::Execute(job) => {
+                if previous != job.grant.tid {
+                    previous = job.grant.tid;
+                    host.switches.fetch_add(1, Relaxed);
+                }
+                execution::execute(&mut cursor, cpu, d, lane, job)?
+            }
+            Work::Poll(until) => {
+                previous = 0;
+                let begin = machine::ticks();
+                while !CLOSING.load(Acquire) && machine::ticks() < until {
+                    smp::idle(cpu, until)?;
+                }
+                let elapsed = machine::ticks().wrapping_sub(begin);
+                lane.stats.idle.fetch_add(elapsed, Relaxed);
+                host.idle_ticks.fetch_add(elapsed, Relaxed);
+                lane.stats.waits.fetch_add(1, Relaxed);
+                Return::Wake
+            }
         };
-        // SAFETY: The environment has not yet received the initial request.
-        unsafe {
-            (control(ENV) as *mut u64).add(320).write(peers as u64);
-        }
-        Self::default()
-    }
-
-    pub fn arm(&mut self, deadline: u64) {
-        self.deadline = deadline;
-    }
-
-    pub fn offered(&self, hz: u64) -> bool {
-        // Do not issue new work when less than two idle wake intervals
-        // remain in the existing dispatch CPU quantum.
-        // SAFETY: Only the dispatch CPU owns the returned ENV page.
-        let p = unsafe { &*(control(ENV) as *const Record) };
-        p[320] != 0 && p[321] != 0 && self.deadline.saturating_sub(machine::ticks()) > hz / 500
-    }
-
-    pub fn pending() -> (u64, [u64; 4]) {
-        // SAFETY: The synchronous call has returned and surrendered the page.
-        let p = unsafe { &*(control(ENV) as *const Record) };
-        (p[8], [p[9], p[10], p[11], p[12]])
-    }
-
-    pub fn run(
-        &mut self,
-        host: &Host,
-        slot: usize,
-        root: u64,
-        copied: &mut u64,
-    ) -> Result<Option<(Trap, u64)>, &'static str> {
-        // SAFETY: No ENV calls, nested or otherwise, until all threads stop.
-        let p = unsafe { &mut *(control(ENV) as *mut Record) };
-        let mut mask = core::mem::take(&mut p[321]);
-        if mask == 0 || p[320] == 0 {
-            return Ok(None);
-        }
-        if mask & (1 << (slot - 1)) != 0 || p[320] > PEERS as u64 || p[322] != 0 {
-            return Err("invalid peer schedule");
-        }
-        let mut tickets: [Option<Ticket>; PEERS] = [const { None }; PEERS];
-        let frames = CONTEXTS.lock();
-        let bsp_tid = frames[slot].identity[0];
-        let mut bsp = frames[slot].frame;
-        let mut count = 0;
-        while mask != 0 && count < p[320] as usize {
-            let next = mask.trailing_zeros() as usize + 1;
-            mask &= mask - 1;
-            let ctx = &frames[next];
-            if ctx.root != root
-                || ctx.saved != 0
-                || ctx.identity[0] == bsp_tid
-                || tickets.iter().flatten().any(|t| t.tid() == ctx.identity[0])
-            {
-                return Err("invalid peer context");
-            }
-            tickets[count] = Some(Ticket::issue(
-                count,
-                next,
-                ctx.identity[0],
-                root,
-                self.deadline,
-                &ctx.frame,
-            )?);
-            count += 1;
-        }
-        drop(frames);
-        for t in tickets.iter().flatten() {
-            t.publish()
-        }
+        let wait = machine::ticks();
+        let mut policy = POLICY.lock();
         let start = machine::ticks();
-        // SAFETY: Every CPU runs a distinct frame and uses the same pinned
-        // translation root. Concurrent writes target user pages only.
-        let trap = unsafe { tasks::run(&mut bsp, root) };
-        let end = machine::ticks();
-        let mut latest = start;
-        let mut earliest = end;
-        let mut elapsed = end - start;
-        let mut results = [None; PEERS];
-        for (i, t) in tickets.into_iter().flatten().enumerate() {
-            let (peer, cpu, tid) = (t.slot(), t.cpu(), t.tid());
-            let mut frame = Frame::new(0, 0);
-            let sample = t.collect(&mut frame).unwrap_or_else(|e| fail(e));
-            latest = latest.max(sample.start);
-            earliest = earliest.min(sample.end);
-            CONTEXTS.lock()[peer].frame = frame;
-            elapsed += sample.end - sample.start;
-            self.running += sample.end - sample.start;
-            results[i] = Some((peer, cpu, tid, sample));
+        lane.stats.wait.fetch_add(start.wrapping_sub(wait), Relaxed);
+        lane.occupied.store(false, Release);
+        if CLOSING.load(Acquire) {
+            break;
         }
-        self.waited += machine::ticks() - end;
-        CONTEXTS.lock()[slot].frame = bsp;
-        // Only now can COW publish a replacement mapping. Other traps
-        // remain pending until the Persona selects that thread again.
-        let record = count + 1 > self.peak && earliest > latest;
-        for (i, (peer, cpu, tid, sample)) in results.into_iter().flatten().enumerate() {
-            let mut data = [
-                peer as u64,
-                host.scale.nanos(sample.end - sample.start),
-                0,
-                0,
-                0,
-                0,
-                0,
-            ];
-            match sample.trap {
-                Trap::Timer => self.preempted += 1,
-                Trap::Syscall => data[2] = 2,
-                Trap::Exception { cause, value } => {
-                    data[2..].copy_from_slice(&[4, value, 0, 0, cause])
-                }
-                Trap::Fault {
-                    address,
-                    write,
-                    execute,
-                } => {
-                    if write
-                        && !execute
-                        && let Ok(private) = host.vm.lock().cow(address & !(PAGE - 1))
-                    {
-                        *copied += u64::from(private);
-                    } else {
-                        data[2..].copy_from_slice(&[4, address, write as u64, execute as u64, 0]);
-                    }
-                }
-            }
-            let off = 324 + 7 * i;
-            p[off..off + 7].copy_from_slice(&data);
-            if record {
-                detail(format_args!(
-                    "GLENDA:USER_PEER batch={} cpu={cpu} slot={peer} tid={tid} start={} end={}",
-                    self.batches, sample.start, sample.end
-                ));
-            }
+        // Kernel aliases may have been updated on another CPU.
+        if policy.last != cpu {
+            machine::activate(d.root, d.low);
+            policy.last = cpu;
         }
-        if record {
-            self.peak = count + 1;
-            detail(format_args!(
-                "GLENDA:USER_GROUP batch={} width={} slot={slot} tid={bsp_tid} root={root:#x} start={start} end={end}",
-                self.batches, self.peak
-            ));
+        if policy.service(host, cpu, d, result)? {
+            finish(cpu, d)?;
+            break;
         }
-        p[322] = count as u64;
-        p[323] = host.scale.nanos(end - start) + 1;
-        self.overlap += earliest.saturating_sub(latest);
-        self.batches += 1;
-        self.completed += count as u64;
-        Ok(Some((trap, elapsed)))
+        lane.stats
+            .system
+            .fetch_add(machine::ticks().wrapping_sub(start), Relaxed);
+        SEALED.store(0, SeqCst);
     }
+    Ok(())
+}
 
-    pub fn finish(&self, host: &Host) {
-        user::stop();
-        detail(format_args!(
-            "GLENDA:USER_SMP batches={} completed={} timers={} peak={} overlap_ns={} peer_ns={} join_ns={}",
-            self.batches,
-            self.completed,
-            self.preempted,
-            self.peak.max(1),
-            host.scale.nanos(self.overlap),
-            host.scale.nanos(self.running),
-            host.scale.nanos(self.waited)
-        ));
+pub(crate) fn worker(cpu: usize) {
+    let d = domain();
+    let host = HOST.get().expect("scheduler before services");
+    // From this point on the temporary firmware view is no longer needed.
+    machine::activate(d.root, d.low);
+    ARRIVED.fetch_add(1, AcqRel);
+    if d.cpus().contains(&cpu) {
+        smp::online(cpu).unwrap_or_else(|e| fail(e));
+        run(cpu, host, d).unwrap_or_else(|e| fail(e));
+        while !NOTIFIED.load(Acquire) {
+            core::hint::spin_loop();
+        }
+        machine::stop_timer().unwrap_or_else(|e| fail(e));
+        smp::offline(cpu).unwrap_or_else(|e| fail(e));
+    } else {
+        // An explicitly excluded CPU cannot receive scheduling work or
+        // acknowledge a permit. It waits only for shutdown.
+        while !NOTIFIED.load(Acquire) {
+            core::hint::spin_loop();
+        }
     }
+    RETIRED.fetch_add(1, AcqRel);
+}
+
+pub(super) fn session(host: &Host) -> Check {
+    let topology = user::topology();
+    let (root, low) = host.vm.lock().service_roots();
+    let mut domain = Domain {
+        ids: [0; MAX_CPUS],
+        count: 0,
+        root,
+        low,
+        hz: host.scale.hz(),
+    };
+    let mut omit = None;
+    for arg in options().text.split_ascii_whitespace() {
+        if let Some(s) = arg.strip_prefix("glenda.cpu.offline=") {
+            let id = s.parse::<usize>().map_err(|_| "invalid offline CPU")?;
+            if omit.replace(id).is_some() || !topology.ids[..topology.count].contains(&id) {
+                return Err("unknown or repeated offline CPU");
+            }
+        }
+    }
+    for &id in &topology.ids[..topology.count] {
+        if Some(id) != omit {
+            domain.ids[domain.count] = id;
+            domain.count += 1;
+        }
+    }
+    if domain.count == 0 {
+        return Err("cannot offline last CPU");
+    }
+    status(
+        "Scheduler",
+        format_args!(
+            "{} online CPUs, per-CPU timers and run queues",
+            domain.count
+        ),
+    );
+    detail(format_args!(
+        "GLENDA:DISPATCH_SET cpus={} first={} offline={}",
+        domain.count,
+        topology.first,
+        omit.unwrap_or(MAX_CPUS)
+    ));
+    let d = DOMAIN.call_once(|| domain);
+    user::publish();
+    worker(topology.first);
+    let start = machine::ticks();
+    while RETIRED.load(Acquire) != topology.count {
+        if machine::ticks().wrapping_sub(start) > d.hz.saturating_mul(5) {
+            fail("processor retirement timeout")
+        }
+        core::hint::spin_loop();
+    }
+    stats::report(host, d);
+    Ok(())
 }
 
 /// The temporary service hierarchy normally omits secondary stacks.
 /// Map only each admitted AP stack, never its adjacent startup-local area.
-#[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
 pub(super) fn map_stacks(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<(), &'static str> {
-    for cpu in boot.cpus().filter(|c| c.flags == 2).take(PEERS) {
+    for cpu in boot.cpus().filter(|c| c.flags == 2) {
         let base = cpu
             .stack_top
             .checked_sub(cpu.stack_bytes)

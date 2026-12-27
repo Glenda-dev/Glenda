@@ -1,7 +1,7 @@
-//! One terminal receipt per execution. Only the coordinator changes the
-//! owner table. Each online CPU checks its monotonic decision cursor.
+//! One terminal receipt per execution. Per-CPU cursors consume immutable
+//! decisions. Any CPU can issue or retire a lease under the policy lock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Permit {
+pub(crate) struct Permit {
     pub slot: usize,
     pub tid: u64,
     pub root: u64,
@@ -11,7 +11,7 @@ pub(super) struct Permit {
 }
 
 #[derive(Default)]
-pub(super) struct Cursor {
+pub(crate) struct Cursor {
     last: u64,
 }
 impl Cursor {
@@ -31,7 +31,7 @@ impl Cursor {
     }
 }
 
-pub(super) struct Owners {
+pub(crate) struct Owners {
     active: [u64; 64],
     next: u64,
 }
@@ -69,8 +69,16 @@ impl Owners {
             decision: self.next,
         })
     }
+    pub fn owns(&self, p: Permit) -> bool {
+        (1..=64).contains(&p.slot) && p.decision != 0 && self.active[p.slot - 1] == p.decision
+    }
+
+    pub fn cancel(&mut self, slot: usize) {
+        self.active[slot - 1] = 0;
+    }
+
     pub fn collect(&mut self, issued: Permit, receipt: Permit) -> Result<(), &'static str> {
-        if issued != receipt || self.active[issued.slot - 1] != issued.decision {
+        if issued != receipt || !self.owns(issued) {
             return Err("unmatched user receipt");
         }
         self.active[issued.slot - 1] = 0;

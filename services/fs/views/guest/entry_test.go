@@ -42,8 +42,10 @@ func TestSnapshots(t *testing.T) {
 			}
 			return 48
 		}
-		if h == 0 && op == 20 && a == 4 {
-			return 2
+		if h == 0 && op == 20 && a == 12 {
+			p[12], p[13] = 2, 5
+			p[8], p[9], p[10], p[11] = 1+b, 5+b, 10+b, 100+b
+			return 1 + 3*b
 		}
 		if h == 13 && op == 14 && a == 14 {
 			return network
@@ -72,7 +74,7 @@ func TestSnapshots(t *testing.T) {
 		t.Fatal("boot ID slice")
 	}
 	nstat := invoke(viewsRead, procStat, 0, 8192, 0)
-	if int64(nstat) < 0 || string(buf[:nstat]) != "cpu  257 0 258 259 0 0 0 0 0 0\ncpu0 257 0 258 259 0 0 0 0 0 0\nintr 260\nctxt 261\nbtime 262\n" {
+	if int64(nstat) < 0 || string(buf[:nstat]) != "cpu  3 0 11 21 0 0 0 0 0 0\ncpu1 1 0 5 10 0 0 0 0 0 0\ncpu4 2 0 6 11 0 0 0 0 0 0\nintr 260\nctxt 201\nbtime 262\n" {
 		t.Fatal("processor accounting", nstat)
 	}
 	for _, arch := range []uint64{62, 183, 243, 258} {

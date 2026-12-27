@@ -2,67 +2,86 @@
 
 package guest
 
-// Private ENV control words, disjoint from registers and extended state.
-// 320 is peer capacity, 321 returns candidate slots. Each completion after
-// word 323 is (slot, measured ns, op, address, write, execute, cause).
-type peerTrap struct {
-	op   uint64
-	args [4]uint64
-}
-
-func (p *page) collectPeers() bool {
-	if p[322] > p[320] || p[320] > 7 {
-		return false
-	}
-	seen := uint64(0)
-	for i := uint64(0); i < p[322]; i++ {
-		off := 324 + 7*i
-		slot, op := p[off], p[off+2]
-		if slot == 0 || slot > 64 || slot == p[21] || (op != 0 && op != 2 && op != 4) {
-			return false
-		}
-		t := &tasks[slot]
-		bit := uint64(1) << (slot - 1)
-		if !t.active || t.pendingPeer.op != 0 || seen&bit != 0 || t.shared() != tasks[p[21]].shared() {
-			return false
-		}
-		seen |= bit
-	}
-	for i := uint64(0); i < p[322]; i++ {
-		off := 324 + 7*i
-		t := &tasks[p[off]]
-		elapsed, op := p[off+1], p[off+2]
-		t.usage.thread.user += elapsed
-		t.shared().usage.group.user += elapsed
-		t.pendingPeer.op = op
-		copy(t.pendingPeer.args[:], p[off+3:off+7])
-	}
-	p[322] = 0
-	return true
-}
-
-// Only ordinary ready threads of the selected thread group may borrow a
-// secondary. No wait cancellation, signal frame or rseq fixup runs on it.
+// ENV 320..327 are private to the policy call. The kernel supplies available
+// processors including this one, already leased slots, user ns+1 (0 for idle
+// or initial entry), the actual trap CPU, and local system ns. The policy
+// returns an offer set, a local-call mask, and a fresh scheduling decision.
+// All 64 slots can participate. No other CPU touches this page concurrently.
 func (p *page) offerPeers(ready uint64) {
-	if p[320] == 0 {
+	p[322] = 0
+	if p[320] < 2 {
 		return
 	}
-	owner := p.groupSlot(&tasks[p[21]])
-	mask := uint64(0)
-	remaining := p[320]
-	for j := uint64(1); j < 64; j++ {
+	ready &^= p[321]
+	remaining := p[320] - 1
+	for j := uint64(1); j < 64 && remaining != 0; j++ {
 		i := (p[21]+j-1)%64 + 1
 		bit := uint64(1) << (i - 1)
 		t := &tasks[i]
-		if ready&bit == 0 || (i != owner && t.leader != owner) || !t.active || !t.peerReady || t.pendingPeer.op != 0 ||
-			t.rseq.addr != 0 || t.exiting || t.blocked || t.parent != 0 || t.setTid != 0 || t.waitnr != 0 || t.alarm != 0 {
+		// Every offer has previously run on its own and completed all
+		// first-entry work. Do not bypass signal delivery, priority
+		// selection, TLS initialization, rseq fixup or a blocked syscall.
+		if ready&bit == 0 || !t.active || !t.peerReady || t.rseq.addr != 0 ||
+			t.exiting || t.blocked || t.parent != 0 || t.setTid != 0 || t.waitnr != 0 || t.alarm != 0 {
 			continue
 		}
-		mask |= bit
+		p[322] |= bit
+		p.authorizeLocal(i)
 		remaining--
-		if remaining == 0 {
-			break
+	}
+}
+
+// The Persona supplies immutable identity, clock and CPU operations per permit.
+// The fast path is ineligible if any filter, tracing or first-call side
+// effect must run. A descriptor cannot authorize an operation on another address space.
+func (p *page) authorizeLocal(i uint64) {
+	t := &tasks[i]
+	if traceAll || !t.active || !t.started || t.filter != 0 || t.exiting ||
+		t.rseq.addr != 0 || t.blocked || t.alarm != 0 || t.waitnr != 0 {
+		return
+	}
+	p[325] |= uint64(1) << (i - 1)
+	p[328+i-1] = t.tgid // zero selects this task's own identity
+	// Register offsets and syscall numbers belong to Linux policy.
+	p[456], p[457], p[458], p[459] = 8, p.argreg()-32, 178, 172
+	p[460], p[461], p[462] = 173, 113, 168
+	p[463], p[464] = p[457], p[457]+1
+	p[465] = 1<<1 | 1<<4 | 1<<6 | 1<<7 // clocks using the monotonic counter
+	switch p[1] {
+	case 62:
+		p[456], p[458], p[459] = xAX-32, 186, 39
+		p[460], p[461], p[462] = 110, 228, 309
+		p[463], p[464] = xDI-32, xSI-32
+	case 243:
+		p[456] = 17
+	case 258:
+		p[456] = 11
+	}
+}
+
+// The CPU which entered policy also executes this return. Keep a task
+// whose CPU identity was just published on that lane for this grant.
+func (p *page) returnCPU() uint64 {
+	if p[320] == 0 {
+		return 0
+	}
+	p[455] = 1
+	return p[324]
+}
+
+func (p *page) getCPU(cpu, node uint64) int64 {
+	if cpu != 0 {
+		p.set(0, p.returnCPU())
+		if p.copyout(cpu, 0, 4) < 0 {
+			return -14
 		}
 	}
-	p[321] = mask
+	if node != 0 {
+		// The admitted resident arena currently belongs to one NUMA node.
+		p.set(0, 0)
+		if p.copyout(node, 0, 4) < 0 {
+			return -14
+		}
+	}
+	return 0
 }

@@ -9,23 +9,22 @@ func TestParallelEligibility(t *testing.T) {
 	defer func() { tasks = saved }()
 	tasks = [65]task{}
 	var p page
-	p[21], p[320] = 2, 1
-	tasks[2] = task{active: true, peerReady: true, leader: 1}
-	tasks[1] = task{active: true, peerReady: true}
-	tasks[3] = task{active: true, peerReady: true, leader: 1}
-	tasks[4] = task{active: true, peerReady: true, leader: 5}
-	p.offerPeers(15)
-	if p[321] != 4 {
-		t.Fatal("round robin or capacity", p[321])
+	p[21], p[320] = 2, 2
+	for i := 1; i <= 64; i++ {
+		tasks[i] = task{active: true, peerReady: true, started: true}
 	}
-	p[320] = 7
 	p.offerPeers(15)
-	if p[321] != 5 {
-		t.Fatal("wrong thread group", p[321])
+	if p[322] != 4 {
+		t.Fatal("round robin or capacity", p[322])
+	}
+	p[320], p[321] = 256, 1<<63|1<<3
+	p.offerPeers(^uint64(0))
+	if p[322] != ^uint64(1<<63|1<<3|2) {
+		t.Fatal("offered an owned slot", p[322])
 	}
 	for _, exclude := range []func(*task){
 		func(x *task) { x.exiting = true }, func(x *task) { x.blocked = true },
-		func(x *task) { x.pendingPeer.op = 2 }, func(x *task) { x.rseq.addr = 4096 },
+		func(x *task) { x.rseq.addr = 4096 },
 		func(x *task) { x.peerReady = false }, func(x *task) { x.alarm = 3 },
 		func(x *task) { x.setTid = 1 }, func(x *task) { x.waitnr = 1 },
 		func(x *task) { x.parent = 2 }, func(x *task) { x.active = false },
@@ -33,38 +32,37 @@ func TestParallelEligibility(t *testing.T) {
 		x := tasks[3]
 		exclude(&tasks[3])
 		p.offerPeers(14)
-		if p[321] != 0 {
+		if p[322] != 0 {
 			t.Fatal("unsafe offer")
 		}
 		tasks[3] = x
 	}
 }
 
-func TestParallelReceipt(t *testing.T) {
-	saved := tasks
-	defer func() { tasks = saved }()
-	tasks = [65]task{}
-	tasks[1] = task{active: true}
-	tasks[2] = task{active: true, leader: 1}
-	tasks[3] = task{active: true, leader: 1}
-	tasks[4] = task{active: true, leader: 5}
-	var p page
-	p[21], p[320], p[322] = 1, 2, 2
-	p[324], p[325] = 2, 73
-	p[332], p[333], p[334] = 59, 4, 4096
-	for _, slot := range []uint64{0, 1, 2, 4, 5, 65} {
-		p[331] = slot
-		if p.collectPeers() || tasks[1].usage.group.user != 0 {
-			t.Fatal("accepted invalid group", slot)
+func TestPermitLocalCalls(t *testing.T) {
+	saved, trace := tasks, traceAll
+	defer func() { tasks, traceAll = saved, trace }()
+	tasks[64] = task{active: true, started: true, tgid: 745, leader: 1}
+	for _, test := range [][5]uint64{{62, 0, 0, 186, 39}, {183, 8, 0, 178, 172}, {243, 17, 10, 178, 172}, {258, 11, 4, 178, 172}} {
+		var p page
+		p[1] = test[0]
+		p.authorizeLocal(64)
+		if p[325] != 1<<63 || p[391] != 745 || [4]uint64(p[456:460]) != [4]uint64(test[1:]) {
+			t.Fatal("wrong identity ABI", test)
 		}
 	}
-	p[331] = 3
-	if !p.collectPeers() || p[322] != 0 || tasks[3].pendingPeer.args[0] != 4096 || tasks[3].pendingPeer.op != 4 ||
-		tasks[2].usage.thread.user != 73 || tasks[3].usage.thread.user != 59 || tasks[1].usage.group.user != 132 {
-		t.Fatal("receipt lost or mischarged")
-	}
-	p[322] = 2
-	if p.collectPeers() || tasks[1].usage.group.user != 132 {
-		t.Fatal("overwrote outstanding trap")
+	for _, exclude := range []func(*task){
+		func(x *task) { x.filter = 1 }, func(x *task) { traceAll = true }, func(x *task) { x.started = false },
+		func(x *task) { x.rseq.addr = 1 }, func(x *task) { x.alarm = 1 }, func(x *task) { x.waitnr = 1 },
+	} {
+		var p page
+		prev := tasks[64]
+		exclude(&tasks[64])
+		p.authorizeLocal(64)
+		if p[325] != 0 {
+			t.Fatal("policy bypass")
+		}
+		traceAll = false
+		tasks[64] = prev
 	}
 }

@@ -1,5 +1,5 @@
-//! Private user address spaces for the masked boot CPU. Supervisor mode
-//! cannot access user VAs. Detach and retire before editing or switching.
+//! A serialized service owns page tables and frame leases. Parallel users
+//! may access existing translations until the service closes their root.
 //! A supervisor-only window provides checked access to resident frames.
 
 mod cohort;
@@ -176,6 +176,7 @@ impl Vm {
     }
 
     pub fn finish(&mut self) -> Result<(), &'static str> {
+        crate::resident::parallel::quiesce();
         self.retire_user();
         let root = self.current;
         self.current = 0;
@@ -239,6 +240,10 @@ impl Vm {
         self.available as u64 * PAGE
     }
 
+    pub(crate) fn service_roots(&self) -> (u64, u64) {
+        (self.tables.root, self.tables.low)
+    }
+
     pub fn root(&self) -> u64 {
         self.current
     }
@@ -253,8 +258,18 @@ impl Vm {
         self.current
     }
 
-    /// Detach the low mappings and invalidate before
-    /// modifying any reachable descriptor or recycling a table or frame.
+    /// Join readers of this specific root before changing its translations.
+    /// The reader gate stays closed through the whole service operation.
+    /// Readers retire their hardware roots before waiting for the service
+    /// lock. Calling this while holding the VM lock therefore cannot block
+    /// a reader's acknowledgment.
+    fn edit_root(&mut self, root: u64) {
+        crate::resident::parallel::quiesce_root(root);
+        self.retire_user();
+    }
+
+    /// Remove the local selector only. Selecting a different service view
+    /// leaves other CPUs' live roots and pinned frames untouched.
     pub(crate) fn retire_user(&mut self) {
         if self.user_live {
             machine::retire_user(self.tables.root, self.tables.low);
@@ -313,6 +328,22 @@ impl Vm {
             return Err(-14);
         }
         self.decode(self.tables.lookup(self.current, va)?.0)
+    }
+
+    /// Translate one ordinary private output page while a scheduler reader
+    /// pins this root. Leave every exceptional mapping to the normal VM path.
+    /// No alias reference escapes and no PTE or tracking state is mutated.
+    pub(crate) fn local_output(&self, root:u64, page:u64) -> Option<u64> {
+        if !(FIRST..LIMIT).contains(&page) || !page.is_multiple_of(PAGE)
+            || self.external.is_some() || self.cohort.live_worker(root) {
+            return None;
+        }
+        let frame=self.decode(self.tables.lookup(root,page).ok()?.0).ok()?;
+        if frame.cow || frame.index==0 || frame.perm & (WRITE|EXEC)!=WRITE
+            || self.frame_state(frame.index)!=1 || self.cohort.address(frame.index).is_some() {
+            return None;
+        }
+        Some(self.alias(frame))
     }
 
     pub fn protection(&self, va: u64, bytes: u64) -> Result<u64, i64> {
@@ -503,7 +534,7 @@ impl Vm {
         if !zero && bytes / PAGE > capacity {
             return Err(-12);
         }
-        self.retire_user();
+        self.edit_root(self.current);
         // Allocate all required table paths before clearing MAP_FIXED's
         // previous contents. A split retains the guard on every page.
         for addr in regions::leaf_starts(va, end) {
@@ -605,7 +636,7 @@ impl Vm {
 
     pub fn unmap(&mut self, va: u64, bytes: u64) -> Result<(), i64> {
         let end = range(va, bytes)?;
-        self.retire_user();
+        self.edit_root(self.current);
         self.release_file(self.current, va, end)?;
         // At most two guard blocks straddle the range. Resolve them
         // before releasing frames so allocation failure is non-destructive.
@@ -627,7 +658,7 @@ impl Vm {
         if root == self.current && va < src_end && source < end {
             return Err(-22);
         }
-        self.retire_user();
+        self.edit_root(self.current);
         for dst in (va..end).step_by(PAGE as usize) {
             let old = self.frame(dst)?;
             let frame = self.decode(self.tables.lookup(root, source + (dst - va))?.0)?;
@@ -647,7 +678,7 @@ impl Vm {
     pub fn protect(&mut self, va: u64, bytes: u64, perm: u64, file: bool) -> Result<(), i64> {
         let end = range(va, bytes)?;
         let perm = permissions(perm)?;
-        self.retire_user();
+        self.edit_root(self.current);
         let mut addr = va;
         while addr < end {
             let (value, next) = self.tables.lookup(self.current, addr)?;
@@ -720,9 +751,13 @@ impl Vm {
         Err(-12)
     }
 
+    /// The source is a service loan. Pinned user bytes can change while
+    /// copying. Only a CoW transition requires a root barrier on copyout.
     pub fn write(&mut self, mut va: u64, mut src: &[u8], populate: Option<u64>) -> Result<(), i64> {
         if let Some(root) = populate {
             self.root_slot(root)?;
+            // File population can refresh aliases in other address spaces.
+            crate::resident::parallel::quiesce();
         }
         while !src.is_empty() {
             if populate.is_none() && self.external.is_some() {
@@ -761,7 +796,7 @@ impl Vm {
                     && !self.shared(frame.index)
                     && self.refs(frame.index) > 1
                 {
-                    self.retire_user();
+                    self.edit_root(self.current);
                     self.detach(va, frame, Some(page))?;
                     va += PAGE;
                     src = &src[PAGE as usize..];
@@ -793,6 +828,9 @@ impl Vm {
         Ok(())
     }
 
+    /// The exclusive loan is disjoint from user storage. The VM owner
+    /// keeps each translation and transient backing lease stable. User
+    /// writes can race this copy, so callers must validate the local copy.
     pub fn read(&self, mut va: u64, mut dst: &mut [u8], writeback: bool) -> Result<(), i64> {
         while !dst.is_empty() {
             if !writeback && self.external.is_some() {
@@ -874,6 +912,7 @@ impl Vm {
             return Err(-22);
         }
         let slot = self.root_slot(root)?;
+        self.edit_root(root);
         self.release_file(root, FIRST, LIMIT)?;
         self.clear(root, FIRST, LIMIT)?;
         self.tables.prune(root, machine::TOP, FIRST, LIMIT)?;
@@ -891,7 +930,7 @@ impl Vm {
         let child = self.empty()?;
         let slot = self.root_slot(child)?;
         self.tracking[slot] = self.tracking[self.slot];
-        self.retire_user();
+        self.edit_root(self.current);
         let result = self.share(child);
         // Neither process nor the kernel accesses the shared data during
         // this walk. Retire all writable aliases with one invalidation,
@@ -954,7 +993,7 @@ impl Vm {
         if !frame.cow {
             return Err(-14);
         }
-        self.retire_user();
+        self.edit_root(self.current);
         if self.shared(frame.index) || self.refs(frame.index) == 1 {
             self.metadata_mut().refs[frame.index] |= DIRTY;
             let frame = Frame {
@@ -999,6 +1038,9 @@ impl Vm {
     /// stays stopped until the caller acknowledges successful file I/O.
     pub fn writeback(&self, va: u64, dst: &mut [u8]) -> Result<u64, i64> {
         let end = range(va, dst.len() as u64)?;
+        // Keep every writable alias sealed across the snapshot, synchronous
+        // file I/O and dirty-bit acknowledgment in this service operation.
+        crate::resident::parallel::quiesce();
         let mut lo = end;
         let mut hi = end;
         for addr in (va..end).step_by(PAGE as usize) {
@@ -1028,7 +1070,7 @@ impl Vm {
     /// the last alias has released its reference.
     pub fn written(&mut self, va: u64, bytes: u64) -> Result<(), i64> {
         let end = range(va, bytes)?;
-        self.retire_user();
+        self.edit_root(self.current);
         for addr in (va..end).step_by(PAGE as usize) {
             let frame = self.frame(addr)?;
             if !self.shared(frame.index) {
@@ -1047,7 +1089,7 @@ impl Vm {
     pub fn discard(&mut self, va: u64, bytes: u64) -> Result<(), i64> {
         self.protection(va, bytes)?;
         let end = range(va, bytes)?;
-        self.retire_user();
+        self.edit_root(self.current);
         let mut addr = va;
         while addr < end {
             let (value, next) = self.tables.lookup(self.current, addr)?;

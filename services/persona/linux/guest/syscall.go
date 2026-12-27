@@ -369,21 +369,11 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		return int64(p[22])
 	case 98:
 		return p.futex(t, a, b, c, d, e, f)
-	case 123: // single online CPU
-		if b < 8 || b&7 != 0 {
-			return -22
-		}
-		if a != 0 && p.proc(17, a, 0, 0, 0) < 0 {
-			return -3
-		}
-		p.set(0, 1)
-		if p.copyout(c, 0, 8) < 0 {
-			return -14
-		}
-		return 8
+	case 123:
+		return p.schedAffinity(int32(a), b, c)
 	case 293:
 		return p.rseqCall(t, a, uint32(b), uint32(c), uint32(d))
-	case 283: // private expedited barrier on the single scheduled CPU
+	case 283: // Linux private expedited membarrier
 		if b != 0 {
 			return -22
 		}
@@ -391,6 +381,21 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		case 0:
 			return 8 | 16
 		case 8, 16:
+			owner := t.shared()
+			if a == 8 && !owner.privateBarrier {
+				return -1 // EPERM until registration in this address space.
+			}
+			if a == 16 && owner.privateBarrier {
+				return 0
+			}
+			// The service gate drains this address space and keeps it
+			// sealed until the policy call releases the new state.
+			if p[320] != 0 {
+				if rc := p.core(20, 14, 0, 0, 0); rc != 0 {
+					return rc
+				}
+			}
+			owner.privateBarrier = true
 			return 0
 		}
 		return -22
@@ -460,6 +465,8 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		prev := t.mask
 		t.mask = a & 0777
 		return int64(prev)
+	case 168:
+		return p.getCPU(a, b)
 	case 169:
 		return p.clock(0, a, true)
 	case 172:

@@ -96,6 +96,11 @@ func (p *page) seccomp(t *task, op, flags, arg uint64) int64 {
 				return int64(p[8])
 			}
 		}
+		// Readers may be executing a previously admitted operation. Retire
+		// those descriptors before making a sibling filter effective.
+		if p[320] != 0 && p.core(20, 13, 0, 0, 0) != 0 {
+			return -5
+		}
 		for i := 1; i < len(tasks); i++ {
 			other := &tasks[i]
 			if other.active && !other.exiting && other.shared() == t.shared() {

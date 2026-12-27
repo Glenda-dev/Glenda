@@ -22,7 +22,7 @@ impl Vm {
         }
         let end = range(va, file.bytes)?;
         self.map_capacity(va, end, false)?;
-        self.retire_user();
+        self.edit_root(root);
         for page in (va..end).step_by(PAGE as usize) {
             self.tables.prepare(root, page, false, 0)?;
         }
@@ -69,7 +69,7 @@ impl Vm {
         if start > m.start || end < high {
             return Err(-22);
         }
-        self.retire_user();
+        self.edit_root(root);
         for page in (m.start..high).step_by(PAGE as usize) {
             self.tables.set_leaf(root, page, 0)?;
         }

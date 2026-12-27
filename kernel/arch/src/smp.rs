@@ -10,7 +10,7 @@ pub(crate) mod ipi;
 #[cfg(target_arch = "loongarch64")]
 mod la;
 pub(crate) use ipi::{idle, kick, kick_counts, offline, online};
-mod permit;
+pub(crate) mod permit;
 mod rendezvous;
 #[cfg(target_arch = "riscv64")]
 mod rv;

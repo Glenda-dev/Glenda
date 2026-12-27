@@ -120,8 +120,8 @@ func (p *page) cloneTask(t *task, flags, stack, ptid, tls, ctid uint64, resetHan
 	}
 	child := &tasks[slot]
 	*child = *t
+	child.privateBarrier = t.shared().privateBarrier
 	child.peerReady = false
-	child.pendingPeer = peerTrap{}
 	if flags&0x100 != 0 { // CLONE_VM, including vfork
 		child.rseq = rseqState{}
 	}
@@ -223,6 +223,11 @@ func (p *page) schedule() uint64 {
 	p.terminalSignals()
 	p.proc(13, 0, 0, 0, 0)
 	mask, pending, epoch, adjusted := p[8], p[9], p[12], p[13]
+	// A slot stays owned across user mode, a local trap, and the wait
+	// for the non-reentrant management service. It cannot be lent twice.
+	if p[320] != 0 {
+		mask &^= p[321]
+	}
 	for i := uint64(1); i <= 64; i++ {
 		if tasks[i].exiting {
 			mask &^= uint64(1) << (i - 1)
@@ -262,14 +267,6 @@ func (p *page) schedule() uint64 {
 		return ^uint64(4)
 	}
 	t := &tasks[next]
-	// A peer's PC has already advanced past SYSCALL. Deliver the saved
-	// trap before any signal frame or return to user mode on this slot.
-	if t.pendingPeer.op != 0 {
-		p[8] = t.pendingPeer.op
-		copy(p[9:13], t.pendingPeer.args[:])
-		t.pendingPeer = peerTrap{}
-		return 3
-	}
 	p.cancelWait()
 	p.credentials(t)
 	if t.setTid != 0 {
@@ -285,7 +282,8 @@ func (p *page) schedule() uint64 {
 	result := p.signals(t)
 	if result == 0 && p[21] == next && t.active {
 		t.peerReady = true
-		if p[320] != 0 && peers&(uint64(1)<<(next-1)) != 0 {
+		if p[320] != 0 {
+			p[326] = 1
 			p.offerPeers(peers)
 		}
 	}

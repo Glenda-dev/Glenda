@@ -1,0 +1,177 @@
+//! Measurements stay local until a diagnostic read. Overlap witnesses
+//! contain actual individual user intervals, not queue or lease lifetimes.
+use super::*;
+
+macro_rules! counters {
+    ($($field:ident),* $(,)?) => {
+        pub(super) struct Stats { $(pub(super) $field: AtomicU64,)* }
+        impl Stats { pub(super) const fn new() -> Self {
+            Self { $($field: AtomicU64::new(0),)* }
+        }}
+    };
+}
+counters!(
+    entries, calls, services, dispatch, timers, waits, user, system, idle, wait, copied
+);
+
+#[derive(Clone, Copy)]
+pub(super) struct Span {
+    pub(super) start: u64,
+    pub(super) end: u64,
+    tid: u64,
+    slot: usize,
+    decision: u64,
+    root: u64,
+}
+impl Span {
+    pub(super) const EMPTY: Self = Self {
+        start: 0,
+        end: 0,
+        tid: 0,
+        slot: 0,
+        decision: 0,
+        root: 0,
+    };
+    pub(super) fn new(g: Permit, start: u64, end: u64) -> Self {
+        Self {
+            start,
+            end,
+            tid: g.tid,
+            slot: g.slot,
+            decision: g.decision,
+            root: g.root,
+        }
+    }
+}
+
+pub(super) struct Witness {
+    last: [Span; MAX_CPUS],
+    best: [Span; MAX_CPUS],
+    width: usize,
+}
+impl Witness {
+    pub(super) const fn new() -> Self {
+        Self {
+            last: [Span::EMPTY; MAX_CPUS],
+            best: [Span::EMPTY; MAX_CPUS],
+            width: 0,
+        }
+    }
+
+    pub(super) fn record(&mut self, cpu: usize, d: &Domain, span: Span) {
+        if !show_details() || self.width == d.count || span.end <= span.start {
+            return;
+        }
+        self.last[cpu] = span;
+        // The common interval ends at the earliest participating exit.
+        // Only record samples from different CPUs that overlap that tick.
+        for &i in d.cpus() {
+            let end = self.last[i].end;
+            if end <= span.start || end > span.end {
+                continue;
+            }
+            let valid = |s: Span| s.start < end && s.end >= end;
+            let width = d.cpus().iter().filter(|&&j| valid(self.last[j])).count();
+            if width > self.width {
+                self.width = width;
+                for &j in d.cpus() {
+                    let sample = self.last[j];
+                    self.best[j] = if valid(sample) { sample } else { Span::EMPTY };
+                }
+            }
+        }
+    }
+
+    fn report(&self, d: &Domain) {
+        for &i in d.cpus() {
+            let s = self.best[i];
+            if s.slot != 0 {
+                detail(format_args!(
+                    "GLENDA:CPU_SPAN cpu={i} slot={} tid={} decision={} root={:#x} start={} end={}",
+                    s.slot, s.tid, s.decision, s.root, s.start, s.end
+                ));
+            }
+        }
+        detail(format_args!("GLENDA:CPU_OVERLAP width={}", self.width));
+    }
+}
+
+pub(in crate::resident) fn cpu_count() -> u64 {
+    DOMAIN.get().map_or(1, |d| d.count as u64)
+}
+
+pub(in crate::resident) fn cpu_info(host: &Host, index: u64) -> Reply {
+    let ids = DOMAIN.get().map_or(&[0usize][..], Domain::cpus);
+    let id = *ids.get(index as usize).ok_or(-22_i64)?;
+    let stats = &LANES[id].stats;
+    let hundredths = |value| host.scale.nanos(value) / 10_000_000;
+    let (user, system, idle, dispatch) = if published() {
+        (
+            stats.user.load(Relaxed),
+            stats.system.load(Relaxed),
+            stats.idle.load(Relaxed),
+            stats.dispatch.load(Relaxed),
+        )
+    } else {
+        let user = host.user_ticks.load(Relaxed);
+        let idle = host.idle_ticks.load(Relaxed);
+        (
+            user,
+            crate::platform::elapsed_ticks().saturating_sub(user + idle),
+            idle,
+            host.switches.load(Relaxed),
+        )
+    };
+    let fields = [
+        hundredths(user),
+        hundredths(system),
+        hundredths(idle),
+        dispatch,
+        ids.len() as u64,
+        *ids.last().ok_or(-22_i64)? as u64 + 1,
+    ];
+    let caller = host.owner.load(Relaxed);
+    if caller != ENV && caller != 24 {
+        return Err(-13);
+    }
+    // SAFETY: The authenticated caller suspended at the synchronous
+    // gateway. Only its reply words are borrowed for this copy.
+    unsafe {
+        ptr::copy_nonoverlapping(
+            fields.as_ptr(),
+            (control(caller) as *mut u64).add(8),
+            fields.len(),
+        )
+    };
+    Ok(id as u64)
+}
+
+pub(super) fn report(host: &Host, d: &Domain) {
+    let mut copied = 0;
+    let mut waits = 0;
+    for &cpu in d.cpus() {
+        let s = &LANES[cpu].stats;
+        copied += s.copied.load(Relaxed);
+        waits += s.waits.load(Relaxed);
+        let (idle_ipi, user_ipi) = smp::kick_counts(cpu);
+        detail(format_args!(
+            "GLENDA:CPU_WORK cpu={cpu} entries={} calls={} services={} dispatch={} timers={}",
+            s.entries.load(Relaxed),
+            s.calls.load(Relaxed),
+            s.services.load(Relaxed),
+            s.dispatch.load(Relaxed),
+            s.timers.load(Relaxed)
+        ));
+        detail(format_args!(
+            "GLENDA:CPU_TIME cpu={cpu} user_ns={} system_ns={} idle_ns={} policy_wait_ns={} idle_ipi={idle_ipi} user_ipi={user_ipi}",
+            host.scale.nanos(s.user.load(Relaxed)),
+            host.scale.nanos(s.system.load(Relaxed)),
+            host.scale.nanos(s.idle.load(Relaxed)),
+            host.scale.nanos(s.wait.load(Relaxed))
+        ));
+    }
+    POLICY.lock().witness.report(d);
+    detail(format_args!("GLENDA:USER_COW faults={copied}"));
+    detail(format_args!("GLENDA:IDLE waits={waits}"));
+    detail(format_args!("GLENDA:CPU_RETIRED count={}", d.count));
+}

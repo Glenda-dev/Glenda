@@ -2,9 +2,8 @@
 
 package guest
 
-// The dispatch CPU serializes service time. Parallel returns report each
-// thread separately and exclude the wait for peers. Time inside a trap includes
-// nested service calls. Scheduler idle intervals have no owner.
+// SMP workers supply the measured user and local kernel intervals for the
+// returning slot. Waiting for the shared service page is never user time.
 type cpuTime struct{ user, system uint64 }
 type accounting struct{ thread, group, children cpuTime }
 
@@ -15,23 +14,25 @@ func (p *page) timedEntry(op uint64) uint64 {
 	t := &tasks[p[21]]
 	leader := t.shared()
 	start := p.now()
-	if p[320] != 0 {
-		p[321] = 0
-		if !p.collectPeers() {
-			return ^uint64(4)
-		}
-	}
 	charge := running
+	elapsed := start - runningSince
+	local := uint64(0)
+	if p[320] != 0 {
+		charge = p[323] != 0
+		elapsed = p[323] - 1
+		local = p[327]
+		p[322], p[325], p[326] = 0, 0, 0
+	}
 	if charge {
-		elapsed := start - runningSince
-		if p[320] != 0 && p[323] != 0 {
-			elapsed = p[323] - 1
-			p[323] = 0
-		}
 		t.usage.thread.user += elapsed
 		leader.usage.group.user += elapsed
+		t.usage.thread.system += local
+		leader.usage.group.system += local
 	}
 	rc := p.enter(op)
+	if rc == 0 && p[320] != 0 {
+		p.authorizeLocal(p[21])
+	}
 	end := p.now()
 	if charge || op == 2 || op == 4 {
 		leader.usage.group.system += end - start

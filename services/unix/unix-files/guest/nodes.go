@@ -116,6 +116,12 @@ func spec(id uint64) (uint64, string, uint64, uint64) {
 		return sysRoot, "class", 0040555, 0
 	case sysDevices:
 		return sysRoot, "devices", 0040555, 0
+	case sysSystem:
+		return sysDevices, "system", 0040555, 0
+	case sysCPU:
+		return sysSystem, "cpu", 0040555, 0
+	case sysOnline:
+		return sysCPU, "online", 0100444, 0
 	case sysBlock:
 		return sysRoot, "block", 0040555, 0
 	case sysVda:

@@ -58,6 +58,9 @@ func Entry(op, arg uint64) uint64 {
 	if mount != (op == viewsMounts) || task != (slot != 0) || (!task && length != 0) {
 		return invalid
 	}
+	if base == procCPU || base == procStat || base == sysOnline {
+		return p.cpuReport(base, off, count)
+	}
 	var n, state uint64
 	// Nested process calls replace words 7..18, including input metadata.
 	flags, pid := p[17], p[18]

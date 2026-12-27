@@ -192,6 +192,7 @@ func (p *page) execveat(t *task, dir, pathname, argv, envp, flags uint64) int64 
 		return -5
 	}
 	t.rseq = rseqState{}
+	t.privateBarrier = false
 	p.dropAIO(p[21], aioExec)
 	if p.cutViews(p[21], 0, userLimit) < 0 || !p.dropSiblings() {
 		return -5
