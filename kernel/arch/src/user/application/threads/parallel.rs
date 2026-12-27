@@ -28,6 +28,27 @@ static STOP: AtomicBool = AtomicBool::new(false);
 // A producer with a ready job reserves another sleeper if no alarm is held.
 mod deadlines;
 mod queue;
+mod quiet;
+static ANSWERS: quiet::Answers<LIMIT> = quiet::Answers::new();
+fn checked() -> bool {
+    INIT.get().is_some_and(|p| p.1 == queue::Policy::Checked)
+}
+pub(in super::super) fn before_process(op: u64, slot: u64) -> Option<u64> {
+    if checked() {
+        ANSWERS.before(op, slot)
+    } else {
+        None
+    }
+}
+pub(in super::super) fn after_process(odd: u64) {
+    ANSWERS.after(odd);
+}
+pub(in super::super) fn delivery_revision() -> u64 {
+    if checked() { ANSWERS.revision() } else { 0 }
+}
+pub(in super::super) fn empty_delivery(slot: u64, logical: u64, revision: u64) {
+    ANSWERS.empty(slot, logical, revision);
+}
 static QUEUE: Mutex<deadlines::Deadlines> = Mutex::new(deadlines::Deadlines::new());
 static ALARM: AtomicUsize = AtomicUsize::new(MAX_CPUS);
 static PROGRAMMED: AtomicU64 = AtomicU64::new(u64::MAX);
@@ -62,7 +83,7 @@ fn needs_alarm() -> bool {
 static LEFT: AtomicUsize = AtomicUsize::new(0);
 static STATUS: AtomicU64 = AtomicU64::new(0);
 static SERVICE: Mutex<()> = Mutex::new(());
-static INIT: Once<(bool, bool)> = Once::new();
+static INIT: Once<(bool, queue::Policy)> = Once::new();
 // Advisory only. A hint never grants ownership. READY and the frame
 // under JOBS remain the sole execution handoff in both policies.
 static HINTS: AtomicU64 = AtomicU64::new(0);
@@ -791,7 +812,7 @@ pub(super) fn worker(cpu: usize, count: usize) {
         let mut direct = timer;
         let mut submitted = None;
         let mut sample = None;
-        if local_queue && matches!(r.trap, Trap::Syscall) {
+        if local_queue != queue::Policy::Gate && matches!(r.trap, Trap::Syscall) {
             match queue::run(app, &lease, slot, &mut job, aliases, &mut stats.queues) {
                 queue::Outcome::Gate => (),
                 queue::Outcome::Returned => direct = true,

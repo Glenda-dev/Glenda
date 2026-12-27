@@ -294,7 +294,7 @@ pub(in super::super) fn blocked(tid: u64) -> bool {
 pub(in super::super) fn returning(tid: u64) -> bool {
     valid(tid) && core::mem::take(&mut THREADS.lock().rows[tid as usize].returning)
 }
-pub(in super::super) fn delivery(tid: u64) -> Option<[u64; 4]> {
+pub(in super::super) fn delivery(tid: u64, logical: u64) -> Option<[u64; 4]> {
     let bank = BANK.get()?;
     if !valid(tid) {
         return None;
@@ -304,7 +304,15 @@ pub(in super::super) fn delivery(tid: u64) -> Option<[u64; 4]> {
         return None;
     }
     bank.select(tid, s);
-    (bank.process(87, [0; 4]).ok()? == 1).then(|| bank.words())
+    let revision = super::super::threads::delivery_revision();
+    match bank.process(87, [0; 4]) {
+        Ok(1) => Some(bank.words()),
+        Ok(0) => {
+            super::super::threads::empty_delivery(tid, logical, revision);
+            None
+        }
+        _ => None,
+    }
 }
 
 pub(in super::super) fn poll(tid: u64) -> Option<i64> {

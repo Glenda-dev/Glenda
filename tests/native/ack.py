@@ -1,0 +1,123 @@
+"""Run the three Native ACK policies on one signed static Rootfs."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import subprocess as sp
+import tempfile
+
+import smp
+from qemu_platform import check, devices, firmware, kernel_args
+
+
+def schedule(rounds):
+    modes = ("checked", "local", "gate")
+    for i in range(rounds):
+        for n in (4, 2, 8):
+            start = (i + n.bit_length()) % 3
+            for mode in modes[start:] + modes[:start]:
+                yield i, n, mode
+
+
+def rows(arch, probe, out, rounds):
+    runs = []
+    for i, n, mode in schedule(rounds):
+        r = smp.parse(arch, n, (out / f"{i}-{n}-{mode}.log").read_bytes(), False, probe)
+        q = r["queue"]
+        check(q["policy"] == mode, "unexpected ACK policy")
+        if mode == "checked":
+            check(any(c["direct"] for c in q["cpus"]), "no checked ACK shortcut")
+            check(
+                any(c["drained"] > c["direct"] for c in q["cpus"]), "no serialized delivery check"
+            )
+        runs.append(r)
+    return runs
+
+
+def replay(out):
+    record = json.loads((out / "report.json").read_text())
+    arch, probe, rounds = record["arch"], record["probe"], record["rounds"]
+    check(
+        arch in smp.PLATFORMS and probe in ("ack", "contention") and rounds in (1, 3),
+        "unknown experiment",
+    )
+    check(
+        record["source_sha256"] == smp.sha(smp.workload(probe))
+        and re.fullmatch("[0-9a-f]{64}", record["image_sha256"]),
+        "source or image identity",
+    )
+    check(rows(arch, probe, out, rounds) == record["runs"], "summary differs from raw logs")
+    raw = (out / "0-4-checked.log").read_bytes()
+    variants = [
+        raw.replace(b"mode=checked", b"mode=local"),
+        raw.replace(b"NATIVE_ACK cpu=0", b"NATIVE_ACK cpu=1"),
+        re.sub(rb"direct=\d+", b"direct=999999999", raw, count=1),
+    ]
+    if probe == "ack":
+        variants.extend(
+            (
+                raw.replace(b"cancelled=4", b"cancelled=3"),
+                raw.replace(b"stale=7", b"stale=6"),
+                raw.replace(b"SIGNAL pid=1 tid=66", b"SIGNAL pid=1 tid=2"),
+            )
+        )
+    for changed in variants:
+        check(changed != raw, "ineffective parser mutation")
+        try:
+            smp.parse(arch, 4, changed, False, probe)
+        except RuntimeError:
+            continue
+        raise RuntimeError("accepted invalid slot generation, completion or ACK counts")
+    print(f"{arch} {probe} {9 * rounds} boots verified")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--arch", choices=smp.PLATFORMS, default="x86_64")
+    p.add_argument("--probe", choices=("ack", "contention"), default="ack")
+    p.add_argument("--rounds", choices=(1, 3), type=int, default=1)
+    p.add_argument("--glenda", default="glenda")
+    p.add_argument("--report", type=Path)
+    group = p.add_mutually_exclusive_group(required=True)
+    for name in ("image", "replay", "sdk"):
+        group.add_argument("--" + name, type=Path)
+    a = p.parse_args()
+    if a.replay:
+        return replay(a.replay)
+    if not a.report:
+        p.error("--report is required for guest execution")
+    a.report.mkdir(parents=True, exist_ok=False)
+    with tempfile.TemporaryDirectory() as t:
+        image = (
+            a.image.resolve()
+            if a.image
+            else smp.build(a.sdk.resolve(), a.glenda, a.arch, Path(t), False, a.probe)
+        )
+        digest = smp.sha(image)
+        for i, n, mode in schedule(a.rounds):
+            with tempfile.TemporaryDirectory() as private:
+                cmd = (
+                    firmware(a.arch, image, Path(private), n)
+                    + devices(a.arch, None)
+                    + kernel_args("glenda.native.queue=" + mode)
+                )
+                with (a.report / f"{i}-{n}-{mode}.log").open("xb") as f:
+                    sp.run(
+                        cmd, stdin=sp.DEVNULL, stdout=f, stderr=sp.STDOUT, timeout=120, check=True
+                    )
+        check(smp.sha(image) == digest, "changed image")
+        report = dict(
+            arch=a.arch,
+            probe=a.probe,
+            rounds=a.rounds,
+            source_sha256=smp.sha(smp.workload(a.probe)),
+            image_sha256=digest,
+            runs=rows(a.arch, a.probe, a.report, a.rounds),
+        )
+        (a.report / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+    replay(a.report)
+
+
+if __name__ == "__main__":
+    main()

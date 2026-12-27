@@ -2,7 +2,13 @@
 //! No shared service identity, user task borrow or service stack is used.
 use super::*;
 
-pub(super) fn policy() -> bool {
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum Policy {
+    Gate,
+    Local,
+    Checked,
+}
+pub(super) fn policy() -> Policy {
     let mut configured = None;
     for arg in crate::platform::options().text.split_ascii_whitespace() {
         if let Some(v) = arg.strip_prefix("glenda.native.queue=") {
@@ -10,13 +16,14 @@ pub(super) fn policy() -> bool {
                 fail("duplicate Native queue policy")
             }
             configured = Some(match v {
-                "local" => true,
-                "gate" => false,
+                "local" => Policy::Local,
+                "checked" => Policy::Checked,
+                "gate" => Policy::Gate,
                 _ => fail("invalid Native queue policy"),
             });
         }
     }
-    configured.unwrap_or(false)
+    configured.unwrap_or(Policy::Gate)
 }
 
 pub(super) enum Outcome {
@@ -42,9 +49,16 @@ pub(super) fn run(
     // Release the lease before every serialized fallback.
     let i = slot as usize - 1;
     stats.attempts += 1;
+    let mut proof = None;
     if !memory::fresh(seen)
         || !THREADS[i].try_lock().is_some_and(|t| {
-            t.state == STARTED && t.info[0] == job.tid && t.task == job.task && t.pending == 0
+            if t.state != STARTED || t.info[0] != job.tid || t.task != job.task || t.pending != 0 {
+                return false;
+            }
+            if req.method == 0x511 && checked() && t.signal.is_none() {
+                proof = ANSWERS.sample(i, job.tid);
+            }
+            true
         })
         || !process::can_invoke(job.task, job.root, job.frame.pc)
     {
@@ -79,9 +93,19 @@ pub(super) fn run(
         stats.acks += 1;
     }
     let (head, ack, tail, _) = cursors;
-    if (req.method == 0x510 && pair.next_receiver(false).is_some())
-        || (req.method == 0x511 && reply.0 == 0 && head == ack && ack == tail)
-    {
+    let mut needs_signal = req.method == 0x511 && reply.0 == 0 && head == ack && ack == tail;
+    if needs_signal && checked() {
+        stats.drained += 1;
+        if let Some(p) = proof {
+            if ANSWERS.confirm(p) {
+                stats.direct += 1;
+                needs_signal = false;
+            } else {
+                stats.changed += 1;
+            }
+        }
+    }
+    if (req.method == 0x510 && pair.next_receiver(false).is_some()) || needs_signal {
         // Service routing and signal delivery still require the gate.
         stats.handovers += 1;
         let sample = (req.method == 0x510 && reply.1 != 0 && start < end).then_some((start, end));
@@ -120,6 +144,9 @@ pub(super) struct Stats {
     accepted: u64,
     acks: u64,
     handovers: u64,
+    drained: u64,
+    direct: u64,
+    changed: u64,
     pair: [Run; 2],
 }
 impl Stats {
@@ -131,6 +158,9 @@ impl Stats {
         accepted: 0,
         acks: 0,
         handovers: 0,
+        drained: 0,
+        direct: 0,
+        changed: 0,
         pair: [EMPTY; 2],
     };
     pub(super) fn record(&mut self, app: &Process, here: Run) {
@@ -170,10 +200,16 @@ impl Stats {
         }
     }
     pub(super) fn report(&self, cpu: usize) {
-        let mode = if INIT.get().unwrap().1 {
-            "local"
-        } else {
-            "gate"
+        let mode = match INIT.get().unwrap().1 {
+            Policy::Gate => "gate",
+            Policy::Local => "local",
+            Policy::Checked => {
+                log(format_args!(
+                    "GLENDA:NATIVE_ACK cpu={cpu} drained={} direct={} changed={}",
+                    self.drained, self.direct, self.changed
+                ));
+                "checked"
+            }
         };
         log(format_args!(
             "GLENDA:NATIVE_QUEUE cpu={cpu} mode={mode} attempts={} local={} ticks={} errors={} accepted={} acks={} gate={}",

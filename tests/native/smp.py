@@ -43,7 +43,24 @@ def parse(arch, n, log, dynamic=False, probe="smp"):
     prepared = rows(
         r"GLENDA:THREAD prepared tid=(\d+) stack=(0x[0-9a-f]+) size=\d+ rx=(0x[0-9a-f]+)"
     )
-    if probe == "queue":
+    if probe == "ack":
+        ids = [2 + 64 * g for g in range(8)]
+        tids = {1, *ids}
+        check(
+            [int(x[0]) for x in prepared] == ids and len({x[2] for x in prepared}) == 1,
+            "missing ACK signal slot reuse",
+        )
+        for tid in ids:
+            one(f"GLENDA:THREAD started tid={tid}")
+            one(f"GLENDA:THREAD exit tid={tid} status=0")
+        signals = rows(r"GLENDA:SIGNAL pid=1 tid=(\d+) sig=10 sender=1")
+        check(
+            [int(x[0]) for x in signals] == [tid for tid in ids for _ in range(13)]
+            and len(rows("GLENDA:SIGNAL .*")) == 104,
+            "missing, duplicate or misdirected signal",
+        )
+        one("native ack delivered=104 retired=8 stale=7 cancelled=4 joined=8")
+    elif probe == "queue":
         tids = set(range(1, 6))
         check(
             [int(x[0]) for x in prepared] == [2, 3, 4, 5] and len({x[2] for x in prepared}) == 4,
@@ -357,6 +374,7 @@ def summary(arch, image, out, dynamic=False, probe="smp"):
         contention=probe == "contention",
         park=probe == "park",
         alarm=probe == "alarm",
+        ack=probe == "ack",
         queue=probe == "queue",
         route=probe == "route",
         unbound=probe == "unbound",
@@ -379,6 +397,7 @@ def replay(out):
             "route",
             "unbound",
             "alarm",
+            "ack",
             "queue",
             "park",
             "contention",
@@ -404,6 +423,7 @@ def replay(out):
         "contention": b"2320498688",
         "park": b"all_idle_pending=5",
         "alarm": b"all_idle_pending=3",
+        "ack": b"delivered=104",
         "queue": b"verified=6144",
         "window": b"ack=ok",
         "route": b"bypass=4",
@@ -471,6 +491,7 @@ def main():
         "park",
         "alarm",
         "contention",
+        "ack",
         "queue",
     ):
         mode.add_argument("--" + name, dest="probe", action="store_const", const=name)

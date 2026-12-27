@@ -4,7 +4,7 @@
 use super::*;
 mod completion;
 mod parallel;
-pub(super) use parallel::ready;
+pub(super) use parallel::{after_process, before_process, delivery_revision, empty_delivery, ready};
 pub(super) mod web;
 pub(super) use completion::managed;
 
@@ -546,7 +546,7 @@ pub(super) fn signals(app: &Process, frame: &mut Frame) {
     if t.signal.is_some() || t.state != STARTED {
         return;
     }
-    let Some(args) = resident::delivery(me) else {
+    let Some(args) = resident::delivery(me, t.info[0]) else {
         return;
     };
     if args[1] == 0 {

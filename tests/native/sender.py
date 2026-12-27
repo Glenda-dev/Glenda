@@ -15,7 +15,9 @@ def audit(n, rows, tids, requests, check):
     policies = set()
     fields = ("attempts", "local", "ticks", "errors", "accepted", "acks", "gate")
     pattern = " ".join(key + r"=(\d+)" for key in fields)
-    for cpu, mode, *values in rows(r"GLENDA:NATIVE_QUEUE cpu=(\d+) mode=(gate|local) " + pattern):
+    for cpu, mode, *values in rows(
+        r"GLENDA:NATIVE_QUEUE cpu=(\d+) mode=(gate|local|checked) " + pattern
+    ):
         c = dict(cpu=int(cpu), **dict(zip(fields, map(int, values))))
         check(
             c["local"] <= c["attempts"]
@@ -37,11 +39,27 @@ def audit(n, rows, tids, requests, check):
             0 < sum(c["accepted"] for c in cpus) <= requests and any(c["ticks"] for c in cpus),
             "missing local submission",
         )
+    ack = rows(r"GLENDA:NATIVE_ACK cpu=(\d+) drained=(\d+) direct=(\d+) changed=(\d+)")
+    if mode == "checked":
+        check(sorted(int(a[0]) for a in ack) == list(range(n)), "missing ACK lanes")
+        for c, row in zip(
+            sorted(cpus, key=lambda x: x["cpu"]), sorted(ack, key=lambda x: int(x[0]))
+        ):
+            _, drained, direct, changed = map(int, row)
+            check(
+                direct + changed <= drained <= c["acks"]
+                and direct <= c["local"] - c["gate"]
+                and drained - direct <= c["gate"],
+                "invalid ACK disposition",
+            )
+            c.update(drained=drained, direct=direct, changed=changed)
+    else:
+        check(not ack, "unexpected ACK lanes")
     samples = []
     for left, right in rows(r"GLENDA:NATIVE_SEND a=([0-9,]+) b=([0-9,]+)"):
         a, b = (list(map(int, x.split(","))) for x in (left, right))
         check(
-            mode == "local"
+            mode in ("local", "checked")
             and all(len(x) == 4 and x[0] < n and x[1] in tids and x[2] < x[3] for x in (a, b)),
             "invalid submit interval",
         )

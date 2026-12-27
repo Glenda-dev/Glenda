@@ -325,6 +325,7 @@ impl Bank {
         self.owner.store(h, Relaxed);
         let src = self.records + from * PAGE;
         let dst = self.records + h * PAGE;
+        let mut change = None;
         {
             // SAFETY: Only the executing service's page is mutably borrowed.
             // The single-CPU caller is suspended and does not alias the callee.
@@ -339,6 +340,9 @@ impl Bank {
             p[21..31].copy_from_slice(&q[21..31]);
             if h == 13 && op == 191 {
                 p[500] = 0x31414e47;
+            }
+            if h == 8 {
+                change = super::threads::before_process(op, q[34]);
             }
             if h == 8 || h == 21 {
                 p[500] = 0x31414e47;
@@ -367,6 +371,9 @@ impl Bank {
             }
         }
         let result = service.invoke(op, dst);
+        if let Some(odd) = change {
+            super::threads::after_process(odd);
+        }
         // SAFETY: Distinct pages; only result and metadata words return.
         unsafe {
             ptr::copy_nonoverlapping((dst as *const u64).add(7), (src as *mut u64).add(7), 12);

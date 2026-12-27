@@ -343,3 +343,46 @@ for pre-admission fallbacks. Subtract handovers from local for direct returns.
 All these fields are zero in gate mode. Existing service counters include
 setup, waits, worker barrier traffic and teardown, so totals can vary even
 at identical application work. Raw results are in the external report.
+
+## Checked ACK and signal delivery
+
+```sh
+rustc --edition 2024 --test tests/native/quiet.rs -o /tmp/native-quiet
+/tmp/native-quiet
+python3 -B tests/native/ack.py --arch x86_64 --sdk "$SDK" --glenda "$GLENDA" --report /tmp/signal-ack
+python3 -B tests/native/ack.py --replay /tmp/signal-ack
+python3 -B tests/native/ack.py --probe contention --rounds 3 --sdk "$SDK" --glenda "$GLENDA" --report /tmp/ordinary-ack
+```
+
+Build the SDK with the Native musl `rt_sigpending` binding. The command
+accepts the other three ISA names and an existing `--image FILE`. A sweep
+boots one static Rootfs at 4, 2 and 8 CPUs. At each core count the launch
+order rotates through `checked`, `local` and `gate`. Three sweeps rotate the
+starting policy through all three possibilities. The default stays `gate`.
+
+Only `glenda.native.queue=checked` can skip the service visit after a fully
+drained ACK. A successful empty signal query on the ordinary delivery path
+publishes a slot, logical thread generation and service revision. A query
+first clears the target slot. Every other process operation opens an odd
+revision and closes it on return. This includes notifications from other
+providers, mask changes, signal return, retirement and transfer. Revision
+exhaustion disables the shortcut. The issuer checks before admission and
+after publishing its ACK. It cannot skip a signal continuation. An invalid
+or changed answer sends the committed receipt to service exactly once.
+The process service remains the only selector of pending signals.
+
+The caller records per-CPU drained ACKs, direct returns and proofs that
+changed after admission. The difference between drained and direct counts
+is the number of serialized local ACKs, including changed proofs. These
+figures exclude pre-admission fallbacks. The Rust tests exercise the actual
+publication code, including a forced two-thread invalidation interval.
+
+Each guest reuses one slot for eight logical TIDs. A worker checks an empty
+pending set, observes a blocked directed signal, unmasks it and receives
+twelve more signals while running. Each exits with another signal still
+blocked. Four jobs are cancelled and run cleanup. A stale TID must return
+ESRCH after reuse. The guest checks one handler invocation for each
+accepted unblocked pulse. Replay also checks the 104 signal delivery lines
+in generation order and rejects changes to slot identity, cancellation,
+ACK totals or policy. The companion contention sweep uses ordinary musl
+mutexes and condition variables with unchanged work and timing definitions.
