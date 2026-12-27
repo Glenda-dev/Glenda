@@ -295,12 +295,14 @@ impl<'f, 'a> Tree<'f, 'a> {
                 return Err("ambiguous PLIC controller");
             }
             self.controller = self.phandle(n)?;
-            self.hardware.plic = Some(plic::bind(
+            let (plic, contexts) = plic::bind(
                 self.source,
-                self.cpus[0],
+                self.cpus,
                 n,
                 range(n, path, self.bits)?,
-            )?);
+            )?;
+            self.hardware.plic = Some(plic);
+            self.hardware.contexts = contexts;
         } else if selected
             && (compatible("ns16550a") || compatible("ns16550") || compatible("arm,pl011"))
         {

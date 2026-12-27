@@ -146,11 +146,17 @@ pub(crate) struct Route {
     seq: u64,
 }
 pub(crate) fn install(hw: &Inventory, hart: u64) -> Result<Option<Route>> {
-    bind(hw, hart, 2, 4)
+    bind(hw, hart, 0, 2, 4)
 }
 
-fn bind(hw: &Inventory, hart: u64, slot: usize, device_id: u16) -> Result<Option<Route>> {
-    let (Some(p), Some(device)) = (hw.plic, hw.devices[slot]) else {
+fn bind(
+    hw: &Inventory,
+    hart: u64,
+    index: usize,
+    slot: usize,
+    device_id: u16,
+) -> Result<Option<Route>> {
+    let (Some(p), Some(device)) = (hw.controller(index, hart), hw.devices[slot]) else {
         return Ok(None);
     };
     if device.irq == 0 || device.transport != MMIO {
@@ -359,3 +365,6 @@ impl Route {
 
 #[path = "plic/volume.rs"]
 pub(crate) mod volume;
+
+#[path = "plic/owner.rs"]
+pub(crate) mod owner;

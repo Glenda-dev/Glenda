@@ -1,8 +1,8 @@
-//! Bind the boot hart's supervisor external context using the interrupt
+//! Bind each enabled hart's supervisor external context using the interrupt
 //! specifier order. Machine contexts occupy indices but are never mapped.
 use crate::Result;
 use fdt::{Fdt, node::FdtNode};
-use glenda_boot_options::hardware::{Plic, Region};
+use glenda_boot_options::hardware::{Plic, Region, contexts::Contexts};
 
 fn matches(n: FdtNode<'_, '_>, name: &str) -> bool {
     n.compatible().is_some_and(|l| l.all().any(|v| v == name))
@@ -18,7 +18,12 @@ fn cell(n: FdtNode<'_, '_>, key: &str) -> Result<u32> {
     ))
 }
 
-pub(super) fn bind(fdt: &Fdt<'_>, hart: u64, n: FdtNode<'_, '_>, r: Region) -> Result<Plic> {
+pub(super) fn bind(
+    fdt: &Fdt<'_>,
+    harts: &[u64],
+    n: FdtNode<'_, '_>,
+    r: Region,
+) -> Result<(Plic, Contexts)> {
     if n.property("interrupt-controller").is_none() || cell(n, "#interrupt-cells")? != 1 {
         return Err("invalid PLIC controller");
     }
@@ -31,13 +36,22 @@ pub(super) fn bind(fdt: &Fdt<'_>, hart: u64, n: FdtNode<'_, '_>, r: Region) -> R
         .find_node("/cpus")
         .filter(|n| enabled(*n))
         .ok_or("missing PLIC CPUs")?;
-    let mut target = None;
+    let hart = *harts
+        .first()
+        .filter(|_| harts.len() <= 256)
+        .ok_or("invalid PLIC CPU count")?;
+    let mut targets = [0u32; 256];
     for cpu in cpus.children().filter(|n| {
         enabled(*n) && n.property("device_type").and_then(|p| p.as_str()) == Some("cpu")
     }) {
-        if cpu.property("reg").and_then(|p| p.as_usize()) != Some(hart as usize) {
-            continue;
-        }
+        let hw = cpu
+            .property("reg")
+            .and_then(|p| p.as_usize())
+            .ok_or("PLIC hart ID")? as u64;
+        let index = harts
+            .iter()
+            .position(|&h| h == hw)
+            .ok_or("unknown PLIC hart")?;
         for intc in cpu
             .children()
             .filter(|n| enabled(*n) && matches(*n, "riscv,cpu-intc"))
@@ -46,14 +60,15 @@ pub(super) fn bind(fdt: &Fdt<'_>, hart: u64, n: FdtNode<'_, '_>, r: Region) -> R
             if intc.property("interrupt-controller").is_none()
                 || cell(intc, "#interrupt-cells")? != 1
                 || matches!(id, 0 | u32::MAX)
-                || target.replace(id).is_some()
+                || targets[index] != 0
+                || targets.contains(&id)
             {
-                return Err("invalid boot CPU interrupt controller");
+                return Err("invalid CPU interrupt controller");
             }
+            targets[index] = id;
         }
     }
-    let target = target.ok_or("no boot CPU interrupt controller")?;
-    for id in [phandle, target] {
+    for id in core::iter::once(phandle).chain(targets.iter().copied().filter(|&n| n != 0)) {
         if fdt
             .all_nodes()
             .filter(|n| cell(*n, "phandle") == Ok(id))
@@ -70,7 +85,7 @@ pub(super) fn bind(fdt: &Fdt<'_>, hart: u64, n: FdtNode<'_, '_>, r: Region) -> R
     if data.len() % 8 != 0 || data.len() > 15872 * 8 {
         return Err("invalid PLIC context size");
     }
-    let mut selected = None;
+    let mut contexts = Contexts::default();
     for (index, row) in data.chunks_exact(8).enumerate() {
         let id = u32::from_be_bytes(row[..4].try_into().unwrap());
         let cause = u32::from_be_bytes(row[4..].try_into().unwrap());
@@ -83,11 +98,22 @@ pub(super) fn bind(fdt: &Fdt<'_>, hart: u64, n: FdtNode<'_, '_>, r: Region) -> R
         {
             return Err("unsupported PLIC context");
         }
-        if id == target && cause == 9 && selected.replace(index as u64).is_some() {
-            return Err("duplicate PLIC supervisor context");
+        if cause == 9
+            && let Some(i) = targets[..harts.len()]
+                .iter()
+                .position(|&v| v == id && id != 0)
+        {
+            if contexts.0[i] != 0 || 0x200000 + (index as u64 + 1) * 4096 > r.bytes {
+                return Err("invalid or duplicate supervisor PLIC context");
+            }
+            contexts.0[i] = (index + 1) as u16;
         }
     }
-    let i = selected.ok_or("missing PLIC supervisor context")?;
+    let i = u64::from(
+        contexts.0[0]
+            .checked_sub(1)
+            .ok_or("missing PLIC supervisor context")?,
+    );
     let part = |offset: u64, bytes: u64| -> Result<Region> {
         if r.pa % 4096 != 0 || offset + bytes > r.bytes {
             return Err("truncated PLIC registers");
@@ -98,11 +124,14 @@ pub(super) fn bind(fdt: &Fdt<'_>, hart: u64, n: FdtNode<'_, '_>, r: Region) -> R
             bytes,
         })
     };
-    Ok(Plic {
-        priority: part(0, 4096)?,
-        enable: part(0x2000 + i * 128, 128)?,
-        context: part(0x200000 + i * 4096, 8)?,
-        ndev,
-        hart,
-    })
+    Ok((
+        Plic {
+            priority: part(0, 4096)?,
+            enable: part(0x2000 + i * 128, 128)?,
+            context: part(0x200000 + i * 4096, 8)?,
+            ndev,
+            hart,
+        },
+        contexts,
+    ))
 }

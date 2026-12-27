@@ -1,5 +1,5 @@
 //! Exclusive initialization interval. The PLIC is *not* in the resident
-//! service address space. Only the original boot hart visits the supervisor
+//! service address space. Only the selected hart visits its temporary IRQ
 //! root; the CPU stack and kernel text are identical under both roots.
 use super::{Result, Route, bind, read};
 use crate::machine;
@@ -22,6 +22,7 @@ pub(crate) struct Reader {
 
 pub(crate) fn run(
     supervisor: u64,
+    index: usize,
     hart: u64,
     hz: u64,
     work: impl FnOnce(&mut Reader) -> Result<()>,
@@ -34,7 +35,7 @@ pub(crate) fn run(
         return Err("root IRQ owner");
     }
     machine::activate(supervisor, 0);
-    let binding = bind(crate::hardware::inventory(), hart, 0, 2);
+    let binding = bind(crate::hardware::inventory(), hart, index, 0, 2);
     machine::activate(resident, 0);
     let route = binding?.ok_or("root IRQ unavailable")?;
     let mut reader = Reader {

@@ -83,6 +83,14 @@ pub(crate) fn map(
         }
     }
     inventory.encode(nonce, dest)?;
+    // Dedicated, non-delegable pages. Contexts are sparse; mapping an
+    // enclosing range would also expose machine-mode claim registers.
+    for view in inventory.extra_context_pages() {
+        if view.pa + PAGE > 1 << bits || pages.iter().any(|p| p.pa <= view.pa && view.pa < p.pa + p.bytes) {
+            return Err("overlapping PLIC page");
+        }
+        add(Region::new(view.pa, view.va, PAGE, MMIO, READ | WRITE))?;
+    }
     for p in pages {
         debug_assert_eq!(p.va % PAGE, 0);
         add(p)?;

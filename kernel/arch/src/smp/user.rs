@@ -70,7 +70,10 @@ pub(super) fn serve(index: usize, layout: &Layout) {
         #[cfg(target_arch = "aarch64")]
         super::arm::idle();
         #[cfg(target_arch = "riscv64")]
-        super::rv::idle(machine::ticks() + hz / 200).unwrap_or_else(|e| fail(e));
+        {
+            machine::plic::owner::serve(index, &layout.boot, layout.root);
+            super::rv::idle(machine::ticks() + hz / 200).unwrap_or_else(|e| fail(e));
+        }
         #[cfg(target_arch = "loongarch64")]
         super::la::idle(layout).unwrap_or_else(|e| fail(e));
         #[cfg(target_arch = "x86_64")]

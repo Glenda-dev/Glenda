@@ -197,6 +197,26 @@ fn supervisor_context_uses_interrupts_extended_index() {
         })
     };
     let p = parse(rv).unwrap();
+    // The order of CPUs in the DT need not match the logical CPU list or
+    // the order of their interrupt contexts. Cause 11 is machine-only.
+    let multi = rv.replace("cpu@11 {", r#"
+        cpu@2b {
+            device_type="cpu"; reg=<43>;
+            other: interrupt-controller { compatible="riscv,cpu-intc"; interrupt-controller; #interrupt-cells=<1>; };
+        };
+        cpu@11 {"#).replace("&cpu_irq 11 &cpu_irq 9", "&other 11 &cpu_irq 11 &other 9 &cpu_irq 9");
+    let topology = parse(&multi).unwrap();
+    assert_eq!(&topology.cpus[..], &[17, 43]);
+    let map = topology.hardware;
+    assert_eq!(&map.contexts.0[..2], &[4, 3]);
+    let extra = map.controller(1, 43).unwrap();
+    assert_eq!((extra.enable.pa, extra.context.pa), (0x70102100, 0x70302000));
+    assert_eq!(map.extra_context_pages().count(), 1);
+    assert!(map.controller(2, 43).is_none());
+    assert!(parse(&multi.replace("&other 11", "&other 9")).is_err());
+    let missing = parse(&multi.replace("&other 9", "&other 0xffffffff")).unwrap();
+    assert!(missing.hardware.controller(1, 43).is_none());
+    assert_eq!(missing.hardware.extra_context_pages().count(), 0);
     assert_eq!(p.clock_hz, 24_000_000);
     let irq = p.hardware.plic.unwrap();
     assert_eq!(

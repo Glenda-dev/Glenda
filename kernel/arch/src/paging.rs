@@ -108,6 +108,12 @@ impl Tables {
                 tables.map(tables.root, va, r.pa, r.bytes, 3, 0)?;
                 tables.mapped += r.bytes;
             } else if r.va >= machine::DIRECT && !matches!(r.kind, BOOT_DATA | BOOT_TABLES) {
+                #[cfg(target_arch = "riscv64")]
+                if crate::hardware::controller_page(r)? {
+                    // Non-boot supervisor contexts are installed only in
+                    // the temporary root of their admitted IRQ owner.
+                    continue;
+                }
                 if r.va == UART && r.pa == crate::hardware::console_page() && r.attr == 2 && r.flags & 7 == 3 {
                     has_uart = true;
                 }

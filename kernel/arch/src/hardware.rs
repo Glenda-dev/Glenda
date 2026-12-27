@@ -55,7 +55,10 @@ pub fn initialize(boot: &BootInfo<'_>, base: u64, bytes: u64) -> Result<()> {
     {
         return Err("wrong interrupt controller owner");
     }
-    for r in inv.regions() {
+    if inv.contexts.0[boot.cpu_count() as usize..].iter().any(|&v| v != 0) {
+        return Err("context outside CPU topology");
+    }
+    for r in inv.regions().chain(inv.extra_context_pages()) {
         let flags = if r == inv.rtc { 1 } else { 3 };
         if !boot.memory().any(|m| {
             m.kind == MMIO
@@ -246,4 +249,18 @@ pub fn report(boot: &BootInfo<'_>) {
             ));
         }
     }
+}
+
+#[cfg(target_arch = "riscv64")]
+pub(crate) fn controller_page(m: Memory) -> Result<bool> {
+    use glenda_boot_options::hardware::{LIMIT, contexts::END};
+    if m.va >= END || m.va.checked_add(m.bytes).is_some_and(|v| v <= LIMIT) {
+        return Ok(false);
+    }
+    if m.kind != MMIO || m.flags != 3 || m.attr != 2 || m.bytes != PAGE
+        || !inventory().extra_context_pages().any(|r| r.pa == m.pa && r.va == m.va)
+    {
+        return Err("overlap with private PLIC aperture");
+    }
+    Ok(true)
 }

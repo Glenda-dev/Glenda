@@ -3,6 +3,7 @@
 //! only the resources retained by this boot. They confer no user authority.
 
 use crate::PAGE;
+pub mod contexts;
 
 pub const MMIO: u8 = 1;
 pub const PCI: u8 = 2;
@@ -78,6 +79,7 @@ pub struct Inventory {
     pub cmos: bool,
     pub epoch_ns: u64,
     pub plic: Option<Plic>,
+    pub contexts: contexts::Contexts,
     pub console: Console,
     pub rtc_kind: u8,
     pub rtc: Region,
@@ -235,6 +237,7 @@ impl Inventory {
         {
             return Err("invalid PM1a control port");
         }
+        self.check_contexts()?;
         if let Some(p) = self.plic {
             if !(1..=1023).contains(&p.ndev)
                 || p.priority.bytes != 4096
@@ -367,6 +370,12 @@ impl Inventory {
         for v in [self.sleep.pa, self.sleep.va, self.sleep.bytes] {
             put(v);
         }
+        if self.contexts.0[0] != 0 {
+            put(contexts::VERSION);
+            for group in self.contexts.0.chunks_exact(4) {
+                put(group.iter().rev().fold(0, |v, &x| v << 16 | u64::from(x)));
+            }
+        }
         Ok(())
     }
 
@@ -475,6 +484,22 @@ impl Inventory {
             va: get(),
             bytes: get(),
         };
+        match get() {
+            // Old loader. Only the verified bootstrap view is available.
+            0 => (),
+            contexts::VERSION => {
+                for group in inv.contexts.0.chunks_exact_mut(4) {
+                    let v = get();
+                    for (i, id) in group.iter_mut().enumerate() {
+                        *id = (v >> (i * 16)) as u16;
+                    }
+                }
+                if inv.contexts.0[0] == 0 {
+                    return Err("empty PLIC context extension");
+                }
+            }
+            _ => return Err("unsupported GHW1 extension"),
+        }
         if words.any(|v| v != [0; 8]) {
             return Err("GHW1 reserved tail");
         }

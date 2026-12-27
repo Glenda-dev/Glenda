@@ -425,7 +425,8 @@ pub fn run(
         }
         crate::startup::fabric::resident(boot, controls, layout.end(), base + bytes, &mut tables)?;
     }
-    let irq_owner = (machine::root(), boot.boot_cpu());
+    #[cfg(target_arch = "riscv64")]
+    let _irq_cleanup = machine::plic::owner::prepare(boot, &mut tables);
     let host = publish(
         tables,
         layout,
@@ -501,8 +502,10 @@ pub fn run(
         if remote::begin(host)? {
             return Ok(());
         }
-        host.session(epoch, &mut persona, irq_owner)
+        host.session(epoch, &mut persona)
     })();
+    #[cfg(target_arch = "riscv64")]
+    machine::plic::owner::discard();
     // Attempt independent shutdown steps even if another device is stuck.
     // A rejected drain keeps the arena pinned and management charged.
     let timer = if persona && outcome.is_err() {
@@ -710,7 +713,7 @@ impl Host {
         Ok(())
     }
 
-    fn session(&self, epoch: u64, persona: &mut bool, _owner: (u64, u64)) -> Result<(), &'static str> {
+    fn session(&self, epoch: u64, persona: &mut bool) -> Result<(), &'static str> {
         let mut choice = None;
         let mut interrupt = false;
         for word in options().text.split_ascii_whitespace() {
@@ -728,13 +731,14 @@ impl Host {
             }
         }
         let requested = choice.unwrap_or(1);
+        if !interrupt
+            && options().text.split_ascii_whitespace().any(|w| w.starts_with("glenda.blk.cpu="))
+        {
+            return Err("root CPU without IRQ");
+        }
         if interrupt {
             #[cfg(target_arch = "riscv64")]
-            machine::plic::volume::run(_owner.0, _owner.1, self.scale.hz(), |reader| {
-                self.preload(requested, |off| {
-                    reader.read(requested, |tag| self.block_call(4, off, tag))
-                })
-            })?;
+            machine::plic::owner::start(requested)?;
             #[cfg(not(target_arch = "riscv64"))]
             return Err("root IRQ unavailable");
         } else {
@@ -1472,4 +1476,15 @@ extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
         }
     }
     host.call(h, op, [a, b, c, d]) as u64
+}
+
+#[cfg(target_arch = "riscv64")]
+pub(crate) fn irq_preload(
+    requested: u64,
+    reader: &mut machine::plic::volume::Reader,
+) -> Result<(), &'static str> {
+    let host = HOST.get().ok_or("unpublished volume owner")?;
+    host.preload(requested, |off| {
+        reader.read(requested, |tag| host.block_call(4, off, tag))
+    })
 }
