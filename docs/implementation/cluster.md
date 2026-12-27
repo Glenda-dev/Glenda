@@ -37,4 +37,4 @@
 
 ## 开放项
 
-目前实际执行的是预先声明的迁移点和对象组合。任意多进程共享映射、所有等待协议的所有竞态排列、任意受阻 IPC 的实际业务恢复、所有参与者一次性撤离及故障转移，还需分别验证。C 失效和 TCP 协议栈迁移不在本演练结论中。QEMU TCG 与虚拟 RNIC 无法给出真机 DMA 隔离、缓存一致性或生产时延结论。Portal 和 CONTROL 的宿主微基准见[传输](portal-performance.md)及[授权分支](resource-performance.md)。
+目前实际执行的是预先声明的迁移点和对象组合。任意多进程共享映射、所有等待协议的所有竞态排列、任意受阻 IPC 的实际业务恢复、所有参与者一次性撤离及故障转移，还需分别验证。C 失效和 TCP 协议栈迁移不在本演练结论中。QEMU TCG 与虚拟 RNIC 无法给出真机 DMA 隔离、缓存一致性或生产时延结论。宿主服务对照见[线程迁移](movement-performance.md)、[传输](portal-performance.md)和[授权分支](resource-performance.md)。

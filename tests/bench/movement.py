@@ -9,6 +9,7 @@ from math import ceil
 import os
 from pathlib import Path
 import platform
+import re
 import subprocess
 import tempfile
 
@@ -17,6 +18,7 @@ from paired import output
 PACKAGE = Path("services/management/control/migration")
 CASES = tuple(product(("first", "reuse", "private"), (1, 100000), (0, 1)))
 VALUES = ("TotalNS", "StopToReleaseNS", "LastLookupNS", "Commands", "CommandBytes")
+FIELDS = {"Round", "Mode", "Handles", "Waits", "Copied", "Maps", "RecordBytes", *VALUES}
 
 
 def build(folder, ref, variant, fix=None):
@@ -77,6 +79,8 @@ def read_samples(raw, rounds):
     samples = defaultdict(list)
     for line in raw.splitlines():
         r = json.loads(line)
+        if not isinstance(r, dict) or set(r) != FIELDS:
+            raise ValueError("unexpected measurement fields")
         kind, count, waits = key = (r["Mode"], r["Handles"], r["Waits"])
         if key not in CASES or r["Round"] != len(samples[key]) or any(
                 type(v) is not int or v < 0 for k, v in r.items() if k != "Mode"):
@@ -97,10 +101,22 @@ def read_samples(raw, rounds):
 def replay(folder):
     meta = json.loads((folder / "inputs.json").read_bytes())
     old, new = [meta["inputs"][v] for v in ("old", "new")]
-    if old["fixture"] != new["fixture"] or meta["pairs"] < 2 or meta["pairs"] % 2 or meta["rounds"] < 1:
+    if (old["fixture"] != new["fixture"] or type(meta["pairs"]) is not int
+            or meta["pairs"] < 2 or meta["pairs"] % 2 or type(meta["rounds"]) is not int
+            or not 1 <= meta["rounds"] <= 10000 or len(meta["cpus"]) != 4
+            or len(set(meta["cpus"])) != 4 or any(type(n) is not int or n < 0 for n in meta["cpus"])):
         raise ValueError("unpaired measurements")
+    if (new.get("applied_fix") is not None or
+            old.get("applied_fix") is not None and not re.fullmatch("[0-9a-f]{40}", old["applied_fix"])):
+        raise ValueError("invalid comparison patch")
     result = dict(**meta, samples_per_case=meta["rounds"]*meta["pairs"], receipts={}, rows=[])
+    medians = defaultdict(list)
     for variant in ("old", "new"):
+        version = meta["inputs"][variant]
+        if (not re.fullmatch("[0-9a-f]{40}", version["revision"])
+                or not re.fullmatch("[0-9a-f]{64}", version["fixture"])
+                or sha256((folder / variant).read_bytes()).hexdigest() != version["executable"]):
+            raise ValueError("changed benchmark executable or invalid source identity")
         rows = defaultdict(list)
         for pair in range(meta["pairs"]):
             name = f"{pair}-{variant}"
@@ -110,12 +126,20 @@ def replay(folder):
             result["receipts"][name] = sha256(raw).hexdigest()
             for key, samples in read_samples(raw, meta["rounds"]).items():
                 rows[key].extend(samples)
+                medians[variant, key].append(quantiles(r["StopToReleaseNS"] for r in samples)["p50"])
         for mode, handles, waits in CASES:
             trials = rows[mode, handles, waits]
             first = trials[0]
             result["rows"].append(dict(variant=variant, mode=mode, handles=handles, waits=waits,
                 copied=first["Copied"], maps=first["Maps"], records=first["RecordBytes"],
                 **{k: quantiles(t[k] for t in trials) for k in VALUES}))
+    result["paired_stop_to_release"] = []
+    for key in CASES:
+        before, after = medians["old", key], medians["new", key]
+        mode, handles, waits = key
+        result["paired_stop_to_release"].append(dict(mode=mode, handles=handles, waits=waits,
+            old_p50_ns=before, new_p50_ns=after,
+            faster=sum(y < x for x, y in zip(before, after, strict=True))))
     return result
 
 

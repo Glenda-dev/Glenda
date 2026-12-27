@@ -1,0 +1,1057 @@
+{
+  "pairs": 8,
+  "rounds": 16,
+  "cpus": [
+    16,
+    17,
+    18,
+    19
+  ],
+  "platform": "Linux-7.0.14-15-pve-x86_64-with-glibc2.44",
+  "go": "go version go1.27.5-X:nodwarf5 linux/amd64",
+  "inputs": {
+    "old": {
+      "revision": "c0609d83a7721a39790e5cf516f78fbfdc827130",
+      "applied_fix": "fecab5cf893344820ba31216dd354481ddc3e4f6",
+      "fixture": "7b7435205392ef19fc9d04c1ba59b302509e45b7895cd08d940a3a3f22a5c920",
+      "executable": "2b1758fbd4f3c52b04bc78b41858865266dbcfd3702cb63c862cffccdb4a2147"
+    },
+    "new": {
+      "revision": "fecab5cf893344820ba31216dd354481ddc3e4f6",
+      "applied_fix": null,
+      "fixture": "7b7435205392ef19fc9d04c1ba59b302509e45b7895cd08d940a3a3f22a5c920",
+      "executable": "c7e38de7da083328d26102da231bec012b8cd5e0e434dc30be6e6cfc4486c05b"
+    }
+  },
+  "samples_per_case": 128,
+  "receipts": {
+    "0-old": "85e5497069ce7a6c4517c76d192a54be4bbf9366833af80be2f3c0fd6080c04e",
+    "1-old": "538f80882bda57492c6088b5bfa4a6b92e9332a5c7114028a492457a30081e6c",
+    "2-old": "b4b051277aa88bd25696ef709a8de237fabe269db004f1dc2437fc0b3aa4aea1",
+    "3-old": "a848572908ac43365910999b3d1dbe60f62728de782c2b9f3ead0f47e64ea577",
+    "4-old": "f899ca1719d05d23481a1ae614742d6ba42d8d052706c963ead2b83d681d1905",
+    "5-old": "c819885519e37c81f5f0ed18d495e207535198167ce14942a0289d87a972e922",
+    "6-old": "ba7fcc6246fdaf63bc0621d1f336b07b50d8bdcfb71de5a4f7b8f1a7e141fff5",
+    "7-old": "a328357357aee493a2f709f27772bcbddc690b2f37661599f196ff6975d01242",
+    "0-new": "6be5d6d7a519d60e8bab40b3ba324833bb2bdf954a3a9e7816445f930238c5c3",
+    "1-new": "fbfa1e88da8808782682fbd4845f999fc1b04b6a1d437de04c10f216a6d6478f",
+    "2-new": "f5d278f7df9f7b65f1daf7323bc07ab71d4a070db4cfecf9ba84ca12b21ae265",
+    "3-new": "a151d520d706292b19e1a933da50934413acac166df2997a7238cf2c4473cb34",
+    "4-new": "be2d845d908f76e9475c803e26eff19e87baaf493d925a373cfae235f7c577da",
+    "5-new": "c5abad3e8a3573944a7cc372b234f4702e8f60f90cbf1c638309daa6dd5bf323",
+    "6-new": "2d8900a8f0b204409f60f651374830427a250eb02a2029681bb254f99bbbc33d",
+    "7-new": "1e6dbc26b96ca9517c5b67485235c8672ce4eb64b7517211e067ac94fa2f2978"
+  },
+  "rows": [
+    {
+      "variant": "old",
+      "mode": "first",
+      "handles": 1,
+      "waits": 0,
+      "copied": 0,
+      "maps": 3,
+      "records": 1464,
+      "TotalNS": {
+        "p50": 23100385,
+        "p99": 36917978
+      },
+      "StopToReleaseNS": {
+        "p50": 20904607,
+        "p99": 36705367
+      },
+      "LastLookupNS": {
+        "p50": 1349,
+        "p99": 2769
+      },
+      "Commands": {
+        "p50": 15,
+        "p99": 17
+      },
+      "CommandBytes": {
+        "p50": 2004,
+        "p99": 2240
+      }
+    },
+    {
+      "variant": "old",
+      "mode": "first",
+      "handles": 1,
+      "waits": 1,
+      "copied": 0,
+      "maps": 3,
+      "records": 1464,
+      "TotalNS": {
+        "p50": 23133092,
+        "p99": 36740416
+      },
+      "StopToReleaseNS": {
+        "p50": 20858203,
+        "p99": 31988341
+      },
+      "LastLookupNS": {
+        "p50": 1228,
+        "p99": 2378
+      },
+      "Commands": {
+        "p50": 15,
+        "p99": 17
+      },
+      "CommandBytes": {
+        "p50": 2004,
+        "p99": 2240
+      }
+    },
+    {
+      "variant": "old",
+      "mode": "first",
+      "handles": 100000,
+      "waits": 0,
+      "copied": 0,
+      "maps": 3,
+      "records": 1464,
+      "TotalNS": {
+        "p50": 23083223,
+        "p99": 37277772
+      },
+      "StopToReleaseNS": {
+        "p50": 20843463,
+        "p99": 36238338
+      },
+      "LastLookupNS": {
+        "p50": 2057,
+        "p99": 3716
+      },
+      "Commands": {
+        "p50": 15,
+        "p99": 17
+      },
+      "CommandBytes": {
+        "p50": 2004,
+        "p99": 2280
+      }
+    },
+    {
+      "variant": "old",
+      "mode": "first",
+      "handles": 100000,
+      "waits": 1,
+      "copied": 0,
+      "maps": 3,
+      "records": 1464,
+      "TotalNS": {
+        "p50": 23200546,
+        "p99": 42316385
+      },
+      "StopToReleaseNS": {
+        "p50": 20939879,
+        "p99": 37804575
+      },
+      "LastLookupNS": {
+        "p50": 2001,
+        "p99": 14185
+      },
+      "Commands": {
+        "p50": 15,
+        "p99": 18
+      },
+      "CommandBytes": {
+        "p50": 2004,
+        "p99": 2380
+      }
+    },
+    {
+      "variant": "old",
+      "mode": "reuse",
+      "handles": 1,
+      "waits": 0,
+      "copied": 0,
+      "maps": 0,
+      "records": 1056,
+      "TotalNS": {
+        "p50": 16897081,
+        "p99": 31854464
+      },
+      "StopToReleaseNS": {
+        "p50": 15580896,
+        "p99": 25890033
+      },
+      "LastLookupNS": {
+        "p50": 1359,
+        "p99": 2449
+      },
+      "Commands": {
+        "p50": 9,
+        "p99": 12
+      },
+      "CommandBytes": {
+        "p50": 1140,
+        "p99": 1556
+      }
+    },
+    {
+      "variant": "old",
+      "mode": "reuse",
+      "handles": 1,
+      "waits": 1,
+      "copied": 0,
+      "maps": 0,
+      "records": 1056,
+      "TotalNS": {
+        "p50": 16882078,
+        "p99": 31180411
+      },
+      "StopToReleaseNS": {
+        "p50": 15597090,
+        "p99": 26581712
+      },
+      "LastLookupNS": {
+        "p50": 1197,
+        "p99": 2392
+      },
+      "Commands": {
+        "p50": 9,
+        "p99": 12
+      },
+      "CommandBytes": {
+        "p50": 1140,
+        "p99": 1472
+      }
+    },
+    {
+      "variant": "old",
+      "mode": "reuse",
+      "handles": 100000,
+      "waits": 0,
+      "copied": 0,
+      "maps": 0,
+      "records": 1056,
+      "TotalNS": {
+        "p50": 16896683,
+        "p99": 26571202
+      },
+      "StopToReleaseNS": {
+        "p50": 15582718,
+        "p99": 25897587
+      },
+      "LastLookupNS": {
+        "p50": 2159,
+        "p99": 3598
+      },
+      "Commands": {
+        "p50": 9,
+        "p99": 11
+      },
+      "CommandBytes": {
+        "p50": 1140,
+        "p99": 1376
+      }
+    },
+    {
+      "variant": "old",
+      "mode": "reuse",
+      "handles": 100000,
+      "waits": 1,
+      "copied": 0,
+      "maps": 0,
+      "records": 1056,
+      "TotalNS": {
+        "p50": 16975339,
+        "p99": 31145251
+      },
+      "StopToReleaseNS": {
+        "p50": 15627105,
+        "p99": 26864775
+      },
+      "LastLookupNS": {
+        "p50": 1909,
+        "p99": 15215
+      },
+      "Commands": {
+        "p50": 9,
+        "p99": 12
+      },
+      "CommandBytes": {
+        "p50": 1140,
+        "p99": 1516
+      }
+    },
+    {
+      "variant": "old",
+      "mode": "private",
+      "handles": 1,
+      "waits": 0,
+      "copied": 19136512,
+      "maps": 3,
+      "records": 19146184,
+      "TotalNS": {
+        "p50": 805355354,
+        "p99": 920151279
+      },
+      "StopToReleaseNS": {
+        "p50": 802816334,
+        "p99": 919880122
+      },
+      "LastLookupNS": {
+        "p50": 1396,
+        "p99": 3159
+      },
+      "Commands": {
+        "p50": 15,
+        "p99": 18
+      },
+      "CommandBytes": {
+        "p50": 2004,
+        "p99": 2420
+      }
+    },
+    {
+      "variant": "old",
+      "mode": "private",
+      "handles": 1,
+      "waits": 1,
+      "copied": 19136512,
+      "maps": 3,
+      "records": 19146184,
+      "TotalNS": {
+        "p50": 810407924,
+        "p99": 960352947
+      },
+      "StopToReleaseNS": {
+        "p50": 805993873,
+        "p99": 955967919
+      },
+      "LastLookupNS": {
+        "p50": 1248,
+        "p99": 4383
+      },
+      "Commands": {
+        "p50": 15,
+        "p99": 18
+      },
+      "CommandBytes": {
+        "p50": 2004,
+        "p99": 2336
+      }
+    },
+    {
+      "variant": "old",
+      "mode": "private",
+      "handles": 100000,
+      "waits": 0,
+      "copied": 19136512,
+      "maps": 3,
+      "records": 19146184,
+      "TotalNS": {
+        "p50": 803317850,
+        "p99": 949846831
+      },
+      "StopToReleaseNS": {
+        "p50": 800877649,
+        "p99": 946375190
+      },
+      "LastLookupNS": {
+        "p50": 2215,
+        "p99": 71934
+      },
+      "Commands": {
+        "p50": 15,
+        "p99": 17
+      },
+      "CommandBytes": {
+        "p50": 2004,
+        "p99": 2240
+      }
+    },
+    {
+      "variant": "old",
+      "mode": "private",
+      "handles": 100000,
+      "waits": 1,
+      "copied": 19136512,
+      "maps": 3,
+      "records": 19146184,
+      "TotalNS": {
+        "p50": 806028485,
+        "p99": 925608358
+      },
+      "StopToReleaseNS": {
+        "p50": 800573967,
+        "p99": 925367949
+      },
+      "LastLookupNS": {
+        "p50": 2060,
+        "p99": 37686
+      },
+      "Commands": {
+        "p50": 15,
+        "p99": 17
+      },
+      "CommandBytes": {
+        "p50": 2004,
+        "p99": 2324
+      }
+    },
+    {
+      "variant": "new",
+      "mode": "first",
+      "handles": 1,
+      "waits": 0,
+      "copied": 0,
+      "maps": 3,
+      "records": 1464,
+      "TotalNS": {
+        "p50": 3084363,
+        "p99": 7857380
+      },
+      "StopToReleaseNS": {
+        "p50": 2045652,
+        "p99": 4606280
+      },
+      "LastLookupNS": {
+        "p50": 1112,
+        "p99": 2056
+      },
+      "Commands": {
+        "p50": 15,
+        "p99": 16
+      },
+      "CommandBytes": {
+        "p50": 2004,
+        "p99": 2184
+      }
+    },
+    {
+      "variant": "new",
+      "mode": "first",
+      "handles": 1,
+      "waits": 1,
+      "copied": 0,
+      "maps": 3,
+      "records": 1464,
+      "TotalNS": {
+        "p50": 2474748,
+        "p99": 5904258
+      },
+      "StopToReleaseNS": {
+        "p50": 1991917,
+        "p99": 3229478
+      },
+      "LastLookupNS": {
+        "p50": 1113,
+        "p99": 5862
+      },
+      "Commands": {
+        "p50": 15,
+        "p99": 16
+      },
+      "CommandBytes": {
+        "p50": 2004,
+        "p99": 2184
+      }
+    },
+    {
+      "variant": "new",
+      "mode": "first",
+      "handles": 100000,
+      "waits": 0,
+      "copied": 0,
+      "maps": 3,
+      "records": 1464,
+      "TotalNS": {
+        "p50": 2460811,
+        "p99": 8194200
+      },
+      "StopToReleaseNS": {
+        "p50": 1671999,
+        "p99": 5731875
+      },
+      "LastLookupNS": {
+        "p50": 1937,
+        "p99": 18839
+      },
+      "Commands": {
+        "p50": 15,
+        "p99": 16
+      },
+      "CommandBytes": {
+        "p50": 2004,
+        "p99": 2184
+      }
+    },
+    {
+      "variant": "new",
+      "mode": "first",
+      "handles": 100000,
+      "waits": 1,
+      "copied": 0,
+      "maps": 3,
+      "records": 1464,
+      "TotalNS": {
+        "p50": 3208711,
+        "p99": 5084965
+      },
+      "StopToReleaseNS": {
+        "p50": 2044344,
+        "p99": 3420306
+      },
+      "LastLookupNS": {
+        "p50": 2022,
+        "p99": 3526
+      },
+      "Commands": {
+        "p50": 15,
+        "p99": 17
+      },
+      "CommandBytes": {
+        "p50": 2004,
+        "p99": 2284
+      }
+    },
+    {
+      "variant": "new",
+      "mode": "reuse",
+      "handles": 1,
+      "waits": 0,
+      "copied": 0,
+      "maps": 0,
+      "records": 1056,
+      "TotalNS": {
+        "p50": 2307352,
+        "p99": 3586032
+      },
+      "StopToReleaseNS": {
+        "p50": 1069694,
+        "p99": 2206661
+      },
+      "LastLookupNS": {
+        "p50": 1024,
+        "p99": 10049
+      },
+      "Commands": {
+        "p50": 9,
+        "p99": 10
+      },
+      "CommandBytes": {
+        "p50": 1140,
+        "p99": 1320
+      }
+    },
+    {
+      "variant": "new",
+      "mode": "reuse",
+      "handles": 1,
+      "waits": 1,
+      "copied": 0,
+      "maps": 0,
+      "records": 1056,
+      "TotalNS": {
+        "p50": 2330057,
+        "p99": 4629902
+      },
+      "StopToReleaseNS": {
+        "p50": 1074445,
+        "p99": 3209255
+      },
+      "LastLookupNS": {
+        "p50": 1025,
+        "p99": 8106
+      },
+      "Commands": {
+        "p50": 9,
+        "p99": 10
+      },
+      "CommandBytes": {
+        "p50": 1140,
+        "p99": 1364
+      }
+    },
+    {
+      "variant": "new",
+      "mode": "reuse",
+      "handles": 100000,
+      "waits": 0,
+      "copied": 0,
+      "maps": 0,
+      "records": 1056,
+      "TotalNS": {
+        "p50": 2314228,
+        "p99": 4036091
+      },
+      "StopToReleaseNS": {
+        "p50": 1070101,
+        "p99": 2171557
+      },
+      "LastLookupNS": {
+        "p50": 1711,
+        "p99": 3578
+      },
+      "Commands": {
+        "p50": 9,
+        "p99": 10
+      },
+      "CommandBytes": {
+        "p50": 1140,
+        "p99": 1320
+      }
+    },
+    {
+      "variant": "new",
+      "mode": "reuse",
+      "handles": 100000,
+      "waits": 1,
+      "copied": 0,
+      "maps": 0,
+      "records": 1056,
+      "TotalNS": {
+        "p50": 2318954,
+        "p99": 4180205
+      },
+      "StopToReleaseNS": {
+        "p50": 1079992,
+        "p99": 2304077
+      },
+      "LastLookupNS": {
+        "p50": 1750,
+        "p99": 3229
+      },
+      "Commands": {
+        "p50": 9,
+        "p99": 10
+      },
+      "CommandBytes": {
+        "p50": 1140,
+        "p99": 1320
+      }
+    },
+    {
+      "variant": "new",
+      "mode": "private",
+      "handles": 1,
+      "waits": 0,
+      "copied": 19136512,
+      "maps": 3,
+      "records": 19146184,
+      "TotalNS": {
+        "p50": 294562808,
+        "p99": 443974825
+      },
+      "StopToReleaseNS": {
+        "p50": 293655734,
+        "p99": 443595562
+      },
+      "LastLookupNS": {
+        "p50": 1283,
+        "p99": 2264
+      },
+      "Commands": {
+        "p50": 15,
+        "p99": 16
+      },
+      "CommandBytes": {
+        "p50": 2004,
+        "p99": 2184
+      }
+    },
+    {
+      "variant": "new",
+      "mode": "private",
+      "handles": 1,
+      "waits": 1,
+      "copied": 19136512,
+      "maps": 3,
+      "records": 19146184,
+      "TotalNS": {
+        "p50": 291379379,
+        "p99": 396082712
+      },
+      "StopToReleaseNS": {
+        "p50": 288862720,
+        "p99": 394710299
+      },
+      "LastLookupNS": {
+        "p50": 1200,
+        "p99": 2177
+      },
+      "Commands": {
+        "p50": 15,
+        "p99": 16
+      },
+      "CommandBytes": {
+        "p50": 2004,
+        "p99": 2184
+      }
+    },
+    {
+      "variant": "new",
+      "mode": "private",
+      "handles": 100000,
+      "waits": 0,
+      "copied": 19136512,
+      "maps": 3,
+      "records": 19146184,
+      "TotalNS": {
+        "p50": 296181544,
+        "p99": 394000340
+      },
+      "StopToReleaseNS": {
+        "p50": 294838355,
+        "p99": 393748533
+      },
+      "LastLookupNS": {
+        "p50": 2403,
+        "p99": 62476
+      },
+      "Commands": {
+        "p50": 15,
+        "p99": 16
+      },
+      "CommandBytes": {
+        "p50": 2004,
+        "p99": 2184
+      }
+    },
+    {
+      "variant": "new",
+      "mode": "private",
+      "handles": 100000,
+      "waits": 1,
+      "copied": 19136512,
+      "maps": 3,
+      "records": 19146184,
+      "TotalNS": {
+        "p50": 297897370,
+        "p99": 403704052
+      },
+      "StopToReleaseNS": {
+        "p50": 296558981,
+        "p99": 402355849
+      },
+      "LastLookupNS": {
+        "p50": 2255,
+        "p99": 55252
+      },
+      "Commands": {
+        "p50": 15,
+        "p99": 16
+      },
+      "CommandBytes": {
+        "p50": 2004,
+        "p99": 2184
+      }
+    }
+  ],
+  "paired_stop_to_release": [
+    {
+      "mode": "first",
+      "handles": 1,
+      "waits": 0,
+      "old_p50_ns": [
+        20755128,
+        21160553,
+        20768746,
+        20751845,
+        20794038,
+        20780261,
+        20873753,
+        21617540
+      ],
+      "new_p50_ns": [
+        2080868,
+        2040385,
+        1790265,
+        1038755,
+        1658252,
+        1516641,
+        2149565,
+        2046170
+      ],
+      "faster": 8
+    },
+    {
+      "mode": "first",
+      "handles": 1,
+      "waits": 1,
+      "old_p50_ns": [
+        20800973,
+        21058052,
+        20755696,
+        20788265,
+        20788546,
+        20814806,
+        20981148,
+        20990672
+      ],
+      "new_p50_ns": [
+        1180899,
+        2096793,
+        1537496,
+        1053524,
+        2054741,
+        2075377,
+        2047970,
+        1991917
+      ],
+      "faster": 8
+    },
+    {
+      "mode": "first",
+      "handles": 100000,
+      "waits": 0,
+      "old_p50_ns": [
+        20826783,
+        20882630,
+        20738534,
+        20811745,
+        20794737,
+        21094299,
+        20790064,
+        20888698
+      ],
+      "new_p50_ns": [
+        1647517,
+        1856365,
+        1118351,
+        1064543,
+        1716903,
+        1675433,
+        2255861,
+        1671999
+      ],
+      "faster": 8
+    },
+    {
+      "mode": "first",
+      "handles": 100000,
+      "waits": 1,
+      "old_p50_ns": [
+        20719678,
+        21567397,
+        20736338,
+        20889659,
+        21089730,
+        21178890,
+        20794914,
+        20897972
+      ],
+      "new_p50_ns": [
+        1202071,
+        2095183,
+        2115287,
+        1074758,
+        1069535,
+        2044344,
+        2048925,
+        2084105
+      ],
+      "faster": 8
+    },
+    {
+      "mode": "reuse",
+      "handles": 1,
+      "waits": 0,
+      "old_p50_ns": [
+        15550204,
+        15617654,
+        15571639,
+        15502678,
+        15516435,
+        15580896,
+        15525315,
+        17424307
+      ],
+      "new_p50_ns": [
+        1066464,
+        1091932,
+        1051750,
+        1058558,
+        1074749,
+        1125162,
+        1030409,
+        1052097
+      ],
+      "faster": 8
+    },
+    {
+      "mode": "reuse",
+      "handles": 1,
+      "waits": 1,
+      "old_p50_ns": [
+        15490091,
+        15820865,
+        15625013,
+        15540751,
+        15546910,
+        15543419,
+        15789010,
+        15644694
+      ],
+      "new_p50_ns": [
+        1063478,
+        1080882,
+        1059878,
+        1053045,
+        1074689,
+        1072421,
+        1112060,
+        1049582
+      ],
+      "faster": 8
+    },
+    {
+      "mode": "reuse",
+      "handles": 100000,
+      "waits": 0,
+      "old_p50_ns": [
+        15536910,
+        16580035,
+        15540991,
+        15539065,
+        15521384,
+        15543078,
+        15556212,
+        15748420
+      ],
+      "new_p50_ns": [
+        1071716,
+        1028460,
+        1073114,
+        1052642,
+        1060892,
+        1056657,
+        1186563,
+        1061536
+      ],
+      "faster": 8
+    },
+    {
+      "mode": "reuse",
+      "handles": 100000,
+      "waits": 1,
+      "old_p50_ns": [
+        15515890,
+        16023439,
+        15595202,
+        15540758,
+        15510262,
+        15579763,
+        15579919,
+        15929720
+      ],
+      "new_p50_ns": [
+        1050869,
+        1114653,
+        1086442,
+        1060191,
+        1064963,
+        1105630,
+        1093805,
+        1057494
+      ],
+      "faster": 8
+    },
+    {
+      "mode": "private",
+      "handles": 1,
+      "waits": 0,
+      "old_p50_ns": [
+        797660234,
+        825487417,
+        799303146,
+        777787181,
+        775509098,
+        812843016,
+        812283863,
+        808853060
+      ],
+      "new_p50_ns": [
+        261909089,
+        294262714,
+        264475177,
+        259326855,
+        284442575,
+        324939083,
+        323077206,
+        325501864
+      ],
+      "faster": 8
+    },
+    {
+      "mode": "private",
+      "handles": 1,
+      "waits": 1,
+      "old_p50_ns": [
+        812457737,
+        801480856,
+        782123163,
+        794339536,
+        799323334,
+        806500833,
+        809640685,
+        809915730
+      ],
+      "new_p50_ns": [
+        261527365,
+        290082932,
+        270417022,
+        270442356,
+        277847371,
+        317331175,
+        309056597,
+        304421932
+      ],
+      "faster": 8
+    },
+    {
+      "mode": "private",
+      "handles": 100000,
+      "waits": 0,
+      "old_p50_ns": [
+        789127355,
+        800877649,
+        790259012,
+        801308144,
+        801452050,
+        789710303,
+        796250569,
+        802180236
+      ],
+      "new_p50_ns": [
+        270253479,
+        300975367,
+        276373377,
+        264202490,
+        279698377,
+        322718305,
+        325774089,
+        303401587
+      ],
+      "faster": 8
+    },
+    {
+      "mode": "private",
+      "handles": 100000,
+      "waits": 1,
+      "old_p50_ns": [
+        796984718,
+        833884006,
+        799611005,
+        779831076,
+        794669240,
+        804796863,
+        799417278,
+        819416776
+      ],
+      "new_p50_ns": [
+        253038510,
+        312319288,
+        276623624,
+        249158078,
+        297594414,
+        311868450,
+        305339746,
+        303612186
+      ],
+      "faster": 8
+    }
+  ]
+}
