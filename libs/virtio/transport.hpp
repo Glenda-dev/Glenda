@@ -59,7 +59,7 @@ public:
   // mapping. The driver selects supported features from the offered mask.
   template <uint16_t N, class Select>
   StartResult start(size_t span, uint64_t base, bool translated, Select select,
-                    uint64_t &accepted, uint64_t &sectors) {
+                    uint64_t &accepted, uint64_t &sectors, uint16_t *chosen = nullptr) {
     using Ring = Split<N>;
     if (running)
       return StartResult::busy;
@@ -88,9 +88,16 @@ public:
     if (!advance(11))
       return fail(StartResult::featuresRejected);
     io.write32(0x30, 0);
-    if (io.read32(0x44) || io.read32(0x34) < N)
+    // Only a client using the negotiated modulus can opt into a smaller
+    // ring. Addresses stay disjoint in the preallocated maximum layout.
+    const uint32_t maximum = io.read32(0x34);
+    uint16_t size = N;
+    if (chosen)
+      while (size > 4 && size > maximum)
+        size >>= 1;
+    if (io.read32(0x44) || maximum < size)
       return fail(StartResult::queueUnavailable);
-    io.write32(0x38, N);
+    io.write32(0x38, size);
     pair(0x80, base + offsetof(Ring, desc));
     pair(0x90, base + offsetof(Ring, avail));
     pair(0xa0, base + offsetof(Ring, used));
@@ -105,6 +112,8 @@ public:
         continue;
       if (!advance(15))
         return fail(StartResult::statusRejected);
+      if (chosen)
+        *chosen = size;
       accepted = features;
       sectors = capacity;
       running = true;

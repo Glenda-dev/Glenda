@@ -552,7 +552,16 @@ pub fn run(
 
 impl Host {
     fn block(&self, op: u64, off: u64, size: u64) -> i64 {
-        // SAFETY: Only used on the boot CPU with no overlapping request.
+        // The internal preload tag is never a valid storage request length.
+        if size > LIMIT {
+            return -22;
+        }
+        self.block_call(op, off, size)
+    }
+
+    fn block_call(&self, op: u64, off: u64, size: u64) -> i64 {
+        // SAFETY: Exclusive initialization/teardown or a serialized storage
+        // invocation owns this page until the resident driver returns.
         unsafe {
             (DEVICE as *mut u64).add(2).write(size);
         }
@@ -656,11 +665,55 @@ impl Host {
     }
 
     fn session(&self, epoch: u64, persona: &mut bool) -> Result<(), &'static str> {
-        for off in (0..self.layout.volume).step_by(LIMIT as usize) {
-            if self.block(4, off, LIMIT) != LIMIT as i64 {
-                return Err("volume read");
+        // The complete volume is already pinned. No storage client or
+        // journal can see any DMA destination until every chain retires.
+        let mut choice = None;
+        for word in options().text.split_ascii_whitespace() {
+            if let Some(value) = word.strip_prefix("glenda.blk.batch=") {
+                let count = value.parse::<u64>().map_err(|_| "invalid read batch")?;
+                if !matches!(count, 1 | 2 | 4 | 8) || choice.replace(count).is_some() {
+                    return Err("invalid read batch");
+                }
             }
         }
+        let requested = choice.unwrap_or(1);
+        let initial = machine::ticks();
+        let mut chains = 0;
+        let mut notifications = 0;
+        let mut batch = 0;
+        let mut off = 0;
+        while off < self.layout.volume {
+            let tag = 0x3142_5247_0000_0000 | requested;
+            let result = self.block_call(4, off, tag);
+            if result <= 0 {
+                return Err("volume read");
+            }
+            // SAFETY: Synchronous success returns ownership of the private
+            // control page, separate from the DMA ring and read buffers.
+            let [published, completed, kicks] = unsafe {
+                (DEVICE as *const u64).add(5).cast::<[u64; 3]>().read()
+            };
+            if !published.is_power_of_two()
+                || published > requested
+                || completed != published
+                || kicks != 1
+                || (batch != 0 && batch != published)
+                || result as u64 != published * LIMIT
+                || result as u64 > self.layout.volume - off
+            {
+                return Err("volume completion");
+            }
+            batch = published;
+            chains += completed;
+            notifications += kicks;
+            off += result as u64;
+        }
+        detail(format_args!(
+            "GLENDA:ROOT_READ bytes={} ticks={} hz={} chains={chains} kicks={notifications} batch={batch}",
+            self.layout.volume,
+            machine::ticks().wrapping_sub(initial),
+            self.scale.hz()
+        ));
         let result = self.call(5, 1, [0; 4]);
         detail(format_args!("GLENDA:JOURNAL status={result}"));
         if result != 0 {

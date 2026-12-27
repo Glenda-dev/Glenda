@@ -217,7 +217,111 @@ static void resident() {
   }
 }
 
+// Complete each preload in reverse order, with one real doorbell driving
+// the full set. Invalid completions retain DMA ownership until reset.
+static void preload() {
+  struct Io {
+    Registers &regs;
+    Memory &memory;
+    enum Mode { reverse, fail, duplicate, stall, reject } mode;
+    uint32_t read32(unsigned offset) { return regs.read32(offset); }
+    void write32(unsigned offset, uint32_t value) { regs.write32(offset, value); }
+    uint64_t testTicks() { return regs.notifications ? ++regs.changes * 16 : 0; }
+    bool kick(uint16_t q) {
+      static constexpr unsigned bytes = 4u << 20;
+      const auto chosen = regs.read32(0x38);
+      const unsigned n = chosen / 4;
+      assert(q == 0);
+      ++regs.notifications;
+      if (mode == reject)
+        return false;
+      auto &ring = memory.ring;
+      const auto cur = ring.used.index;
+      assert(uint16_t(ring.avail.index - cur) == n);
+      for (unsigned j = 0; j < n; ++j) {
+        const unsigned i = mode == duplicate ? 0 : n - 1 - j;
+        const auto head = ring.avail.heads[(cur + i) % chosen];
+        assert(head == 3 * i && memory.headers[i].type == Op::read);
+        assert(memory.headers[i].sector == uint64_t(i) * bytes / 512);
+        assert(ring.desc[head + 1].address == 0x20000 + i * bytes);
+        assert(ring.desc[head + 1].size == bytes);
+        memory.status[i] = (mode == fail && i == 5) ? 1 : 0;
+        ring.used.entries[(cur + j) % chosen] = {head, bytes + 1};
+        if (mode == stall)
+          break;
+      }
+      __atomic_store_n(&ring.used.index, uint16_t(cur + (mode == stall ? 1 : n)),
+                       __ATOMIC_RELEASE);
+      return true;
+    }
+  };
+  using Driver = Resident<Io>;
+  for (auto mode : {Io::reverse, Io::fail, Io::duplicate, Io::stall, Io::reject}) {
+    Registers regs;
+    Memory memory{};
+    Control control{};
+    control.bytes = Driver::windowBytes;
+    control.dma = 0x20000;
+    control.clockHz = 1;
+    auto call = [&](uint64_t op, uint64_t arg) {
+      return Driver::invoke({regs, memory, mode}, memory, control, op, arg);
+    };
+    assert(call(3, 0x10000) > 0);
+    for (auto bad : {0, 3, 5, 9, 15}) {
+      control.length = Driver::preloadTag | bad;
+      assert(call(4, 0) == -22);
+    }
+    control.length = Driver::preloadTag | Driver::preloadCount;
+    assert(call(5, 0) == -22 && call(4, control.bytes - 512) == -22);
+    assert(memory.ring.avail.index == 0 && regs.notifications == 0);
+    const auto result = call(4, 0);
+    assert(regs.notifications == 1 && memory.ring.avail.index == 8);
+    if (mode == Io::reverse || mode == Io::fail) {
+      assert(control.state == Control::State::running);
+      assert(result == (mode == Io::reverse ? 32 << 20 : -5));
+      // A reported I/O error must still return all eight slots.
+      for (unsigned n = 0; n < 5; ++n)
+        assert(call(4, 0) == result);
+      assert(regs.notifications == 6 && memory.ring.used.index == 48);
+    } else {
+      assert(result == (mode == Io::stall ? -110 : -5));
+      assert(control.state == Control::State::quarantine);
+      assert(call(4, 0) == -19 && regs.notifications == 1);
+      regs.stuck = true;
+      assert(call(7, 0) == -110 && call(4, 0) == -19);
+      regs.stuck = false;
+    }
+    assert(call(7, 0) == 0);
+    if (mode == Io::reverse) {
+      // Respect the device maximum for both producer and consumer wraps.
+      for (auto offered : {2u, 4u, 7u, 8u, 16u, 31u}) {
+        regs.io.write32(0x34, offered);
+        if (offered < 4) {
+          assert(call(3, 0x10000) == -5 && call(7, 0) == 0);
+          continue;
+        }
+        const unsigned size = offered < 8 ? 4 : offered < 16 ? 8 : 16;
+        assert(call(3, 0x10000) > 0 && regs.read32(0x38) == size);
+        for (unsigned j = 0; j < 12; ++j) {
+          assert(call(4, 0) == (size << 20));
+          assert(control.timeoutTicks == size / 4 &&
+                 control.maxSampleGap == size / 4 && control.samples == 1);
+        }
+        assert(call(7, 0) == 0);
+      }
+      regs.io.write32(0x34, depth);
+    }
+    // No prefix may be published on a smaller disk.
+    regs.io.write32(0x100, (32 << 20) / 512 - 1);
+    regs.io.write32(0x104, 0);
+    assert(call(3, 0x10000) > 0);
+    assert(call(4, 0) == -22 && memory.ring.avail.index == 0);
+    assert(call(7, 0) == 0);
+  }
+}
+
 int main() {
+  preload();
   grant_tests::pci();
   grant_tests::blockEntry();
   grant_tests::network();

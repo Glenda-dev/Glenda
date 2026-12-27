@@ -10,10 +10,11 @@ static uint64_t negotiate(uint64_t offered) {
 }
 
 Queue::Queue(Memory &memory, uint64_t iova, uint64_t sectors, uint64_t accepted,
-             uint64_t epoch, bool translated)
+             uint64_t epoch, bool translated, uint16_t size)
     : mem(memory), base(iova), capacity(sectors), features(accepted),
-      generation(epoch) {
-  faulted = !epoch || !accepted || negotiate(accepted) != accepted ||
+      generation(epoch), ringSize(size) {
+  faulted = size < 4 || size > depth || (size & (size - 1)) ||
+            !epoch || !accepted || negotiate(accepted) != accepted ||
             (translated && !(accepted & access_platform)) ||
             base % alignof(Memory) || base > UINT64_MAX - sizeof(Memory);
 }
@@ -41,9 +42,9 @@ Result Queue::submit(uint64_t epoch, const Request &r) {
       return Result::invalid;
   }
   uint16_t i = 0;
-  while (i < slots && records[i].live)
+  while (i < ringSize / 3 && records[i].live)
     ++i;
-  if (i == slots)
+  if (i == ringSize / 3)
     return Result::busy;
 
   const uint16_t head = 3 * i;
@@ -59,7 +60,7 @@ Result Queue::submit(uint64_t epoch, const Request &r) {
   d[2] = {base + offsetof(Memory, status) + i, 1, writable, 0};
   records[i] = {true, r.op == Op::read ? r.bytes + 1 : 1, r.cookie};
   ++active;
-  mem.ring.publish(submitted++, head);
+  mem.ring.publish(submitted++, head, ringSize);
   return Result::ok;
 }
 
@@ -75,8 +76,8 @@ Result Queue::poll(uint64_t epoch, uint64_t &cookie) {
   faulted = true;
   if (count > active)
     return Result::fault;
-  const auto entry = mem.ring.used.entries[consumed % depth];
-  if (entry.head >= slots * 3 || entry.head % 3)
+  const auto entry = mem.ring.used.entries[consumed % ringSize];
+  if (entry.head >= (ringSize / 3) * 3 || entry.head % 3)
     return Result::fault;
   const auto i = entry.head / 3;
   auto &record = records[i];
@@ -154,7 +155,7 @@ static uint64_t probe(BlockIo io, Memory &memory, uint64_t base) {
     return absent;
 
   Device<BlockIo> device(io);
-  uint64_t features, sectors;
+  uint64_t features{}, sectors{};
   const auto start = device.start(0x108, base, false, features, sectors);
   if (start == StartResult::wrongDevice)
     return wrongDevice;

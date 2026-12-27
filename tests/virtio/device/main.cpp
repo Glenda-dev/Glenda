@@ -186,6 +186,26 @@ template <class IO> void exercise(IO io, const char *path, uint64_t ram, unsigne
   }
   for (unsigned i = 0; i < 4 * chunk; ++i)
     assert(tail[i] == i % 256);
+  // Compare the original landing data across all eight parallel reads,
+  // including the boundary that was last flushed to persistent media.
+  using Driver = Resident<IO>;
+  constexpr int64_t batch = Driver::preloadCount * Driver::chunkBytes;
+  control.length = Driver::preloadTag | Driver::preloadCount;
+  for (int64_t pos = 0; pos < capacity; pos += batch) {
+    std::memset(data + pos, 0x42, batch);
+    assert(call(4, pos) == batch);
+    assert(control.timeoutTicks == Driver::preloadCount &&
+           control.maxSampleGap == Driver::preloadCount && control.samples == 1);
+    for (int64_t i = pos; i < pos + batch; ++i) {
+      uint8_t want = 0;
+      if ((512 <= i && i < 1024) || i >= capacity - 4 * chunk)
+        want = i % 256;
+      else if (2048 <= i && i < 2560)
+        want = 255 - i % 256;
+      assert(data[i] == want);
+    }
+  }
+  control.length = chunk;
   assert(call(7, 0) == 0 && !io.read32(0x44));
   assert(call(3, base) == capacity);
   assert(call(4, capacity - chunk) == chunk);
@@ -193,7 +213,7 @@ template <class IO> void exercise(IO io, const char *path, uint64_t ram, unsigne
   munmap(mapping, span);
   std::fprintf(stderr,
                "modern virtio, depth %u, %lu sectors, "
-               "read/write/flush/256 MiB readback/reset passed\n",
+               "read/write/flush/256 MiB readback/batched scan/reset passed\n",
                unsigned(depth), static_cast<unsigned long>(sectors));
 }
 

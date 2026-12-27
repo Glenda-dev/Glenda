@@ -36,14 +36,15 @@ public:
   explicit Device(IO &registers) : transport(registers) {}
 
   StartResult start(size_t span, uint64_t base, bool translated,
-                    uint64_t &accepted, uint64_t &sectors) {
+                    uint64_t &accepted, uint64_t &sectors,
+                    uint16_t *chosen = nullptr) {
     static_assert(offsetof(Memory, ring) == 0);
     if (base > UINT64_MAX - sizeof(Memory))
       return StartResult::invalidMapping;
     return transport.template start<depth>(
         span, base, translated,
         [](uint64_t offered) { return glenda_entry(1, offered); }, accepted,
-        sectors);
+        sectors, chosen);
   }
   bool ready() const { return transport.ready(); }
   bool notify() { return transport.notify(); }
@@ -79,21 +80,27 @@ class Queue {
   Memory &mem;
   uint64_t base, capacity, features, generation;
   Record records[slots];
+  uint16_t ringSize;
   uint16_t submitted{}, consumed{}, active{};
   bool faulted{};
 
 public:
   Queue(Memory &memory, uint64_t iova, uint64_t sectors, uint64_t accepted,
-        uint64_t epoch, bool translated);
+        uint64_t epoch, bool translated, uint16_t size = depth);
+  unsigned maxBatch() const { return ringSize / 4; }
   Queue(const Queue &) = delete;
   Queue &operator=(const Queue &) = delete;
+  bool covers(uint64_t offset, uint64_t bytes) const {
+    return offset <= UINT64_MAX - bytes && (offset + bytes) / 512 <= capacity;
+  }
   Result submit(uint64_t epoch, const Request &request);
   Result poll(uint64_t epoch, uint64_t &cookie);
 };
 
 // A trusted, serialized host owns the first four words. Words 5..7
-// report a timed transfer failure. The host samples them synchronously after
-// -ETIMEDOUT, never through a device-owned DMA mapping. The rest of this
+// report published chains, consumed chains and doorbells on a successful
+// preload, or timeout ticks, maximum gap and samples on a timed failure.
+// The host reads these after the call, outside DMA mappings. The rest of this
 // control page remains private to the driver until confirmed reset.
 struct Control {
   uint64_t dma, bytes, length, clockHz;
@@ -152,32 +159,54 @@ template <class IO> class Resident {
   }
 
   int64_t transfer(Control &control, uint64_t reason, uint64_t offset) {
+    const bool preload = reason == 4 && (control.length & ~15ull) == preloadTag;
+    unsigned count = 1;
+    if (preload) {
+      count = control.length & 15;
+      if (!count || count > preloadCount || (count & (count - 1)))
+        return invalid;
+      if (count > queue.maxBatch())
+        count = queue.maxBatch();
+    }
+    unsigned published = 0, completed = 0;
+    uint64_t bytes = 0;
     Request request{Op::flush_disk, 0, 0, 0, 1};
     if (reason == 6) {
       if (offset)
         return invalid;
     } else {
-      const auto length = control.length;
-      if (!length || length > (4u << 20) || (offset | length) % 512 ||
-          offset > granted - length)
+      const auto length = preload ? chunkBytes : control.length;
+      if (!length || length > chunkBytes || (offset | length) % 512)
+        return invalid;
+      bytes = length * count;
+      if (bytes > granted || offset > granted - bytes ||
+          !queue.covers(offset, bytes))
         return invalid;
       request = {reason == 4 ? Op::read : Op::write, offset, dma + offset,
                  uint32_t(length), 1};
     }
-    switch (queue.submit(1, request)) {
-    case Result::invalid:
-      return invalid;
-    case Result::unsupported:
-      return unsupported;
-    case Result::ok:
-      break;
-    default:
+    // One exclusive owner. All DMA extents were checked before publication.
+    // No slot is reused until the entire set of independent reads retires.
+    for (; published < count; ++published) {
+      switch (queue.submit(1, request)) {
+      case Result::invalid:
+        return invalid;
+      case Result::unsupported:
+        return unsupported;
+      case Result::ok:
+        break;
+      default:
+        control.state = Control::State::quarantine;
+        return ioFailure;
+      }
       control.state = Control::State::quarantine;
-      return ioFailure;
+      request.iova += request.bytes;
+      request.offset += request.bytes;
+      ++request.cookie;
     }
 
-    // An unconfirmed completion leaves the device owning the DMA loan.
-    control.state = Control::State::quarantine;
+    unsigned pending = (1u << count) - 1;
+    int64_t error = 0;
     if (!device.notify())
       return ioFailure;
     // A flush can include host writeback for the complete private layer.
@@ -212,15 +241,32 @@ template <class IO> class Resident {
           return timedOut;
         }
       }
+      if (result != Result::ok && result != Result::io_error &&
+          result != Result::unsupported)
+        return ioFailure;
+      if (!cookie || cookie > count || !(pending & (1u << (cookie - 1))))
+        return ioFailure;
+      pending &= ~(1u << (cookie - 1));
+      ++completed;
+      // A reported device error ends this request, not its DMA siblings.
+      if (result == Result::io_error)
+        error = ioFailure;
+      else if (result == Result::unsupported && !error)
+        error = unsupported;
+      if (pending)
+        continue;
       device.acknowledge();
-      if (cookie != request.cookie || !device.ready())
+      if (!device.ready())
         return ioFailure;
       control.state = Control::State::running;
-      if (result == Result::unsupported)
-        return unsupported;
-      if (result != Result::ok)
-        return ioFailure;
-      return request.bytes;
+      if (error)
+        return error;
+      if (preload) {
+        control.timeoutTicks = published;
+        control.maxSampleGap = completed;
+        control.samples = 1;
+      }
+      return bytes;
     }
     // The no-clock fallback uses the original finite poll budget.
     control.timeoutTicks = control.maxSampleGap = control.samples = 0;
@@ -228,6 +274,12 @@ template <class IO> class Resident {
   }
 
 public:
+  // Private resident host encoding, never accepted from a storage caller.
+  // Older drivers reject this tag as an oversized single transfer.
+  static constexpr unsigned preloadCount = 8;
+  static constexpr uint64_t preloadTag = 0x3142524700000000ull;
+  static constexpr uint64_t chunkBytes = 4u << 20;
+  static_assert(preloadCount <= slots);
   static constexpr uint64_t windowBytes = 256u << 20;
   static int64_t invoke(IO registers, Memory &memory, Control &control,
                         uint64_t reason, uint64_t arg) {
@@ -276,8 +328,9 @@ public:
     memory.ring.avail.flags = memory.ring.used.flags = 0;
     auto *session = new (control.storage) Resident(registers, dma, size);
     uint64_t features{}, sectors{};
+    uint16_t chosen{};
     const auto result =
-        session->device.start(0x108, arg, false, features, sectors);
+        session->device.start(0x108, arg, false, features, sectors, &chosen);
     if (result == StartResult::wrongDevice)
       return noDevice;
     state = State::quarantine;
@@ -287,7 +340,7 @@ public:
       return ioFailure;
     if (sectors > INT64_MAX / 512)
       return overflow;
-    new (&session->queue) Queue(memory, arg, sectors, features, 1, false);
+    new (&session->queue) Queue(memory, arg, sectors, features, 1, false, chosen);
     state = State::running;
     return sectors * 512;
   }

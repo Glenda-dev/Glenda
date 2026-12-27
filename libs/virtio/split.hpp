@@ -36,8 +36,8 @@ template <uint16_t N> struct Split {
     uint16_t avail_event;
   } used;
 
-  void publish(uint16_t cursor, uint16_t head) {
-    avail.heads[cursor % N] = head;
+  void publish(uint16_t cursor, uint16_t head, uint16_t size = N) {
+    avail.heads[cursor % size] = head;
     __atomic_store_n(&avail.index, uint16_t(cursor + 1), __ATOMIC_RELEASE);
   }
   uint16_t pending(uint16_t cursor) const {
