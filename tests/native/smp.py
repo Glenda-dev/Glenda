@@ -231,6 +231,43 @@ def parse(arch, n, log, dynamic=False, probe="smp"):
                 and (g["peak"] > 1) == bool(g["batches"]),
                 "invalid gate accounting",
             )
+        if any(line.startswith("GLENDA:NATIVE_METHOD ") for line in lines):
+            keys = ("entries", "wait", "hold", "max_wait", "max_hold")
+            fields = " ".join(key + r"=(\d+)" for key in keys)
+            kinds = ("submit", "ack", "other")
+            check(len(rows("GLENDA:NATIVE_METHOD .*")) == n * len(kinds), "method census")
+            for g in gates:
+                methods = {}
+                for kind in kinds:
+                    values = one(f"GLENDA:NATIVE_METHOD cpu={g['cpu']} kind={kind} " + fields)
+                    m = dict(zip(keys, map(int, values)))
+                    check(
+                        m["max_wait"] <= m["wait"]
+                        and m["max_hold"] <= m["hold"]
+                        and (m["entries"] or not (m["wait"] or m["hold"])),
+                        "invalid method costs",
+                    )
+                    methods[kind] = m
+                for key in keys:
+                    aggregate = max if key.startswith("max_") else sum
+                    check(aggregate(m[key] for m in methods.values()) == g[key], "method totals")
+                g["methods"] = methods
+            queue = report.get("queue", {})
+            if queue.get("policy") == "ack-only":
+                lanes = {c["cpu"]: c for c in queue["cpus"]}
+                for g in gates:
+                    c = lanes[g["cpu"]]
+                    check(
+                        c["attempts"] == g["methods"]["ack"]["entries"] + c["local"] - c["gate"],
+                        "unreconciled ACK attempts",
+                    )
+            if probe == "contention" and queue:
+                # The SDK sends one request per Submit. The final process
+                # exit terminates the guest without a matching ACK.
+                submits = sum(g["methods"]["submit"]["entries"] for g in gates)
+                acks = sum(g["methods"]["ack"]["entries"] for g in gates)
+                direct = sum(c.get("direct", 0) for c in queue["cpus"])
+                check(submits == requests == acks + direct + 1, "pthread Submit/ACK mismatch")
         if probe == "batch":
             check(any(g["batches"] for g in gates), "no batched service")
         report["gate"] = gates

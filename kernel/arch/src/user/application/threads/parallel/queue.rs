@@ -7,6 +7,7 @@ pub(super) enum Policy {
     Gate,
     Local,
     Checked,
+    AckOnly,
 }
 pub(super) fn policy() -> Policy {
     let mut configured = None;
@@ -18,6 +19,7 @@ pub(super) fn policy() -> Policy {
             configured = Some(match v {
                 "local" => Policy::Local,
                 "checked" => Policy::Checked,
+                "ack-only" => Policy::AckOnly,
                 "gate" => Policy::Gate,
                 _ => fail("invalid Native queue policy"),
             });
@@ -42,6 +44,11 @@ pub(super) fn run(
 ) -> Outcome {
     let req = decode(&job.frame);
     if req.number != INVOKE || !matches!(req.method, 0x510..=0x512 | 0x702 | 0x703) {
+        return Outcome::Gate;
+    }
+    // Isolate the checked return path. Submit and every non-ACK call
+    // retain their original service-side validation and publication.
+    if req.method != 0x511 && INIT.get().unwrap().1 == Policy::AckOnly {
         return Outcome::Gate;
     }
     // An editor can hold task/thread/endpoint locks while draining this
@@ -203,12 +210,16 @@ impl Stats {
         let mode = match INIT.get().unwrap().1 {
             Policy::Gate => "gate",
             Policy::Local => "local",
-            Policy::Checked => {
+            policy @ (Policy::Checked | Policy::AckOnly) => {
                 log(format_args!(
                     "GLENDA:NATIVE_ACK cpu={cpu} drained={} direct={} changed={}",
                     self.drained, self.direct, self.changed
                 ));
-                "checked"
+                if policy == Policy::Checked {
+                    "checked"
+                } else {
+                    "ack-only"
+                }
             }
         };
         log(format_args!(

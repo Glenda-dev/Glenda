@@ -31,7 +31,8 @@ mod queue;
 mod quiet;
 static ANSWERS: quiet::Answers<LIMIT> = quiet::Answers::new();
 fn checked() -> bool {
-    INIT.get().is_some_and(|p| p.1 == queue::Policy::Checked)
+    INIT.get()
+        .is_some_and(|p| matches!(p.1, queue::Policy::Checked | queue::Policy::AckOnly))
 }
 pub(in super::super) fn before_process(op: u64, slot: u64) -> Option<u64> {
     if checked() {
@@ -431,6 +432,12 @@ fn report(app: &Process) {
         moves += s.migrations;
         s.queues.report(cpu);
         let d = s.service;
+        for (name, m) in ["submit", "ack", "other"].into_iter().zip(d.methods) {
+            log(format_args!(
+                "GLENDA:NATIVE_METHOD cpu={cpu} kind={name} entries={} wait={} hold={} max_wait={} max_hold={}",
+                m.entries, m.wait, m.hold, m.max_wait, m.max_hold
+            ));
+        }
         let p = d.worst;
         log(format_args!(
             "GLENDA:NATIVE_DRAIN cpu={cpu} count={} ticks={} targets={}",
@@ -505,7 +512,25 @@ fn bind(slot: u64) {
     resident::bind(t.task, slot, t.parent).unwrap_or_else(|e| fail(e));
 }
 #[derive(Clone, Copy)]
+struct MethodStats {
+    entries: u64,
+    wait: u64,
+    hold: u64,
+    max_wait: u64,
+    max_hold: u64,
+}
+impl MethodStats {
+    const EMPTY: Self = Self {
+        entries: 0,
+        wait: 0,
+        hold: 0,
+        max_wait: 0,
+        max_hold: 0,
+    };
+}
+#[derive(Clone, Copy)]
 struct ServiceStats {
+    methods: [MethodStats; 3],
     total_drains: u64,
     total_quiesce: u64,
     total_targets: u64,
@@ -521,6 +546,7 @@ struct ServiceStats {
 }
 impl ServiceStats {
     const EMPTY: Self = Self {
+        methods: [MethodStats::EMPTY; 3],
         total_drains: 0,
         total_quiesce: 0,
         total_targets: 0,
@@ -562,6 +588,7 @@ impl Peak {
 }
 struct Visit<'a> {
     sample: Peak,
+    wait: u64,
     epoch: u64,
     start: u64,
     ops: u64,
@@ -579,6 +606,7 @@ fn enter(stats: &mut Stats, kind: u64) -> Visit<'_> {
     totals.max_wait = totals.max_wait.max(wait);
     Visit {
         sample: Peak { kind, ..Peak::ZERO },
+        wait,
         epoch: native::drain_epoch(),
         start,
         ops: OPERATIONS.load(Relaxed),
@@ -592,6 +620,19 @@ impl Drop for Visit<'_> {
         let hold = machine::ticks().saturating_sub(self.start);
         let s = &mut self.totals;
         s.hold += hold;
+        // Reuse the gate timestamps. Idle, fault and pre-dispatch returns
+        // are part of "other" so each CPU reconciles with its own totals.
+        let method = match self.sample.method {
+            0x510 => 0,
+            0x511 => 1,
+            _ => 2,
+        };
+        let m = &mut s.methods[method];
+        m.entries += 1;
+        m.wait += self.wait;
+        m.hold += hold;
+        m.max_wait = m.max_wait.max(self.wait);
+        m.max_hold = m.max_hold.max(hold);
         let [drains, quiesce, targets] = native::drain_sample(self.epoch);
         s.total_drains += drains;
         s.total_quiesce += quiesce;
@@ -647,9 +688,9 @@ fn service(
     match r.trap {
         Trap::Syscall => {
             let first = OPERATIONS.load(Ordering::Relaxed);
-            let method = frame.regs[machine::INPUTS[1]];
-            if matches!(method, 0x510 | 0x511 | 0x526 | 0x407) {
-                visit.sample.method = method;
+            let req = decode(&frame);
+            if req.number == INVOKE && matches!(req.method, 0x510 | 0x511 | 0x526 | 0x407) {
+                visit.sample.method = req.method;
             }
             let start = machine::ticks();
             visit.sample.before = start.saturating_sub(visit.start);

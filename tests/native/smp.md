@@ -392,3 +392,33 @@ accepted unblocked pulse. Replay also checks the 104 signal delivery lines
 in generation order and rejects changes to slot identity, cancellation,
 ACK totals or policy. The companion contention sweep uses ordinary musl
 mutexes and condition variables with unchanged work and timing definitions.
+
+## Isolating checked ACKs from Submit
+
+```sh
+python3 -B tests/native/ack.py --isolate --probe contention --sdk "$SDK" --glenda "$GLENDA" --report /tmp/ack-cost
+python3 -B tests/native/ack.py --isolate --probe ack --sdk "$SDK" --glenda "$GLENDA" --report /tmp/ack-delivery
+python3 -B tests/native/ack.py --replay /tmp/ack-cost
+python3 -B tests/native/ack.py --replay /tmp/ack-delivery
+```
+
+Use `--isolate` to replace local in a sweep with `glenda.native.queue=ack-only`.
+All three policies run the same image within each sweep. Under ack-only
+only ACK can use local admission. Submit and other operations use gate.
+Both checked policies use the same signal revision, post-publication
+check and fallback receipt. Gate remains the boot default.
+
+Each CPU reports service entries, total wait, total hold and their maxima
+in guest ticks for Submit (0x510), ACK (0x511) and other gate entries.
+Classify by the dispatched Invoke method. Other includes idle, faults,
+early returns and lifecycle operations. Service time includes setup and
+teardown. Per-CPU counts and sums must add to the gate totals, and maxima
+must match the largest group value. Direct ACKs skip the gate entirely.
+An ACK that needs service after local publication counts as one ACK
+visit. Its earlier local admission is outside the hold interval.
+
+Replay checks every ack-only lane. Each attempt either completed locally
+without a handover or reached service, including pre-admission fallback.
+In the ordinary contention probe each business request has one Submit.
+The last process exit has no returning ACK. Summed ACK service entries
+plus direct returns therefore equal the request count minus one.

@@ -16,7 +16,7 @@ def audit(n, rows, tids, requests, check):
     fields = ("attempts", "local", "ticks", "errors", "accepted", "acks", "gate")
     pattern = " ".join(key + r"=(\d+)" for key in fields)
     for cpu, mode, *values in rows(
-        r"GLENDA:NATIVE_QUEUE cpu=(\d+) mode=(gate|local|checked) " + pattern
+        r"GLENDA:NATIVE_QUEUE cpu=(\d+) mode=(gate|local|checked|ack-only) " + pattern
     ):
         c = dict(cpu=int(cpu), **dict(zip(fields, map(int, values))))
         check(
@@ -34,13 +34,19 @@ def audit(n, rows, tids, requests, check):
     mode = policies.pop()
     if mode == "gate":
         check(not any(c[k] for c in cpus for k in fields), "unexpected local admission")
+    elif mode == "ack-only":
+        check(
+            all(c["accepted"] == 0 and c["acks"] + c["errors"] == c["local"] for c in cpus)
+            and any(c["acks"] for c in cpus),
+            "non-ACK local operation",
+        )
     else:
         check(
             0 < sum(c["accepted"] for c in cpus) <= requests and any(c["ticks"] for c in cpus),
             "missing local submission",
         )
     ack = rows(r"GLENDA:NATIVE_ACK cpu=(\d+) drained=(\d+) direct=(\d+) changed=(\d+)")
-    if mode == "checked":
+    if mode in ("checked", "ack-only"):
         check(sorted(int(a[0]) for a in ack) == list(range(n)), "missing ACK lanes")
         for c, row in zip(
             sorted(cpus, key=lambda x: x["cpu"]), sorted(ack, key=lambda x: int(x[0]))
@@ -52,6 +58,8 @@ def audit(n, rows, tids, requests, check):
                 and drained - direct <= c["gate"],
                 "invalid ACK disposition",
             )
+            if mode == "ack-only":
+                check(c["gate"] == drained - direct, "unexpected ACK handover")
             c.update(drained=drained, direct=direct, changed=changed)
     else:
         check(not ack, "unexpected ACK lanes")
