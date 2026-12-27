@@ -1,5 +1,7 @@
 # Glenda 实施与验证范围
 
+[内核成熟度审计](kernel-maturity.md)以 `a923ea4` 为基线，逐项对照冻结稿、Linux v6.18 和 seL4 13.0.0，列出可运行路径、受限条件与验证顺序。
+
 ## 当前系统
 
 [Linux 启动和根卷](linux-boot.md)使用 `riscv64-linux`、`aarch64-linux`、`x86_64-linux`、`loongarch64-linux`。四种原生 UEFI 装载器从同一张 GPT 盘选择一个内核和 24 个模块的 FatELF 切片。RV64 和 ARM64 使用 virt 与现代 virtio-mmio，AMD64 使用 Q35 与现代 virtio-pci，LoongArch64 使用 virt 与现代 virtio-pci。每台机器按 `--disk` 挂接独立的 ext4 写层。仓库中的实测使用 QEMU TCG。AMD64 的 KVM 入口需要可访问的 `/dev/kvm`。
