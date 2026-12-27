@@ -43,7 +43,11 @@ impl<'a> Continuation<'a> {
             previous: Some(initial),
         })
     }
-    pub(super) fn publish(&mut self, ticket: Ticket, receipt: u64) -> Result<u64, Error> {
+    pub(in crate::startup::virtual_machine) fn publish(
+        &mut self,
+        ticket: Ticket,
+        receipt: u64,
+    ) -> Result<u64, Error> {
         if receipt == 0 {
             return Err(Error::State);
         }
@@ -52,21 +56,28 @@ impl<'a> Continuation<'a> {
         self.heap.link(self.resume, 0, Some(self.link))?;
         self.heap.address(self.resume)
     }
-    pub(super) fn scan<S>(&mut self, carrier: &Carrier<'_, S>) -> Result<(), Error> {
+    pub(in crate::startup::virtual_machine) fn scan<S>(
+        &mut self,
+        carrier: &Carrier<'_, S>,
+    ) -> Result<(), Error> {
         let mut out = [0];
         let roots = carrier.roots(&mut out)?;
-        let old = self.previous.ok_or(Error::State)?;
+        let old = self.previous;
         if roots != [self.heap.address(self.resume)?]
-            || self.heap.sweep(roots)? != 1
+            || self.heap.sweep(roots)? != usize::from(old.is_some())
             || self.heap.live_count() != 2
-            || self.heap.read(old) != Err(Error::Stale)
+            || old.is_some_and(|prior| self.heap.read(prior) != Err(Error::Stale))
         {
             return Err(Error::State);
         }
         self.previous = None;
         Ok(())
     }
-    pub(super) fn consume(&mut self, ticket: Ticket, root: u64) -> Result<u64, Error> {
+    pub(in crate::startup::virtual_machine) fn consume(
+        &mut self,
+        ticket: Ticket,
+        root: u64,
+    ) -> Result<u64, Error> {
         let data = self.heap.read(self.resume)?;
         if self.previous.is_some()
             || self.heap.address(self.resume)? != root
@@ -82,7 +93,10 @@ impl<'a> Continuation<'a> {
         self.heap.scalar(self.link, 0, 0)?;
         Ok(receipt)
     }
-    pub(super) fn retire<S>(&mut self, carrier: &Carrier<'_, S>) -> Result<(), Error> {
+    pub(in crate::startup::virtual_machine) fn retire<S>(
+        &mut self,
+        carrier: &Carrier<'_, S>,
+    ) -> Result<(), Error> {
         if !carrier.roots(&mut [])?.is_empty()
             || self.heap.sweep(&[])? != 2
             || self.heap.live_count() != 0

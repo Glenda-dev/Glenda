@@ -119,6 +119,7 @@ GLENDA:CHIMERA retired monitor_calls=105
     def test_build_evidence(self):
         header = b"4 ISA(s), kernel FatELF SHA-256 " + b"a" * 64 + b"\n"
         host = b"GLENDA:KHI host permits=20 irq=3 inside=2 charged_ticks=100"
+        host += b"\nGLENDA:KHI hosted STW entries=17 irq=3 reachable=2 reclaimed=1 released=2 stale=1 denied=1\n"
         data = header + host
         self.assertEqual(check.evidence(data, "XnuHosted", False)["inside"], 2)
         for output, sliced in ((host, False), (header + data, False), (data, True),
@@ -133,6 +134,7 @@ GLENDA:CHIMERA retired monitor_calls=105
                 "GLENDA:KHI EL0 mode=1 svc=2 resume=2,3 ext=520 decisions=2 root=retired\n"
                 "XNU Mach: EL0 mach_timebase_info_trap resumed exited\n" + RUN +
                 "GLENDA:KHI host permits=32 irq=6 inside=3 charged_ticks=224\n"
+                "GLENDA:KHI hosted STW entries=26 irq=6 reachable=2 reclaimed=1 released=2 stale=1 denied=1\n"
                 "GLENDA:KHI Leave kind=2 status=0\n" + END.format(mode))
         self.verify(mode, data, [
             ("decisions=2", "decisions=1"), ("root=retired", "root=active"),

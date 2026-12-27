@@ -5,6 +5,7 @@ mod external;
 mod guest_ram;
 mod idle;
 mod hosted;
+mod hosted_runner;
 mod manager;
 mod channels;
 use crate::machine::hypervisor::{self, Config};
@@ -288,14 +289,13 @@ pub(super) fn run(
             device_lease = Some(DeviceLease);
         }
         let mut count = 0u64;
-        let mut monitor = |words: &mut [u64]| {
-            count += 1;
-
-            service.call(words)?;
-
-            Ok(())
-        };
         if let Some(b) = &mut binding {
+            let mut frames = [[0;4];1];
+            // SAFETY: The supervisor owns this fresh page exclusively. No
+            // KHP1 code, role window or guest RAM view can reference it.
+            let heap = machine::DIRECT + ram.take(PAGE, PAGE)?;
+            let span = unsafe { &mut *(heap as *mut [[u64; 4]; 3]) };
+            let mut monitor = hosted_runner::Runner::new(service,b.owner,&mut frames,span,&mut count)?;
             run_hosted(boot, &cfg, tables, b, &start, move_user, client, &mut management, &mut monitor)?;
         } else {
             if !khi {
@@ -388,6 +388,7 @@ pub(super) fn run(
 /// CSpace. No local handle is imported from the payload or its globals.
 struct Binding {
     carrier: Hosted,
+    owner: glenda_go_runtime::handoff::Machine,
     cfg: HostedConfig,
     roles: [[u64; 4]; 6],
     stack_pa: u64,
@@ -460,6 +461,14 @@ impl Binding {
         let route = glenda_core::carrier::external::Route::install(&mut carrier, 0x41)
             .map_err(|_| "KHS1 fault route")?;
         let space = carrier.space_mut();
+        // The principal is from the freshly registered read-only GST1
+        // header. Bind the runtime task to the installed thread branch.
+        let thread = space.lookup(0x11).map_err(|_| "KHP1 thread")?;
+        let owner = glenda_go_runtime::handoff::Machine {
+            thread: thread.oid,
+            principal: u64::from_le_bytes(scratch[312..320].try_into().unwrap()),
+            execution: thread.branch,
+        };
         let mut roles = [[0u64; 4]; 6];
         for (i, (kind, ty, need)) in [
             (1, 6, 0x8800),
@@ -490,6 +499,7 @@ impl Binding {
         roles[5] = [7, 0, 1, view.branch];
         Ok(Self {
             carrier,
+            owner,
             cfg,
             roles,
             stack_pa,
@@ -593,7 +603,7 @@ fn run_hosted(
     move_user: bool,
     client:Option<(&[u8],u64)>,
     management: &mut manager::Manager,
-    monitor: &mut impl FnMut(&mut [u64]) -> Result<()>,
+    monitor: &mut hosted_runner::Runner<'_>,
 ) -> Result<()> {
     b.publish(cfg, tables, layout)?;
     let direct = machine::DIRECT + cfg.ram_pa;
@@ -607,10 +617,12 @@ fn run_hosted(
         frame[13] = machine::ticks().saturating_sub(origin);
         frame[14] = b.cfg.stack[0];
         frame[15] = b.cfg.stack[0] + b.cfg.stack[1];
-        let status = account.call(boot, b, &mut frame, direct, cfg.arg1)?;
+        let status = monitor.activate(&mut account, |a| {
+            a.call(boot, b, &mut frame, direct, cfg.arg1)
+        })?;
         if status == 0x101 && !external_started {
             external_started = true;
-            external::exercise(boot, b, cfg, tables, &mut account, &mut frame, move_user, management)?;
+            external::exercise(boot, b, cfg, tables, &mut account, monitor, &mut frame, move_user, management)?;
             continue;
         }
         if status != 0 || frame[0] != 6 {
@@ -621,13 +633,13 @@ fn run_hosted(
             return Err("KHI hosted return");
         }
         frame[13] = machine::ticks().saturating_sub(origin);
-        monitor(&mut frame)?;
+        monitor.call(&mut frame)?;
         if frame[10] == 2 {
             lane.park(&mut frame,boot.clock_hz(),|step| {
                 if b.carrier.access().is_ok() { return Err("active hosted idle"); }
                 if let idle::Step::Poll(w) = step {
                     w[13]=machine::ticks().saturating_sub(origin);
-                    monitor(w)?;
+                    monitor.call(w)?;
                 }
                 Ok(())
             })?;
@@ -653,6 +665,7 @@ fn run_hosted(
             b.carrier
                 .retire(&mut INITIAL.lock())
                 .map_err(|_| "hosted retirement")?;
+            monitor.retire(b)?;
             log(format_args!(
                 "GLENDA:KHI Leave kind={} status={}",
                 frame[11], frame[12] as i64

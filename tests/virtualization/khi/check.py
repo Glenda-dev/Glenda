@@ -50,6 +50,15 @@ def response_sample(output, common, control):
         control["responses_fnv64"] = checksum.decode()
 
 
+def hosted_stop(output, permits, irq):
+    rows = re.findall(rb"^GLENDA:KHI hosted STW entries=(\d+) irq=(\d+) "
+                      rb"reachable=2 reclaimed=1 released=2 stale=1 denied=1\r?$", output, re.M)
+    if (len(rows) != 1 or output.count(b"GLENDA:KHI hosted STW ") != 1 or
+            int(rows[0][1]) != irq or int(rows[0][0]) != permits - irq or permits <= irq):
+        raise RuntimeError("unbalanced hosted activation or stale monitor access")
+    return permits - irq
+
+
 def idle_sample(output, enabled):
     matches = re.findall(rb"GLENDA:KHI idle outcome=([a-z]+) registered=([01]) slept=([01]) original=(\d+) settled=(\d+)\r?$",
                          output, re.M)
@@ -224,7 +233,9 @@ def markers(output, mode, workload, wrap=False, slow=0):
             raise RuntimeError("invalid host charge or missing XNU preemption")
         if wrap and permits < 2049:
             raise RuntimeError("too few carrier admissions for ring rollover")
+        hosted_stop(output, permits, irq)
         expected.append(stats[0])
+        expected.append(b"GLENDA:KHI hosted STW entries=")
         expected.append(b"GLENDA:KHI Leave kind=2 status=0")
     if mode == "XnuVm":
         go = re.search(rb"GLENDA:VM1 Go handoffs=(\d+) resumes=(\d+) suspended_scan=1(?:\r?\n|$)", output)
@@ -266,6 +277,10 @@ def evidence(output, mode, dev_slice):
     if not values:
         raise RuntimeError("missing execution accounting")
     result.update(zip(keys, map(int, values.groups())))
+    if mode == "XnuHosted":
+        result["stw_entries"] = hosted_stop(output, result["permits"], result["irq"])
+    elif b"GLENDA:KHI hosted STW " in output:
+        raise RuntimeError("hosted activation on hardware")
     return result
 
 

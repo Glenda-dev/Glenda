@@ -60,6 +60,7 @@ pub(super) fn exercise(
     cfg: &Config,
     tables: &mut Tables,
     account: &mut hosted::Account,
+    monitor: &mut hosted_runner::Runner<'_>,
     frame: &mut [u64; 16],
     move_user: bool,
     management: &mut manager::Manager,
@@ -180,6 +181,7 @@ pub(super) fn exercise(
         b,
         cfg,
         account,
+        monitor,
         frame,
         &mut user,
         root,
@@ -269,6 +271,7 @@ fn execute(
     b: &mut Binding,
     cfg: &Config,
     account: &mut hosted::Account,
+    monitor: &mut hosted_runner::Runner<'_>,
     frame: &mut [u64; 16],
     user: &mut External,
     root: u64,
@@ -338,7 +341,9 @@ fn execute(
             run_peer(b, user, id, other, other_root, boot.clock_hz(), management)?;
         }
         frame[..7].copy_from_slice(&[0x101, ctx[8 + 16], ctx[8], ctx[9], ctx[2], ctx[1] - 4, work]);
-        let status = account.call(boot, b, frame, machine::DIRECT + cfg.ram_pa, cfg.arg1)?;
+        let status = monitor.activate(account, |a| {
+            a.call(boot, b, frame, machine::DIRECT + cfg.ram_pa, cfg.arg1)
+        })?;
         if status != 0x102 || frame[3] != work || frame[0] != 2 + events {
             log(format_args!(
                 "external handler status={} action={}",
