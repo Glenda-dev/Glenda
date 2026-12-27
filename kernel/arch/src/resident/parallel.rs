@@ -36,6 +36,7 @@ struct Domain {
     batch: usize,
     local: bool,
     values: bool,
+    wake: u64,
     poll_ticks: u64,
     ids: [usize; MAX_CPUS],
     count: usize,
@@ -362,6 +363,7 @@ pub(super) fn session(host: &Host) -> Check {
         batch: 4,
         local: true,
         values: true,
+        wake: 3,
         poll_ticks: 0,
         ids: [0; MAX_CPUS],
         count: 0,
@@ -378,6 +380,14 @@ pub(super) fn session(host: &Host) -> Check {
                 .ok()
                 .filter(|&n| n <= 200)
                 .ok_or("invalid completion poll interval")?;
+        }
+        if let Some(value) = arg.strip_prefix("glenda.smp.wake=") {
+            domain.wake = match value {
+                "off" => 0,
+                "resume" => 1,
+                "on" => 3,
+                _ => return Err("invalid waiter dispatch mode"),
+            };
         }
         if let Some(value) = arg.strip_prefix("glenda.smp.values=") {
             domain.values = match value {

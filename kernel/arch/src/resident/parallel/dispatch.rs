@@ -310,6 +310,7 @@ impl Policy {
                 let page = &mut *(control(ENV) as *mut Record);
                 cycle::offer(page, remote);
                 page[455] = 0;
+                page[473] = d.wake;
                 page[392..396].copy_from_slice(&eligible);
                 page[396] = 0;
                 page[397] = u64::from(expired);
@@ -331,6 +332,15 @@ impl Policy {
             // SAFETY: ENV returned and no other core can invoke it before
             // this policy lease is released. Workers receive copied data.
             let p = unsafe { &*(control(ENV) as *const Record) };
+            if p[472] != 0 {
+                stats.direct.fetch_add(1, Relaxed);
+            }
+            if p[474] != 0 {
+                stats.notified.fetch_add(1, Relaxed);
+            }
+            if p[475] != 0 {
+                stats.rechecked.fetch_add(1, Relaxed);
+            }
             match result {
                 0 => {
                     let slot = host.slot.load(Relaxed) as usize;

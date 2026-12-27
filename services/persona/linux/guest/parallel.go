@@ -2,6 +2,38 @@
 
 package guest
 
+// A successful untimed FUTEX_WAIT has one predetermined result. Complete
+// it at dispatch only after withdrawing this exact registration. The trap
+// saved the original number and rewound the PC. Every exceptional path
+// still retries through the regular signal, rseq, filter and trace logic.
+func (p *page) finishWake(t *task) {
+	if p[473]&1 == 0 || !t.blocked || !t.awoken || t.waitnr != 98 || t.futexAddr == 0 ||
+		!t.active || !t.started || t.exiting || t.deadline != 0 || t.filter != 0 ||
+		t.rseq.addr != 0 || t.alarm != 0 || t.returning || t.replace || traceAll {
+		return
+	}
+	reg, nr, width := uint64(40), uint64(98), uint64(4)
+	switch p[1] {
+	case 62:
+		reg, nr, width = xAX, 202, 2
+	case 183:
+	case 243:
+		reg = 49
+	case 258:
+		reg = 43
+	default:
+		return
+	}
+	if p[reg] != nr || p[64] >= userLimit-width {
+		return
+	}
+	p[64] += width
+	p[p.argreg()] = 0
+	t.blocked, t.awoken, t.futexShared = false, false, false
+	t.waitnr, t.futexAddr, t.futexMask = 0, 0, 0
+	p[472] = 1
+}
+
 // ENV 320..327 are private to the policy call. The kernel supplies available
 // processors including this one, already leased slots, user ns+1 (0 for idle
 // or initial entry), the actual trap CPU, and local system ns. The policy

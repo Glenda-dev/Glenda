@@ -17,6 +17,7 @@ func (p *page) timedEntry(op uint64) uint64 {
 	charge := running
 	elapsed := start - runningSince
 	local := uint64(0)
+	p[471], p[472], p[474], p[475] = 0, 0, 0, 0
 	if p[320] != 0 {
 		charge = p[323] != 0
 		elapsed = p[323] - 1

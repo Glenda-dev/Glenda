@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Check registered private and shared waits in booted Linux processes."""
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+import time
+
+sys.dont_write_bytecode = True
+from run import (BASE, COUNTS, MACHINES, build, check, check_amd64_aps,  # noqa: E402
+                 check_loongarch_aps, check_remote_calls, digest, launch)
+from receipts import drain, records  # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+APPS = {"words": HERE / "words.c", "shm": HERE.parent / "apps/shm.c"}
+RUNS = (("words", "off"), ("words", "on"), ("shm", "on"))
+MESSAGE = "SMP_WORD pairs=4 requeued=128 delivered=128 duplicates=0"
+
+
+def parse(path, arch, cpus, app, route):
+    lines = path.read_text(errors="replace").splitlines()
+    if arch == "x86_64":
+        check_amd64_aps(lines, cpus, path)
+    if arch == "loongarch64":
+        check_loongarch_aps(lines, cpus)
+    check_remote_calls(lines, cpus, path)
+    check(not any(re.search("panic|errno=|GLENDA:(FAIL|EXCEPTION|FATAL)", s, re.I)
+                  for s in lines), "word test failure")
+    exits = [s for s in lines if s.startswith("GLENDA:TRACE t=1 a=1003 ")]
+    check(len(exits) == 1 and re.fullmatch(r"GLENDA:TRACE t=1 a=1003 b=0x1 c=0x0 d=0x[0-9a-f]+",
+                                         exits[0]), "probe exit")
+    passed = ([MESSAGE] if app == "words"
+              else ["cancelled futex passed", "shared futex passed", "shm passed"])
+    check([s for s in lines if s.startswith("SMP_WORD ") or s.endswith(" passed")] == passed,
+          "incorrect probe results")
+    order = [f"GLENDA:DISPATCH_SET cpus={cpus} first=0 offline=256", *passed, exits[0],
+             f"GLENDA:CPU_RETIRED count={cpus}", "GLENDA:FLUSH status=0",
+             "GLENDA:ENVIRONMENT_REAPED"]
+    check(all(lines.count(s) == 1 for s in order) and sorted(order, key=lines.index) == order,
+          "word test lifecycle")
+    online = set(range(cpus))
+    channels = drain(lines, online, 2, 4)
+    wake = records(lines, "WAKE", "mode direct notified changed", online)
+    work = records(lines, "WORK", "entries calls services dispatch timers", online)
+    for i, item in wake.items():
+        check(item["mode"] == (3 if route == "on" else 0)
+              and max(item["direct"], item["notified"], item["changed"]) <= work[i]["services"],
+              "invalid wake counters")
+    direct = sum(w["direct"] for w in wake.values())
+    notified = sum(w["notified"] for w in wake.values())
+    if route == "off":
+        check(direct == notified == 0, "wake bypass active")
+    elif app == "words":
+        check(direct >= 128 and notified > 0, "missing direct requeue completions")
+    check(not any(v["discarded"] for v in channels), "leftover permits")
+    return dict(cpus=cpus, app=app, route=route, serial=digest(path), direct=direct,
+                notified=notified, changed=sum(w["changed"] for w in wake.values()),
+                received=sum(c["received"] for c in channels))
+
+
+def replay(out):
+    meta = json.loads((out / "inputs.json").read_text())
+    counts, arch = meta["cpus"], meta["arch"]
+    check(counts and len(counts) == len(set(counts)) and set(counts) <= set(COUNTS)
+          and arch in MACHINES and meta["sources"] == {a: digest(p) for a, p in APPS.items()}
+          and meta["binaries"] == {a: digest(out / a) for a in APPS}, "bad probe or topology")
+    runs = [parse(out / f"{n}-{app}-{mode}.log", arch, n, app, mode)
+            for n in counts for app, mode in RUNS]
+    check(len(list(out.glob("*.log"))) == len(runs), "unexpected log")
+    return json.dumps(dict(inputs=meta, runs=runs), indent=2) + "\n"
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--arch", choices=MACHINES)
+    p.add_argument("--image", type=Path)
+    p.add_argument("--cpus", choices=COUNTS, nargs="+", type=int, default=[4])
+    p.add_argument("--min-memory-gib", type=int, default=6)
+    p.add_argument("--root", type=Path, default=BASE)
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--report", type=Path)
+    mode.add_argument("--replay", type=Path)
+    args = p.parse_args()
+    if args.replay:
+        data = replay(args.replay)
+        check(data == (args.replay / "summary.json").read_text(), "modified word run")
+        print(data, end="")
+        return
+    if not (args.arch and args.image and args.image.is_file()):
+        p.error("specify --arch and --image")
+    out = args.report
+    out.mkdir(parents=True)
+    root = args.root / args.arch
+    disk = root / "base.ext4"
+    for app, source in APPS.items():
+        build(root / "probe-sysroot", out / app, args.arch, source)
+    meta = dict(arch=args.arch, cpus=args.cpus, image=digest(args.image), disk=digest(disk),
+                sources={a: digest(s) for a, s in APPS.items()},
+                binaries={a: digest(out / a) for a in APPS})
+    (out / "inputs.json").write_text(json.dumps(meta, indent=2) + "\n")
+    for n in args.cpus:
+        for app, mode in RUNS:
+            while args.min_memory_gib and int(re.search(
+                    r"MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())[1]
+            ) <= args.min_memory_gib << 20:
+                time.sleep(5)
+            log = out / f"{n}-{app}-{mode}.log"
+            launch(args.image, disk, out / app, n, log, args.arch,
+                   init="/" + app, extra=("glenda.smp.wake=" + mode,))
+            print(parse(log, args.arch, n, app, mode), flush=True)
+    check(meta["image"] == digest(args.image) and meta["disk"] == digest(disk), "media changed")
+    (out / "summary.json").write_text(replay(out))
+
+
+if __name__ == "__main__":
+    main()

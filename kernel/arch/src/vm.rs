@@ -61,6 +61,9 @@ pub struct Vm {
     index_bits: u32,
     current: u64,
     slot: usize,
+    // A scoped version for the currently selected service view. Selecting
+    // any other root also invalidates the old loan, even after VA/PA reuse.
+    view: u64,
     tracking: [bool; 256],
     store_root: u64,
     segments: [u64; 32],
@@ -135,6 +138,7 @@ impl Vm {
             index_bits,
             current,
             slot: 0,
+            view: 1,
             tracking: [false; 256],
             store_root: 0,
             segments: [0; 32],
@@ -264,8 +268,44 @@ impl Vm {
     /// lock. Calling this while holding the VM lock therefore cannot block
     /// a reader's acknowledgment.
     fn edit_root(&mut self, root: u64) {
+        self.invalidate_view();
         crate::resident::parallel::quiesce_root(root);
         self.retire_user();
+    }
+
+    fn invalidate_view(&mut self) {
+        // Never roll a retired loan back into circulation.
+        self.view = self.view.saturating_add(1);
+    }
+
+    pub(crate) fn view_version(&self) -> Result<u64, i64> {
+        if self.view > i64::MAX as u64 {
+            return Err(-75);
+        }
+        Ok(self.view)
+    }
+
+    /// Resident equivalent of Load32. The caller holds the VM loan from
+    /// version comparison through translation and the single coherent load.
+    /// An aligned word can never straddle a page. Keep external storage
+    /// pinned by the same transient lease as ordinary checked copyin.
+    pub(crate) fn load32(&self, va: u64, version: u64) -> Result<u64, i64> {
+        if self.view_version()? != version {
+            return Err(-116);
+        }
+        if !va.is_multiple_of(4) || !(FIRST..LIMIT).contains(&va) {
+            return Err(-14);
+        }
+        let mut value = 0u32;
+        // SAFETY: Only the initialized, naturally aligned kernel destination
+        // is borrowed. Both normal frames and the fabric aperture preserve
+        // page offsets, so the four-byte usercopy fragment is one u32 load.
+        let out = unsafe { core::slice::from_raw_parts_mut((&raw mut value).cast(), 4) };
+        use core::sync::atomic::{Ordering::SeqCst, fence};
+        fence(SeqCst);
+        self.read(va, out, false)?;
+        fence(SeqCst);
+        Ok(value.into())
     }
 
     /// Remove the local selector only. Selecting a different service view
@@ -901,6 +941,7 @@ impl Vm {
         let slot = self.root_slot(root)?;
         self.slot = slot;
         if self.current != root {
+            self.invalidate_view();
             self.retire_user();
             self.current = root;
         }

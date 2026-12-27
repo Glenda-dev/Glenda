@@ -17,7 +17,8 @@ from qemu_platform import firmware_paths  # noqa: E402
 from bench_report import aggregate, inspect, options  # noqa: E402
 
 SOURCE = Path(__file__).with_suffix(".c")
-MODES = ("on2", "off2", "on1", "off1", "base2", "single2", "poll20-2", "poll80-2")
+MODES = ("on2", "off2", "on1", "off1", "base2", "single2", "poll20-2", "poll80-2",
+         "retry2", "resume2")
 
 
 def plan(config):
@@ -56,7 +57,8 @@ def report(directory):
         check(name == event["name"] and last <= event["start_ns"] < event["stop_ns"],
               "overlapping or reordered runs")
         last = event["stop_ns"]
-        row, raw = inspect(directory / name, meta["arch"], count, mode, meta["legacy"])
+        row, raw = inspect(directory / name, meta["arch"], count, mode, meta["legacy"],
+                           bool({"retry2", "resume2"} & set(meta["modes"])))
         check(row["log"] == event["sha256"], "log mismatch")
         trials[mode, count].append((row, raw))
         records.append(dict(event=event, **row))
@@ -104,7 +106,8 @@ def capture(args):
             start = time.monotonic_ns()
             launch(args.image, base, app, count, log, args.arch, extra=options(mode))
             stop = time.monotonic_ns()
-            row, _ = inspect(log, args.arch, count, mode, args.legacy)
+            row, _ = inspect(log, args.arch, count, mode, args.legacy,
+                             bool({"retry2", "resume2"} & set(args.modes)))
             event = dict(name=log.name, start_ns=start, stop_ns=stop, sha256=row["log"])
             print(json.dumps(event), file=events, flush=True)
             print(log.name, "ok", flush=True)

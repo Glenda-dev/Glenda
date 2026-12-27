@@ -90,6 +90,8 @@ func (p *page) finishWait(t *task, result int64) int64 {
 
 func (p *page) abandonWait(t *task) {
 	p.cancelWait()
+	futexQueued &^= uint64(1) << (p[21] - 1)
+	t.awoken, t.futexShared, t.futexAddr, t.futexMask = false, false, 0, 0
 	if t.fifoPending {
 		p.files(1, 0, 1<<62, 0, 0)
 		t.fifoPending = false

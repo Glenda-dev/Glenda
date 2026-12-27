@@ -259,6 +259,9 @@ func (p *page) schedule() uint64 {
 			return ^uint64(4)
 		}
 		mask = uint64(1) << (next - 1)
+	} else if p[473]&2 != 0 && p[320] > 1 && mask&p[471] != 0 && adjusted&mask == 0 {
+		mask &= p[471]
+		p[474] = 1
 	}
 	ranked := mask>>current | mask<<(64-current)
 	pos := p.call(1, 1, ranked, 0, 0, 0)
@@ -282,7 +285,13 @@ func (p *page) schedule() uint64 {
 			}
 		}
 	}
-	p.cancelWait()
+	registered := registrations[next] != 0
+	if p.cancelWait() < 0 {
+		return ^uint64(4)
+	}
+	if registered && pending&(1<<(next-1)) == 0 {
+		p.finishWake(t)
+	}
 	p.credentials(t)
 	if t.setTid != 0 {
 		p.set(0, p[22])

@@ -37,7 +37,10 @@ counters!(
     polls,
     poll_hits,
     poll_time,
-    values
+    values,
+    direct,
+    notified,
+    rechecked
 );
 
 #[derive(Clone, Copy)]
@@ -202,6 +205,13 @@ pub(super) fn report(host: &Host, d: &Domain) {
             s.discarded.load(Relaxed)
         ));
         let (idle_ipi, user_ipi) = smp::kick_counts(cpu);
+        detail(format_args!(
+            "GLENDA:CPU_WAKE cpu={cpu} mode={} direct={} notified={} changed={}",
+            d.wake,
+            s.direct.load(Relaxed),
+            s.notified.load(Relaxed),
+            s.rechecked.load(Relaxed)
+        ));
         detail(format_args!(
             "GLENDA:CPU_POLL cpu={cpu} polls={} hits={} spin_ns={} values={}",
             s.polls.load(Relaxed),

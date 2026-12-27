@@ -85,16 +85,17 @@ def build(sysroot, app, arch="x86_64", source=HERE / "threads.c"):
     )
 
 
-def launch(image, root, app, cpus, log, arch="x86_64", *, offline=None, extra=()):
+def launch(image, root, app, cpus, log, arch="x86_64", *, offline=None, extra=(), init="/threads"):
+    check(re.fullmatch(r"/[a-zA-Z0-9_-]+", init), "invalid probe name")
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         layer = tmp / "run.ext4"
         shutil.copyfile(root, layer)
-        result = sp.check_output(["debugfs", "-w", "-R", f"write {app} /threads", layer])
+        result = sp.check_output(["debugfs", "-w", "-R", f"write {app} {init}", layer])
         check(b"Allocated inode:" in result, "failed to install test executable")
-        read = sp.check_output(["debugfs", "-R", "cat /threads", layer])
+        read = sp.check_output(["debugfs", "-R", f"cat {init}", layer])
         check(read == app.read_bytes(), "test executable readback mismatch")
-        options = ["init=/threads", "glenda.log=audit", *extra]
+        options = [f"init={init}", "glenda.log=audit", *extra]
         if offline is not None:
             options.append(f"glenda.cpu.offline={offline}")
         args = (

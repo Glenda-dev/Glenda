@@ -1011,6 +1011,14 @@ impl Host {
             19 => self.checkpoint(false),
             20 => match a {
                 12 if c | d == 0 => parallel::cpu_info(self, b),
+                // Short, pre-authorized service entry for the current CPU
+                // address space only. Never accept a caller-selected root.
+                17 if self.owner.load(Relaxed) == ENV && b | c | d == 0 => {
+                    self.vm.lock().view_version()
+                }
+                18 if self.owner.load(Relaxed) == ENV && d == 0 => {
+                    self.vm.lock().load32(b, c)
+                }
                 15 if self.owner.load(Relaxed) == ENV && c | d == 0 => parallel::reselect(b),
                 16 if self.owner.load(Relaxed) == ENV && b == self.slot.load(Relaxed) && c | d == 0 => {
                     parallel::reselect(b)?;

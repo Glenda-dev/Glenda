@@ -25,6 +25,8 @@ def options(mode):
         (mode.startswith("off"), "glenda.smp.local=off"),
         (mode == "base2", "glenda.smp.values=off"),
         (mode == "single2", "glenda.smp.batch=1"),
+        (mode == "retry2", "glenda.smp.wake=off"),
+        (mode == "resume2", "glenda.smp.wake=resume"),
         (mode == "poll20-2", "glenda.smp.poll_us=20"),
         (mode == "poll80-2", "glenda.smp.poll_us=80"),
         (mode.endswith("1"), "glenda.smp.depth=1")) if enabled)
@@ -71,7 +73,7 @@ def counters(lines, cpus, mode, legacy):
                 deferred=None if legacy else totals["deferred"])
 
 
-def inspect(log, arch, cpus, mode, legacy=False):
+def inspect(log, arch, cpus, mode, legacy=False, require_wake=False):
     lines = log.read_text(errors="replace").splitlines()
     if arch == "x86_64":
         check_amd64_aps(lines, cpus, log)
@@ -144,6 +146,8 @@ def inspect(log, arch, cpus, mode, legacy=False):
             stats.update(per_s=completions * 1e9 / elapsed)
         data[name]["timed" if timed else "throughput"] = stats
     window = counters(lines, cpus, mode, legacy)
+    if require_wake:
+        check(any(s.startswith("GLENDA:CPU_WAKE ") for s in lines), "missing wake counters")
     if any(s.startswith("GLENDA:CPU_SERVICE ") for s in lines) or mode not in ("on1", "on2", "off1", "off2"):
         online = set(range(cpus))
         batch = 1 if mode == "single2" else 4
@@ -160,6 +164,16 @@ def inspect(log, arch, cpus, mode, legacy=False):
             channels[cpu].update(p)
         check(bool(sum(p["values"] for p in polls.values())) == bool(values),
               "wrong immediate service path")
+        if mode in ("retry2", "resume2") or any(s.startswith("GLENDA:CPU_WAKE ") for s in lines):
+            flags = {"retry2": 0, "resume2": 1}.get(mode, 3)
+            wakes = records(lines, "WAKE", "mode direct notified changed", online)
+            for cpu, w in wakes.items():
+                check(w["mode"] == flags and max(w["direct"], w["notified"], w["changed"])
+                      <= window["by_cpu"][cpu]["services"], "wrong wake mode or count")
+                channels[cpu].update(w)
+            check(bool(sum(w["direct"] for w in wakes.values())) == bool(flags & 1)
+                  and bool(sum(w["notified"] for w in wakes.values())) ==
+                  bool(flags & 2 and cpus * int(mode[-1]) > 1), "wrong wake route")
         window.update(channels=channels)
     for key in ("ipi", "cpu_ns", "policy_wait_ns"):
         window[key + "_per_completion"] = window[key] / TOTAL
