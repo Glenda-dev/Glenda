@@ -202,8 +202,9 @@ static void resident() {
   assert(call(3, base) > 0);
   assert(call(6, 0) == -110 && call(6, 0) == -19);
   assert(regs.notifications == 2 && call(7, 0) == 0);
-  constexpr uint64_t sizes[] = {512ull << 20, 1ull << 30, 2ull << 30};
-  for (auto size : sizes) {
+  control.bytes = 9ull << 30;
+  assert(call(3, base) == -22);
+  for (uint64_t size = 512ull << 20; size <= (8ull << 30); size += limit) {
     regs.words[0x100 / 4] = size / 512;
     regs.words[0x104 / 4] = 0;
     control.bytes = size - 512;

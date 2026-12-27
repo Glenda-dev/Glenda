@@ -52,7 +52,7 @@
 // claiming persistence. This module does not flush, replay or acknowledge
 // durability. A dirty volume is refused.
 //
-// Writes require the verified 256 MiB flex-group geometry, 32-byte extra
+// Writes require the verified ext4 profile geometry, 32-byte extra
 // inode header, linear directories, and initialized extents in the root or
 // one external leaf (340 entries). Attribute mutation supports only packed
 // inline user entries. The caller supplies an integrity-checked volume.

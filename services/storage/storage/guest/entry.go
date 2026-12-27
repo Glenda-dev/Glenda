@@ -2,7 +2,10 @@
 // on the supported ext4 disk profile. See Entry for the ownership contract.
 package guest
 
-import "unsafe"
+import (
+	"glenda/services/storage/storage/profile"
+	"unsafe"
+)
 
 const (
 	block       = 4096
@@ -30,6 +33,10 @@ const (
 	unsupported = ^uint64(94)
 	corrupt     = ^uint64(116)
 )
+
+type geometry struct {
+	blocks, table, journal uint64
+}
 
 type volume struct {
 	mapping
@@ -178,32 +185,10 @@ func dispatch(op uint64, d volume, length uint64) uint64 {
 }
 
 func dispatchReceipt(op uint64, d volume, length, id, status uint64) uint64 {
-	// The on-disk layout is fixed by the image profile. In particular, a
-	// corrupt journal inode cannot redirect recovery to arbitrary blocks.
-	switch length {
-	case 224 << 20:
-		if !d.paged() {
-			return fault
-		}
-		d.table, d.journal = 33, 4135
-	case volumeBytes:
-		d.table, d.journal = 37, 32801
-	case 512 << 20:
-		d.table, d.journal = 69, 32833
-	case 1 << 30:
-		d.table, d.journal = 133, 163969
-	case 2 << 30:
-		d.table, d.journal = 261, 295169
-	case 4 << 30:
-		d.table, d.journal = 517, 557056
-	case 6 << 30:
-		d.table, d.journal = 773, 819969
-	case 8 << 30:
-		d.table, d.journal = 1029, 1081344
-	default:
+	if !ext4profile.Grant(length, d.paged()) {
 		return fault
 	}
-	d.js, d.blocks = d.journal*block, length/block
+	d.blocks = length / block
 	blocked, pending := d.flags()
 	if id != 0 {
 		if d.paged() || id != receipt || !*blocked || op != 4 || suspended.blocks != d.blocks {
@@ -218,6 +203,8 @@ func dispatchReceipt(op uint64, d volume, length, id, status uint64) uint64 {
 			}
 			return status
 		}
+		d.table, d.journal = c.table, c.journal
+		d.js = d.journal * block
 		if r := d.run(&c); r != 0 {
 			return r
 		}
@@ -229,6 +216,13 @@ func dispatchReceipt(op uint64, d volume, length, id, status uint64) uint64 {
 	if !d.paged() && receipt != 0 {
 		return ioError
 	}
+	// Until validate succeeds these are candidates used only for
+	// integer comparisons. The inode never supplies a transfer address.
+	d.table = ext4profile.Meta(0, uint64(d.le(super+204)>>16)) + 4
+	d.journal = uint64(d.le(super + 288))
+	d.js = d.journal * block
+	layout := geometry{d.blocks, d.table, d.journal}
+	bound := d.binding()
 	if op == 1 {
 		*blocked = true
 		if r := d.validate(); r != 0 {
@@ -236,6 +230,9 @@ func dispatchReceipt(op uint64, d volume, length, id, status uint64) uint64 {
 		}
 		if r := d.replay(); r != 0 {
 			return r
+		}
+		if bound != nil {
+			*bound = layout
 		}
 		d.clearMarks()
 		*pending = false
@@ -247,6 +244,10 @@ func dispatchReceipt(op uint64, d volume, length, id, status uint64) uint64 {
 	}
 	if *blocked {
 		return ioError
+	}
+	if bound != nil && (bound.blocks != d.blocks || bound.table != d.table || bound.journal != d.journal) {
+		*blocked = true
+		return corrupt
 	}
 	// Admission is constant time on the serialized ext4 fast path.
 	// Recount the bitmap independently before every durable publication.

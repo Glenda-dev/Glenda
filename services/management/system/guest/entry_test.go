@@ -212,7 +212,7 @@ func BenchmarkBootPolicy(b *testing.B) {
 }
 
 func TestExpandedArena(t *testing.T) {
-	for _, volume := range []uint64{512 << 20, 1 << 30, 2 << 30, 4 << 30, 6 << 30, 8 << 30} {
+	for volume := uint64(512 << 20); volume <= 8<<30; volume += 256 << 20 {
 		h := setup(t, 243)
 		charge := volume + (320 << 20) + (2 << 30)
 		p := &h.banks[17]

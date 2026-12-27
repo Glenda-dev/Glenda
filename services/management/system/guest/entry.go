@@ -81,12 +81,12 @@ func (p *page) start(roles, ram, hz, origin uint64) uint64 {
 	if charge == 0 && volume == 0 {
 		charge, volume = arena, 256<<20
 	}
-	switch volume {
-	case 256 << 20:
+	switch {
+	case volume == 256<<20:
 		if charge != arena {
 			return invalid
 		}
-	case 512 << 20, 1 << 30, 2 << 30, 4 << 30, 6 << 30, 8 << 30:
+	case volume >= 512<<20 && volume <= 8<<30 && volume%(256<<20) == 0:
 		fixed := volume + (320 << 20)
 		if charge < fixed+(512<<20) || charge > fixed+(8<<30) || charge%(2<<20) != 0 {
 			return invalid

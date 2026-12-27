@@ -1,6 +1,9 @@
 package guest
 
-import "unsafe"
+import (
+	"glenda/services/storage/storage/profile"
+	"unsafe"
+)
 
 const (
 	noEntry     = ^uint64(1)
@@ -39,12 +42,7 @@ func (d region) limit() uint64 {
 	}
 	return blocks
 }
-func (d region) ipg() uint64 {
-	if d.limit() <= blocks {
-		return 32768
-	}
-	return 8192
-}
+func (d region) ipg() uint64        { return ext4profile.IPG(d.limit()) }
 func (d region) groups() uint64     { return (d.limit() + 32767) / 32768 }
 func (d region) inodeCount() uint64 { return d.groups() * d.ipg() }
 func address(a uint64) region       { return region{base: *(*unsafe.Pointer)(unsafe.Pointer(&a))} }
@@ -122,8 +120,7 @@ func dispatch(op uint64, p *[512]uint64, d region, length uint64, b region, capa
 		checkedMount = 0
 		nextLeaf = 0
 	}
-	if !(d.paged() && length == 224<<20) && length != blocks*block && length != 512<<20 && length != 1<<30 && length != 2<<30 &&
-		length != 4<<30 && length != 6<<30 && length != 8<<30 {
+	if !ext4profile.Grant(length, d.paged()) {
 		return invalid
 	}
 	d.units = length / block
@@ -146,6 +143,14 @@ func dispatch(op uint64, p *[512]uint64, d region, length uint64, b region, capa
 	num := p[4]
 	if op == 1 {
 		if uint64(d.crc(^uint32(0), 1024, 1020)) != d.word(2044) {
+			return ioError
+		}
+		// A writable mount must exclude exactly the journal that storage
+		// recovered. Check the superblock backup against the sealed inode.
+		log := d.word(1024 + 288)
+		i := d.inodeRecord(8, false)
+		if i == 0 || d.byteAt(1024+253) != 1 || d.word(i+60) != log || d.word(i+56) != ext4profile.JournalBlocks ||
+			!ext4profile.Data(d.limit(), d.short(1024+206), log, ext4profile.JournalBlocks) {
 			return ioError
 		}
 		num = 2

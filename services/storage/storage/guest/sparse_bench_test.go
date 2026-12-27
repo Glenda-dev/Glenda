@@ -30,10 +30,36 @@ func prepareJournalHeader(t testing.TB, d volume) {
 	for off, val := range map[uint64]uint32{0: uint32(d.blocks / 4), 4: uint32(d.blocks), 24: 2, 32: 32768, 40: 8192, 56: 0x1ef53, 88: 256, 92: 0x3c, 96: 0x2c2, 100: 0x46b, 204: uint32(d.blocks/2048-1) << 16, 224: 8, 252: 64 << 16, 372: 1} {
 		d.putLE(super+off, val)
 	}
+	if d.blocks == blocks {
+		d.putLE(super, 65536)
+		d.putLE(super+40, 32768)
+	}
+	d.put(super+253, 1)
+	d.putLE(super+332, logBlocks*block)
 	d.putLE(block+8, uint32(d.table))
 	inode := d.table*block + 7*256
-	for off, val := range map[uint64]uint32{4: logBlocks * block, 32: 0x80000, 40: 0x1f30a, 44: 4, 56: logBlocks, 60: uint32(d.journal)} {
+	for off, val := range map[uint64]uint32{0: 0x8180, 128: 32, 4: logBlocks * block, 32: 0x80000, 40: 0x1f30a, 44: 4, 56: logBlocks, 60: uint32(d.journal)} {
 		d.putLE(inode+off, val)
+	}
+	prepareChecksum()
+	for n := uint64(0); n < 60; n += 4 {
+		d.putLE(super+268+n, d.le(inode+40+n))
+	}
+	crc := d.journalCRC(inode)
+	d.putLE(inode+124, crc&65535)
+	d.putLE(inode+128, 32|crc&0xffff0000)
+	d.putLE(block+28, d.descriptorCRC(0)<<16)
+	group := d.journal / 32768
+	bitmap := (group&^1)*32768 + group%2
+	if group < 2 {
+		bitmap = d.table - 4 + group
+	}
+	g := block + group*64
+	d.putLE(g, uint32(bitmap))
+	d.putLE(g+28, d.descriptorCRC(group)<<16)
+	for n := d.journal; n < d.journal+logBlocks; n++ {
+		pos := bitmap*block + (n%32768)/8
+		d.put(pos, d.byteAt(pos)|1<<(n%8))
 	}
 	d.header(d.js, 4, 0)
 	d.putBE(d.js+12, block)

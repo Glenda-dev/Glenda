@@ -241,7 +241,10 @@ func TestMidVolumeReservations(t *testing.T) {
 		{1 << 18, 133, 163969},
 		{2 << 18, 261, 295169},
 	} {
-		d := region{units: p.units}
+		var sb [block]byte
+		d := region{base: unsafe.Pointer(&sb[0]), units: p.units}
+		d.set16(1024+206, p.table-6)
+		d.set32(1024+288, p.journal)
 		// Two 512-block inode tables follow the four bitmap blocks.
 		first := p.table + 1024
 		if d.dataRange(first-1, 1) || !d.dataRange(first, 1) ||

@@ -18,6 +18,10 @@ import (
 )
 
 func createDisk(t *testing.T) *os.File {
+	return formatDisk(t, "size=16")
+}
+
+func formatDisk(t *testing.T, journal string) *os.File {
 	t.Helper()
 	for _, tool := range []string{"mke2fs", "e2fsck"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -33,7 +37,7 @@ func createDisk(t *testing.T) *os.File {
 		t.Fatal(err)
 	}
 	path := filepath.Join(tmp, "volume.raw")
-	if log, err := exec.Command("mke2fs", "-F", "-q", "-t", "ext4", "-b4096", "-N65536", "-G2", "-O", "^orphan_file,^metadata_csum_seed", "-E", "lazy_itable_init=0,lazy_journal_init=0", "-d", dir, path, "224M").CombinedOutput(); err != nil {
+	if log, err := exec.Command("mke2fs", "-F", "-q", "-t", "ext4", "-b4096", "-N65536", "-G2", "-J", journal, "-O", "^orphan_file,^metadata_csum_seed", "-E", "lazy_itable_init=0,lazy_journal_init=0", "-d", dir, path, "224M").CombinedOutput(); err != nil {
 		t.Fatalf("format: %v %s", err, log)
 	}
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
@@ -205,5 +209,30 @@ func TestPagedRecoveryBarriers(t *testing.T) {
 			t.Fatal(cut, err)
 		}
 		checkDisk(t, f)
+	}
+}
+
+func TestPagedRelocatedJournal(t *testing.T) {
+	f := formatDisk(t, "size=16,location=10000")
+	w, j, m := mountDisk(t, f, nil)
+	n := leaf(t, m, 2, 2, 0, []byte("original"))
+	leaf(t, m, 6, n, 0, []byte("new"))
+	if err := j.Checkpoint(true); err != nil {
+		t.Fatal(err)
+	}
+	checkDisk(t, f)
+	if w.Resident() > 64 {
+		t.Fatal("unexpected metadata scan")
+	}
+	var addr [4]byte
+	if _, err := f.ReadAt(addr[:], 1024+288); err != nil || addr != ([4]byte{0x10, 0x27, 0, 0}) {
+		t.Fatal("relocation", addr, err)
+	}
+	addr[0]++
+	if _, err := f.WriteAt(addr[:], 33*4096+7*256+60); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := storage.Recover(blockcache.New(f)); !errors.Is(err, syscall.EOPNOTSUPP) {
+		t.Fatal("changed extent", err)
 	}
 }

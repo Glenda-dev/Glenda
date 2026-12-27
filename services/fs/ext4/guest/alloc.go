@@ -1,6 +1,9 @@
 package guest
 
-import "unsafe"
+import (
+	"glenda/services/storage/storage/profile"
+	"unsafe"
+)
 
 const (
 	exists       = ^uint64(16)
@@ -95,53 +98,15 @@ func (d region) bitmapChecksum(pos, count uint64) uint64 {
 	return uint64(d.crc(d.crc(^uint32(0), 1024+104, 16), pos, count/8))
 }
 
-// Two-group flex_bg on the build volumes keeps each pair of tables and
-// bitmaps in the even group. Backups follow ext4's sparse_super policy.
 func (d region) meta(group uint64) uint64 {
-	if group < 2 {
-		return d.limit()/2048 + 1
-	}
-	return (group &^ 1) * 32768
+	return ext4profile.Meta(group, d.short(1024+206))
 }
 func (d region) reserved(group uint64) uint64 {
-	if group&1 == 0 {
-		return d.meta(group) - group*32768 + 4 + d.ipg()/8
-	}
-	switch group {
-	case 1, 3, 5, 7, 9, 25, 27, 49:
-		return d.limit()/2048 + 1
-	}
-	return 0
+	return ext4profile.Reserved(group, d.short(1024+206), d.ipg())
 }
 func (d region) dataRange(n, size uint64) bool {
-	if n+size > d.limit() {
-		return false
-	}
-	for group := n / 32768; group*32768 < n+size; group++ {
-		if group*32768+d.reserved(group) > n && d.reserved(group) != 0 {
-			return false
-		}
-	}
-	var log uint64
-	switch d.limit() {
-	case 57344:
-		log = 4135
-	case blocks:
-		log = 32801
-	case 1 << 17:
-		log = 32833
-	case 1 << 18:
-		log = 163969
-	case 2 << 18:
-		log = 295169
-	case 4 << 18:
-		log = 557056
-	case 6 << 18:
-		log = 819969
-	case 8 << 18:
-		log = 1081344
-	}
-	return n+size <= log || n >= log+4096
+	log := d.word(1024 + 288)
+	return ext4profile.Data(d.limit(), d.short(1024+206), n, size) && (n+size <= log || n >= log+ext4profile.JournalBlocks)
 }
 
 // The resident service exclusively owns a mounted disk. On build volumes
@@ -159,7 +124,7 @@ func (d region) allocatorValid() bool {
 	return d.checkGroups()
 }
 func (d region) checkGroups() bool {
-	if d.short(1024+206) != d.limit()/2048-1 || (d.limit() != blocks && d.byteAt(1024+372) != 1) {
+	if d.short(1024+206) > 1024 || (d.limit() != blocks && d.byteAt(1024+372) != 1) {
 		return false
 	}
 	for group := uint64(0); group < d.groups(); group++ {

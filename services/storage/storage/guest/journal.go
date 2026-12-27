@@ -102,10 +102,10 @@ const (
 // The cursor contains no borrowed addresses. Each step writes exactly one
 // durability group. Advance again only after its FLUSH has succeeded.
 type cursor struct {
-	count, end, blocks uint64
-	sequence           uint32
-	phase              uint8
-	mounted            bool
+	count, end, blocks, table, journal uint64
+	sequence                           uint32
+	phase                              uint8
+	mounted                            bool
 }
 
 func (d volume) step(c *cursor) uint64 {
@@ -154,7 +154,7 @@ func (d volume) run(c *cursor) uint64 {
 		if c.mounted && d.deferFlush && !d.paged() {
 			r := call(d.gate, 6, 6, 0, 0, journalMode, uint64(c.phase))
 			if int64(r) > 0 {
-				c.blocks = d.blocks
+				c.blocks, c.table, c.journal = d.blocks, d.table, d.journal
 				suspended = *c
 				receipt = r
 			}

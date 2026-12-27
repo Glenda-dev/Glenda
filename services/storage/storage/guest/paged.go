@@ -12,7 +12,17 @@ import (
 type mapping struct{ journalState *Journal }
 type Journal struct {
 	window          *blockcache.Window
+	layout          geometry
 	frozen, pending bool
+}
+
+func (d volume) binding() *geometry {
+	if d.paged() {
+		return &d.journalState.layout
+	}
+	// Direct native CallVolume loans are unrelated byte slices with no
+	// mount handle. They validate their own metadata before each transfer.
+	return nil
 }
 
 func (d volume) paged() bool { return d.journalState != nil }

@@ -6,7 +6,11 @@ const M: u64 = 1 << 20;
 const G: u64 = 1 << 30;
 const ALIGN: u64 = 2 * M;
 pub const SMALL: u64 = 256 * M;
-pub const LARGE_VOLUMES: [u64; 6] = [512 * M, G, 2 * G, 4 * G, 6 * G, 8 * G];
+/// The ext4 profile uses complete pairs of 32768 4-KiB blocks.
+/// A single descriptor block covers at most 64 such groups.
+pub fn large_volume(bytes: u64) -> bool {
+    (2 * SMALL..=8 * G).contains(&bytes) && bytes.is_multiple_of(SMALL)
+}
 pub const LARGE_META: u64 = 32 * M;
 pub const ALLOCATOR: u64 = 0xffff_ffe0_0000_0000;
 const _: () = assert!(ALLOCATOR >= 0xffff_ffc0_0000_0000);
@@ -39,7 +43,7 @@ impl Layout {
             .filter(|&v| v <= 1 << 48)
             .ok_or("arena PA")?;
         let large = volume != SMALL;
-        if large && !LARGE_VOLUMES.contains(&volume) {
+        if large && !large_volume(volume) {
             return Err("root device capacity");
         }
         // Code [0,64), banks [64,80), tables, then 16 MiB for loan,
@@ -84,7 +88,7 @@ impl Layout {
             return Ok(());
         }
         if self.volume == SMALL
-            && LARGE_VOLUMES.contains(&(reported as u64))
+            && large_volume(reported as u64)
             && Self::new(self.start, grant, reported as u64).is_err()
         {
             return Err("resident arena capacity");
@@ -113,7 +117,7 @@ mod tests {
     fn distinguish_fragmented_ram_from_a_wrong_disk() {
         let layout = Layout::new(G, 2 * G, SMALL).unwrap();
         assert_eq!(layout.check_capacity(2 * G, SMALL as i64), Ok(()));
-        for size in LARGE_VOLUMES {
+        for size in (2..=32).map(|pairs| pairs * SMALL) {
             let minimum = size + 832 * M;
             assert_eq!(Layout::new(G, minimum, size).unwrap().user(), 512 * M);
             assert!(Layout::new(G + 4096, minimum, size).is_err());
@@ -127,7 +131,7 @@ mod tests {
                 Err("root device capacity")
             );
         }
-        for size in [-1, 0, SMALL as i64 - 4096, (5 * G) as i64] {
+        for size in [-1, 0, SMALL as i64 - 4096, (5 * G + 4096) as i64] {
             assert_eq!(
                 layout.check_capacity(2 * G, size),
                 Err("root device capacity")
@@ -157,7 +161,7 @@ mod tests {
 
     #[test]
     fn wide_dma_and_aliases() {
-        for root in LARGE_VOLUMES {
+        for root in (2..=32).map(|pairs| pairs * SMALL) {
             for base in [G + 4096, 4 * G, 8 * G] {
                 let p = Layout::new(base, root + 4 * G, root).unwrap();
                 assert_eq!(p.volume, root);
@@ -175,9 +179,9 @@ mod tests {
         assert_eq!(Layout::new(G, 20 * G, 8 * G).unwrap().user(), 8 * G);
         for (base, bytes, volume) in [
             (G, G, 8 * G),
-            (0, 16 * G, 768 * M),
-            (0, 16 * G, 3 * G),
-            (0, 16 * G, 5 * G),
+            (0, 16 * G, 640 * M),
+            (0, 16 * G, 3 * G - 1),
+            (0, 16 * G, 8 * G + SMALL),
             (u64::MAX, 1, SMALL),
             (1 << 48, G, SMALL),
         ] {

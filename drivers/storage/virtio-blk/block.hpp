@@ -382,9 +382,7 @@ public:
     const auto dma = control.dma;
     const auto size = control.bytes;
     if (!arg || !dma || (arg | dma) % 4096 || arg > UINT64_MAX - 4096 ||
-        (size != windowBytes && size != (512ull << 20) &&
-         size != (1ull << 30) && size != (2ull << 30) && size != (4ull << 30) &&
-         size != (6ull << 30) && size != (8ull << 30)) ||
+        size < windowBytes || size > (8ull << 30) || size % windowBytes ||
         dma > UINT64_MAX - size || (arg < dma + size && dma < arg + 4096))
       return invalid;
     if (registers.read32(0) != 0x74726976)

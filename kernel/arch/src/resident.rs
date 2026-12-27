@@ -6,7 +6,7 @@ use crate::{
     leaf, machine,
     pages::{
         Pages,
-        layout::{ALLOCATOR, LARGE_META, LARGE_VOLUMES, Layout, SMALL},
+        layout::{ALLOCATOR, LARGE_META, Layout, SMALL, large_volume},
     },
     paging::{PAGE, Tables},
     platform::{INITIAL, debug, detail, fail, log, options, show_details, status},
@@ -351,7 +351,7 @@ pub fn run(
     // or unrecognized disk still traverses normal driver admission and
     // teardown. Never issue I/O before the negotiated size matches.
     let mut volume = SMALL;
-    if bytes >= LARGE_VOLUMES[0] && let Some(d) = crate::hardware::device(0) {
+    if bytes >= 2 * SMALL && let Some(d) = crate::hardware::device(0) {
         // SAFETY: GHW1 and the boot memory grants bound the two capacity
         // words in the admitted device's configuration view. No status write.
         let capacity = (if d.transport == glenda_boot_options::hardware::PCI {
@@ -363,7 +363,7 @@ pub fn run(
             u64::from(capacity.read_volatile()) | u64::from(capacity.add(1).read_volatile()) << 32
         };
         if let Some(size) = sectors.checked_mul(512)
-            && LARGE_VOLUMES.contains(&size)
+            && large_volume(size)
             && Layout::new(base, bytes, size).is_ok()
         {
             volume = size;

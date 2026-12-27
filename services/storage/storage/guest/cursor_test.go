@@ -15,9 +15,9 @@ func TestCursorTranscript(t *testing.T) {
 	old, fr, pc, r, c := HostGate, frozen, pendingClean, receipt, suspended
 	defer func() { HostGate, frozen, pendingClean, receipt, suspended = old, fr, pc, r, c }()
 	const (
-		first   = "69ecbfa8031b26dde9baeb9bb6606e1e9cd3c2f0764ac2d24ebcb5422a0e22a3"
-		live    = "50172c12d476d8bddd2a88734091f2833f6eb1fcd4d28e3bc448bcf7bfdbe135"
-		unmount = "2f1b487a366559d094346b194e119a06e94a319e5d17903e00a33fd38c669de7"
+		first   = "79c43a674213f1f59d9c1919af65b341ab06ea429dcd04ee314869c3f43bb63d"
+		live    = "2cb969d00e7513fc4957dde010479b7be3b4a931b90bd7d23a297abce988e8de"
+		unmount = "3424a892957f7656f417bbc7f32f07f904d6294c75f145a22d1664c8194960e1"
 	)
 	for _, tc := range []struct {
 		mounted, live, async bool
