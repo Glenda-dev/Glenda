@@ -1,0 +1,1236 @@
+[
+  {
+    "arch": "x86_64",
+    "probe": "contention",
+    "source_sha256": "2ed023afe5b860014ae3412002d6b1628527f0d39239834bc276272bb720f6e1",
+    "image_sha256": "98d2a6064bdfc69c6a60d7129e0289879d84653070783a454ea80e8d64be6a83",
+    "kernel_fatelf_sha256": "248e513ecc8ccefb5225ca1539365fce7d00138f2740bf5bcffc2af18c916d6d",
+    "runs": [
+      {
+        "cpus": 2,
+        "policy": "gate",
+        "log_sha256": "8a7b8500375edc4c11f2e22c63f2462849dcd0c4985d4d1b8c2bae7ea093541c",
+        "requests": 2492,
+        "hz": 2306235800,
+        "ipi": [
+          1,
+          4
+        ],
+        "service": {
+          "entries": 4991,
+          "wait": 227498199,
+          "hold": 1024003517,
+          "max_wait": 4825064,
+          "peak": 1
+        },
+        "sender": {
+          "attempts": 0,
+          "local": 0,
+          "gate": 0,
+          "accepted": 0,
+          "errors": 0,
+          "acks": 0,
+          "ticks": 0
+        },
+        "witnesses": [],
+        "lock": {
+          "elapsed_ns": 175429766,
+          "operations": 256,
+          "ops_per_second": 1459.27,
+          "mean_wait_ns": 697168,
+          "p50_wait_ns": 299135,
+          "p95_wait_ns": 683541,
+          "max_wait_ns": 44790148
+        },
+        "turn": {
+          "elapsed_ns": 306780295,
+          "operations": 128,
+          "ops_per_second": 417.24,
+          "mean_wait_ns": 8603453,
+          "p50_wait_ns": 7892497,
+          "p95_wait_ns": 10828295,
+          "max_wait_ns": 12376183
+        },
+        "first_half_jain": [
+          0.515609,
+          0.5
+        ]
+      },
+      {
+        "cpus": 2,
+        "policy": "local",
+        "log_sha256": "6f78651a4b8be3e9456de84fb2a1a89256d7372be1486e120185fa849b8d5300",
+        "requests": 2420,
+        "hz": 2302560200,
+        "ipi": [
+          3,
+          2
+        ],
+        "service": {
+          "entries": 4847,
+          "wait": 138541534,
+          "hold": 821593082,
+          "max_wait": 8112672,
+          "peak": 1
+        },
+        "sender": {
+          "attempts": 4839,
+          "local": 4767,
+          "gate": 4767,
+          "accepted": 2392,
+          "errors": 0,
+          "acks": 2375,
+          "ticks": 159707604
+        },
+        "witnesses": [
+          {
+            "a": [
+              0,
+              3,
+              9781011947,
+              9781059620
+            ],
+            "b": [
+              1,
+              4,
+              9780974975,
+              9781017237
+            ],
+            "ticks": 5290
+          }
+        ],
+        "lock": {
+          "elapsed_ns": 180122721,
+          "operations": 256,
+          "ops_per_second": 1421.25,
+          "mean_wait_ns": 474174,
+          "p50_wait_ns": 330104,
+          "p95_wait_ns": 1232316,
+          "max_wait_ns": 6697412
+        },
+        "turn": {
+          "elapsed_ns": 314658054,
+          "operations": 128,
+          "ops_per_second": 406.79,
+          "mean_wait_ns": 8836200,
+          "p50_wait_ns": 7907088,
+          "p95_wait_ns": 13507554,
+          "max_wait_ns": 15247962
+        },
+        "first_half_jain": [
+          0.5,
+          0.546425
+        ]
+      },
+      {
+        "cpus": 4,
+        "policy": "gate",
+        "log_sha256": "3e505cb96497752f6819bcaaf6edc62322956a62d9e7ec0e1d36529cf0d51739",
+        "requests": 2592,
+        "hz": 2323738900,
+        "ipi": [
+          1,
+          3,
+          4,
+          0
+        ],
+        "service": {
+          "entries": 5191,
+          "wait": 2172357193,
+          "hold": 2608939291,
+          "max_wait": 37203929,
+          "peak": 1
+        },
+        "sender": {
+          "attempts": 0,
+          "local": 0,
+          "gate": 0,
+          "accepted": 0,
+          "errors": 0,
+          "acks": 0,
+          "ticks": 0
+        },
+        "witnesses": [],
+        "lock": {
+          "elapsed_ns": 419817004,
+          "operations": 256,
+          "ops_per_second": 609.79,
+          "mean_wait_ns": 3377145,
+          "p50_wait_ns": 1192533,
+          "p95_wait_ns": 13835694,
+          "max_wait_ns": 31803903
+        },
+        "turn": {
+          "elapsed_ns": 901760197,
+          "operations": 128,
+          "ops_per_second": 141.94,
+          "mean_wait_ns": 25623384,
+          "p50_wait_ns": 23746210,
+          "p95_wait_ns": 41226986,
+          "max_wait_ns": 51891921
+        },
+        "first_half_jain": [
+          0.986513,
+          0.915921
+        ]
+      },
+      {
+        "cpus": 4,
+        "policy": "local",
+        "log_sha256": "7e909ccf92ee17e0c44a624420c083987d1f031f539dad489f441e1b4e91c7b4",
+        "requests": 2393,
+        "hz": 2304589600,
+        "ipi": [
+          3,
+          1,
+          1,
+          1
+        ],
+        "service": {
+          "entries": 4793,
+          "wait": 353596894,
+          "hold": 854778615,
+          "max_wait": 11615509,
+          "peak": 1
+        },
+        "sender": {
+          "attempts": 4785,
+          "local": 4609,
+          "gate": 4609,
+          "accepted": 2324,
+          "errors": 0,
+          "acks": 2285,
+          "ticks": 161039916
+        },
+        "witnesses": [
+          {
+            "a": [
+              0,
+              2,
+              13044959128,
+              13045001825
+            ],
+            "b": [
+              1,
+              4,
+              13044924617,
+              13044970784
+            ],
+            "ticks": 11656
+          },
+          {
+            "a": [
+              1,
+              5,
+              13142958351,
+              13143001108
+            ],
+            "b": [
+              3,
+              3,
+              13142913713,
+              13142958572
+            ],
+            "ticks": 221
+          },
+          {
+            "a": [
+              2,
+              5,
+              13050136914,
+              13050179062
+            ],
+            "b": [
+              1,
+              2,
+              13050102702,
+              13050142285
+            ],
+            "ticks": 5371
+          }
+        ],
+        "lock": {
+          "elapsed_ns": 189196087,
+          "operations": 256,
+          "ops_per_second": 1353.09,
+          "mean_wait_ns": 1502610,
+          "p50_wait_ns": 425068,
+          "p95_wait_ns": 6915848,
+          "max_wait_ns": 14363732
+        },
+        "turn": {
+          "elapsed_ns": 281681708,
+          "operations": 128,
+          "ops_per_second": 454.41,
+          "mean_wait_ns": 7800660,
+          "p50_wait_ns": 7941792,
+          "p95_wait_ns": 8815019,
+          "max_wait_ns": 16394201
+        },
+        "first_half_jain": [
+          0.964218,
+          0.7793
+        ]
+      },
+      {
+        "cpus": 8,
+        "policy": "gate",
+        "log_sha256": "deaebc530ace980ffcf8c995eb7090ed4875afa0d30dde172735cf6e482c34f8",
+        "requests": 2607,
+        "hz": 2305199500,
+        "ipi": [
+          3,
+          0,
+          1,
+          0,
+          0,
+          1,
+          0,
+          0
+        ],
+        "service": {
+          "entries": 5221,
+          "wait": 805909544,
+          "hold": 1224623030,
+          "max_wait": 7806082,
+          "peak": 1
+        },
+        "sender": {
+          "attempts": 0,
+          "local": 0,
+          "gate": 0,
+          "accepted": 0,
+          "errors": 0,
+          "acks": 0,
+          "ticks": 0
+        },
+        "witnesses": [],
+        "lock": {
+          "elapsed_ns": 247563934,
+          "operations": 256,
+          "ops_per_second": 1034.08,
+          "mean_wait_ns": 2145466,
+          "p50_wait_ns": 784123,
+          "p95_wait_ns": 8071602,
+          "max_wait_ns": 20622916
+        },
+        "turn": {
+          "elapsed_ns": 333796805,
+          "operations": 128,
+          "ops_per_second": 383.47,
+          "mean_wait_ns": 9331405,
+          "p50_wait_ns": 8913501,
+          "p95_wait_ns": 11327026,
+          "max_wait_ns": 17013470
+        },
+        "first_half_jain": [
+          0.986513,
+          0.980843
+        ]
+      },
+      {
+        "cpus": 8,
+        "policy": "local",
+        "log_sha256": "9b389c19d63178cb9e89fb548a35890c630c70e08bb4c8db1010064a20d6d104",
+        "requests": 2428,
+        "hz": 2305970200,
+        "ipi": [
+          1,
+          3,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "service": {
+          "entries": 4863,
+          "wait": 386850785,
+          "hold": 885473620,
+          "max_wait": 9975471,
+          "peak": 1
+        },
+        "sender": {
+          "attempts": 4855,
+          "local": 4692,
+          "gate": 4692,
+          "accepted": 2346,
+          "errors": 0,
+          "acks": 2346,
+          "ticks": 162974384
+        },
+        "witnesses": [
+          {
+            "a": [
+              0,
+              4,
+              13004131213,
+              13004175146
+            ],
+            "b": [
+              3,
+              5,
+              13004088376,
+              13004134752
+            ],
+            "ticks": 3539
+          },
+          {
+            "a": [
+              1,
+              1,
+              12944406949,
+              12944495919
+            ],
+            "b": [
+              0,
+              2,
+              12944415068,
+              12944461353
+            ],
+            "ticks": 46285
+          },
+          {
+            "a": [
+              2,
+              3,
+              13101772144,
+              13101814105
+            ],
+            "b": [
+              3,
+              2,
+              13101733260,
+              13101777518
+            ],
+            "ticks": 5374
+          }
+        ],
+        "lock": {
+          "elapsed_ns": 181540751,
+          "operations": 256,
+          "ops_per_second": 1410.15,
+          "mean_wait_ns": 1412040,
+          "p50_wait_ns": 442004,
+          "p95_wait_ns": 6417313,
+          "max_wait_ns": 14370721
+        },
+        "turn": {
+          "elapsed_ns": 281198358,
+          "operations": 128,
+          "ops_per_second": 455.19,
+          "mean_wait_ns": 7775456,
+          "p50_wait_ns": 7959150,
+          "p95_wait_ns": 9230126,
+          "max_wait_ns": 15897205
+        },
+        "first_half_jain": [
+          0.953445,
+          0.884283
+        ]
+      }
+    ],
+    "launch_order": [
+      "2-local",
+      "2-gate",
+      "4-gate",
+      "4-local",
+      "8-gate",
+      "8-local"
+    ]
+  },
+  {
+    "arch": "x86_64",
+    "probe": "contention",
+    "source_sha256": "2ed023afe5b860014ae3412002d6b1628527f0d39239834bc276272bb720f6e1",
+    "image_sha256": "98d2a6064bdfc69c6a60d7129e0289879d84653070783a454ea80e8d64be6a83",
+    "kernel_fatelf_sha256": "248e513ecc8ccefb5225ca1539365fce7d00138f2740bf5bcffc2af18c916d6d",
+    "runs": [
+      {
+        "cpus": 2,
+        "policy": "gate",
+        "log_sha256": "c0f636efe8c39158c3acac7f76e5390a71ef3768ec2f9c5625d2b319f23725ac",
+        "requests": 2725,
+        "hz": 2304031600,
+        "ipi": [
+          1,
+          2
+        ],
+        "service": {
+          "entries": 5457,
+          "wait": 302252237,
+          "hold": 1202603322,
+          "max_wait": 4897833,
+          "peak": 1
+        },
+        "sender": {
+          "attempts": 0,
+          "local": 0,
+          "gate": 0,
+          "accepted": 0,
+          "errors": 0,
+          "acks": 0,
+          "ticks": 0
+        },
+        "witnesses": [],
+        "lock": {
+          "elapsed_ns": 219294793,
+          "operations": 256,
+          "ops_per_second": 1167.38,
+          "mean_wait_ns": 1023084,
+          "p50_wait_ns": 418092,
+          "p95_wait_ns": 1155094,
+          "max_wait_ns": 63700345
+        },
+        "turn": {
+          "elapsed_ns": 394885757,
+          "operations": 128,
+          "ops_per_second": 324.14,
+          "mean_wait_ns": 11202310,
+          "p50_wait_ns": 10947376,
+          "p95_wait_ns": 15820619,
+          "max_wait_ns": 16320810
+        },
+        "first_half_jain": [
+          0.688172,
+          0.645649
+        ]
+      },
+      {
+        "cpus": 2,
+        "policy": "local",
+        "log_sha256": "11a38fe3f828ff7bd814cb5300bed1e03bbc73b5b7781fd3f9b7996aaf3d21ff",
+        "requests": 2313,
+        "hz": 2304114400,
+        "ipi": [
+          4,
+          1
+        ],
+        "service": {
+          "entries": 4633,
+          "wait": 136957538,
+          "hold": 778280795,
+          "max_wait": 11506098,
+          "peak": 1
+        },
+        "sender": {
+          "attempts": 4625,
+          "local": 4573,
+          "gate": 4573,
+          "accepted": 2294,
+          "errors": 0,
+          "acks": 2279,
+          "ticks": 149483223
+        },
+        "witnesses": [
+          {
+            "a": [
+              0,
+              1,
+              9513030038,
+              9513076472
+            ],
+            "b": [
+              1,
+              5,
+              9513036814,
+              9513078530
+            ],
+            "ticks": 39658
+          },
+          {
+            "a": [
+              1,
+              5,
+              9513036814,
+              9513078530
+            ],
+            "b": [
+              0,
+              1,
+              9513030038,
+              9513076472
+            ],
+            "ticks": 39658
+          }
+        ],
+        "lock": {
+          "elapsed_ns": 176120136,
+          "operations": 256,
+          "ops_per_second": 1453.55,
+          "mean_wait_ns": 551720,
+          "p50_wait_ns": 299717,
+          "p95_wait_ns": 629668,
+          "max_wait_ns": 45668120
+        },
+        "turn": {
+          "elapsed_ns": 267553724,
+          "operations": 128,
+          "ops_per_second": 478.41,
+          "mean_wait_ns": 7342762,
+          "p50_wait_ns": 7516358,
+          "p95_wait_ns": 8190801,
+          "max_wait_ns": 17907125
+        },
+        "first_half_jain": [
+          0.515609,
+          0.5
+        ]
+      },
+      {
+        "cpus": 4,
+        "policy": "gate",
+        "log_sha256": "fe4c307c182dedb3f1938bd027cbd67d2f37e8dcb202874b9694705f2b31a675",
+        "requests": 2512,
+        "hz": 2303109000,
+        "ipi": [
+          2,
+          3,
+          2,
+          0
+        ],
+        "service": {
+          "entries": 5031,
+          "wait": 544205186,
+          "hold": 1106049877,
+          "max_wait": 8938274,
+          "peak": 1
+        },
+        "sender": {
+          "attempts": 0,
+          "local": 0,
+          "gate": 0,
+          "accepted": 0,
+          "errors": 0,
+          "acks": 0,
+          "ticks": 0
+        },
+        "witnesses": [],
+        "lock": {
+          "elapsed_ns": 242668151,
+          "operations": 256,
+          "ops_per_second": 1054.94,
+          "mean_wait_ns": 2316423,
+          "p50_wait_ns": 863989,
+          "p95_wait_ns": 5738848,
+          "max_wait_ns": 21178742
+        },
+        "turn": {
+          "elapsed_ns": 303814461,
+          "operations": 128,
+          "ops_per_second": 421.31,
+          "mean_wait_ns": 8415270,
+          "p50_wait_ns": 8065399,
+          "p95_wait_ns": 10432568,
+          "max_wait_ns": 13703329
+        },
+        "first_half_jain": [
+          0.990329,
+          0.866328
+        ]
+      },
+      {
+        "cpus": 4,
+        "policy": "local",
+        "log_sha256": "9749e30bcf1767f18137f9a90f193cf249ecf8c794573df2e936a0b41fa6eea9",
+        "requests": 2250,
+        "hz": 2304912200,
+        "ipi": [
+          4,
+          0,
+          1,
+          1
+        ],
+        "service": {
+          "entries": 4507,
+          "wait": 402476530,
+          "hold": 1146468398,
+          "max_wait": 14853740,
+          "peak": 1
+        },
+        "sender": {
+          "attempts": 4499,
+          "local": 4351,
+          "gate": 4351,
+          "accepted": 2189,
+          "errors": 0,
+          "acks": 2162,
+          "ticks": 161956145
+        },
+        "witnesses": [
+          {
+            "a": [
+              1,
+              3,
+              10389418110,
+              10389468693
+            ],
+            "b": [
+              0,
+              1,
+              10389386195,
+              10389433463
+            ],
+            "ticks": 15353
+          },
+          {
+            "a": [
+              2,
+              2,
+              10438812591,
+              10438855308
+            ],
+            "b": [
+              3,
+              3,
+              10438779313,
+              10438827990
+            ],
+            "ticks": 15399
+          },
+          {
+            "a": [
+              3,
+              3,
+              10445641699,
+              10445687757
+            ],
+            "b": [
+              0,
+              4,
+              10445617935,
+              10445664829
+            ],
+            "ticks": 23130
+          }
+        ],
+        "lock": {
+          "elapsed_ns": 193319401,
+          "operations": 256,
+          "ops_per_second": 1324.23,
+          "mean_wait_ns": 1576987,
+          "p50_wait_ns": 466592,
+          "p95_wait_ns": 7024251,
+          "max_wait_ns": 30070110
+        },
+        "turn": {
+          "elapsed_ns": 240235767,
+          "operations": 128,
+          "ops_per_second": 532.81,
+          "mean_wait_ns": 6439984,
+          "p50_wait_ns": 6834415,
+          "p95_wait_ns": 8344883,
+          "max_wait_ns": 14054723
+        },
+        "first_half_jain": [
+          0.922523,
+          0.92922
+        ]
+      },
+      {
+        "cpus": 8,
+        "policy": "gate",
+        "log_sha256": "05306ff33a1049f4b80e153986b8e6edc18cdd3cf4c299800a104dd3027eb309",
+        "requests": 2640,
+        "hz": 2306331600,
+        "ipi": [
+          2,
+          2,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "service": {
+          "entries": 5287,
+          "wait": 800516296,
+          "hold": 1236616419,
+          "max_wait": 10941833,
+          "peak": 1
+        },
+        "sender": {
+          "attempts": 0,
+          "local": 0,
+          "gate": 0,
+          "accepted": 0,
+          "errors": 0,
+          "acks": 0,
+          "ticks": 0
+        },
+        "witnesses": [],
+        "lock": {
+          "elapsed_ns": 259658686,
+          "operations": 256,
+          "ops_per_second": 985.91,
+          "mean_wait_ns": 2416276,
+          "p50_wait_ns": 819246,
+          "p95_wait_ns": 9919343,
+          "max_wait_ns": 18127315
+        },
+        "turn": {
+          "elapsed_ns": 336713168,
+          "operations": 128,
+          "ops_per_second": 380.15,
+          "mean_wait_ns": 9330318,
+          "p50_wait_ns": 8396588,
+          "p95_wait_ns": 13669134,
+          "max_wait_ns": 22303984
+        },
+        "first_half_jain": [
+          0.964218,
+          0.964218
+        ]
+      },
+      {
+        "cpus": 8,
+        "policy": "local",
+        "log_sha256": "dd0c635e914c910cba5d8fa67febd05704047b6045670fb72345710acf21aaa1",
+        "requests": 2475,
+        "hz": 2304205000,
+        "ipi": [
+          3,
+          2,
+          5,
+          0,
+          0,
+          0,
+          1,
+          0
+        ],
+        "service": {
+          "entries": 4957,
+          "wait": 413007312,
+          "hold": 885312797,
+          "max_wait": 13690618,
+          "peak": 1
+        },
+        "sender": {
+          "attempts": 4949,
+          "local": 4775,
+          "gate": 4775,
+          "accepted": 2393,
+          "errors": 0,
+          "acks": 2382,
+          "ticks": 164744750
+        },
+        "witnesses": [
+          {
+            "a": [
+              0,
+              1,
+              10332482245,
+              10332566934
+            ],
+            "b": [
+              6,
+              2,
+              10332515776,
+              10332567118
+            ],
+            "ticks": 51158
+          },
+          {
+            "a": [
+              1,
+              5,
+              10408452996,
+              10408500057
+            ],
+            "b": [
+              2,
+              2,
+              10408440892,
+              10408481266
+            ],
+            "ticks": 28270
+          },
+          {
+            "a": [
+              3,
+              67,
+              11082990895,
+              11083029846
+            ],
+            "b": [
+              2,
+              66,
+              11082954210,
+              11082993989
+            ],
+            "ticks": 3094
+          },
+          {
+            "a": [
+              6,
+              2,
+              10332515776,
+              10332567118
+            ],
+            "b": [
+              0,
+              1,
+              10332482245,
+              10332566934
+            ],
+            "ticks": 51158
+          }
+        ],
+        "lock": {
+          "elapsed_ns": 177160823,
+          "operations": 256,
+          "ops_per_second": 1445.01,
+          "mean_wait_ns": 1471816,
+          "p50_wait_ns": 412609,
+          "p95_wait_ns": 6928811,
+          "max_wait_ns": 19552609
+        },
+        "turn": {
+          "elapsed_ns": 281165375,
+          "operations": 128,
+          "ops_per_second": 455.25,
+          "mean_wait_ns": 7754354,
+          "p50_wait_ns": 7847937,
+          "p95_wait_ns": 8876598,
+          "max_wait_ns": 16409024
+        },
+        "first_half_jain": [
+          0.969697,
+          0.982726
+        ]
+      }
+    ],
+    "launch_order": [
+      "2-gate",
+      "2-local",
+      "4-local",
+      "4-gate",
+      "8-local",
+      "8-gate"
+    ]
+  },
+  {
+    "arch": "x86_64",
+    "probe": "queue",
+    "source_sha256": "0b46e401e27828e82a172dbe2147af288509d47c4a0320a1d563de14b254bf97",
+    "image_sha256": "f438e33a67657d482040102566eb93868a2b35e9a58e84c45103eeb124440c9a",
+    "kernel_fatelf_sha256": "248e513ecc8ccefb5225ca1539365fce7d00138f2740bf5bcffc2af18c916d6d",
+    "runs": [
+      {
+        "cpus": 1,
+        "requests": 6326,
+        "log_sha256": "a4d56e26f374fb4e6362fdf6a8e0f5b78b0b626f3459b572c10f21e83c488f82",
+        "waves": [
+          {
+            "mode": "primary",
+            "ns": [
+              4874534818,
+              4932490317,
+              4874728713,
+              4932687322,
+              4874910167,
+              4938092663,
+              4872564530,
+              4931336100
+            ],
+            "elapsed": 65528133,
+            "operations": 1536,
+            "rate": 23440.31
+          },
+          {
+            "mode": "mixed",
+            "ns": [
+              4939560288,
+              4987192142,
+              4939746130,
+              4986238120,
+              4938786598,
+              4986859165,
+              4939368477,
+              4986469897
+            ],
+            "elapsed": 48405544,
+            "operations": 1536,
+            "rate": 31731.9
+          },
+          {
+            "mode": "mixed",
+            "ns": [
+              4987902193,
+              5029917835,
+              4988067612,
+              5030648973,
+              4988232017,
+              5032066366,
+              4988403175,
+              5031007634
+            ],
+            "elapsed": 44164173,
+            "operations": 1536,
+            "rate": 34779.32
+          },
+          {
+            "mode": "primary",
+            "ns": [
+              5033074311,
+              5075247365,
+              5033251642,
+              5083613158,
+              5032733338,
+              5075016894,
+              5032899972,
+              5075858778
+            ],
+            "elapsed": 50879820,
+            "operations": 1536,
+            "rate": 30188.79
+          }
+        ]
+      },
+      {
+        "cpus": 2,
+        "policy": "gate",
+        "log_sha256": "6ebb657084a4cbfa3011342e40dbfc487ea213f89356be658e894694fb47a98a",
+        "requests": 6305,
+        "hz": 2302946300,
+        "ipi": [
+          0,
+          3
+        ],
+        "service": {
+          "entries": 3013,
+          "wait": 236590683,
+          "hold": 628283910,
+          "max_wait": 5434794,
+          "peak": 16
+        },
+        "sender": {
+          "attempts": 0,
+          "local": 0,
+          "gate": 0,
+          "accepted": 0,
+          "errors": 0,
+          "acks": 0,
+          "ticks": 0
+        },
+        "witnesses": [],
+        "workers_ns": [
+          [
+            4619441756,
+            4674798690,
+            4619531376,
+            4674909556,
+            4619263668,
+            4674602827,
+            4617674528,
+            4674705332
+          ],
+          [
+            4676303117,
+            4728033610,
+            4675705776,
+            4727417592,
+            4676115920,
+            4727662068,
+            4676210310,
+            4727903481
+          ],
+          [
+            4728699063,
+            4780539125,
+            4728794741,
+            4780639711,
+            4728881583,
+            4780730032,
+            4729470863,
+            4781299745
+          ],
+          [
+            4782815910,
+            4838436173,
+            4782282579,
+            4837835711,
+            4782466105,
+            4837424177,
+            4782160234,
+            4837932575
+          ]
+        ],
+        "primary": {
+          "ops_s": 27063,
+          "min_jain": 0.999836
+        },
+        "mixed": {
+          "ops_s": 29277,
+          "min_jain": 0.999998
+        }
+      },
+      {
+        "cpus": 4,
+        "policy": "gate",
+        "log_sha256": "58c0c9aa9119362b4786f0c4d252bac58020a6d08370db2143f594b1a60e3d94",
+        "requests": 6479,
+        "hz": 2305528000,
+        "ipi": [
+          0,
+          2,
+          0,
+          2
+        ],
+        "service": {
+          "entries": 3361,
+          "wait": 1315827108,
+          "hold": 797926899,
+          "max_wait": 10366649,
+          "peak": 16
+        },
+        "sender": {
+          "attempts": 0,
+          "local": 0,
+          "gate": 0,
+          "accepted": 0,
+          "errors": 0,
+          "acks": 0,
+          "ticks": 0
+        },
+        "witnesses": [],
+        "workers_ns": [
+          [
+            4144101165,
+            4193450409,
+            4139923021,
+            4209342540,
+            4140023506,
+            4191632104,
+            4139612623,
+            4191801517
+          ],
+          [
+            4210156899,
+            4259269510,
+            4209998478,
+            4270459023,
+            4210249281,
+            4258353620,
+            4211132660,
+            4258960830
+          ],
+          [
+            4271046329,
+            4322677009,
+            4271415045,
+            4327068065,
+            4271147583,
+            4319294762,
+            4270957404,
+            4321828956
+          ],
+          [
+            4327757101,
+            4379884982,
+            4327573225,
+            4372822392,
+            4327666975,
+            4373527733,
+            4327978092,
+            4394651100
+          ]
+        ],
+        "primary": {
+          "ops_s": 22455,
+          "min_jain": 0.979167
+        },
+        "mixed": {
+          "ops_s": 26353,
+          "min_jain": 0.991616
+        }
+      },
+      {
+        "cpus": 8,
+        "policy": "gate",
+        "log_sha256": "4fd0fe7cc62f2a29f0b2354cbf4be1fabd3eae5c57fb772d13e00cd94508fa77",
+        "requests": 6401,
+        "hz": 2305414200,
+        "ipi": [
+          4,
+          1,
+          2,
+          0,
+          0,
+          0,
+          1,
+          0
+        ],
+        "service": {
+          "entries": 3205,
+          "wait": 1207438815,
+          "hold": 661781573,
+          "max_wait": 7132573,
+          "peak": 16
+        },
+        "sender": {
+          "attempts": 0,
+          "local": 0,
+          "gate": 0,
+          "accepted": 0,
+          "errors": 0,
+          "acks": 0,
+          "ticks": 0
+        },
+        "witnesses": [],
+        "workers_ns": [
+          [
+            4644949464,
+            4700652990,
+            4643398551,
+            4690990024,
+            4645266082,
+            4697672661,
+            4645168217,
+            4696522645
+          ],
+          [
+            4701880233,
+            4754081954,
+            4701154513,
+            4745422020,
+            4701242191,
+            4753277826,
+            4702394104,
+            4750729834
+          ],
+          [
+            4754572669,
+            4811862356,
+            4755072416,
+            4799609317,
+            4754665156,
+            4801115671,
+            4754819069,
+            4805740768
+          ],
+          [
+            4812280964,
+            4866271334,
+            4812463523,
+            4858411011,
+            4812375132,
+            4865476800,
+            4812931379,
+            4858271863
+          ]
+        ],
+        "primary": {
+          "ops_s": 27615,
+          "min_jain": 0.993641
+        },
+        "mixed": {
+          "ops_s": 27872,
+          "min_jain": 0.99115
+        }
+      }
+    ]
+  }
+]
