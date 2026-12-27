@@ -23,7 +23,18 @@ static bool save_context(struct carrier_task *t) {
   if (t->stored || !th->continuation || th->parameter != t ||
       t->context.ss.ss_64.pc != (uintptr_t)th->continuation)
     return false;
-  saved_state_to_thread_state64(&t->context.ss, &t->suspended);
+  thread_state_t state = (thread_state_t)&t->suspended;
+  mach_msg_type_number_t count = ARM_THREAD_STATE64_COUNT - 1;
+  if (machine_thread_get_state(th, ARM_THREAD_STATE64, state, &count) !=
+          KERN_INVALID_ARGUMENT || count != ARM_THREAD_STATE64_COUNT - 1)
+    return false;
+  for (unsigned i = 0; i < sizeof(t->suspended); ++i)
+    if (((const unsigned char *)&t->suspended)[i])
+      return false;
+  count = ARM_THREAD_STATE64_COUNT;
+  if (machine_thread_get_state(th, ARM_THREAD_STATE64, state, &count) !=
+          KERN_SUCCESS || count != ARM_THREAD_STATE64_COUNT)
+    return false;
   if (!preserved_words(t, t->suspended.x) ||
       t->suspended.x[19] != t->resumes || t->suspended.x[20] != thread_tid(th) ||
       t->suspended.x[21] != t->saved_tls || t->suspended.sp != stack_top - 16 ||
@@ -63,10 +74,16 @@ static bool load_context(struct carrier_task *t) {
         context_matches(a, s) || context_matches(t, &a->suspended))
       return false;
   }
+  thread_state_t state = (thread_state_t)s;
+  if (machine_thread_set_state(t->thread, ARM_THREAD_STATE64, state,
+                               ARM_THREAD_STATE64_COUNT - 1) != KERN_INVALID_ARGUMENT)
+    return false;
   for (unsigned i = 0; i < 29; ++i)
     if (r->x[i])
       return false;
-  thread_state64_to_saved_state(s, &t->context.ss);
+  if (machine_thread_set_state(t->thread, ARM_THREAD_STATE64, state,
+                               ARM_THREAD_STATE64_COUNT) != KERN_SUCCESS)
+    return false;
   for (unsigned i = 0; i < 29; ++i)
     if (r->x[i] != s->x[i])
       return false;

@@ -451,3 +451,14 @@ s = span(pull, "\tuint32_t ticket;", "\twaitq_thread_remove(safeq, thread);", ""
 		return false;
 """)
 (work/"inc/khi_waitq.inc").write_text(once(orig, pull, s))
+
+# Use the original ARM64 flavor dispatchers. Reject state outside the
+# continuation contract before debug or platform-specific allocation.
+orig = Path("osfmk/arm64/status.c").read_text()
+for name in ("machine_thread_get_state", "machine_thread_set_state"):
+    old = body(orig, name)
+    s = once(old, "\tswitch (flavor) {", """	if (flavor != ARM_THREAD_STATE64)
+		return KERN_NOT_SUPPORTED;
+	switch (flavor) {""")
+    orig = once(orig, old, s)
+(work/"khi_status.c").write_text(orig)

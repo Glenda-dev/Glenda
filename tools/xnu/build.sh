@@ -104,14 +104,14 @@ files=(
     osfmk/vm/{vm_init,vm_resident,vm_map,vm_object,vm_fault}.c
     "$work/"{pcb,processor}.c
     osfmk/kern/timer_call.c osfmk/arm/{cpu_common,arm_timer}.c
-    bsd/kern/qsort.c osfmk/arm64/{status,machine_task,sme}.c
+    bsd/kern/qsort.c "$work/khi_status.c" osfmk/arm64/{machine_task,sme}.c
     osfmk/kern/{clock,clock_oldops,lock_mtx,lock_group,lock_rw,turnstile,sched_rt,sched_common,thread_group}.c
     osfmk/kern/{task_policy,thread_policy}.c "$work/khi_sched_prim.c"
     osfmk/kern/{sched_dualq,bsd_kern,timer}.c "$work/khi_priority.c"
     libkern/os/refcnt.c libkern/gen/OSAtomicOperations.c
 )
 diagnostic=("${modules[@]}")
-inventory_files=("$work/startup.c" osfmk/kern/{priority,sched_prim,task_ref,task,thread_act,compact_id,ipc_tt}.c
+inventory_files=("$work/startup.c" osfmk/arm64/status.c osfmk/kern/{priority,sched_prim,task_ref,task,thread_act,compact_id,ipc_tt}.c
     osfmk/ipc/{ipc_init,ipc_space,ipc_entry,ipc_policy}.c)
 for file in "${files[@]}" "${inventory_files[@]}"; do
     object="$work/$(basename "$file" .c).bc"
@@ -135,7 +135,7 @@ for file in "${files[@]}" "${inventory_files[@]}"; do
         clang "${flags[@]}" -DKHI_BOOTSTRAP_INVENTORY -c "$file" -o "$work/inventory_machine.bc"
         diagnostic+=("$work/inventory_machine.bc");;
       "$work/khi_"*) modules+=("$object");;
-      "$work/startup.c"|osfmk/kern/priority.c|osfmk/kern/sched_prim.c|osfmk/kern/task_ref.c|osfmk/kern/task.c|osfmk/kern/thread_act.c|osfmk/kern/compact_id.c|osfmk/kern/ipc_tt.c|\
+      "$work/startup.c"|osfmk/arm64/status.c|osfmk/kern/priority.c|osfmk/kern/sched_prim.c|osfmk/kern/task_ref.c|osfmk/kern/task.c|osfmk/kern/thread_act.c|osfmk/kern/compact_id.c|osfmk/kern/ipc_tt.c|\
       osfmk/ipc/ipc_init.c|osfmk/ipc/ipc_space.c|osfmk/ipc/ipc_entry.c|osfmk/ipc/ipc_policy.c)
         diagnostic+=("$object");;
       *) diagnostic+=("$object"); modules+=("$object");;
@@ -144,6 +144,13 @@ done
 # Preserve the selected boot registrations and the two carrier entries.
 # Reject missing subsystems before inlining changes local symbol names.
 cd "$work"
+# Both conversions may be inlined into the ARM64 flavor dispatchers by
+# Clang before llvm-link. Check the adapted status unit and the reachable
+# dispatchers separately.
+llvm-nm --defined-only --just-symbol-name khi_status.bc > status.defs
+for name in saved_state_to_thread_state64 thread_state64_to_saved_state; do
+    grep -Fxq "_$name" status.defs || { echo "missing XNU conversion $name" >&2; exit 1; }
+done
 llvm-link "${modules[@]}" -S -o kernel.ll
 python3 "$root/tools/xnu/startup.py" kernel.ll selected.ll
 # Diagnostic only. Inventory references when retaining the whole upstream
@@ -160,7 +167,7 @@ for name in restartable_init carrier_restartable_ready host_statistics_init exce
         sched_dualq_initial_thread_sched_mode sched_compute_timeshare_priority sched_set_thread_base_priority thread_recompute_sched_pri set_sched_pri \
         mach_init_activity_id mach_generate_activity_id thread_zone_startup carrier_thread_zone_wire task_reference_grp \
         thread_init ledger_template_finalize ledger_key_lookup ledger_instantiate ledger_reference ledger_dereference \
-        saved_state_to_thread_state64 thread_state64_to_saved_state \
+        machine_thread_get_state machine_thread_set_state \
         carrier_private_right mach_port_type mach_port_get_refs mach_port_mod_refs ipc_right_delta \
         ipc_task_init ipc_thread_init ipc_kobject_alloc_port ipc_port_alloc_special \
         ipc_mqueue_init ipc_kobject_register_startup kernel_bootstrap ipc_init ipc_space_create ipc_space_terminate ipc_entry_claim \

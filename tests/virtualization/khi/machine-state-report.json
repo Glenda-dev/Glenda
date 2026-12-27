@@ -1,0 +1,348 @@
+{
+  "accelerator": "TCG",
+  "release": true,
+  "icount_functional_only": true,
+  "workload": "XNU Mach scheduler port",
+  "images": {
+    "xnu": {
+      "workload": "XNU Mach scheduler port",
+      "slow_records": 64,
+      "remap": true,
+      "simd": true,
+      "idle_test": true,
+      "common_rx": true,
+      "late": true,
+      "rebind": true,
+      "preempt": true,
+      "producers": true,
+      "disorder": true,
+      "exports": true,
+      "ring_wrap": true,
+      "linked_hook_objects": 2,
+      "backend": "hardware",
+      "entry": "0x40000000",
+      "rx_bytes": 131072,
+      "flat_bytes": 148660,
+      "flat_sha256": "80565c2bf90b6311d43335c261afc8d98c2dad73117afa8b79774a9b0ab3e771",
+      "khp_bytes": 152756,
+      "khp_sha256": "789d71ab9ce5bf480933a384dc6e5078e35bf2310dcb8e08609aa5d188cd9aa7",
+      "linked_xnu": {
+        "elf_sha256": "300e9456ed23299d628aedb8fc72930bb085f309c5bcab051fc9a641765cd128",
+        "text_offsets": {
+          "carrier_call_continuation": 35428,
+          "carrier_switch_context": 34712,
+          "glenda_xnu_boot": 33476,
+          "glenda_xnu_step": 33756,
+          "glenda_xnu_user_fault": 42656,
+          "kernel_bootstrap": 83280,
+          "mach_port_get_refs": 47740,
+          "machine_thread_destroy": 69612,
+          "task_create_internal": 54516,
+          "thread_terminate_internal": 59228,
+          "vm_map_store_insert": 67156
+        }
+      }
+    },
+    "hosted": {
+      "workload": "XNU Mach scheduler port",
+      "slow_records": 64,
+      "remap": true,
+      "simd": true,
+      "idle_test": true,
+      "common_rx": true,
+      "late": true,
+      "rebind": true,
+      "preempt": true,
+      "producers": true,
+      "disorder": true,
+      "exports": true,
+      "ring_wrap": true,
+      "linked_hook_objects": 2,
+      "backend": "hosted",
+      "entry": "0xfffffffec0000000",
+      "rx_bytes": 131072,
+      "flat_bytes": 148660,
+      "flat_sha256": "5b14360a598f27ff088f3b39e6a4f0ae2c45c1c443d4ad711538fed23fb8f0f7",
+      "khp_bytes": 152756,
+      "khp_sha256": "edab28527c5f08013feef8785988391d592dadecfebd2aa5eabe716d31daae82",
+      "linked_xnu": {
+        "elf_sha256": "c319258f08db2e4b87105072173f9a93f47663c50729f13cdc4c7c201143965c",
+        "text_offsets": {
+          "carrier_call_continuation": 35076,
+          "carrier_switch_context": 34360,
+          "glenda_xnu_boot": 33124,
+          "glenda_xnu_step": 33404,
+          "glenda_xnu_user_fault": 42304,
+          "kernel_bootstrap": 82928,
+          "mach_port_get_refs": 47388,
+          "machine_thread_destroy": 69260,
+          "task_create_internal": 54164,
+          "thread_terminate_internal": 58876,
+          "vm_map_store_insert": 66804
+        }
+      }
+    }
+  },
+  "boots": [
+    {
+      "boot": "xnu-vm",
+      "monitor_calls": 5114,
+      "isa_count": 4,
+      "kernel_sha256": "0e2bc027a1df43be74134c59fcd31ac05b03057714cfec98f0b080338062ef14",
+      "handoffs": 2939,
+      "resumes": 2939,
+      "suspended_scan": 1,
+      "control": {
+        "khb_sha256": "4df4c0fe15798d25a761ed2d14c126dffa4d110c8c554d5c8bb394ddd70579b9",
+        "selected": 223,
+        "seq": 66068,
+        "index": 532,
+        "responses_fnv64": "4b846de79e1ece33"
+      },
+      "late_block": true,
+      "idle": [
+        "before",
+        "deadline",
+        "event",
+        "recall"
+      ],
+      "task_sample": {
+        "interrupts": 25,
+        "min_pc": 56,
+        "max_pc": 64,
+        "stack_depth": 3024
+      },
+      "irq_guard": null,
+      "resident": {
+        "write_depth": 3376,
+        "checked_returns": null
+      },
+      "neon_samples": 25,
+      "channels": true,
+      "clients": [
+        {
+          "role": "launch",
+          "principal": 140737488355428,
+          "b2": 16,
+          "grants": 1,
+          "replay": 3,
+          "denied": 0,
+          "console_bytes": 0,
+          "imports": 0,
+          "crossed": 0,
+          "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+        },
+        {
+          "role": "audit",
+          "principal": 140737488355652,
+          "b2": 9,
+          "grants": 1,
+          "replay": 2,
+          "denied": 2,
+          "console_bytes": 0,
+          "imports": 2,
+          "crossed": 7,
+          "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+        },
+        {
+          "role": "terminal",
+          "principal": 140737488355684,
+          "b2": 5,
+          "grants": 1,
+          "replay": 0,
+          "denied": 1,
+          "console_bytes": 2351,
+          "imports": 0,
+          "crossed": 0,
+          "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+        }
+      ],
+      "exports": [
+        {
+          "slot": 4,
+          "principal": 140737488355460,
+          "b2": 10,
+          "paired": 1,
+          "replay": 1,
+          "denied": 2
+        },
+        {
+          "slot": 5,
+          "principal": 140737488355492,
+          "b2": 7,
+          "paired": 3,
+          "replay": 1,
+          "denied": 1
+        },
+        {
+          "slot": 6,
+          "principal": 140737488355620,
+          "b2": 3,
+          "paired": 2,
+          "replay": 0,
+          "denied": 1
+        }
+      ],
+      "disorder": {
+        "principal": 140737488355556,
+        "outstanding": 2,
+        "order": [
+          2,
+          3,
+          1
+        ],
+        "late_grant": "closed",
+        "retries": 0
+      },
+      "irq_link": {
+        "root": 70368744177664,
+        "exits": 2939,
+        "changes": 6
+      },
+      "suspended_sweep": true,
+      "execution_calls": 0,
+      "moved": false,
+      "resource_probe": true,
+      "access_probe": true,
+      "index": "GMI1",
+      "view_transport": "0510",
+      "registration": "040A",
+      "grants": 5,
+      "placement": "kernel",
+      "manager_el": 2,
+      "manager_sha256": "c975d44398f0fe40c5f06455cc83556bbafa851dea17a17cd938215685ce42ad",
+      "log": "xnu-vm-0.log",
+      "sha256": "d8430b1788d7db2e07e775c90a1cdb6cdd3b8f8efefc3d1ad489c846b9cee012"
+    },
+    {
+      "boot": "xnu-hosted",
+      "monitor_calls": 3035,
+      "isa_count": 4,
+      "kernel_sha256": "0e2bc027a1df43be74134c59fcd31ac05b03057714cfec98f0b080338062ef14",
+      "permits": 3018,
+      "irq": 56,
+      "inside": 56,
+      "charged_ticks": 11568209,
+      "stw_entries": 2962,
+      "control": {
+        "khb_sha256": "4df4c0fe15798d25a761ed2d14c126dffa4d110c8c554d5c8bb394ddd70579b9",
+        "selected": 223,
+        "seq": 66068,
+        "index": 532,
+        "responses_fnv64": "4b846de79e1ece33"
+      },
+      "late_block": true,
+      "idle": [
+        "before",
+        "deadline",
+        "event",
+        "recall"
+      ],
+      "task_sample": {
+        "interrupts": 25,
+        "pc_offset": 512,
+        "stack_depth": 2880
+      },
+      "irq_guard": {
+        "checked": 55,
+        "warmup": 1
+      },
+      "resident": {
+        "write_depth": 3232,
+        "checked_returns": 3018
+      },
+      "neon_samples": 25,
+      "channels": true,
+      "clients": [
+        {
+          "role": "launch",
+          "principal": 140737488355428,
+          "b2": 16,
+          "grants": 1,
+          "replay": 3,
+          "denied": 0,
+          "console_bytes": 0,
+          "imports": 0,
+          "crossed": 0,
+          "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+        },
+        {
+          "role": "audit",
+          "principal": 140737488355652,
+          "b2": 9,
+          "grants": 1,
+          "replay": 2,
+          "denied": 2,
+          "console_bytes": 0,
+          "imports": 2,
+          "crossed": 7,
+          "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+        },
+        {
+          "role": "terminal",
+          "principal": 140737488355684,
+          "b2": 5,
+          "grants": 1,
+          "replay": 0,
+          "denied": 1,
+          "console_bytes": 2420,
+          "imports": 0,
+          "crossed": 0,
+          "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+        }
+      ],
+      "exports": [
+        {
+          "slot": 4,
+          "principal": 140737488355460,
+          "b2": 10,
+          "paired": 1,
+          "replay": 1,
+          "denied": 2
+        },
+        {
+          "slot": 5,
+          "principal": 140737488355492,
+          "b2": 7,
+          "paired": 3,
+          "replay": 1,
+          "denied": 1
+        },
+        {
+          "slot": 6,
+          "principal": 140737488355620,
+          "b2": 3,
+          "paired": 2,
+          "replay": 0,
+          "denied": 1
+        }
+      ],
+      "disorder": {
+        "principal": 140737488355556,
+        "outstanding": 2,
+        "order": [
+          2,
+          3,
+          1
+        ],
+        "late_grant": "closed",
+        "retries": 0
+      },
+      "suspended_sweep": false,
+      "execution_calls": 32,
+      "moved": false,
+      "resource_probe": true,
+      "access_probe": true,
+      "index": "GMI1",
+      "view_transport": "0510",
+      "registration": "040A",
+      "grants": 5,
+      "placement": "kernel",
+      "manager_el": 1,
+      "manager_sha256": "c975d44398f0fe40c5f06455cc83556bbafa851dea17a17cd938215685ce42ad",
+      "log": "xnu-hosted-0.log",
+      "sha256": "cb0256a05e8515f68f67160df89bf7035fc8469c638f0ee6065e6a0b7f0284e0"
+    }
+  ],
+  "source": "xnu-12377.121.6 ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
+}
