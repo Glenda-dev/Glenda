@@ -18,6 +18,9 @@ pub(super) struct Policy {
     pub(super) drain: usize,
     pub(super) last: usize,
     pub(super) witness: Witness,
+    pub(super) refills: u64,
+    pub(super) accepted: u64,
+    pub(super) peak: usize,
     owners: Owners,
     running: u64,
     cursor: usize,
@@ -33,6 +36,9 @@ impl Policy {
             drain: 0,
             last: MAX_CPUS,
             witness: Witness::new(),
+            refills: 0,
+            accepted: 0,
+            peak: 0,
             owners: Owners::new(),
             running: 0,
             cursor: 0,
@@ -254,6 +260,11 @@ impl Policy {
         // Attribute service work to the actual executor. The receipt CPU
         // remains the origin for the frame, rseq and dispatch accounting.
         let stats = &LANES[self.last].stats;
+        // A supplemental selection has no receipt, user interval or
+        // arguments. Its CPU is a free destination for rseq, not the
+        // origin of the receipt settled by the first policy entry.
+        let mut cpu = cpu;
+        let mut selections = 1;
         let mut op = 3;
         let mut args = [0; 4];
         let mut elapsed = 0;
@@ -372,6 +383,11 @@ impl Policy {
             unsafe {
                 let page = &mut *(control(ENV) as *mut Record);
                 cycle::offer(page, remote, cpu);
+                // Word 398 is a one-entry request/reply. The auxiliary
+                // path is never offered during remote or CPU control.
+                page[398] = u64::from(
+                    page[492] == 1 && selections < d.selections && available > 1,
+                );
                 page[455] = 0;
                 page[473] = d.wake;
                 page[488..492].fill(0);
@@ -446,6 +462,35 @@ impl Policy {
                         }
                     }
                     self.publish(cpu, slot, d, p)?;
+                    if selections > 1 {
+                        self.accepted += 1;
+                    }
+                    // A wake may leave runnable threads that could not
+                    // be offered as bare frames (affinity, signal, TLS,
+                    // registered waits). Re-enter the full scheduler for
+                    // each one, never replay the completed trap. A probe
+                    // that finds no eligible slot ends this bounded turn.
+                    if !remote
+                        && selections < d.selections
+                        && p[398] == 2
+                        && p[326] == 1
+                        && p[483] == 0
+                        && d.cpus().iter().any(|&id| {
+                            cycle::enabled(id) && LANES[id].occupied.load(Acquire) == 0
+                        })
+                    {
+                        cycle::advance(p, host, d)?;
+                        cpu = self.free(d)?;
+                        op = 3;
+                        args = [0; 4];
+                        elapsed = 0;
+                        local = 0;
+                        expired = false;
+                        self.refills += 1;
+                        selections += 1;
+                        self.peak = self.peak.max(selections);
+                        continue;
+                    }
                 }
                 1 => return Ok(true),
                 2 => {

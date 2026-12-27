@@ -143,3 +143,31 @@ func TestWakeSelection(t *testing.T) {
 		t.Fatal("new round admitted ineligible wake", next)
 	}
 }
+
+func TestRefillHint(t *testing.T) {
+	var p page
+	p[320], p[321], p[322], p[398] = 4, 2, 1, 1
+	for _, mask := range []uint64{0, 1, 2, 3, 1 << 63, 1<<63 | 3} {
+		p.suggestRefill(mask, 64)
+		if p[398] != 1 {
+			t.Fatal("offered or in-flight candidate selected twice")
+		}
+	}
+	for _, off := range []int{398, 320, 483} {
+		old := p[off]
+		if off == 483 {
+			p[off] = 1
+		} else {
+			p[off] = 0
+		}
+		p.suggestRefill(7, 64)
+		if p[398] == 2 {
+			t.Fatal("unauthorized refill")
+		}
+		p[off] = old
+	}
+	p.suggestRefill(7, 64)
+	if p[398] != 2 || p[322] != 1 || p[321] != 2 {
+		t.Fatal("lost regular candidate")
+	}
+}

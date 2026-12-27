@@ -6,7 +6,7 @@ import re
 from statistics import median
 
 from run import check, check_amd64_aps, check_loongarch_aps, check_remote_calls, digest
-from receipts import drain, records
+from receipts import drain, records, refill
 
 WORK = {"gettid": 1, "gettid_x8": 8, "getuid": 1, "handoff": 1}
 WORKERS, SAMPLES, WARM = 8, 128, 16
@@ -23,6 +23,7 @@ def tails(xs):
 def options(mode):
     return tuple(arg for enabled, arg in (
         (mode.startswith("off"), "glenda.smp.local=off"),
+        (mode.startswith("fill"), f"glenda.smp.refill={mode[4:5]}"),
         (mode == "base2", "glenda.smp.values=off"),
         (mode == "single2", "glenda.smp.batch=1"),
         (mode == "retry2", "glenda.smp.wake=off"),
@@ -256,6 +257,9 @@ def inspect(log, arch, cpus, mode, legacy=False, require_wake=False, require_not
                       (pick["work"] or pick["preferred"] == 0), "wrong dispatch preference")
                 channels[cpu].update(record, **pick)
             check(sum(r["switches"] for r in accounting.values()) > 0, "no real switches")
+        if mode.startswith("fill") or any(s.startswith("GLENDA:CPU_REFILL") for s in lines):
+            limit = int(mode[4]) if mode.startswith("fill") else 1
+            window["refill"] = refill(lines, limit, window["services"])
         window.update(channels=channels)
     elif checked is not None:
         raise RuntimeError("missing scheduler measurements")

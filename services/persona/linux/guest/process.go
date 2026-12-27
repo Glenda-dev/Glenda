@@ -265,6 +265,7 @@ func (p *page) schedule() uint64 {
 		p[8] = hint
 		return 2
 	}
+	candidates := mask
 	peers := mask &^ (pending | adjusted | waiting)
 	current := p[21]
 	// Keep the ordinary round-robin path when all contenders have nice 0.
@@ -323,6 +324,7 @@ func (p *page) schedule() uint64 {
 		if p.parallelActive() {
 			p[326] = 1
 			p.offerPeers(peers)
+			p.suggestRefill(candidates, next)
 			if p[473]&4 != 0 {
 				unserved &^= p[322] | (uint64(1) << (next - 1))
 			}

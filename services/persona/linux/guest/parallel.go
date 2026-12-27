@@ -173,3 +173,16 @@ func (p *page) getCPU(cpu, node uint64) int64 {
 	}
 	return 0
 }
+
+// Offers skip all first-entry and wait work. A distinct hint may ask
+// the kernel to run the regular selector again for those candidates.
+// Nothing here issues a grant, chooses a destination or consumes a wait.
+func (p *page) suggestRefill(candidates, selected uint64) {
+	if p[398] != 1 || selected == 0 || selected > 64 || p[320] < 2 || p[483] != 0 {
+		return
+	}
+	used := p[322] | uint64(1)<<(selected-1)
+	if candidates&^(used|p[321]) != 0 {
+		p[398] = 2
+	}
+}

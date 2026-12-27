@@ -341,7 +341,14 @@ pub(super) fn report(host: &Host, d: &Domain) {
             host.scale.nanos(s.wait.load(Relaxed))
         ));
     }
-    POLICY.lock().witness.report(d);
+    {
+        let policy = POLICY.lock();
+        policy.witness.report(d);
+        detail(format_args!(
+            "GLENDA:CPU_REFILL limit={} attempts={} accepted={} peak={}",
+            d.selections, policy.refills, policy.accepted, policy.peak
+        ));
+    }
     detail(format_args!("GLENDA:USER_COW faults={copied}"));
     detail(format_args!("GLENDA:IDLE waits={waits}"));
     detail(format_args!("GLENDA:CPU_RETIRED count={}", d.count));

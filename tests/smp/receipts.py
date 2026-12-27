@@ -41,3 +41,15 @@ def drain(lines, online, depth, batch):
           "lost completion between cores")
     check(sum(v["received"] for v in result) > 0, "empty run")
     return result
+
+
+def refill(lines, expected, services):
+    rows = [line for line in lines if line.startswith("GLENDA:CPU_REFILL")]
+    check(len(rows) == 1, "missing or duplicate refill report")
+    m = re.fullmatch(r"GLENDA:CPU_REFILL limit=(\d+) attempts=(\d+) accepted=(\d+) peak=(\d+)", rows[0])
+    check(m, "malformed refill report")
+    limit, attempts, accepted, peak = map(int, m.groups())
+    check(1 <= limit <= 8 and limit == expected and accepted <= attempts < services and
+          ((attempts == 0 and peak == 0) or 2 <= peak <= min(limit, attempts + 1)),
+          "invalid supplemental selections")
+    return dict(limit=limit, attempts=attempts, accepted=accepted, peak=peak)

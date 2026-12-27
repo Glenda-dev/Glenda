@@ -29,6 +29,11 @@ def counters(windows):
     per_cpu = [{k: sum(w["by_cpu"][i][k] for w in windows)
                 for k in ("entries", "calls", "dispatch", "services")}
                for i in range(len(windows[0]["by_cpu"]))]
+    if "refill" in windows[0]:
+        peak["selection_limit"] = windows[0]["refill"]["limit"]
+        peak["selections"] = max(w["refill"]["peak"] for w in windows)
+        for key in ("attempts", "accepted"):
+            total["refill_" + key] = sum(w["refill"][key] for w in windows)
     return dict(median={k: median(w[k] for w in windows) for k in SAMPLE},
                 counts=total, maximum=peak, by_cpu=per_cpu)
 

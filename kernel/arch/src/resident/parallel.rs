@@ -42,6 +42,7 @@ const DEPTH: usize = 2;
 struct Domain {
     depth: usize,
     batch: usize,
+    selections: usize,
     local: bool,
     values: bool,
     negative: bool,
@@ -394,6 +395,7 @@ pub(super) fn session(host: &Host) -> Check {
     let mut domain = Domain {
         depth: DEPTH,
         batch: 4,
+        selections: 1,
         local: true,
         values: true,
         negative: false,
@@ -411,7 +413,19 @@ pub(super) fn session(host: &Host) -> Check {
     };
     let mut omit = None;
     let mut poll_us = 0;
+    let mut selections = None;
     for arg in options().text.split_ascii_whitespace() {
+        if let Some(value) = arg.strip_prefix("glenda.smp.refill=") {
+            let n = value
+                .parse::<usize>()
+                .ok()
+                .filter(|n| (1..=8).contains(n))
+                .ok_or("invalid scheduling refill limit")?;
+            if selections.replace(n).is_some() {
+                return Err("duplicate scheduling refill limit");
+            }
+            domain.selections = n;
+        }
         if let Some(value) = arg.strip_prefix("glenda.smp.poll_us=") {
             poll_us = value
                 .parse::<u64>()
