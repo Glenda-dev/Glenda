@@ -8,6 +8,11 @@
 
 | 检查项 | 证据与边界 |
 | --- | --- |
+| [修订 2 的四片装配](../../README.md) | 提交 `711336b6b708` 的同一张 GPT 盘完成 [84 次 Alpine 主验收](acceptance/711336b6b708/main-public.json)、[40 次补测](acceptance/711336b6b708/supplement-public.json)和 [264 项 Debian 检查](acceptance/711336b6b708/debian.json)。三个报告的镜像 SHA-256 均为 `884e455fe440174bbb161bb813e3faaeaa6451c27b4c27e63fe47671020fe072`。 |
+| [Native](native-nginx.md) | 四架构共用 FatELF 根卷，[Buildroot 外部树](../../tools/buildroot/README.md)产出原生程序、动态装载器与库。另验静态和动态 musl、pthread、Nginx，详见[重建记录](native-rootfs-rebuilt.json)和[单机测量](native-nginx-bench.md)。 |
+| [VM1](vm1.md) | 隔离的 QEMU AArch64 EL2/VHE 和 GICv3，加载未改动的 Linux 6.18，核对复位、双核、I/O 和中断。物理设备隔离、实时时延和真机迁移仍待验。 |
+| [KHI 与 XNU](../../runtime/xnu/README.md) | 按本轮选版使用 Apple `xnu-12377.121.6`，与冻结稿的 `.1.9` 有差异。裁减后的 Mach 内核入口和两个内部任务分别走 VHE 与托管路径。见[同一 KHB1](../../tests/virtualization/khi/common.md)、[拒绝条件](../../tests/virtualization/khi/preflight.md)、[向量现场](../../tests/virtualization/khi/simd.md)及[任务活动 ID](../../tests/virtualization/khi/activity.md)。未运行完整 BSD 和 Darwin 用户空间。 |
+| [三机演练](cluster.md) | 分别验证双向 TLS 和隔离 Soft-RoCE。包含原生线程、内存、等待、控制、卷和外部 HTTP 连接。各项实测范围单列。[Linux Persona](linux-persona.md)另验。 |
 | [四架构共盘](four-isa.md) | 同一 UEFI 镜像通过 84 次 Alpine 主验收和 40 次补测。另有 1,040 个应用计时样本、原生 IPC 四轮测量和 LoongArch64 空闲占用对照。 |
 | [Debian glibc](../../tests/debian/README.md) | [四架构 264 项](debian-four.json)，覆盖 SysV init、PAM、服务、进程、网络、APT 本地安装与同盘重启。另见 [GNU binutils](../../tests/debian/binutils.md)。 |
 | [Linux 常用接口](linux-compatibility.md) | 文件锁、内存锁、挂载身份、inotify、终端、会话和浮点向量寄存器的实测范围。 |
@@ -44,7 +49,7 @@
 
 [同批补充验收](alpine-supplement.json)另有 20 次启动。两种架构各完成浮点和信号现场、地址转换、向量 I/O 三项探针，按预期拒绝三种启动内容篡改和两种根卷故障，并在同步成功后用两次启动检查断电与重启。全部原始记录重新审核后，两个公开摘要均与首次输出逐字节相同。重建 GPT 启动盘的结果也与本轮对照二进制相同。
 
-除此之外，两个单架构的 `cargo xtask … run --disk target/alpine` 入口和[本地试用包](../../target/bundles/glenda-alpine-3.25.1-baec4ef62d3b/README.md)分别从实际串口核对了架构、PID 1、Alpine 版本和环境退出。试用包复用了同一张已经审核的 GPT 盘。ARM64 的常规验收使用 Cortex-A72。额外换成 QEMU `max` CPU 运行浮点、地址转换和向量 I/O 三个探针，也均通过。这三次只覆盖探针工作负载。
+除此之外，两个单架构的 `cargo xtask … run --disk target/alpine` 入口和本地试用包 `glenda-alpine-3.25.1-baec4ef62d3b` 分别从实际串口核对了架构、PID 1、Alpine 版本和环境退出。试用包复用了同一张已经审核的 GPT 盘。ARM64 的常规验收使用 Cortex-A72。额外换成 QEMU `max` CPU 运行浮点、地址转换和向量 I/O 三个探针，也均通过。这三次只覆盖探针工作负载。
 
 另有 74 项 Rust 工作区测试、四个包的 47 项 AddressSanitizer 测试、72 次 Go 竞态检测下的测试、7 项有限状态对照及 6 项 Z3 反例查询。开启额外检查后复跑的用例可能与常规用例相同。六项查询均为 unsat，[验证边界](../../verify/kernel/core/README.md)只覆盖相应模型和引理。
 

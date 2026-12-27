@@ -8,6 +8,14 @@ roots use Alpine with musl and OpenRC, or Debian with glibc and SysV init.
 See the [boot guide](docs/implementation/linux-boot.md) for the root disk
 format, kernel arguments, normal login and diagnostic shell.
 
+The [Native environment](docs/implementation/native-nginx.md) boots a shared
+four-ISA FatELF root with a [custom Buildroot target](tools/buildroot/README.md),
+static and dynamic musl, pthreads and Nginx. The [three-node trials](docs/implementation/cluster.md)
+cover migration, service handoff and recovery over authenticated TCP and isolated
+Soft-RoCE. See [VM1](docs/implementation/vm1.md) for the AArch64 VHE Linux guest
+and [XNU on KHI](runtime/xnu/README.md) for the adapted Mach kernel and two
+internal tasks. Each report states the emulated hardware and remaining limits.
+
 The [implementation matrix](docs/implementation/status.md) distinguishes
 the Linux systems from the SMP and module diagnostics. The system presets
 use one virtual CPU, mutually trusted resident services and at least 2 GiB RAM.
@@ -298,8 +306,8 @@ actual LLGo suspension, precise roots and module unloading. The optional data pa
 read of the first 4096 bytes against the Mini baseline. The offline script
 also verifies one and eight CPUs, two profiles, identical base kernels,
 damaged media, dynamic module unloading and GDB at the high kernel entry.
-See the [boot matrix](target/reports/boot-matrix.json) and the
-[offline replay procedure](tests/boot/README.md).
+The [offline replay procedure](tests/boot/README.md) produces the local
+report `target/reports/boot-matrix.json`.
 
 The media builder gives mtools a UTC timestamp from `SOURCE_DATE_EPOCH`,
 defaulting to 2000-01-01. The boot regression reverses the input preset
