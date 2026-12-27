@@ -309,3 +309,7 @@ modify = once(body(ports, "mach_port_mod_refs"),
               "\t\tmach_port_guard_exception(name, 0, kGUARD_EXC_INVALID_NAME);", "")
 (work/"inc/khi_rights.inc").write_text("\n".join("kern_return_t"+fn for fn in
     (lookup, info, delta, modify, body(ports, "mach_port_type"), body(ports, "mach_port_get_refs"))))
+
+# Keep the non-user CPSR rejection that ARM64 status.c calls on restore.
+routines = Path("osfmk/arm64/machine_routines.c").read_text()
+(work/"inc/khi_cpsr.inc").write_text("void" + body(routines, "ml_panic_on_invalid_new_cpsr") + "\n")

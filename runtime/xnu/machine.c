@@ -15,7 +15,9 @@ struct carrier_task {
   struct thread_ro ro;
   arm_context_t context;
   uint64_t saved_tls;
-  unsigned resumes;
+  unsigned resumes, restores;
+  arm_thread_state64_t suspended;
+  bool stored;
 };
 
 static struct carrier_task carrier_tasks[2];
@@ -63,6 +65,7 @@ void zone_require_ro(zone_id_t zone, vm_size_t size, void *ptr) {
 
 #include "trap.h"
 #include "admission.h"
+#include "context.h"
 
 static void resume_task(void *parameter, wait_result_t result) {
   struct carrier_task *t = parameter;
@@ -129,6 +132,8 @@ static void resume_task(void *parameter, wait_result_t result) {
   t->context.ss.ss_64.x[19] = ++t->resumes;
   *tls += thread_tid(th);
   t->saved_tls = *tls;
+  t->context.ss.ss_64.x[20] = thread_tid(th);
+  t->context.ss.ss_64.x[21] = t->saved_tls;
 }
 
 extern int carrier_wait(thread_t, event64_t);
@@ -278,7 +283,7 @@ static __attribute__((noinline)) int carrier_switch_context(thread_t old,
     return -4;
   struct carrier_task *t =
       next == &carrier_tasks[0].thread ? &carrier_tasks[0] : &carrier_tasks[1];
-  if (next != &t->thread || next->parameter != t ||
+  if (next != &t->thread || next->parameter != t || !load_context(t) ||
       admit_state(t, &t->context, next->machine.cthread_self, physical_sp()))
     return -21;
   processor_state_update_from_new_thread(&cpu, next, false);
@@ -313,7 +318,8 @@ extern bool carrier_ipc_drained(void);
 static int finish_task(struct carrier_task *t) {
   thread_t th = &t->thread;
   task_t task = get_threadtask(th);
-  if (t->resumes != 2 || th->continuation)
+  if (t->resumes != 2 || th->continuation || t->stored ||
+      t->restores != (t == &carrier_tasks[0] ? 1 : 2))
     return -8;
   carrier_tasks_lock();
   if (task_terminate_internal(task) != KERN_SUCCESS || task->active ||
@@ -394,6 +400,8 @@ static int dispatch(uint64_t now, uint64_t expiry) {
     timer->tc_func(timer->tc_param0, NULL);
     if (!(SCHED(processor_csw_check)(&cpu) & AST_PREEMPT))
       return -14;
+    if (quantum_owner != &carrier_tasks[1].thread || !save_context(&carrier_tasks[1]))
+      return -28;
     SCHED(processor_enqueue)(&cpu, quantum_owner, SCHED_TAILQ);
     quantum_owner = NULL;
     BootCpuData.cpu_active_thread = cpu.active_thread = boot_thread;
@@ -412,6 +420,8 @@ static int dispatch(uint64_t now, uint64_t expiry) {
   status = carrier_call_continuation(t);
   if (status)
     return status;
+  if (th->continuation && !save_context(t))
+    return -27;
   if (!th->continuation) {
     status = finish_task(t);
     if (status)
