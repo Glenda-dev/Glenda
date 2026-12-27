@@ -10,6 +10,8 @@ use std::sync::{
 use std::thread;
 use std::time::{Duration, Instant};
 
+#[cfg(test)]
+mod commit;
 mod capacity;
 mod idle;
 mod io;
@@ -107,16 +109,26 @@ mod machine {
     }
     pub fn activate(_: u64, _: u64) {}
 }
+fn write_case() -> Option<(i64, i64)> {
+    match std::env::args().nth(2).as_deref() {
+        Some("full") => Some((4096, 0)),
+        Some("short") => Some((512, -5)),
+        Some("failed") => Some((-95, -95)),
+        _ => None,
+    }
+}
 mod resident {
     pub mod block_irq {
         pub fn receives(_: usize) -> bool { true }
         pub fn execute(cpu: usize, args: [u64; 3]) -> i64 {
-            assert_eq!((cpu, args), (0, [6, 0, 0]));
+            let write = crate::write_case();
+            let expected = if write.is_some() { [5, 8192, 4096] } else { [6, 0, 0] };
+            assert_eq!((cpu, args), (0, expected));
             if crate::domain().case == "join" {
                 // Complete only after CPU 2 has joined the in-flight transfer.
                 crate::until(|| crate::JOINING.load(std::sync::atomic::Ordering::Acquire));
             }
-            0
+            write.map_or(0, |(result, _)| result)
         }
     }
 }
@@ -273,6 +285,12 @@ impl Policy {
                     "wrong lane or SPSC order"
                 );
                 self.total += 1;
+                if self.total == 1 && d.case == "single" {
+                    if let Some((_, expected)) = write_case() {
+                        assert_eq!(io::commit(self.last, 8192), expected);
+                        assert!(io::empty());
+                    }
+                }
                 match d.case.as_str() {
                     "finish" => {
                         assert_eq!(self.last, id);
@@ -282,11 +300,16 @@ impl Policy {
                         assert_eq!(self.total, id + 1);
                         if id == 0 {
                             assert_eq!(self.last, 1);
-                            assert_eq!(io::flush(self.last), 1);
+                            let token = if write_case().is_some() {
+                                io::commit(self.last, 8192)
+                            } else {
+                                io::flush(self.last)
+                            };
+                            assert_eq!(token, 1);
                         }
                         if id == 2 {
                             assert_eq!(self.last, 2);
-                            assert_eq!(io::join(self.last, 1), 0);
+                            assert_eq!(io::join(self.last, 1), write_case().map_or(0, |(_, e)| e));
                             return Ok(true);
                         }
                     }

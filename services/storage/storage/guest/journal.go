@@ -105,21 +105,39 @@ type cursor struct {
 	count, end, blocks, table, journal uint64
 	sequence                           uint32
 	phase                              uint8
-	mounted                            bool
+	mounted, needFlush                 bool
+}
+
+func (c *cursor) singlePage() bool {
+	return c.phase == publishLog || c.phase == commitLog || c.phase == retireLog
+}
+
+// The synchronous and detached paths prepare exactly the same bytes.
+func (d volume) preparePage(c *cursor) uint64 {
+	switch c.phase {
+	case publishLog:
+		d.putBE(d.js+28, 1)
+	case commitLog:
+		d.header(c.end, commit, c.sequence)
+		return c.end
+	case retireLog:
+		d.putBE(d.js+24, c.sequence+1)
+		d.putBE(d.js+28, 0)
+	}
+	return d.js
 }
 
 func (d volume) step(c *cursor) uint64 {
+	if c.singlePage() {
+		offset := d.preparePage(c)
+		c.phase++
+		return d.transfer(5, offset, block)
+	}
 	phase := c.phase
 	c.phase++
 	switch phase {
 	case writeLog:
 		return d.prepareLog(c)
-	case publishLog:
-		d.putBE(d.js+28, 1)
-		return d.transfer(5, d.js, block)
-	case commitLog:
-		d.header(c.end, commit, c.sequence)
-		return d.transfer(5, c.end, block)
 	case writeHomes:
 		d.committed(c.sequence, c.count)
 		d.copyBlock(0, d.js+2*block)
@@ -127,10 +145,6 @@ func (d volume) step(c *cursor) uint64 {
 			d.putBE(0, magic)
 		}
 		return d.writeHomes(c.count)
-	case retireLog:
-		d.putBE(d.js+24, c.sequence+1)
-		d.putBE(d.js+28, 0)
-		return d.transfer(5, d.js, block)
 	case cleanMount:
 		// The empty journal is durable. Keep the on-disk recovery bit
 		// set for a live mount, while ext4 sees a clean resident header.
@@ -143,9 +157,32 @@ func (d volume) step(c *cursor) uint64 {
 	return corrupt
 }
 
+func (d volume) suspend(c *cursor, r uint64) uint64 {
+	if int64(r) > 0 {
+		c.blocks, c.table, c.journal = d.blocks, d.table, d.journal
+		suspended = *c
+		receipt = r
+	}
+	return r
+}
+
 func (d volume) run(c *cursor) uint64 {
 	for c.phase != finished {
-		if r := d.step(c); r != 0 {
+		if c.needFlush {
+			// Resume the completed write before advancing to any home block.
+			c.needFlush = false
+		} else if c.singlePage() && c.mounted && d.deferCommit && d.deferFlush && !d.paged() {
+			// Consume once even if both the write and flush complete inline.
+			// A future loan requires another successful flush continuation.
+			d.deferCommit = false
+			offset := d.preparePage(c)
+			c.phase++
+			r := call(d.gate, 6, 5, offset, block, commitMode, uint64(c.phase))
+			if r != 0 {
+				c.needFlush = true
+				return d.suspend(c, r)
+			}
+		} else if r := d.step(c); r != 0 {
 			return r
 		}
 		if c.phase == finished && c.mounted {
@@ -153,13 +190,8 @@ func (d volume) run(c *cursor) uint64 {
 		}
 		if c.mounted && d.deferFlush && !d.paged() {
 			r := call(d.gate, 6, 6, 0, 0, journalMode, uint64(c.phase))
-			if int64(r) > 0 {
-				c.blocks, c.table, c.journal = d.blocks, d.table, d.journal
-				suspended = *c
-				receipt = r
-			}
 			if r != 0 {
-				return r
+				return d.suspend(c, r)
 			}
 		} else if r := d.flush(); r != 0 {
 			return r

@@ -53,6 +53,7 @@ type Record = [u64; 512];
 mod remote;
 pub(crate) mod parallel;
 mod barrier;
+mod io_trace;
 pub(crate) mod block_irq;
 
 struct Host {
@@ -503,6 +504,7 @@ pub fn run(
     #[cfg(target_arch = "riscv64")]
     machine::plic::owner::discard();
     block_irq::close();
+    io_trace::report(host.scale.hz());
     // Attempt independent shutdown steps even if another device is stuck.
     // A rejected drain keeps the arena pinned and management charged.
     let timer = if persona && outcome.is_err() {
@@ -608,6 +610,9 @@ impl Host {
     }
     fn checkpoint_mode(&self, unmount: bool, mode: u64) -> Reply {
         barrier::drain(self)?;
+        if mode != 0 {
+            barrier::start();
+        }
         self.sync_stats.lock().active = true;
         let start = machine::ticks();
         let status = self.call(5, if unmount { 2 } else { 4 }, [mode, 0, 0, 0]);
@@ -1486,11 +1491,22 @@ extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
             && a | b == 0
             && ((c == barrier::CLEAN && d == 0) || (c == barrier::JOURNAL && (1..=5).contains(&d)))
         {
-            barrier::begin(host, start, d)
+            barrier::begin(host, start, d, 0)
+        } else if c == barrier::COMMIT {
+            if op != 5 || a == 0 || b != PAGE || !matches!(d, 2 | 3 | 5) {
+                return (-22i64) as u64;
+            }
+            barrier::begin(host, start, d, a)
         } else {
-            host.block(op, a, b)
+            let result = host.block(op, a, b);
+            if op == 5 && result >= 0 && block_irq::commit_enabled()
+                && (result as u64 != b || !barrier::observe(host, a, b))
+            {
+                return (-5i64) as u64;
+            }
+            result
         };
-        if op == 6 && status > 0 {
+        if (op == 6 || c == barrier::COMMIT) && status > 0 {
             return status as u64;
         }
         let elapsed = machine::ticks().wrapping_sub(start);

@@ -39,6 +39,13 @@ pub(crate) trait Route: Sized {
 
 static PLANS: [Once<Plan>; MAX_CPUS] = [const { Once::new() }; MAX_CPUS];
 static ASYNC: AtomicBool = AtomicBool::new(false);
+static COMMIT: AtomicU64 = AtomicU64::new(0);
+pub(crate) fn commit_enabled() -> bool {
+    COMMIT.load(Acquire) != 0
+}
+pub(crate) fn may_write(phase: u64) -> bool {
+    phase < 64 && COMMIT.load(Acquire) & (1 << phase) != 0
+}
 static TRACE: AtomicU64 = AtomicU64::new(0);
 pub(crate) fn asynchronous() -> bool {
     ASYNC.load(Acquire)
@@ -80,7 +87,25 @@ pub(crate) fn prepare(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Cleanu
         .text
         .split_ascii_whitespace()
         .filter_map(|v| v.strip_prefix("glenda.blk.runtime="));
-    let Some(mode) = modes.next() else {
+    let mut writes = options()
+        .text
+        .split_ascii_whitespace()
+        .filter_map(|v| v.strip_prefix("glenda.blk.commit="));
+    let mode = modes.next();
+    if let Some(value) = writes.next() {
+        let mask = match value {
+            "off" => 0,
+            "1" | "commit" => 1 << 3,
+            "all" => (1 << 2) | (1 << 3) | (1 << 5),
+            _ => return Err("invalid journal write selection"),
+        };
+        if (mask != 0 && mode != Some("async")) || writes.next().is_some() {
+            return Err("requires async journal commit");
+        }
+        COMMIT.store(mask, Release);
+    }
+    super::io_trace::configure(commit_enabled())?;
+    let Some(mode) = mode else {
         return Ok(Cleanup);
     };
     if !matches!(mode, "local" | "auto" | "worker" | "async") || modes.next().is_some() {

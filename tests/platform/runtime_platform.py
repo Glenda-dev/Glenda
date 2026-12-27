@@ -7,7 +7,7 @@ from plic_runtime import check, firmware, kernel_args
 LABEL = {"riscv64": "hart", "aarch64": "mpidr", "x86_64": "apic", "loongarch64": "cpuid"}
 
 
-def command(arch, image, td, dev, *, depth=True):
+def command(arch, image, td, dev, *, depth=True, commit=False, trace=False):
     cmd = firmware(arch, image.resolve(), td, 4)
     if arch == "x86_64":
         check(cmd[cmd.index("-accel") + 1] == "tcg", "expected Q35 TCG")
@@ -19,9 +19,14 @@ def command(arch, image, td, dev, *, depth=True):
     if arch in ("riscv64", "aarch64"):
         options += " glenda.blk.irq=1"
     options += " glenda.blk.runtime=async glenda.smp.batch=1"
+    if commit and commit != "off":
+        options += " glenda.blk.commit=" + ("all" if commit == "all" else "1")
+    if trace:
+        options += " glenda.blk.trace=1"
     if depth:
         options += " glenda.smp.depth=1"
-    return cmd + dev + kernel_args(options, verbose=True)
+    # kernel_args appends -v last, which would override audit for tracing.
+    return cmd + dev + kernel_args(options, verbose=not trace)
 
 
 def controller(lines, arch):

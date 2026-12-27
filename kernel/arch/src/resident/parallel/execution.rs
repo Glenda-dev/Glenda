@@ -207,6 +207,7 @@ pub(super) fn execute(
             // owns the CPU and frame. Readers pin all live mappings.
             trap = unsafe { tasks::run_on(cpu, &mut job.frame, grant.root) };
             let end = machine::ticks();
+            crate::resident::io_trace::user(cpu, grant.tid, start, end);
             last_end = end;
             kernel_start = end;
             let duration = end.wrapping_sub(start);

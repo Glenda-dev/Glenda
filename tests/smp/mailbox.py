@@ -28,6 +28,7 @@ def run(out, rounds, negative):
         + "\n".join(deps) + "\n")
     for name in ("capacity.rs", "idle.rs", "io.rs"):
         (src / name).write_text((PAR / name).read_text())
+    (src / "commit.rs").write_text((PAR.parent / "barrier/commit.rs").read_text())
     (src / "permit.rs").write_text((PAR.parents[1] / "smp/permit.rs").read_text())
     stats = (PAR / "stats.rs").read_text()
     (src / "stats.rs").write_text(stats[:stats.index("#[derive(Clone, Copy)]")])
@@ -42,12 +43,16 @@ def run(out, rounds, negative):
     (src / "main.rs").write_text((HERE / "mailbox.rs").read_text())
     build = ["cargo", "build", "--offline", "--quiet", "--target-dir", out / "target"]
     sp.run(build, cwd=out, check=True)
+    sp.run(["cargo", "test", *build[2:]], cwd=out, check=True)
     binary = out / "target/debug/mailbox-test"
     for _ in range(rounds):
         for case in ("offer", "join", "finish", "rotate", "single", "depth1",
                      "depth2", "workfirst", "unmerged"):
             sp.run([binary, case], timeout=20, check=True)
         sp.run([binary, "join", "late"], timeout=20, check=True)
+        for case in ("single", "join"):
+            for result in ("full", "short", "failed"):
+                sp.run([binary, case, result], timeout=20, check=True)
 
     if negative:
         # Reintroduce the premature unlock only in the disposable host copy.

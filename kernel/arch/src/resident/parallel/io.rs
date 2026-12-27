@@ -94,6 +94,20 @@ pub(crate) fn flush(cpu: usize) -> i64 {
     issue(cpu, [6, 0, 0], true)
 }
 
+pub(crate) fn commit(cpu: usize, offset: u64) -> i64 {
+    issue(cpu, [5, offset, 4096], true)
+}
+
+// A detached return is either a reservation id or a terminal status.
+// Never interpret a local 4096-byte transfer as a reservation.
+fn execute(cpu: usize, args: [u64; 3], detach: bool) -> i64 {
+    let status = runtime::execute(cpu, args);
+    if !detach || status < 0 {
+        return status;
+    }
+    if status as u64 == args[2] { 0 } else { -5 }
+}
+
 fn issue(cpu: usize, args: [u64; 3], detach: bool) -> i64 {
     let d = domain();
     if !d.cpus().contains(&cpu) || !POLICY.is_locked() || CLOSING.load(Acquire) || !empty() {
@@ -105,7 +119,7 @@ fn issue(cpu: usize, args: [u64; 3], detach: bool) -> i64 {
             return -19;
         }
         LOCAL.fetch_add(1, Relaxed);
-        return runtime::execute(cpu, args);
+        return execute(cpu, args, detach);
     };
     let id = ISSUED.fetch_add(1, Relaxed) + 1;
     if id > u64::MAX >> 16 {
@@ -195,10 +209,11 @@ pub(super) fn serve(cpu: usize, d: &Domain) -> Check<bool> {
     // The worker may have been idle through earlier service-root edits.
     machine::activate(d.root, d.low);
     let args = core::array::from_fn(|i| ARGS[i].load(Relaxed));
-    if detach && args != [6, 0, 0] {
+    if detach && args != [6, 0, 0] && !matches!(args, [5, off, 4096] if off > 0 && off % 4096 == 0)
+    {
         return Err("unexpected detached transfer");
     }
-    let result = runtime::execute(cpu, args);
+    let result = execute(cpu, args, detach);
     RESULT.store(result as u64, Relaxed);
     PHASE.store(token | RETURNING, SeqCst);
     let to = if detach { WAITER.load(SeqCst) } else { owner };
