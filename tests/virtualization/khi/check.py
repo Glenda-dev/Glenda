@@ -11,6 +11,8 @@ import struct
 import subprocess
 import tempfile
 
+from linked_xnu import linked_xnu
+
 MACH = "XNU Mach scheduler port"
 FIXTURE = "KHI interoperability fixture"
 VERSION = "xnu-12377.121.6 ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
@@ -91,6 +93,17 @@ def deferred_sample(data, enabled):
         b"XNU Mach: deferred sector ", b"XNU Mach: detach pending ", b"XNU Mach: block detached ", b"GLENDA:KHI deferred "))]
     if records != (expected if enabled else []):
         raise RuntimeError("delayed block delivery mismatch")
+
+
+def resident_sample(output, mach, permits):
+    depths = re.findall(rb"^XNU Mach: resident guard=256 tls=1 write_depth=(\d{5})\r?$", output, re.M)
+    returns = re.findall(rb"^GLENDA:KHI resident returns=(\d+) tls=1 stack=1\r?$", output, re.M)
+    if (len(depths) != int(mach) or output.count(b"XNU Mach: resident ") != len(depths) or
+            depths and not 256 < int(depths[0]) <= 65536 - 256 or
+            len(returns) != int(permits is not None) or output.count(b"GLENDA:KHI resident ") != len(returns) or
+            returns and int(returns[0]) != permits):
+        raise RuntimeError("invalid resident stack or TLS evidence")
+    return {"write_depth": int(depths[0]) if depths else None, "checked_returns": permits}
 
 
 def neon_sample(output, enabled, task):
@@ -493,6 +506,12 @@ def main():
             if version != VERSION:
                 raise ValueError("unexpected XNU source")
             report["source"] = version
+            for stem, meta in images.items():
+                if meta.get("linked_hook_objects") != 2:
+                    raise ValueError("wrong Mach port object set")
+                meta["linked_xnu"] = linked_xnu(
+                    (args.images / f"{stem}.elf").read_bytes(),
+                    (root / f"{stem}.bin").read_bytes(), int(meta["entry"], 16), meta["rx_bytes"])
         if args.move_probe and workload != MACH:
             parser.error("--move-probe requires Mach")
         policy = root/"etc/glenda/chimera.mode"
@@ -565,6 +584,7 @@ def main():
                     proof["task_sample"] = task_sample(
                         data, (root / f"{stem}.bin").read_bytes()[:images[stem]["rx_bytes"]],
                         images[stem].get("preempt", False), stem == "hosted", (root / f"{stem}.khp").read_bytes())
+                    proof["resident"] = resident_sample(data, workload == MACH, proof.get("permits"))
                     proof["neon_samples"] = neon_sample(data, simd, proof["task_sample"])
                     channel = b"GLENDA:KHR1 transport frames=5 tunnel=1 blocked=1 file=19 agent=20 closed=2"
                     if args.native_exports:

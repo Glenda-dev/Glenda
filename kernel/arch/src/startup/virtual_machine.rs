@@ -651,6 +651,10 @@ fn run_hosted(
         }
         if frame[10] == 3 {
             observe_block(&frame);
+            if account.checked != account.permits {
+                return Err("hosted return accounting");
+            }
+            log(format_args!("GLENDA:KHI resident returns={} tls=1 stack=1", account.checked));
             if account.neon != 0 {
                 log(format_args!("GLENDA:KHI NEON sampled={}", account.neon));
             }

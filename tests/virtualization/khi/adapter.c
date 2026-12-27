@@ -91,6 +91,10 @@ static int console(uint64_t *frame, const char *msg) {
   return direct(frame, KHI_NOTIFY, 1, 1, 1, 1);
 }
 
+#ifdef KHI_MACH
+#include "resident.h"
+#endif
+
 #ifdef KHI_COMMON_RX
 #include "boot_probe.h"
 // Compare the complete stream of replies, including errors and out-of-order
@@ -644,7 +648,7 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
   case 19:
     return direct(frame, KHI_YIELD, 0, 0, 0, 0);
   case 21:
-    return console(frame, LABEL "DualQ drained\n");
+    return resident_report(frame);
   case 22:
 #else
   case 14:
@@ -704,6 +708,8 @@ uint64_t hosted_entry(uint64_t *frame, uintptr_t ram, uint64_t bytes) {
 #ifdef KHI_MACH
   if (!phase)
     user_enabled = frame[12] == 0x535643;
+  if ((!phase && resident_start(frame[15])) || resident_check(frame[15]))
+    return 105;
   if (phase == 14 && quantum && user_enabled) {
     if (user_enabled == 1 && (frame[0] || frame[2]))
       return 104;
@@ -733,8 +739,18 @@ void hardware_main(uint64_t block, uint64_t size) {
   frame[15] = (uintptr_t)__stack_top;
   if (block != KHB)
     return;
+#ifdef KHI_MACH
+  if (resident_start(frame[15])) {
+    khi_hvc(KHI_LEAVE, 4, (uint64_t)-151, 0, 0);
+    return;
+  }
+#endif
   for (;;) {
     int status = step(frame, RAM, (const void *)block, size);
+#ifdef KHI_MACH
+    if (!status)
+      status = resident_check(frame[15]);
+#endif
     if (status) {
       khi_hvc(KHI_LEAVE, 4, (uint64_t)(int64_t)status, 0, 0);
       return;

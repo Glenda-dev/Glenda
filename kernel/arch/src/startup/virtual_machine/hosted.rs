@@ -29,6 +29,7 @@ pub(super) struct Account {
     pub inside: u64,
     pub ticks: u64,
     pub permits: u64,
+    pub checked: u64,
     pub samples: u64,
     pub neon: u64,
     pub relative_pc: u64,
@@ -88,6 +89,13 @@ impl Account {
             b.carrier
                 .leave(&INITIAL.lock())
                 .map_err(|_| "hosted leave")?;
+            if ctx.tls != entry.tls || ctx.sp() & 15 != 0
+                || !(b.cfg.stack[0] + 16..=entry.sp).contains(&ctx.sp())
+                || (exit.irq == 0 && ctx.sp() != entry.sp)
+            {
+                return Err("hosted return SP or TLS");
+            }
+            self.checked += 1;
             if exit.irq == 0 {
                 return Ok(exit.status);
             }

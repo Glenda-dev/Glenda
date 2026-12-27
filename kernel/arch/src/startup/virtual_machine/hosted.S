@@ -97,6 +97,14 @@ glenda_khi_run:
 .hidden glenda_khi_return
 glenda_khi_return:
     msr daifset, #2
+    // A normal return must reach the registered top with its entry TLS.
+    // Sample both before restoring the supervisor's own registers.
+    mrs x2, sp_el0
+    ldr x2, [x2, #104]
+    mov x3, sp
+    str x3, [x2, #248]
+    mrs x3, tpidr_el0
+    str x3, [x2, #{tls}]
     mov x1, #0
 .Ltrusted_out:
     clrex
