@@ -62,8 +62,11 @@ func (x *moveObject) expected() uint64 {
 	return 1
 }
 func (s *moveSession) active() bool {
-	st, e := s.thread.machine.Inspect(s.thread.op)
-	return e == nil && (s.cfg.Local == 2 && st.Phase == control.Active || s.cfg.Local == 1 && st.Phase == control.Settled) && st.Generation == 2 && st.Peer == s.target
+	phase := uint32(control.Active)
+	if s.cfg.Local == 1 {
+		phase = control.Settled
+	}
+	return s.thread.machine.runningAt(s.thread.op, s.target, 2, phase)
 }
 
 // Assign a new operation to each layout change. A removal is addressed

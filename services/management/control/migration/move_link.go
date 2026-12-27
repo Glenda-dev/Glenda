@@ -74,13 +74,12 @@ func (m *Move) Configure(base portal.Config) portal.Config {
 		}
 		if t != x.transfer(n) {
 			return m.cfg.PrivateMode != 0 && x != s.thread && x.seq == 0 &&
-				x.copy.permits(x, t, m.cfg.PrivateMode)
+				s.thread.machine.acceptsImage(s.thread.op) && x.copy.permits(x, t, m.cfg.PrivateMode)
 		}
 		if x.seq != 0 {
 			return s.active()
 		}
-		state, e := s.thread.machine.Inspect(s.thread.op)
-		return e == nil && (state.Phase == control.Prepared || state.Phase == control.Draining)
+		return s.thread.machine.acceptsImage(s.thread.op)
 	}
 	c.Command = func(ctx context.Context, p portal.Peer, l uint8, f portal.Frame) ([]byte, int32) {
 		if !m.isMove(f) {

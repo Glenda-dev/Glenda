@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"glenda/services/management/control"
 )
@@ -81,6 +82,7 @@ type activity struct {
 }
 type Machine struct {
 	mu         sync.Mutex
+	transfer   atomic.Pointer[threadTransfer]
 	cfg        Options
 	current    Op
 	entries    map[Op]*activity
@@ -90,6 +92,27 @@ type Machine struct {
 	mapSeq     uint64
 	published  Mapping
 	fenced     bool
+}
+
+// Portal's BEGIN check has only a yes/no result. A simultaneous QUERY or
+// witness inspection must not turn lock contention into an authorization
+// failure. Publish only the current operation's transfer permission, not
+// its mutable activity, witness or pending command. Writers hold m.mu.
+type threadTransfer struct {
+	op         Op
+	recipient  Peer
+	generation uint64
+	phase      uint32
+}
+
+func (m *Machine) acceptsImage(op Op) bool {
+	p := m.transfer.Load()
+	return p != nil && p.op == op && p.phase == control.Prepared
+}
+
+func (m *Machine) runningAt(op Op, peer Peer, generation uint64, phase uint32) bool {
+	p := m.transfer.Load()
+	return p != nil && p.op == op && p.recipient == peer && p.generation == generation && p.phase == phase
 }
 
 func NewMachine(cfg Options) (*Machine, error) {
@@ -124,7 +147,12 @@ func (m *Machine) Inspect(op Op) (State, error) {
 	}
 	return x.state, nil
 }
-func (m *Machine) Close()                  { m.mu.Lock(); defer m.mu.Unlock(); m.closed = true }
+func (m *Machine) Close() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.transfer.Store(nil)
+	m.closed = true
+}
 func (m *Machine) participant(p Peer) bool { return slices.Contains(m.cfg.Participants, p) }
 func (m *Machine) admissible(p Peer, q Request) bool {
 	switch q.Method {
@@ -244,6 +272,14 @@ func (m *Machine) Apply(peer Peer, q Request, data []byte) (State, error) {
 	a.pending = Digest{}
 	a.accepted[key] = d
 	a.choice = decision
+	switch q.Body.(type) {
+	case PrepareThread:
+		// Staging remains authorized during the drain. Retransmissions of
+		// this command return above and cannot reopen a closed permission.
+		m.transfer.Store(&threadTransfer{op: q.Op, phase: control.Prepared})
+	case DecideThread:
+		m.transfer.Store(nil)
+	}
 	return a.state, nil
 }
 func (m *Machine) applyThread(a *activity, p Peer, q Request, data []byte) error {
@@ -389,6 +425,7 @@ func (m *Machine) Activate(op Op) (State, error) {
 				if started {
 					a.snapshot = nil
 					a.state.Phase = control.Active
+					m.publishLocation(op, a)
 					return a.state, nil
 				}
 				a.starting = false
@@ -414,5 +451,10 @@ func (m *Machine) Activate(op Op) (State, error) {
 		a.state.Phase = control.Settled
 	}
 	a.snapshot = nil
+	m.publishLocation(op, a)
 	return a.state, nil
+}
+
+func (m *Machine) publishLocation(op Op, a *activity) {
+	m.transfer.Store(&threadTransfer{op: op, recipient: a.state.Peer, generation: a.state.Generation, phase: a.state.Phase})
 }

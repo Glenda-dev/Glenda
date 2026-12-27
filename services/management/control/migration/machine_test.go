@@ -72,6 +72,12 @@ func TestThreadReconcile(t *testing.T) {
 	reject(t, b, other, prepare, nil)
 	for _, m := range []*Machine{a, b} {
 		apply(t, m, peer, prepare, nil)
+		m.mu.Lock()
+		open := m.acceptsImage(op) && !m.acceptsImage(Op{Epoch: op.Epoch, Serial: op.Serial + 1})
+		m.mu.Unlock()
+		if !open {
+			t.Fatal("authorization changed during concurrent inspection")
+		}
 	}
 	data, e := a.Freeze(op)
 	if e != nil {
@@ -101,6 +107,9 @@ func TestThreadReconcile(t *testing.T) {
 	proof = true
 	quorum = false
 	apply(t, b, peer, commit, nil)
+	if a.acceptsImage(op) || b.acceptsImage(op) || b.runningAt(op, other, 9, control.Active) {
+		t.Fatal("decision still accepts staging or authorized early release")
+	}
 	if _, e = b.Activate(op); e == nil || runs != 0 {
 		t.Fatal("started before dependencies ready")
 	}
@@ -123,7 +132,41 @@ func TestThreadReconcile(t *testing.T) {
 		t.Fatal(stops, installs, runs, retires)
 	}
 	reject(t, b, peer, req(53, DecideThread{Choice{Decision: control.Abort}, 8, slot.Digest}), nil)
+	if !a.runningAt(op, other, 9, control.Settled) || !b.runningAt(op, other, 9, control.Active) ||
+		b.runningAt(op, peer, 9, control.Active) || b.runningAt(op, other, 8, control.Active) {
+		t.Fatal("wrong growth permission")
+	}
+	apply(t, b, peer, prepare, nil)
+	if b.acceptsImage(op) {
+		t.Fatal("replay reauthorized staging")
+	}
+	b.Close()
+	if b.acceptsImage(op) || b.runningAt(op, other, 9, control.Active) {
+		t.Fatal("stale permission")
+	}
 }
+
+func TestWithdrawClosesImageTransfer(t *testing.T) {
+	m := machine(t, ThreadFamily, other, Hooks{
+		Reserve: func(Op, PrepareThread) error { return nil }, Withdraw: func(Op) error { return nil },
+	})
+	prepare := req(50, PrepareThread{1, peer, other, id, 4, 12, id})
+	if m.acceptsImage(op) {
+		t.Fatal("early image transfer")
+	}
+	apply(t, m, peer, prepare, nil)
+	if !m.acceptsImage(op) {
+		t.Fatal("prepared thread rejected")
+	}
+	if _, e := m.Handle(peer, control.Request{Method: 8, Object: ref, Expected: 8, Op: op, Family: ThreadFamily}); e != nil {
+		t.Fatal(e)
+	}
+	apply(t, m, peer, prepare, nil)
+	if m.acceptsImage(op) {
+		t.Fatal("withdrew but still accepts image transfer")
+	}
+}
+
 func TestMapFence(t *testing.T) {
 	r := rec(5, Mapping{4096, 8192, ref, 0, 3, 3, 1, 2, 0})
 	r.Generation++
