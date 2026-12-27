@@ -57,7 +57,7 @@ python3 -B tests/native/report.py "$work/native" > "$work/single.json"
 | C5 | 取消 join、竞争 detach，160 次 join 和 160 次 detach 重建，父 Port 保持期间连续更换 160 个子拥有者 | 长期未结记录的全量审计 |
 | C6 | master fork、子 worker 建线程、异步文件及共享打开对象 | 任意映射组合的完整审计 |
 | C7 | [fork.c](../../tests/native/fork.c) 对持锁、禁止转移资源及未知 DSO 拒绝，安全时子进程分配、建线程、装库及写标准流，父线程继续 | 更广泛 DSO 合同 |
-| C8 | 单机及跨机 sigsuspend 与处理器，接管时核验处置和掩码，待决或活跃时否决 | 全部切点的信号序号追踪 |
+| C8 | 单机及跨机 sigsuspend、待决信号移交、处理器活跃时推迟停机、原号复取和掩码恢复 | 已受理的 suspend 和已选中未执行的投递仍须在原节点结算 |
 | C9 | 单机及跨机 eventfd 两种模式、边沿及别名，Nginx 跨机 eventfd 回送，四片已领未确认交接与原号复用 | 任意服务关闭或失联时的完整收尾 |
 | C10 | limits 夹具验证 main 返回、exit、_Exit、最后一次 pthread_exit 和 wait 状态 | 各阶段的故障中断 |
 | C11 | 内存及 FD 耗尽、过大 TLS、Port 再利用、配额前置拒绝 | 所有资源在已受理各阶段耗尽和回收 |
@@ -278,7 +278,7 @@ python3 -B tests/cluster/libc_move.py --matrix --pipe-claim target/v1/evidence/p
 [四架构单机 QEMU 仿真](./native-control.json)各完成 585 个请求，退出码均为 0。测试在独立 SDK 副本中插入 [control.h](../../tests/native/control.h) 的两个观察点。常规 libc 不携带这些插桩。此轮使用可迁移 musl SDK 和独立测试入口，未重建完整 Buildroot 系统。
 
 - 首个 pthread_join 已经领取结果但未 Ack。原 join 与 Take 各钉住一条回执。测试通过 B2 执行 255 次 Images.begin 和 Images.abort，填满其余 510 条。再 begin 得到业务错误 5。使用原 Take 复取的 64 字节事件与原值逐字节一致，96 字节结果区无变化。原 Ack 完成后，被拒操作原号重试得到有效装载号，再取同号仍是该装载号。撤销该装载后第二次创建和 join 成功，线程槽由逻辑号 2 更新为 66。此项验证控制回执耗尽和既有领取的收尾，不涵盖所有内存、TLS 或控制操作的耗尽次序。
-- 程序在屏蔽 SIGUSR1 时发送该信号，首次处理器内再次发送。每次 Signals.take 的第一份答复只供比较，同号复核完整 32 字节后才进入处理器。四片均依次看到 serial 1、2，两次 sigsuspend 均返回 EINTR 并恢复原掩码。另由 Go 服务测试 `TestSignalSuspendCuts` 覆盖换掩码之后的到达，以及待决、已选择、活跃时拒绝移交，错误 serial 与重复 finish 均被拒绝。服务级拒绝试次没有执行跨机迁移，尚未核对两个节点连续投递时的 serial 高水位。
+- 程序在屏蔽 SIGUSR1 时发送该信号，首次处理器内再次发送。每次 Signals.take 的第一份答复只供比较，同号复核完整 32 字节后才进入处理器。四片均依次看到 serial 1、2，两次 sigsuspend 均返回 EINTR 并恢复原掩码。Go 服务测试 `TestSignalSuspendCuts` 另覆盖换掩码之后的到达、待决集合导出及 suspend 已受理、投递已选择或处理器活跃时的移交拒绝。错误 serial 与重复 finish 均被拒绝。
 
 ```sh
 tests/native/cuts.sh "$work/br/output/glenda" "$work/control" --pressure
@@ -287,6 +287,22 @@ python3 -B tests/native/system.py "$work/control-media/glenda.img" --report "$wo
 python3 -B tests/native/control.py "$work/control-run"
 go test -race ./services/unix/unix-process/guest
 ```
+
+### C8 跨机信号交接
+
+[unix-process](../../services/unix/unix-process/guest/control.go) 在 16384 字节的私有 GNC1 记录中保存已分配的最大投递序号、两个进程与四个逻辑线程的待决集合。进程信号带原发送者 PID、UID、code 和 status。阶段 4 只向 B 交付 TID 4 的待决集合。master 留在 A，worker 有未处理的进程信号时推迟拆分。分开运行期间，A 使用高于原序号的偶数，B 使用奇数。阶段 5 向 B 交付其余线程和两个进程的待决事实，保留 B 已运行的 TID 4，随后从双方最大序号之后继续投递。目标拒绝重复安装、序号回退或覆盖本地待决事实。序号耗尽时保留待决位。两端在拆分期间分别产生投递的情况由 `TestDeliveryHandover` 检查。
+
+[四架构三机试次](./native-libc-signals.json)分别在 x86_64、AArch64、RV64 和 LoongArch64 上以控制面 profile 0 完成。四组复用已有可迁移 SDK 和控制程序，重新构建 unix-process 与插桩后的 musl，运行 [libc-move.c](../../tests/native/libc-move.c)。每次进入处理器前，夹具使用原 Op 再取一遍 Signals.take，比较完整 32 字节。复核器将每个 serial 与内核日志中的信号及发送者逐一关联，并核对 A、B 各自的停点和交接顺序。
+
+| serial | 节点 | 信号 | 发送者 PID | 观察 |
+| --- | --- | --- | --- | --- |
+| 1 | A | SIGUSR2 | 2 | 在处理器内执行 0407 停点，原代次继续运行。处理器返回后才允许停止 master |
+| 2 | B | SIGUSR2 | 2 | A 在屏蔽期间登记，B 第一次 sigsuspend 暂时解除该信号的屏蔽，保持 SIGURG 屏蔽 |
+| 3 | B | SIGURG | 3 | TID 4 已在 B 上运行后，A 的 worker 向已经停下的 master 发送。B 第二次 sigsuspend 命中 |
+| 4 | B | SIGUSR1 | 3 | A 退出后由 B 的 worker 发送 |
+| 5 | B | SIGUSR1 | 2 | 上一次 SIGUSR1 处理器内再次发送，留至下一次 sigsuspend 处理 |
+
+四次 sigsuspend 均检查 EINTR，夹具还检查处理次数和原掩码。迁移停点在 suspend 受理前，已选择未执行的投递仍需在原机完成。此试次没有迁移正在使用的信号栈，也未验证两端任意信号的并发路由。构建和复核使用[工具说明](../../tools/native/README.md)中的 `--signals`。
 
 ### 单机管道与流
 
