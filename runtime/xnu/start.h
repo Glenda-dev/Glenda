@@ -42,9 +42,22 @@ int printf(const char *fmt, ...) {
 
 // Follow the single-CPU ARM early startup sequence. KHI preinstalls
 // the memory map, CPU identity and stack, with no raw vector write path.
+#ifdef KHI_XNU_1_9
+#if __AMP__
+#error KHI does not implement asymmetric processor accounting
+#endif
+// The upstream non-AMP recount_processor_init has no state to seed.
+void recount_processor_init(processor_t processor) {
+  if (processor != &cpu)
+    __builtin_trap();
+}
+const char version[] = "XNU 12377.1.9 KHI ARM64";
+const int version_major = 12377, version_minor = 1;
+#else
 const char version[] = "XNU 12377.121.6 KHI ARM64";
 // Source release coordinates, not a Darwin userland version.
 const int version_major = 12377, version_minor = 121;
+#endif
 machine_info_data_t machine_info;
 static void carrier_arm_init(void) {
   volatile struct compact_id_table *table = &ctid_table;
@@ -75,6 +88,11 @@ static void carrier_arm_init(void) {
   kernel_bootstrap();
 }
 
+#ifdef KHI_XNU_1_9
+// sched_init() directly initializes the boot processor on this release.
+void carrier_time_init(void) {
+  initialized = 1;
+#else
 static void carrier_cpu_init(void) {
   SCHED(processor_init)(&cpu);
   initialized = 1;
@@ -82,6 +100,7 @@ static void carrier_cpu_init(void) {
 STARTUP(PERCPU, STARTUP_RANK_FIRST, carrier_cpu_init);
 
 static void carrier_time_init(void) {
+#endif
   if (initialized != 1 || !boot_thread)
     return;
   clock_timebase_init();
@@ -89,7 +108,9 @@ static void carrier_time_init(void) {
     return;
   initialized = 2;
 }
+#ifndef KHI_XNU_1_9
 STARTUP(SCHED, STARTUP_RANK_SECOND, carrier_time_init);
+#endif
 
 extern void carrier_ipc_check(task_t a, task_t b);
 extern bool carrier_restartable_ready(void);

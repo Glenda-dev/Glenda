@@ -16,7 +16,25 @@ from linked_xnu import linked_xnu
 MACH = "XNU Mach scheduler port"
 FIXTURE = "KHI interoperability fixture"
 VERSION = "xnu-12377.121.6 ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
+FROZEN = "xnu-12377.1.9 f6217f891ac0bb64f3d375211650a4c1ff8ca1ea"
+VERSIONS = {v.split()[0]: v for v in (VERSION, FROZEN)}
 MODES = (("xnu", "xnu-vm", "XnuVm"), ("hosted", "xnu-hosted", "XnuHosted"))
+
+
+def source_profile(images, requested):
+    expected = VERSIONS[requested] if requested else VERSION
+    if (images / "mach.version").read_text().strip() != expected:
+        raise ValueError("unexpected XNU source")
+    return expected
+
+
+def compare_control(previous, sample, common, frozen):
+    if previous is None:
+        return
+    if frozen and previous["khb_sha256"] != sample["khb_sha256"]:
+        raise RuntimeError("frozen XNU requires identical KHB1 bytes")
+    if common and previous != sample:
+        raise RuntimeError("KHB1 bytes or control results diverged across carriers")
 
 
 def control_sample(output, hosted, exports, wrap):
@@ -450,6 +468,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("images", type=Path)
     parser.add_argument("--glenda", type=Path)
+    parser.add_argument("--xnu-version", choices=VERSIONS, help="required Apple source for Mach (default xnu-12377.121.6)")
     parser.add_argument("--dev-slice", action="store_true")
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--links", action="store_true", help="use 0328 for SPI 64 in the hardware backend only")
@@ -514,16 +533,17 @@ def main():
             raise ValueError("backends use different workloads")
         report = {"accelerator": "TCG", "release": args.release, "icount_functional_only": args.icount, "workload": workload, "images": images, "boots": []}
         if workload == MACH:
-            version = (args.images/"mach.version").read_text().strip()
-            if version != VERSION:
-                raise ValueError("unexpected XNU source")
+            version = source_profile(args.images, args.xnu_version)
             report["source"] = version
             for stem, meta in images.items():
                 if meta.get("linked_hook_objects") != 2:
                     raise ValueError("wrong Mach port object set")
                 meta["linked_xnu"] = linked_xnu(
                     (args.images / f"{stem}.elf").read_bytes(),
-                    (root / f"{stem}.bin").read_bytes(), int(meta["entry"], 16), meta["rx_bytes"])
+                    (root / f"{stem}.bin").read_bytes(), int(meta["entry"], 16), meta["rx_bytes"],
+                    legacy=version == FROZEN)
+        elif args.xnu_version:
+            parser.error("--xnu-version requires a Mach workload")
         if args.move_probe and workload != MACH:
             parser.error("--move-probe requires Mach")
         policy = root/"etc/glenda/chimera.mode"
@@ -587,8 +607,7 @@ def main():
                     preflight_sample(data, common, workload)
                     sample=control_sample(data, stem=="hosted", args.channels, wrap)
                     response_sample(data, common, sample)
-                    if common and common_proof is not None and sample!=common_proof:
-                        raise RuntimeError("KHB1 bytes or control results diverged across carriers")
+                    compare_control(common_proof, sample, common, report.get("source") == FROZEN)
                     common_proof=sample
                     proof["control"]=sample
                     proof["late_block"] = args.late_block

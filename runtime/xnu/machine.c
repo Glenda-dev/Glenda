@@ -9,6 +9,11 @@
 
 #include "pmap.h"
 
+#ifdef KHI_XNU_1_9
+typedef int ledger_entry_id_t;
+#define sched_boot_pset (&pset0)
+#endif
+
 struct carrier_task {
   task_t task;
   thread_t thread;
@@ -169,7 +174,11 @@ static bool hold_blocked(struct carrier_task *t) {
   bool ok = task->active && th->active && task->thread_count == 1 &&
             carrier_task_hold(task) && !carrier_task_hold(task);
   carrier_control_lock(th);
+#ifdef KHI_XNU_1_9
+  ok = ok && thread_suspend(th) == KERN_SUCCESS &&
+#else
   ok = ok && thread_suspend_internal(th, THREAD_SUSPEND_NORMAL) == KERN_SUCCESS &&
+#endif
        task->suspend_count == 2 && th->suspend_count == 2 &&
        th->user_stop_count == 1 && (th->ast & AST_APC);
   carrier_control_unlock(th);
@@ -189,9 +198,14 @@ static bool release_blocked(struct carrier_task *t) {
   carrier_task_release(task);
   carrier_control_lock(th);
   ok = ok && !task->suspend_count && th->suspend_count == 1 &&
+#ifdef KHI_XNU_1_9
+       thread_resume(kernel_worker) == KERN_INVALID_ARGUMENT &&
+       thread_resume(th) == KERN_SUCCESS && thread_resume(th) == KERN_FAILURE &&
+#else
        thread_resume_internal(th, THREAD_SUSPEND_LEGACY) == KERN_FAILURE &&
        thread_resume_internal(th, THREAD_SUSPEND_NORMAL) == KERN_SUCCESS &&
        thread_resume_internal(th, THREAD_SUSPEND_NORMAL) == KERN_FAILURE &&
+#endif
        !th->suspend_count && !th->user_stop_count && (th->ast & AST_APC);
   // The only APC source in this profile is the just-released hold. The
   // continuation has never returned to execution while it was pending.
@@ -353,7 +367,11 @@ static __attribute__((noinline)) int carrier_switch_context(thread_t old,
   if (next != t->thread || next->parameter != t || !load_context(t) ||
       admit_state(t, &t->context, next->machine.cthread_self, physical_sp()))
     return -21;
+#ifdef KHI_XNU_1_9
+  processor_state_update_from_thread(&cpu, next, false);
+#else
   processor_state_update_from_new_thread(&cpu, next, false);
+#endif
   cpu.first_timeslice = true;
   next->machine.CpuDatap = &BootCpuData;
   next->machine.pcpu_data_base_and_cpu_number =

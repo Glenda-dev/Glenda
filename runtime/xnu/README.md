@@ -1,12 +1,12 @@
 # XNU ARM64 与 KHI 的单核移植
 
-本目录交付按 KHI 单核配置移植的 Apple XNU Mach 内核启动路径。它使用经裁减的上游内核入口、任务和线程创建路径，执行两个内部任务，尚未启动完整 XNU、BSD 进程或 Darwin 用户空间。冻结文档 CHIMERA §5.3 指定 xnu-12377.1.9。本轮按用户明确选择，使用 Apple xnu-12377.121.6，提交 `ac9718fb1af618d5ce8678d0dc6e8a58f252216f`。不依赖 XNULinux、FKI 或 Linux 内核模块。只在隔离的 QEMU 内验证。
+本目录交付按 KHI 单核配置移植的 Apple XNU Mach 内核启动路径。它使用经裁减的上游内核入口、任务和线程创建路径，执行两个内部任务，尚未启动完整 XNU、BSD 进程或 Darwin 用户空间。冻结文档 CHIMERA §5.3 指定的 Apple xnu-12377.1.9 可显式选择，提交 `f6217f891ac0bb64f3d375211650a4c1ff8ca1ea`。默认保持 Apple xnu-12377.121.6，提交 `ac9718fb1af618d5ce8678d0dc6e8a58f252216f`。不依赖 XNULinux、FKI 或 Linux 内核模块。只在隔离的 QEMU 内验证。
 
 可选的 [ARM64 基础 FP/SIMD 配置](../../tests/virtualization/khi/simd.md)由 `KHI_SIMD=1` 启用。支持两项内部任务的 520 字节扩展状态。默认构建仍拒绝非默认向量，二者均未开放 SVE、SME 或 PAC。
 
 ## 上游版本与适配边界
 
-两条源码线的 VM map 布局和锁路径不同。`xnu-12377.1.9` 使用早期的链表和红黑树布局，缺少本移植所需的 `vm_entry_lock.c`。本次只对该版本做源码差异核对，未验证其构建或启动。当前脚本严格校验 .121.6 的提交与工作树。XNULinux 仅供参考，未引入其对象、宿主接口或 Linux 模块。
+两条源码线都已构建和启动。构建脚本按版本检查固定提交及上游目录。下文既有功能记录和扩展选项的实测范围以默认 .121.6 为准，冻结版的验证范围见下节。XNULinux 仅供参考，未引入其对象、宿主接口或 Linux 模块。
 
 ## 复现
 
@@ -31,6 +31,41 @@ GLENDA_KHP="$out" go test -race -count=1 ./services/virtualization/chimera/...
 go vet ./services/virtualization/chimera/...
 GLENDA_XNU="$out" VM1_ROUNDS=0 bash tests/virtualization/hal/run.sh
 ```
+
+### CHIMERA §5.3 冻结版
+
+复用上文的 MIG。单独保存两个版本的产物。只改变源码目录不会切换版本，提交不符时构建失败。冻结版要求上游编译目录不含其他本地文件。下列离线命令检查两种版本各自的硬件和托管 ELF、入口和 KHP1 内容，并验证互换版本后会被拒绝。
+
+```sh
+tag=xnu-12377.1.9
+git clone --branch "$tag" --depth=1 https://github.com/apple-oss-distributions/xnu.git "target/v1/src/$tag"
+frozen=$PWD/target/khi-mach-1.9
+KHI_XNU="$tag" bash tools/xnu/build.sh "$frozen" "target/v1/src/$tag" target/v1/mig/bin/mig
+python3 -B tests/virtualization/khi/versions.py "$out" "$frozen"
+```
+
+在隔离 QEMU 上分别启动两个后端，显式指定冻结版。检查器对这一路径还要求每次启动提交相同的 KHB1 字节摘要。使用 `--dev-slice` 时仅验证 AArch64 开发片。
+
+```sh
+python3 -B tests/virtualization/khi/check.py "$frozen" --xnu-version "$tag" \
+  --glenda target/cargo/debug/glenda --release --dev-slice --offline \
+  --report target/khi-mach-1.9-report
+```
+
+[冻结版四切片复验](../../tests/virtualization/khi/xnu19-four.json)和[原默认版四切片复验](../../tests/virtualization/khi/xnu1216-four.json)分别使用上面的启动检查，去掉 `--dev-slice`，加 `--rounds 2`，按版本传对应产物和 `--xnu-version`。两版共八次在隔离 QEMU 的 AArch64 上运行。每次完成 286 条控制请求。在同一版本内，两种后端与两轮重启的 KHB1 摘要均一致。四切片数指 Glenda 启动介质，Mach 载荷仍只适配 ARM64。全量 BSD、物理隔离和硬件时延不在这组证据内。
+
+| 接口 | .1.9 | .121.6 |
+|---|---|---|
+| VM map | 同时维护上游链表和红黑树。嵌入式树根必须清空，退出时另查链表哨兵。旧式 holes zone 在一个 16 KiB 页上容纳 512 个描述符。 | 标量 B+ 树，独立的表项锁及节点 zone |
+| 调度引导 | 保留 `kernel_bootstrap` 中显式调用的 `sched_init`，随后初始化时间基准 | 由上游 STARTUP 表触发 |
+| 线程控制 | `thread_suspend` 与 `thread_resume`，拒绝对内核工作线程的恢复和重复恢复。此版没有独立的 legacy 类型参数。 | 校验 normal 与 legacy 两种参数，拒绝错配及重复恢复 |
+| IPC 和线程账本 | 先建立 `thread_ro` 并在其中保存控制端口。上游动态模板只接纳一个 cpu_time 表项，禁止扩容。 | 线程对象保存端口，静态账本模板 |
+
+冻结版随附的公开源码缺少部分私有构建头。KHB1 不接收 iBoot 参数，未使用的命令行数组沿用该版头文件中模拟器的 1024 字节上限。未启用其他 Apple 特性、VM 调试、代码段改写、压缩器或交换。两条路径均使用核准的 64 KiB 承载栈和显式续执行。没有更改 KHI 权限、KHB1 布局、虚拟机隔离或托管信任边界。
+
+2026-12-27 的[冻结版记录](../../tests/virtualization/khi/xnu19-report.json)来自 AArch64 单片、release、普通 TCG、kernel 管理部署。硬件和托管各运行一次，KHB1 均为 416 字节，摘要为 `d39310a061304635de4acd4c4806c3f5b69b3872c6a5dac9388e60ea63711426`。两者均完成 286 个控制请求，经过 A 阻塞、B 唤醒 A、定时器触发 B 重新入队、两个内部线程恢复并退出、回收账本和排空 DualQ。硬件和托管分别记录 429、425 次监督调用，常驻栈写入深度分别为 1664、1536 字节。这些是本轮观测值。未据此验证冻结版的可选 SIMD、重映射、多核迁移或 Darwin 用户空间。
+
+### 默认版集成
 
 HAL 命令只覆盖硬件路径的独立验证。已构建 Glenda CLI、UEFI 和服务镜像后，分别执行双后端集成检查。若 CLI 在其他目录，替换 `--glenda` 路径。
 

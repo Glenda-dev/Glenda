@@ -51,6 +51,15 @@ void *memmove(void *dst, const void *src, size_t n) {
   return dst;
 }
 
+#ifdef KHI_XNU_1_9
+size_t strlen(const char *s) {
+  size_t n = 0;
+  while (s[n])
+    ++n;
+  return n;
+}
+#endif
+
 int strcmp(const char *a, const char *b) {
   while (*a && *a == *b) {
     ++a;

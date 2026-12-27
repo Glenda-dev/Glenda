@@ -9,6 +9,13 @@
 #include <vm/vm_kern.h>
 #include <zone_size.inc>
 
+#ifdef KHI_XNU_1_9
+#include <vm/vm_pageout.h>
+// The VM_PAGER_NOT_CONFIGURED case: no compressor, pager or swap.
+struct vm_config vm_config;
+void vm_config_init(void) { __builtin_memset(&vm_config, 0, sizeof(vm_config)); }
+#endif
+
 enum { reserved_pages = 27, zone_count = ZONE_ID__FIRST_DYNAMIC + 12 };
 static uint8_t arena[reserved_pages][PAGE_SIZE]
     __attribute__((aligned(PAGE_SIZE)));
@@ -19,9 +26,15 @@ uint64_t sane_size;
 struct zone zone_array[MAX_ZONES];
 uint16_t _zc_mag_size;
 static zone_id_t dynamic;
+#ifdef KHI_XNU_1_9
+// The old map-holes zone reserves every descriptor in one 16 KiB page.
+#define CARRIER_ZONE_SLOTS (PAGE_SIZE / sizeof(struct vm_map_links))
+#else
+#define CARRIER_ZONE_SLOTS 256
+#endif
 static struct {
   uintptr_t start;
-  uint64_t allocated[4];
+  uint64_t allocated[(CARRIER_ZONE_SLOTS + 63) / 64];
 } backing[zone_count];
 vm_map_t kernel_map;
 
@@ -105,7 +118,7 @@ void zone_cram_early(zone_t z, vm_offset_t addr, vm_size_t size) {
   }
   backing[id].start = addr;
   unsigned count = size / z->z_elem_size;
-  if (!count || count < z->z_elems_rsv || count > 256)
+  if (!count || count < z->z_elems_rsv || count > CARRIER_ZONE_SLOTS)
     __builtin_trap();
   z->z_elems_avail = z->z_elems_free = count;
 }
@@ -147,26 +160,59 @@ void(zfree_id)(zone_id_t id, void *addr) {
   ++z->z_elems_free;
 }
 
+#ifdef KHI_XNU_1_9
+// The 1.9 header embeds both the linked-list sentinel and the RB tree.
+// Entries remain owned by this single carrier throughout removal/relink.
+static void store_init(vm_map_t map, unsigned shift) {
+  vm_map_store_init(&map->hdr);
+  map->hdr.page_shift = shift;
+}
+static vm_map_entry_t store_lookup(vm_map_t map, vm_map_address_t address) {
+  vm_map_entry_t e;
+  return vm_map_store_lookup_entry(map, address, &e) ? e : NULL;
+}
+static void store_insert(vm_map_t map, vm_map_entry_t e) {
+  vm_map_entry_t prev;
+  if (vm_map_store_lookup_entry(map, e->vme_start, &prev) ||
+      e->vme_end != e->vme_start + 4096 || e->vme_end > map->max_offset ||
+      e->vme_start < map->min_offset || prev->vme_next != vm_map_to_entry(map))
+    __builtin_trap();
+  _vm_map_store_entry_link(&map->hdr, prev, e);
+  map->size += 4096;
+}
+static void store_remove(vm_map_t map, vm_map_entry_t e) {
+  if (store_lookup(map, e->vme_start) != e || map->size < 4096)
+    __builtin_trap();
+  _vm_map_store_entry_unlink(&map->hdr, e, true);
+  map->size -= 4096;
+}
+#else
+#define store_init vm_map_store_init
+#define store_lookup(map, addr) vm_map_store_lookup_entry(map, addr, false)
+#define store_insert vm_map_store_insert
+#define store_remove(map, entry) vm_map_store_remove(map, entry, VMS_REMOVE_NONE)
+#endif
+
 void kmem_init(vm_offset_t lo, vm_offset_t hi) {
   if (lo != next || hi != end || hi <= lo || vm_page_stolen_count ||
       vm_page_wire_count_initial || kernel_map)
     __builtin_trap();
   kernel_map = zalloc_id(ZONE_ID_VM_MAP, Z_WAITOK_ZERO_NOFAIL);
-  vm_map_store_init(kernel_map, PAGE_SHIFT);
+  store_init(kernel_map, PAGE_SHIFT);
   kernel_map->min_offset = lo;
   kernel_map->max_offset = hi;
 }
 
 void zone_invalid_panic(zone_t z) { __builtin_trap(); }
 
-// XNU's B+tree is authoritative for policy. The ARM64 pmap then resolves a
+// XNU's map store is authoritative for policy. The ARM64 pmap then resolves a
 // page number within the task's approved physical pool.
 vm_map_t carrier_vm_map(pmap_t pmap, vm_map_address_t tls,
                         vm_map_address_t stack) {
   if (stack != tls + 8192 || (tls & 4095) || !pmap)
     __builtin_trap();
   vm_map_t map = zalloc_id(ZONE_ID_VM_MAP, Z_WAITOK_ZERO_NOFAIL);
-  vm_map_store_init(map, 12);
+  store_init(map, 12);
   map->min_offset = tls;
   map->max_offset = stack + 4096;
   map->pmap = pmap;
@@ -175,14 +221,14 @@ vm_map_t carrier_vm_map(pmap_t pmap, vm_map_address_t tls,
     e->vme_start = i ? stack : tls;
     e->vme_end = e->vme_start + 4096;
     e->protection = e->max_protection = VM_PROT_READ | VM_PROT_WRITE;
-    if (vm_map_store_lookup_entry(map, e->vme_start, false))
+    if (store_lookup(map, e->vme_start))
       __builtin_trap();
-    vm_map_store_insert(map, e);
-    if (vm_map_store_lookup_entry(map, e->vme_end - 1, false) != e)
+    store_insert(map, e);
+    if (store_lookup(map, e->vme_end - 1) != e)
       __builtin_trap();
   }
   if (map->size != 8192 || map->hdr.nentries != 2 ||
-      vm_map_store_lookup_entry(map, tls + 4096, false))
+      store_lookup(map, tls + 4096))
     __builtin_trap();
   return map;
 }
@@ -190,7 +236,7 @@ vm_map_t carrier_vm_map(pmap_t pmap, vm_map_address_t tls,
 bool carrier_vm_writable(vm_map_t map, vm_map_address_t addr) {
   if (!map || addr < map->min_offset || addr >= map->max_offset)
     return false;
-  vm_map_entry_t e = vm_map_store_lookup_entry(map, addr, false);
+  vm_map_entry_t e = store_lookup(map, addr);
   return e && (e->protection & VM_PROT_WRITE) && addr >= e->vme_start &&
          addr <= e->vme_end - 8;
 }
@@ -205,27 +251,27 @@ bool carrier_remove_stack(vm_map_t map, vm_map_address_t va) {
   if (sleeping_stack || !map || map == kernel_map || map->hdr.nentries != 2 ||
       map->size != 8192 || va + 4096 != map->max_offset)
     return false;
-  vm_map_entry_t entry = vm_map_store_lookup_entry(map, va, false);
+  vm_map_entry_t entry = store_lookup(map, va);
   if (!entry || entry->vme_start != va || entry->vme_end != va + 4096)
     return false;
-  vm_map_store_remove(map, entry, VMS_REMOVE_NONE);
+  store_remove(map, entry);
   sleeping_stack = entry;
   sleeping_owner = map;
   return map->size == 4096 && map->hdr.nentries == 1 &&
-         !vm_map_store_lookup_entry(map, va, false);
+         !store_lookup(map, va);
 }
 
 bool carrier_restore_stack(vm_map_t map, vm_map_address_t va) {
   vm_map_entry_t entry = sleeping_stack;
   if (!entry || map != sleeping_owner || entry->vme_start != va ||
       entry->vme_end != va + 4096 || map->hdr.nentries != 1 ||
-      vm_map_store_lookup_entry(map, va, false))
+      store_lookup(map, va))
     return false;
-  vm_map_store_insert(map, entry);
+  store_insert(map, entry);
   sleeping_stack = NULL;
   sleeping_owner = NULL;
   return map->size == 8192 && map->hdr.nentries == 2 &&
-         vm_map_store_lookup_entry(map, va + 4095, false) == entry;
+         store_lookup(map, va + 4095) == entry;
 }
 #endif
 
@@ -235,21 +281,32 @@ void carrier_vm_drop(vm_map_t map) {
   while (map->hdr.nentries) {
     vm_map_entry_t e = vm_map_first_entry(map);
     vm_map_address_t va = e->vme_start;
-    vm_map_store_remove(map, e, VMS_REMOVE_NONE);
-    if (vm_map_store_lookup_entry(map, va, false))
+    store_remove(map, e);
+    if (store_lookup(map, va))
       __builtin_trap();
     zfree_id(ZONE_ID_VM_MAP_ENTRY, e);
   }
   if (map->size)
     __builtin_trap();
+#ifdef KHI_XNU_1_9
+  if (map->hdr.links.next != vm_map_to_entry(map) ||
+      VMH_PREV(&map->hdr) != vm_map_to_entry(map) ||
+      !RB_EMPTY(&map->hdr.rb_head_store))
+    __builtin_trap();
+#else
   vm_map_store_destroy(map);
+#endif
   zfree_id(ZONE_ID_VM_MAP, map);
 }
 
 bool carrier_vm_drained(void) {
   return zone_count_allocated(&zone_array[ZONE_ID_VM_MAP]) == 1 &&
          zone_count_allocated(&zone_array[ZONE_ID_VM_MAP_ENTRY]) == 0 &&
+#ifdef KHI_XNU_1_9
+         !kernel_map->hdr.nentries && RB_EMPTY(&kernel_map->hdr.rb_head_store);
+#else
          zone_count_allocated(&zone_array[ZONE_ID_VM_MAP_NODES]) == 1;
+#endif
 }
 
 // Permanently wired extension carved from the fixed kernel map. Bootstrap

@@ -3,17 +3,28 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out=$(realpath -m "${1:?usage: build.sh OUT [XNU_SOURCE [MIG]]}")
-src=$(realpath "${2:-$root/target/v1/src/xnu-12377.121.6}")
+version=${KHI_XNU:-xnu-12377.121.6}
+case "$version" in
+    xnu-12377.121.6) revision=ac9718fb1af618d5ce8678d0dc6e8a58f252216f ;;
+    xnu-12377.1.9) revision=f6217f891ac0bb64f3d375211650a4c1ff8ca1ea ;;
+    *) echo "unsupported KHI_XNU: $version" >&2; exit 1 ;;
+esac
+export KHI_XNU="$version"
+src=$(realpath "${2:-$root/target/v1/src/$version}")
 mig=$(realpath "${3:-$root/target/v1/mig/bin/mig}")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$out" "$work/inc"/{mach,device,san,TrustCache}
 cd "$src"
-revision=ac9718fb1af618d5ce8678d0dc6e8a58f252216f
-[[ "$(git rev-parse HEAD)" == "$revision" ]] || { echo 'expected xnu-12377.121.6' >&2; exit 1; }
+[[ "$(git rev-parse HEAD)" == "$revision" ]] || { echo "expected $version" >&2; exit 1; }
 git diff --quiet HEAD -- osfmk bsd libkern pexpert EXTERNAL_HEADERS san iokit || {
     echo 'modified upstream kernel sources' >&2; exit 1;
 }
+if [[ "$version" == xnu-12377.1.9 ]]; then
+    # The frozen build must not pick up locally added headers.
+    extra=$(git ls-files --others -- osfmk bsd libkern pexpert EXTERNAL_HEADERS san iokit)
+    [[ -z "$extra" ]] || { echo 'untracked frozen kernel sources' >&2; exit 1; }
+fi
 ln -s "$src/osfmk" "$work/inc/System"
 for file in san/{memory,coverage}/*.h; do ln -s "$src/$file" "$work/inc/san/"; done
 for option in mach_assert debug mach_ldebug development mach_kdp mach_debug; do
@@ -84,6 +95,17 @@ esac
 if [[ ${KHI_CHANNELS:-0} == 1 ]]; then flags+=(-DKHI_CHANNELS); fi
 sed -n '/^const struct page_table_level_info pmap_table_level_info_4k\[\] =/,/^};/p' \
     osfmk/arm/pmap/pmap.c > "$work/inc/geometry.inc"
+stores=("$work/"{vm_map_store,vm_entry_lock}.c)
+if [[ "$version" == xnu-12377.1.9 ]]; then
+    flags+=(-DKHI_XNU_1_9)
+    # No iBoot in KHB1. Use the simulator bound for the unused command line.
+    mkdir -p "$work/inc/iBoot"
+    # No optional Apple feature macros for this VMAPPLE carrier.
+    : > "$work/inc/AppleFeatures.h"
+    echo "#define MACH_VM_DEBUG 0" > "$work/inc/mach_vm_debug.h"
+    echo "#define IBOOT_MAX_ENV_VAR_DATA_SIZE 1024" > "$work/inc/iBoot/boot_args_abi.h"
+    stores=(osfmk/vm/vm_map_store{,_ll,_rb}.c)
+fi
 python3 "$root/tools/xnu/vm.py" "$work"
 python3 "$root/tools/xnu/pcb.py" "$work/pcb.c"
 clang "${flags[@]/-std=gnu17/-std=gnu++20}" -fno-rtti -fno-exceptions -c libkern/c++/priority_queue.cpp -o "$work/priority_queue.bc"
@@ -92,7 +114,7 @@ clang "${flags[@]/-std=gnu17/-std=gnu++20}" -fno-rtti -fno-exceptions -c libkern
 sed -e 's|^#include <sys/trust_caches.h>|void trust_cache_runtime_init(void); void load_static_trust_cache(void);|' \
     -e 's|^#include <libkern/version.h>|extern const char version[]; extern const int version_major, version_minor;|' \
     osfmk/kern/startup.c > "$work/startup.c"
-python3 "$root/tools/xnu/bootstrap.py" "$work"
+python3 -B "$root/tools/xnu/bootstrap.py" "$work"
 python3 "$root/tools/xnu/processor.py" "$work/processor.c"
 modules=("$work/priority_queue.bc")
 files=(
@@ -100,7 +122,7 @@ files=(
     osfmk/kern/{host,exception}.c
     "$work/"{khi_task_ref,khi_ledger,khi_startup,khi_task,khi_thread_act,khi_compact_id,khi_ipc_space,khi_ipc_init,khi_ipc_entry,khi_ipc_tt,khi_ipc_policy}.c
     osfmk/kern/ipc_kobject.c osfmk/ipc/{ipc_port,ipc_mqueue,ipc_object,ipc_voucher}.c
-    "$work/"{vm_map_store,vm_entry_lock}.c
+    "${stores[@]}"
     osfmk/vm/{vm_init,vm_resident,vm_map,vm_object,vm_fault}.c
     "$work/"{pcb,processor}.c
     osfmk/kern/timer_call.c osfmk/arm/{cpu_common,arm_timer}.c
@@ -162,23 +184,32 @@ opt -passes='internalize,globaldce' -internalize-public-api-list=kernel_bootstra
 llvm-nm --undefined-only --just-symbol-name bootstrap.bc | LC_ALL=C sort -u > "$out/mach.bootstrap-externs"
 opt -passes='internalize,globaldce' -internalize-public-api-list=glenda_xnu_step,glenda_xnu_boot,glenda_xnu_user_fault \
     selected.ll -S -o reachable.ll
-for name in carrier_bootstrap_services thread_bind clock_service_create ipc_clock_init clock_get_time clock_get_system_nanotime \
+if [[ "$version" == xnu-12377.1.9 ]]; then
+    specific=(ledger_template_create ledger_template_complete ledger_entry_add
+        vm_map_store_lookup_entry_rb _vm_map_store_entry_link _vm_map_store_entry_unlink
+        vm_map_store_entry_link_ll vm_map_store_entry_unlink_ll vm_map_store_entry_link_rb
+        vm_map_store_entry_unlink_rb processor_state_update_from_thread thread_suspend thread_resume)
+else
+    specific=(ledger_template_finalize vm_map_store_insert vm_map_store_remove vm_map_store_destroy
+        processor_state_update_from_new_thread thread_suspend_internal thread_resume_internal)
+fi
+for name in "${specific[@]}" carrier_bootstrap_services thread_bind clock_service_create ipc_clock_init clock_get_time clock_get_system_nanotime \
         kernel_thread_create carrier_load_context carrier_kernel_continue restartable_init carrier_restartable_ready host_statistics_init exception_init \
         waitq_assert_wait64_locked waitq_pull_thread_locked task_deallocate_grp task_deallocate_internal machine_task_terminate thread_start clear_wait thread_go thread_setrun \
         sched_dualq_initial_thread_sched_mode sched_compute_timeshare_priority sched_set_thread_base_priority thread_recompute_sched_pri set_sched_pri \
         mach_init_activity_id mach_generate_activity_id thread_zone_startup carrier_thread_zone_wire task_reference_grp \
-        thread_init ledger_template_finalize ledger_key_lookup ledger_instantiate ledger_reference ledger_dereference \
+        thread_init ledger_key_lookup ledger_instantiate ledger_reference ledger_dereference \
         machine_thread_get_state machine_thread_set_state \
         carrier_private_right mach_port_type mach_port_get_refs mach_port_mod_refs ipc_right_delta \
         ipc_task_init ipc_thread_init ipc_kobject_alloc_port ipc_port_alloc_special \
         ipc_mqueue_init ipc_kobject_register_startup kernel_bootstrap ipc_init ipc_space_create ipc_space_terminate ipc_entry_claim \
         thread_create_internal compact_id_get compact_id_put ipc_entry_lookup ipc_entry_dealloc task_init task_create_internal machine_thread_init clock_init \
         vm_mem_bootstrap vm_page_init zone_get_early_alloc_size vm_object_bootstrap vm_map_init \
-        vm_fault_init vm_map_store_init vm_map_store_lookup_entry vm_map_store_insert \
-        vm_map_store_remove vm_map_store_destroy kernel_startup_bootstrap kernel_startup_initialize_upto sched_init clock_timebase_init \
-        processor_bootstrap timer_call_init processor_state_update_from_new_thread \
+        vm_fault_init vm_map_store_init vm_map_store_lookup_entry \
+        kernel_startup_bootstrap kernel_startup_initialize_upto sched_init clock_timebase_init \
+        processor_bootstrap timer_call_init \
         task_terminate_internal thread_terminate_internal thread_terminate_queue_invoke \
-        thread_hold thread_release thread_suspend_internal thread_resume_internal thread_unblock thread_mark_wait_locked sched_dualq_processor_enqueue \
+        thread_hold thread_release thread_unblock thread_mark_wait_locked sched_dualq_processor_enqueue \
         sched_dualq_processor_csw_check mach_timebase_info_trap task_ref_count_init \
         machine_thread_create machine_thread_inherit_taskwide machine_thread_destroy machine_thread_state_initialize machine_thread_set_tsd_base; do
     grep -Eq "^define .* @$name\(" reachable.ll || { echo "missing XNU call $name" >&2; exit 1; }
@@ -196,6 +227,7 @@ PYTHON
 sed -E 's/,? section "[^"]+"//g;s/"target-(cpu|features)"="[^"]*"//g;s/"tune-cpu"="[^"]*"//g' linked.ll > machine.ll
 elf=(--target=aarch64-none-elf -march=armv8-a -mgeneral-regs-only -ffixed-x18 -mno-outline-atomics -fpie -ffreestanding -O2)
 clang "${elf[@]}" -Wno-override-module -c machine.ll -o machine.o
+if [[ "$version" == xnu-12377.1.9 ]]; then elf+=(-DKHI_XNU_1_9); fi
 clang "${elf[@]}" -c "$root/runtime/xnu/freestanding.c" -o freestanding.o
 llvm-nm --defined-only machine.o > "$out/mach.symbols"
 for symbol in glenda_xnu_boot glenda_xnu_step glenda_xnu_user_fault admit_state check_rejections carrier_switch_context carrier_call_continuation; do
@@ -203,4 +235,4 @@ for symbol in glenda_xnu_boot glenda_xnu_step glenda_xnu_user_fault admit_state 
 done
 KHI_MACH=1 bash "$root/tests/virtualization/khi/build.sh" "$out" "$work/machine.o" "$work/freestanding.o"
 python3 "$root/tools/xnu/audit.py" "$out/xnu.elf" "$out/hosted.elf"
-printf '%s\n' "xnu-12377.121.6 $revision" > "$out/mach.version"
+printf '%s\n' "$version $revision" > "$out/mach.version"

@@ -5,12 +5,15 @@ Use Clang's actual descriptors, including their subsystem and rank, for the
 single CPU bootstrap. The upstream kernel sorts and invokes these entries.
 """
 from pathlib import Path
+import os
 import re
 import sys
 
 ir = Path(sys.argv[1]).read_text()
 required = ("startup_debug", "serverperfmode", "thread_zone_startup", "sched_init", "carrier_cpu_init",
             "carrier_time_init", "ipc_init", "carrier_kobject_types", "ipc_policy_set_defaults", "vm_map_steal_memory")
+if os.environ.get("KHI_XNU") == "xnu-12377.1.9":
+    required = tuple(n for n in required if n not in ("sched_init", "carrier_cpu_init", "carrier_time_init"))
 records = []
 for name in required:
     found = re.findall(

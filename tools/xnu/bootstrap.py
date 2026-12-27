@@ -6,6 +6,8 @@ checkout is changed. Only parentless private tasks are admitted.
 """
 from pathlib import Path
 import sys
+import os
+legacy = os.environ.get("KHI_XNU") == "xnu-12377.1.9"
 
 work = Path(sys.argv[1])
 def once(src, old, new):
@@ -26,10 +28,18 @@ def body(src, name):
 # and installed the real mapping. BSD/IOKit, code signing, daemons and
 # load_context are unavailable; do not enter those phases.
 orig = (work/"startup.c").read_text()
+if legacy:
+    # No iBoot arguments and no mutable text in either KHP mapping.
+    orig = once(orig, "\tstatic_if_init(PE_boot_args());", "")
 boot = body(orig, "kernel_bootstrap")
 s = span(boot, "\tchar            namep", "\tprintf(", "")
 s = span(s, "#if CONFIG_ATM", "\tkernel_startup_initialize_upto(STARTUP_SUB_OSLOG)", "")
-s = span(s, "#if CONFIG_UBSAN_MINIMAL", "\tkernel_startup_initialize_upto(STARTUP_SUB_MACH_IPC)", "")
+if legacy:
+    s = span(s, "#if CONFIG_UBSAN_MINIMAL", '\tkernel_bootstrap_log("sched_init")', "")
+    s = span(s, "#if CONFIG_MACF", "\tkernel_startup_initialize_upto(STARTUP_SUB_MACH_IPC)",
+             "\textern void carrier_time_init(void);\n\tcarrier_time_init();\n")
+else:
+    s = span(s, "#if CONFIG_UBSAN_MINIMAL", "\tkernel_startup_initialize_upto(STARTUP_SUB_MACH_IPC)", "")
 s = span(s, "\t/*", '\tkernel_bootstrap_log("thread_machine_init_template")', "")
 s = span(s, "\t/*", '\tkernel_bootstrap_log("task_init")', "")
 # Skip workqueues, turnstiles and page workers until their owners exist.
@@ -76,7 +86,9 @@ s = span(s, "\tkernproc =", "\t/*", """	extern task_t carrier_task_alloc(unsigne
 	kernel_task = carrier_task_alloc(0);
 
 """)
-s = s[:s.index("#if HAS_MTE")] + "}"
+# Both versions finish the admitted path after kernel task creation.
+last = '\t\tpanic("task_init");\n\t}'
+s = s[:s.index(last) + len(last)] + "\n}"
 orig = once(orig, init, s)
 create = body(orig, "task_create_internal")
 s = once(create, "\tnew_task = child_task;", """	if (parent_task || proc_ro || parent_coalitions || inherit_memory ||
@@ -92,7 +104,7 @@ s = span(s, "\tledger = ledger_instantiate", "\tlck_mtx_init(&new_task->lock", "
 """)
 s = span(s, "#if CONFIG_MACF", "\tmachine_task_init(", "")
 s = once(s, "\trecount_task_init(&new_task->tk_recount);", "")
-s = span(s, "\tstruct task_token_data *tokens;", "\tnew_task->corpse_vmobject_list", """	ipc_task_init(new_task, parent_task);
+s = span(s, "\tnew_task->task_shared_region_slide" if legacy else "\tstruct task_token_data *tokens;", "\tnew_task->corpse_vmobject_list", """	ipc_task_init(new_task, parent_task);
 
 """)
 s = span(s, "\tnew_task->task_io_stats = kalloc_data", "\tbzero(&(new_task->cpu_time_eqos_stats)", "")
@@ -165,7 +177,8 @@ s = span(s, "\tipc_task_terminate(task);", "\ttask_ref_count_fini(task);", """	c
 	carrier_vm_drop(task->map);
 	task->map = NULL;
 """)
-s = s[:s.index("\tkfree_type(struct task_token_data")] + "\tcarrier_task_free(task);\n}"
+last = "\ttask_ref_count_fini(task);\n"
+s = s[:s.index(last) + len(last)] + "\tcarrier_task_free(task);\n}"
 orig = once(orig, old, s)
 (work/"khi_task.c").write_text(orig + """
 bool carrier_task_hold(task_t t) { return task_hold_locked(t); }
@@ -179,6 +192,14 @@ s = span(old, "\tif (thread == current_thread())", "\n}", """
 	if (!(thread->state & TH_WAIT) ||
 	    (thread->state & TH_RUN)) __builtin_trap();""")
 orig = once(orig, old, s)
+if legacy:
+    # The caller holds the control lock and owns an already blocked thread.
+    for method in ("thread_suspend", "thread_resume"):
+        original = body(orig, method)
+        short = once(once(original, "thread_mtx_lock(thread);", ""), "thread_mtx_unlock(thread);", "")
+        if method == "thread_suspend":
+            short = once(short, "thread_wait(thread, FALSE);", "if (!(thread->state & TH_WAIT)) __builtin_trap();")
+        orig = once(orig, original, short)
 old = body(orig, "thread_hold")
 s = span(old, "\t\ttask_t task", "\t\tthread_set_apc_ast", "")
 s = span(s, "\t\tKDBG_RELEASE", "\n\t}", "")
@@ -249,8 +270,11 @@ orig = once(orig, "ZC_SEQUESTER | ZC_ZFREE_CLEARMEM, ZONE_ID_THREAD, NULL);",
 	carrier_thread_zone_wire(thread_zone, size);""")
 # CPU-limit warnings depend on BSD exception delivery. The admitted
 # thread ledger has an infinite limit and no warning callback.
-orig = once(orig, 'LEDGER_ENTRY_CALLBACK("cpu_time", "sched", "ns", LFEAT_REFILL,\n    thread_cpu_time_usage_exceeded, NULL)',
-            'LEDGER_ENTRY("cpu_time", "sched", "ns", LFEAT_REFILL)')
+if legacy:
+    orig = span(orig, "\tif (ledger_set_callback(t, idx,", "\tthread_ledgers.cpu_time = idx;", "")
+else:
+    orig = once(orig, 'LEDGER_ENTRY_CALLBACK("cpu_time", "sched", "ns", LFEAT_REFILL,\n    thread_cpu_time_usage_exceeded, NULL)',
+                'LEDGER_ENTRY("cpu_time", "sched", "ns", LFEAT_REFILL)')
 create = body(orig, "thread_create_internal")
 s = span(create, "\tnew_thread = zalloc_flags", "\tif (__improbable(current_thread() == &init_thread))", """	extern thread_t carrier_thread_storage(task_t);
 	extern void carrier_tasks_lock(void);
@@ -268,18 +292,20 @@ s = span(create, "\tnew_thread = zalloc_flags", "\tif (__improbable(current_thre
 # This profile never turns its first kernel thread into a pageout daemon.
 s = span(s, "\t\t/*", "\t\tfirst_thread = true;", "")
 s = span(s, "\tmachine_thread_process_signature", "\tthread_lock_init", "")
-s = span(s, "\tipc_thread_init(", "\tnew_thread->continuation", """	ipc_thread_init(parent_task, new_thread);
-	extern void carrier_thread_ro_init(task_t, thread_t);
+# The original release stores the control port in thread_ro itself.
+ro = """	extern void carrier_thread_ro_init(task_t, thread_t);
 	carrier_thread_ro_init(parent_task, new_thread);
-
-""")
+"""
+ipc = ("\n" + ro + "\tipc_thread_init(parent_task, new_thread, new_thread->t_tro);\n" if legacy
+       else "\tipc_thread_init(parent_task, new_thread);\n" + ro)
+s = span(s, "\tipc_thread_init(", "\tnew_thread->continuation", ipc + "\n")
 s = span(s, "\tnew_thread->thread_io_stats = kalloc_data", "\t/*\n\t * Fail thread creation", """	carrier_tasks_lock();
 """)
 s = span(s, "\t\ttask_unlock(parent_task);", "\tnew_thread->thread_id =", """		__builtin_trap();
 	}
 
 """)
-s = span(s, "\tmachine_thread_inherit_taskwide(", "\t/* Instantiate a thread ledger */", """	if (parent_task->task_debug || parent_task->rusage_cpu_flags ||
+s = span(s, "\tmachine_thread_inherit_taskwide(", "\t/* Instantiate a thread ledger", """	if (parent_task->task_debug || parent_task->rusage_cpu_flags ||
 	    machine_thread_inherit_taskwide(new_thread, parent_task) != KERN_SUCCESS)
 		__builtin_trap();
 	task_reference_grp(parent_task, TASK_GRP_INTERNAL);
@@ -340,7 +366,7 @@ s = span(s, "\t\tkr = host_get_host_port", "\t\ttask->itk_host", "")
 s = s[:s.index("\t} else {\n\t\titk_lock(parent);")] + "\t}\n\ttask->ipc_active = true;\n}"
 orig = once(orig, init, s)
 init = body(orig, "ipc_thread_init")
-s = span(init, "#if CONFIG_CSR", "\tthread->thread_ports", "")
+s = span(init, "#if CONFIG_CSR", "\ttro->tro_ports" if legacy else "\tthread->thread_ports", "")
 (work/"khi_ipc_tt.c").write_text(once(orig, init, s))
 
 # The compiled-in policy array refers to services outside this profile.
@@ -399,19 +425,23 @@ routines = Path("osfmk/arm64/machine_routines.c").read_text()
 # allocation initialization. Only the non-scalable per-thread zone is wired.
 orig = Path("osfmk/kern/ledger.c").read_text()
 orig = once(orig, "#include <vm/pmap.h>", "#include <vm/pmap.h>\n#include <kern/zalloc_internal.h>")
-orig = once(orig, "assert(!lt->lt_size);", """
+if legacy:
+    import ledger19
+    orig = ledger19.adapt(orig, span, once, body)
+else:
+    orig = once(orig, "assert(!lt->lt_size);", """
     if (lt != &thread_ledger_template || lt->lt_size || options != LEDGER_TPL_NONE)
         __builtin_trap();
 """)
-orig = once(orig, "lt->lt_zone = zone_create(lt->lt_name, offset, ZC_NONE);", """
+    orig = once(orig, "lt->lt_zone = zone_create(lt->lt_name, offset, ZC_NONE);", """
         extern zone_t carrier_thread_ledger_zone(const char *, vm_size_t);
         lt->lt_zone = carrier_thread_ledger_zone(lt->lt_name, offset);
 """)
-orig = once(orig, "ledger = zalloc_flags(lt->lt_zone, Z_WAITOK_ZERO_NOFAIL);",
-            "ledger = (zalloc_id)(zone_index(lt->lt_zone), Z_WAITOK_ZERO_NOFAIL);")
-orig = once(orig, "zfree(lt->lt_zone, ledger);", "zfree_id(zone_index(lt->lt_zone), ledger);")
-# The carrier owns the explicit unsupported interrupt charging path.
-orig = once(orig, body(orig, "ledger_credit_sched"), "\nledger_credit_sched(thread_t, ledger_t, ledger_entry_id_t, ledger_amount_t);")
+    orig = once(orig, "ledger = zalloc_flags(lt->lt_zone, Z_WAITOK_ZERO_NOFAIL);",
+                "ledger = (zalloc_id)(zone_index(lt->lt_zone), Z_WAITOK_ZERO_NOFAIL);")
+    orig = once(orig, "zfree(lt->lt_zone, ledger);", "zfree_id(zone_index(lt->lt_zone), ledger);")
+    # The carrier owns the explicit unsupported interrupt charging path.
+    orig = once(orig, body(orig, "ledger_credit_sched"), "\nledger_credit_sched(thread_t, ledger_t, ledger_entry_id_t, ledger_amount_t);")
 (work/"khi_ledger.c").write_text(orig + '\n#include "ledger.h"\n')
 
 # task_require() normally checks the BSD proc prefix. Validate the task

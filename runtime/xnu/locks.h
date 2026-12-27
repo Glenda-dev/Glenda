@@ -76,3 +76,9 @@ static unsigned char *control_lock(thread_t th) {
 }
 void carrier_control_lock(thread_t th) { acquire_local(control_lock(th)); }
 void carrier_control_unlock(thread_t th) { release_local(control_lock(th)); }
+
+#ifdef KHI_XNU_1_9
+static unsigned char ledger_lock;
+void carrier_ledger_lock(void) { acquire_local(&ledger_lock); }
+void carrier_ledger_unlock(void) { release_local(&ledger_lock); }
+#endif

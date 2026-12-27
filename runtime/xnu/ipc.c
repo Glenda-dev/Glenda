@@ -55,6 +55,9 @@ struct kalloc_result __kalloc_array_decode(vm_address_t array) {
   return (struct kalloc_result){.addr = (void *)array, .size = table_bytes};
 }
 
+#ifdef KHI_XNU_1_9
+#include <ipc/ipc_policy.h>
+#endif
 static void check_port(ipc_port_t port, ipc_kobject_t owner,
                        ipc_object_type_t type) {
   if (!carrier_zone_contains(ZONE_ID_IPC_PORT, (uintptr_t)port) ||
@@ -83,9 +86,14 @@ static void retire_port(ipc_port_t port, ipc_kobject_t owner,
 void carrier_thread_ipc_drop(thread_t thread) {
   if (!thread->ipc_active)
     __builtin_trap();
-  retire_port(thread->thread_ports[THREAD_FLAVOR_CONTROL], thread,
+#ifdef KHI_XNU_1_9
+  ipc_port_t *ports = thread->t_tro->tro_ports;
+#else
+  ipc_port_t *ports = thread->thread_ports;
+#endif
+  retire_port(ports[THREAD_FLAVOR_CONTROL], thread,
               IKOT_THREAD_CONTROL);
-  thread->thread_ports[THREAD_FLAVOR_CONTROL] = IP_NULL;
+  ports[THREAD_FLAVOR_CONTROL] = IP_NULL;
   thread->ipc_active = false;
 }
 
