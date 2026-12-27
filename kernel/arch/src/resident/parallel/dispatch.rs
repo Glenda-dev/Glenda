@@ -300,7 +300,6 @@ impl Policy {
                     .select(g.root)
                     .map_err(|_| "receipt address space")?;
                 host.slot.store(slot as u64, Relaxed);
-                host.user_ticks.fetch_add(user, Relaxed);
                 self.credit[slot] = self.credit[slot].saturating_sub(user.saturating_add(system));
                 let pending = &mut self.pending[slot];
                 pending[0] += user;
@@ -314,7 +313,7 @@ impl Policy {
                             retry = true;
                         } else {
                             self.credit[slot] = 0;
-                            host.timers.fetch_add(1, Relaxed);
+                            stats.charged.fetch_add(1, Relaxed);
                         }
                     }
                     Trap::Syscall => op = 2,

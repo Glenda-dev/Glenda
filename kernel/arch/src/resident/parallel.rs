@@ -23,6 +23,7 @@ mod audit;
 mod cycle;
 mod dispatch;
 mod execution;
+mod idle;
 mod interest;
 mod mailbox;
 mod seal;
@@ -31,7 +32,7 @@ use seal::{ALL_ROOTS, blocked};
 use dispatch::{Policy, Return};
 use mailbox::{Channels, Completion, Duplex};
 use stats::Stats;
-pub(super) use stats::{cpu_count, cpu_info};
+pub(super) use stats::{cpu_info, cpu_totals};
 type Check<T = ()> = Result<T, &'static str>;
 
 const DEPTH: usize = 2;
@@ -42,6 +43,7 @@ struct Domain {
     local: bool,
     values: bool,
     negative: bool,
+    work_first: bool,
     wake: u64,
     poll_ticks: u64,
     merge: bool,
@@ -149,7 +151,7 @@ enum Work {
 
 // Separate cache lines for each CPU. The signal word never stands in for
 // the work itself. A masked, coalesced or delayed interrupt is harmless.
-#[repr(align(128))]
+#[repr(C, align(128))]
 struct Lane {
     ready: AtomicUsize,
     pending: AtomicUsize,
@@ -185,11 +187,11 @@ impl Lane {
     // A late IPI is harmless: only the queues grant work.
     fn notify(&self, to: usize, d: &Domain) -> Check {
         if d.merge && self.signalled.swap(true, SeqCst) {
-            self.stats.merged.fetch_add(1, Relaxed);
+            self.stats.delivery.merged.fetch_add(1, Relaxed);
             return Ok(());
         }
         cycle::kick(to)?;
-        self.stats.sent.fetch_add(1, Relaxed);
+        self.stats.delivery.sent.fetch_add(1, Relaxed);
         Ok(())
     }
 
@@ -207,8 +209,8 @@ impl Lane {
         if depth > domain().depth || tx.enqueue(work).is_err() {
             return Err("processor inbox occupied");
         }
-        self.stats.admitted.fetch_add(1, Relaxed);
-        self.stats.high.fetch_max(depth as u64, Relaxed);
+        self.stats.delivery.admitted.fetch_add(1, Relaxed);
+        self.stats.delivery.high.fetch_max(depth as u64, Relaxed);
         self.ready.fetch_add(1, SeqCst);
         if from != to && self.sleeping.load(SeqCst) {
             self.notify(to, domain())?;
@@ -330,26 +332,23 @@ fn run(cpu: usize, host: &Host, d: &Domain) -> Check {
             core::hint::spin_loop();
         }
     }
-    while let Some(work) = channels.next(host, cpu, lane, d)? {
+    while let Some(work) = channels.next(host, cpu, lane, d, &mut previous)? {
         let result = match work {
             Work::Execute(job) => {
-                if previous != job.grant.tid {
-                    previous = job.grant.tid;
-                    host.switches.fetch_add(1, Relaxed);
-                }
-                execution::execute(&mut cursor, cpu, d, lane, job)?
+                execution::execute(&mut cursor, &mut previous, cpu, d, lane, job)?
             }
             Work::Poll(until) => {
                 #[cfg(debug_assertions)]
                 let _park = audit::park(cpu)?;
                 previous = 0;
                 let begin = machine::ticks();
+                lane.stats.asleep.enter(begin);
                 while !CLOSING.load(Acquire) && machine::ticks() < until {
                     smp::idle(cpu, until)?;
                 }
-                let elapsed = machine::ticks().wrapping_sub(begin);
-                lane.stats.idle.fetch_add(elapsed, Relaxed);
-                host.idle_ticks.fetch_add(elapsed, Relaxed);
+                let end = machine::ticks();
+                lane.stats.asleep.exit(end);
+                lane.stats.idle.fetch_add(end.wrapping_sub(begin), Relaxed);
                 lane.stats.waits.fetch_add(1, Relaxed);
                 Return::Wake
             }
@@ -395,6 +394,7 @@ pub(super) fn session(host: &Host) -> Check {
         local: true,
         values: true,
         negative: false,
+        work_first: false,
         wake: 3,
         merge: true,
         tickless: true,
@@ -436,6 +436,13 @@ pub(super) fn session(host: &Host) -> Check {
                 "on" => 3,
                 "fair" => 7,
                 _ => return Err("invalid waiter dispatch mode"),
+            };
+        }
+        if let Some(value) = arg.strip_prefix("glenda.smp.order=") {
+            domain.work_first = match value {
+                "service" => false,
+                "work" => true,
+                _ => return Err("invalid grant dispatch order"),
             };
         }
         if let Some(value) = arg.strip_prefix("glenda.smp.negative=") {

@@ -53,7 +53,7 @@ func (p *page) cpuReport(base, off, count uint64) uint64 {
 	var intr, ctxt, btime uint64
 	if base == procStat {
 		// Preserve the interrupt and boot-time fields of the existing
-		// global sample. User, system, idle and dispatch come from 20/12.
+		// global sample. User, system, idle and context switches come from 20/12.
 		n := call(p[0], 0, 20, 9, 0, 0, 0)
 		if int64(n) < 0 {
 			return n

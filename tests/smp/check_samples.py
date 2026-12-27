@@ -48,6 +48,13 @@ def changes(text, sync, trace, mode, cpus):
             yield re.sub(r" mode=\d+ direct=", " mode=9 direct=", text)
             yield re.sub(r" notified=\d+", " notified=18446744073709551615", text)
             yield re.sub(r"GLENDA:CPU_WAKE cpu=0 .*", "", text)
+        if "GLENDA:CPU_ACCOUNT " in text:
+            yield re.sub(r" switches=\d+", " switches=18446744073709551615", text)
+            yield re.sub(r" sleep_ticks=\d+", " sleep_ticks=18446744073709551615", text)
+            yield re.sub(r" work=\d+ preferred=", " work=9 preferred=", text)
+            yield re.sub(r" preferred=\d+", " preferred=18446744073709551615", text)
+            yield re.sub(r"GLENDA:CPU_ACCOUNT cpu=0 .*", "", text)
+            yield re.sub(r"GLENDA:CPU_ORDER cpu=0 .*", "", text)
         if "GLENDA:CPU_INTEREST " in text:
             yield re.sub(r" enabled=\d+ empty=", " enabled=2 empty=", text)
             yield re.sub(r" empty=\d+ possible=", " empty=18446744073709551615 possible=", text)

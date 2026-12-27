@@ -130,6 +130,7 @@ fn acquire(lane: &Lane, grant: Permit) -> bool {
 
 pub(super) fn execute(
     cursor: &mut Cursor,
+    previous: &mut u64,
     cpu: usize,
     d: &Domain,
     lane: &Lane,
@@ -151,6 +152,7 @@ pub(super) fn execute(
     let mut longest = Span::EMPTY;
     let mut running = 0;
     let mut last_end = 0;
+    let mut entries = 0;
     let mut calls = 0;
     let mut immediate = 0;
     let begin = machine::ticks();
@@ -176,6 +178,10 @@ pub(super) fn execute(
         machine::publish_code(0, 0);
         #[cfg(any(target_arch = "riscv64", target_arch = "loongarch64"))]
         machine::publish_user(grant.root);
+        if *previous != grant.tid {
+            *previous = grant.tid;
+            lane.stats.switches.fetch_add(1, Relaxed);
+        }
         let before = smp::kick_counts(cpu).1;
         loop {
             let start = machine::ticks();
@@ -191,7 +197,7 @@ pub(super) fn execute(
                 longest = Span::new(grant, start, end);
             }
             running += duration;
-            lane.stats.entries.fetch_add(1, Relaxed);
+            entries += 1;
             if matches!(trap, Trap::Timer) {
                 interrupted = smp::kick_counts(cpu).1 != before;
                 if !interrupted {
@@ -236,6 +242,7 @@ pub(super) fn execute(
     let system = retired.wrapping_sub(begin).saturating_sub(running);
     longest_local = longest_local.max(retired.wrapping_sub(kernel_start));
     lane.stats.longest_local.fetch_max(longest_local, Relaxed);
+    lane.stats.entries.fetch_add(entries, Relaxed);
     lane.stats.calls.fetch_add(calls, Relaxed);
     if immediate != 0 {
         lane.stats.values.fetch_add(immediate, Relaxed);

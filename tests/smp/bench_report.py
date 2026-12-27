@@ -28,7 +28,9 @@ def options(mode):
         (mode == "retry2", "glenda.smp.wake=off"),
         (mode == "resume2", "glenda.smp.wake=resume"),
         (mode == "fair2", "glenda.smp.wake=fair"),
-        (mode == "negative2", "glenda.smp.negative=on"),
+        (mode in ("work2", "both2"), "glenda.smp.order=work"),
+        (mode == "service2", "glenda.smp.order=service"),
+        (mode in ("negative2", "both2"), "glenda.smp.negative=on"),
         (mode == "ordinary2", "glenda.smp.negative=off"),
         (mode == "each2", "glenda.smp.notify=each"),
         (mode == "tick2", "glenda.smp.idle=tick"),
@@ -226,20 +228,34 @@ def inspect(log, arch, cpus, mode, legacy=False, require_wake=False, require_not
         if checked is not None or any(s.startswith(("GLENDA:CPU_BOUND ", "GLENDA:CPU_AUDIT "))
                                       for s in lines):
             intervals(lines, online, channels, window["by_cpu"], checked)
-        if mode in ("negative2", "ordinary2") or any(s.startswith("GLENDA:CPU_INTEREST ")
+        if mode in ("negative2", "ordinary2", "both2") or any(s.startswith("GLENDA:CPU_INTEREST ")
                                                       for s in lines):
             demand = records(lines, "INTEREST", "enabled empty possible", online)
             for cpu, record in demand.items():
-                check(record["enabled"] == int(mode == "negative2") and
+                check(record["enabled"] == int(mode in ("negative2", "both2")) and
                       record["empty"] <= window["by_cpu"][cpu]["calls"] and
                       record["possible"] <= window["by_cpu"][cpu]["entries"] and
                       (record["enabled"] or record["empty"] == record["possible"] == 0),
                       "impossible negative lookup accounting")
                 channels[cpu].update(record)
-            if mode == "negative2":
+            if mode in ("negative2", "both2"):
                 # A fully contended run can lack negative lookups.
                 check(sum(r["possible"] + r["empty"] for r in demand.values()) > 0,
                       "missing negative lookup path")
+        if mode in ("work2", "service2", "both2") or any(s.startswith(
+                ("GLENDA:CPU_ORDER ", "GLENDA:CPU_ACCOUNT ")) for s in lines):
+            accounting = records(lines, "ACCOUNT", "switches sleep_ticks idle_ticks wait_ticks", online)
+            order = records(lines, "ORDER", "work preferred", online)
+            for cpu, record in accounting.items():
+                check(record["switches"] <= window["by_cpu"][cpu]["dispatch"] and
+                      record["sleep_ticks"] == record["idle_ticks"] + record["wait_ticks"],
+                      "bad idle or switch accounting")
+                pick = order[cpu]
+                check(pick["work"] == int(mode in ("work2", "both2")) and
+                      pick["preferred"] <= channels[cpu]["issued"] and
+                      (pick["work"] or pick["preferred"] == 0), "wrong dispatch preference")
+                channels[cpu].update(record, **pick)
+            check(sum(r["switches"] for r in accounting.values()) > 0, "no real switches")
         window.update(channels=channels)
     elif checked is not None:
         raise RuntimeError("missing scheduler measurements")

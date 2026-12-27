@@ -2,16 +2,45 @@
 //! contain actual individual user intervals, not queue or lease lifetimes.
 use super::*;
 
+// Writes made on behalf of a different CPU do not share a cache
+// line with the local worker's instruction and idle counters.
+#[repr(C, align(128))]
+pub(super) struct Delivery {
+    pub(super) high: AtomicU64,
+    pub(super) admitted: AtomicU64,
+    pub(super) received: AtomicU64,
+    pub(super) discarded: AtomicU64,
+    pub(super) dwell: AtomicU64,
+    pub(super) sent: AtomicU64,
+    pub(super) merged: AtomicU64,
+}
+
 macro_rules! counters {
     ($($field:ident),* $(,)?) => {
-        pub(super) struct Stats { $(pub(super) $field: AtomicU64,)* }
+        #[repr(C, align(128))]
+        pub(super) struct Stats {
+            pub(super) delivery: Delivery,
+            pub(super) asleep: idle::Idle,
+            $(pub(super) $field: AtomicU64,)*
+        }
         impl Stats { pub(super) const fn new() -> Self {
-            Self { $($field: AtomicU64::new(0),)* }
+            Self {
+                delivery: Delivery {
+                    high: AtomicU64::new(0),
+                    admitted: AtomicU64::new(0),
+                    received: AtomicU64::new(0),
+                    discarded: AtomicU64::new(0),
+                    dwell: AtomicU64::new(0),
+                    sent: AtomicU64::new(0),
+                    merged: AtomicU64::new(0),
+                },
+                asleep: idle::Idle::new(),
+                $($field: AtomicU64::new(0),)*
+            }
         }}
     };
 }
 counters!(
-    high,
     deferred,
     entries,
     calls,
@@ -31,13 +60,9 @@ counters!(
     turns,
     drained,
     remote,
-    dwell,
     max_batch,
     peak_returns,
-    admitted,
     posted,
-    received,
-    discarded,
     polls,
     poll_hits,
     poll_time,
@@ -46,8 +71,9 @@ counters!(
     notified,
     rechecked,
     parks,
-    sent,
-    merged
+    switches,
+    charged,
+    preferred
 );
 
 #[derive(Clone, Copy)]
@@ -133,36 +159,56 @@ impl Witness {
 }
 
 pub(in crate::resident) fn cpu_count() -> u64 {
-    DOMAIN.get().map_or(1, |d| d.cpus().iter().filter(|&&i| cycle::enabled(i)).count() as u64)
+    DOMAIN.get().map_or(1, |d| {
+        d.cpus().iter().filter(|&&i| cycle::enabled(i)).count() as u64
+    })
+}
+
+fn sample(host: &Host, cpu: usize) -> [u64; 5] {
+    // USER_HZ is 100 regardless of the platform clock. HALT/WFI
+    // includes time awaiting policy. CPU_TIME still reports the two
+    // disjoint sleep reasons separately.
+    let hundredths = |ticks| host.scale.nanos(ticks) / 10_000_000;
+    if !published() {
+        return [0, hundredths(crate::platform::elapsed_ticks()), 0, 0, 0];
+    }
+    let stats = &LANES[cpu].stats;
+    [
+        hundredths(stats.user.load(Relaxed)),
+        hundredths(stats.system.load(Relaxed)),
+        hundredths(stats.asleep.ticks(machine::ticks)),
+        stats.charged.load(Relaxed),
+        stats.switches.load(Relaxed),
+    ]
+}
+
+pub(in crate::resident) fn cpu_totals(host: &Host) -> [u64; 6] {
+    let mut total = [0u64; 6];
+    let ids = DOMAIN.get().map_or(&[0usize][..], Domain::cpus);
+    for &id in ids {
+        if cycle::enabled(id) {
+            for (dest, item) in total.iter_mut().zip(sample(host, id)) {
+                *dest = dest.saturating_add(item);
+            }
+        }
+    }
+    total[5] = host.boot_seconds;
+    total
 }
 
 pub(in crate::resident) fn cpu_info(host: &Host, index: u64) -> Reply {
     let ids = DOMAIN.get().map_or(&[0usize][..], Domain::cpus);
-    let id = *ids.iter().filter(|&&i|cycle::enabled(i)).nth(index as usize).ok_or(-22_i64)?;
-    let stats = &LANES[id].stats;
-    let hundredths = |value| host.scale.nanos(value) / 10_000_000;
-    let (user, system, idle, dispatch) = if published() {
-        (
-            stats.user.load(Relaxed),
-            stats.system.load(Relaxed),
-            stats.idle.load(Relaxed),
-            stats.dispatch.load(Relaxed),
-        )
-    } else {
-        let user = host.user_ticks.load(Relaxed);
-        let idle = host.idle_ticks.load(Relaxed);
-        (
-            user,
-            crate::platform::elapsed_ticks().saturating_sub(user + idle),
-            idle,
-            host.switches.load(Relaxed),
-        )
-    };
+    let id = *ids
+        .iter()
+        .filter(|&&i| cycle::enabled(i))
+        .nth(index as usize)
+        .ok_or(-22_i64)?;
+    let [user, system, idle, _, switches] = sample(host, id);
     let fields = [
-        hundredths(user),
-        hundredths(system),
-        hundredths(idle),
-        dispatch,
+        user,
+        system,
+        idle,
+        switches,
         cpu_count(),
         *ids.last().ok_or(-22_i64)? as u64 + 1,
     ];
@@ -187,6 +233,23 @@ pub(super) fn report(host: &Host, d: &Domain) {
     let mut waits = 0;
     for &cpu in d.cpus() {
         let s = &LANES[cpu].stats;
+        detail(format_args!(
+            "GLENDA:CPU_ORDER cpu={cpu} work={} preferred={}",
+            u8::from(d.work_first),
+            s.preferred.load(Relaxed)
+        ));
+        let parked = s.asleep.ticks(machine::ticks);
+        if parked != s.idle.load(Relaxed).wrapping_add(s.wait.load(Relaxed))
+            || s.switches.load(Relaxed) > s.dispatch.load(Relaxed)
+        {
+            fail("inconsistent CPU accounting");
+        }
+        detail(format_args!(
+            "GLENDA:CPU_ACCOUNT cpu={cpu} switches={} sleep_ticks={parked} idle_ticks={} wait_ticks={}",
+            s.switches.load(Relaxed),
+            s.idle.load(Relaxed),
+            s.wait.load(Relaxed)
+        ));
         copied += s.copied.load(Relaxed);
         waits += s.waits.load(Relaxed);
         #[cfg(debug_assertions)]
@@ -205,7 +268,7 @@ pub(super) fn report(host: &Host, d: &Domain) {
         ));
         detail(format_args!(
             "GLENDA:CPU_QUEUE cpu={cpu} high={} deferred={}",
-            s.high.load(Relaxed),
+            s.delivery.high.load(Relaxed),
             s.deferred.load(Relaxed)
         ));
         detail(format_args!(
@@ -215,15 +278,15 @@ pub(super) fn report(host: &Host, d: &Domain) {
             s.remote.load(Relaxed),
             s.max_batch.load(Relaxed),
             s.peak_returns.load(Relaxed),
-            host.scale.nanos(s.dwell.load(Relaxed)),
+            host.scale.nanos(s.delivery.dwell.load(Relaxed)),
             d.batch
         ));
         detail(format_args!(
             "GLENDA:CPU_DRAIN cpu={cpu} issued={} posted={} received={} discarded={}",
-            s.admitted.load(Relaxed),
+            s.delivery.admitted.load(Relaxed),
             s.posted.load(Relaxed),
-            s.received.load(Relaxed),
-            s.discarded.load(Relaxed)
+            s.delivery.received.load(Relaxed),
+            s.delivery.discarded.load(Relaxed)
         ));
         let (idle_ipi, user_ipi) = smp::kick_counts(cpu);
         detail(format_args!(
@@ -231,8 +294,8 @@ pub(super) fn report(host: &Host, d: &Domain) {
             u8::from(d.tickless),
             u8::from(d.merge),
             s.parks.load(Relaxed),
-            s.sent.load(Relaxed),
-            s.merged.load(Relaxed)
+            s.delivery.sent.load(Relaxed),
+            s.delivery.merged.load(Relaxed)
         ));
         detail(format_args!(
             "GLENDA:CPU_WAKE cpu={cpu} mode={} direct={} notified={} changed={}",

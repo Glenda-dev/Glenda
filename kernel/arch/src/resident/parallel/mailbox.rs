@@ -54,7 +54,7 @@ impl Policy {
                 .and_then(Consumer::dequeue)
                 .ok_or("empty CPU completion queue")?;
             lane.pending.fetch_sub(1, AcqRel);
-            lane.stats.received.fetch_add(1, Relaxed);
+            lane.stats.delivery.received.fetch_add(1, Relaxed);
             if lane.occupied.fetch_sub(1, AcqRel) == 0 {
                 return Err("unowned CPU completion");
             }
@@ -79,7 +79,7 @@ impl Policy {
             }
             count += 1;
             let dwell = machine::ticks().saturating_sub(completion.at);
-            LANES[origin].stats.dwell.fetch_add(dwell, Relaxed);
+            LANES[origin].stats.delivery.dwell.fetch_add(dwell, Relaxed);
             if cpu != origin {
                 stats.remote.fetch_add(1, Relaxed);
             }
@@ -210,7 +210,7 @@ impl Channels {
                 return Err("live authority at shutdown");
             }
             while let Some((id, _)) = p.collect(d)? {
-                LANES[id].stats.discarded.fetch_add(1, Relaxed);
+                LANES[id].stats.delivery.discarded.fetch_add(1, Relaxed);
             }
             for &id in d.cpus() {
                 let lane = &LANES[id];
@@ -220,8 +220,8 @@ impl Channels {
                     || lane.pending.load(Acquire) != 0
                     || lane.executing.load(Acquire) != 0
                     || lane.reading.load(Acquire) != 0
-                    || stats.admitted.load(Relaxed) != stats.posted.load(Relaxed)
-                    || stats.posted.load(Relaxed) != stats.received.load(Relaxed)
+                    || stats.delivery.admitted.load(Relaxed) != stats.posted.load(Relaxed)
+                    || stats.posted.load(Relaxed) != stats.delivery.received.load(Relaxed)
                 {
                     return Err("unbalanced CPU queue at shutdown");
                 }
@@ -246,6 +246,7 @@ impl Channels {
         cpu: usize,
         lane: &Lane,
         d: &Domain,
+        previous: &mut u64,
     ) -> Check<Option<Work>> {
         loop {
             cycle::checkpoint(cpu, d)?;
@@ -253,7 +254,12 @@ impl Channels {
                 return Ok(None);
             }
             if lane.pending.load(Acquire) != 0 {
-                if let Some(mut service) = POLICY.try_lock() {
+                // The other permit already owns a receipt slot. At
+                // depth two we can bypass at most one service attempt
+                // before a peer must collect an actual receipt to refill.
+                if d.work_first && lane.ready.load(Acquire) != 0 {
+                    lane.stats.preferred.fetch_add(1, Relaxed);
+                } else if let Some(mut service) = POLICY.try_lock() {
                     if CLOSING.load(Acquire) {
                         return Ok(None);
                     }
@@ -297,6 +303,8 @@ impl Channels {
                 #[cfg(debug_assertions)]
                 let _park = audit::park(cpu)?;
                 let begin = machine::ticks();
+                *previous = 0;
+                lane.stats.asleep.enter(begin);
                 lane.stats.parks.fetch_add(1, Relaxed);
                 if d.tickless {
                     smp::wait_notification(cpu)?;
@@ -308,7 +316,9 @@ impl Channels {
                 } else {
                     &lane.stats.idle
                 };
-                counter.fetch_add(machine::ticks().wrapping_sub(begin), Relaxed);
+                let end = machine::ticks();
+                lane.stats.asleep.exit(end);
+                counter.fetch_add(end.wrapping_sub(begin), Relaxed);
             }
             lane.sleeping.store(false, SeqCst);
         }

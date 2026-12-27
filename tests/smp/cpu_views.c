@@ -5,7 +5,9 @@
 #include <fcntl.h>
 #include <stdint.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/syscall.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -28,6 +30,17 @@ static unsigned long now(void) {
     return t.tv_sec * 1000000000UL + t.tv_nsec;
 }
 
+// Each CPU row truncates to 10 ms. With eight CPUs a short
+// wall-clock interval can leave every row below one tick. Require
+// 120 ms of actual user execution, not elapsed or service time.
+static unsigned long user_us(void) {
+    struct rusage value;
+    if (syscall(SYS_getrusage, RUSAGE_THREAD, &value) ||
+        value.ru_utime.tv_usec < 0 || value.ru_utime.tv_usec >= 1000000)
+        _exit(15);
+    return value.ru_utime.tv_sec * 1000000UL + value.ru_utime.tv_usec;
+}
+
 int main(void) {
     unsigned long words[4] = {0};
     if (syscall(SYS_sched_getaffinity, 0, 7, words) != -1 || errno != EINVAL)
@@ -48,15 +61,28 @@ int main(void) {
     show("SMP_ONLINE\n", "/sys/devices/system/cpu/online");
     show("SMP_CPUINFO\n", "/proc/cpuinfo");
     show("SMP_STAT_BEFORE\n", "/proc/stat");
-    unsigned long start = now(), value = 0;
+    // Give each CPU an interval with no runnable task. CPU rows must
+    // include open sleeps without waking other CPUs for the read.
+    struct timespec pause = {0, 150000000};
+    if (nanosleep(&pause, NULL))
+        return 8;
+    show("SMP_STAT_PARKED\n", "/proc/stat");
+    // A yield with only one runnable thread need not cause a switch.
+    pid_t child = fork();
+    if (!child) _exit(37);
+    int status;
+    if (child < 0 || waitpid(child, &status, 0) != child ||
+        !WIFEXITED(status) || WEXITSTATUS(status) != 37)
+        return 9;
+    unsigned long start = now(), user = user_us(), value = 0;
     do {
-        for (unsigned i = 0; i < 100000; ++i) {
+        for (unsigned i = 0; i < 500000; ++i) {
             value += i;
             __asm__ volatile("" : "+r"(value));
         }
-        if (syscall(SYS_sched_yield))
+        if (syscall(SYS_sched_yield) || now() - start > 15000000000UL)
             return 6;
-    } while (now() - start < 100000000UL);
+    } while (user_us() < user + 120000UL);
     show("SMP_STAT_AFTER\n", "/proc/stat");
     return write(1, "SMP_VIEWS_OK\n", 13) == 13 ? 0 : 7;
 }

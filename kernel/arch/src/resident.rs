@@ -69,11 +69,6 @@ struct Host {
     slot: AtomicU64,
     vm: Mutex<Vm>,
     sync_stats: Mutex<SyncStats>,
-    // Per-CPU counters are folded here for aggregate queries.
-    user_ticks: AtomicU64,
-    idle_ticks: AtomicU64,
-    switches: AtomicU64,
-    timers: AtomicU64,
     boot_seconds: u64,
 }
 
@@ -310,10 +305,6 @@ fn publish(
         slot: AtomicU64::new(1),
         vm: Mutex::new(vm),
         sync_stats: Mutex::new(SyncStats::default()),
-        user_ticks: AtomicU64::new(0),
-        idle_ticks: AtomicU64::new(0),
-        switches: AtomicU64::new(0),
-        timers: AtomicU64::new(0),
         boot_seconds: crate::sources::wall_ns()
             .saturating_sub(scale.nanos(crate::platform::elapsed_ticks()))
             / 1_000_000_000,
@@ -1183,20 +1174,9 @@ impl Host {
                     Ok(16)
                 }
                 9 => {
-                    // Linux /proc/stat reports USER_HZ (100 Hz) irrespective
-                    // of the platform clock. Account for each online CPU.
-                    let total = crate::platform::elapsed_ticks().saturating_mul(parallel::cpu_count());
-                    let user = self.user_ticks.load(Relaxed);
-                    let idle = self.idle_ticks.load(Relaxed);
-                    let system = total.saturating_sub(user).saturating_sub(idle);
-                    let fields = [
-                        self.scale.nanos(user) / 10_000_000,
-                        self.scale.nanos(system) / 10_000_000,
-                        self.scale.nanos(idle) / 10_000_000,
-                        self.timers.load(Relaxed),
-                        self.switches.load(Relaxed),
-                        self.boot_seconds,
-                    ];
+                    // Fold on demand, never charge a global cache line
+                    // on a dispatch or an idle transition.
+                    let fields = parallel::cpu_totals(self);
                     // SAFETY: The data window holds at least a page. This
                     // synchronous snapshot is smaller and the guest is stopped.
                     unsafe {
