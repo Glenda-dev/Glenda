@@ -1,12 +1,14 @@
-//! A clean mounted flush owns no volume data pages. Only this case can
-//! unwind the storage and Persona stacks before collecting its receipt.
+//! A FLUSH owns no volume pages. The storage service retains its ordered
+//! journal cursor until the associated driver reservation is joined.
 //! All pending metadata is accessed by POLICY. The independent worker
 //! receives just the device generation and a non-reentrant BLK stack.
 use super::*;
-use core::sync::atomic::Ordering::{AcqRel, Acquire, Release};
 use crate::resident::block_irq as runtime;
+use core::sync::atomic::Ordering::{AcqRel, Acquire, Release};
 
 pub(super) const CLEAN: u64 = 0x31464c47;
+pub(super) const JOURNAL: u64 = 0x32464c47;
+const RESUME: u64 = 0x33464c47;
 static DEVICE_GENERATION: AtomicU64 = AtomicU64::new(0);
 static BROKEN: AtomicU64 = AtomicU64::new(0);
 static LEASE: AtomicU64 = AtomicU64::new(0);
@@ -19,6 +21,7 @@ struct Pending {
     generation: u64,
     begin: u64,
     issue: u64,
+    phase: u64,
     turns: u64,
     lease: u64,
     peers: u64,
@@ -26,8 +29,11 @@ struct Pending {
     status: Option<i64>,
 }
 
-pub(super) fn control(host: &Host, op: u64, tid: u64, id: u64, reserved: u64) -> Reply {
-    if reserved != 0 || tid == 0 || host.owner.load(Relaxed) != ENV {
+pub(super) fn control(host: &Host, op: u64, tid: u64, id: u64, nonblocking: u64) -> Reply {
+    if (nonblocking != 0 && (op != 2 || nonblocking != 1))
+        || tid == 0
+        || host.owner.load(Relaxed) != ENV
+    {
         return Err(-22);
     }
     let slot = host.slot.load(Relaxed) as usize;
@@ -57,13 +63,19 @@ pub(super) fn control(host: &Host, op: u64, tid: u64, id: u64, reserved: u64) ->
             }) {
                 return Err(-116);
             }
+            if nonblocking == 1
+                && PENDING.lock().as_ref().is_some_and(|p| p.status.is_none())
+                && !parallel::io::ready(id)
+            {
+                return Ok(id);
+            }
             finish(host, false)
         }
         _ => Err(-22),
     }
 }
 
-pub(super) fn begin(host: &Host, issue: u64) -> i64 {
+pub(super) fn begin(host: &Host, issue: u64, phase: u64) -> i64 {
     let Some(cpu) = runtime::current() else {
         return -13;
     };
@@ -85,7 +97,7 @@ pub(super) fn begin(host: &Host, issue: u64) -> i64 {
     let id = parallel::io::flush(cpu);
     if id <= 0 {
         if id < 0 {
-            BROKEN.store(1, Release);
+            freeze();
         }
         release(host);
         return id;
@@ -97,6 +109,7 @@ pub(super) fn begin(host: &Host, issue: u64) -> i64 {
         generation,
         begin: 0,
         issue,
+        phase,
         turns: 0,
         lease: LEASE.load(Relaxed),
         peers: 0,
@@ -153,12 +166,34 @@ pub(super) fn publish(host: &Host, start: u64, id: u64) -> Reply {
         .filter(|p| p.id == id && p.slot == host.slot.load(Relaxed))
         .unwrap_or_else(|| fail("unowned storage continuation"));
     p.begin = start;
+    if p.phase != 0 {
+        detail(format_args!("GLENDA:IO_JOURNAL id={id} phase={}", p.phase));
+    }
     host.sync_stats.lock().active = false;
     detail(format_args!(
         "GLENDA:IO_PENDING id={id} slot={} tid={} generation={}",
         p.slot, p.tid, p.generation
     ));
     Ok(id)
+}
+
+pub(super) fn freeze() {
+    BROKEN.store(1, Release);
+}
+
+pub(super) fn volume(host: &Host, op: u64) -> Reply {
+    if !runtime::asynchronous() {
+        return Ok(0);
+    }
+    if let Some(p) = PENDING.lock().as_ref() {
+        if p.status.is_none() && p.phase != 0 {
+            detail(format_args!(
+                "GLENDA:IO_GATE id={} phase={} op={op}",
+                p.id, p.phase
+            ));
+        }
+    }
+    drain(host)
 }
 
 pub(super) fn drain(host: &Host) -> Reply {
@@ -168,43 +203,75 @@ pub(super) fn drain(host: &Host) -> Reply {
     if BROKEN.load(Acquire) != 0 {
         return Err(-5);
     }
-    let mut guard = PENDING.lock();
-    let Some(p) = guard.as_mut() else {
+    // A dependent caller may complete the work, but only its original
+    // requester can consume the terminal status.
+    let Some(mut p) = PENDING.lock().take() else {
         return Ok(0);
     };
-    if p.status.is_none() {
-        let cpu = runtime::current().unwrap_or_else(|| fail("flush outside service lease"));
-        if p.generation != host.generation.load(Relaxed)
-            || DEVICE_GENERATION.load(Acquire) != p.generation
-        {
-            fail("flush binding changed");
-        }
-        let status = parallel::io::join(cpu, p.id);
-        release(host);
-        p.status = Some(status);
-        if status != 0 {
-            BROKEN.store(1, Release);
-        }
-        let now = machine::ticks();
+    let result = advance(host, &mut p, false);
+    *PENDING.lock() = Some(p);
+    result
+}
+
+fn advance(host: &Host, p: &mut Pending, detach: bool) -> Reply {
+    if let Some(status) = p.status {
+        return if status == 0 { Ok(0) } else { Err(status) };
+    }
+    let cpu = runtime::current().unwrap_or_else(|| fail("flush outside service lease"));
+    if p.generation != host.generation.load(Relaxed)
+        || DEVICE_GENERATION.load(Acquire) != p.generation
+    {
+        fail("flush binding changed")
+    }
+    let mut status = parallel::io::join(cpu, p.id);
+    release(host);
+    let now = machine::ticks();
+    {
         let mut stats = host.sync_stats.lock();
-        stats.count += 1;
         stats.barriers += u64::from(status == 0);
         stats.driver[2] = stats.driver[2].saturating_add(now.wrapping_sub(p.issue));
-        stats.ticks = stats.ticks.saturating_add(now.wrapping_sub(p.begin));
-        if show_details() || status != 0 {
-            log(format_args!("GLENDA:FLUSH status={status}"))
+    }
+    if p.phase != 0 {
+        // POLICY is serialized, but the next barrier may publish a new
+        // reservation. Never hold PENDING or the stats lock across storage.
+        if status < 0 {
+            log(format_args!(
+                "GLENDA:BLOCK_ERROR op=6 offset=0 bytes=0 status={status}"
+            ));
+        }
+        host.sync_stats.lock().active = true;
+        if detach {
+            REQUESTER.store(p.tid, Relaxed);
+        }
+        status = host.call(5, 4, [RESUME, p.id, status as u64, u64::from(detach)]);
+        REQUESTER.store(0, Relaxed);
+        host.sync_stats.lock().active = false;
+        if status > 0 {
+            if !detach {
+                fail("detached dependent drain")
+            }
+            p.status = Some(status);
+            return publish(host, p.begin, status as u64);
         }
     }
-    match p.status {
-        Some(0) => Ok(0),
-        Some(e) if e < 0 => Err(e),
-        _ => Err(-5),
+    if status != 0 {
+        freeze();
     }
+    p.status = Some(status);
+    let mut stats = host.sync_stats.lock();
+    stats.count += 1;
+    stats.ticks = stats
+        .ticks
+        .saturating_add(machine::ticks().wrapping_sub(p.begin));
+    if show_details() || status != 0 {
+        log(format_args!("GLENDA:FLUSH status={status}"))
+    }
+    if status == 0 { Ok(0) } else { Err(status) }
 }
 
 fn finish(host: &Host, cancel: bool) -> Reply {
-    let r = drain(host);
-    let p = PENDING.lock().take().ok_or(-116)?;
+    let mut p = PENDING.lock().take().ok_or(-116)?;
+    let r = advance(host, &mut p, !cancel);
     detail(format_args!(
         "GLENDA:IO_RESUME id={} slot={} tid={} turns={} leases={} peers={} overlap={} cancel={} status={}",
         p.id,
@@ -222,9 +289,18 @@ fn finish(host: &Host, cancel: bool) -> Reply {
 
 pub(super) fn cancel(host: &Host, slot: u64) -> Reply {
     if runtime::asynchronous() && PENDING.lock().as_ref().is_some_and(|p| p.slot == slot) {
-        return finish(host, true);
+        retire(host);
     }
     Ok(0)
+}
+
+// A disappearing issuer has no syscall result destination. Always retire
+// its slot after joining, while preserving the device failure for shutdown.
+fn retire(host: &Host) {
+    if let Err(e) = finish(host, true) {
+        freeze();
+        log(format_args!("GLENDA:IO_CANCEL_ERROR status={e}"));
+    }
 }
 
 pub(super) fn turn(host: &Host, result: i64) {
@@ -237,7 +313,7 @@ pub(super) fn turn(host: &Host, result: i64) {
         return;
     }
     if result == 1 {
-        finish(host, true).unwrap_or_else(|_| fail("undrained final barrier"));
+        retire(host);
     }
 }
 

@@ -111,6 +111,18 @@ func (d volume) clearMarks() {
 // disk reload is the only way to admit more transactions.
 var frozen bool
 
+// A single resident volume has exactly one exclusive storage grant. No
+// Go stack or pointer into its caller survives a detached durability wait.
+var suspended cursor
+var receipt uint64
+
+const (
+	barrierMode = 0x31464c47
+	journalMode = 0x32464c47
+	resumeMode  = 0x33464c47
+	stale       = ^uint64(115)
+)
+
 // The exclusive mount has checkpointed every home block and retired its
 // journal, but the disk still advertises a live mount. The in-memory view
 // remains clean for the ext4 service. Never carry this state across reloads.
@@ -121,7 +133,9 @@ var pendingClean bool
 // [20] a disjoint one-bit-per-block dirty bitmap, [26] the volume VA, [27] its size.
 // The optional aligned counter [31] is paired with this bitmap. It counts
 // marked home blocks excluding block zero and is private to ext4/storage.
-// The service never borrows the user loan. All operations return 0 or -errno.
+// The service never borrows the user loan. Standard calls return 0 or -errno.
+// For the private mounted async mode a positive result identifies an
+// outstanding FLUSH. Resume only after joining that exact receipt.
 //
 //  1. Recover after loading the entire disk, before ext4 mount. No outstanding
 //     writes are allowed. Dirty marks are cleared only after success.
@@ -148,10 +162,22 @@ func Entry(op, arg uint64) uint64 {
 	if p[31]&7 != 0 {
 		return fault
 	}
-	return dispatch(op, volume{deferFlush: p[4] == 0x31464c47, count: (*uint64)(address(p[31])), base: address(p[26]), marks: address(p[20]), gate: p[0]}, p[27])
+	d := volume{deferFlush: p[4] == barrierMode, count: (*uint64)(address(p[31])), base: address(p[26]), marks: address(p[20]), gate: p[0]}
+	if p[4] == resumeMode {
+		if op != 4 || p[5] == 0 || p[7] > 1 {
+			return invalid
+		}
+		d.deferFlush = p[7] == 1
+		return dispatchReceipt(op, d, p[27], p[5], p[6])
+	}
+	return dispatch(op, d, p[27])
 }
 
 func dispatch(op uint64, d volume, length uint64) uint64 {
+	return dispatchReceipt(op, d, length, 0, 0)
+}
+
+func dispatchReceipt(op uint64, d volume, length, id, status uint64) uint64 {
 	// The on-disk layout is fixed by the image profile. In particular, a
 	// corrupt journal inode cannot redirect recovery to arbitrary blocks.
 	switch length {
@@ -179,6 +205,30 @@ func dispatch(op uint64, d volume, length uint64) uint64 {
 	}
 	d.js, d.blocks = d.journal*block, length/block
 	blocked, pending := d.flags()
+	if id != 0 {
+		if d.paged() || id != receipt || !*blocked || op != 4 || suspended.blocks != d.blocks {
+			return stale
+		}
+		c := suspended
+		receipt = 0
+		suspended = cursor{}
+		if status != 0 {
+			if int64(status) > 0 {
+				return ioError
+			}
+			return status
+		}
+		if r := d.run(&c); r != 0 {
+			return r
+		}
+		d.clearMarks()
+		*pending = true
+		*blocked = false
+		return 0
+	}
+	if !d.paged() && receipt != 0 {
+		return ioError
+	}
 	if op == 1 {
 		*blocked = true
 		if r := d.validate(); r != 0 {
@@ -257,7 +307,7 @@ func dispatch(op uint64, d volume, length uint64) uint64 {
 	// journal state. A positive reply is a private pending receipt,
 	// never success. The host joins it before any subsequent mutation.
 	if op == 4 && d.deferFlush && !d.paged() && count == 1 && !d.dirty(0) {
-		r := call(d.gate, 6, 6, 0, 0, 0x31464c47, 0)
+		r := call(d.gate, 6, 6, 0, 0, barrierMode, 0)
 		if int64(r) < 0 {
 			*blocked = true
 		}

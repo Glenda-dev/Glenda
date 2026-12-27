@@ -621,6 +621,10 @@ impl Host {
         if mode != 0 && status > 0 {
             return barrier::publish(self, start, status as u64);
         }
+        #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+        if status < 0 && block_irq::asynchronous() {
+            barrier::freeze();
+        }
         let elapsed = machine::ticks().wrapping_sub(start);
         {
             let mut stats = self.sync_stats.lock();
@@ -1325,6 +1329,8 @@ impl Host {
                 if a > self.layout.volume || b > LIMIT {
                     return Err(-22);
                 }
+                #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+                barrier::volume(self, op)?;
                 let n = b.min(self.layout.volume - a);
                 // SAFETY: Synchronous read-only copy between distinct
                 // pinned grants. No DMA is outstanding while the FS runs.
@@ -1347,6 +1353,16 @@ impl Host {
             return Err(-22);
         }
         self.transfer(true);
+        // Resuming a journal cursor calls storage, which borrows the
+        // context identity. Never hold CONTEXTS or VM across that call.
+        #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+        if op == 16 {
+            let target = CONTEXTS.lock()[a as usize];
+            if n == a as usize || target.saved != 0 || target.root == 0 {
+                return Err(-22);
+            }
+            barrier::cancel(self, a)?;
+        }
         {
             let mut users = CONTEXTS.lock();
             let mut vm = self.vm.lock();
@@ -1393,8 +1409,6 @@ impl Host {
                     if n == a as usize || target.saved != 0 || target.root == 0 {
                         return Err(-22);
                     }
-                    #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
-                    barrier::cancel(self, a)?;
                     parallel::quiesce_root(target.root);
                     if !other_owner(&users, a as usize, target.root) {
                         vm.destroy(target.root)?;
@@ -1484,8 +1498,11 @@ extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
     if caller == 5 && h == BLK && (4..=6).contains(&op) {
         let start = machine::ticks();
         #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
-        let status = if op == 6 && a | b | d == 0 && c == barrier::CLEAN {
-            barrier::begin(host, start)
+        let status = if op == 6
+            && a | b == 0
+            && ((c == barrier::CLEAN && d == 0) || (c == barrier::JOURNAL && (1..=5).contains(&d)))
+        {
+            barrier::begin(host, start, d)
         } else {
             host.block(op, a, b)
         };
@@ -1503,11 +1520,15 @@ extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
         }
         return status as u64;
     }
-    if caller == 4 && h == 3 && matches!(op, 6..=14 | 17 | 19 | 20) {
-        #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
-        if let Err(e) = barrier::drain(host) {
+    // Even ext4 reads must not observe the old superblock or an active
+    // journal. Services without a volume grant can continue independently.
+    #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+    if h == 3 {
+        if let Err(e) = barrier::volume(host, op) {
             return e as u64;
         }
+    }
+    if caller == 4 && h == 3 && matches!(op, 6..=14 | 17 | 19 | 20) {
         let r = host.call(5, 3, [0; 4]);
         if r != 0 {
             return r as u64;

@@ -225,6 +225,7 @@ func (p *page) exit(t *task, status uint64) uint64 {
 }
 
 func (p *page) schedule() uint64 {
+selectTask:
 	flush := p[494]
 	p[494] = 0
 	// Consume the offer once. A recursive selection cannot reuse a reply.
@@ -278,7 +279,7 @@ func (p *page) schedule() uint64 {
 	current := p[21]
 	// Keep the ordinary round-robin path when all contenders have nice 0.
 	if adjusted&mask != 0 && mask&(mask-1) != 0 {
-		next := p.proc(13, 0, 2, mask, 0)
+		next := uint64(p.proc(13, 0, 2, mask, 0))
 		if next < 1 || next > 64 || mask&(1<<(next-1)) == 0 {
 			return ^uint64(4)
 		}
@@ -300,8 +301,19 @@ func (p *page) schedule() uint64 {
 	}
 	t := &tasks[next]
 	if t.flushTicket != 0 {
-		r := p.core(19, 2, p[22], t.flushTicket, 0)
-		if r == -116 || r > 0 {
+		var nonblocking uint64
+		if candidates&^(uint64(1)<<(next-1)) != 0 {
+			nonblocking = 1
+		}
+		r := p.core(19, 2, p[22], t.flushTicket, nonblocking)
+		if r > 0 {
+			// A pending barrier retains its ticket. Each new barrier
+			// has its own reservation. Do not expose either ID to user mode.
+			t.flushTicket = uint64(r)
+			p[494] = next
+			goto selectTask
+		}
+		if r == -116 {
 			return ^uint64(4)
 		}
 		t.flushTicket = 0

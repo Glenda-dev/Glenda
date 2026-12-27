@@ -209,3 +209,8 @@ pub(crate) fn join(cpu: usize, id: u64) -> i64 {
 pub(crate) fn executing() -> bool {
     PHASE.load(Acquire) & 255 == OWNED
 }
+
+pub(crate) fn ready(id: u64) -> bool {
+    let phase = PHASE.load(Acquire);
+    phase >> 16 == id && phase & 255 == DONE
+}
