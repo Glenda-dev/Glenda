@@ -31,42 +31,54 @@ static int user_fault(uint64_t *frame) {
     svc_stage = 1;
     return 0x101;
   }
-  if (svc_stage == 3 && frame[0] == 0x103) {
+  if (svc_stage == 5 && frame[0] == 0x103) {
     __builtin_memset(stack, 0, page_bytes);
     __builtin_memset(tls, 0, page_bytes);
     stack[510] = thread_tid(th);
     tls[0] = carrier_tasks[0].saved_tls;
-    svc_stage = 4;
+    svc_stage = 6;
     return 0;
   }
-  if (svc_stage > 2 || frame[0] != 0x101 || frame[4] != stack_top - 16 ||
+  if (svc_stage > 4 || frame[0] != 0x101 || frame[4] != stack_top - 16 ||
       frame[5] < 0x400000 || frame[5] >= tls_va || frame[5] <= svc_pc ||
       (frame[5] & 3) || frame[6] <= svc_previous)
     return -42;
   svc_pc = frame[5];
   svc_previous = frame[6];
-  if (svc_stage == 1) {
+  if (svc_stage <= 3) {
     arm_saved_state64_t regs = {0};
     regs.pc = frame[5];
     regs.sp = frame[4];
     regs.x[16] = frame[1];
     regs.x[0] = frame[2];
-    if (regs.x[16] != (uint64_t)-89 || regs.x[0] != stack_top - 24)
-      return -43;
+    regs.x[1] = frame[3];
+    regs.x[2] = frame[7];
+    if (svc_stage == 1) {
+      if (regs.x[16] != (uint64_t)-89 || regs.x[0] != stack_top - 24)
+        return -43;
+    } else if (regs.x[16] != (uint64_t)-43 || regs.x[0] ||
+               regs.x[1] != 4 - svc_stage ||
+               regs.x[2] != stack_top - 8 * (svc_stage + 2) ||
+               stack[510 - svc_stage] || stack[509] != svc_reply)
+      return -47;
     BootCpuData.cpu_active_thread = cpu.active_thread = th;
     kern_return_t kr = machine_trap(&regs);
     BootCpuData.cpu_active_thread = cpu.active_thread = boot_thread;
-    svc_reply = stack[509];
-    if (kr != KERN_SUCCESS || !svc_reply ||
-        (uint64_t)(uint32_t)svc_reply * frequency !=
-            (svc_reply >> 32) * 1000000000)
+    if (kr != KERN_SUCCESS || regs.x[0])
       return -44;
+    if (svc_stage == 1) {
+      svc_reply = stack[509];
+      if (!svc_reply || (uint64_t)(uint32_t)svc_reply * frequency !=
+                            (svc_reply >> 32) * 1000000000)
+        return -44;
+    } else if (stack[510 - svc_stage] != (svc_stage == 2 ? 1 : 3))
+      return -48;
     frame[0] = 2;
     frame[1] = regs.x[0];
     frame[2] = frame[3];
   } else {
-    if (frame[1] || frame[2] || frame[3] != svc_reply ||
-        stack[509] != svc_reply)
+    if (frame[1] || frame[2] || frame[3] != 3 || stack[507] != 3 ||
+        stack[508] != 1 || stack[509] != svc_reply)
       return -45;
     frame[0] = 3;
     frame[1] = frame[2] = 0;

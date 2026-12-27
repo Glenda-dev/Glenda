@@ -27,6 +27,7 @@ XNU Mach: timer AST_PREEMPT B requeued
 XNU Mach: task A resumed exited
 XNU Mach: ARM_THREAD_STATE64 bank cleared restored A=1 B=2
 XNU Mach: IPC dead names A B private refs=2 underflow denied stale cleared
+XNU Mach: Mach activity traps=4 count=0,17 refused target=denied address=denied
 XNU Mach: task zone live=1,2,3,2,1 ledgers=2 released=2
 XNU Mach: task B resumed exited
 XNU Mach: task_terminate_internal abort APC reaped A B
@@ -132,15 +133,15 @@ GLENDA:CHIMERA retired monitor_calls=105
         mode = "XnuHosted"
         data = ("GLENDA:KHS1 roles=6 rx=8192 ro=4096 rw=786432 stack=65536 TLS=0x4000\n" +
                 PRE.format(mode) +
-                "GLENDA:KHI EL0 mode=1 svc=2 resume=2,3 ext=520 decisions=2 root=retired\n"
-                "XNU Mach: EL0 mach_timebase_info_trap resumed exited\n" + RUN +
+                "GLENDA:KHI EL0 mode=1 svc=4 resume=2,2,2,3 ext=520 decisions=4 root=retired\n"
+                "XNU Mach: EL0 mach_timebase_info_trap activity_id=1,3 resumed exited\n" + RUN +
                 "GLENDA:KHI host permits=32 irq=6 inside=3 charged_ticks=224\n"
                 "GLENDA:KHI hosted STW entries=26 irq=6 reachable=2 reclaimed=1 released=2 stale=1 denied=1\n"
                 "GLENDA:KHI Leave kind=2 status=0\n" + END.format(mode))
         self.verify(mode, data, [
-            ("decisions=2", "decisions=1"), ("root=retired", "root=active"),
+            ("decisions=4", "decisions=1"), ("root=retired", "root=active"),
             ("inside=3", "inside=0"), ("irq=6", "irq=2"), ("irq=6", "irq=32"),
-            ("charged_ticks=224", "charged_ticks=0"), ("svc=2", "svc=1")])
+            ("charged_ticks=224", "charged_ticks=0"), ("svc=4", "svc=2")])
 
 
 if __name__ == "__main__":

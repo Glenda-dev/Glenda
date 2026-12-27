@@ -1,4 +1,4 @@
-//! Dedicated domain-1 root for the approved EL0 timebase probe. The kernel
+//! Dedicated domain-1 root for the approved EL0 Mach probe. The kernel
 //! supplies a tiny position-independent test program. The port supplies
 //! two freshly cleared pages, never the host stack or its registered TLS.
 use super::*;
@@ -97,7 +97,7 @@ pub(super) fn exercise(
     let start = glenda_khi_app as *const () as u64;
     let len = (glenda_khi_app_end as *const () as u64)
         .checked_sub(start)
-        .filter(|n| *n == 28)
+        .filter(|n| *n == 88)
         .ok_or("external code")?;
     // SAFETY: The assembler labels delimit the entire trusted probe.
     // Staging is zeroed private RAM. No executable alias exists yet.
@@ -122,7 +122,7 @@ pub(super) fn exercise(
         // block, before the direct alias is withdrawn.
         let rx = unsafe {
             core::ptr::write_bytes(direct as *mut u8, 0, (3 * PAGE + 2 * win) as usize);
-            core::ptr::copy_nonoverlapping((start + 16) as *const u8, direct as *mut u8, 12);
+            core::ptr::copy_nonoverlapping((start + len - 12) as *const u8, direct as *mut u8, 12);
             core::slice::from_raw_parts_mut((direct + 3 * PAGE + win) as *mut u8, win as usize)
         };
         machine::publish_code(direct, PAGE);
@@ -200,10 +200,10 @@ pub(super) fn exercise(
     frame[..13].fill(0);
     frame[0] = 0x103;
     log(format_args!(
-        "GLENDA:KHI work kick=2 again=1 status=1 stale=2 action=2,3"
+        "GLENDA:KHI work kick=4 again=3 status=3 stale=4 action=2,2,2,3"
     ));
     log(format_args!(
-        "GLENDA:KHI EL0 mode=1 svc=2 resume=2,3 ext=520 decisions={decisions} root=retired"
+        "GLENDA:KHI EL0 mode=1 svc=4 resume=2,2,2,3 ext=520 decisions={decisions} root=retired"
     ));
     Ok(())
 }
@@ -340,11 +340,21 @@ fn execute(
         if let Some((other, other_root)) = peer.take() {
             run_peer(b, user, id, other, other_root, boot.clock_hz(), management)?;
         }
-        frame[..7].copy_from_slice(&[0x101, ctx[8 + 16], ctx[8], ctx[9], ctx[2], ctx[1] - 4, work]);
+        frame[..8].copy_from_slice(&[
+            0x101,
+            ctx[8 + 16],
+            ctx[8],
+            ctx[9],
+            ctx[2],
+            ctx[1] - 4,
+            work,
+            ctx[10],
+        ]);
         let status = monitor.activate(account, |a| {
             a.call(boot, b, frame, machine::DIRECT + cfg.ram_pa, cfg.arg1)
         })?;
-        if status != 0x102 || frame[3] != work || frame[0] != 2 + events {
+        let resume = events < 3;
+        if status != 0x102 || frame[3] != work || frame[0] != if resume { 2 } else { 3 } {
             log(format_args!(
                 "external handler status={} action={}",
                 status as i64, frame[0]
@@ -359,12 +369,12 @@ fn execute(
         // Publish another wake after the Mach result has been produced.
         // Keep that result in private memory across FaultStatus; no
         // guest work, memory writes or user syscalls may be replayed.
-        if events == 0 {
+        if resume {
             plan.call(management, 5, &[owner, id, id])?;
         } else {
             management.schedule(13, &[7, 3])?;
         }
-        let result = if events == 0 { id } else { 0 };
+        let result = if resume { id } else { 0 };
         if plan.call(management, 6, &[owner, id])? != [0, work, result, frame[0]] {
             return Err("worker resume mismatch");
         }
@@ -384,14 +394,14 @@ fn execute(
             return Err("external work sequence");
         }
         service(b, |owner| {
-            let resume = Request {
+            let request = Request {
                 number: INVOKE,
                 handle: ENDPOINT,
                 method: 0x613,
                 args: [id, frame[0], 0, work],
             };
-            let Reply(rc, seq, more) = user.invoke(owner, resume, &mut control);
-            if events == 0 {
+            let Reply(rc, seq, more) = user.invoke(owner, request, &mut control);
+            if resume {
                 if (rc, seq, more) != (AGAIN, current, 0) {
                     return Err("external missed kick");
                 }
@@ -400,7 +410,7 @@ fn execute(
             }
             Ok(())
         })?;
-        if events == 0 {
+        if resume {
             plan.call(management, 7, &[owner, id, current])?;
             let mut status = [0; 1024];
             if service(b, |h| call(user, h, 0x614, [id, 0, 0, 0], &mut status))? != (current, 1) {

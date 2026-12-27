@@ -238,6 +238,7 @@ def markers(output, mode, workload, wrap=False, slow=0):
                       b"timer AST_PREEMPT B requeued", b"task A resumed exited",
                       b"ARM_THREAD_STATE64 bank cleared restored A=1 B=2",
                       b"IPC dead names A B private refs=2 underflow denied stale cleared",
+                      b"Mach activity traps=4 count=0,17 refused target=denied address=denied",
                       b"task zone live=1,2,3,2,1 ledgers=2 released=2",
                       b"task B resumed exited",
                       b"task_terminate_internal abort APC reaped A B", b"DualQ drained")]
@@ -252,11 +253,11 @@ def markers(output, mode, workload, wrap=False, slow=0):
     elif label + b"slow 64 " in output:
         raise RuntimeError("unaccounted slow record workload")
     if mode == "XnuHosted" and mach:
-        el0 = re.search(rb"GLENDA:KHI EL0 mode=1 svc=2 resume=2,3 ext=520 decisions=(\d+) root=retired", output)
-        if not el0 or int(el0[1]) < 2 or output.count(b"GLENDA:KHI EL0 mode=") != 1:
+        el0 = re.search(rb"GLENDA:KHI EL0 mode=1 svc=4 resume=2,2,2,3 ext=520 decisions=(\d+) root=retired", output)
+        if not el0 or int(el0[1]) < 4 or output.count(b"GLENDA:KHI EL0 mode=") != 1:
             raise RuntimeError("incomplete EL0 actions or unretired root")
         before = expected.index(label + b"task A blocked")
-        expected[before:before] = [el0[0], label + b"EL0 mach_timebase_info_trap resumed exited"]
+        expected[before:before] = [el0[0], label + b"EL0 mach_timebase_info_trap activity_id=1,3 resumed exited"]
     elif b"GLENDA:KHI EL0 " in output:
         raise RuntimeError("unexpected hosted user thread")
     if mode == "XnuHosted":
@@ -615,7 +616,7 @@ def main():
                         raise RuntimeError("unexpected resource probe count")
                     if len(re.findall(rb"GLENDA:KHI external stop=0523 move=0524 source=0 target=1 denied=2 AP=[1-9]\d* quiescent=1", data)) != int(move):
                         raise RuntimeError("unexpected user handoff count")
-                    if data.count(b"GLENDA:KHI work kick=2 again=1 status=1 stale=2 action=2,3") != int(workload==MACH and boot=="xnu-hosted"):
+                    if data.count(b"GLENDA:KHI work kick=4 again=3 status=3 stale=4 action=2,2,2,3") != int(workload==MACH and boot=="xnu-hosted"):
                         raise RuntimeError("unexpected fault race count")
                     if data.count(b"GLENDA:KHI EL0 A=taken B=exit roots=2 cross_fault=denied") != int(move):
                         raise RuntimeError("unexpected secondary thread evidence")
@@ -623,7 +624,7 @@ def main():
                     want_calls=0
                     if workload==MACH and boot=="xnu-hosted":
                         decisions=int(re.search(rb"ext=520 decisions=(\d+)",data)[1])
-                        want_calls=12+2*decisions+4*int(move)
+                        want_calls=24+2*decisions+4*int(move)
                     if policy_calls != [str(want_calls).encode()]:
                         raise RuntimeError("execution request count disagrees with physical decisions")
                     stw=b"GLENDA:VM1 STW roots=1 reachable=2 reclaimed=1 completed_during_stw=1 released=2 stale=1"

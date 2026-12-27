@@ -138,10 +138,25 @@ glenda_khi_app:
     mov x19, x0
     mov x16, #-89
     svc #0x80
-    ldr x1, [x19]
+    cbnz x0, 1f
+    mov x1, #2
+    sub x2, x19, #8
+    mov x16, #-43
+    svc #0x80
+    cbnz x0, 1f
+    ldur x1, [x19, #-8]
+    cmp x1, #1
+    b.ne 1f
+    sub x2, x19, #16
+    mov x16, #-43
+    svc #0x80
+    cbnz x0, 1f
+    ldur x1, [x19, #-16]
+    cmp x1, #3
+    b.ne 1f
     mov x16, #0
     svc #0x80
-    brk #0
+1:  brk #0
 .globl glenda_khi_app_end
 .hidden glenda_khi_app_end
 glenda_khi_app_end:

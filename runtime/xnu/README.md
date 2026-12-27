@@ -79,7 +79,7 @@ python3 -B tests/virtualization/khi/check.py "$out" \
 * 两任务各自通过适配的上游 `task_terminate_internal`、`thread_terminate_internal` 和 `act_abort` 退出。核验重复终止的错误码后切回引导线程，由 `thread_terminate_queue_invoke` 同步汇总计数，检查任务与线程的终止队列后回收。仅支持当前单线程、无外部端口持有者的私有任务。未运行异步回收守护线程、BSD 退出和崩溃报告流程。
 * `machine.c` 使用上游 DualQ 选择、入队、等待、唤醒与 AST 判定。`carrier_switch_context` 和 `carrier_call_continuation` 将物理栈切换改为显式续执行，保存逻辑 SP、TLS、活跃寄存器与下一入口。A 阻塞后占满全部 32 个控制请求，再经独立队列两次读取同一扇区，核对两个缓冲区与完成中断。控制环在两次读取期间不得提前完成，排空并确认中断后由 B 唤醒 A。B 的时间片由 KHI Timer 到期事件结束，经过 DualQ 的 AST_PREEMPT 判定后重新排队。任务选择本身不占 KHI 命令槽。
 * `pmap.h` 使用上游 ARM64 页表几何和 `pmap_pte` 遍历。两任务共用 4 KiB 粒度的逻辑 TLS 和栈地址，各自拥有不同后备页。解析首先检查 VM map 的写权限，再核对逻辑页号范围。保护页不可解析。退出撤销 PTE 和 VM 表项。此逻辑地址空间不提供内部内核线程之间的硬件隔离。
-* `svc.h` 和 `trap.h` 在托管模式与 Glenda 外部线程联调。专用 EL0 程序位于独立用户根，借用 A 的两个已清空用户页，实际执行两次 SVC。X16=-89 由上游 `mach_timebase_info_trap` 回写用户栈。受信入口复核 SP、PC、原 workSeq、返回值和写入数据。监督者完成 action 2 和 action 3，撤销映射后才重建 A 的内部续执行记录。仅验证此受控 EL0 工具，没有 Darwin 装载器、任意外部用户线程或 BSD 调用。
+* `svc.h` 和 `trap.h` 在托管模式与 Glenda 外部线程联调。专用 EL0 程序位于独立用户根，借用 A 的两个已清空用户页，实际执行四次 SVC。X16=-89 由上游 `mach_timebase_info_trap` 回写用户栈。随后两次 X16=-43 经过 [mach_generate_activity_id](../../tests/virtualization/khi/activity.md) 分配连续编号。受信入口复核 SP、PC、原 workSeq、返回值和写入数据。监督者完成三次 action 2 和一次 action 3，撤销映射后才重建 A 的内部续执行记录。仅验证此受控 EL0 工具，没有 Darwin 装载器、任意外部用户线程或 BSD 调用。
 * `admission.h` 对每次任务切换检查保存区、实际常驻栈范围、逻辑任务 SP、TLS 与线程身份。对两个任务的状态副本分别注入越界和错位 SP、错误 TLS、保留 x18、标记 PC、FPCR、向量和不支持的调用号，要求拒绝。标记 PC 用于验证地址不匹配时拒绝，未执行真实密钥签名或认证。`tools/xnu/audit.py` 检查最终反汇编，测试中的 TPIDRRO、真实抢占掩码、PAC/AUT 和未批准的 FP/SIMD 等禁止指令仅编译和反汇编。载荷使用 64 KiB 常驻栈。此检查不构成任意输入二进制的安全证明。
 
 ## CHIMERA §5.3 现场记录

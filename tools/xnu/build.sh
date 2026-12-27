@@ -96,7 +96,7 @@ modules=("$work/priority_queue.bc")
 files=(
     "$root/runtime/xnu/"{machine,wait,clock_arm,vm,ipc}.c
     "$work/"{khi_task_ref,khi_ledger,khi_startup,khi_task,khi_thread_act,khi_compact_id,khi_ipc_space,khi_ipc_init,khi_ipc_entry,khi_ipc_tt,khi_ipc_policy}.c
-    osfmk/kern/ipc_kobject.c osfmk/ipc/{ipc_port,ipc_mqueue,ipc_object}.c
+    osfmk/kern/ipc_kobject.c osfmk/ipc/{ipc_port,ipc_mqueue,ipc_object,ipc_voucher}.c
     "$work/"{vm_map_store,vm_entry_lock}.c
     osfmk/vm/{vm_init,vm_resident,vm_map,vm_object,vm_fault}.c
     "$work/"{pcb,processor}.c
@@ -149,7 +149,7 @@ opt -passes='internalize,globaldce' -internalize-public-api-list=kernel_bootstra
 llvm-nm --undefined-only --just-symbol-name bootstrap.bc | LC_ALL=C sort -u > "$out/mach.bootstrap-externs"
 opt -passes='internalize,globaldce' -internalize-public-api-list=glenda_xnu_step,glenda_xnu_boot,glenda_xnu_user_fault \
     selected.ll -S -o reachable.ll
-for name in thread_zone_startup carrier_thread_zone_wire task_reference_grp thread_init ledger_template_finalize ledger_key_lookup ledger_instantiate ledger_reference ledger_dereference saved_state_to_thread_state64 thread_state64_to_saved_state \
+for name in mach_init_activity_id mach_generate_activity_id thread_zone_startup carrier_thread_zone_wire task_reference_grp thread_init ledger_template_finalize ledger_key_lookup ledger_instantiate ledger_reference ledger_dereference saved_state_to_thread_state64 thread_state64_to_saved_state \
         carrier_private_right mach_port_type mach_port_get_refs mach_port_mod_refs ipc_right_delta \
         ipc_task_init ipc_thread_init ipc_kobject_alloc_port ipc_port_alloc_special \
         ipc_mqueue_init ipc_kobject_register_startup kernel_bootstrap ipc_init ipc_space_create ipc_space_terminate ipc_entry_claim \

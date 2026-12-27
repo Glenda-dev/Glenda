@@ -32,7 +32,8 @@ s = span(s, "#if CONFIG_ATM", "\tkernel_startup_initialize_upto(STARTUP_SUB_OSLO
 s = span(s, "#if CONFIG_UBSAN_MINIMAL", "\tkernel_startup_initialize_upto(STARTUP_SUB_MACH_IPC)", "")
 s = span(s, "\t/*", '\tkernel_bootstrap_log("thread_machine_init_template")', "")
 s = span(s, "\t/*", '\tkernel_bootstrap_log("task_init")', "")
-s = s[:s.index('\tkernel_bootstrap_log("restartable_init")')] + '''
+activity = boot[boot.index('\tkernel_bootstrap_log("mach_init_activity_id")'):boot.index('\t/* initialize host_statistics')]
+s = s[:s.index('\tkernel_bootstrap_log("restartable_init")')] + activity + '''
 	extern void carrier_start_scheduling(void);
 	carrier_start_scheduling();
 }'''

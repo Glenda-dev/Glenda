@@ -126,6 +126,10 @@ static void resume_task(void *parameter, wait_result_t result) {
     failure = 2;
     return;
   }
+  if (!activity_probe(&t->context.ss.ss_64, &frame[1])) {
+    failure = 0x56;
+    return;
+  }
   t->context.ss.ss_64.x[16] = (uint64_t)-89;
   t->context.ss.ss_64.x[0] = t->context.ss.ss_64.sp + 8;
   if (machine_trap(&t->context.ss.ss_64) != KERN_SUCCESS || !frame[1] ||

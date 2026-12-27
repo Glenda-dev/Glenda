@@ -586,7 +586,7 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
     case 1:
 #if defined(KHI_COMMON_RX) && defined(KHI_HOSTED)
       if (svc_complete)
-        return console(frame, LABEL "EL0 mach_timebase_info_trap resumed exited\n" LABEL
+        return console(frame, LABEL "EL0 mach_timebase_info_trap activity_id=1,3 resumed exited\n" LABEL
                        "task A blocked\n" LABEL
                        "A task holds=2 thread stops=1 APC pending\n");
 #endif
@@ -612,6 +612,7 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
 #endif
                      LABEL "ARM_THREAD_STATE64 bank cleared restored A=1 B=2\n" LABEL
                      "IPC dead names A B private refs=2 underflow denied stale cleared\n" LABEL
+                     "Mach activity traps=4 count=0,17 refused target=denied address=denied\n" LABEL
                      "task zone live=1,2,3,2,1 ledgers=2 released=2\n" LABEL
                      "task B resumed exited\n" LABEL
                      "task_terminate_internal abort APC reaped A B\n");
@@ -726,7 +727,7 @@ uint64_t hosted_entry(uint64_t *frame, uintptr_t ram, uint64_t bytes) {
     return (uint64_t)(int64_t)direct(frame, KHI_YIELD, 0, 0, 0, 0);
 #else
     return (uint64_t)(int64_t)console(
-        frame, LABEL "EL0 mach_timebase_info_trap resumed exited\n");
+        frame, LABEL "EL0 mach_timebase_info_trap activity_id=1,3 resumed exited\n");
 #endif
   }
 #endif
