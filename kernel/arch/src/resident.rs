@@ -265,6 +265,11 @@ fn publish(
     approved_file: Option<glenda_module::assembly::fabric::FilePermit>,
     executor: Option<remote::Remote>,
 ) -> Result<&'static Host, &'static str> {
+    // All mappings in this permanent service root have been installed.
+    #[cfg(target_arch = "loongarch64")]
+    if crate::hardware::inventory().sleep.bytes == 1 {
+        crate::hardware::register_power_root(tables.root);
+    }
     machine::activate(tables.root, tables.low);
     let pages = Pages::new(entries[2], control(2), control(2) + STRIDE - PAGE);
     let vm = Vm::new(tables, layout, pages)?;

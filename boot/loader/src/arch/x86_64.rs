@@ -103,6 +103,7 @@ pub fn platform<'a>(
             fw_cfg: tables.qemu.then_some(0x510),
             hardware: glenda_boot_options::hardware::Inventory {
                 console,
+                pm1a_port: tables.pm1a_port,
                 devices,
                 rng_msix,
                 cmos: tables.qemu,

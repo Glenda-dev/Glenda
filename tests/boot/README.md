@@ -74,3 +74,33 @@ require both original architectures and reject a missing requested slice.
 Run `python3 -B tests/boot/test_media.py` for synthetic media checks.
 Run `python3 -B tests/boot/media.py` to inspect the prepared debug UEFI
 disk and matching base kernels without starting QEMU.
+
+## ACPI power-off
+
+The loader grants S5 only on two recognized QEMU firmware profiles. It
+checks the FADT, MADT, MCFG and DSDT identities and checksums, the PCI bus
+layout, and the control register's space, width, offset, access size and
+address. The S5 type comes from the Q35 or LoongArch virt board policy.
+This path does not evaluate AML. On other profiles the kernel parks the CPU.
+The grant occupies the boot-private hardware inventory and leaves GBI1
+unchanged. LoongArch requires a retained RW device mapping in the active
+host root.
+
+With the offline toolchain and firmware installed, build the shared disk
+and record the console and QMP shutdown events in separate directories.
+
+```sh
+glenda --offline media x86_64-uefi-release loongarch64-uefi-release riscv64-uefi-release aarch64-uefi-release
+image=target/image/glenda-uefi/release/universal/glenda.img
+work=$(mktemp -d)
+for arch in x86_64 loongarch64
+do
+    python3 -B tests/boot/power.py --arch "$arch" --image "$image" --report "$work/$arch"
+    python3 -B tests/boot/power.py --arch "$arch" --image "$image" --report "$work/$arch-unknown" --unknown
+done
+```
+
+Both cases must print `GLENDA:PASS`. The normal case requires a QMP
+`guest-shutdown` event. The second case overrides the OEM table ID,
+requires an empty power grant and checks that QEMU stays alive until the
+test sends a host `quit` command.

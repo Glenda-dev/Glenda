@@ -386,10 +386,6 @@ impl<'a> Record<'a> {
         if uart.kind != glenda_boot_options::hardware::PORT_16550 {
             record.add(Region::new(uart.address & !(PAGE - 1), UART, PAGE, MMIO, RW))?;
         }
-        if platform.isa == Isa::Loongarch64 && platform.fw_cfg.is_some() {
-            // The LS7A shutdown register is not a portable ACPI S5 binding.
-            record.add(Region::new(0x100e0000, IMAGE + 0x71f00000, PAGE, MMIO, RW))?;
-        }
         crate::resources::map(platform.hardware, platform.pa_bits, hardware, platform.nonce,
             |region|record.add(region))?;
         if let Some(gic) = &platform.gic {

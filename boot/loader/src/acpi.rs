@@ -10,6 +10,7 @@ pub struct Ecam {
 use crate::{Result, amd64, platform::Isa};
 use arrayvec::ArrayVec;
 use glenda_boot_options::hardware::{Console, PORT_16550, UART_16550};
+use glenda_boot_options::hardware::{Q35_PM1A, Region, VIRT_SLEEP};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Source {
@@ -27,6 +28,8 @@ pub struct Tables {
     pub console: Console,
     pub source: Source,
     pub qemu: bool,
+    pub pm1a_port: u16,
+    pub sleep: Region,
     pub pm1a: Option<(u8, u64)>,
 }
 
@@ -246,6 +249,67 @@ fn control(b: &[u8]) -> Result<Option<(u8, u64)>> {
     Ok((old != 0).then_some((1, old)))
 }
 
+// Board policy, not a general AML interpreter. Only the QEMU BXPC board
+// profiles below have a known S5 encoding. Match each firmware producer,
+// bus layout and full control GAS before retaining any write authority.
+fn bxpc(t: &[u8]) -> bool {
+    &t[10..24] == b"BOCHS BXPC    "
+        && dword(t, 24) == 1
+        && &t[28..32] == b"BXPC"
+        && dword(t, 32) == 1
+}
+
+fn board_power(isa: Isa, f: &[u8], ecam: &[Ecam]) -> Option<(u16, Region)> {
+    let [bus] = ecam else { return None };
+    if bus.segment != 0 || bus.first != 0 || !bxpc(f) {
+        return None;
+    }
+    let gas = |offset: usize, space: u8, bytes: u8, expected: u64| {
+        f[offset..offset + 3] == [space, bytes * 8, 0]
+            && (f[offset + 3] == 0 || f[offset + 3] == bytes)
+            && qword(f, offset + 4) == expected
+    };
+    match isa {
+        Isa::X86_64
+            if f[8] == 3
+                && f.len() == 244
+                && bus.last == 255
+                && dword(f, 112) & (1 << 20) == 0
+                && f[88..92] == [4, 2, 0, 4]
+                && dword(f, 56) == 0x600
+                && dword(f, 64) == u32::from(Q35_PM1A)
+                && dword(f, 68) == 0
+                && dword(f, 76) == 0x608
+                && gas(172, 1, 2, u64::from(Q35_PM1A))
+                && f[184..196] == [0; 12] =>
+        {
+            Some((qword(f, 176) as u16, Region::default()))
+        }
+        Isa::Loongarch64
+            if f[8] == 5
+                && f.len() == 268
+                && bus.last == 127
+                && bus.base == 0x2000_0000
+                && dword(f, 112) & (1 << 20) != 0
+                && f[64..72] == [0; 8]
+                && f[89] == 0
+                && f[172..196] == [0; 24]
+                && gas(244, 0, 1, VIRT_SLEEP)
+                && gas(256, 0, 1, VIRT_SLEEP + 1) =>
+        {
+            Some((
+                0,
+                Region {
+                    pa: qword(f, 248),
+                    bytes: 1,
+                    va: 0,
+                },
+            ))
+        }
+        _ => None,
+    }
+}
+
 /// Every full table is fetched through the same bounded mapping as its header.
 /// Retain only copied values and the original checked RSDP.
 pub fn parse<'a>(
@@ -260,7 +324,7 @@ pub fn parse<'a>(
     let limit = 1u64 << bits;
     let root = read(address, 36)?;
     amd64::check_rsdp(root)?;
-    let mut ranges = ArrayVec::<(u64, u64), 258>::new();
+    let mut ranges = ArrayVec::<(u64, u64), 259>::new();
     ranges.push((address, address.checked_add(36).ok_or("RSDP overflow")?));
     let mut table = |addr: u64| -> Result<&'a [u8]> {
         let hdr = read(addr, 36)?;
@@ -311,6 +375,20 @@ pub fn parse<'a>(
         .map(|b| windows(b, limit))
         .transpose()?
         .unwrap_or_default();
+    let (pm1a_port, sleep) = fadt
+        .and_then(|f| {
+            if !bxpc(madt) || !bxpc(mcfg?) {
+                return None;
+            }
+            let power = board_power(isa, f, &ecam)?;
+            let address = qword(f, 140);
+            if address == 0 || u64::from(dword(f, 40)) != address {
+                return None;
+            }
+            let dsdt = table(address).ok()?;
+            (&dsdt[..4] == b"DSDT" && bxpc(dsdt)).then_some(power)
+        })
+        .unwrap_or_default();
     if ecam.iter().any(|e| {
         ranges
             .iter()
@@ -354,6 +432,11 @@ pub fn parse<'a>(
                 .iter()
                 .any(|&(lo, hi)| a / 4096 < hi.div_ceil(4096) && lo / 4096 <= a / 4096)
     };
+    if sleep.bytes != 0
+        && (sleep.pa >= limit || overlaps(sleep.pa) || sleep.pa / 4096 == console.address / 4096)
+    {
+        return Err("conflicting GED control page");
+    }
     if local_apic.is_some_and(overlaps)
         || console.kind != PORT_16550
             && (console.address >= limit
@@ -371,6 +454,8 @@ pub fn parse<'a>(
             console,
             source,
             qemu,
+            pm1a_port,
+            sleep,
             pm1a,
         },
     ))

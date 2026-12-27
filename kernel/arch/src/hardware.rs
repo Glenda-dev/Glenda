@@ -30,6 +30,9 @@ pub fn initialize(boot: &BootInfo<'_>, base: u64, bytes: u64) -> Result<()> {
     if (inv.rng_msix.is_some() || inv.cmos) && boot.machine() != 62 {
         return Err("wrong architecture for PC resources");
     }
+    if inv.pm1a_port != 0 && boot.machine() != 62 || inv.sleep.bytes != 0 && boot.machine() != 258 {
+        return Err("wrong architecture for ACPI sleep register");
+    }
     let c = inv.console;
     if c.kind == PORT_16550 {
         if boot.machine() != 62 {
@@ -95,6 +98,46 @@ pub fn initialize(boot: &BootInfo<'_>, base: u64, bytes: u64) -> Result<()> {
     Ok(())
 }
 
+// PGDH is common to all PLV3 tasks in a given host. Private temporary
+// hosts do not inherit the GED page. Only register permanent roots after
+// installing all the authorized MMIO mappings for that host.
+#[cfg(target_arch = "loongarch64")]
+static POWER_ROOTS: [core::sync::atomic::AtomicU64; 3] =
+    [const { core::sync::atomic::AtomicU64::new(0) }; 3];
+
+#[cfg(target_arch = "loongarch64")]
+pub fn register_power_root(root: u64) {
+    use core::sync::atomic::Ordering;
+    if root == 0 || inventory().sleep.bytes == 0 {
+        return;
+    }
+    for slot in &POWER_ROOTS {
+        match slot.compare_exchange(0, root, Ordering::Release, Ordering::Relaxed) {
+            Ok(_) => return,
+            Err(old) if old == root => return,
+            _ => (),
+        }
+    }
+    // No slot means no authorization for the new root.
+}
+
+// Shutdown may run on an error path before firmware validation completes.
+#[cfg(any(target_arch = "loongarch64", target_arch = "x86_64"))]
+pub fn power() -> Option<&'static Inventory> {
+    #[cfg(target_arch = "loongarch64")]
+    {
+        let root = crate::machine::root();
+        if root == 0
+            || !POWER_ROOTS
+                .iter()
+                .any(|s| s.load(core::sync::atomic::Ordering::Acquire) == root)
+        {
+            return None;
+        }
+    }
+    HARDWARE.get().map(|hw| &hw.inventory)
+}
+
 pub fn inventory() -> &'static Inventory {
     &HARDWARE.get().expect("hardware before discovery").inventory
 }
@@ -124,7 +167,7 @@ pub fn resident_region(m: Memory, embedded: bool) -> bool {
         return true;
     }
     #[cfg(target_arch = "loongarch64")]
-    if m.va == crate::platform::BASE + 0x71f0_0000 {
+    if inventory().sleep.bytes == 1 && m.va == (inventory().sleep.va & !(PAGE - 1)) {
         return true;
     }
     !embedded
@@ -148,6 +191,10 @@ pub fn block(queue: u64, control: u64, arg: u64, generation: u64) -> [u64; 19] {
 
 pub fn report(boot: &BootInfo<'_>) {
     let hw = inventory();
+    crate::platform::detail(format_args!(
+        "GLENDA:POWER pm1a={:#x} sleep_pa={:#x} sleep_va={:#x}",
+        hw.pm1a_port, hw.sleep.pa, hw.sleep.va
+    ));
     let (kind, base) = (hw.console.kind, hw.console.address);
     let (chip, bus) = match kind {
         glenda_boot_options::hardware::PL011 => ("PL011", "MMIO"),

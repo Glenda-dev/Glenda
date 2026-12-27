@@ -153,9 +153,12 @@ pub fn invoke(entry: u64, number: u64, h: u64, m: u64, args: [u64; 4]) -> Reply 
     Reply(s, a, b)
 }
 pub fn shutdown() -> ! {
-    // SAFETY: QEMU virt GED S5 request, in the host root.
-    unsafe {
-        ((crate::platform::BASE + 0x71f0_001c) as *mut u8).write_volatile(0x34);
+    if let Some(hw) = crate::hardware::power()
+        && hw.sleep.bytes == 1
+    {
+        // SAFETY: The QEMU virt GED grants this one RW byte. Reduced
+        // hardware S5 is type five in bits 4:2 with SLP_EN in bit 5.
+        unsafe { (hw.sleep.va as *mut u8).write_volatile((5 << 2) | (1 << 5)) }
     }
     park()
 }

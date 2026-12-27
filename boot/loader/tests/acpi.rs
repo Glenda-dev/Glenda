@@ -180,3 +180,81 @@ fn extended_control_and_processor_consistency() {
     table(&mut b, 0x6000, b"FACP", 244);
     assert!(decode(&b, false).is_err());
 }
+
+fn profile(la: bool) -> Vec<u8> {
+    let mut b = fixture(la);
+    table(&mut b, 0x6800, b"DSDT", 48);
+    put(&mut b, 0x6000 + 40, 0x6800);
+    put(&mut b, 0x6000 + 140, 0x6800);
+    if la {
+        put(&mut b, 0x402c, 0x2000_0000);
+        b[0x4037] = 127;
+        put(&mut b, 0x6040, 0);
+        b[0x6008] = 5;
+        put(&mut b, 0x6000 + 112, 1 << 20);
+        b[0x6000 + 245] = 8;
+        b[0x6000 + 257] = 8;
+        put(&mut b, 0x6000 + 248, 0x100e001c);
+        put(&mut b, 0x6000 + 260, 0x100e001d);
+        table(&mut b, 0x6000, b"FACP", 268)
+    } else {
+        b[0x6008] = 3;
+        put(&mut b, 0x6000 + 56, 0x600);
+        put(&mut b, 0x6000 + 76, 0x608);
+        b[0x6000 + 88..0x6000 + 92].copy_from_slice(&[4, 2, 0, 4]);
+        b[0x6000 + 172..0x6000 + 176].copy_from_slice(&[1, 16, 0, 0]);
+        put(&mut b, 0x6000 + 176, 0x604);
+        table(&mut b, 0x6000, b"FACP", 244)
+    }
+    for base in [0x3000, 0x4000, 0x6000, 0x6800] {
+        b[base + 16..base + 24].copy_from_slice(b"BXPC    ");
+        put(&mut b, base + 24, 1);
+        b[base + 28..base + 32].copy_from_slice(b"BXPC");
+        put(&mut b, base + 32, 1);
+        fix(&mut b, base);
+    }
+    b
+}
+fn fix(b: &mut [u8], base: usize) {
+    let n = u32::from_le_bytes(b[base + 4..base + 8].try_into().unwrap()) as usize;
+    sum(&mut b[base..base + n], 9);
+}
+#[test]
+fn only_matching_bxpc_board_and_control_gas_can_power_off() {
+    for la in [false, true] {
+        let b = profile(la);
+        let t = decode(&b, la).unwrap();
+        assert_eq!(t.pm1a_port, if la { 0 } else { 0x604 });
+        assert_eq!(t.sleep.pa, if la { 0x100e001c } else { 0 });
+        assert_eq!(t.sleep.bytes, u64::from(la));
+        let denied = |b: &[u8]| {
+            if let Ok(t) = decode(b, la) {
+                assert_eq!(t.pm1a_port, 0);
+                assert_eq!(t.sleep, Default::default());
+            }
+        };
+        denied(&fixture(la));
+        for base in [0x3000, 0x4000, 0x6000, 0x6800] {
+            let mut c = b.clone();
+            c[base + 20] ^= 1;
+            fix(&mut c, base);
+            denied(&c);
+        }
+        let mut c = b.clone();
+        c[0x6824..0x6828].copy_from_slice(b"_S5_");
+        denied(&c);
+        let offsets: &[usize] = if la {
+            &[8, 40, 114, 140, 244, 245, 246, 247, 248, 255, 256, 260]
+        } else {
+            &[
+                8, 40, 56, 68, 76, 89, 114, 140, 172, 173, 174, 175, 176, 183, 184,
+            ]
+        };
+        for offset in offsets {
+            let mut c = b.clone();
+            c[0x6000 + offset] ^= if *offset == 114 { 16 } else { 4 };
+            fix(&mut c, 0x6000);
+            denied(&c);
+        }
+    }
+}

@@ -66,6 +66,7 @@ pub(crate) fn map(
         Ok(())
     };
     translate(&mut inventory.rtc)?;
+    translate(&mut inventory.sleep)?;
     if let Some(p) = &mut inventory.plic {
         translate(&mut p.priority)?;
         translate(&mut p.enable)?;

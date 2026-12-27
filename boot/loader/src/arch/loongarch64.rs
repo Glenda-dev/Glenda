@@ -164,6 +164,7 @@ pub fn platform<'a>(
             fw_cfg: tables.qemu.then_some(0x1e02_0000),
             hardware: glenda_boot_options::hardware::Inventory {
                 console,
+                sleep: tables.sleep,
                 devices: crate::uefi::pci::discover(services, &tables.ecam, allowed, image)?,
                 ..Default::default()
             },

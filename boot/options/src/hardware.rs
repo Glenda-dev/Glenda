@@ -12,6 +12,10 @@ pub const PORT_16550: u8 = 3;
 pub const PL031: u8 = 1;
 pub const GOLDFISH: u8 = 2;
 pub const LS7A: u8 = 3;
+// Only these two board profiles have fixed S5 encodings. These constants
+// constrain the firmware-supplied register, never supply a missing grant.
+pub const Q35_PM1A: u16 = 0x604;
+pub const VIRT_SLEEP: u64 = 0x100e_001c;
 pub const IDS: [u16; 3] = [2, 1, 4];
 pub const APERTURE: u64 = 0xffff_ffff_e1d0_0000;
 pub const LIMIT: u64 = APERTURE + (1 << 20);
@@ -68,6 +72,8 @@ pub struct RngMsix {
 
 #[derive(Debug, Default, Copy, Clone, PartialEq, Eq)]
 pub struct Inventory {
+    pub pm1a_port: u16,
+    pub sleep: Region,
     pub rng_msix: Option<RngMsix>,
     pub cmos: bool,
     pub epoch_ns: u64,
@@ -190,6 +196,7 @@ impl Console {
 impl Inventory {
     pub fn regions(&self) -> impl Iterator<Item = Region> + '_ {
         core::iter::once(self.rtc)
+            .chain(core::iter::once(self.sleep))
             .chain(
                 self.plic
                     .iter()
@@ -206,6 +213,28 @@ impl Inventory {
 
     pub fn check(&self) -> Result<()> {
         self.console.check()?;
+        if self.sleep != Region::default() {
+            if self.pm1a_port != 0 || self.sleep.pa != VIRT_SLEEP || self.sleep.bytes != 1 {
+                return Err("invalid GED sleep register");
+            }
+            self.sleep.check(1, 1)?;
+            if self.regions().any(|r| {
+                r != self.sleep && {
+                    let page = self.sleep.pa & !(PAGE as u64 - 1);
+                    r.pa < page + PAGE as u64 && page < r.pa.saturating_add(r.bytes)
+                }
+            }) {
+                return Err("shared GED sleep page");
+            }
+        }
+        if self.pm1a_port != 0
+            && (self.pm1a_port != Q35_PM1A
+                || self.console.kind == PORT_16550
+                    && self.console.address <= u64::from(self.pm1a_port) + 1
+                    && u64::from(self.pm1a_port) < self.console.address + 8)
+        {
+            return Err("invalid PM1a control port");
+        }
         if let Some(p) = self.plic {
             if !(1..=1023).contains(&p.ndev)
                 || p.priority.bytes != 4096
@@ -334,6 +363,10 @@ impl Inventory {
                 put(v)
             }
         }
+        put(u64::from(self.pm1a_port));
+        for v in [self.sleep.pa, self.sleep.va, self.sleep.bytes] {
+            put(v);
+        }
         Ok(())
     }
 
@@ -436,6 +469,12 @@ impl Inventory {
         if x != RngMsix::default() {
             inv.rng_msix = Some(x)
         }
+        inv.pm1a_port = u16::try_from(get()).map_err(|_| "PM1a port overflow")?;
+        inv.sleep = Region {
+            pa: get(),
+            va: get(),
+            bytes: get(),
+        };
         if words.any(|v| v != [0; 8]) {
             return Err("GHW1 reserved tail");
         }
@@ -565,4 +604,40 @@ mod tests {
         }
         assert!(inv.devices[0].unwrap().grant(0, 3).is_err());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn power_grants_are_exclusive_and_boot_bound() {
+    let mut h = Inventory {
+        console: Console {
+            kind: PORT_16550,
+            width: 1,
+            shift: 0,
+            address: 0x3f8,
+        },
+        pm1a_port: Q35_PM1A,
+        ..Default::default()
+    };
+    let mut page = [0; PAGE];
+    h.encode(7, &mut page).unwrap();
+    assert_eq!(Inventory::decode(7, &page), Ok(h));
+    h.pm1a_port ^= 2;
+    assert!(h.check().is_err());
+    h.pm1a_port = Q35_PM1A;
+    h.sleep = Region {
+        pa: VIRT_SLEEP,
+        va: APERTURE + 0x1c,
+        bytes: 1,
+    };
+    assert!(h.check().is_err());
+    h.pm1a_port = 0;
+    h.encode(8, &mut page).unwrap();
+    assert_eq!(Inventory::decode(8, &page), Ok(h));
+    assert!(Inventory::decode(7, &page).is_err());
+    h.sleep.va += 1;
+    assert!(h.check().is_err());
+    h.sleep.va -= 1;
+    h.sleep.bytes = 2;
+    assert!(h.check().is_err());
 }

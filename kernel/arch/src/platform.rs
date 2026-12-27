@@ -207,6 +207,8 @@ extern "C" fn glenda_boot(va: u64, bytes: u64, magic: u64, hwid: u64, sp: u64) -
     if boot.first_pc() != BASE + 0x100 || boot.mode() != 1 || !machine::verify(&boot) {
         fail("platform mismatch");
     }
+    #[cfg(target_arch = "loongarch64")]
+    crate::hardware::register_power_root(machine::root());
     read_options(&boot, va, bytes).unwrap_or_else(|e| fail(e));
     let arch = match machine::MACHINE {
         62 => "AMD64",
@@ -252,7 +254,10 @@ extern "C" fn glenda_boot(va: u64, bytes: u64, magic: u64, hwid: u64, sp: u64) -
     crate::user::prepare(boot, &mut tables).unwrap_or_else(|e| fail(e));
     crate::smp::prepare(boot, &mut tables).unwrap_or_else(|e| fail(e));
     #[cfg(target_arch = "loongarch64")]
-    machine::install_refill(&boot);
+    {
+        machine::install_refill(&boot);
+        crate::hardware::register_power_root(tables.root);
+    }
     machine::activate(tables.root, tables.low);
     if machine::root() != tables.root {
         fail("new translation root");

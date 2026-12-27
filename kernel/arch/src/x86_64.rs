@@ -173,8 +173,12 @@ pub fn invoke(entry: u64, number: u64, h: u64, m: u64, args: [u64; 4]) -> Reply 
     Reply(status, v0, v1)
 }
 pub fn shutdown() -> ! {
-    // SAFETY: Q35 ACPI PM1a S5 power-off register.
-    unsafe { asm!("out dx,ax",in("dx")0x604u16,in("ax")0x2000u16) }
+    if let Some(hw) = crate::hardware::power()
+        && hw.pm1a_port != 0
+    {
+        // SAFETY: Firmware approved the Q35 PM1a word. S5 uses type zero.
+        unsafe { asm!("out dx,ax", in("dx") hw.pm1a_port, in("ax") 1u16 << 13) }
+    }
     park()
 }
 pub fn park() -> ! {
