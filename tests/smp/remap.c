@@ -53,8 +53,15 @@ int main(void) {
             other[0] = other[page_size / sizeof(uint32_t)] = 0xfeed0000u | g;
             pages(code);
         }
+#if defined(__riscv) && __riscv_xlen == 64
+        code[0] = 0x00000513u | (g << 20); // addi a0, zero, g
+        code[1] = 0x00008067u;              // jalr zero, ra, 0
+#elif defined(__aarch64__)
         code[0] = 0x52800000u | (g << 5); // mov w0, #g
         code[1] = 0xd65f03c0u;            // ret
+#else
+#error Unsupported remap instruction set
+#endif
         code[page_size / sizeof(uint32_t)] = 0xabc00000u | g;
         if (mprotect(code, page_size, PROT_READ | PROT_EXEC) ||
             mprotect((char *)code + page_size, page_size, PROT_READ))

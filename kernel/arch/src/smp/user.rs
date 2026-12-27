@@ -63,12 +63,16 @@ fn execute(
     // Same counter and absolute deadline as the dispatch CPU. A late
     // wake programs an immediately due interrupt, never a new quantum.
     machine::arm_timer(grant.deadline)?;
+    #[cfg(target_arch = "riscv64")]
+    super::rv::enter(grant.root);
     let start = machine::ticks();
     // SAFETY: Coordinator owns this thread exclusively until receipt, holds
     // the common root stable and never runs its copy. Only this CPU uses
     // this stack, frame, local timer and FP state.
     let trap = unsafe { tasks::run(&mut job.frame, grant.root) };
     let end = machine::ticks();
+    #[cfg(target_arch = "riscv64")]
+    super::rv::leave(layout.root);
     if machine::root() != layout.root {
         fail("AP returned under user root")
     }
@@ -77,6 +81,8 @@ fn execute(
     machine::retire_boot_irq()?;
     #[cfg(target_arch = "aarch64")]
     super::arm::retire(layout);
+    #[cfg(target_arch = "riscv64")]
+    super::rv::retired()?;
     Ok(Sample { trap, start, end })
 }
 
@@ -106,6 +112,8 @@ pub(super) fn serve(index: usize, layout: &Layout) {
     };
     let lane = &LANES[i];
     let mut cursor = Cursor::default();
+    #[cfg(target_arch = "riscv64")]
+    super::rv::initialize(index, layout).unwrap_or_else(|e| fail(e));
     #[cfg(target_arch = "x86_64")]
     machine::init_user_cpu(index, &layout.boot).unwrap_or_else(|e| fail(e));
     loop {
@@ -123,6 +131,11 @@ pub(super) fn serve(index: usize, layout: &Layout) {
             }
             #[cfg(target_arch = "aarch64")]
             _ => super::arm::idle(),
+            #[cfg(target_arch = "riscv64")]
+            _ => {
+                let wake = machine::ticks() + layout.boot.clock_hz() / 1000;
+                super::rv::idle(wake).unwrap_or_else(|e| fail(e));
+            }
             #[cfg(target_arch = "x86_64")]
             _ => {
                 // A missed publication is observed at the next local tick.

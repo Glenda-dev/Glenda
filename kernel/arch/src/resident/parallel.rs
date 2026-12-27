@@ -191,7 +191,7 @@ impl Group {
 
 /// The temporary service hierarchy normally omits secondary stacks.
 /// Map only each admitted AP stack, never its adjacent startup-local area.
-#[cfg(target_arch = "x86_64")]
+#[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
 pub(super) fn map_stacks(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<(), &'static str> {
     for cpu in boot.cpus().filter(|c| c.flags == 2).take(PEERS) {
         let base = cpu

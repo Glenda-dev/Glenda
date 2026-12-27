@@ -5,9 +5,11 @@
 mod rendezvous;
 #[cfg(target_arch = "aarch64")]
 mod arm;
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(target_arch = "riscv64")]
+mod rv;
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "riscv64"))]
 mod permit;
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "riscv64"))]
 pub(crate) mod user;
 #[cfg(target_arch = "aarch64")]
 pub(crate) mod hosted;
@@ -175,7 +177,7 @@ pub(crate) extern "C" fn glenda_secondary_main(index: usize, hwid: u64) -> ! {
         arm::initialize(layout, hwid);
     }
     ACK[index].store(QUIESCENT, Ordering::Release);
-    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "riscv64"))]
     user::serve(index, layout);
     machine::park()
 }

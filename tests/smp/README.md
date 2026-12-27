@@ -74,3 +74,32 @@ python3 -B tests/smp/negative.py "$work/live"
 python3 -B tests/smp/remap.py --image "$work/image/glenda.img" --report "$work/remap" > "$work/remap.json"
 python3 -B tests/smp/remap.py --replay "$work/remap" | cmp - "$work/remap.json"
 ```
+
+## RV64 实测
+
+八个静态 musl pthread 执行相同的浮点累加、锁竞争和主动让出。每个线程保存自己的 `tp`，设置 `frm` 并在每轮复查线程指针、TLS 标记和舍入模式。OpenSBI 可以选择不同的启动 hart，调度器使用逻辑 CPU 索引分配任务。每个辅助 hart 独立设置 SBI TIME，在返回时关闭本地计时器并检查陷阱向量、`sscratch` 和中断与浮点状态。
+
+辅助 hart 在执行前安装 Sv39 用户根并执行本地 `sfence.vma` 和 `fence.i`，退出时恢复内核根并再次执行 `sfence.vma`，然后才报告完成。调度核收齐所有完成回执后处理系统调用和页表修改。四核[重映射记录](riscv64-remap.json)覆盖 8 个线程和 8 代同址数据及指令页。每代各线程执行 120000 次采样。辅助 hart 完成 272 次任务，其中 250 次因计时器返回，峰值为 4 核。
+
+[三轮原始摘要](riscv64.json)来自 QEMU TCG 的 `virt,acpi=off` 和 `rv64`。每轮按 1、2、4、8 核串行运行。计时覆盖来宾创建线程到全部 join 完成的过程。结果仅反映这一仿真负载。
+
+| 核数 | 并发峰值 | 中位耗时（秒） | 相对单核 |
+| ---: | ---: | ---: | ---: |
+| 1 | 1 | 1.3188 | 1.00× |
+| 2 | 2 | 1.1422 | 1.15× |
+| 4 | 4 | 0.8845 | 1.49× |
+| 8 | 8 | 0.7834 | 1.68× |
+
+## RV64 复现
+
+准备 `target/alpine/riscv64/base.ext4`、`target/alpine/riscv64/probe-sysroot`、clang、LLD、debugfs 和带 OpenSBI 的 QEMU。保留报告目录中的输入摘要与串口日志用于独立回放。
+
+```sh
+work=$(mktemp -d)
+glenda --offline --config riscv64-alpine image --release --dev-slice --image-dir "$work/image"
+python3 -B tests/smp/run.py --arch riscv64 --image "$work/image/glenda.img" --report "$work/live" --rounds 3 --min-memory-gib 11
+python3 -B tests/smp/run.py --replay "$work/live" | cmp - "$work/live/summary.json"
+python3 -B tests/smp/negative.py "$work/live"
+python3 -B tests/smp/remap.py --arch riscv64 --image "$work/image/glenda.img" --report "$work/remap" > "$work/remap.json"
+python3 -B tests/smp/remap.py --replay "$work/remap" | cmp - "$work/remap.json"
+```

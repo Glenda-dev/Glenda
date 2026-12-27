@@ -1,0 +1,41 @@
+{
+  "inputs": {
+    "arch": "riscv64",
+    "machine": "virt,acpi=off",
+    "cpu": "rv64",
+    "accel": "tcg",
+    "image": "ca3a879b38b22c4b57de672b31caaa8743af0b2ec99e83e15986178b679468e6",
+    "root": "2b31000fd6befc7cfaa8ac25503210be40b283c1180c2fbae230b6c07b63c00a",
+    "app": "4aa305aa3efb4deb044e5b2217567c0999399f9bd32ccb8fef174f2e13a30ed7",
+    "source": "ac3e3c8115bbea09f987ad3cf603a10ef61038557b6f599d1c5467ea448c7108"
+  },
+  "run": {
+    "workers": 8,
+    "generations": 8,
+    "samples": 120000,
+    "batches": 96,
+    "completed": 272,
+    "timers": 250,
+    "peak": 4,
+    "overlap_ns": 658791900,
+    "peer_ns": 2361026400,
+    "join_ns": 93934600,
+    "cpus": 4,
+    "log_sha256": "8230dae778999712b6585181d8a2f29d7c8b99ecc3a6c15f4f70cb4d28faf958",
+    "evidence": [
+      "GLENDA:USER_PEER batch=1 cpu=1 slot=1 tid=1 start=94270792 end=94271933",
+      "GLENDA:USER_GROUP batch=1 width=2 slot=2 tid=2 root=0x9906d000 start=94261237 end=94361769",
+      "GLENDA:USER_PEER batch=8 cpu=1 slot=2 tid=2 start=94981864 end=95081447",
+      "GLENDA:USER_PEER batch=8 cpu=2 slot=4 tid=4 start=94990792 end=95081517",
+      "GLENDA:USER_GROUP batch=8 width=3 slot=3 tid=3 root=0x9906d000 start=94981148 end=95081177",
+      "GLENDA:USER_PEER batch=11 cpu=1 slot=3 tid=3 start=95302191 end=95393803",
+      "GLENDA:USER_PEER batch=11 cpu=2 slot=4 tid=4 start=95302085 end=95393830",
+      "GLENDA:USER_PEER batch=11 cpu=3 slot=5 tid=5 start=95302196 end=95393745",
+      "GLENDA:USER_GROUP batch=11 width=4 slot=2 tid=2 root=0x9906d000 start=95299452 end=95393746",
+      "SMP_REMAP workers=8 generations=8 samples=120000",
+      "GLENDA:USER_SMP batches=96 completed=272 timers=250 peak=4 overlap_ns=658791900 peer_ns=2361026400 join_ns=93934600",
+      "GLENDA:FLUSH status=0",
+      "GLENDA:ENVIRONMENT_REAPED"
+    ]
+  }
+}
