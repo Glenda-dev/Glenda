@@ -13,6 +13,7 @@ pub(super) enum Return {
 }
 
 pub(super) struct Policy {
+    pub(super) sender: [Option<Producer<'static, Work>>; MAX_CPUS],
     pub(super) last: usize,
     pub(super) witness: Witness,
     owners: Owners,
@@ -25,6 +26,7 @@ pub(super) struct Policy {
 impl Policy {
     pub(super) const fn new() -> Self {
         Self {
+            sender: [const { None }; MAX_CPUS],
             last: MAX_CPUS,
             witness: Witness::new(),
             owners: Owners::new(),
@@ -53,11 +55,15 @@ impl Policy {
     }
 
     fn free(&mut self, d: &Domain) -> Check<usize> {
-        for _ in 0..d.count {
-            let cpu = d.ids[self.cursor];
-            self.cursor = (self.cursor + 1) % d.count;
-            if !LANES[cpu].occupied.load(Acquire) {
-                return Ok(cpu);
+        // Prefer an unoccupied CPU. Further permits are queued locally
+        // in round-robin order only after every CPU has work in flight.
+        for occupancy in 0..d.depth {
+            for _ in 0..d.count {
+                let cpu = d.ids[self.cursor];
+                self.cursor = (self.cursor + 1) % d.count;
+                if LANES[cpu].occupied.load(Acquire) == occupancy {
+                    return Ok(cpu);
+                }
             }
         }
         Err("no free execution lane")
@@ -77,6 +83,7 @@ impl Policy {
             return Err("invalid resident execution context");
         }
         let local = if let Some(page) = p
+            && d.local
             && page[325] & (1 << (slot - 1)) != 0
         {
             if [456, 457, 463, 464].iter().any(|&n| page[n] >= 32)
@@ -108,15 +115,21 @@ impl Policy {
         if *remaining == 0 {
             *remaining = d.hz / 100;
         }
-        let grant = self
-            .owners
-            .issue(slot, tid, ctx.root, to, now.saturating_add(*remaining))?;
+        let grant = self.owners.issue(
+            slot,
+            tid,
+            ctx.root,
+            to,
+            now.saturating_add((d.hz / 100) * (d.depth as u64 + 1)),
+        )?;
         LIVE[slot].store(grant.decision, Release);
         self.running |= 1 << (slot - 1);
         LANES[to].submit(
+            self.sender[to].as_mut().ok_or("CPU sender unavailable")?,
             from,
             to,
             Work::Execute(Run {
+                budget: *remaining,
                 grant,
                 frame: ctx.frame,
                 local,
@@ -135,7 +148,13 @@ impl Policy {
         }
         // Ordinary returns retain locality. On explicit scheduling points
         // rotate among eligible idle CPUs, independently of startup order.
-        let target = if p[326] != 0 && p[455] == 0 && p[320] > 1 {
+        let target = if p[396] != 0 {
+            let id = (p[396] - 1) as usize;
+            if !d.cpus().contains(&id) || LANES[id].occupied.load(Acquire) >= d.depth {
+                return Err("unavailable policy CPU");
+            }
+            id
+        } else if p[326] != 0 && p[455] == 0 && p[320] > 1 {
             self.free(d)?
         } else {
             cpu
@@ -162,6 +181,7 @@ impl Policy {
         let mut args = [0; 4];
         let mut elapsed = 0;
         let mut local = 0;
+        let mut expired = false;
         match input {
             Return::Cancelled => return Ok(false),
             Return::Start => op = 1,
@@ -184,6 +204,7 @@ impl Policy {
                 }
                 self.owners.collect(g, g)?;
                 self.release(slot);
+                let redirected = RESELECT[slot].load(Acquire) == g.decision;
                 self.witness.record(cpu, d, span);
                 let mut frames = CONTEXTS.lock();
                 let ctx = &mut frames[slot];
@@ -205,7 +226,9 @@ impl Policy {
                 let mut retry = false;
                 match trap {
                     Trap::Timer => {
-                        if interrupted && self.credit[slot] != 0 {
+                        if redirected {
+                            // A queued grant may have never entered user mode.
+                        } else if interrupted && self.credit[slot] != 0 {
                             retry = true;
                         } else {
                             self.credit[slot] = 0;
@@ -234,7 +257,8 @@ impl Policy {
                         }
                     }
                 }
-                if retry && self.credit[slot] != 0 {
+                expired = self.credit[slot] == 0;
+                if retry && !expired && !redirected {
                     self.issue(cpu, cpu, slot, d, None)?;
                     return Ok(false);
                 }
@@ -246,20 +270,28 @@ impl Policy {
 
         loop {
             let remote = host.remote.lock().is_some();
-            let available = if remote {
-                1
-            } else {
-                d.cpus()
-                    .iter()
-                    .filter(|&&i| !LANES[i].occupied.load(Acquire))
-                    .count()
-            };
+            let mut available = 0;
+            let mut eligible = [0u64; 4];
+            for &i in d.cpus() {
+                let free = if remote {
+                    usize::from(i == cpu)
+                } else {
+                    d.depth - LANES[i].occupied.load(Acquire)
+                };
+                if free != 0 {
+                    eligible[i / 64] |= 1 << (i % 64);
+                    available += free;
+                }
+            }
             host.transfer(false);
             // SAFETY: The ticket lock protects ENV and all nested service
             // stacks. This short borrow ends before entering trusted code.
             unsafe {
                 let page = &mut *(control(ENV) as *mut Record);
                 page[455] = 0;
+                page[392..396].copy_from_slice(&eligible);
+                page[396] = 0;
+                page[397] = u64::from(expired);
                 page[320..328].copy_from_slice(&[
                     available as u64,
                     self.running,
@@ -295,6 +327,7 @@ impl Policy {
                                 .select(&mut host.vm.lock(), &mut frames[slot])?;
                             args = [0; 4];
                             op = if done { 2 } else { 3 };
+                            expired = false;
                             elapsed = 0;
                             local = 0;
                             continue;
@@ -310,7 +343,12 @@ impl Policy {
                     if self.running == 0 {
                         let delta = p[8].saturating_sub(host.nanos()).min(5_000_000);
                         let until = machine::ticks().saturating_add(host.scale.ticks_ceil(delta));
-                        LANES[cpu].submit(cpu, cpu, Work::Poll(until))?;
+                        LANES[cpu].submit(
+                            self.sender[cpu].as_mut().ok_or("CPU sender unavailable")?,
+                            cpu,
+                            cpu,
+                            Work::Poll(until),
+                        )?;
                     }
                 }
                 error => {

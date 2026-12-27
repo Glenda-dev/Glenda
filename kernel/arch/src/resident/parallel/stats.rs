@@ -11,7 +11,8 @@ macro_rules! counters {
     };
 }
 counters!(
-    entries, calls, services, dispatch, timers, waits, user, system, idle, wait, copied
+    high, deferred, entries, calls, services, dispatch, timers, waits, user, system, idle, wait,
+    copied
 );
 
 #[derive(Clone, Copy)]
@@ -153,6 +154,11 @@ pub(super) fn report(host: &Host, d: &Domain) {
         let s = &LANES[cpu].stats;
         copied += s.copied.load(Relaxed);
         waits += s.waits.load(Relaxed);
+        detail(format_args!(
+            "GLENDA:CPU_QUEUE cpu={cpu} high={} deferred={}",
+            s.high.load(Relaxed),
+            s.deferred.load(Relaxed)
+        ));
         let (idle_ipi, user_ipi) = smp::kick_counts(cpu);
         detail(format_args!(
             "GLENDA:CPU_WORK cpu={cpu} entries={} calls={} services={} dispatch={} timers={}",

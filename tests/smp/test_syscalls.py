@@ -34,6 +34,16 @@ class Syscalls(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 guest(record.replace(old, new), 2)
 
+    def test_directed(self):
+        record = ("SMP_SYSCALLS workers=4 rounds=128 visits=512 sum=1280 woken=4 "
+                  "elapsed_ns=500 tids=2,3,4,5 masks=3,3,3,3 affinity=1,256,256,1")
+        self.assertEqual(guest(record, 2, directed=True)["affinity"],
+                         [[0, 1], [1, 0], [1, 0], [0, 1]])
+        for mutated in (record.split(" affinity")[0], record[:-2], record[:-1] + "0",
+                        record.replace("3,3,3,3", "3,3,1,3"), record.replace("256", "512")):
+            with self.assertRaises(RuntimeError):
+                guest(mutated, 2, directed=True)
+
 
 if __name__ == "__main__":
     unittest.main()

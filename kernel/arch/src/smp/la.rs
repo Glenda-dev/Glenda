@@ -38,10 +38,3 @@ pub(super) fn idle(layout: &Layout) -> Result<(), &'static str> {
     machine::wait_until_timer(wake)?;
     retired(layout)
 }
-
-pub(super) fn stop(layout: &Layout) -> Result<(), &'static str> {
-    retired(layout)?;
-    // SAFETY: No permit or pending timer. Mask timer wakeups before parking.
-    unsafe { asm!("csrwr $zero,4", "dbar 0", options(nostack)) }
-    Ok(())
-}

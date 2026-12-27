@@ -45,3 +45,89 @@ func TestCPUSet(t *testing.T) {
 		t.Fatal("duplicate CPU")
 	}
 }
+
+func TestRedirectedAffinity(t *testing.T) {
+	var p page
+	var loan [64]byte
+	var pin runtime.Pinner
+	pin.Pin(&loan)
+	defer pin.Unpin()
+	p[2], p[21] = uint64(uintptr(unsafe.Pointer(&loan[0]))), 1
+	p[320], p[321], p[324], p[392], p[395] = 3, 2, 1, 2, 1<<63
+	a, b := &tasks[1], &tasks[2]
+	oldA, oldB := *a, *b
+	defer func() { *a, *b, ringGate = oldA, oldB, nil }()
+	*a = task{active: true, uid: 7, euid: 7}
+	*b = task{active: true, uid: 7, euid: 8}
+	var proposed cpuSet
+	var redirects int
+	var refused bool
+	ids := [...]uint64{1, 64, 255}
+	ringGate = func(h, op, arg, off, n, d uint64) uint64 {
+		switch {
+		case h == 8 && op == 17:
+			if arg == 42 {
+				return 2
+			}
+			return ^uint64(2)
+		case h == 0 && op == 20 && arg == 12:
+			p[12], p[13] = 3, 256
+			return ids[off]
+		case h == 0 && op == 20 && arg == 15 && off == 2 && n|d == 0:
+			redirects++
+			if refused {
+				return ^uint64(15)
+			}
+			return 0
+		case h == 0 && op == 5 && off == 0:
+			if arg != 1 || n > 32 {
+				return ^uint64(13)
+			}
+			for i := uint64(0); i < n; i++ {
+				p.put(i, byte(proposed[i/8]>>(8*(i%8))))
+			}
+			return 0
+		case h == 0 && op == 4 && arg == 1 && off == 0 && n == 32:
+			return 0
+		default:
+			t.Fatalf("unexpected call (%d, %d, %d, %d, %d, %d)", h, op, arg, off, n, d)
+			return 0
+		}
+	}
+	set := func(n uint64) int64 { return p.setAffinity(a, 42, n, 1) }
+	proposed = cpuSet{1, 0, 0, 1 << 63}
+	if set(1) != -22 || set(0) != -22 || p.setAffinity(a, 42, 32, 0) != -14 ||
+		p.setAffinity(a, 43, 32, 1) != -3 || redirects != 0 {
+		t.Fatal("bad input changed placement")
+	}
+	if set(128) != 0 || redirects != 1 || p.chooseCPU(&b.affinity) != 256 ||
+		p.schedAffinity(42, 32, 1) != 32 || p.word(0) != 0 || p.word(24) != 1<<63 {
+		t.Fatal("sparse affinity", b.affinity)
+	}
+	p[396] = p.chooseCPU(&b.affinity)
+	if p.returnCPU() != 255 || p[455] != 1 {
+		t.Fatal("rseq placement")
+	}
+	p[395] = 0
+	if p.chooseCPU(&b.affinity) != 0 {
+		t.Fatal("full destination selected")
+	}
+	proposed = cpuSet{2, 1, 0, 1 << 63}
+	refused = true
+	if set(1) != -16 || b.affinity[3] != 1<<63 {
+		t.Fatal("failed redirect committed")
+	}
+	refused = false
+	a.euid = 0
+	if set(1) != -1 {
+		t.Fatal("no CAP_SYS_NICE")
+	}
+	a.capBound = 1 << 23
+	if set(1) != 0 || !b.affinity.allows(1) || b.affinity.allows(64) {
+		t.Fatal("short mask")
+	}
+	p[321] = 0
+	if set(32) != 0 || !b.affinity.empty() || redirects != 3 {
+		t.Fatal("all CPUs")
+	}
+}

@@ -1008,6 +1008,7 @@ impl Host {
             19 => self.checkpoint(false),
             20 => match a {
                 12 if c | d == 0 => parallel::cpu_info(self, b),
+                15 if self.owner.load(Relaxed) == ENV && c | d == 0 => parallel::reselect(b),
                 14 if self.owner.load(Relaxed)==ENV && b|c|d==0 => {
                     let root=self.vm.lock().root();
                     parallel::quiesce_root(root);

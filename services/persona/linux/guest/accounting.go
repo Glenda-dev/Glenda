@@ -30,6 +30,12 @@ func (p *page) timedEntry(op uint64) uint64 {
 		leader.usage.group.system += local
 	}
 	rc := p.enter(op)
+	// A completed syscall retains its result even if the old CPU has
+	// become ineligible or the grant ran out of credit at the trap.
+	if rc == 0 && p[320] != 0 && p[326] == 0 &&
+		(!tasks[p[21]].affinity.allows(p[324]) || p[397] != 0 && op == 2) {
+		rc = p.schedule()
+	}
 	if rc == 0 && p[320] != 0 {
 		p.authorizeLocal(p[21])
 	}

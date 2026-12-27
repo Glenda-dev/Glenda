@@ -15,6 +15,10 @@ use core::sync::atomic::{
     Ordering::{AcqRel, Acquire, Release, SeqCst},
 };
 use glenda_core::boot::MAX_CPUS;
+use heapless::{
+    Deque,
+    spsc::{Consumer, Producer, Queue},
+};
 use spin::mutex::TicketMutex;
 
 mod dispatch;
@@ -25,7 +29,11 @@ use stats::Stats;
 pub(super) use stats::{cpu_count, cpu_info};
 type Check<T = ()> = Result<T, &'static str>;
 
+const DEPTH: usize = 2;
+
 struct Domain {
+    depth: usize,
+    local: bool,
     ids: [usize; MAX_CPUS],
     count: usize,
     root: u64,
@@ -51,8 +59,14 @@ static NOTIFIED: AtomicBool = AtomicBool::new(false);
 const ALL_ROOTS: u64 = u64::MAX;
 static SEALED: AtomicU64 = AtomicU64::new(0);
 static LIVE: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
+static RESELECT: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
 static LOCAL_EPOCH: AtomicU64 = AtomicU64::new(1);
 static CANCELLED: AtomicU64 = AtomicU64::new(0);
+// Take each fixed queue exactly once at enrollment and split it into
+// independent handles. The mutex around the allocation is never touched
+// again on the running system. SPSC reserves one unused entry.
+static RINGS: [Mutex<Queue<Work, { DEPTH + 1 }>>; MAX_CPUS] =
+    [const { Mutex::new(Queue::new()) }; MAX_CPUS];
 static LANES: [Lane; MAX_CPUS] = [const { Lane::new() }; MAX_CPUS];
 
 #[derive(Clone, Copy)]
@@ -73,6 +87,7 @@ struct Local {
 }
 
 struct Run {
+    budget: u64,
     grant: Permit,
     frame: Frame,
     local: Option<Local>,
@@ -87,56 +102,70 @@ enum Work {
 // the work itself. A masked, coalesced or delayed interrupt is harmless.
 #[repr(align(128))]
 struct Lane {
-    ready: AtomicBool,
-    occupied: AtomicBool,
+    ready: AtomicUsize,
+    occupied: AtomicUsize,
     sleeping: AtomicBool,
     mapping_epoch: AtomicU64,
     reading: AtomicU64,
-    work: Mutex<Option<Work>>,
+    executing: AtomicU64,
+    receiver: Mutex<Option<Consumer<'static, Work>>>,
     stats: Stats,
 }
 
 impl Lane {
     const fn new() -> Self {
         Self {
-            ready: AtomicBool::new(false),
-            occupied: AtomicBool::new(false),
+            ready: AtomicUsize::new(0),
+            occupied: AtomicUsize::new(0),
             sleeping: AtomicBool::new(false),
             mapping_epoch: AtomicU64::new(0),
             reading: AtomicU64::new(0),
-            work: Mutex::new(None),
+            executing: AtomicU64::new(0),
+            receiver: Mutex::new(None),
             stats: Stats::new(),
         }
     }
 
-    fn submit(&self, from: usize, to: usize, work: Work) -> Check {
-        if self.occupied.swap(true, AcqRel) || self.work.lock().replace(work).is_some() {
+    fn submit(
+        &self,
+        tx: &mut Producer<'static, Work>,
+        from: usize,
+        to: usize,
+        work: Work,
+    ) -> Check {
+        // The service holder has reserved a completion slot. There is
+        // only one logical producer, even as policy moves between CPUs.
+        let depth = self.occupied.fetch_add(1, AcqRel) + 1;
+        if depth > domain().depth || tx.enqueue(work).is_err() {
             return Err("processor inbox occupied");
         }
-        self.ready.store(true, SeqCst);
-        if from != to && self.sleeping.load(SeqCst) {
+        self.stats.high.fetch_max(depth as u64, Relaxed);
+        if self.ready.fetch_add(1, SeqCst) == 0 && from != to && self.sleeping.load(SeqCst) {
             smp::kick(to)?;
         }
         Ok(())
     }
 
-    fn take(&self, cpu: usize, domain: &Domain) -> Check<Option<Work>> {
+    fn take(
+        &self,
+        rx: &mut Consumer<'static, Work>,
+        cpu: usize,
+        domain: &Domain,
+    ) -> Check<Option<Work>> {
         loop {
             if CLOSING.load(SeqCst) {
                 return Ok(None);
             }
-            if self.ready.swap(false, Acquire) {
-                return self
-                    .work
-                    .lock()
-                    .take()
-                    .map(Some)
-                    .ok_or("empty processor inbox");
+            if self.ready.load(Acquire) != 0 {
+                // The consumer is unique. A queued decision is already
+                // snapshotted and can be executed while ENV is occupied.
+                self.ready.fetch_sub(1, AcqRel);
+                return rx.dequeue().map(Some).ok_or("empty processor inbox");
             }
             // A publication either sees sleeping, or this recheck sees
             // ready. Never go to sleep while holding the inbox lock.
             self.sleeping.store(true, SeqCst);
-            if !self.ready.load(SeqCst) && !CLOSING.load(SeqCst) {
+            if self.ready.load(SeqCst) == 0 && !CLOSING.load(SeqCst) {
                 let begin = machine::ticks();
                 smp::idle(cpu, begin.saturating_add(domain.hz / 10))?;
                 self.stats
@@ -165,6 +194,34 @@ pub(crate) fn quiesce() {
 
 fn blocked(root: u64, seal: u64) -> bool {
     root != 0 && (seal == root || seal == ALL_ROOTS)
+}
+
+// ENV has exclusive access to the owners table. Redirect just the current
+// incarnation, including a permit still in an inbox. Never wait for a
+// receipt here, since collecting one requires returning from ENV first.
+pub(super) fn reselect(slot: u64) -> Reply {
+    if !(1..SLOTS as u64).contains(&slot) {
+        return Err(-22);
+    }
+    let slot = slot as usize;
+    let decision = LIVE[slot].load(Acquire);
+    if decision == 0 {
+        return Ok(0);
+    }
+    let cpu = (decision & 255) as usize;
+    let lane = &LANES[cpu];
+    RESELECT[slot].store(decision, SeqCst);
+    if lane.executing.load(SeqCst) == decision {
+        smp::kick(cpu).unwrap_or_else(|e| fail(e));
+        let start = machine::ticks();
+        while lane.executing.load(SeqCst) == decision {
+            if machine::ticks().wrapping_sub(start) > domain().hz.saturating_mul(5) {
+                fail("redirected execution did not retire")
+            }
+            core::hint::spin_loop();
+        }
+    }
+    Ok(0)
 }
 
 pub(crate) fn quiesce_root(root: u64) {
@@ -223,6 +280,11 @@ fn finish(cpu: usize, d: &Domain) -> Check {
 fn run(cpu: usize, host: &Host, d: &Domain) -> Check {
     let lane = &LANES[cpu];
     let mut cursor = Cursor::default();
+    let mut rx = lane
+        .receiver
+        .lock()
+        .take()
+        .ok_or("CPU receiver unavailable")?;
     let mut previous = 0;
     if ONLINE.fetch_add(1, AcqRel) + 1 == d.count {
         // The last arriving worker performs the first policy invocation.
@@ -237,7 +299,52 @@ fn run(cpu: usize, host: &Host, d: &Domain) -> Check {
             core::hint::spin_loop();
         }
     }
-    while let Some(work) = lane.take(cpu, d)? {
+    // A completion never waits for room in a remote queue. Bound the
+    // number of intervening decisions before serving the oldest receipt.
+    let mut replies: Deque<Return, DEPTH> = Deque::new();
+    let mut deferred = false;
+    while !CLOSING.load(Acquire) {
+        if !replies.is_empty() {
+            let wait = machine::ticks();
+            let mut lease = POLICY.try_lock();
+            if lease.is_none()
+                && !deferred
+                && replies.len() < d.depth
+                && lane.ready.load(Acquire) != 0
+            {
+                deferred = true;
+                lane.stats.deferred.fetch_add(1, Relaxed);
+            } else {
+                let mut policy = lease.take().unwrap_or_else(|| POLICY.lock());
+                let start = machine::ticks();
+                lane.stats.wait.fetch_add(start.wrapping_sub(wait), Relaxed);
+                if CLOSING.load(Acquire) {
+                    break;
+                }
+                // Kernel aliases may have been updated on another CPU.
+                if policy.last != cpu {
+                    machine::activate(d.root, d.low);
+                    policy.last = cpu;
+                }
+                let result = replies.pop_front().ok_or("missing local receipt")?;
+                deferred = false;
+                if lane.occupied.fetch_sub(1, AcqRel) == 0 {
+                    return Err("unowned local receipt");
+                }
+                if policy.service(host, cpu, d, result)? {
+                    finish(cpu, d)?;
+                    break;
+                }
+                lane.stats
+                    .system
+                    .fetch_add(machine::ticks().wrapping_sub(start), Relaxed);
+                SEALED.store(0, SeqCst);
+                continue;
+            }
+        }
+        let Some(work) = lane.take(&mut rx, cpu, d)? else {
+            break;
+        };
         let result = match work {
             Work::Execute(job) => {
                 if previous != job.grant.tid {
@@ -259,27 +366,9 @@ fn run(cpu: usize, host: &Host, d: &Domain) -> Check {
                 Return::Wake
             }
         };
-        let wait = machine::ticks();
-        let mut policy = POLICY.lock();
-        let start = machine::ticks();
-        lane.stats.wait.fetch_add(start.wrapping_sub(wait), Relaxed);
-        lane.occupied.store(false, Release);
-        if CLOSING.load(Acquire) {
-            break;
+        if replies.push_back(result).is_err() {
+            return Err("processor completion capacity");
         }
-        // Kernel aliases may have been updated on another CPU.
-        if policy.last != cpu {
-            machine::activate(d.root, d.low);
-            policy.last = cpu;
-        }
-        if policy.service(host, cpu, d, result)? {
-            finish(cpu, d)?;
-            break;
-        }
-        lane.stats
-            .system
-            .fetch_add(machine::ticks().wrapping_sub(start), Relaxed);
-        SEALED.store(0, SeqCst);
     }
     Ok(())
 }
@@ -312,6 +401,8 @@ pub(super) fn session(host: &Host) -> Check {
     let topology = user::topology();
     let (root, low) = host.vm.lock().service_roots();
     let mut domain = Domain {
+        depth: DEPTH,
+        local: true,
         ids: [0; MAX_CPUS],
         count: 0,
         root,
@@ -320,6 +411,20 @@ pub(super) fn session(host: &Host) -> Check {
     };
     let mut omit = None;
     for arg in options().text.split_ascii_whitespace() {
+        if let Some(value) = arg.strip_prefix("glenda.smp.depth=") {
+            domain.depth = match value {
+                "1" => 1,
+                "2" => 2,
+                _ => return Err("invalid CPU queue depth"),
+            };
+        }
+        if let Some(value) = arg.strip_prefix("glenda.smp.local=") {
+            domain.local = match value {
+                "on" => true,
+                "off" => false,
+                _ => return Err("invalid local service mode"),
+            };
+        }
         if let Some(s) = arg.strip_prefix("glenda.cpu.offline=") {
             let id = s.parse::<usize>().map_err(|_| "invalid offline CPU")?;
             if omit.replace(id).is_some() || !topology.ids[..topology.count].contains(&id) {
@@ -349,6 +454,20 @@ pub(super) fn session(host: &Host) -> Check {
         topology.first,
         omit.unwrap_or(MAX_CPUS)
     ));
+    detail(format_args!(
+        "GLENDA:CPU_MODE local={} depth={}",
+        u8::from(domain.local),
+        domain.depth
+    ));
+    {
+        let mut policy = POLICY.lock();
+        for &id in domain.cpus() {
+            let storage = RINGS[id].try_lock().ok_or("CPU ring already bound")?;
+            let (tx, rx) = spin::mutex::MutexGuard::leak(storage).split();
+            policy.sender[id] = Some(tx);
+            *LANES[id].receiver.lock() = Some(rx);
+        }
+    }
     let d = DOMAIN.call_once(|| domain);
     user::publish();
     worker(topology.first);

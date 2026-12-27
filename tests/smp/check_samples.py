@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Exercise semantic replay rejection without modifying any source report."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+import bench  # noqa: E402
+import cpu_sync  # noqa: E402
+
+
+def changes(text, sync, trace, mode, cpus):
+    yield text.replace(f"GLENDA:CPU_RETIRED count={cpus}", "GLENDA:CPU_RETIRED count=0")
+    yield text.replace("a=1003 b=0x1 c=0x0", "a=1003 b=0x1 c=0x1")
+    yield text.replace("GLENDA:ENVIRONMENT_REAPED", "")
+    yield text + "\nGLENDA:FAIL\n"
+    yield re.sub(r"calls=\d+", "calls=1" if trace or mode.startswith("off") else "calls=0",
+                 text)
+    if sync:
+        yield text.replace("bounds ok", "")
+        yield text.replace("tsync ok", "tsync ok\ntsync ok")
+        yield re.sub(r"sync ok CPUs [0-9a-f]{8}", "sync ok CPUs 80000000", text)
+        if trace:
+            yield text.replace("d=0xfffffffffffffff2", "d=0x0")
+    else:
+        yield text.replace("SMP_DONE 8 8 22528", "SMP_DONE 8 8 22527")
+        yield text.replace("SMP_CLOCK 16 128 8", "SMP_CLOCK 0 128 8")
+        yield text.replace("SMP_ROW 4 0 ", "SMP_ROW 4 1 ")
+        yield re.sub(r"SMP_ROW 4 1 .*", "", text)
+        yield re.sub(r"(SMP_ROW 0 1 \d+ \d+ )\d+", r"\g<1>0", text)
+        yield re.sub(r"(SMP_ROW 0 2 (?:\d+ ){6})\d+", r"\g<1>1", text)
+        yield re.sub(r"(SMP_ROW 3 1 (?:\d+ ){7})\d+", r"\g<1>129", text)
+        yield re.sub(r"(SMP_ROW 6 0 (?:\d+ ){11})\d+", r"\g<1>18446744073709551615", text)
+        if "GLENDA:CPU_MODE " in text:
+            yield re.sub(r"GLENDA:CPU_MODE local=\d+", "GLENDA:CPU_MODE local=9", text)
+            yield re.sub(r" high=\d+", " high=3", text)
+
+
+def verify(directory):
+    meta = json.loads((directory / "inputs.json").read_text())
+    sync = "modes" not in meta
+    expected = json.loads((directory / "summary.json").read_text())
+    actual = (cpu_sync if sync else bench).report(directory)
+    if actual != expected:
+        raise RuntimeError("source report mismatch")
+    jobs = [(0, meta["cpus"], name) for name in cpu_sync.MODES] if sync else bench.plan(meta)
+    count = 0
+    with tempfile.TemporaryDirectory() as td:
+        fake = Path(td) / "trial.log"
+        for r, cpus, mode in jobs:
+            log = directory / (f"{mode}.log" if sync else f"round-{r}-{cpus}-{mode}.log")
+            original = log.read_text(errors="replace")
+            for bad in changes(original, sync, mode == "trace", mode, cpus):
+                if bad == original:
+                    raise RuntimeError(f"mutation not applied to {log.name}")
+                fake.write_text(bad)
+                try:
+                    if sync:
+                        cpu_sync.inspect(fake, meta["arch"], cpus, mode == "trace")
+                    else:
+                        bench.inspect(fake, meta["arch"], cpus, mode, meta["legacy"])
+                except RuntimeError:
+                    count += 1
+                    continue
+                raise RuntimeError(f"bad input accepted for {log.name} after {count} checks")
+    print(directory.name, count, "invalid logs rejected")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directories", type=Path, nargs="+")
+    for path in parser.parse_args().directories:
+        verify(path)

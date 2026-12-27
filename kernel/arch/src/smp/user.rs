@@ -1,6 +1,8 @@
 //! Bridge the architecture startup path to a single scheduler entry.
 //! A CPU's boot role only affects its one-time hardware initialization.
-use super::{BootInfo, Layout, MAX_CPUS, fail, machine};
+#[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
+use super::machine;
+use super::{BootInfo, Layout, MAX_CPUS, fail};
 use crate::resident::parallel;
 use core::sync::atomic::{
     AtomicBool,
@@ -50,6 +52,9 @@ pub(super) fn serve(index: usize, layout: &Layout) {
     if !RESIDENT.load(Acquire) {
         return;
     }
+    if crate::machine::root()!=layout.root {
+        fail("processor enrollment root mismatch");
+    }
     #[cfg(target_arch = "riscv64")]
     super::rv::initialize(index, layout).unwrap_or_else(|e| fail(e));
     #[cfg(target_arch = "loongarch64")]
@@ -59,6 +64,7 @@ pub(super) fn serve(index: usize, layout: &Layout) {
 
     // The bootstrap vector is still installed on the initiating processor.
     // No scheduling interrupt is directed at it during this interval.
+    #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
     let hz = layout.boot.clock_hz();
     while !parallel::published() {
         #[cfg(target_arch = "aarch64")]

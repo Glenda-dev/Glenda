@@ -369,8 +369,10 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		return int64(p[22])
 	case 98:
 		return p.futex(t, a, b, c, d, e, f)
+	case 122:
+		return p.setAffinity(t, int32(a), uint64(uint32(b)), c)
 	case 123:
-		return p.schedAffinity(int32(a), b, c)
+		return p.schedAffinity(int32(a), uint64(uint32(b)), c)
 	case 293:
 		return p.rseqCall(t, a, uint32(b), uint32(c), uint32(d))
 	case 283: // Linux private expedited membarrier

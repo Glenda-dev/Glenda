@@ -1,10 +1,11 @@
-// One static musl process. The runner sets WORKERS to twice the online count.
+// One static musl process. WORKERS is twice the configured CPU count.
 #define _GNU_SOURCE
 #include <errno.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <sys/syscall.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -12,7 +13,7 @@ enum { rounds = 128, wait_private = 128, wake_private = 129 };
 static atomic_uint gate, ready, awakened, running, completed, shared;
 static atomic_uint step[WORKERS];
 static atomic_flag lock = ATOMIC_FLAG_INIT;
-static unsigned long tids[WORKERS], cpumasks[WORKERS], owner_sum;
+static unsigned long tids[WORKERS], cpumasks[WORKERS], directed[WORKERS], owner_sum;
 static _Thread_local volatile unsigned long cookie;
 static long pid, parent;
 
@@ -36,6 +37,97 @@ static void yield(void) {
         _exit(12);
 }
 
+static unsigned long affinity(void) {
+    unsigned long mask = 0;
+    if (syscall(SYS_sched_getaffinity, 0, sizeof(mask), &mask) != sizeof(mask) ||
+        !mask || mask >> (WORKERS / 2))
+        _exit(25);
+    return mask;
+}
+
+static unsigned long redirect(unsigned i) {
+    unsigned long all = affinity();
+    unsigned from = cpu(), to = from;
+    if (!(all & (1UL << from)))
+        _exit(26);
+    // Pick another online CPU, skipping holes in the numbering.
+    do { to = (to + 1) % (WORKERS / 2); } while (!(all & (1UL << to)));
+    unsigned long one = 1UL << to;
+    if (syscall(SYS_sched_setaffinity, 0, sizeof(one), &one) || cpu() != to ||
+        affinity() != one)
+        _exit(27);
+    yield();
+    if (cpu() != to || syscall(SYS_gettid) != (long)tids[i] || cookie != 0x41ac0000UL + i)
+        _exit(28);
+    directed[i] = (from << 8) | to;
+    if (syscall(SYS_sched_setaffinity, 0, sizeof(all), &all) || affinity() != all)
+        _exit(29);
+    return one | (1UL << from);
+}
+
+// Exercise both active and queued remote permits. The control thread
+// waits for the worker to report its *actual* CPU after each update.
+enum { moves = 16 };
+static atomic_ulong sibling, request, response;
+static unsigned long initial;
+
+static void *follower(void *unused) {
+    (void)unused;
+    unsigned long tid = syscall(SYS_gettid);
+    if (affinity() != initial || (1UL << cpu()) != initial)
+        _exit(30);
+    atomic_store(&sibling, tid);
+    for (unsigned n = 1; n <= moves; ++n) {
+        unsigned long msg;
+        while (((msg = atomic_load(&request)) >> 8) != n) {
+            if (syscall(SYS_gettid) != tid)
+                _exit(31);
+        }
+        if ((1UL << cpu()) != (msg & 255) || affinity() != (msg & 255))
+            _exit(32);
+        atomic_store(&response, msg);
+    }
+    return NULL;
+}
+
+static void remote(unsigned long all) {
+    unsigned i = 0;
+    while (!(all & (1UL << i))) ++i;
+    initial = 1UL << i;
+    if (syscall(SYS_sched_setaffinity, 0, 1, &initial) || affinity() != initial)
+        _exit(33);
+    pid_t child = fork();
+    if (!child) {
+        char id[] = {(char)('0'+i), 0};
+        char *const argv[] = {"/threads", id, NULL};
+        execv(argv[0], argv);
+        _exit(34);
+    }
+    int status = 1;
+    if (child < 0 || waitpid(child, &status, 0) != child || status)
+        _exit(35);
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, follower, NULL))
+        _exit(36);
+    unsigned long tid;
+    while (!(tid = atomic_load(&sibling))) yield();
+    if (syscall(SYS_sched_setaffinity, 0, sizeof(all), &all))
+        _exit(37);
+    for (unsigned n = 1; n <= moves; ++n) {
+        do { i = (i + 1) % (WORKERS / 2); } while (!(all & (1UL << i)));
+        unsigned long one = 1UL << i, observed = 0;
+        if (syscall(SYS_sched_setaffinity, tid, sizeof(one), &one) ||
+            syscall(SYS_sched_getaffinity, tid, sizeof(observed), &observed) != sizeof(observed) ||
+            observed != one || affinity() != all)
+            _exit(38);
+        unsigned long msg = (n << 8) | one;
+        atomic_store(&request, msg);
+        while (atomic_load(&response) != msg) yield();
+    }
+    if (pthread_join(thread, NULL))
+        _exit(39);
+}
+
 static void *worker(void *arg) {
     unsigned i = (uintptr_t)arg;
     long tid = syscall(SYS_gettid);
@@ -57,7 +149,7 @@ static void *worker(void *arg) {
     while (atomic_load(&running) != WORKERS)
         __asm__ volatile("" ::: "memory");
     unsigned long start = now(), previous = start;
-    unsigned long visited = 1UL << cpu();
+    unsigned long visited = redirect(i);
     // One uninterrupted arithmetic interval gives each CPU time to preempt
     // real work. Keep it outside the dense syscall loop.
     unsigned long witness = 0;
@@ -111,12 +203,24 @@ static char *append(char *p, const char *name, unsigned long value) {
     return p;
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    if (argc == 2 && argv[1][0] >= '0' && argv[1][0] <= '7' && !argv[1][1]) {
+        unsigned i = argv[1][0] - '0';
+        return cpu() == i && affinity() == (1UL << i) ? 0 : 40;
+    }
     pthread_t threads[WORKERS];
     pid = syscall(SYS_getpid);
     parent = syscall(SYS_getppid);
     if (pid <= 0 || parent < 0 || syscall(SYS_gettid) != pid)
         return 1;
+    unsigned long none = 1UL << 63, allowed = affinity();
+    if (syscall(SYS_sched_setaffinity, 0, sizeof(none), &none) != -1 || errno != EINVAL ||
+        syscall(SYS_sched_setaffinity, 0, sizeof(none), NULL) != -1 || errno != EFAULT ||
+        syscall(SYS_sched_setaffinity, 0, 0, &allowed) != -1 || errno != EINVAL ||
+        syscall(SYS_sched_setaffinity, -1, sizeof(allowed), &allowed) != -1 || errno != EINVAL ||
+        affinity() != allowed)
+        return 9;
+    remote(allowed);
     unsigned long start = now();
     for (uintptr_t i = 0; i < WORKERS; ++i)
         if (pthread_create(&threads[i], NULL, worker, (void *)i))
@@ -152,6 +256,9 @@ int main(void) {
         p = append(p, i ? "," : " tids=", tids[i]);
     for (unsigned i = 0; i < WORKERS; ++i)
         p = append(p, i ? "," : " masks=", cpumasks[i]);
+    for (unsigned i = 0; i < WORKERS; ++i)
+        p = append(p, i ? "," : " affinity=", directed[i]);
+    p = append(p, " remote=", atomic_load(&response) >> 8);
     *p++ = '\n';
     return write(1, buf, p-buf) == p-buf ? 0 : 8;
 }

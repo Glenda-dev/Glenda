@@ -229,7 +229,8 @@ func (p *page) schedule() uint64 {
 		mask &^= p[321]
 	}
 	for i := uint64(1); i <= 64; i++ {
-		if tasks[i].exiting {
+		if tasks[i].exiting || (mask&(1<<(i-1)) != 0 && !tasks[i].affinity.empty() &&
+			p.chooseCPU(&tasks[i].affinity) == 0) {
 			mask &^= uint64(1) << (i - 1)
 		}
 		if tasks[i].parent != 0 {
@@ -267,6 +268,15 @@ func (p *page) schedule() uint64 {
 		return ^uint64(4)
 	}
 	t := &tasks[next]
+	if p[320] != 0 {
+		p[396] = 0
+		if !t.affinity.empty() {
+			p[396] = p.chooseCPU(&t.affinity)
+			if p[396] == 0 {
+				return ^uint64(4)
+			}
+		}
+	}
 	p.cancelWait()
 	p.credentials(t)
 	if t.setTid != 0 {

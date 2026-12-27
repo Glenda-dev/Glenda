@@ -126,8 +126,12 @@ pub(super) fn execute(
     let mut interrupted = false;
     let mut trap = Trap::Timer;
     lane.stats.dispatch.fetch_add(1, Relaxed);
-    if begin < grant.deadline {
-        machine::arm_timer(grant.deadline)?;
+    let due = grant.deadline.min(begin.saturating_add(job.budget));
+    // Publish before checking the redirect. A simultaneous affinity
+    // change must either see this worker or be observed before entry.
+    lane.executing.store(grant.decision, SeqCst);
+    if begin < due && RESELECT[grant.slot].load(SeqCst) != grant.decision {
+        machine::arm_timer(due)?;
         #[cfg(target_arch = "aarch64")]
         // SAFETY: Executable lines were cleaned to PoU by the authoring
         // CPU. This CPU can have an older instruction cache for the VA.
@@ -159,7 +163,8 @@ pub(super) fn execute(
             }
             if !matches!(trap, Trap::Syscall)
                 || blocked(grant.root, SEALED.load(Acquire))
-                || end >= grant.deadline
+                || RESELECT[grant.slot].load(Acquire) == grant.decision
+                || end >= due
                 || !job.local.is_some_and(|op| {
                     if op.version != LOCAL_EPOCH.load(Acquire) {
                         return false;
@@ -185,6 +190,7 @@ pub(super) fn execute(
             fail("resident service root not restored")
         }
     }
+    lane.executing.store(0, Release);
     lane.reading.store(0, SeqCst);
     let system = machine::ticks().wrapping_sub(begin).saturating_sub(running);
     lane.stats.calls.fetch_add(calls, Relaxed);

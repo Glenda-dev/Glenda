@@ -17,7 +17,12 @@ FIELDS = ("cpu", "entries", "calls", "services", "dispatch", "timers")
 SOURCE = HERE / "syscalls.c"
 
 
-def guest(line, cpus, offline=None):
+def guest(line, cpus, offline=None, directed=False, remote=False):
+    if remote:
+        line, marker, count = line.partition(" remote=")
+        check(marker and count == "16" and directed, "missing remote affinity")
+    line, marker, targets = line.partition(" affinity=")
+    check(bool(marker) == directed, "unexpected affinity format")
     m = re.fullmatch(
         r"SMP_SYSCALLS workers=(\d+) rounds=(\d+) visits=(\d+) sum=(\d+) woken=(\d+) "
         r"elapsed_ns=(\d+) tids=(\d+(?:,\d+)*) masks=(\d+(?:,\d+)*)", line)
@@ -38,8 +43,20 @@ def guest(line, cpus, offline=None):
     check(seen == expected, "not all CPUs observed by users")
     migrated = [tid for tid, mask in zip(tids, masks) if mask.bit_count() > 1]
     check(expected.bit_count() == 1 or migrated, "no single TID observed on multiple CPUs")
-    return dict(workers=workers, rounds=rounds, visits=visits, total=total, woken=woken,
-                elapsed_ns=elapsed, tids=tids, masks=masks, migrated=migrated)
+    row = dict(workers=workers, rounds=rounds, visits=visits, total=total, woken=woken,
+               elapsed_ns=elapsed, tids=tids, masks=masks, migrated=migrated)
+    if directed:
+        check(re.fullmatch(r"\d+(?:,\d+)*", targets), "invalid directed migration")
+        choices = [divmod(int(n), 256) for n in targets.split(",")]
+        online = [i for i in range(cpus) if expected & (1 << i)]
+        check(len(choices) == workers, "missing directed migrations")
+        for (source, dest), mask in zip(choices, masks):
+            check(source in online and dest == online[(online.index(source) + 1) % len(online)]
+                  and mask & (1 << source) and mask & (1 << dest), "wrong directed CPU")
+        row["affinity"] = [list(pair) for pair in choices]
+    if remote:
+        row["remote"] = int(count)
+    return row
 
 
 def cpu_work(lines, cpus, offline=None):
@@ -60,7 +77,7 @@ def cpu_work(lines, cpus, offline=None):
     return [records[i] for i in range(cpus) if i != offline]
 
 
-def parse(log, arch, cpus, offline=None):
+def parse(log, arch, cpus, offline=None, directed=False, remote=False):
     lines = log.read_text(errors="replace").splitlines()
     roots = [s for s in lines if s.startswith("root=")]
     check(len(roots) == 1 and roots[0].endswith(f" cpus={cpus}"), "wrong boot CPU count")
@@ -85,7 +102,7 @@ def parse(log, arch, cpus, offline=None):
     flush, done = "GLENDA:FLUSH status=0", "GLENDA:ENVIRONMENT_REAPED"
     check(lines.count(flush) == lines.count(done) == 1
           and lines.index(output[0]) < lines.index(flush) < lines.index(done), "unclean exit")
-    return dict(cpus=cpus, **guest(output[0], cpus, offline), work=cpu_work(lines, cpus, offline),
+    return dict(cpus=cpus, **guest(output[0], cpus, offline, directed, remote), work=cpu_work(lines, cpus, offline),
                 log_sha256=digest(log), evidence=[s for s in lines if s.startswith((
                     "root=", "online=", "GLENDA:AP ", "GLENDA:AP_RETIRED", "GLENDA:SIPI_RETIRED",
                     "GLENDA:CALL_REMOTE ", "GLENDA:DISPATCH_SET ", "GLENDA:CPU_", "SMP_SYSCALLS", flush, done))])
@@ -97,7 +114,8 @@ def replay(directory):
     counts = meta["cpus"]
     check(arch in MACHINES and meta["rounds"] > 0 and counts and len(set(counts)) == len(counts)
           and all(n in COUNTS for n in counts), "invalid machine or CPU counts")
-    rows = [dict(round=i, **parse(directory / f"round-{i}-{n}.log", arch, n, meta.get("offline")))
+    rows = [dict(round=i, **parse(directory / f"round-{i}-{n}.log", arch, n, meta.get("offline"),
+                                  meta.get("directed", False), meta.get("remote", False)))
             for i in range(meta["rounds"]) for n in counts]
     return dict(inputs=meta, runs=rows)
 
@@ -134,7 +152,8 @@ def main():
             source.write_text(f"#define WORKERS {2*n}\n" + SOURCE.read_text())
             apps[n] = Path(tmp) / f"syscalls-{n}"
             build(sysroot, apps[n], args.arch, source)
-        meta = dict(arch=args.arch, offline=args.offline, rounds=args.rounds, cpus=args.cpus, root=digest(root),
+        meta = dict(arch=args.arch, offline=args.offline, rounds=args.rounds, directed=True, remote=True,
+                    cpus=args.cpus, root=digest(root),
                     image=digest(args.image), app={n: digest(f) for n, f in apps.items()},
                     source=digest(SOURCE), accel="tcg", machine=MACHINES[args.arch][0],
                     cpu=MACHINES[args.arch][1], memory_mib=2048,
@@ -148,7 +167,7 @@ def main():
                     time.sleep(5)
                 log = args.report / f"round-{i}-{n}.log"
                 launch(args.image, root, apps[n], n, log, args.arch, offline=args.offline)
-                row = parse(log, args.arch, n, args.offline)
+                row = parse(log, args.arch, n, args.offline, True, True)
                 print(i, n, row["elapsed_ns"], row["migrated"], flush=True)
     (args.report / "summary.json").write_text(json.dumps(replay(args.report), indent=2) + "\n")
 

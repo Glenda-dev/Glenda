@@ -32,14 +32,14 @@ impl Cursor {
 }
 
 pub(crate) struct Owners {
-    active: [u64; 64],
-    next: u64,
+    active: [Option<Permit>; 64],
+    next: [u64; 256],
 }
 impl Owners {
     pub const fn new() -> Self {
         Self {
-            active: [0; 64],
-            next: 0,
+            active: [None; 64],
+            next: [0; 256],
         }
     }
     pub fn issue(
@@ -54,34 +54,41 @@ impl Owners {
             || tid == 0
             || root == 0
             || deadline == 0
-            || self.active[slot - 1] != 0
+            || cpu >= self.next.len()
+            || self.active[slot - 1].is_some()
         {
             return Err("unavailable user context");
         }
-        self.next = self.next.checked_add(1).ok_or("user decision overflow")?;
-        self.active[slot - 1] = self.next;
-        Ok(Permit {
+        // Independent producer sequences. Keep the logical CPU in the
+        // low byte for replay diagnostics, never a global enqueue cursor.
+        let next = self.next[cpu]
+            .checked_add(1)
+            .filter(|&v| v <= u64::MAX >> 8)
+            .ok_or("user decision overflow")?;
+        self.next[cpu] = next;
+        let grant = Permit {
             slot,
             tid,
             root,
             cpu,
             deadline,
-            decision: self.next,
-        })
+            decision: next << 8 | cpu as u64,
+        };
+        self.active[slot - 1] = Some(grant);
+        Ok(grant)
     }
     pub fn owns(&self, p: Permit) -> bool {
-        (1..=64).contains(&p.slot) && p.decision != 0 && self.active[p.slot - 1] == p.decision
+        (1..=64).contains(&p.slot) && self.active[p.slot - 1] == Some(p)
     }
-
     pub fn cancel(&mut self, slot: usize) {
-        self.active[slot - 1] = 0;
+        self.active[slot - 1] = None;
     }
 
     pub fn collect(&mut self, issued: Permit, receipt: Permit) -> Result<(), &'static str> {
         if issued != receipt || !self.owns(issued) {
             return Err("unmatched user receipt");
         }
-        self.active[issued.slot - 1] = 0;
+        self.active[issued.slot - 1] = None;
         Ok(())
     }
 }
@@ -108,6 +115,20 @@ mod tests {
         o.collect(q, q).unwrap();
     }
     #[test]
+    fn delayed_after_reuse_and_wrong_cpu() {
+        let mut o = Owners::new();
+        let g = o.issue(1, 3, 4096, 2, 80).unwrap();
+        o.cancel(1);
+        let h = o.issue(1, 3, 4096, 66, 80).unwrap();
+        assert_ne!(g.decision, h.decision);
+        assert!(o.collect(g, g).is_err());
+        let replaced = Permit { cpu: 2, ..h };
+        assert!(o.collect(replaced, replaced).is_err());
+        assert!(o.owns(h));
+        assert_eq!(o.collect(h, h), Ok(()));
+        assert!(o.issue(1, 3, 4096, 256, 80).is_err());
+    }
+    #[test]
     fn reject_invalid_grants() {
         let mut o = Owners::new();
         for (slot, tid, root, qty) in [
@@ -119,7 +140,7 @@ mod tests {
         ] {
             assert!(o.issue(slot, tid, root, 1, qty).is_err());
         }
-        o.next = u64::MAX;
+        o.next[1] = u64::MAX;
         assert!(o.issue(1, 1, 1, 1, 1).is_err());
     }
 }

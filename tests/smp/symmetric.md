@@ -10,6 +10,14 @@
 - 每个核先发布正在使用的根，再复查准入。编辑者先关闭对应根，向仍在使用它的核发抢占 IPI，等寄存器和地址转换都退出后才动页表或释放帧。跨根事务升级为全体屏障。普通用户拷贝通过按 ISA 实现的内存访问，不在同时可写的用户内存上构造 Rust 引用。用户数据自身的同步仍由应用负责。
 - 借鉴 [Linux v6.18 的定向唤醒与目标运行队列](https://github.com/torvalds/linux/blob/v6.18/kernel/sched/core.c#L3719-L3755)、[地址空间相关的失效范围](https://github.com/torvalds/linux/blob/v6.18/Documentation/core-api/cachetlb.rst#L12-L20) 和 [XNU 的处理器入队与唤醒](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.121.6/osfmk/kern/sched_prim.c#L4211-L4320)。Glenda 的授权决定由上层发放，运行队列不复制其他内核的优先级策略。
 
+## 线程归属和在途改绑
+
+每核的工作队列使用 `heapless::spsc`。只有持有 Persona 服务页的调用者可发布已核准的许可，消费者是固定的 CPU。容量包括执行中和等待结算的许可。内核给出有余量的 CPU 集合，Persona 从中选择符合线程掩码的目标。满队列暂时不可选。返回许可必须同时匹配 CPU、线程、槽、根、决定号和期限。时间片从实际执行起扣除，在触发系统调用时用尽额度也会重新选择。
+
+Linux 的 [sched_setaffinity(2)](https://man7.org/linux/man-pages/man2/sched_setaffinity.2.html) 作用于 TID。取值保留逻辑 CPU 编号中的空洞，设置时只保留在线交集。显式空集返回 EINVAL。短输入零扩展，查询按 LP64 字返回长度。fork、exec、pthread 继承原掩码。修改其他线程需要 UID 匹配或 CAP_SYS_NICE。策略对未回收的决定发布撤回编号。对应 CPU 在进入用户态前公布当前决定并复核撤回编号，已在用户态时收到定向 IPI。双方用顺序一致的发布和复查避免丢失通知。调用者只等待该次用户执行结束，队列中已有的系统调用仍须结算。rseq 在出发前采用新目标编号。
+
+`syscalls.py` 将每个线程移到下一个在线 CPU，核对实际 `getcpu`、TLS、TID 和掩码，主动让出并再检查一次。另一个线程连续请求 16 次远端改绑，每次等待目标线程用实际运行 CPU 回执，再发下一次。单核验证保持原位置。日志记录来源和目标，重放时拒绝离线、漏项、错误目标和提前结束。队列深度、本地调用开关和固定工作量方案见[性能对照](bench.md)。
+
 ## 实跑
 
 在已有四片 Linux ESP、Alpine 基础卷和 probe-sysroot 的仓库根运行。每个报告目录必须是新目录。以下将四个架构使用同一份只读镜像，另复制独立的根卷。TCG 用于功能、计时方法和相同环境内的相对对照。

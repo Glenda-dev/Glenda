@@ -21,7 +21,7 @@ func (p *page) offerPeers(ready uint64) {
 		// Every offer has previously run on its own and completed all
 		// first-entry work. Do not bypass signal delivery, priority
 		// selection, TLS initialization, rseq fixup or a blocked syscall.
-		if ready&bit == 0 || !t.active || !t.peerReady || t.rseq.addr != 0 ||
+		if ready&bit == 0 || !t.active || !t.affinity.empty() || !t.peerReady || t.rseq.addr != 0 ||
 			t.exiting || t.blocked || t.parent != 0 || t.setTid != 0 || t.waitnr != 0 || t.alarm != 0 {
 			continue
 		}
@@ -59,13 +59,16 @@ func (p *page) authorizeLocal(i uint64) {
 	}
 }
 
-// The CPU which entered policy also executes this return. Keep a task
-// whose CPU identity was just published on that lane for this grant.
+// Keep an identity published by getcpu or rseq bound to its dispatch.
+// A scheduling decision may already have selected a different CPU.
 func (p *page) returnCPU() uint64 {
 	if p[320] == 0 {
 		return 0
 	}
 	p[455] = 1
+	if p[396] != 0 {
+		return p[396] - 1
+	}
 	return p[324]
 }
 

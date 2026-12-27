@@ -14,6 +14,7 @@ native-bench = []
 glenda-boot-options = { path = "../../boot/options" }
 glenda-serial = { path = "../../drivers/serial" }
 glenda-core = { path = "../core" }
+heapless = { version = "0.9.4", default-features = false }
 spin = { version = "0.9.9", default-features = false, features = ["once", "spin_mutex", "ticket_mutex"] }
 glenda-module = { path = "../../runtime/module" }
 glenda-go-runtime = { path = "../../runtime/go" }

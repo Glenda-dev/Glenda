@@ -83,6 +83,7 @@ const (
 )
 
 type task struct {
+	affinity                                                       cpuSet
 	peerReady, privateBarrier                                      bool
 	rseq                                                           rseqState
 	fifoEpoch                                                      uint64

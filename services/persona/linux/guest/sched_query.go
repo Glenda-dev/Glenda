@@ -58,16 +58,49 @@ func (p *page) schedAttr(pid int32, dest uint64, size, flags uint32) int64 {
 	return p.copyout(dest, 0, uint64(size))
 }
 
-// sched_getaffinity returns the configured mask width in machine words.
-// A hole in the online set must not change the numbering of other CPUs.
-func (p *page) schedAffinity(pid int32, length, dest uint64) int64 {
-	if length < 8 || length&7 != 0 {
-		return -22
+// A zero stored mask means the whole domain. Explicit empty requests are
+// rejected. Thread creation copies the mask and exec retains it.
+type cpuSet [4]uint64
+
+func (m *cpuSet) empty() bool {
+	return m[0]|m[1]|m[2]|m[3] == 0
+}
+
+func (m *cpuSet) allows(id uint64) bool {
+	return m.empty() || id < 256 && m[id/64]&(1<<(id%64)) != 0
+}
+
+// ENV 392..395 describes online CPUs with an available execution slot.
+// Return id+1 so zero can mean no eligible destination.
+func (p *page) chooseCPU(m *cpuSet) uint64 {
+	if p[320] == 0 {
+		if m.allows(0) {
+			return 1
+		}
+		return 0
 	}
-	if slot := p.visibleTask(pid); slot < 0 {
-		return slot
+	current := p[324]
+	if current < 256 && m.allows(current) && p[392+current/64]&(1<<(current%64)) != 0 {
+		return current + 1
 	}
-	var mask [4]uint64
+	for i := uint64(0); i < 4; i++ {
+		word := p[392+i]
+		if !m.empty() {
+			word &= m[i]
+		}
+		if word != 0 {
+			n := uint64(0)
+			for word&1 == 0 {
+				word >>= 1
+				n++
+			}
+			return 64*i + n + 1
+		}
+	}
+	return 0
+}
+
+func (p *page) onlineMask(mask *cpuSet) int64 {
 	var size, limit uint64
 	for i := uint64(0); i == 0 || i < size; i++ {
 		rc := p.core(20, 12, i, 0, 0)
@@ -87,15 +120,81 @@ func (p *page) schedAffinity(pid int32, length, dest uint64) int64 {
 		}
 		mask[id/64] |= bit
 	}
-	bytes := (limit + 63) / 64 * 8
-	if length < bytes {
+	return int64((limit + 63) / 64 * 8)
+}
+
+// Linux returns a machine-word count in bytes, including holes in the set.
+func (p *page) schedAffinity(pid int32, length, dest uint64) int64 {
+	if length < 8 || length&7 != 0 {
 		return -22
 	}
-	for off := uint64(0); off < bytes; off += 8 {
-		p.set(off, mask[off/8])
+	slot := p.visibleTask(pid)
+	if slot < 0 {
+		return slot
 	}
-	if p.copyout(dest, 0, bytes) < 0 {
+	var mask cpuSet
+	n := p.onlineMask(&mask)
+	if n < 0 {
+		return n
+	}
+	if length < uint64(n) {
+		return -22
+	}
+	allowed := &tasks[slot].affinity
+	for off := uint64(0); off < uint64(n); off += 8 {
+		word := mask[off/8]
+		if !allowed.empty() {
+			word &= allowed[off/8]
+		}
+		p.set(off, word)
+	}
+	if p.copyout(dest, 0, uint64(n)) < 0 {
 		return -14
 	}
-	return int64(bytes)
+	return n
+}
+
+func (p *page) setAffinity(caller *task, pid int32, length, src uint64) int64 {
+	slot := p.visibleTask(pid)
+	if slot < 0 {
+		return slot
+	}
+	target := &tasks[slot]
+	if caller.euid != target.uid && caller.euid != target.euid &&
+		(caller.euid != 0 || caller.capBound&(1<<23) == 0) {
+		return -1
+	}
+	var online, mask cpuSet
+	width := p.onlineMask(&online)
+	if width < 0 {
+		return width
+	}
+	if length > uint64(width) {
+		length = uint64(width)
+	}
+	// Short masks are zero extended, long masks ignore unavailable CPUs.
+	p.zero(uint64(width))
+	if length != 0 && p.copyin(src, 0, length) < 0 {
+		return -14
+	}
+	all := true
+	for i := uint64(0); i*8 < uint64(width); i++ {
+		mask[i] = online[i] & p.word(i*8)
+		all = all && mask[i] == online[i]
+	}
+	if mask.empty() {
+		return -22
+	}
+	if all {
+		mask = cpuSet{}
+	}
+	// Withdraw a sibling's old decision before publishing a narrower
+	// mask. Queued syscall returns retain their original results.
+	if !all && p[320] != 0 && p[321]&(1<<(uint64(slot)-1)) != 0 {
+		if rc := p.core(20, 15, uint64(slot), 0, 0); rc < 0 {
+			return rc
+		}
+	}
+	target.affinity = mask
+	return 0
 }

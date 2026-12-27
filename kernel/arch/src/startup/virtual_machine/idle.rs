@@ -30,7 +30,7 @@ impl Lane {
     pub(super) fn install() -> Result<Self> {
         // Local, paired roots under this supervisor's actual partition.
         let oid = NEXT
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
             .map_err(|_| "KHI idle id")?;
         let mut space = Space::<2>::new(INITIAL.lock().partition());
         space
