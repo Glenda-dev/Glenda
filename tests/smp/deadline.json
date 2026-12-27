@@ -1,0 +1,669 @@
+{
+  "controlled": {
+    "inputs": {
+      "arch": "x86_64",
+      "before": "d0e77cb504c16e82cd95641edc50dc51f084d1f017381ecea58734e5b3a752a1",
+      "image": "be150aa097f973b9a0a6f728675c4f2bf7cbfbe4fa0687f5b902ad79a6ba46e0",
+      "legacy": "475cdf81a8d435afd0120015613a7a580ccb0400feac799eab211292b24c03cf",
+      "probe": "50b6ec8a706ebd86767efb820292e249ec807bc469c470855c0634e5db949be7",
+      "root": "b7266b065f968f93a540ba9f6152c1b92a6721ee4dc5fb209eef3637d960329b",
+      "source": "42372c173035063707a23e2adb136ff8904dea8b5bc75ff73ce695f6075e7a9b"
+    },
+    "runs": {
+      "before": {
+        "elapsed_ns": [
+          106607437,
+          100691211,
+          100864116,
+          100931891
+        ],
+        "serial": "bad9b2f3460911a2d018fdb302bed1f571979bdf4c83153b45a6478ffb9dc0a5",
+        "totals": {
+          "idle_ipi": 7,
+          "idle_ns": 1825269411,
+          "policy_wait_ns": 0,
+          "system_ns": 39122840,
+          "user_ipi": 0,
+          "user_ns": 6595983
+        },
+        "waits": 79
+      },
+      "events": {
+        "elapsed_ns": [
+          33668643,
+          180917397,
+          58954701,
+          21161000,
+          53104360
+        ],
+        "serial": "42deef9cbca557e6f9e38f557989cca6f6634a4ef026ae853da1487f09121c99",
+        "totals": {
+          "idle_ipi": 10,
+          "idle_ns": 1431594740,
+          "policy_wait_ns": 0,
+          "system_ns": 54038541,
+          "user_ipi": 0,
+          "user_ns": 8491790
+        },
+        "waits": 31
+      },
+      "legacy": {
+        "elapsed_ns": [
+          103996333,
+          100676453,
+          100782653,
+          100770452
+        ],
+        "serial": "4e298a9912b83ac55c4212a591c22e6688287188a5b09e81b1189159fa6fd0b5",
+        "totals": {
+          "idle_ipi": 7,
+          "idle_ns": 1739964832,
+          "policy_wait_ns": 0,
+          "system_ns": 25855205,
+          "user_ipi": 0,
+          "user_ns": 4109112
+        },
+        "waits": 80
+      },
+      "legacy_events": {
+        "elapsed_ns": [
+          33707429,
+          184390882,
+          62360052,
+          21293729,
+          55138161
+        ],
+        "serial": "d7c09a70a6c928b4348b2677c1652c6b4e37b8d5ef92b0b4a90482c5b5a267ce",
+        "totals": {
+          "idle_ipi": 13,
+          "idle_ns": 1590362591,
+          "policy_wait_ns": 3938466,
+          "system_ns": 88743250,
+          "user_ipi": 0,
+          "user_ns": 14393298
+        },
+        "waits": 72
+      },
+      "quiet": {
+        "elapsed_ns": [
+          103811682,
+          101422489,
+          100988946,
+          100899174
+        ],
+        "serial": "cebb422e33e9258eca728e4e8040ca5cf3b7fb52b5ca2880df3349ad3836449f",
+        "totals": {
+          "idle_ipi": 6,
+          "idle_ns": 1756189278,
+          "policy_wait_ns": 0,
+          "system_ns": 22359249,
+          "user_ipi": 0,
+          "user_ns": 4724938
+        },
+        "waits": 4
+      }
+    }
+  },
+  "cpu_views": {
+    "inputs": {
+      "accounting": true,
+      "app": "758c1aec05e0a21ba3084ef90c23a29bfd8f0cbb0a3c79f83f6edc4fcf9ec012",
+      "arch": "x86_64",
+      "cpus": [
+        4
+      ],
+      "image": "be150aa097f973b9a0a6f728675c4f2bf7cbfbe4fa0687f5b902ad79a6ba46e0",
+      "root": "b7266b065f968f93a540ba9f6152c1b92a6721ee4dc5fb209eef3637d960329b",
+      "source": "3dc0c9d3768b1aa212d0d259c8c81b2c841e684b32f0cf5e6073406445eb7eae"
+    },
+    "runs": [
+      {
+        "accounting": [
+          {
+            "idle_ticks": 815452539,
+            "sleep_ticks": 815452539,
+            "switches": 28,
+            "wait_ticks": 0
+          },
+          {
+            "idle_ticks": 576198448,
+            "sleep_ticks": 576198448,
+            "switches": 29,
+            "wait_ticks": 0
+          },
+          {
+            "idle_ticks": 839382877,
+            "sleep_ticks": 841901917,
+            "switches": 29,
+            "wait_ticks": 2519040
+          },
+          {
+            "idle_ticks": 862597764,
+            "sleep_ticks": 878310386,
+            "switches": 30,
+            "wait_ticks": 15712622
+          }
+        ],
+        "after": {
+          "btime": 1798363208,
+          "ctxt": 116,
+          "intr": 4,
+          "rows": [
+            [
+              1,
+              0,
+              3,
+              34,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              7,
+              24,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              2,
+              36,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              37,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "totals": [
+            3,
+            0,
+            12,
+            131,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "before": {
+          "btime": 1798363208,
+          "ctxt": 2,
+          "intr": 0,
+          "rows": [
+            [
+              0,
+              0,
+              0,
+              9,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              4,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              10,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              10,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "totals": [
+            0,
+            0,
+            4,
+            29,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "cpus": 4,
+        "evidence": [
+          "SMP_AFFINITY 00001111",
+          "SMP_ONLINE",
+          "0-3",
+          "SMP_CPUINFO",
+          "processor\t: 0",
+          "model name\t: x86_64",
+          "",
+          "processor\t: 1",
+          "model name\t: x86_64",
+          "",
+          "processor\t: 2",
+          "model name\t: x86_64",
+          "",
+          "processor\t: 3",
+          "model name\t: x86_64",
+          "",
+          "SMP_STAT_BEFORE",
+          "cpu  0 0 4 29 0 0 0 0 0 0",
+          "cpu0 0 0 0 9 0 0 0 0 0 0",
+          "cpu1 0 0 4 0 0 0 0 0 0 0",
+          "cpu2 0 0 0 10 0 0 0 0 0 0",
+          "cpu3 0 0 0 10 0 0 0 0 0 0",
+          "intr 0",
+          "ctxt 2",
+          "btime 1798363208",
+          "SMP_STAT_PARKED",
+          "cpu  0 0 5 89 0 0 0 0 0 0",
+          "cpu0 0 0 1 24 0 0 0 0 0 0",
+          "cpu1 0 0 4 15 0 0 0 0 0 0",
+          "cpu2 0 0 0 25 0 0 0 0 0 0",
+          "cpu3 0 0 0 25 0 0 0 0 0 0",
+          "intr 0",
+          "ctxt 3",
+          "btime 1798363208",
+          "SMP_STAT_AFTER",
+          "cpu  3 0 12 131 0 0 0 0 0 0",
+          "cpu0 1 0 3 34 0 0 0 0 0 0",
+          "cpu1 1 0 7 24 0 0 0 0 0 0",
+          "cpu2 1 0 2 36 0 0 0 0 0 0",
+          "cpu3 0 0 0 37 0 0 0 0 0 0",
+          "intr 4",
+          "ctxt 116",
+          "btime 1798363208",
+          "SMP_VIEWS_OK"
+        ],
+        "log_sha256": "c483f785e56db728f5a4edb1aab11c913d01d9243ceb9fec96be1e37cac62d34",
+        "parked": {
+          "btime": 1798363208,
+          "ctxt": 3,
+          "intr": 0,
+          "rows": [
+            [
+              0,
+              0,
+              1,
+              24,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              4,
+              15,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              25,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              25,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          ],
+          "totals": [
+            0,
+            0,
+            5,
+            89,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    ]
+  },
+  "universal": {
+    "aarch64": {
+      "inputs": {
+        "arch": "aarch64",
+        "before": "0f80a179e32294701ea461e8aa2edd052de20ae9751d4d9b15d95753326b5624",
+        "image": "893b18ac4af3d215a67e4b078c3dffeb41815ed2a03524ac3d6fd4f5111daba0",
+        "probe": "e2dcaa3110b53811415ffba13409abfcc860b6a85d9f2c1ca5260ea45e24b0ea",
+        "root": "0286292c25518048ae0fcbd512011900ababa6ac4db34105da71341acbab73ee",
+        "source": "42372c173035063707a23e2adb136ff8904dea8b5bc75ff73ce695f6075e7a9b"
+      },
+      "runs": {
+        "before": {
+          "elapsed_ns": [
+            114375824,
+            102921152,
+            100821824,
+            101139408
+          ],
+          "serial": "c0e1dfd9a48b4f079da419d2bd3ed5b370648440215a0860c17c658c38488385",
+          "totals": {
+            "idle_ipi": 7,
+            "idle_ns": 1793526368,
+            "policy_wait_ns": 0,
+            "system_ns": 40658112,
+            "user_ipi": 0,
+            "user_ns": 6180624
+          },
+          "waits": 80
+        },
+        "events": {
+          "elapsed_ns": [
+            33859888,
+            182109024,
+            56258528,
+            22557616,
+            59522928
+          ],
+          "serial": "157c65b5c172df824cac480fb4aaf2589157fae83646199ca7d1a6b710f8684b",
+          "totals": {
+            "idle_ipi": 10,
+            "idle_ns": 1454914720,
+            "policy_wait_ns": 0,
+            "system_ns": 59811344,
+            "user_ipi": 0,
+            "user_ns": 9876704
+          },
+          "waits": 31
+        },
+        "quiet": {
+          "elapsed_ns": [
+            113824784,
+            103361776,
+            101471920,
+            101107792
+          ],
+          "serial": "8a691f40b96a9a827aed95f449fa6ae889394bcd27ef99591e615b54809c806c",
+          "totals": {
+            "idle_ipi": 7,
+            "idle_ns": 1806592240,
+            "policy_wait_ns": 0,
+            "system_ns": 37056784,
+            "user_ipi": 0,
+            "user_ns": 5847008
+          },
+          "waits": 4
+        }
+      }
+    },
+    "loongarch64": {
+      "inputs": {
+        "arch": "loongarch64",
+        "before": "0f80a179e32294701ea461e8aa2edd052de20ae9751d4d9b15d95753326b5624",
+        "image": "893b18ac4af3d215a67e4b078c3dffeb41815ed2a03524ac3d6fd4f5111daba0",
+        "probe": "b3bdb213009296cc18e838c79e1bf5e95402fc0255fcc3d607601f2228b3224f",
+        "root": "db0b99a32aecd2a2cecc9af4b7b882e99cff38f3a638eb57bacfc301fdb05e4b",
+        "source": "42372c173035063707a23e2adb136ff8904dea8b5bc75ff73ce695f6075e7a9b"
+      },
+      "runs": {
+        "before": {
+          "elapsed_ns": [
+            104379670,
+            101258810,
+            101187930,
+            101503780
+          ],
+          "serial": "5a46ad5c2bad844978c6dd5586a31c218121c9b31153857d992c4b5168d8868c",
+          "totals": {
+            "idle_ipi": 7,
+            "idle_ns": 1747711620,
+            "policy_wait_ns": 0,
+            "system_ns": 30134100,
+            "user_ipi": 0,
+            "user_ns": 4210600
+          },
+          "waits": 80
+        },
+        "events": {
+          "elapsed_ns": [
+            33709730,
+            181480970,
+            55960220,
+            21954260,
+            54513470
+          ],
+          "serial": "9eadeb44fbd849f43b47302b1ef7363c6a31e8204e2445588dce10e55c063ad0",
+          "totals": {
+            "idle_ipi": 11,
+            "idle_ns": 1424988840,
+            "policy_wait_ns": 0,
+            "system_ns": 52681730,
+            "user_ipi": 0,
+            "user_ns": 9635360
+          },
+          "waits": 29
+        },
+        "quiet": {
+          "elapsed_ns": [
+            107060480,
+            101893650,
+            101766390,
+            101454980
+          ],
+          "serial": "9bf9009c9078cef34383ad9f16b229735ced740055131c820261a33bf437e7c7",
+          "totals": {
+            "idle_ipi": 7,
+            "idle_ns": 1845778130,
+            "policy_wait_ns": 0,
+            "system_ns": 31211990,
+            "user_ipi": 0,
+            "user_ns": 5495530
+          },
+          "waits": 4
+        }
+      }
+    },
+    "riscv64": {
+      "inputs": {
+        "arch": "riscv64",
+        "before": "0f80a179e32294701ea461e8aa2edd052de20ae9751d4d9b15d95753326b5624",
+        "image": "893b18ac4af3d215a67e4b078c3dffeb41815ed2a03524ac3d6fd4f5111daba0",
+        "probe": "47c5fe6e3da88fd0d6b2fc66bb98ceb91b30c9e63bde187374d3e4e15133f867",
+        "root": "2b31000fd6befc7cfaa8ac25503210be40b283c1180c2fbae230b6c07b63c00a",
+        "source": "42372c173035063707a23e2adb136ff8904dea8b5bc75ff73ce695f6075e7a9b"
+      },
+      "runs": {
+        "before": {
+          "elapsed_ns": [
+            111658000,
+            103259300,
+            101139700,
+            101041500
+          ],
+          "serial": "bb3d6928e7ebe4e13b16c73c6e92a4bec142a0ac70cda8faa0e7b4e06bd1c5cc",
+          "totals": {
+            "idle_ipi": 7,
+            "idle_ns": 1769224500,
+            "policy_wait_ns": 0,
+            "system_ns": 39928600,
+            "user_ipi": 0,
+            "user_ns": 3818500
+          },
+          "waits": 80
+        },
+        "events": {
+          "elapsed_ns": [
+            34155100,
+            183258900,
+            57128800,
+            23066700,
+            59489600
+          ],
+          "serial": "c169c7303027f28edc4a0d89928105ddd1c3df1639ab765debe17ad0b1a9e863",
+          "totals": {
+            "idle_ipi": 11,
+            "idle_ns": 1492056600,
+            "policy_wait_ns": 0,
+            "system_ns": 67691200,
+            "user_ipi": 0,
+            "user_ns": 8771000
+          },
+          "waits": 30
+        },
+        "quiet": {
+          "elapsed_ns": [
+            114267400,
+            103552500,
+            101244000,
+            101320600
+          ],
+          "serial": "e76c07a84a5b2246f679dd21aded3f5eda042f34b436a923466652c3db5e6ba5",
+          "totals": {
+            "idle_ipi": 8,
+            "idle_ns": 1866598000,
+            "policy_wait_ns": 0,
+            "system_ns": 42809900,
+            "user_ipi": 0,
+            "user_ns": 5939400
+          },
+          "waits": 4
+        }
+      }
+    },
+    "x86_64": {
+      "inputs": {
+        "arch": "x86_64",
+        "before": "0f80a179e32294701ea461e8aa2edd052de20ae9751d4d9b15d95753326b5624",
+        "image": "893b18ac4af3d215a67e4b078c3dffeb41815ed2a03524ac3d6fd4f5111daba0",
+        "probe": "50b6ec8a706ebd86767efb820292e249ec807bc469c470855c0634e5db949be7",
+        "root": "b7266b065f968f93a540ba9f6152c1b92a6721ee4dc5fb209eef3637d960329b",
+        "source": "42372c173035063707a23e2adb136ff8904dea8b5bc75ff73ce695f6075e7a9b"
+      },
+      "runs": {
+        "before": {
+          "elapsed_ns": [
+            104540166,
+            100702490,
+            100960066,
+            101081726
+          ],
+          "serial": "11ff6fadea55be3b780c315ebef115c38a64954a89f812ae8c3204491f9dff27",
+          "totals": {
+            "idle_ipi": 7,
+            "idle_ns": 1758687835,
+            "policy_wait_ns": 0,
+            "system_ns": 29730764,
+            "user_ipi": 0,
+            "user_ns": 4527651
+          },
+          "waits": 80
+        },
+        "events": {
+          "elapsed_ns": [
+            32717322,
+            181040066,
+            57806932,
+            21127427,
+            53195215
+          ],
+          "serial": "23c5824af3cd2ac30529b3bab473a3212d104037dd7bf9b7ac0811de9fb75326",
+          "totals": {
+            "idle_ipi": 10,
+            "idle_ns": 1423374937,
+            "policy_wait_ns": 0,
+            "system_ns": 50955543,
+            "user_ipi": 0,
+            "user_ns": 8172029
+          },
+          "waits": 31
+        },
+        "quiet": {
+          "elapsed_ns": [
+            104463447,
+            100704640,
+            100727044,
+            100693541
+          ],
+          "serial": "3f8ab185310d855fa114db8c083df84f36fc7e190e02be6cd61b5360c70f3e10",
+          "totals": {
+            "idle_ipi": 7,
+            "idle_ns": 1753289483,
+            "policy_wait_ns": 0,
+            "system_ns": 23481430,
+            "user_ipi": 0,
+            "user_ns": 4377710
+          },
+          "waits": 4
+        }
+      }
+    }
+  }
+}
