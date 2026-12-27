@@ -118,6 +118,16 @@ def parse(arch, n, log, dynamic=False, probe="smp"):
     if probe == "batch":
         check(requests >= 418, "missing requests")
     report = dict(cpus=n, requests=requests, log_sha256=hashlib.sha256(log).hexdigest())
+    if any(line.startswith("GLENDA:NATIVE_IDLE ") for line in lines):
+        alarms, notifications = map(
+            int, one(r"GLENDA:NATIVE_IDLE alarms=(\d+) notifications=(\d+)")
+        )
+        check(n > 1, "single CPU idle accounting")
+        if probe == "park":
+            check(alarms and notifications, "park needs deadline and notification waits")
+        if probe == "contention":
+            check(alarms == 0 and notifications > 0, "untimed wait used a deadline")
+        report["idle_calls"] = dict(alarms=alarms, notifications=notifications)
     if probe == "park" and n > 1:
         one("GLENDA:NATIVE_WAIT all_idle_pending=5")
         report["all_idle_pending"] = 5
@@ -281,6 +291,16 @@ def replay(out):
         "route": b"bypass=4",
         "unbound": b"unchanged=4",
     }
+    if "idle_calls" in expected[2] and probe in ("park", "contention"):
+        mutated = re.sub(
+            rb"alarms=\d+", b"alarms=1" if probe == "contention" else b"alarms=0", sample
+        )
+        try:
+            parse(record["arch"], 4, mutated, record["dynamic"], probe)
+        except RuntimeError:
+            pass
+        else:
+            raise RuntimeError("mutated idle evidence accepted")
     for changed in (
         re.sub(rb"overlap=\d+", b"overlap=0", sample),
         sample.replace(b"status=0", b"status=1")

@@ -22,7 +22,8 @@ mod node;
 mod wait;
 pub(super) use node::platform;
 pub(super) use wait::{
-    bind, blocked, delivery, exec, exit, fork, interrupt, poll, retire, returning, thread,
+    bind, blocked, delivery, exec, exit, fork, interrupt, poll, requires_alarm, retire, returning,
+    thread,
 };
 
 const M: u64 = 1 << 20;

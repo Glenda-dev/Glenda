@@ -279,6 +279,18 @@ pub(in super::super) fn exit(task: u64, status: i32) {
     bank.forward(0, 9, 16, [0; 4]);
     let _ = bank.process(4, [status as u32 as u64, 0, 0, 0]);
 }
+// An untimed word wait can only leave the queue through an explicit
+// wake, cancellation or retirement. Other service waits may also need
+// a deadline check or a device/signal scan.
+pub(in super::super) fn requires_alarm(tid: u64) -> bool {
+    !matches!(
+        THREADS.lock().rows[tid as usize].wait,
+        Pending::Word {
+            until: u64::MAX,
+            ..
+        }
+    )
+}
 pub(in super::super) fn blocked(tid: u64) -> bool {
     valid(tid) && !matches!(THREADS.lock().rows[tid as usize].wait, Pending::Idle)
 }

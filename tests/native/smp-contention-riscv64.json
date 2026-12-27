@@ -1,0 +1,1388 @@
+{
+  "arch": "riscv64",
+  "cpus": [
+    1,
+    2,
+    4,
+    8
+  ],
+  "reports": [
+    {
+      "phase": "baseline",
+      "kernel_fatelf_sha256": "ff90d0ef80fc512a1d8c4911a6a7da628b3f1529988edf256ebf6be67debed9f",
+      "arch": "riscv64",
+      "dynamic": false,
+      "owner": false,
+      "window": false,
+      "batch": false,
+      "contention": true,
+      "park": false,
+      "route": false,
+      "unbound": false,
+      "image_sha256": "dd00d5a96f3b417bf357ee28e44a84fb6090ca6ef315daeda5f3c5b138761c73",
+      "source_sha256": "2ed023afe5b860014ae3412002d6b1628527f0d39239834bc276272bb720f6e1",
+      "runs": [
+        {
+          "cpus": 1,
+          "requests": 2697,
+          "log_sha256": "45bf23c89fc8064d04847ea5d3f99e31d5e4c642cd90290d83be71227fad7f4e",
+          "timing": {
+            "lock": {
+              "elapsed_ns": 127273900,
+              "operations": 256,
+              "ops_per_second": 2011.41,
+              "mean_wait_ns": 689249,
+              "p50_wait_ns": 568500,
+              "p95_wait_ns": 1123600,
+              "max_wait_ns": 9577000
+            },
+            "turn": {
+              "elapsed_ns": 182270600,
+              "operations": 128,
+              "ops_per_second": 702.25,
+              "mean_wait_ns": 5285112,
+              "p50_wait_ns": 5176600,
+              "p95_wait_ns": 6611900,
+              "max_wait_ns": 12050500
+            },
+            "rounds": [
+              {
+                "start_ns": 8741992200,
+                "split_ns": 8808208600,
+                "end_ns": 8900381700,
+                "first_half_jain": 0.5,
+                "workers": [
+                  {"first_half": 32, "longest_gap": 2, "busy": 32, "cond_waits": 46, "max_lock_ns": 1117400, "max_turn_ns": 5236400},
+                  {"first_half": 32, "longest_gap": 1, "busy": 31, "cond_waits": 47, "max_lock_ns": 851700, "max_turn_ns": 10609200},
+                  {"first_half": 0, "longest_gap": 64, "busy": 29, "cond_waits": 47, "max_lock_ns": 574200, "max_turn_ns": 12050500},
+                  {"first_half": 0, "longest_gap": 65, "busy": 32, "cond_waits": 47, "max_lock_ns": 2710000, "max_turn_ns": 11219900}
+                ]
+              },
+              {
+                "start_ns": 8928669900,
+                "split_ns": 8989727400,
+                "end_ns": 9079824900,
+                "first_half_jain": 0.678146,
+                "workers": [
+                  {"first_half": 27, "longest_gap": 3, "busy": 30, "cond_waits": 46, "max_lock_ns": 1482100, "max_turn_ns": 6820100},
+                  {"first_half": 27, "longest_gap": 4, "busy": 29, "cond_waits": 46, "max_lock_ns": 1600800, "max_turn_ns": 6611900},
+                  {"first_half": 6, "longest_gap": 35, "busy": 29, "cond_waits": 46, "max_lock_ns": 9577000, "max_turn_ns": 7102200},
+                  {"first_half": 4, "longest_gap": 43, "busy": 29, "cond_waits": 46, "max_lock_ns": 9413600, "max_turn_ns": 6643400}
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "cpus": 2,
+          "requests": 2629,
+          "log_sha256": "ce36c4fb3219e883c91fdd1bedf5c2ee8696c4c9d9dfa0336aa05a6db58cf8e4",
+          "timing": {
+            "lock": {
+              "elapsed_ns": 245016900,
+              "operations": 256,
+              "ops_per_second": 1044.83,
+              "mean_wait_ns": 2050357,
+              "p50_wait_ns": 645200,
+              "p95_wait_ns": 6704500,
+              "max_wait_ns": 21083900
+            },
+            "turn": {
+              "elapsed_ns": 543175500,
+              "operations": 128,
+              "ops_per_second": 235.65,
+              "mean_wait_ns": 15946496,
+              "p50_wait_ns": 16263200,
+              "p95_wait_ns": 19387100,
+              "max_wait_ns": 22629700
+            },
+            "rounds": [
+              {
+                "start_ns": 8557377600,
+                "split_ns": 8678898100,
+                "end_ns": 8942435600,
+                "first_half_jain": 0.895105,
+                "workers": [
+                  {"first_half": 22, "longest_gap": 6, "busy": 13, "cond_waits": 46, "max_lock_ns": 4794300, "max_turn_ns": 17953700},
+                  {"first_half": 14, "longest_gap": 16, "busy": 16, "cond_waits": 46, "max_lock_ns": 15157700, "max_turn_ns": 18644100},
+                  {"first_half": 20, "longest_gap": 12, "busy": 9, "cond_waits": 46, "max_lock_ns": 12165000, "max_turn_ns": 19633900},
+                  {"first_half": 8, "longest_gap": 18, "busy": 15, "cond_waits": 46, "max_lock_ns": 14366100, "max_turn_ns": 18010200}
+                ]
+              },
+              {
+                "start_ns": 8991363100,
+                "split_ns": 9114859500,
+                "end_ns": 9394497500,
+                "first_half_jain": 0.982726,
+                "workers": [
+                  {"first_half": 16, "longest_gap": 11, "busy": 15, "cond_waits": 46, "max_lock_ns": 10123200, "max_turn_ns": 20111600},
+                  {"first_half": 19, "longest_gap": 10, "busy": 9, "cond_waits": 47, "max_lock_ns": 8486400, "max_turn_ns": 22629700},
+                  {"first_half": 13, "longest_gap": 10, "busy": 13, "cond_waits": 47, "max_lock_ns": 8783700, "max_turn_ns": 21566200},
+                  {"first_half": 16, "longest_gap": 22, "busy": 13, "cond_waits": 47, "max_lock_ns": 21083900, "max_turn_ns": 21893900}
+                ]
+              }
+            ]
+          },
+          "calls": [
+            2370,
+            2895
+          ],
+          "timers": [
+            0,
+            0
+          ],
+          "idle": [
+            98,
+            67
+          ],
+          "ipi": [
+            7,
+            16
+          ],
+          "hz": 10000000,
+          "overlap_ticks": 3211,
+          "a": [
+            1,
+            1,
+            85592461,
+            85596086
+          ],
+          "b": [
+            0,
+            2,
+            85592875,
+            85596338
+          ]
+        },
+        {
+          "cpus": 4,
+          "requests": 2581,
+          "log_sha256": "cea869a90e3bf1c0d509e36087c75d790a0d435c9522a519f964426a3af5e5a8",
+          "timing": {
+            "lock": {
+              "elapsed_ns": 215810200,
+              "operations": 256,
+              "ops_per_second": 1186.23,
+              "mean_wait_ns": 1785080,
+              "p50_wait_ns": 607400,
+              "p95_wait_ns": 6805500,
+              "max_wait_ns": 13791400
+            },
+            "turn": {
+              "elapsed_ns": 484466100,
+              "operations": 128,
+              "ops_per_second": 264.21,
+              "mean_wait_ns": 14047161,
+              "p50_wait_ns": 14163800,
+              "p95_wait_ns": 17297600,
+              "max_wait_ns": 20282800
+            },
+            "rounds": [
+              {
+                "start_ns": 8686276600,
+                "split_ns": 8801150900,
+                "end_ns": 9040011200,
+                "first_half_jain": 0.962406,
+                "workers": [
+                  {"first_half": 20, "longest_gap": 18, "busy": 15, "cond_waits": 46, "max_lock_ns": 13031900, "max_turn_ns": 16055100},
+                  {"first_half": 18, "longest_gap": 8, "busy": 12, "cond_waits": 47, "max_lock_ns": 6402300, "max_turn_ns": 15974000},
+                  {"first_half": 14, "longest_gap": 11, "busy": 13, "cond_waits": 47, "max_lock_ns": 9810500, "max_turn_ns": 17282900},
+                  {"first_half": 12, "longest_gap": 17, "busy": 14, "cond_waits": 47, "max_lock_ns": 13091400, "max_turn_ns": 17279300}
+                ]
+              },
+              {
+                "start_ns": 9081216000,
+                "split_ns": 9182151900,
+                "end_ns": 9427757700,
+                "first_half_jain": 0.861953,
+                "workers": [
+                  {"first_half": 23, "longest_gap": 5, "busy": 15, "cond_waits": 44, "max_lock_ns": 3261400, "max_turn_ns": 18465600},
+                  {"first_half": 21, "longest_gap": 10, "busy": 11, "cond_waits": 44, "max_lock_ns": 6805500, "max_turn_ns": 19320300},
+                  {"first_half": 13, "longest_gap": 20, "busy": 24, "cond_waits": 44, "max_lock_ns": 13791400, "max_turn_ns": 20282800},
+                  {"first_half": 7, "longest_gap": 17, "busy": 8, "cond_waits": 45, "max_lock_ns": 11985400, "max_turn_ns": 18298100}
+                ]
+              }
+            ]
+          },
+          "calls": [
+            1433,
+            1576,
+            1047,
+            1113
+          ],
+          "timers": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "idle": [
+            106,
+            82,
+            49,
+            34
+          ],
+          "ipi": [
+            8,
+            5,
+            2,
+            3
+          ],
+          "hz": 10000000,
+          "overlap_ticks": 1858,
+          "a": [
+            0,
+            1,
+            86715982,
+            86717840
+          ],
+          "b": [
+            3,
+            2,
+            86713216,
+            86721995
+          ]
+        },
+        {
+          "cpus": 8,
+          "requests": 2592,
+          "log_sha256": "a2947dc89224bd81a25909fa4481f9e067afceda8765ae13799df679fc5d6dba",
+          "timing": {
+            "lock": {
+              "elapsed_ns": 215742900,
+              "operations": 256,
+              "ops_per_second": 1186.6,
+              "mean_wait_ns": 1660323,
+              "p50_wait_ns": 562300,
+              "p95_wait_ns": 5731900,
+              "max_wait_ns": 22286600
+            },
+            "turn": {
+              "elapsed_ns": 484580300,
+              "operations": 128,
+              "ops_per_second": 264.15,
+              "mean_wait_ns": 14112430,
+              "p50_wait_ns": 14479400,
+              "p95_wait_ns": 16456700,
+              "max_wait_ns": 18986200
+            },
+            "rounds": [
+              {
+                "start_ns": 8520562200,
+                "split_ns": 8631257400,
+                "end_ns": 8881834500,
+                "first_half_jain": 0.875214,
+                "workers": [
+                  {"first_half": 24, "longest_gap": 6, "busy": 12, "cond_waits": 45, "max_lock_ns": 5336700, "max_turn_ns": 18470100},
+                  {"first_half": 19, "longest_gap": 13, "busy": 11, "cond_waits": 45, "max_lock_ns": 9575700, "max_turn_ns": 17475500},
+                  {"first_half": 13, "longest_gap": 30, "busy": 12, "cond_waits": 45, "max_lock_ns": 22286600, "max_turn_ns": 18986200},
+                  {"first_half": 8, "longest_gap": 42, "busy": 11, "cond_waits": 45, "max_lock_ns": 8868000, "max_turn_ns": 18174500}
+                ]
+              },
+              {
+                "start_ns": 8928604400,
+                "split_ns": 9033652100,
+                "end_ns": 9267655300,
+                "first_half_jain": 0.91921,
+                "workers": [
+                  {"first_half": 17, "longest_gap": 6, "busy": 17, "cond_waits": 45, "max_lock_ns": 7188900, "max_turn_ns": 16384900},
+                  {"first_half": 23, "longest_gap": 10, "busy": 12, "cond_waits": 46, "max_lock_ns": 7668900, "max_turn_ns": 16372000},
+                  {"first_half": 14, "longest_gap": 13, "busy": 12, "cond_waits": 47, "max_lock_ns": 13292900, "max_turn_ns": 15467100},
+                  {"first_half": 10, "longest_gap": 12, "busy": 14, "cond_waits": 47, "max_lock_ns": 11739700, "max_turn_ns": 15533100}
+                ]
+              }
+            ]
+          },
+          "calls": [
+            882,
+            756,
+            701,
+            593,
+            557,
+            698,
+            581,
+            423
+          ],
+          "timers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "idle": [
+            107,
+            76,
+            31,
+            16,
+            4,
+            1,
+            1,
+            1
+          ],
+          "ipi": [
+            5,
+            3,
+            1,
+            1,
+            0,
+            2,
+            2,
+            0
+          ],
+          "hz": 10000000,
+          "overlap_ticks": 2316,
+          "a": [
+            5,
+            2,
+            85034558,
+            85037622
+          ],
+          "b": [
+            4,
+            1,
+            85035291,
+            85037607
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "fifo",
+      "kernel_fatelf_sha256": "c0359ddd0130cde4a303b85feea5467a351f8972a1e64b5db399f4214ae612c1",
+      "arch": "riscv64",
+      "dynamic": false,
+      "owner": false,
+      "window": false,
+      "batch": false,
+      "contention": true,
+      "park": false,
+      "route": false,
+      "unbound": false,
+      "image_sha256": "a3e0f40cdd2d203c2dac7329d95139ebb2ae4b06895d0d24c2fd2d24bcaeabd2",
+      "source_sha256": "2ed023afe5b860014ae3412002d6b1628527f0d39239834bc276272bb720f6e1",
+      "runs": [
+        {
+          "cpus": 1,
+          "requests": 2421,
+          "log_sha256": "1a3df5551e075bef103d155ba94bd26297cae5eccc1e65cb32f4451d88102033",
+          "timing": {
+            "lock": {
+              "elapsed_ns": 141559700,
+              "operations": 256,
+              "ops_per_second": 1808.42,
+              "mean_wait_ns": 1477198,
+              "p50_wait_ns": 1619100,
+              "p95_wait_ns": 2374000,
+              "max_wait_ns": 11338400
+            },
+            "turn": {
+              "elapsed_ns": 171932600,
+              "operations": 128,
+              "ops_per_second": 744.48,
+              "mean_wait_ns": 4868202,
+              "p50_wait_ns": 4469600,
+              "p95_wait_ns": 7152300,
+              "max_wait_ns": 13973400
+            },
+            "rounds": [
+              {
+                "start_ns": 8514107800,
+                "split_ns": 8586143500,
+                "end_ns": 8684331500,
+                "first_half_jain": 0.998051,
+                "workers": [
+                  {"first_half": 17, "longest_gap": 20, "busy": 21, "cond_waits": 36, "max_lock_ns": 9984000, "max_turn_ns": 7152300},
+                  {"first_half": 15, "longest_gap": 23, "busy": 22, "cond_waits": 36, "max_lock_ns": 11338400, "max_turn_ns": 10843300},
+                  {"first_half": 16, "longest_gap": 20, "busy": 24, "cond_waits": 37, "max_lock_ns": 9940600, "max_turn_ns": 13973400},
+                  {"first_half": 16, "longest_gap": 18, "busy": 21, "cond_waits": 38, "max_lock_ns": 9004400, "max_turn_ns": 13592900}
+                ]
+              },
+              {
+                "start_ns": 8715348400,
+                "split_ns": 8784872400,
+                "end_ns": 8858617000,
+                "first_half_jain": 0.93945,
+                "workers": [
+                  {"first_half": 20, "longest_gap": 4, "busy": 21, "cond_waits": 31, "max_lock_ns": 1930700, "max_turn_ns": 4540800},
+                  {"first_half": 13, "longest_gap": 16, "busy": 31, "cond_waits": 31, "max_lock_ns": 8737400, "max_turn_ns": 5150100},
+                  {"first_half": 20, "longest_gap": 3, "busy": 20, "cond_waits": 33, "max_lock_ns": 1932400, "max_turn_ns": 6704300},
+                  {"first_half": 11, "longest_gap": 22, "busy": 30, "cond_waits": 33, "max_lock_ns": 10980600, "max_turn_ns": 5896700}
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "cpus": 2,
+          "requests": 2335,
+          "log_sha256": "c10b4ab48c720bb0c59548d1e66a5553bebe811ac1781974ee4301725cd39ff2",
+          "timing": {
+            "lock": {
+              "elapsed_ns": 244514900,
+              "operations": 256,
+              "ops_per_second": 1046.97,
+              "mean_wait_ns": 1389209,
+              "p50_wait_ns": 513200,
+              "p95_wait_ns": 5437100,
+              "max_wait_ns": 44234300
+            },
+            "turn": {
+              "elapsed_ns": 344762500,
+              "operations": 128,
+              "ops_per_second": 371.27,
+              "mean_wait_ns": 9586759,
+              "p50_wait_ns": 9991100,
+              "p95_wait_ns": 10698200,
+              "max_wait_ns": 13189000
+            },
+            "rounds": [
+              {
+                "start_ns": 9325363800,
+                "split_ns": 9446436400,
+                "end_ns": 9622457500,
+                "first_half_jain": 0.690958,
+                "workers": [
+                  {"first_half": 25, "longest_gap": 19, "busy": 3, "cond_waits": 31, "max_lock_ns": 18567300, "max_turn_ns": 11044700},
+                  {"first_half": 8, "longest_gap": 50, "busy": 4, "cond_waits": 31, "max_lock_ns": 44234300, "max_turn_ns": 10679000},
+                  {"first_half": 28, "longest_gap": 8, "busy": 0, "cond_waits": 32, "max_lock_ns": 907900, "max_turn_ns": 11389400},
+                  {"first_half": 3, "longest_gap": 55, "busy": 18, "cond_waits": 32, "max_lock_ns": 15080400, "max_turn_ns": 13189000}
+                ]
+              },
+              {
+                "start_ns": 9666966600,
+                "split_ns": 9790408900,
+                "end_ns": 9959150300,
+                "first_half_jain": 0.758519,
+                "workers": [
+                  {"first_half": 13, "longest_gap": 27, "busy": 9, "cond_waits": 31, "max_lock_ns": 25386200, "max_turn_ns": 10456700},
+                  {"first_half": 29, "longest_gap": 6, "busy": 3, "cond_waits": 32, "max_lock_ns": 5437100, "max_turn_ns": 10646500},
+                  {"first_half": 18, "longest_gap": 23, "busy": 6, "cond_waits": 32, "max_lock_ns": 16100600, "max_turn_ns": 10464100},
+                  {"first_half": 4, "longest_gap": 56, "busy": 4, "cond_waits": 31, "max_lock_ns": 10659400, "max_turn_ns": 10385500}
+                ]
+              }
+            ]
+          },
+          "calls": [
+            2393,
+            2284
+          ],
+          "timers": [
+            0,
+            0
+          ],
+          "idle": [
+            150,
+            207
+          ],
+          "ipi": [
+            5,
+            1
+          ],
+          "hz": 10000000,
+          "overlap_ticks": 6638,
+          "a": [
+            1,
+            3,
+            93273382,
+            93280603
+          ],
+          "b": [
+            0,
+            1,
+            93273965,
+            93280795
+          ]
+        },
+        {
+          "cpus": 4,
+          "requests": 2795,
+          "log_sha256": "c3066e417aecc45b0f61de1efa3da55ca7da32c67cc5059778b800064aac36e8",
+          "timing": {
+            "lock": {
+              "elapsed_ns": 233832100,
+              "operations": 256,
+              "ops_per_second": 1094.8,
+              "mean_wait_ns": 2044488,
+              "p50_wait_ns": 573900,
+              "p95_wait_ns": 9981200,
+              "max_wait_ns": 19342400
+            },
+            "turn": {
+              "elapsed_ns": 469886200,
+              "operations": 128,
+              "ops_per_second": 272.41,
+              "mean_wait_ns": 13407983,
+              "p50_wait_ns": 13579000,
+              "p95_wait_ns": 15542200,
+              "max_wait_ns": 16860400
+            },
+            "rounds": [
+              {
+                "start_ns": 8748616600,
+                "split_ns": 8869263400,
+                "end_ns": 9103972800,
+                "first_half_jain": 0.934307,
+                "workers": [
+                  {"first_half": 18, "longest_gap": 17, "busy": 10, "cond_waits": 46, "max_lock_ns": 14947800, "max_turn_ns": 15535500},
+                  {"first_half": 22, "longest_gap": 16, "busy": 11, "cond_waits": 47, "max_lock_ns": 14225200, "max_turn_ns": 15501900},
+                  {"first_half": 12, "longest_gap": 14, "busy": 12, "cond_waits": 47, "max_lock_ns": 12542900, "max_turn_ns": 16325300},
+                  {"first_half": 12, "longest_gap": 22, "busy": 15, "cond_waits": 48, "max_lock_ns": 11204400, "max_turn_ns": 15472300}
+                ]
+              },
+              {
+                "start_ns": 9146595400,
+                "split_ns": 9259780700,
+                "end_ns": 9494957500,
+                "first_half_jain": 0.949907,
+                "workers": [
+                  {"first_half": 22, "longest_gap": 21, "busy": 9, "cond_waits": 43, "max_lock_ns": 17155300, "max_turn_ns": 15575700},
+                  {"first_half": 15, "longest_gap": 14, "busy": 13, "cond_waits": 43, "max_lock_ns": 11101100, "max_turn_ns": 15805400},
+                  {"first_half": 15, "longest_gap": 13, "busy": 8, "cond_waits": 45, "max_lock_ns": 10323800, "max_turn_ns": 16623800},
+                  {"first_half": 12, "longest_gap": 23, "busy": 9, "cond_waits": 45, "max_lock_ns": 19342400, "max_turn_ns": 16860400}
+                ]
+              }
+            ]
+          },
+          "calls": [
+            1897,
+            1577,
+            1164,
+            959
+          ],
+          "timers": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "idle": [
+            384,
+            279,
+            95,
+            69
+          ],
+          "ipi": [
+            4,
+            8,
+            5,
+            3
+          ],
+          "hz": 10000000,
+          "overlap_ticks": 3935,
+          "a": [
+            0,
+            2,
+            87505606,
+            87509541
+          ],
+          "b": [
+            1,
+            1,
+            87504899,
+            87510721
+          ]
+        },
+        {
+          "cpus": 8,
+          "requests": 2471,
+          "log_sha256": "4b72a839329bdd9a04689e4ce21ab4ea87c1e7da22e2ae044478b9e43dc37998",
+          "timing": {
+            "lock": {
+              "elapsed_ns": 224519100,
+              "operations": 256,
+              "ops_per_second": 1140.21,
+              "mean_wait_ns": 1979088,
+              "p50_wait_ns": 578900,
+              "p95_wait_ns": 10211300,
+              "max_wait_ns": 23537300
+            },
+            "turn": {
+              "elapsed_ns": 347171600,
+              "operations": 128,
+              "ops_per_second": 368.69,
+              "mean_wait_ns": 9666333,
+              "p50_wait_ns": 9994100,
+              "p95_wait_ns": 11304100,
+              "max_wait_ns": 12465700
+            },
+            "rounds": [
+              {
+                "start_ns": 8569428600,
+                "split_ns": 8682149600,
+                "end_ns": 8854798400,
+                "first_half_jain": 0.902998,
+                "workers": [
+                  {"first_half": 13, "longest_gap": 28, "busy": 13, "cond_waits": 31, "max_lock_ns": 23537300, "max_turn_ns": 10232800},
+                  {"first_half": 22, "longest_gap": 19, "busy": 10, "cond_waits": 32, "max_lock_ns": 16738600, "max_turn_ns": 10368100},
+                  {"first_half": 9, "longest_gap": 24, "busy": 10, "cond_waits": 32, "max_lock_ns": 19937000, "max_turn_ns": 12465700},
+                  {"first_half": 20, "longest_gap": 17, "busy": 6, "cond_waits": 34, "max_lock_ns": 11350200, "max_turn_ns": 11990100}
+                ]
+              },
+              {
+                "start_ns": 8901243500,
+                "split_ns": 9013041600,
+                "end_ns": 9187564400,
+                "first_half_jain": 0.990329,
+                "workers": [
+                  {"first_half": 17, "longest_gap": 21, "busy": 11, "cond_waits": 30, "max_lock_ns": 17989100, "max_turn_ns": 11044200},
+                  {"first_half": 14, "longest_gap": 24, "busy": 13, "cond_waits": 31, "max_lock_ns": 20139200, "max_turn_ns": 11558900},
+                  {"first_half": 18, "longest_gap": 17, "busy": 9, "cond_waits": 32, "max_lock_ns": 13439000, "max_turn_ns": 12038400},
+                  {"first_half": 15, "longest_gap": 16, "busy": 9, "cond_waits": 33, "max_lock_ns": 12825000, "max_turn_ns": 11643200}
+                ]
+              }
+            ]
+          },
+          "calls": [
+            1324,
+            880,
+            571,
+            554,
+            402,
+            397,
+            357,
+            464
+          ],
+          "timers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "idle": [
+            361,
+            222,
+            79,
+            29,
+            12,
+            2,
+            1,
+            2
+          ],
+          "ipi": [
+            5,
+            2,
+            6,
+            0,
+            1,
+            1,
+            0,
+            0
+          ],
+          "hz": 10000000,
+          "overlap_ticks": 3902,
+          "a": [
+            3,
+            2,
+            85712909,
+            85716811
+          ],
+          "b": [
+            4,
+            1,
+            85711883,
+            85717344
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "fifo",
+      "kernel_fatelf_sha256": "c0359ddd0130cde4a303b85feea5467a351f8972a1e64b5db399f4214ae612c1",
+      "arch": "riscv64",
+      "dynamic": false,
+      "owner": false,
+      "window": false,
+      "batch": false,
+      "contention": false,
+      "park": true,
+      "route": false,
+      "unbound": false,
+      "image_sha256": "1ed2e2d7dbffe3af2565b03b9fd83c431beb999f51d1fc94432a204ca42038f3",
+      "source_sha256": "b2f9f9310ba3c8a1494ffa53a60e008ad5581712f1badad4829c6599eac05292",
+      "runs": [
+        {
+          "cpus": 1,
+          "requests": 170,
+          "log_sha256": "c140aed0cd1c5978c1fffb53a7bc9eb28cd2a296e2c22baa8691d44306d5f8f8"
+        },
+        {
+          "cpus": 2,
+          "requests": 177,
+          "log_sha256": "e95eac0fc4ea85feb803f64db4556dfeda7083582a927e212e21126ef3a16720",
+          "all_idle_pending": 5,
+          "calls": [
+            199,
+            162
+          ],
+          "timers": [
+            0,
+            0
+          ],
+          "idle": [
+            11,
+            4
+          ],
+          "ipi": [
+            3,
+            3
+          ],
+          "hz": 10000000,
+          "overlap_ticks": 3338,
+          "a": [
+            0,
+            1,
+            85264912,
+            85268250
+          ],
+          "b": [
+            1,
+            3,
+            85264400,
+            85270556
+          ]
+        },
+        {
+          "cpus": 4,
+          "requests": 175,
+          "log_sha256": "f8008762cfdc1ab2e1f746400c53c4f03ba9472bd012e049a4a5116c679924a4",
+          "all_idle_pending": 5,
+          "calls": [
+            108,
+            106,
+            72,
+            71
+          ],
+          "timers": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "idle": [
+            14,
+            7,
+            2,
+            1
+          ],
+          "ipi": [
+            3,
+            1,
+            2,
+            1
+          ],
+          "hz": 10000000,
+          "overlap_ticks": 3619,
+          "a": [
+            0,
+            1,
+            85918958,
+            85922577
+          ],
+          "b": [
+            3,
+            3,
+            85918395,
+            85924698
+          ]
+        },
+        {
+          "cpus": 8,
+          "requests": 175,
+          "log_sha256": "3e955cb4eccf388a5efe1c0699abbb158e833a3070b56e8ac07f0fe3aeab9454",
+          "all_idle_pending": 5,
+          "calls": [
+            115,
+            54,
+            38,
+            11,
+            14,
+            28,
+            29,
+            68
+          ],
+          "timers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "idle": [
+            15,
+            7,
+            0,
+            0,
+            1,
+            1,
+            0,
+            1
+          ],
+          "ipi": [
+            2,
+            5,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ],
+          "hz": 10000000,
+          "overlap_ticks": 3422,
+          "a": [
+            0,
+            1,
+            86136719,
+            86140141
+          ],
+          "b": [
+            2,
+            3,
+            86136063,
+            86142014
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "notification",
+      "kernel_fatelf_sha256": "18156b43a498a4169d9423337cafebf04e7141565243da1702c83c873d479773",
+      "arch": "riscv64",
+      "dynamic": false,
+      "owner": false,
+      "window": false,
+      "batch": false,
+      "contention": true,
+      "park": false,
+      "route": false,
+      "unbound": false,
+      "image_sha256": "5438636d6d438956c4bb8eb8a66323da8229ad529a7763d91d780182e10a4883",
+      "source_sha256": "2ed023afe5b860014ae3412002d6b1628527f0d39239834bc276272bb720f6e1",
+      "runs": [
+        {
+          "cpus": 1,
+          "requests": 2627,
+          "log_sha256": "c1ae6162387aa142a588f30c4510a8700ef5f1e5b7cb706eda4371ffb62c10e8",
+          "timing": {
+            "lock": {
+              "elapsed_ns": 128190600,
+              "operations": 256,
+              "ops_per_second": 1997.03,
+              "mean_wait_ns": 1333393,
+              "p50_wait_ns": 1530400,
+              "p95_wait_ns": 1684900,
+              "max_wait_ns": 20177200
+            },
+            "turn": {
+              "elapsed_ns": 172564600,
+              "operations": 128,
+              "ops_per_second": 741.75,
+              "mean_wait_ns": 4974525,
+              "p50_wait_ns": 5255300,
+              "p95_wait_ns": 5700600,
+              "max_wait_ns": 12086400
+            },
+            "rounds": [
+              {
+                "start_ns": 8742895500,
+                "split_ns": 8807075700,
+                "end_ns": 8897374600,
+                "first_half_jain": 0.736691,
+                "workers": [
+                  {"first_half": 8, "longest_gap": 42, "busy": 30, "cond_waits": 43, "max_lock_ns": 19130500, "max_turn_ns": 5271500},
+                  {"first_half": 26, "longest_gap": 3, "busy": 11, "cond_waits": 44, "max_lock_ns": 1939400, "max_turn_ns": 9810000},
+                  {"first_half": 5, "longest_gap": 45, "busy": 27, "cond_waits": 45, "max_lock_ns": 20177200, "max_turn_ns": 12086400},
+                  {"first_half": 25, "longest_gap": 4, "busy": 13, "cond_waits": 46, "max_lock_ns": 1684900, "max_turn_ns": 11268500}
+                ]
+              },
+              {
+                "start_ns": 8925766900,
+                "split_ns": 8989777300,
+                "end_ns": 9072043000,
+                "first_half_jain": 0.998051,
+                "workers": [
+                  {"first_half": 17, "longest_gap": 3, "busy": 31, "cond_waits": 41, "max_lock_ns": 1690300, "max_turn_ns": 5674200},
+                  {"first_half": 16, "longest_gap": 4, "busy": 32, "cond_waits": 42, "max_lock_ns": 2003200, "max_turn_ns": 5919600},
+                  {"first_half": 16, "longest_gap": 5, "busy": 32, "cond_waits": 42, "max_lock_ns": 2726200, "max_turn_ns": 6543100},
+                  {"first_half": 15, "longest_gap": 4, "busy": 32, "cond_waits": 43, "max_lock_ns": 2088100, "max_turn_ns": 5692600}
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "cpus": 2,
+          "requests": 2299,
+          "log_sha256": "4babfa0d6b027d32d3a77665ddd656ae9da721dec242dec5b18bb9736b1c694a",
+          "idle_calls": {
+            "alarms": 0,
+            "notifications": 349
+          },
+          "timing": {
+            "lock": {
+              "elapsed_ns": 220140500,
+              "operations": 256,
+              "ops_per_second": 1162.89,
+              "mean_wait_ns": 728071,
+              "p50_wait_ns": 449700,
+              "p95_wait_ns": 782400,
+              "max_wait_ns": 58192100
+            },
+            "turn": {
+              "elapsed_ns": 332716800,
+              "operations": 128,
+              "ops_per_second": 384.71,
+              "mean_wait_ns": 9212587,
+              "p50_wait_ns": 9657400,
+              "p95_wait_ns": 10396300,
+              "max_wait_ns": 14056500
+            },
+            "rounds": [
+              {
+                "start_ns": 8687832300,
+                "split_ns": 8808990300,
+                "end_ns": 8977013900,
+                "first_half_jain": 0.515609,
+                "workers": [
+                  {"first_half": 1, "longest_gap": 65, "busy": 2, "cond_waits": 30, "max_lock_ns": 58192100, "max_turn_ns": 10542300},
+                  {"first_half": 32, "longest_gap": 1, "busy": 1, "cond_waits": 31, "max_lock_ns": 1156300, "max_turn_ns": 10547700},
+                  {"first_half": 31, "longest_gap": 3, "busy": 0, "cond_waits": 31, "max_lock_ns": 519200, "max_turn_ns": 13824400},
+                  {"first_half": 0, "longest_gap": 65, "busy": 0, "cond_waits": 32, "max_lock_ns": 607200, "max_turn_ns": 14056500}
+                ]
+              },
+              {
+                "start_ns": 9019747300,
+                "split_ns": 9118729800,
+                "end_ns": 9283423000,
+                "first_half_jain": 0.5,
+                "workers": [
+                  {"first_half": 32, "longest_gap": 1, "busy": 0, "cond_waits": 31, "max_lock_ns": 570200, "max_turn_ns": 10314600},
+                  {"first_half": 32, "longest_gap": 1, "busy": 0, "cond_waits": 31, "max_lock_ns": 601400, "max_turn_ns": 10399400},
+                  {"first_half": 0, "longest_gap": 64, "busy": 30, "cond_waits": 31, "max_lock_ns": 1122800, "max_turn_ns": 10350200},
+                  {"first_half": 0, "longest_gap": 66, "busy": 1, "cond_waits": 32, "max_lock_ns": 1160700, "max_turn_ns": 10342200}
+                ]
+              }
+            ]
+          },
+          "calls": [
+            2371,
+            2234
+          ],
+          "timers": [
+            0,
+            0
+          ],
+          "idle": [
+            171,
+            178
+          ],
+          "ipi": [
+            4,
+            4
+          ],
+          "hz": 10000000,
+          "overlap_ticks": 3105,
+          "a": [
+            1,
+            1,
+            86902006,
+            86905229
+          ],
+          "b": [
+            0,
+            2,
+            86901523,
+            86905111
+          ]
+        },
+        {
+          "cpus": 4,
+          "requests": 2588,
+          "log_sha256": "7c21141d8f6fd3aad53a692be58b3fbae7d033358536fb265099da32f2c44d09",
+          "idle_calls": {
+            "alarms": 0,
+            "notifications": 647
+          },
+          "timing": {
+            "lock": {
+              "elapsed_ns": 219738300,
+              "operations": 256,
+              "ops_per_second": 1165.02,
+              "mean_wait_ns": 1850695,
+              "p50_wait_ns": 517000,
+              "p95_wait_ns": 7870600,
+              "max_wait_ns": 27140000
+            },
+            "turn": {
+              "elapsed_ns": 394651000,
+              "operations": 128,
+              "ops_per_second": 324.34,
+              "mean_wait_ns": 11094837,
+              "p50_wait_ns": 9978400,
+              "p95_wait_ns": 14020500,
+              "max_wait_ns": 15543900
+            },
+            "rounds": [
+              {
+                "start_ns": 8575207300,
+                "split_ns": 8686409100,
+                "end_ns": 8913213100,
+                "first_half_jain": 0.808847,
+                "workers": [
+                  {"first_half": 12, "longest_gap": 34, "busy": 9, "cond_waits": 38, "max_lock_ns": 27140000, "max_turn_ns": 14041900},
+                  {"first_half": 17, "longest_gap": 15, "busy": 11, "cond_waits": 39, "max_lock_ns": 12441600, "max_turn_ns": 14020500},
+                  {"first_half": 7, "longest_gap": 17, "busy": 14, "cond_waits": 39, "max_lock_ns": 13406700, "max_turn_ns": 15543900},
+                  {"first_half": 28, "longest_gap": 10, "busy": 2, "cond_waits": 41, "max_lock_ns": 8050400, "max_turn_ns": 14468100}
+                ]
+              },
+              {
+                "start_ns": 8954778100,
+                "split_ns": 9063314600,
+                "end_ns": 9231161600,
+                "first_half_jain": 0.998051,
+                "workers": [
+                  {"first_half": 16, "longest_gap": 15, "busy": 9, "cond_waits": 31, "max_lock_ns": 12287100, "max_turn_ns": 9923100},
+                  {"first_half": 17, "longest_gap": 27, "busy": 16, "cond_waits": 31, "max_lock_ns": 21530700, "max_turn_ns": 10193400},
+                  {"first_half": 16, "longest_gap": 19, "busy": 11, "cond_waits": 33, "max_lock_ns": 15097200, "max_turn_ns": 12195600},
+                  {"first_half": 15, "longest_gap": 14, "busy": 6, "cond_waits": 34, "max_lock_ns": 11175100, "max_turn_ns": 11540900}
+                ]
+              }
+            ]
+          },
+          "calls": [
+            2016,
+            1940,
+            736,
+            491
+          ],
+          "timers": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "idle": [
+            275,
+            216,
+            113,
+            43
+          ],
+          "ipi": [
+            7,
+            2,
+            1,
+            0
+          ],
+          "hz": 10000000,
+          "overlap_ticks": 3204,
+          "a": [
+            0,
+            2,
+            85775406,
+            85779125
+          ],
+          "b": [
+            1,
+            1,
+            85775921,
+            85779409
+          ]
+        },
+        {
+          "cpus": 8,
+          "requests": 2590,
+          "log_sha256": "9b4900573aa2a74ad37daea9063ad741027e458c409bc26fd12e3e15f48867d6",
+          "idle_calls": {
+            "alarms": 0,
+            "notifications": 652
+          },
+          "timing": {
+            "lock": {
+              "elapsed_ns": 228562600,
+              "operations": 256,
+              "ops_per_second": 1120.04,
+              "mean_wait_ns": 2002384,
+              "p50_wait_ns": 583100,
+              "p95_wait_ns": 7903300,
+              "max_wait_ns": 21036700
+            },
+            "turn": {
+              "elapsed_ns": 412500700,
+              "operations": 128,
+              "ops_per_second": 310.3,
+              "mean_wait_ns": 11637108,
+              "p50_wait_ns": 10360200,
+              "p95_wait_ns": 19177500,
+              "max_wait_ns": 19534200
+            },
+            "rounds": [
+              {
+                "start_ns": 8966168500,
+                "split_ns": 9088184400,
+                "end_ns": 9326644500,
+                "first_half_jain": 0.937729,
+                "workers": [
+                  {"first_half": 23, "longest_gap": 26, "busy": 12, "cond_waits": 41, "max_lock_ns": 21036700, "max_turn_ns": 19420100},
+                  {"first_half": 13, "longest_gap": 11, "busy": 13, "cond_waits": 41, "max_lock_ns": 12725000, "max_turn_ns": 19534200},
+                  {"first_half": 13, "longest_gap": 17, "busy": 12, "cond_waits": 41, "max_lock_ns": 14371800, "max_turn_ns": 19190500},
+                  {"first_half": 15, "longest_gap": 14, "busy": 14, "cond_waits": 43, "max_lock_ns": 11430600, "max_turn_ns": 19250100}
+                ]
+              },
+              {
+                "start_ns": 9370752100,
+                "split_ns": 9477298800,
+                "end_ns": 9651339400,
+                "first_half_jain": 0.920863,
+                "workers": [
+                  {"first_half": 24, "longest_gap": 8, "busy": 7, "cond_waits": 31, "max_lock_ns": 5531400, "max_turn_ns": 10620600},
+                  {"first_half": 14, "longest_gap": 18, "busy": 19, "cond_waits": 31, "max_lock_ns": 14387500, "max_turn_ns": 10639700},
+                  {"first_half": 14, "longest_gap": 15, "busy": 7, "cond_waits": 32, "max_lock_ns": 11663400, "max_turn_ns": 11061500},
+                  {"first_half": 12, "longest_gap": 10, "busy": 17, "cond_waits": 33, "max_lock_ns": 7879400, "max_turn_ns": 10579100}
+                ]
+              }
+            ]
+          },
+          "calls": [
+            1982,
+            1915,
+            742,
+            506,
+            42,
+            0,
+            0,
+            0
+          ],
+          "timers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "idle": [
+            297,
+            216,
+            73,
+            42,
+            21,
+            1,
+            1,
+            1
+          ],
+          "ipi": [
+            3,
+            2,
+            2,
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
+          "hz": 10000000,
+          "overlap_ticks": 2617,
+          "a": [
+            0,
+            2,
+            89686896,
+            89691382
+          ],
+          "b": [
+            1,
+            1,
+            89688765,
+            89691540
+          ]
+        }
+      ]
+    },
+    {
+      "phase": "notification",
+      "kernel_fatelf_sha256": "18156b43a498a4169d9423337cafebf04e7141565243da1702c83c873d479773",
+      "arch": "riscv64",
+      "dynamic": false,
+      "owner": false,
+      "window": false,
+      "batch": false,
+      "contention": false,
+      "park": true,
+      "route": false,
+      "unbound": false,
+      "image_sha256": "741fe6e149dfcd7db383907d51e65c3416bd7891d109565d9399bd71e7cdc01c",
+      "source_sha256": "b2f9f9310ba3c8a1494ffa53a60e008ad5581712f1badad4829c6599eac05292",
+      "runs": [
+        {
+          "cpus": 1,
+          "requests": 170,
+          "log_sha256": "42451d6963c71f98a6e396e6f6f8fde204c14fcc2f2e8a118a535a98e061042e"
+        },
+        {
+          "cpus": 2,
+          "requests": 173,
+          "log_sha256": "383c0ecc50485021a14550559afde50a5478ef2bfa26c3a89abe548a8c889db3",
+          "idle_calls": {
+            "alarms": 528,
+            "notifications": 11
+          },
+          "all_idle_pending": 5,
+          "calls": [
+            222,
+            131
+          ],
+          "timers": [
+            0,
+            0
+          ],
+          "idle": [
+            10,
+            6
+          ],
+          "ipi": [
+            3,
+            3
+          ],
+          "hz": 10000000,
+          "overlap_ticks": 3590,
+          "a": [
+            1,
+            1,
+            94700022,
+            94703612
+          ],
+          "b": [
+            0,
+            3,
+            94699396,
+            94705358
+          ]
+        },
+        {
+          "cpus": 4,
+          "requests": 178,
+          "log_sha256": "1591a4f0ef9bee70e8e7f4d3323622e7fe3e5972ab858008c463fa484dffd38b",
+          "idle_calls": {
+            "alarms": 543,
+            "notifications": 42
+          },
+          "all_idle_pending": 5,
+          "calls": [
+            169,
+            77,
+            107,
+            10
+          ],
+          "timers": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "idle": [
+            19,
+            14,
+            13,
+            6
+          ],
+          "ipi": [
+            2,
+            2,
+            2,
+            0
+          ],
+          "hz": 10000000,
+          "overlap_ticks": 3539,
+          "a": [
+            0,
+            1,
+            88333006,
+            88336545
+          ],
+          "b": [
+            3,
+            3,
+            88332429,
+            88337331
+          ]
+        },
+        {
+          "cpus": 8,
+          "requests": 174,
+          "log_sha256": "96e08a500f48e8d583d091af9505ce94dded674e132b52f5e9fbfb67766635d7",
+          "idle_calls": {
+            "alarms": 550,
+            "notifications": 60
+          },
+          "all_idle_pending": 5,
+          "calls": [
+            149,
+            73,
+            30,
+            32,
+            32,
+            0,
+            0,
+            39
+          ],
+          "timers": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "idle": [
+            16,
+            14,
+            12,
+            9,
+            7,
+            3,
+            2,
+            1
+          ],
+          "ipi": [
+            5,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2
+          ],
+          "hz": 10000000,
+          "overlap_ticks": 2964,
+          "a": [
+            2,
+            1,
+            87557351,
+            87560315
+          ],
+          "b": [
+            0,
+            3,
+            87556774,
+            87562700
+          ]
+        }
+      ]
+    }
+  ]
+}
