@@ -572,7 +572,7 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
                      "kernel_bootstrap KHI profile VM IPC task_create_internal "
                      "online\n" LABEL
                      "thread_create_internal A B private ports checked\n" LABEL
-                     "rejected SP TLS x18 tagged-PC FP SIMD unknown-SVC\n");
+                     "rejected SP TLS x18 tagged-PC PSTATE x29 LR FAR ESR FP SIMD unknown-SVC\n");
     }
     __attribute__((fallthrough));
   case 16:
@@ -610,7 +610,7 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
 #ifdef KHI_SIMD
                      LABEL "NEON bytes=520 first=0 A=1 B=2 control=3 retired=0\n"
 #endif
-                     LABEL "ARM_THREAD_STATE64 bank cleared restored A=1 B=2\n" LABEL
+                     LABEL "ARM_THREAD_STATE64 x19-x28 bank cleared restored A=1 B=2\n" LABEL
                      "IPC dead names A B private refs=2 underflow denied stale cleared\n" LABEL
                      "Mach activity traps=4 count=0,17 refused target=denied address=denied\n" LABEL
                      "task zone live=1,2,3,2,1 ledgers=2 released=2\n" LABEL

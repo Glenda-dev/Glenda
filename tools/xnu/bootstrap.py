@@ -253,7 +253,8 @@ s = span(s, "\t\ttask_unlock(parent_task);", "\tnew_thread->thread_id =", """		_
 	}
 
 """)
-s = span(s, "\tmachine_thread_inherit_taskwide(", "\t/* Instantiate a thread ledger */", """	if (parent_task->task_debug || parent_task->rusage_cpu_flags)
+s = span(s, "\tmachine_thread_inherit_taskwide(", "\t/* Instantiate a thread ledger */", """	if (parent_task->task_debug || parent_task->rusage_cpu_flags ||
+	    machine_thread_inherit_taskwide(new_thread, parent_task) != KERN_SUCCESS)
 		__builtin_trap();
 	task_reference_grp(parent_task, TASK_GRP_INTERNAL);
 """)

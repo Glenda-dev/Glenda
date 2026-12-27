@@ -19,7 +19,15 @@ admit_state(struct carrier_task *t, const arm_context_t *state, uint64_t tls,
       state->ss.ash.count != ARM_SAVED_STATE64_COUNT ||
       state->ns.nsh.flavor != ARM_NEON_SAVED_STATE64 ||
       state->ns.nsh.count != ARM_NEON_SAVED_STATE64_COUNT ||
-      regs->x[18] || regs->lr || regs->pc != (uintptr_t)th->continuation)
+      regs->x[18] || regs->fp || regs->lr || regs->pc != (uintptr_t)th->continuation ||
+      regs->cpsr != PSR64_USER64_DEFAULT || regs->reserved || regs->far || regs->esr ||
+      th->machine.DebugData || t->task->task_debug)
+    return KERN_NOT_SUPPORTED;
+#if HAVE_MACHINE_THREAD_MATRIX_STATE
+  if (th->machine.umatrix_hdr)
+    return KERN_NOT_SUPPORTED;
+#endif
+  if (th->machine.cthread_self != tls)
     return KERN_NOT_SUPPORTED;
 #ifdef KHI_SIMD
   if (neon_owner || !neon_matches(&state->ns.ns_64, t->resumes ? neon_id(t) : 0))
@@ -63,6 +71,18 @@ static bool check_rejections(struct carrier_task *t) {
   if (admit_state(t, &probe, tls_va, sp) != KERN_NOT_SUPPORTED)
     return false;
   probe.ss.ss_64.pc ^= 1ull << 56;
+  probe.ss.ss_64.cpsr |= PSR64_MODE_EL1;
+  if (admit_state(t, &probe, tls_va, sp) != KERN_NOT_SUPPORTED)
+    return false;
+  probe.ss.ss_64.cpsr = PSR64_USER64_DEFAULT;
+  uint64_t *fields[] = {&probe.ss.ss_64.fp, &probe.ss.ss_64.lr,
+                        &probe.ss.ss_64.far, &probe.ss.ss_64.esr};
+  for (unsigned i = 0; i < sizeof(fields) / sizeof(*fields); ++i) {
+    *fields[i] = 1;
+    if (admit_state(t, &probe, tls_va, sp) != KERN_NOT_SUPPORTED)
+      return false;
+    *fields[i] = 0;
+  }
   probe.ns.ns_64.fpcr ^= 1u << 22;
   if (admit_state(t, &probe, tls_va, sp) != KERN_NOT_SUPPORTED)
     return false;

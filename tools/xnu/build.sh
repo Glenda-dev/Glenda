@@ -172,7 +172,7 @@ for name in restartable_init carrier_restartable_ready host_statistics_init exce
         task_terminate_internal thread_terminate_internal thread_terminate_queue_invoke \
         thread_hold thread_release thread_suspend_internal thread_resume_internal thread_unblock thread_mark_wait_locked sched_dualq_processor_enqueue \
         sched_dualq_processor_csw_check mach_timebase_info_trap task_ref_count_init \
-        machine_thread_create machine_thread_destroy machine_thread_state_initialize machine_thread_set_tsd_base; do
+        machine_thread_create machine_thread_inherit_taskwide machine_thread_destroy machine_thread_state_initialize machine_thread_set_tsd_base; do
     grep -Eq "^define .* @$name\(" reachable.ll || { echo "missing XNU call $name" >&2; exit 1; }
 done
 sed -n -E 's/^define .* @([A-Za-z0-9_]+)\(.*/\1/p' reachable.ll | LC_ALL=C sort > "$out/mach.reachable"

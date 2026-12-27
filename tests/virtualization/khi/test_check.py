@@ -15,7 +15,7 @@ XNU Mach: IPI masked retained acknowledged Idle
 XNU Mach: kernel_startup_bootstrap SCHED clock online
 XNU Mach: kernel_bootstrap KHI profile VM IPC task_create_internal online
 XNU Mach: thread_create_internal A B private ports checked
-XNU Mach: rejected SP TLS x18 tagged-PC FP SIMD unknown-SVC
+XNU Mach: rejected SP TLS x18 tagged-PC PSTATE x29 LR FAR ESR FP SIMD unknown-SVC
 """
 RUN = """XNU Mach: task A blocked
 XNU Mach: A task holds=2 thread stops=1 APC pending
@@ -25,7 +25,7 @@ XNU Mach: task B wake A
 XNU Mach: A resumed after nested holds mismatched resumes refused
 XNU Mach: timer AST_PREEMPT B requeued
 XNU Mach: task A resumed exited
-XNU Mach: ARM_THREAD_STATE64 bank cleared restored A=1 B=2
+XNU Mach: ARM_THREAD_STATE64 x19-x28 bank cleared restored A=1 B=2
 XNU Mach: IPC dead names A B private refs=2 underflow denied stale cleared
 XNU Mach: Mach activity traps=4 count=0,17 refused target=denied address=denied
 XNU Mach: task zone live=1,2,3,2,1 ledgers=2 released=2
@@ -99,6 +99,8 @@ GLENDA:CHIMERA retired monitor_calls=105
             ("handoffs=12 resumes=12", "handoffs=0 resumes=0"),
             ("suspended_scan=1", "suspended_scan=10"),
             ("restored A=1 B=2", "restored A=1 B=1"),
+            ("x19-x28", "x19-x21"), ("PSTATE x29 LR FAR ESR", ""),
+            ("Mach activity traps=4", "Mach activity traps=3"),
             ("refs=2 underflow denied", "refs=1"), ("stale cleared", "stale live"),
             ("task holds=2", "task holds=1"), ("abort APC", "missing"),
             ("thread_create_internal", "thread template")])

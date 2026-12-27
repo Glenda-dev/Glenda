@@ -122,7 +122,8 @@ static void resume_task(void *parameter, wait_result_t result) {
     failure = 0x55;
     return;
   }
-  if (t->context.ss.ss_64.x[19] != t->resumes) {
+  if (t->context.ss.ss_64.x[19] != t->resumes ||
+      !preserved_words(t, t->context.ss.ss_64.x)) {
     failure = 2;
     return;
   }
@@ -143,6 +144,8 @@ static void resume_task(void *parameter, wait_result_t result) {
   t->saved_tls = *tls;
   t->context.ss.ss_64.x[20] = thread_tid(th);
   t->context.ss.ss_64.x[21] = t->saved_tls;
+  for (unsigned i = 22; i <= 28; ++i)
+    t->context.ss.ss_64.x[i] = preserved_word(t, i);
 }
 
 extern int carrier_wait(thread_t, event64_t);
