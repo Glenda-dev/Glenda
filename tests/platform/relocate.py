@@ -29,9 +29,10 @@ from ssh_session import trial  # noqa: E402
 
 # Block, network, entropy, extra block. ARM's 0x200-byte windows land
 # in distinct pages. RISC-V exposes eight 0x1000-byte windows.
+PCI_POSITIONS = (11, 9, 13, 12)
 POSITIONS = {
-    "x86_64": (11, 9, 13, 12),
-    "loongarch64": (11, 9, 13, 12),
+    "x86_64": PCI_POSITIONS,
+    "loongarch64": PCI_POSITIONS,
     "riscv64": (7, 3, 5, 4),
     "aarch64": (29, 10, 19, 24),
 }
@@ -97,11 +98,12 @@ def reject(args, marker):
                 proc.kill()
 
 
-def verify_resources(arch, lines):
+def verify_resources(arch, lines, mask=None):
     # Only the *fixture* knows the QEMU slot layout. Firmware discovery in the
     # image must independently produce these identities and translations.
-    pci = arch in ("x86_64", "loongarch64")
-    check(len(lines) == (4 if pci else 5), "unexpected boot event count")
+    if mask is None:
+        mask = 7 if arch in ("x86_64", "loongarch64") else 0
+    check(len(lines) == (4 if mask & 4 else 5), "unexpected boot event count")
     uart = re.fullmatch(r"GLENDA:CONSOLE kind=(\d+) address=(0x[0-9a-f]+) width=(\d+) shift=(\d+)", lines[0])
     check(uart is not None, "missing console identity")
     kind, address, width, shift = [int(v, 0) for v in uart.groups()]
@@ -109,6 +111,7 @@ def verify_resources(arch, lines):
     check((kind, width, shift) == (typ, 4 if typ == 2 else 1, 0) and address > 0, "wrong UART")
     resources = set()
     for i, device in enumerate((2, 1, 4)):
+        pci = mask & (1 << i) != 0
         row = re.fullmatch(
             r"GLENDA:RESOURCE instance=(\d+) virtio=(\d+) transport=(\d+) bdf=(0x[0-9a-f]+) "
             r"irq=(\d+) pa=(0x[0-9a-f]+) bytes=(\d+) va=(0x[0-9a-f]+)", lines[i+1])
@@ -121,12 +124,14 @@ def verify_resources(arch, lines):
         resources.add((pa, va, size))
         position = POSITIONS[arch][i]
         if pci:
-            check(bdf == position << 3, "PCI device was not relocated")
+            check(bdf == PCI_POSITIONS[i] << 3, "PCI device was not relocated")
+            if arch in ("riscv64", "aarch64"):
+                check(irq == 0, "unexpected PCI interrupt binding")
         else:
             base, stride, first_irq = (0xa000000, 512, 48) if arch == "aarch64" else (0x10001000, 4096, 1)
             check((bdf,pa,size,irq) == (0,base+position*stride,stride,first_irq+position),
                   "MMIO device was not relocated")
-    if not pci:
+    if not mask & 4:
         check(lines[4] == f"GLENDA:IRQ virtio-rng irq={irq} vector claim ack complete",
               "missing external interrupt delivery")
 
@@ -143,7 +148,7 @@ def matrix(rows):
     return sorted(rows, key=lambda row: row["arch"])
 
 
-def run(options, arch, duplicate):
+def run(options, arch, duplicate, layout=relocated, rejection=None, mask=None):
     image = options.image or options.bundle / "glenda.img"
     root = options.root or options.bundle / f"{arch}.ext4"
     mirror = options.ssh or options.bundle / "ssh"
@@ -152,7 +157,7 @@ def run(options, arch, duplicate):
         layer = tmp / "root.ext4"
         extra = tmp / "extra.raw" if duplicate else None
         args = (
-            firmware(arch, image, tmp, 1) + relocated(arch, layer, extra) + kernel_args(verbose=True, shell=True)
+            firmware(arch, image, tmp, 1) + layout(arch, layer, extra) + kernel_args(verbose=True, shell=True)
         )
         if options.dry_run:
             print(shlex.join(args))
@@ -163,7 +168,7 @@ def run(options, arch, duplicate):
         if extra:
             with extra.open("xb") as disk:
                 disk.truncate(16 << 20)
-            marker = (
+            marker = rejection or (
                 "ambiguous VirtIO PCI function"
                 if arch in ("x86_64", "loongarch64")
                 else "ambiguous VirtIO MMIO device"
@@ -179,9 +184,9 @@ def run(options, arch, duplicate):
         )
         log = []
         check(trial(arch, mirror, layer, args, command, on_boot=log.append) == 0, "guest SSH read/write failed")
-        lines = [l for l in log[0].splitlines() if l.startswith(("GLENDA:CONSOLE ", "GLENDA:RESOURCE ", "GLENDA:IRQ "))]
+        lines = [line for line in log[0].splitlines() if line.startswith(("GLENDA:CONSOLE ", "GLENDA:RESOURCE ", "GLENDA:IRQ "))]
         print(*lines, sep="\n", flush=True)
-        verify_resources(arch, lines)
+        verify_resources(arch, lines, mask)
         actual = sp.check_output(["debugfs", "-R", f"cat {path}", layer])
         check(actual == token.encode(), "persisted root contents differ")
         print(arch, "SSH and ext4 readback passed", flush=True)

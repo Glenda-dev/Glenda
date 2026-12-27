@@ -116,6 +116,32 @@ impl Platform {
         allowed: u8,
         probe: impl FnMut(u64) -> Result<[u32; 3]>,
     ) -> Result<Self> {
+        Self::discover_with_pci(
+            isa,
+            boot_id,
+            dtb,
+            counter_hz,
+            pa_bits,
+            nonce,
+            allowed,
+            probe,
+            |_| Ok([None; 3]),
+        )
+    }
+
+    pub fn discover_with_pci(
+        isa: Isa,
+        boot_id: u64,
+        dtb: &[u8],
+        counter_hz: u64,
+        pa_bits: u8,
+        nonce: u64,
+        allowed: u8,
+        probe: impl FnMut(u64) -> Result<[u32; 3]>,
+        pci: impl FnOnce(
+            &[crate::acpi::Ecam],
+        ) -> Result<[Option<glenda_boot_options::hardware::Device>; 3]>,
+    ) -> Result<Self> {
         let fdt = Fdt::new(dtb).map_err(|_| "invalid device tree")?;
         let nodes = fdt.find_node("/cpus").ok_or("missing CPU topology")?;
         let mut cpus = ArrayVec::new();
@@ -154,7 +180,8 @@ impl Platform {
             return Err("invalid clock, nonce or physical width");
         }
         let tree = tree::Tree::discover(&fdt, isa, pa_bits, allowed, &cpus, probe)?;
-        let (hardware, gic) = (tree.hardware, tree.gic);
+        let (mut hardware, gic) = (tree.hardware, tree.gic);
+        tree.pci.merge(&mut hardware, allowed, pa_bits, pci)?;
         let fw_cfg = tree.fw_cfg;
         Ok(Self {
             isa,

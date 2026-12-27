@@ -8,6 +8,8 @@ use glenda_boot_options::hardware::{
     Console, Device, GOLDFISH, IDS, Inventory, MMIO, PL011, PL031, Region, UART_16550,
 };
 
+mod pci;
+
 type Path<'b, 'a> = ArrayVec<FdtNode<'b, 'a>, 16>;
 
 fn enabled(n: FdtNode<'_, '_>) -> bool {
@@ -138,6 +140,7 @@ pub(super) struct Tree<'f, 'a> {
     source: &'f Fdt<'a>,
     cpus: &'f [u64],
     pub hardware: Inventory,
+    pub pci: pci::Hosts,
     pub gic: Option<Gic>,
     controller: Option<u32>,
     pub fw_cfg: Option<u64>,
@@ -185,6 +188,7 @@ impl<'f, 'a> Tree<'f, 'a> {
             gic: None,
             controller: None,
             hardware: Inventory::default(),
+            pci: pci::Hosts::default(),
             fw_cfg: None,
             chosen,
             ranges: ArrayVec::new(),
@@ -342,6 +346,8 @@ impl<'f, 'a> Tree<'f, 'a> {
             if reg.bytes < 10 || reg.pa % 2 != 0 || self.fw_cfg.replace(reg.pa).is_some() {
                 return Err("invalid DT fw_cfg");
             }
+        } else if allowed != 0 && compatible("pci-host-ecam-generic") {
+            self.pci.add(n, path, self.bits, self.isa)?;
         } else if allowed != 0 && compatible("virtio,mmio") {
             let nodes = || path.iter().copied().chain(core::iter::once(n));
             if nodes().any(|x| {

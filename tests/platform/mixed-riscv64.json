@@ -1,0 +1,93 @@
+{
+  "arch": "riscv64",
+  "cases": {
+    "0": {
+      "events": [
+        "GLENDA:CONSOLE kind=1 address=0x10000000 width=1 shift=0",
+        "GLENDA:RESOURCE instance=1 virtio=2 transport=1 bdf=0x0 irq=8 pa=0x10008000 bytes=4096 va=0xffffffffe1d06000",
+        "GLENDA:RESOURCE instance=2 virtio=1 transport=1 bdf=0x0 irq=4 pa=0x10004000 bytes=4096 va=0xffffffffe1d04000",
+        "GLENDA:RESOURCE instance=3 virtio=4 transport=1 bdf=0x0 irq=6 pa=0x10006000 bytes=4096 va=0xffffffffe1d05000",
+        "GLENDA:IRQ virtio-rng irq=6 vector claim ack complete"
+      ],
+      "ext4_readback": true,
+      "ssh": true
+    },
+    "1": {
+      "events": [
+        "GLENDA:CONSOLE kind=1 address=0x10000000 width=1 shift=0",
+        "GLENDA:RESOURCE instance=1 virtio=2 transport=2 bdf=0x58 irq=0 pa=0x400004000 bytes=4096 va=0xffffffffe1d06000",
+        "GLENDA:RESOURCE instance=2 virtio=1 transport=1 bdf=0x0 irq=4 pa=0x10004000 bytes=4096 va=0xffffffffe1d04000",
+        "GLENDA:RESOURCE instance=3 virtio=4 transport=1 bdf=0x0 irq=6 pa=0x10006000 bytes=4096 va=0xffffffffe1d05000",
+        "GLENDA:IRQ virtio-rng irq=6 vector claim ack complete"
+      ],
+      "ext4_readback": true,
+      "ssh": true
+    },
+    "2": {
+      "events": [
+        "GLENDA:CONSOLE kind=1 address=0x10000000 width=1 shift=0",
+        "GLENDA:RESOURCE instance=1 virtio=2 transport=1 bdf=0x0 irq=8 pa=0x10008000 bytes=4096 va=0xffffffffe1d05000",
+        "GLENDA:RESOURCE instance=2 virtio=1 transport=2 bdf=0x48 irq=0 pa=0x400004000 bytes=4096 va=0xffffffffe1d06000",
+        "GLENDA:RESOURCE instance=3 virtio=4 transport=1 bdf=0x0 irq=6 pa=0x10006000 bytes=4096 va=0xffffffffe1d04000",
+        "GLENDA:IRQ virtio-rng irq=6 vector claim ack complete"
+      ],
+      "ext4_readback": true,
+      "ssh": true
+    },
+    "3": {
+      "events": [
+        "GLENDA:CONSOLE kind=1 address=0x10000000 width=1 shift=0",
+        "GLENDA:RESOURCE instance=1 virtio=2 transport=2 bdf=0x58 irq=0 pa=0x400008000 bytes=4096 va=0xffffffffe1d09000",
+        "GLENDA:RESOURCE instance=2 virtio=1 transport=2 bdf=0x48 irq=0 pa=0x400004000 bytes=4096 va=0xffffffffe1d05000",
+        "GLENDA:RESOURCE instance=3 virtio=4 transport=1 bdf=0x0 irq=6 pa=0x10006000 bytes=4096 va=0xffffffffe1d04000",
+        "GLENDA:IRQ virtio-rng irq=6 vector claim ack complete"
+      ],
+      "ext4_readback": true,
+      "ssh": true
+    },
+    "4": {
+      "events": [
+        "GLENDA:CONSOLE kind=1 address=0x10000000 width=1 shift=0",
+        "GLENDA:RESOURCE instance=1 virtio=2 transport=1 bdf=0x0 irq=8 pa=0x10008000 bytes=4096 va=0xffffffffe1d05000",
+        "GLENDA:RESOURCE instance=2 virtio=1 transport=1 bdf=0x0 irq=4 pa=0x10004000 bytes=4096 va=0xffffffffe1d04000",
+        "GLENDA:RESOURCE instance=3 virtio=4 transport=2 bdf=0x68 irq=0 pa=0x400004000 bytes=4096 va=0xffffffffe1d06000"
+      ],
+      "ext4_readback": true,
+      "ssh": true
+    },
+    "5": {
+      "events": [
+        "GLENDA:CONSOLE kind=1 address=0x10000000 width=1 shift=0",
+        "GLENDA:RESOURCE instance=1 virtio=2 transport=2 bdf=0x58 irq=0 pa=0x400004000 bytes=4096 va=0xffffffffe1d05000",
+        "GLENDA:RESOURCE instance=2 virtio=1 transport=1 bdf=0x0 irq=4 pa=0x10004000 bytes=4096 va=0xffffffffe1d04000",
+        "GLENDA:RESOURCE instance=3 virtio=4 transport=2 bdf=0x68 irq=0 pa=0x400008000 bytes=4096 va=0xffffffffe1d09000"
+      ],
+      "ext4_readback": true,
+      "ssh": true
+    },
+    "6": {
+      "events": [
+        "GLENDA:CONSOLE kind=1 address=0x10000000 width=1 shift=0",
+        "GLENDA:RESOURCE instance=1 virtio=2 transport=1 bdf=0x0 irq=8 pa=0x10008000 bytes=4096 va=0xffffffffe1d04000",
+        "GLENDA:RESOURCE instance=2 virtio=1 transport=2 bdf=0x48 irq=0 pa=0x400004000 bytes=4096 va=0xffffffffe1d05000",
+        "GLENDA:RESOURCE instance=3 virtio=4 transport=2 bdf=0x68 irq=0 pa=0x400008000 bytes=4096 va=0xffffffffe1d09000"
+      ],
+      "ext4_readback": true,
+      "ssh": true
+    },
+    "7": {
+      "events": [
+        "GLENDA:CONSOLE kind=1 address=0x10000000 width=1 shift=0",
+        "GLENDA:RESOURCE instance=1 virtio=2 transport=2 bdf=0x58 irq=0 pa=0x400008000 bytes=4096 va=0xffffffffe1d08000",
+        "GLENDA:RESOURCE instance=2 virtio=1 transport=2 bdf=0x48 irq=0 pa=0x400004000 bytes=4096 va=0xffffffffe1d04000",
+        "GLENDA:RESOURCE instance=3 virtio=4 transport=2 bdf=0x68 irq=0 pa=0x40000c000 bytes=4096 va=0xffffffffe1d0c000"
+      ],
+      "ext4_readback": true,
+      "ssh": true
+    },
+    "duplicate-blk": "ambiguous VirtIO MMIO and PCI device",
+    "duplicate-net": "ambiguous VirtIO MMIO and PCI device",
+    "duplicate-rng": "ambiguous VirtIO MMIO and PCI device"
+  },
+  "image_sha256": "bdddfaddcdae1a8d273b7e15100bf66ef30cc57046653be879f4dee92d5f76cf"
+}

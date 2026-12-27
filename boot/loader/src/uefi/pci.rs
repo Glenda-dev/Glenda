@@ -350,7 +350,7 @@ fn scan(
     }
 }
 
-#[cfg(target_arch = "loongarch64")]
+#[cfg(not(target_arch = "x86_64"))]
 pub fn discover(
     services: &efi::BootServices,
     ecam: &[Ecam],
@@ -379,14 +379,14 @@ pub fn activate(
     hardware: &Inventory,
     image: efi::Handle,
 ) -> Result<()> {
-    let selected = &hardware.devices;
+    let selected = hardware.devices.map(|d| d.filter(|x| x.transport == PCI));
     let mut mask = 0;
     for (i, device) in selected.iter().enumerate() {
         if device.is_some() {
             mask |= 1 << i
         }
     }
-    // Exact BDF equality binds activation to the already validated MCFG.
+    // Exact BDF equality binds activation to the already validated ECAM.
     let plan = scan(services, &[], mask, image)?;
     let mut expected = hardware.rng_msix;
     if let Some(x) = &mut expected {
@@ -397,5 +397,5 @@ pub fn activate(
     if plan.msix != expected {
         return Err("RNG MSI-X changed before activation");
     }
-    plan.enable(selected, Function::command)
+    plan.enable(&selected, Function::command)
 }

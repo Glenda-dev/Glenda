@@ -3,7 +3,6 @@
 //! ownership is described by GBI1, or reserved until reclaimed by the kernel.
 
 pub(crate) mod fabric;
-#[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
 pub(crate) mod pci;
 #[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
 pub(crate) mod acpi;

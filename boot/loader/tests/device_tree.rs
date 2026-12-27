@@ -217,3 +217,96 @@ fn checked_efi_calendar() {
     assert!(utc(2554, 12, 31, 0, 0, 0, 0).is_none());
     assert!(arm(&compile(ARM), 0, absent).is_ok());
 }
+
+const HOST: &str = r##"pci@800000 {
+    compatible = "pci-host-ecam-generic";
+    #address-cells = <3>; #size-cells = <2>; dma-coherent;
+    linux,pci-domain = <36>; bus-range = <5 8>;
+    reg = <0x800000 0x400000>;
+    ranges = <0x02000000 0 0x400000 0x2000000 0 0x100000>;
+};"##;
+
+fn pci_fixture(
+    host: &str,
+    mask: u8,
+    kind: u32,
+    bdf: u32,
+    pa: u64,
+) -> glenda_loader::Result<Platform> {
+    use glenda_boot_options::hardware::{Device, PCI};
+    let dtb = compile(&ARM.replace("irq: interrupt", &format!("{host} irq: interrupt")));
+    Platform::discover_with_pci(
+        Isa::Arm64,
+        7,
+        &dtb,
+        24_000_000,
+        48,
+        9,
+        mask,
+        |addr| Ok([0x74726976, 2, if addr == 0x1_0000_6000 { kind } else { 0 }]),
+        |hosts| {
+            assert_eq!(hosts.len(), 1);
+            let h = &hosts[0];
+            assert_eq!(
+                (h.base, h.segment, h.first, h.last),
+                (0x1_0030_0000, 36, 5, 8)
+            );
+            let mut device = Device {
+                id: 2,
+                transport: PCI,
+                bdf,
+                multiplier: 4,
+                ..Default::default()
+            };
+            for (i, r) in device.regions.iter_mut().enumerate() {
+                r.pa = pa + i as u64 * 4096;
+                r.bytes = 4096;
+            }
+            Ok([Some(device), None, None])
+        },
+    )
+}
+
+#[test]
+fn translated_ecam_and_pci_memory_windows() {
+    const BDF: u32 = 36 << 16 | 6 << 8 | 24;
+    const BAR: u64 = 0x1_0200_0000;
+    let p = pci_fixture(HOST, 3, 1, BDF, BAR).unwrap();
+    assert_eq!(p.hardware.devices[0].unwrap().bdf, BDF);
+    assert_eq!(p.hardware.devices[1].unwrap().transport, MMIO);
+    for (mask, kind, bdf, pa, reason) in [
+        (3, 2, BDF, BAR, "ambiguous VirtIO MMIO and PCI device"),
+        (2, 0, BDF, BAR, "unauthorized PCI device"),
+        (1, 0, BDF + 0x10000, BAR, "PCI device outside DT ECAM"),
+        (1, 0, BDF + 0x300, BAR, "PCI device outside DT ECAM"),
+        (
+            1,
+            0,
+            BDF,
+            BAR + 0xfd000,
+            "PCI region outside usable DT ranges",
+        ),
+    ] {
+        assert_eq!(pci_fixture(HOST, mask, kind, bdf, pa).err(), Some(reason));
+    }
+    for host in [
+        HOST.replace("<5 8>", "<5 9>"),
+        HOST.replace("<5 8>", "<8 5>"),
+        HOST.replace("dma-coherent;", ""),
+        HOST.replace("dma-coherent;", "dma-coherent; iommu-map = <0 1 2 3>;"),
+        HOST.replace("<36>", "<65536>"),
+        HOST.replace("0 0x100000>", "0>"),
+        format!("{}{}", HOST, HOST.replace("@800000", "@900000")),
+    ] {
+        assert!(pci_fixture(&host, 1, 0, BDF, BAR).is_err());
+    }
+    // Missing or disabled host and zero authority must not invoke EFI.
+    for (host, mask) in [
+        (String::new(), 1),
+        (HOST.replace("dma-coherent;", r#"status = "disabled";"#), 1),
+        (HOST.to_string(), 0),
+    ] {
+        let p = pci_fixture(&host, mask, 0, BDF, BAR).unwrap();
+        assert_eq!(p.hardware.devices, [None; 3]);
+    }
+}

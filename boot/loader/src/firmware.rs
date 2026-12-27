@@ -133,13 +133,13 @@ fn load(boot: Boot<'_>, system: &efi::SystemTable) -> Result<core::convert::Infa
     let dtb = unsafe { Boot::dtb(system)? };
     #[cfg(not(any(target_arch = "x86_64", target_arch = "loongarch64")))]
     let mut platform =
-        glenda_loader::platform::Platform::discover(arch::ISA, id, dtb, hz, pa_bits, nonce, allowed,
+        glenda_loader::platform::Platform::discover_with_pci(arch::ISA, id, dtb, hz, pa_bits, nonce, allowed,
             |address|{
                 let ptr=address as *const u32;
                 // SAFETY: This callback sees only aligned, active firmware
                 // VirtIO nodes after parent-bus range and extent validation.
                 Ok(unsafe{[ptr.read_volatile(),ptr.add(1).read_volatile(),ptr.add(2).read_volatile()]})
-            })?;
+            }, |ecam| crate::uefi::pci::discover(boot.services, ecam, allowed, boot.image))?;
     #[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
     let (mut platform, dtb) = arch::platform(boot.services, system, id, hz, pa_bits, nonce, allowed, boot.image)?;
     crate::serial::install(platform.hardware.console)?;
@@ -251,8 +251,7 @@ fn load(boot: Boot<'_>, system: &efi::SystemTable) -> Result<core::convert::Infa
         &mut tail[..TABLE_BYTES],
         record.mappings(),
     )?;
-    #[cfg(any(target_arch="x86_64",target_arch="loongarch64"))]
-    if platform.hardware.devices.iter().any(Option::is_some) {
+    if platform.hardware.devices.iter().flatten().any(|d| d.transport == glenda_boot_options::hardware::PCI) {
         crate::uefi::pci::activate(boot.services, &platform.hardware, boot.image)?;
     }
     serial("Glenda UEFI: exiting boot services\r\n");
