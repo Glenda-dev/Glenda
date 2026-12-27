@@ -41,6 +41,25 @@ counter ranges and frequency under `go_smp` for each phase and node. This
 demonstrates parallel user execution in the participant. Device and provider
 calls continue to share the serial service gate.
 
+For a combined four-ISA trial, use the above root in a clean checkout with
+the launcher built as `./glenda`. Record the revision before launching.
+
+```sh
+export GLENDA_REVISION="$(git rev-parse HEAD)"
+for isa in x86_64 aarch64 riscv64 loongarch64; do
+    python3 -B tests/cluster/run.py "$isa" --root "$work/root" --glenda "$PWD/glenda" \
+        --report "$work/reports-$isa" --workload membership --cpus 4 --go-smp --timeout 350 || exit 1
+done
+python3 -B tests/cluster/go_report.py --checkout . --root "$work/root" "$work"/reports-* > "$work/combined.json"
+python3 -B tests/cluster/check_go_report.py "$work"/reports-*
+```
+
+The combined report replays each console and build, rejects reused media or
+logs, checks membership convergence and requires an increase in version
+after recovery. The checkout and executable comparisons are optional. A null
+manifest revision stays null even if the supplied checkout matches the launcher.
+The second command changes copies of the records and checks for rejection.
+
 ## Control and recovery
 
 The default run uses mutually authenticated TLS over TCP. It needs no RDMA device.

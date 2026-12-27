@@ -41,3 +41,9 @@
 ## 开放项
 
 目前实际执行的是预先声明的迁移点和对象组合。任意多进程共享映射、所有等待协议的所有竞态排列、任意受阻 IPC 的实际业务恢复、所有参与者一次性撤离及故障转移，还需分别验证。C 失效和 TCP 协议栈迁移不在本演练结论中。QEMU TCG 与虚拟 RNIC 无法给出真机 DMA 隔离、缓存一致性或生产时延结论。宿主服务对照见[线程迁移](movement-performance.md)、[传输](portal-performance.md)和[授权分支](resource-performance.md)。
+
+## 多线程 Go 控制面
+
+[四架构记录](cluster-go-smp.json)覆盖每架构三节点、每节点四核的首次启动和持盘重启，共 24 次。成员版本均从 7 升至 11。每次检查节点间的双向 TLS 恢复和普通会话，重算一对不同线程在两个不同 CPU 上的 Native 许可交集。各节点用独立的 ESP，所有构建记录给出相同的四片内核摘要。只证明控制进程有并行执行区间，不能据此推算每个 RPC 的并行度、跨机迁移速度或 RC 吞吐。
+
+按[重放说明](../../tests/cluster/README.md#multi-m-go-membership)复核时，启动器和四份来宾程序的摘要均与采集记录一致。采集未设置 `GLENDA_REVISION`，因此记录内 `build.revision` 为空。另行核对的干净 GitHub 检出为 `2c8db62`，只记录在 `verified_checkout`。16 组缺件、混用或改动的副本均遭拒绝。
