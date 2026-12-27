@@ -21,6 +21,16 @@ from wire import accept as external
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_linux_cpu_presets(self):
+        for arch in ("aarch64", "riscv64", "x86_64", "loongarch64"):
+            current = (accept.ROOT / f"config/{arch}-alpine.toml").read_bytes()
+            legacy = current.replace(b"cpus = 4\n", b"cpus = 1\n")
+            self.assertNotEqual(legacy, current)
+            self.assertEqual(audit.preset_count(arch, hashlib.sha256(current).hexdigest()), 4)
+            self.assertEqual(audit.preset_count(arch, hashlib.sha256(legacy).hexdigest()), 1)
+            with self.assertRaises(audit.Invalid):
+                audit.preset_count(arch, "0" * 64)
+
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)

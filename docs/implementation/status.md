@@ -8,6 +8,8 @@
 
 [Linux 启动和根卷](linux-boot.md)使用 `riscv64-linux`、`aarch64-linux`、`x86_64-linux`、`loongarch64-linux`。四种原生 UEFI 装载器从同一张 GPT 盘选择一个内核和 24 个模块的 FatELF 切片。RV64 和 ARM64 使用 virt 与现代 virtio-mmio，AMD64 使用 Q35 与现代 virtio-pci，LoongArch64 使用 virt 与现代 virtio-pci。每台机器按 `--disk` 挂接独立的 ext4 写层。仓库中的实测使用 QEMU TCG。AMD64 的 KVM 入口需要可访问的 `/dev/kvm`。
 
+四个 Linux 预设默认启动 4 个 vCPU。`run` 和 `debug` 支持 `--cpus 1|2|4|8`。自举后各在线核进入同一调度循环。参见[对称调度和亲和性](../../tests/smp/symmetric.md)、[原生线程](../../tests/native/smp.md)和[每核决定与迁移](../../tests/context/scheduling/README.md)。共享的受信服务页一次只能由一个调用者使用。测试覆盖 QEMU TCG，物理机周期数、NUMA 和中断时延待测。
+
 下表单独标明各组验证覆盖的架构。早期基线保留当时的介质、构建参数和报告。
 
 | 检查项 | 证据与边界 |

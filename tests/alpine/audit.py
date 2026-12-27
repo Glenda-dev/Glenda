@@ -216,6 +216,19 @@ def failure(folder, case, data, row, records):
     return dict(published=False, unchanged_candidate=unchanged, apk_status=status, active_db=sha(data["active_db"]))
 
 
+def preset_count(arch, fingerprint):
+    # Only the CPU line changed in the transition to the SMP presets.
+    # Accept the old digest for replay without accepting an arbitrary
+    # mismatched digest as proof of single-CPU configuration.
+    current = (accept.ROOT / f"config/{arch}-alpine.toml").read_bytes()
+    if sha(fingerprint) == hashlib.sha256(current).hexdigest():
+        return 4
+    legacy = current.replace(b"cpus = 4\n", b"cpus = 1\n", 1)
+    check(legacy != current and fingerprint == hashlib.sha256(legacy).hexdigest(),
+          "unknown Linux preset")
+    return 1
+
+
 def architecture(root, arch, product, tests, serials):
     folder = root/arch
     fixture, probe = read(folder/"fixture.json"), read(folder/"probe.json")
@@ -229,9 +242,12 @@ def architecture(root, arch, product, tests, serials):
     inventory = originals(arch, fixture)
     binary, info = product["slices"][arch], product["products"][arch]
     kernel = sha(binary["kernel_sha256"])
+    # Older authenticated reports used a single-CPU preset. The preset
+    # digest in current evidence must describe the four-CPU configuration.
+    preset_cpus = preset_count(arch, info["preset_sha256"])
     check(binary["machine"] == cpu and binary["loader"] == accept.media.PLATFORMS[arch][1]
           and info["elfs"]["system/kernel.elf"] == kernel and info["product"]["targets"] == [arch]
-          and info["qemu"] == {"machine":accept.machine_for(arch),"cpus":1,"memory-mib":2048}, "product identity")
+          and info["qemu"] == {"machine":accept.machine_for(arch),"cpus":preset_cpus,"memory-mib":2048}, "product identity")
     stages = {}
     histogram = Counter()
     for case, filename in TESTS.items():

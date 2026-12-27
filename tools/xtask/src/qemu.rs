@@ -21,10 +21,7 @@ use std::{
 pub enum Action {
     Run,
     Test,
-    Debug {
-        port: Option<u16>,
-        uniprocessor: bool,
-    },
+    Debug { port: Option<u16> },
 }
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 
@@ -275,21 +272,9 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, cli: &crate::Cli) -> R
             line.replace(',', ",,")
         ));
     }
+    let cpus = cli.cpus(plan);
     cmd.arg("-smp")
-        .arg(
-            if matches!(
-                action,
-                Action::Debug {
-                    uniprocessor: true,
-                    ..
-                }
-            ) {
-                1
-            } else {
-                cfg.and_then(|c| c.cpus).unwrap_or(if x86 { 1 } else { 4 })
-            }
-            .to_string(),
-        )
+        .arg(cpus.to_string())
         .arg("-m")
         .arg(memory_mib.to_string());
     block(&mut cmd, "code", &firmware, true);
@@ -475,7 +460,6 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, cli: &crate::Cli) -> R
             }
             required.push(format!("GLENDA:UNLOAD {name}"));
         }
-        let cpus = cfg.and_then(|c| c.cpus).unwrap_or(if x86 { 1 } else { 4 });
         let count = cpus - 1;
         let remote = format!("GLENDA:CALL_REMOTE peers={count} immediate={count} deferred={count}");
         let records = output

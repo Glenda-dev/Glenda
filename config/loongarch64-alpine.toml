@@ -61,5 +61,5 @@ unix-socket = "kernel"
 
 [qemu]
 machine = "virt"
-cpus = 1
+cpus = 4
 memory-mib = 2048

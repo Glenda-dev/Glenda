@@ -43,7 +43,8 @@ def summaries(base):
     return main
 
 
-def launch(arch, check_only, ssh=False, ssh_command=None, shell=False, cmdline="", verbose=False):
+def launch(arch, check_only, ssh=False, ssh_command=None, shell=False, cmdline="", verbose=False, cpus=4):
+    check(cpus in (1, 2, 4, 8), "invalid CPU count")
     ssh = ssh or ssh_command is not None
     check(not (check_only and ssh), "--check cannot start SSH")
     check(not (shell and ssh), "--shell cannot start SSH")
@@ -76,7 +77,7 @@ def launch(arch, check_only, ssh=False, ssh_command=None, shell=False, cmdline="
         shutil.copyfile(root, layer)
         layer.chmod(0o600)
         check(sha(layer) == result["root"], "bad temporary root copy")
-        args = firmware(arch, shared, tmp, 1) + devices(arch, layer) + options
+        args = firmware(arch, shared, tmp, cpus) + devices(arch, layer) + options
         if ssh:
             from ssh_session import trial
             return trial(arch, BASE/"ssh", layer, args, ssh_command)
@@ -89,6 +90,8 @@ def launch(arch, check_only, ssh=False, ssh_command=None, shell=False, cmdline="
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cpus", type=int, choices=(1, 2, 4, 8), default=4,
+                        help="virtual CPUs for this launch (default 4)")
     parser.add_argument("arch", choices=PLATFORMS)
     parser.add_argument("--cmdline", default="", help="additional kernel command line")
     parser.add_argument("-v", "--verbose", action="store_true", help="verbose kernel initialization")
@@ -105,6 +108,6 @@ if __name__ == "__main__":
         for number in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
             signal.signal(number, interrupted)
     try:
-        sys.exit(launch(opts.arch, opts.check, opts.ssh, opts.ssh_command, opts.shell, opts.cmdline, opts.verbose))
+        sys.exit(launch(opts.arch, opts.check, opts.ssh, opts.ssh_command, opts.shell, opts.cmdline, opts.verbose, opts.cpus))
     except (ValueError, KeyError, RuntimeError, OSError, sp.SubprocessError) as error:
         parser.exit(1, f"Cannot launch Glenda: {error}\n")

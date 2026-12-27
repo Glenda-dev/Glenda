@@ -58,6 +58,37 @@ class Bundle(unittest.TestCase):
     def test_authentic_summaries(self):
         self.assertEqual(try_glenda.summaries(self.path)["status"], "pass")
 
+    def test_cpu_routes_keep_disposable_disks(self):
+        boot = self.path / "glenda.img"
+        boot.write_bytes(b"fixture")
+        sha = try_glenda.sha(boot)
+        for arch in try_glenda.PLATFORMS:
+            root = self.path / (arch + ".ext4")
+            root.write_bytes(b"fixture")
+            (self.path / "firmware.json").write_text(json.dumps({
+                arch: dict(firmware=sha, variables=sha, emulator="QEMU")
+            }))
+            report = dict(image=sha, results={arch: dict(root=sha)}, alpine="test")
+            with (patch.object(try_glenda, "BASE", self.path),
+                  patch.object(try_glenda, "summaries", return_value=report),
+                  patch.object(try_glenda, "firmware_paths", return_value=(boot, boot)),
+                  patch("qemu_platform.firmware_paths", return_value=(boot, boot)),
+                  patch.object(try_glenda.sp, "check_output", return_value="QEMU"),
+                  patch.object(try_glenda.sp, "run") as launch,
+                  patch("builtins.print")):
+                launch.return_value.returncode = 0
+                for count in (None, 1, 2, 4, 8):
+                    options = {} if count is None else {"cpus": count}
+                    self.assertEqual(try_glenda.launch(arch, False, shell=True, **options), 0)
+                    argv = launch.call_args.args[0]
+                    self.assertEqual(argv.count("-smp"), 1)
+                    self.assertEqual(argv[argv.index("-smp") + 1], str(count or 4))
+                    self.assertNotIn(str(root), " ".join(map(str, argv)))
+                with self.assertRaisesRegex(RuntimeError, "CPU count"):
+                    try_glenda.launch(arch, False, cpus=3)
+                self.assertEqual(launch.call_count, 5)
+                self.assertEqual(try_glenda.sha(root), sha)
+
     def test_shell_and_ssh_conflict(self):
         with self.assertRaisesRegex(RuntimeError, "--shell"):
             try_glenda.launch("x86_64", False, shell=True, ssh_command="true")

@@ -120,7 +120,7 @@ def root_volume(arch, disk, persist):
     return path
 
 
-def command(arch, image, disk, temporary, memory_mib=None, persist=False, trace_events=None):
+def command(arch, image, disk, temporary, memory_mib=None, persist=False, trace_events=None, cpus=4):
     """Build QEMU argv with a private vars file. TCG tracing is off by default."""
     media = (image / "glenda.img").resolve(strict=True)
     directory = disk.is_dir()
@@ -141,7 +141,7 @@ def command(arch, image, disk, temporary, memory_mib=None, persist=False, trace_
             raise ValueError("expected a whole-volume ext4 filesystem with 4 KiB blocks")
     if any("," in str(p) for p in (media, disk, temporary)):
         raise ValueError("QEMU drive paths cannot contain commas")
-    args = firmware(arch, media, temporary, 1)
+    args = firmware(arch, media, temporary, cpus)
     args[args.index("-m") + 1] = str(memory_mib)
     if "-accel" not in args:
         args.extend(["-accel", "tcg"])
@@ -250,6 +250,8 @@ def _ssh_session(cmd, arch, remote):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cpus", type=int, choices=(1, 2, 4, 8), default=4,
+                        help="virtual CPUs for this launch (default 4)")
     parser.add_argument("arch", choices=PLATFORMS)
     parser.add_argument("--image", type=Path, default=ROOT / "target/image/glenda-alpine/release/universal",
                         help="directory containing the universal glenda.img")

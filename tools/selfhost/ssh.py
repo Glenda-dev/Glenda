@@ -42,7 +42,7 @@ def exercise(client, arch, report):
     report['terminal_exit'] = 23
 
 
-def session(arch, image, directory, report, shell, server, mirror, forward, remote=None, cmdline="glenda.log=audit init=/bin/sh"):
+def session(arch, image, directory, report, shell, server, mirror, forward, remote=None, cmdline="glenda.log=audit init=/bin/sh", cpus=4):
     extras = {}
     if server == 'openssh':
         require(mirror is None, 'OpenSSH probe requires the public repository')
@@ -66,7 +66,7 @@ PidFile /run/trial.pid
     report.update(source=layer['source'], bind='127.0.0.1', port=forward.port)
 
     def launch(arch, image, disk, directory):
-        return forward.forward(firmware(arch, image / 'glenda.img', directory, 1) + devices(arch, disk))
+        return forward.forward(firmware(arch, image / 'glenda.img', directory, cpus) + devices(arch, disk))
 
     with Guest(arch, directory / 'boot', disk, image=image, cmd_builder=launch, cmdline=cmdline) as g:
         launch_info = json.loads((g.directory / 'launch.json').read_text())
@@ -115,7 +115,7 @@ PidFile /run/trial.pid
     report['fsck'] = 0
 
 
-def check(arch, image, directory, shell=False, server='dropbear', mirror=None, remote=None, cmdline="glenda.log=audit init=/bin/sh"):
+def check(arch, image, directory, shell=False, server='dropbear', mirror=None, remote=None, cmdline="glenda.log=audit init=/bin/sh", cpus=4):
     require(server in ('openssh', 'dropbear'), 'unsupported SSH server')
     require(remote is None or (not shell and remote.strip()), 'invalid SSH command')
     directory = Path(directory).resolve()
@@ -123,7 +123,7 @@ def check(arch, image, directory, shell=False, server='dropbear', mirror=None, r
     report = dict(status='fail', arch=arch, server=server)
     try:
         with tempfile.TemporaryDirectory(dir=directory) as tmp, Forward() as forward:
-            session(arch, Path(image).resolve(), Path(tmp), report, shell, server, mirror, forward, remote, cmdline)
+            session(arch, Path(image).resolve(), Path(tmp), report, shell, server, mirror, forward, remote, cmdline, cpus)
         require(not Path(tmp).exists(), 'temporary disk cleanup')
         report.update(cleanup={'guest_key_removed': True, 'guest_authorization_removed': True,
                                'host_key_directory_removed': True, 'temporary_volume_removed': True})
@@ -143,6 +143,8 @@ def main(argv=None):
 
 def launch(argv):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cpus", type=int, choices=(1, 2, 4, 8), default=4,
+                        help="virtual CPUs for this launch (default 4)")
     parser.add_argument('arch', choices=PLATFORMS)
     parser.add_argument("--cmdline",default="glenda.log=audit init=/bin/sh")
     parser.add_argument('--image', type=Path, default=IMAGE)
@@ -163,10 +165,10 @@ def launch(argv):
         # the original descriptors directly, including binary input/output.
         with open(os.devnull, 'w') as quiet, redirect_stdout(quiet):
             report = check(args.arch, args.image, output, server=args.server, mirror=args.mirror,
-                           remote=args.command, cmdline=args.cmdline)
+                           remote=args.command, cmdline=args.cmdline, cpus=args.cpus)
         return report['remote_exit']
     print(output, flush=True)
-    report = check(args.arch, args.image, output, args.shell, args.server, args.mirror, cmdline=args.cmdline)
+    report = check(args.arch, args.image, output, args.shell, args.server, args.mirror, cmdline=args.cmdline, cpus=args.cpus)
     print(json.dumps(report, indent=2))
     return report.get('remote_exit', 0)
 

@@ -93,12 +93,6 @@ fn adapter(name: &str) -> Result<(&'static str, &'static str)> {
 pub fn check(plan: &Plan) -> Result<()> {
     plan.resident_bindings(&digest(&serde_json::to_vec_pretty(&plan.connections)?))?;
     let platform = plan.isa().platform()?;
-    if plan.isa() == Isa::Loongarch64 {
-        ensure!(
-            plan.config.qemu.as_ref().and_then(|q| q.cpus) == Some(1),
-            "LoongArch64 currently supports the single-CPU UEFI configuration"
-        );
-    }
     for (name, mode) in &plan.config.modules {
         ensure!(
             glenda_module::NAMES.contains(&name.as_str()) && *mode == Mode::Kernel,

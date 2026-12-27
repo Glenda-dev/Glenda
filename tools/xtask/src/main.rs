@@ -108,6 +108,9 @@ struct Inspection {
 
 #[derive(Args)]
 struct Network {
+    /// Override this launch's preset CPU count (1, 2, 4 or 8).
+    #[arg(long, value_parser = parse_cpus)]
+    cpus: Option<u32>,
     /// Forward a TCP port on 127.0.0.1 to the guest. Repeat for multiple ports.
     #[arg(long, value_name = "HOST:GUEST")]
     forward: Vec<qemu::Forward>,
@@ -118,6 +121,16 @@ struct GoOptions {
     /// Use optimized base kernels with the same signed diagnostic modules.
     #[arg(long)]
     release: bool,
+}
+
+fn parse_cpus(value: &str) -> Result<u32, String> {
+    match value {
+        "1" => Ok(1),
+        "2" => Ok(2),
+        "4" => Ok(4),
+        "8" => Ok(8),
+        _ => Err("expected 1, 2, 4 or 8 virtual CPUs".into()),
+    }
 }
 
 #[derive(Args, Debug, Default)]
@@ -187,7 +200,7 @@ enum Action {
         #[arg(long,value_parser=clap::value_parser!(u16).range(1..))]
         port: Option<u16>,
         /// Debug on a single virtual CPU without changing the preset or image.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "cpus")]
         uniprocessor: bool,
     },
     /// Assemble a shared disk from two to four independently validated presets.
@@ -484,6 +497,7 @@ fn ssh_command(plan: &Plan, media: &media::Media, offline: bool) -> Result<Comma
 fn launch_ssh(plan: &Plan, media: &media::Media, cli: &Cli, disk: &disk::Disk) -> Result<Command> {
     if disk.prepared_for(&plan.root.join("target/alpine"), plan.isa()) {
         let mut cmd = ssh_command(plan, media, cli.offline)?;
+        cmd.arg("--cpus").arg(cli.cpus(plan).to_string());
         cmd.arg(format!("--cmdline={}", cli.boot_args()?));
         return Ok(cmd);
     }
@@ -509,10 +523,22 @@ fn launch_ssh(plan: &Plan, media: &media::Media, cli: &Cli, disk: &disk::Disk) -
         cmd.arg("-v");
     }
     cmd.arg("--memory-mib").arg(disk.memory_mib()?.to_string());
+    cmd.arg("--cpus").arg(cli.cpus(plan).to_string());
     Ok(cmd)
 }
 
 impl Cli {
+    fn cpus(&self, plan: &Plan) -> u32 {
+        let requested = match &self.command {
+            Action::Debug { uniprocessor: true, .. } => Some(1),
+            Action::Run { network, .. } | Action::Debug { network, .. } => network.cpus,
+            _ => None,
+        };
+        requested
+            .or_else(|| plan.config.qemu.as_ref().and_then(|cfg| cfg.cpus))
+            .unwrap_or(4)
+    }
+
     fn forwards(&self) -> &[qemu::Forward] {
         match &self.command {
             Action::Run { network, .. } | Action::Debug { network, .. } => &network.forward,
@@ -993,7 +1019,7 @@ fn run(cli: Cli) -> Result<()> {
     let action = match cli.command {
         Action::Image(_) => return Ok(()),
         Action::Test(_) => qemu::Action::Test,
-        Action::Debug { port, uniprocessor, .. } => qemu::Action::Debug { port, uniprocessor },
+        Action::Debug { port, .. } => qemu::Action::Debug { port },
         Action::Run { ssh: true, .. } => {
             use std::os::unix::process::CommandExt;
             // Replace xtask so the helper owns the terminal, signals and exit status.
@@ -1449,7 +1475,9 @@ mod tests {
                             "--cmdline=",
                             "-v",
                             "--memory-mib",
-                            "3072"
+                            "3072",
+                            "--cpus",
+                            "4"
                         ]
                     );
                 }
@@ -1539,6 +1567,38 @@ mod tests {
     }
 
     #[test]
+    fn launch_cpu_choices_do_not_change_the_product() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
+        for isa in Isa::ALL {
+            let mut plan = inputs(root, Some(&format!("{}-linux", isa.name()))).unwrap();
+            build::check(&plan).unwrap();
+            for action in ["run", "debug"] {
+                let parse = |extra: &[&str]| {
+                    Cli::try_parse_from(["glenda", action, "--disk", "target/alpine"]
+                        .into_iter().chain(extra.iter().copied()))
+                };
+                assert_eq!(parse(&[]).unwrap().cpus(&plan), 4);
+                for n in [1, 2, 4, 8] {
+                    let cli = parse(&["--cpus", &n.to_string()]).unwrap();
+                    assert_eq!(cli.cpus(&plan), n);
+                    assert_eq!(cli.disk.as_deref(), Some(Path::new("target/alpine")));
+                }
+                for n in ["0", "3", "16", "-1", "4,sockets=4", ""] {
+                    assert!(parse(&["--cpus", n]).is_err());
+                }
+                assert!(parse(&["--cpus", "4", "--cpus=8"]).is_err());
+                if action == "debug" {
+                    assert_eq!(parse(&["--uniprocessor"]).unwrap().cpus(&plan), 1);
+                    assert!(parse(&["--cpus=8", "--uniprocessor"]).is_err());
+                }
+            }
+            plan.config.qemu.as_mut().unwrap().cpus = Some(8);
+            let cli = Cli::try_parse_from(["glenda", "run", "--disk", "target/alpine"]).unwrap();
+            assert_eq!(cli.cpus(&plan), 8);
+        }
+    }
+
+    #[test]
     fn amd64_media_and_build_targets() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
@@ -1563,7 +1623,7 @@ mod tests {
             assert!(graph.contains(needle), "missing {needle}");
         }
         assert_eq!(x.isa().platform().unwrap().efi, "BOOTX64.EFI");
-        assert_eq!(x.config.qemu.unwrap().cpus, Some(1));
+        assert_eq!(x.config.qemu.unwrap().cpus, Some(4));
         for args in [
             vec!["glenda", "media", "aarch64-alpine", "riscv64-alpine"],
             vec![

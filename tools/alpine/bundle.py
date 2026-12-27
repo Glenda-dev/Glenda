@@ -84,6 +84,9 @@ Only a random port on 127.0.0.1 is forwarded. Run e.g.
 
 Keep this directory private. The disks include test account password hashes.
 Run one architecture at a time. The VM has outbound QEMU user networking.
+Each launch defaults to four virtual CPUs. Append `--cpus 1`, `--cpus 2`,
+`--cpus 4` or `--cpus 8` to select a different count, including with SSH.
+The archived audit covers the bundled disks and its original test settings.
 The default boots Alpine init and OpenRC. Log in as root using the fresh
 password in the private file named at startup. Read it in another terminal.
 Use `poweroff` to shut down. Each invocation discards the password file,

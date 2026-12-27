@@ -166,7 +166,7 @@ def inspect(image, arches):
                 "wrong product bindings")
         require(sorted(cfg["modules"]) == [m["name"] for m in manifest["modules"]]
                 and all(m["mode"] == "kernel" for m in manifest["modules"])
-                and cfg["qemu"] == {"cpus":1, "machine":machine_for(arch), "memory-mib":2048},
+                and cfg["qemu"] == {"cpus":4, "machine":machine_for(arch), "memory-mib":2048},
                 "defconfig or service set mismatch")
         ident = dict(preset_sha256=digest(preset), qemu=cfg["qemu"],
                      product=cfg["product"], elfs={})

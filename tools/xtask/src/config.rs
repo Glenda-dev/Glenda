@@ -504,7 +504,7 @@ impl Plan {
         if let Some(isa) = target {
             ensure!(config.product.kind == Kind::System, "image requires a system product");
             config.product.targets = [isa];
-            config.qemu = Some(Qemu { machine: None, cpus: Some(1), memory_mib: None });
+            config.qemu = Some(Qemu { machine: None, cpus: None, memory_mib: None });
         }
         let product = &config.product;
         let isa = product.targets[0];
@@ -518,14 +518,12 @@ impl Plan {
         if let Some(q) = &config.qemu {
             ensure!(
                 q.cpus != Some(0)
+                    && (!matches!(isa, Isa::X86_64 | Isa::Loongarch64)
+                        || q.cpus.is_none_or(|n| matches!(n, 1 | 2 | 4 | 8)))
                     && q.memory_mib != Some(0)
                     && q.machine
                         .as_deref()
-                        .is_none_or(|s| s == if isa == Isa::X86_64 { "q35" } else { "virt" })
-                    && (isa != Isa::X86_64
-                        || q.cpus.unwrap_or(1) == 1
-                        || (!config.modules.contains_key("linux-persona")
-                            && matches!(q.cpus, Some(4 | 8)))),
+                        .is_none_or(|s| s == if isa == Isa::X86_64 { "q35" } else { "virt" }),
                 "invalid QEMU configuration"
             );
         }

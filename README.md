@@ -16,9 +16,9 @@ Soft-RoCE. See [VM1](docs/implementation/vm1.md) for the AArch64 VHE Linux guest
 and [XNU on KHI](runtime/xnu/README.md) for the adapted Mach kernel and two
 internal tasks. Each report states the emulated hardware and remaining limits.
 
-The [implementation matrix](docs/implementation/status.md) distinguishes
-the Linux systems from the SMP and module diagnostics. The system presets
-use one virtual CPU, mutually trusted resident services and at least 2 GiB RAM.
+The [implementation matrix](docs/implementation/status.md) links the
+system and diagnostic results. The four Linux presets use four virtual
+CPUs, mutually trusted resident services and at least 2 GiB RAM.
 See the [designs](docs/design/README.md), [UEFI handoff](boot/README.md),
 [in-tree module contract](docs/implementation/boot-modules.md) and
 [Alpine evidence guide](docs/implementation/alpine.md).
@@ -156,9 +156,16 @@ cargo xtask --config x86_64-linux run --disk target/alpine/x86_64/system.ext4 --
 cargo xtask --config loongarch64-linux run --disk target/alpine
 ```
 
+The four Linux presets use four virtual CPUs. Select `--cpus 1`, `--cpus 2`,
+`--cpus 4` or `--cpus 8` on `run` or `debug` to override the preset for one
+launch. For example, `cargo xtask --config x86_64-linux run --disk target/alpine --cpus 8`
+starts eight CPUs. The same option works with `run --ssh`, the selfhost
+launchers and the portable bundle's `run.py`. For single-CPU debugging,
+use either `--cpus 1` or `--uniprocessor`.
+
 `media` writes [glenda.img](target/image/glenda-alpine/release/universal/glenda.img).
-Each `run` builds a separate single-ISA image and attaches a private copy of
-the selected disk. The [LoongArch64 firmware helper](tools/prepare-loongarch64-uefi.sh)
+By default `run` builds all four ISA slices and attaches a private copy of
+the selected disk. Pass `--dev-slice` for a single-ISA development build. The [LoongArch64 firmware helper](tools/prepare-loongarch64-uefi.sh)
 installs a verified EDK II pair under `target/host/firmware` if the host has
 none. The serial console starts the guest's init by default. Use `ip a`,
 `cat /proc/cmdline`, `readlink /proc/1/exe` and `dmesg` to inspect a boot.
@@ -266,13 +273,16 @@ rustup target add riscv64imac-unknown-none-elf aarch64-unknown-none-softfloat aa
 
 For AMD64, `GLENDA_OVMF_CODE` and `GLENDA_OVMF_VARS` select matching firmware
 files. Q35 boots via UEFI with modern-only PCI virtio devices. The boot tests
-exercise 1, 4 and 8 vCPUs. After the startup handshake only the bootstrap
-CPU schedules resident services and Alpine processes. TCG is the default. On an AMD64 Linux host with accessible `/dev/kvm`,
+exercise 1, 2, 4 and 8 vCPUs. Once the startup handshake completes, each
+online CPU can run user threads, preempt and enter services. See the
+[CPU migration tests](tests/smp/symmetric.md) and the
+[Native thread tests](tests/native/smp.md). TCG is the default.
+On an AMD64 Linux host with accessible `/dev/kvm`,
 use `GLENDA_X86_ACCEL=kvm cargo xtask --config x86_64-linux run --disk target/alpine`.
 KVM requests host CPU features. The published timing samples use TCG.
 
 RV64 builds prepare GenFw from a digest-checked EDK II source archive.
-Go modules use one LLGo NewGen revision for all three targets. Online builds
+Go modules use one LLGo NewGen revision for all four targets. Online builds
 resolve the upstream dev head once. Offline builds reuse the latest verified
 product snapshot. Set `GLENDA_LLGO_REV` to a full lowercase commit hash to
 select a specific revision in either mode. For example, to prepare the

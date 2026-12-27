@@ -61,5 +61,5 @@ unix-socket = "kernel"
 
 [qemu]
 machine = "q35"
-cpus = 1
+cpus = 4
 memory-mib = 2048
