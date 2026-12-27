@@ -324,6 +324,18 @@ python3 -B tests/cluster/libc_move.py --matrix --pipe-claim target/v1/evidence/p
 
 ## 故障与否决
 
+### 同时保留 PEEK、WAITALL 和大写入的未交付结果
+
+在 GitHub 独立检出的 `970231a95a7e213259766d71aad1dfb92f1b1076` 上加入本节测试和管道写入日志，重新构建四片 SDK、来宾节点与应用。运行命令见[独立 libc 试次](../../tools/native/README.md)。开发阶段旧内核不支持新版同址替换测试，此试次随后与映射试次分开运行。RV64 的一次额外 Nginx 镜像预热和节点编译共用中间文件导致预热失败，单独重建后内核摘要与正式试次相同。未将预热和旧内核运行计入下列结果。
+
+[八次三机实测](./native-libc-prefix.json)覆盖 x86_64、AArch64、RV64 和 LoongArch64 两种传输配置，三节点控制均走双向 TLS。配置 0 使用 TLS/TCP，RC 计数保持为零。配置 1 仅在隔离合成数据环境中启用明文 Soft-RoCE RC，退出 A 前检查全部双向队列对和向量。队列计数包括传输层启动向量，不能由此推断管道数据经 RDMA READ 或 WRITE 零拷贝交付。八次使用相同的内核 FatELF、四片应用和插桩 libc。各次启动身份、授权、端口与连接独立生成。
+
+同一调用栈上嵌套三项真实操作。原连接在 C，先由 A 选择 PEEK 的 `abc` 快照，应用缓冲区仍为空。WAITALL 随后在同一连接消费 3 字节。等待余下 6 字节时，A 在管道中写入 4196 字节，4096 字节原子写因只剩 3996 字节而返回 EAGAIN。5000 字节写被接纳 3996 字节，测试版 libc 留住返回值，用另一条管道上已领取未交付的 readv 触发停放。原号和批次经 70、71 交接后，在 B 重取 100 字节并按 64、36、0 分散交付。
+
+A 和其适配器退出后，宿主向原 TCP 连接提供 `defghi`。B 由可读通知继续，核对管道内的 8192 字节与输入前缀相同、再读 EAGAIN，只补写 1004 字节并检查 EOF。WAITALL 在原 TCP 对象上只请求剩余 6 字节，最后将最初的 PEEK 快照交付应用。服务审计要求四笔来自 A 的写入 RPC 号各异，B 的后缀是本地调用。该切点覆盖服务已应答的未交付结果。它没有丢弃 5000 字节写的服务答复，也没有重新发起原写请求。
+
+[反例复核](./native-libc-prefix-checks.json)对每次试次在内存中单独破坏 13 处证据，含原子写部分提交、重复接纳、后缀过早、PEEK 提前交付、错用传输配置、RC 计数和 A 适配器未停，全部拒绝。脚本见 [prefix_replay.py](../../tests/native/prefix_replay.py)。
+
 ### C8 与 C11 的信号和控制回执
 
 [四架构单机 QEMU 仿真](./native-control.json)各完成 585 个请求，退出码均为 0。测试在独立 SDK 副本中插入 [control.h](../../tests/native/control.h) 的两个观察点。常规 libc 不携带这些插桩。此轮使用可迁移 musl SDK 和独立测试入口，未重建完整 Buildroot 系统。

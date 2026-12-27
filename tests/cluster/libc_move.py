@@ -49,6 +49,15 @@ def exercise(guests, fabric):
         b = guests.check(2)
         verify_input(a, b)
         waits = verify(a,b)
+        if b"S10 peek=3 pending" in a:
+            # Both the test-only libc and application must be identical across
+            # profiles. Omit the ephemeral source port from the public record.
+            root = guests.opts.web_root
+            arches = [arch for arch in root.iterdir() if (arch/"init").is_file()]
+            def digests(path):
+                return {arch.name: hashlib.sha256((arch/path).read_bytes()).hexdigest() for arch in arches}
+            return dict(source=source.returncode, proxy=proxy.returncode, waits=waits,
+                        binaries=digests("init"), libc=digests("lib/ld-glenda.so.1"))
         return dict(source=source.returncode, proxy=proxy.returncode, socket=one.getsockname(),
                     waits=waits, binaries={arch.name:hashlib.sha256((arch / "init").read_bytes()).hexdigest()
                                           for arch in guests.opts.web_root.iterdir() if (arch / "init").is_file()})
@@ -226,6 +235,68 @@ def verify_claim(a, b, pipe=False):
     return receipt
 
 
+def verify_prefix(a, b, c, metadata):
+    """Bind the two positive TCP reads and all pipe attempts to one handover."""
+    verify_input(a, b)
+    profiles = []
+    for node, log in enumerate((a, b, c), 1):
+        profile, = re.findall(rb"GLENDA:NODE online id=" + str(node).encode() + rb" [^\n]+ profile=([01])\b", log)
+        if log.count(b"GLENDA:VECTORS verified node=%d profile=%d count=%d" %
+                     (node, int(profile), 4+8*int(profile))) != 1:
+            raise RuntimeError("missing profile evidence")
+        for peer in {1, 2, 3} - {node}:
+            if b"member node=%d peer=%d tls recovery=false" % (node, peer) not in log:
+                raise RuntimeError("missing authenticated control link")
+        profiles.append(int(profile))
+    boot, = metadata["boots"]
+    deployment = metadata["rxe"]["fresh"]
+    if deployment["source_adapter_stopped"] is not True:
+        raise RuntimeError("source adapter still alive")
+    if len(set(profiles)) != 1 or [boot[str(i)]["profile"] for i in (1, 2, 3)] != profiles:
+        raise RuntimeError("mixed transport profiles")
+    totals = {key: 0 for key in ("send", "recv", "write", "read")}
+    for node in (1, 2, 3):
+        lanes = deployment["phases"]["before-stop"][str(node)]["lanes"]
+        if set(lanes) != {f"{peer}.{n}" for peer in {1, 2, 3} - {node} for n in (0, 1)}:
+            raise RuntimeError("missing QP")
+        for name, lane in lanes.items():
+            for key in totals:
+                count = lane[key]
+                if count < 0 or (not profiles[0] and count) or (
+                        profiles[0] and (name.endswith(".1") or key in ("send", "recv")) and not count):
+                    raise RuntimeError("wrong fabric activity")
+                totals[key] += count
+    for log, other, markers in (
+        (a, b, [b"S10 peek=3 pending", b"prefix write 3996 pending", b"pipe saved 100 delivered 0"]),
+        (b, a, [b"pipe delivered 64+36 eof", b"prefix write 4196+3996 then 1004 eof",
+                b"S10 waitall=3+6", b"S10 peek delivered abc after waitall", b"offset 13+11+13"]),
+    ):
+        if (any(log.count(k) != 1 or k in other for k in markers)
+                or any(log.index(x) >= log.index(y) for x,y in zip(markers, markers[1:]))):
+            raise RuntimeError("changed prefix dispatch")
+    pipes = re.findall(rb"GLENDA:WEB pipe pid=3 read=(\d+) write=(\d+) object=(\d+)", b)
+    writes = list(re.finditer(rb"GLENDA:WEB pipe write tid=3 peer=(\d+) rpc=(\d+) object=(\d+) requested=(\d+) accepted=(\d+) errno=(\d+)\b", b))
+    if (len(pipes) != 2 or len({p[2] for p in pipes}) != 2 or
+        [(int(m[1]), int(m[4]), int(m[5]), int(m[6])) for m in writes] !=
+        [(1,4196,4196,0), (1,4096,0,11), (1,5000,3996,0), (1,100,100,0), (2,1004,1004,0)]):
+        raise RuntimeError("partial write or atomic boundary changed")
+    ops = [int(m[2]) for m in writes[:4]]
+    if not ops[0] or ops != sorted(set(ops)) or writes[4][2] != b"0":
+        raise RuntimeError("duplicate pipe write or remote suffix")
+    obj = [int(m[3]) for m in writes]
+    if not obj[0] or obj != [obj[0]]*3 + [obj[3], obj[0]] or obj[0] == obj[3]:
+        raise RuntimeError("writer changed")
+    if not (b.index(b"want=9 peek=false received=3") < writes[0].start() and
+            writes[2].end() < b.index(b"GLENDA:WEB claim hold tid=3 ") <
+            b.index(b"GLENDA:WEB claim replay tid=3 ") < writes[4].start() <
+            b.index(b"prefix write 4196+3996 then 1004 eof") <
+            b.index(b"want=6 peek=false received=6") < b.index(b"S10 waitall=3+6")
+            and b.index(b"GLENDA:WEB released tcp=") < writes[4].start()):
+        raise RuntimeError("prefix completion outside handover")
+    return dict(profile=profiles[0], qp_totals=totals, writer=obj[0], requested=5000, accepted=3996, suffix=1004,
+                remote_ops=ops, local_suffix=True, peek=3, waitall=[3,6])
+
+
 def verify_maps(a, b):
     import web_layout
     result = web_layout.verify(a, b, required=True)
@@ -242,8 +313,9 @@ def verify_maps(a, b):
     return dict(result, addresses=offsets)
 
 
-def audit(folder, stack=False, tsd=False, stream=False, port=False, pipe=False, claim=False, maps=False, reuse=False, select=False, levels=False, mixed=False, pending=False, messages=False, pipe_claim=False, signals=False):
+def audit(folder, stack=False, tsd=False, stream=False, port=False, pipe=False, claim=False, maps=False, reuse=False, select=False, levels=False, mixed=False, pending=False, messages=False, pipe_claim=False, signals=False, prefix=False):
     """Replay the signed-product and application evidence without a guest."""
+    pipe_claim |= prefix
     pending |= messages
     mixed |= pending
     import json
@@ -273,9 +345,16 @@ def audit(folder, stack=False, tsd=False, stream=False, port=False, pipe=False, 
         extra["signals"] = verify_signals(a, b)
         run = {k: run[k] for k in ("source", "proxy", "waits", "binaries")}
         port = True
+    if prefix:
+        extra["prefix"] = verify_prefix(a, b, c, metadata)
+        for name in ("libc", "binaries"):
+            if (set(run[name]) != {"x86_64", "aarch64", "riscv64", "loongarch64"}
+                    or not all(re.fullmatch(r"[0-9a-f]{64}", h) for h in run[name].values())):
+                raise RuntimeError("missing four-slice input hashes")
     if pipe_claim:
         extra["pipe_claim"] = verify_claim(a, b, pipe=True)
-        extra["mapping"] = verify_maps(a, b)
+        if not prefix:
+            extra["mapping"] = verify_maps(a, b)
         port = True
     if messages:
         extra["messages"] = verify_messages(a, b)
@@ -410,6 +489,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Audit complete distributed libc-move trials")
     parser.add_argument("folders", nargs="+", type=Path)
     parser.add_argument("--matrix", action="store_true")
+    parser.add_argument("--both-profiles", action="store_true", help="pair --prefix trials using identical root executables and kernels")
     parser.add_argument("--stack", action="store_true", help="require deep stack and TLS alias test")
     parser.add_argument("--tsd", action="store_true", help="require deep stack, P17, two pending waits and TSD exit")
     parser.add_argument("--stream", action="store_true", help="require PEEK and WAITALL across source removal")
@@ -421,6 +501,7 @@ if __name__ == "__main__":
     parser.add_argument("--reuse", action="store_true", help="also check aliases, reused numbers and rearming")
     parser.add_argument("--select", action="store_true", help="include W3 counts and invalid descriptor handling")
     parser.add_argument("--signals", action="store_true", help="require signal serials across evacuation and active handler deferral")
+    parser.add_argument("--prefix", action="store_true", help="require retained PEEK, WAITALL and partial write across withdrawal")
     parser.add_argument("--pipe-claim", action="store_true", help="verify saved Pipe.read result before readv writes 64+36")
     parser.add_argument("--messages", action="store_true", help="verify original packet queue, truncation and WAITALL short EOF")
     parser.add_argument("--mixed-pending", action="store_true", help="verify transfer of pending TCP/control poll instead of claimed W6")
@@ -428,13 +509,28 @@ if __name__ == "__main__":
     parser.add_argument("--levels", action="store_true", help="include nonzero timeout Ready.1 and Ready.2")
     options = parser.parse_args()
     reports = [audit(d, options.stack, options.tsd, options.stream, options.port,
-                     options.pipe, options.claim, options.maps or options.remap, options.reuse, options.select, options.levels, options.mixed, options.mixed_pending, options.messages, options.pipe_claim, options.signals) for d in options.folders]
+                     options.pipe, options.claim, options.maps or options.remap, options.reuse, options.select, options.levels, options.mixed, options.mixed_pending, options.messages, options.pipe_claim, options.signals, options.prefix) for d in options.folders]
     if options.remap and any(len(r["mapping"].get("replacements", [])) != 1 for r in reports):
         raise RuntimeError("one complete same-address remap required per trial")
+    if options.both_profiles:
+        if not options.prefix:
+            parser.error("--both-profiles requires --prefix")
+        for arch in {r["arch"] for r in reports}:
+            pair = [r for r in reports if r["arch"] == arch]
+            if len(pair) != 2 or {r["prefix"]["profile"] for r in pair} != {0, 1}:
+                raise RuntimeError("missing profile pair")
+            first, second = pair
+            if (first["kernel"] != second["kernel"] or
+                    any(first["run"][k] != second["run"][k] for k in ("libc", "binaries"))):
+                raise RuntimeError("profile builds differ")
     if options.matrix:
         arches = {"x86_64", "aarch64", "riscv64", "loongarch64"}
-        if len(reports) != 4 or {r["arch"] for r in reports} != arches:
+        if len(reports) != (8 if options.both_profiles else 4) or {r["arch"] for r in reports} != arches:
             raise RuntimeError("four distinct ISAs required")
+        if options.prefix and len({(r["kernel"], r["qemu"]) for r in reports}) != 1:
+            raise RuntimeError("different kernel or emulator across prefix cases")
+        if options.prefix and any(r["run"]["libc"] != reports[0]["run"]["libc"] for r in reports):
+            raise RuntimeError("different runtime")
         if any(r["run"]["binaries"] != reports[0]["run"]["binaries"] for r in reports):
             raise RuntimeError("different root executable")
     print(json.dumps(reports, indent=2, sort_keys=True))

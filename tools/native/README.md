@@ -69,3 +69,27 @@ python3 -B tests/cluster/libc_move.py --matrix --stream "$work"/libc-{x86_64,aar
 `--messages` 在 `--mixed-pending` 基础上向 B 的非阻塞 AF_UNIX 数据报对发出一份零长度和一份 6 字节消息。A 保留未消费队列，B 核验 MSG_PEEK、MSG_TRUNC 与队列空。客户端在 A 与其 RNIC 进程退出后发送后六字节并半关闭写方向。应用对 C 原 TCP 连接调用 WAITALL(12)，收到 9 字节短结果、再读 EOF，并继续反向发送。
 
 `--pipe-claim` 单独验证 Pipe.read 已消耗、结果已保存但 readv 尚未写入用户向量时移交。构建前需要同步更新内核、来宾 Go 服务及四片 musl，且启动目录授权 `wait.pipe`。运行沿用 `--web-libc --web 12`。以上两组均需先调用 `tests/native/port-cuts.sh` 构建独立目录，再以同名选项调用 `tests/cluster/libc_move.py --matrix` 复核。
+
+### 部分写入、WAITALL 和延迟交付的 PEEK
+
+`--prefix` 用同一线程的嵌套调用建立确定的交接点。测试版 libc 先将 TCP 的 3 字节 PEEK 结果保存在栈上，暂不复制给调用者，再发起 9 字节 WAITALL。只收到 3 字节时，对另一条非阻塞管道写入 4196 字节。剩余 3996 字节空间不足以接纳 4096 字节原子写，随后 5000 字节写只能接纳 3996 字节。保留该写入的返回值，在独立管道的 readv 已领取 100 字节时交接。原 TCP 连接可读后写调用才能返回。宿主在 A 和其适配器退出后才给出 6 字节后缀。B 核对整条管道内容，只补写 1004 字节，再完成 WAITALL 和原始 PEEK。该停点验证服务已答复、libc 尚未把结果交付给应用的场景。它不模拟服务提交后答复丢失。
+
+使用同一测试目录在两种配置下分别冷启动。下列第二种配置仅适用于获批的隔离合成数据，控制面始终使用双向 TLS。两组都保留原始日志和 membership.json，复核时校验每片应用和测试 libc 的摘要。
+
+```bash
+tests/native/port-cuts.sh "$work/web" "$work/prefix" --prefix
+for isa in x86_64 aarch64 riscv64 loongarch64; do
+    for profile in 0 1; do
+        opts=()
+        if [[ $profile == 1 ]]; then opts+=(--allow-isolated-rc); fi
+        python3 -B tests/cluster/run.py "$isa" --glenda "$glenda" \
+            --root "$work/node" --report "$work/prefix-$profile-$isa" \
+            --cold-only --timeout 320 --rxe "$rxe" --workload nginx \
+            --web 12 --web-libc --web-root "$work/prefix" \
+            --profile "$profile" "${opts[@]}"
+    done
+done
+runs=("$work"/prefix-{0,1}-{x86_64,aarch64,riscv64,loongarch64})
+python3 -B tests/cluster/libc_move.py --prefix --both-profiles --matrix "${runs[@]}"
+python3 -B tests/native/prefix_replay.py "${runs[@]}"
+```

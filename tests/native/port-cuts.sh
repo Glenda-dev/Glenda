@@ -9,6 +9,7 @@ flags=()
 case ${3:-} in
     "") ;;
     --signals) flags+=(-DGLENDA_TEST_SIGNALS) ;;
+    --prefix) flags+=(-DGLENDA_TEST_PREFIX) ;;
     --pipe-claim) flags+=(-DGLENDA_TEST_MAPS) ;;
     --pipe) flags+=(-DGLENDA_TEST_PIPE) ;;
     --claim) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM) ;;
@@ -18,7 +19,7 @@ case ${3:-} in
     --levels) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS) ;;
     --mixed) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS -DGLENDA_TEST_MIXED) ;;
     --mixed-pending|--messages) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_PENDING -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS -DGLENDA_TEST_MIXED) ;;
-    *) echo "expected --signals, --pipe, --pipe-claim, --claim, --maps, --reuse, --select, --levels, --mixed, --mixed-pending or --messages" >&2; exit 2 ;;
+    *) echo "expected --signals, --prefix, --pipe, --pipe-claim, --claim, --maps, --reuse, --select, --levels, --mixed, --mixed-pending or --messages" >&2; exit 2 ;;
 esac
 if [[ ${3:-} == --messages ]]; then flags+=(-DGLENDA_TEST_MESSAGES); fi
 mkdir -- "$stage"
@@ -50,21 +51,41 @@ int glenda_signal_checkpoint(void) {
 }
 """)
 PYTHON
-    elif [[ ${3:-} == --pipe-claim ]]; then
+    elif [[ ${3:-} == --pipe-claim || ${3:-} == --prefix ]]; then
         cp "$here/pipe-claim.h" "$sdk/musl/src/env/"
-        python3 - "$sdk/musl/src" <<'PYTHON'
+        if [[ $3 == --prefix ]]; then
+            cp "$here/prefix-write.h" "$sdk/musl/src/unistd/"
+            cp "$here/prefix-peek.h" "$sdk/musl/src/network/"
+        fi
+        python3 - "$sdk/musl/src" "$3" <<'PYTHON'
 from pathlib import Path
 import sys
+prefix = sys.argv[2] == "--prefix"
+hook = ("hidden void glenda_prefix_write(int);\n    glenda_prefix_write(fd);" if prefix
+        else "hidden void glenda_test_pipe(void);\n    glenda_test_pipe();")
 for file, marker, before in [
     ("env/movable.h", "static long movable_wait(", '#include "pipe-claim.h"\n'),
     ("env/movable.h", "    pipe_deliver(vectors,", "    pipe_saved(take, event, area);\n"),
-    ("network/recvfrom.c", "    int ep = epoll_create1", "    hidden void glenda_test_pipe(void);\n    glenda_test_pipe();\n"),
+    ("network/recvfrom.c", "    int ep = epoll_create1", f"    {hook}\n"),
 ]:
     p = Path(sys.argv[1]) / file
     source = p.read_text()
     if source.count(marker) != 1:
         raise ValueError(file)
     p.write_text(source.replace(marker, before + marker))
+if prefix:
+    for file, old, new in [
+        ("unistd/write.c", "ssize_t write(", '#include "prefix-write.h"\nssize_t write('),
+        ("unistd/write.c", "return syscall_cp(SYS_write, fd, buf, count);",
+         "ssize_t n = syscall_cp(SYS_write, fd, buf, count);\n    prefix_stop(fd, count, n);\n    return n;"),
+        ("network/recvfrom.c", "ssize_t recvfrom(", '#include "prefix-peek.h"\nssize_t recvfrom('),
+        ("network/recvfrom.c", "    if (!(flags & MSG_WAITALL)", "    if (flags == MSG_PEEK && !addr) return prefix_peek(fd, buf, len);\n    if (!(flags & MSG_WAITALL)"),
+    ]:
+        p = Path(sys.argv[1]) / file
+        source = p.read_text()
+        if source.count(old) != 1:
+            raise ValueError(file)
+        p.write_text(source.replace(old, new))
 PYTHON
     elif [[ ${3:-} == --mixed-pending || ${3:-} == --messages ]]; then
         python3 - "$sdk/musl/src/network/recvfrom.c" <<'PYTHON'

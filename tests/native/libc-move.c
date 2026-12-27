@@ -352,6 +352,10 @@ int main(void) {
     }
   } while (snapshot < 0);
   CHECK(snapshot == 3 && !memcmp(input, "abc", 3));
+#ifdef GLENDA_TEST_PREFIX
+  CHECK(!memcmp(input + 3, (char[6]){0}, 6));
+  NOTE("S10 peek delivered abc after waitall");
+#else
   memset(input, 0, sizeof input);
   CHECK(!fcntl(one, F_SETFL, 0));
   NOTE("S10 peek=3");
@@ -386,6 +390,7 @@ int main(void) {
 #endif
   CHECK(!memcmp(input, "abcdefghi", sizeof "abcdefghi" - 1));
   NOTE("S10 waitall=3+6");
+#endif
 #ifdef GLENDA_TEST_CLAIM
   CHECK(glenda_claim_stage() == 4);
   NOTE("C9 batch=2 oneshot rearmed=1");

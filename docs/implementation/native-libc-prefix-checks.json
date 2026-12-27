@@ -1,0 +1,146 @@
+[
+  {
+    "trial": "prefix8-0-x86_64",
+    "rejected": [
+      "missing-peek",
+      "peek-moved-cursor",
+      "repeated-prefix",
+      "partial-atomic",
+      "false-count",
+      "repeat-write",
+      "missing-delivery",
+      "duplicate-admission",
+      "early-suffix",
+      "early-peek",
+      "active-source",
+      "profile-changed",
+      "wrong-transport"
+    ]
+  },
+  {
+    "trial": "prefix8-0-riscv64",
+    "rejected": [
+      "missing-peek",
+      "peek-moved-cursor",
+      "repeated-prefix",
+      "partial-atomic",
+      "false-count",
+      "repeat-write",
+      "missing-delivery",
+      "duplicate-admission",
+      "early-suffix",
+      "early-peek",
+      "active-source",
+      "profile-changed",
+      "wrong-transport"
+    ]
+  },
+  {
+    "trial": "prefix8-0-aarch64",
+    "rejected": [
+      "missing-peek",
+      "peek-moved-cursor",
+      "repeated-prefix",
+      "partial-atomic",
+      "false-count",
+      "repeat-write",
+      "missing-delivery",
+      "duplicate-admission",
+      "early-suffix",
+      "early-peek",
+      "active-source",
+      "profile-changed",
+      "wrong-transport"
+    ]
+  },
+  {
+    "trial": "prefix8-0-loongarch64",
+    "rejected": [
+      "missing-peek",
+      "peek-moved-cursor",
+      "repeated-prefix",
+      "partial-atomic",
+      "false-count",
+      "repeat-write",
+      "missing-delivery",
+      "duplicate-admission",
+      "early-suffix",
+      "early-peek",
+      "active-source",
+      "profile-changed",
+      "wrong-transport"
+    ]
+  },
+  {
+    "trial": "prefix8-1-x86_64",
+    "rejected": [
+      "missing-peek",
+      "peek-moved-cursor",
+      "repeated-prefix",
+      "partial-atomic",
+      "false-count",
+      "repeat-write",
+      "missing-delivery",
+      "duplicate-admission",
+      "early-suffix",
+      "early-peek",
+      "active-source",
+      "profile-changed",
+      "wrong-transport"
+    ]
+  },
+  {
+    "trial": "prefix8-1-riscv64",
+    "rejected": [
+      "missing-peek",
+      "peek-moved-cursor",
+      "repeated-prefix",
+      "partial-atomic",
+      "false-count",
+      "repeat-write",
+      "missing-delivery",
+      "duplicate-admission",
+      "early-suffix",
+      "early-peek",
+      "active-source",
+      "profile-changed",
+      "wrong-transport"
+    ]
+  },
+  {
+    "trial": "prefix8-1-aarch64",
+    "rejected": [
+      "missing-peek",
+      "peek-moved-cursor",
+      "repeated-prefix",
+      "partial-atomic",
+      "false-count",
+      "repeat-write",
+      "missing-delivery",
+      "duplicate-admission",
+      "early-suffix",
+      "early-peek",
+      "active-source",
+      "profile-changed",
+      "wrong-transport"
+    ]
+  },
+  {
+    "trial": "prefix8-1-loongarch64",
+    "rejected": [
+      "missing-peek",
+      "peek-moved-cursor",
+      "repeated-prefix",
+      "partial-atomic",
+      "false-count",
+      "repeat-write",
+      "missing-delivery",
+      "duplicate-admission",
+      "early-suffix",
+      "early-peek",
+      "active-source",
+      "profile-changed",
+      "wrong-transport"
+    ]
+  }
+]

@@ -155,7 +155,11 @@ func (a *authority) files(ctx context.Context, q operation, d *descriptor) answe
 			return d.writePacket(q.in)
 		}
 		if d.kind == pipe {
-			return d.pipeWrite(q.in)
+			r := d.pipeWrite(q.in)
+			if a.cfg.Log != nil {
+				a.cfg.Log("GLENDA:WEB pipe write tid=%d peer=%d rpc=%d object=%d requested=%d accepted=%d errno=%d", q.tid, q.sender, q.op.Serial, d.object, len(q.in), r.value, r.code)
+			}
+			return r
 		}
 		if d.kind == event {
 			return d.eventWrite(q.in)
