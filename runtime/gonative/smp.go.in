@@ -1,0 +1,210 @@
+// Optional go-smp-v1, ordinary static processes only. The native provider
+// owns threads. The upstream Go scheduler continues to own all Gs and Ps.
+package runtime
+
+import (
+	"internal/runtime/atomic"
+	"unsafe"
+)
+
+var glendaSeq atomic.Uint64
+var glendaNCPU int32
+var glendaThreads, glendaWait, glendaProcess uintptr
+
+//go:noescape
+func glendaEntry() uintptr
+
+//go:nosplit
+func GlendaThread() uint64 { return uint64(getg().m.glendaID) }
+
+//go:nosplit
+func glendaRX() uintptr {
+	b := getg().m.glendaBinding
+	if b == 0 {
+		return glendaArgs[3]
+	}
+	return glendaLoad(b, 40)
+}
+
+//go:nosplit
+func glendaAbort(rx, code uintptr) {
+	glendaInvoke(glendaLoad(rx, 264), 0x526, code, 0, 0, 0)
+	for {
+	}
+}
+
+// One outstanding request per thread. All fields including inline replies
+// belong to the active binding. Copy the reply before releasing its CQ slot.
+//
+//go:nosplit
+func glendaRequest(proxy, rx, method, size, want uintptr, words *[8]uintptr) (uintptr, uintptr) {
+	head, epoch := glendaLoad(rx, 64), glendaLoad(rx, 24)
+	if epoch == 0 || head == ^uintptr(0) || glendaLoad(rx, 72) != head || glendaLoad(rx, 128) != head || glendaLoad(rx, 200) != 0 {
+		glendaAbort(rx, 204)
+	}
+	off := 2048 + (head&15)*128
+	sq := (*[16]uintptr)(unsafe.Pointer(glendaLoad(rx, 40) + off))
+	*sq = [16]uintptr{0: proxy, 1: head + 1, 5: method | size<<32}
+	*(*[8]uintptr)(unsafe.Pointer(&sq[8])) = *words
+	thread := glendaLoad(rx, 264)
+	s, n, h := glendaInvoke(thread, 0x510, epoch, head, 1, 0)
+	if s != 0 || n != 1 || h != head+1 || glendaLoad(rx, 128) != h || glendaLoad(rx, 24) != epoch {
+		glendaAbort(rx, 205)
+	}
+	cq := (*[16]uintptr)(unsafe.Pointer(rx + off))
+	if cq[0] != h || cq[1] != 0 || cq[4] != h || cq[5] > 64 || cq[6] != epoch || cq[7] != 0 || (cq[2] == 0 && cq[5] != want) {
+		glendaAbort(rx, 206)
+	}
+	v, e := cq[3], cq[2]
+	if want != 0 {
+		*words = *(*[8]uintptr)(unsafe.Pointer(&cq[8]))
+	}
+	s, n, _ = glendaInvoke(thread, 0x511, epoch, h, 0, 0)
+	if s != 0 || n != h {
+		glendaAbort(rx, 207)
+	}
+	return v, e
+}
+
+//go:nosplit
+func glendaRPC(method, size, want uintptr, words *[8]uintptr) (uintptr, uintptr) {
+	b := getg().m.glendaBinding
+	return glendaRequest(glendaLoad(b, 32), glendaLoad(b, 40), method, size, want, words)
+}
+
+//go:nosplit
+func glendaCurrent(proxy, rx uintptr, info *[8]uintptr) {
+	info[0] = glendaThreads
+	_, e := glendaRequest(proxy, rx, 1, 8, 64, info)
+	b := info[4]
+	if e != 0 || info[0] == 0 || uint32(info[1]) == 0 || b == 0 || b&4095 != 0 ||
+		glendaLoad(b, 0) != 0x131425547 || glendaLoad(b, 8) != 64 || glendaLoad(b, 16) != info[0] ||
+		glendaLoad(b, 24) == 0 || glendaLoad(b, 32) != proxy || glendaLoad(b, 40) != rx ||
+		glendaLoad(b, 48) != glendaLoad(rx, 24) || glendaLoad(b, 56) == 0 {
+		glendaAbort(rx, 213)
+	}
+}
+
+//go:nosplit
+func glendaInitial() {
+	if glendaNCPU == 0 || glendaThreads == 0 || glendaProcess == 0 || glendaWait == 0 {
+		glendaAbort(glendaArgs[3], 214)
+	}
+	var info [8]uintptr
+	glendaCurrent(glendaArgs[2], glendaArgs[3], &info)
+	m0.glendaID = info[0]
+	m0.glendaBinding = info[4]
+	m0.procid = uint64(uint32(info[1]))
+}
+
+//go:nosplit
+func glendaChild(base, n, proxy, rx uintptr) *g {
+	if base != glendaArgs[0] || n != glendaArgs[1] || proxy == 0 || rx == 0 || rx&4095 != 0 || glendaLoad(rx, 48) != rx || glendaLoad(rx, 0) != 0x131525147 {
+		glendaAbort(rx, 215)
+	}
+	var info [8]uintptr
+	glendaCurrent(proxy, rx, &info)
+	if info[2] != glendaEntry() || info[3] == 0 || info[3]&7 != 0 {
+		glendaAbort(rx, 216)
+	}
+	mp := (*m)(unsafe.Pointer(info[3] - unsafe.Offsetof(m{}.glendaTP)))
+	if mp.glendaTP != info[5] || mp.glendaID != info[0] || mp.glendaBinding != info[4] || mp.procid != uint64(uint32(info[1])) ||
+		mp.g0.stack.lo != info[6] || mp.g0.stack.hi != info[6]+info[7] {
+		glendaAbort(rx, 217)
+	}
+	return mp.g0
+}
+
+//go:nosplit
+func glendaOp() uintptr {
+	n := glendaSeq.Add(1)
+	if n == 0 {
+		glendaExit(218)
+	}
+	return uintptr(n)
+}
+
+func glendaNew(mp *m) {
+	mp.glendaTP = uintptr(unsafe.Pointer(&mp.tls[1]))
+	arg := uintptr(unsafe.Pointer(&mp.glendaTP))
+	entry := glendaEntry()
+	stk := mp.g0.stack
+	epoch := glendaLoad(glendaArgs[0], 8)
+	w := [8]uintptr{glendaThreads, epoch, glendaOp(), entry, arg, stk.lo, stk.hi - stk.lo, 3 << 32}
+	_, e := glendaRPC(2, 64, 64, &w)
+	if e != 0 || w[0] == 0 {
+		glendaExit(219)
+	}
+	id := w[0]
+	if uint32(w[1]) != 0 && w[2] == entry && w[3] == arg && w[4] != 0 && w[5] == mp.glendaTP && w[6] == stk.lo && w[7] == stk.hi-stk.lo {
+		mp.glendaID = id
+		mp.glendaBinding = w[4]
+		mp.procid = uint64(uint32(w[1]))
+		w = [8]uintptr{glendaThreads, epoch, glendaOp(), id}
+		_, e = glendaRPC(3, 32, 0, &w)
+		if e == 0 {
+			return
+		}
+	}
+	w = [8]uintptr{glendaThreads, epoch, glendaOp(), id}
+	glendaRPC(4, 32, 0, &w)
+	glendaExit(220)
+}
+
+//go:nosplit
+func glendaRetire() {
+	// Keep freeWait pinned. A detached M cannot release its own g0 stack
+	// before 0526 has stopped using it. A later allocm checks Threads.status.
+	w := [8]uintptr{glendaThreads, glendaLoad(glendaArgs[0], 8), glendaOp(), 0}
+	glendaRPC(9, 32, 0, &w)
+	glendaAbort(glendaRX(), 0)
+}
+
+//go:nosplit
+func glendaFutex(addr unsafe.Pointer, op int32, val uint32, ts *timespec) int32 {
+	w := [8]uintptr{glendaWait, uintptr(addr), uintptr(uint32(op)) | uintptr(val)<<32, uintptr(unsafe.Pointer(ts))}
+	v, e := glendaRPC(7, 44, 0, &w)
+	if e != 0 && !(op == 128 && (e == 11 || e == 110 || e == 4)) {
+		glendaExit(221)
+	}
+	if e != 0 {
+		return -int32(e)
+	}
+	return int32(v)
+}
+
+var glendaSleepWord uint32
+
+//go:nosplit
+func glendaSleep(usec uint32) { futexsleep(&glendaSleepWord, 0, int64(usec)*1000) }
+
+//go:nosplit
+func glendaSession(key, protocol string, h uintptr) bool {
+	switch key {
+	case "rt.threads":
+		glendaThreads = h
+		return protocol == "glenda.runtime.Threads@1.0.0"
+	case "unix.process":
+		glendaProcess = h
+		return protocol == "glenda.unix.Process@1.0.0"
+	case "unix.wait":
+		glendaWait = h
+		return protocol == "glenda.unix.Wait@1.0.0"
+	}
+	return true
+}
+
+//go:nosplit
+func glendaGroupExit(code int32) {
+	if getg().m.glendaBinding != 0 {
+		w := [8]uintptr{glendaProcess, uintptr(uint32(code)) | 1<<32}
+		glendaRPC(5, 16, 0, &w)
+	}
+	glendaAbort(glendaRX(), uintptr(code))
+}
+
+//go:nosplit
+func glendaPlatformCall(method, a, b, c, d uintptr) (uintptr, uintptr) {
+	w := [8]uintptr{glendaPlatform, a, b, c, d}
+	return glendaRPC(method, 40, 0, &w)
+}

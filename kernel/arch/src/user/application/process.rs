@@ -109,7 +109,10 @@ fn prepare(
         0x2000000
     };
     mem.image(&img, 0x10000, end, false)?;
-    let pc = if static_musl {
+    let pc = if app.go_smp {
+        thread_entry = img.static_go_thread(main)?;
+        img.entry
+    } else if static_musl {
         (thread_entry, signal_entry) = img.static_musl(main)?;
         img.entry
     } else if let Some(path) = img.interpreter {

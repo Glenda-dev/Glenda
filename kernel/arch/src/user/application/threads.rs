@@ -4,7 +4,9 @@
 use super::*;
 mod completion;
 mod parallel;
-pub(super) use parallel::{after_process, before_process, delivery_revision, empty_delivery, ready};
+pub(super) use parallel::{
+    after_process, before_process, delivery_revision, empty_delivery, ready,
+};
 pub(super) mod web;
 pub(super) use completion::managed;
 
@@ -496,7 +498,7 @@ fn resume_batch(app: &Process, slot: u64) -> bool {
 // lifecycle record is constructed entirely from authenticated kernel state.
 pub(super) fn retire_receipts(tid: u64) {
     let Some(app) = PROCESS.get() else { return };
-    if app.go_runtime || !app.providers {
+    if app.go_runtime && !app.go_smp || !app.providers {
         return;
     }
     let image = process::meta();
@@ -636,7 +638,10 @@ pub(super) fn run(app: &Process, mut frame: Frame, root: u64) -> Result<()> {
     }
     // The verifier has already checked either the static startup contract
     // or the signed interpreter. Managed handoff still has a single owner.
-    if app.providers && !app.go_runtime && process::meta().unix && crate::smp::native::available() {
+    if app.providers
+        && (app.go_smp || !app.go_runtime && process::meta().unix)
+        && crate::smp::native::available()
+    {
         thread(1).frame = frame;
         memory::detach();
         crate::smp::native::start(parallel::worker);
@@ -699,16 +704,23 @@ fn reap(app: &Process, status: u64) -> Option<u64> {
     } else {
         (status, (status & 255) << 8)
     };
+    let sample = parallel::sampling();
+    let stamp = || if sample { machine::ticks() } else { 0 };
+    let [mut retired, mut closed, mut process] = [0; 3];
     if managed::owns(app, dead) {
         managed::exited(status);
     } else {
-        resident::exit(dead, wait as i32);
+        [retired, closed, process] = resident::exit(dead, wait as i32, stamp);
     }
+    let before = stamp();
+    let mut receipts = 0;
     for id in 1..=LAST.load(Ordering::Relaxed) {
         let mut t = thread(id);
         if t.task == dead {
             if matches!(t.state, STARTED | EXITING) {
+                let start = stamp();
                 retire_receipts(t.info[0]);
+                receipts += stamp().saturating_sub(start);
             }
             retire_endpoint(id);
             parallel::withdraw(id);
@@ -718,6 +730,12 @@ fn reap(app: &Process, status: u64) -> Option<u64> {
             t.signal = None;
             *endpoint(id) = None;
         }
+    }
+    if sample {
+        let endpoints = stamp().saturating_sub(before).saturating_sub(receipts);
+        log(format_args!(
+            "GLENDA:NATIVE_REAP pid={dead} threads={retired} files={closed} process={process} receipts={receipts} endpoints={endpoints}"
+        ));
     }
     log(format_args!(
         "GLENDA:PROCESS exit pid={dead} status={status} wait={wait}"

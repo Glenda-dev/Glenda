@@ -49,6 +49,12 @@ func TestNativeRootSharesOrdinaryDescriptions(t *testing.T) {
 			t.Fatalf("op %d got %d want %d", op, int64(got), int64(want))
 		}
 	}
+	// An application can exit without opening the file service. Do not
+	// import the entire catalogue just to close an uninitialized table.
+	run(16, 0, 0, 0, 0, 0)
+	if disk.nativeReady || tasks[56].cwd != 0 || tasks[56].root != 0 {
+		t.Fatal("exit created a native root")
+	}
 	copy(data[:], "/"+path)
 	run(1, atCWD, 0, uint64(len(path)+1), 0, 3)
 	run(7, 3, 0, 0, 0, 0)
@@ -60,5 +66,14 @@ func TestNativeRootSharesOrdinaryDescriptions(t *testing.T) {
 		t.Fatal(data[:2])
 	}
 	run(2, 3, 0, 0, 0, 0)
+	run(16, 0, 0, 0, 0, 0)
+	if !disk.nativeReady || tasks[56].cwd != 0 || tasks[56].root != 0 {
+		t.Fatal("exit did not release the initialized root")
+	}
+	for _, f := range tasks[56].files {
+		if f.index != 0 {
+			t.Fatal("open description left behind")
+		}
+	}
 	run(16, 0, 0, 0, 0, 0)
 }

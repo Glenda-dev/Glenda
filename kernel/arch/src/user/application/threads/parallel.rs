@@ -26,13 +26,17 @@ static WAITS: AtomicU64 = AtomicU64::new(0);
 static STOP: AtomicBool = AtomicBool::new(false);
 // Any idle CPU may hold the fallback alarm for timed and device waits.
 // A producer with a ready job reserves another sleeper if no alarm is held.
+mod clock;
 mod deadlines;
 mod queue;
 mod quiet;
+mod terminal;
+mod wake_claim;
+static TERMINAL: terminal::Terminal = terminal::Terminal::new();
 static ANSWERS: quiet::Answers<LIMIT> = quiet::Answers::new();
 fn checked() -> bool {
     INIT.get()
-        .is_some_and(|p| matches!(p.1, queue::Policy::Checked | queue::Policy::AckOnly))
+        .is_some_and(|p| matches!(p.queue, queue::Policy::Checked | queue::Policy::AckOnly))
 }
 pub(in super::super) fn before_process(op: u64, slot: u64) -> Option<u64> {
     if checked() {
@@ -84,7 +88,19 @@ fn needs_alarm() -> bool {
 static LEFT: AtomicUsize = AtomicUsize::new(0);
 static STATUS: AtomicU64 = AtomicU64::new(0);
 static SERVICE: Mutex<()> = Mutex::new(());
-static INIT: Once<(bool, queue::Policy)> = Once::new();
+// A persistent node never reaches the exit summary. Arm one sample only
+// for the signed cluster profile. SERVICE orders it against console writes.
+static LIVE_HZ: AtomicU64 = AtomicU64::new(0);
+struct Settings {
+    hint: bool,
+    queue: queue::Policy,
+    detail: bool,
+    local_clock: bool,
+}
+static INIT: Once<Settings> = Once::new();
+pub(super) fn sampling() -> bool {
+    INIT.get().is_some_and(|settings| settings.detail)
+}
 // Advisory only. A hint never grants ownership. READY and the frame
 // under JOBS remain the sole execution handoff in both policies.
 static HINTS: AtomicU64 = AtomicU64::new(0);
@@ -105,7 +121,7 @@ fn policy() -> bool {
     selected.unwrap_or(false)
 }
 fn hinted() -> bool {
-    INIT.get().is_some_and(|p| p.0)
+    INIT.get().is_some_and(|p| p.hint)
 }
 #[repr(align(128))]
 struct Idle {
@@ -290,25 +306,26 @@ fn notify(app: &Process, cpu: usize, all: bool) {
             break;
         }
         let index = c.index as usize;
-        if index != cpu && SLEEP[index].armed.swap(false, SeqCst) {
+        if index == cpu {
+            continue;
+        }
+        let flag = &SLEEP[index].armed;
+        let claimed = if all {
+            flag.swap(false, SeqCst)
+        } else {
+            wake_claim::claim(flag)
+        };
+        if claimed {
             smp::kick(index).unwrap_or_else(|e| fail(e));
             others = others.saturating_sub(1);
         }
     }
 }
-#[derive(Clone, Copy)]
-struct Run {
-    cpu: usize,
-    tid: u64,
-    start: u64,
-    end: u64,
-}
-const EMPTY: Run = Run {
-    cpu: 0,
-    tid: 0,
-    start: 0,
-    end: 0,
-};
+mod overlap;
+use overlap::{EMPTY, Run};
+static SAMPLES: overlap::Samples = overlap::Samples::new();
+static HISTORY: overlap::History<LIMIT> = overlap::History::new();
+
 #[derive(Clone, Copy)]
 struct Stats {
     queues: queue::Stats,
@@ -355,20 +372,23 @@ static LANES: [Lane; MAX_CPUS] = [const {
     }
 }; MAX_CPUS];
 impl Stats {
-    fn record(&mut self, app: &Process, cpu: usize, tid: u64, r: &Receipt) {
+    fn record(&mut self, app: &Process, cpu: usize, tid: u64, r: &Receipt, detail: bool) {
         let here = Run {
             cpu,
             tid,
             start: r.start,
             end: r.end,
         };
+        if detail && !HISTORY.record(here) {
+            SAMPLES.missed();
+        }
         *LANES[cpu].last.lock() = here;
         match r.trap {
             Trap::Syscall => self.calls += 1,
             Trap::Timer if !r.kicked => self.timers += 1,
             _ => {}
         }
-        if r.end.saturating_sub(r.start) <= self.overlap {
+        if !detail && r.end.saturating_sub(r.start) <= self.overlap {
             return;
         }
         for c in app
@@ -377,11 +397,18 @@ impl Stats {
             .filter(|c| c.flags & 2 != 0 && c.index as usize != cpu)
         {
             let Some(last) = LANES[c.index as usize].last.try_lock() else {
+                if detail {
+                    SAMPLES.missed();
+                }
                 continue;
             };
             let x = *last;
+            drop(last);
             if x.tid != tid {
-                let overlap = x.end.min(r.end).saturating_sub(x.start.max(r.start));
+                let overlap = x.overlap(here);
+                if detail && overlap != 0 {
+                    SAMPLES.observe(x, here);
+                }
                 if overlap > self.overlap {
                     self.overlap = overlap;
                     self.pair = [x, here];
@@ -420,7 +447,37 @@ fn idle_waiters(app: &Process, peak: u32) -> u32 {
     mask.count_ones()
 }
 
-fn report(app: &Process) {
+fn report(app: &Process, detail: bool) {
+    if detail {
+        let recorded = HISTORY.visit(|r| {
+            log(format_args!(
+                "GLENDA:NATIVE_SPAN cpu={} tid={} start={} end={} begin_ns={} end_ns={}",
+                r.cpu, r.tid, r.start, r.end, app.boot.now_ns(r.start), app.boot.now_ns(r.end)
+            ));
+        });
+        log(format_args!("GLENDA:NATIVE_SPANS count={recorded}"));
+        let (count, busy, full) = SAMPLES.visit(|a, b| {
+            log(format_args!(
+                "GLENDA:NATIVE_PAIR overlap={} a={},{},{},{} b={},{},{},{} a_ns={},{} b_ns={},{}",
+                a.overlap(b),
+                a.cpu,
+                a.tid,
+                a.start,
+                a.end,
+                b.cpu,
+                b.tid,
+                b.start,
+                b.end,
+                app.boot.now_ns(a.start),
+                app.boot.now_ns(a.end),
+                app.boot.now_ns(b.start),
+                app.boot.now_ns(b.end),
+            ));
+        });
+        log(format_args!(
+            "GLENDA:NATIVE_PAIRS count={count} busy={busy} full={full}"
+        ));
+    }
     let mut idle_waiters = 0;
     let mut moves = 0;
     let (mut probes, mut clears, mut claimed, mut changed) = (0, 0, 0, 0);
@@ -432,6 +489,29 @@ fn report(app: &Process) {
         moves += s.migrations;
         s.queues.report(cpu);
         let d = s.service;
+        if app.go_smp {
+            let (tid, method, published) = d.inflight;
+            log(format_args!(
+                "GLENDA:NATIVE_INFLIGHT cpu={cpu} tid={tid} method={method} published={published} stale={}",
+                d.stale
+            ));
+        }
+        let c = d.clock;
+        let mode = if INIT.get().unwrap().local_clock {
+            "local"
+        } else {
+            "gate"
+        };
+        log(format_args!(
+            "GLENDA:NATIVE_CLOCK cpu={cpu} mode={mode} attempts={} local={} errors={} ticks={} gate={} wait={} hold={}",
+            c.gate + c.local,
+            c.local,
+            c.errors,
+            c.ticks,
+            c.gate,
+            c.wait,
+            c.hold
+        ));
         for (name, m) in ["submit", "ack", "other"].into_iter().zip(d.methods) {
             log(format_args!(
                 "GLENDA:NATIVE_METHOD cpu={cpu} kind={name} entries={} wait={} hold={} max_wait={} max_hold={}",
@@ -530,6 +610,11 @@ impl MethodStats {
 }
 #[derive(Clone, Copy)]
 struct ServiceStats {
+    // One terminal syscall per lane at most. Keep it separate from
+    // dispatched method counts. A previously committed sender is not retried.
+    inflight: (u64, u64, u64),
+    stale: u64,
+    clock: clock::Costs,
     methods: [MethodStats; 3],
     total_drains: u64,
     total_quiesce: u64,
@@ -546,6 +631,9 @@ struct ServiceStats {
 }
 impl ServiceStats {
     const EMPTY: Self = Self {
+        inflight: (0, 0, 0),
+        stale: 0,
+        clock: clock::Costs::ZERO,
         methods: [MethodStats::EMPTY; 3],
         total_drains: 0,
         total_quiesce: 0,
@@ -595,11 +683,35 @@ struct Visit<'a> {
     totals: &'a mut ServiceStats,
     _guard: spin::MutexGuard<'static, ()>,
 }
-fn enter(stats: &mut Stats, kind: u64) -> Visit<'_> {
+#[inline]
+fn relax(cpu: usize) {
+    TERMINAL.relax(&SLEEP[cpu].armed, &STOP, || {
+        smp::wait_notification(cpu).unwrap_or_else(|e| fail(e))
+    })
+}
+fn enter(cpu: usize, stats: &mut Stats, kind: u64) -> Visit<'_> {
     let before = machine::ticks();
-    let guard = SERVICE.lock();
-    let start = machine::ticks();
+    // Retain the spin mutex's read-only contention loop, but give
+    // drained contenders an IRQ wait during the final root reap.
+    let guard = loop {
+        if let Some(guard) = SERVICE.try_lock() {
+            break guard;
+        }
+        while SERVICE.is_locked() {
+            relax(cpu);
+        }
+    };
+    let mut start = machine::ticks();
     let wait = start.saturating_sub(before);
+    if stats.overlap != 0 && LIVE_HZ.load(Relaxed) != 0 {
+        let hz = LIVE_HZ.swap(0, Relaxed);
+        let [a, b] = stats.pair;
+        log(format_args!(
+            "GLENDA:NODE_SMP hz={hz} overlap={} a={},{},{},{} b={},{},{},{}",
+            stats.overlap, a.cpu, a.tid, a.start, a.end, b.cpu, b.tid, b.start, b.end
+        ));
+        start = machine::ticks();
+    }
     let totals = &mut stats.service;
     totals.entries += 1;
     totals.wait += wait;
@@ -627,6 +739,10 @@ impl Drop for Visit<'_> {
             0x511 => 1,
             _ => 2,
         };
+        // Also retain the clock subset of "other" for matched gate/local trials.
+        if self.sample.method == 0x407 {
+            s.clock.gated(self.wait, hold);
+        }
         let m = &mut s.methods[method];
         m.entries += 1;
         m.wait += self.wait;
@@ -664,8 +780,15 @@ fn service(
     stats: &mut Stats,
     submitted: Option<Submitted>,
 ) {
-    let mut visit = enter(stats, 1);
+    let mut visit = enter(cpu, stats, 1);
     if STOP.load(Acquire) {
+        // The root reaper won SERVICE after this lane dropped its lease.
+        // Use only the stopped register frame. The endpoint is already gone.
+        if app.go_smp && matches!(r.trap, Trap::Syscall) {
+            let req = decode(&job.frame);
+            let method = if req.number == INVOKE { req.method } else { 0 };
+            visit.totals.inflight = (job.tid, method, u64::from(submitted.is_some()));
+        }
         return;
     }
     memory::refresh(aliases);
@@ -678,6 +801,9 @@ fn service(
     {
         let t = thread(slot);
         if t.task != task || t.info[0] != tid || t.state == REAPED {
+            if app.go_smp && matches!(r.trap, Trap::Syscall) {
+                visit.totals.stale += 1;
+            }
             return;
         }
     }
@@ -696,6 +822,9 @@ fn service(
             visit.sample.before = start.saturating_sub(visit.start);
             dispatch_inner(app, &mut frame, Some(&mut visit.sample.code), submitted);
             visit.sample.dispatch = machine::ticks().saturating_sub(start);
+            if visit.sample.method == 0x407 && frame.regs[machine::OUTPUTS[0]] != 0 {
+                visit.totals.clock.errors += 1;
+            }
             let end = OPERATIONS.load(Ordering::Relaxed);
             if crate::platform::show_details() && end > first && first < 3000 {
                 log(format_args!(
@@ -720,6 +849,7 @@ fn service(
     let status = EXIT.swap(u64::MAX, Ordering::AcqRel);
     if status != u64::MAX {
         native::drain();
+        TERMINAL.draining(pid());
         if let Some(code) = reap(app, status) {
             STATUS.store(code, Relaxed);
             STOP.store(true, SeqCst);
@@ -750,12 +880,25 @@ pub(super) fn worker(cpu: usize, count: usize) {
     let mut cursor = (cpu % LIMIT) as u32;
     let mut aliases = 0;
     let mut stats = *LANES[cpu].totals.lock();
-    let (hint, local_queue) = *INIT.call_once(|| {
+    let settings = INIT.call_once(|| {
         let hint = policy();
         let local_queue = queue::policy();
+        let detail = overlap::enabled(crate::platform::options().text).unwrap_or_else(|e| fail(e));
+        let local_clock = clock::local(crate::platform::options().text, app.go_runtime, app.go_smp)
+            .unwrap_or_else(|e| fail(e));
+        if app.go_cluster_smp {
+            LIVE_HZ.store(hz, Relaxed);
+        }
         publish(1);
-        (hint, local_queue)
+        Settings {
+            hint,
+            queue: local_queue,
+            detail,
+            local_clock,
+        }
     });
+    let try_local = settings.local_clock || settings.queue != queue::Policy::Gate;
+    let (hint, detail) = (settings.hint, settings.detail);
     while !STOP.load(Acquire) {
         // Only one worker enters for a due alarm. Recompute after
         // taking SERVICE: cancellation or a new reply may have won.
@@ -766,7 +909,7 @@ pub(super) fn worker(cpu: usize, count: usize) {
                 .compare_exchange(false, true, AcqRel, Relaxed)
                 .is_ok()
         {
-            let _guard = enter(&mut stats, 2);
+            let _guard = enter(cpu, &mut stats, 2);
             if STOP.load(Acquire) {
                 break;
             }
@@ -792,7 +935,7 @@ pub(super) fn worker(cpu: usize, count: usize) {
                 && ALARM
                     .compare_exchange(MAX_CPUS, cpu, SeqCst, Relaxed)
                     .is_ok();
-            // READY/STOP publication precedes the producer's armed swap.
+            // READY/STOP publication precedes the producer's armed check.
             // An IPI arriving after this check stays pending until wait_irq.
             if READY.load(SeqCst) == 0 && !STOP.load(SeqCst) {
                 SLEEP[cpu].epoch.fetch_add(1, SeqCst);
@@ -823,7 +966,7 @@ pub(super) fn worker(cpu: usize, count: usize) {
                 // If we take work now, transfer the timed wait to a peer.
                 // Otherwise this worker can immediately claim it again.
                 if READY.load(SeqCst) != 0 && needs_alarm() && !STOP.load(Acquire) {
-                    let _guard = enter(&mut stats, 3);
+                    let _guard = enter(cpu, &mut stats, 3);
                     if !STOP.load(Acquire) {
                         notify(app, cpu, false);
                     }
@@ -832,7 +975,7 @@ pub(super) fn worker(cpu: usize, count: usize) {
             continue;
         }
         let Some(lease) = native::borrow(cpu) else {
-            core::hint::spin_loop();
+            relax(cpu);
             continue;
         };
         let Some((slot, mut job)) = take(&mut cursor, hint, &mut stats) else {
@@ -853,8 +996,8 @@ pub(super) fn worker(cpu: usize, count: usize) {
         let mut direct = timer;
         let mut submitted = None;
         let mut sample = None;
-        if local_queue != queue::Policy::Gate && matches!(r.trap, Trap::Syscall) {
-            match queue::run(app, &lease, slot, &mut job, aliases, &mut stats.queues) {
+        if try_local && matches!(r.trap, Trap::Syscall) {
+            match queue::run(app, &lease, slot, &mut job, aliases, &mut stats, settings) {
                 queue::Outcome::Gate => (),
                 queue::Outcome::Returned => direct = true,
                 queue::Outcome::Service(done, span) => {
@@ -878,7 +1021,7 @@ pub(super) fn worker(cpu: usize, count: usize) {
                 },
             );
         }
-        stats.record(app, cpu, job.tid, &r);
+        stats.record(app, cpu, job.tid, &r, detail);
         if !direct {
             service(app, cpu, slot, job, r, &mut aliases, &mut stats, submitted)
         }
@@ -887,7 +1030,7 @@ pub(super) fn worker(cpu: usize, count: usize) {
     let _guard = SERVICE.lock();
     *LANES[cpu].totals.lock() = stats;
     if LEFT.fetch_add(1, AcqRel) + 1 == count {
-        report(app);
+        report(app, detail);
         finish(STATUS.load(Acquire))
     }
 }

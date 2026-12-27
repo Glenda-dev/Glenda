@@ -1,0 +1,510 @@
+{
+  "inputs": {
+    "rounds": 3,
+    "common": {
+      "loader": {
+        "BOOTAA64.EFI": "cbb74a53b420653aa0bd32cf555a35b143a49f63feca54e67c138cca042d971e",
+        "BOOTLOONGARCH64.EFI": "dcd028ad524b9c4b7ab986b11d0967a3f4dcf075c35f6e484b30dc3d05c902de",
+        "BOOTRISCV64.EFI": "e3a386be3e7dc3aac3d0a2b127377516dbb09407ca412abe153bb7e89603dbc0",
+        "BOOTX64.EFI": "47b539410105858deb7bcab63299c94f4a53ae02c80e2dbddcf49064f629d630"
+      },
+      "content": {
+        "abi": 1,
+        "kernel": "kernel.fatelf",
+        "modules": [
+          {
+            "file": "m0000002.fat",
+            "id": 2,
+            "mode": "kernel",
+            "name": "native-execution",
+            "sha256": "15ebf937110f79e698d5fa02a0e281961bbacc9a94dd00844edcb594e86fbb96"
+          },
+          {
+            "file": "m0000003.fat",
+            "id": 3,
+            "mode": "kernel",
+            "name": "communication",
+            "sha256": "d125373d8e4c227b100385f6f391ec3e6f2d3d8df417a59d0bdf3916988c6f91"
+          },
+          {
+            "file": "m0000004.fat",
+            "id": 4,
+            "mode": "kernel",
+            "name": "event",
+            "sha256": "fb512fd56d164c53b20abb2b354a1435a156f634a00d63bfd1db9bad60cc9519"
+          },
+          {
+            "file": "m0000005.fat",
+            "id": 5,
+            "mode": "kernel",
+            "name": "network",
+            "sha256": "d6be338cf750416ab633a92b11581cb5ff598040ea7fa4722f21955650e7c527"
+          },
+          {
+            "file": "m0000006.fat",
+            "id": 6,
+            "mode": "kernel",
+            "name": "time",
+            "sha256": "d6394dc7b23f88d8ad8272f6218658b53c9d2b524f91ee761e1f047af5dd5953"
+          },
+          {
+            "file": "m0000007.fat",
+            "id": 7,
+            "mode": "kernel",
+            "name": "unix-files"
+          },
+          {
+            "file": "m0000008.fat",
+            "id": 8,
+            "mode": "kernel",
+            "name": "unix-process",
+            "sha256": "8d22244976b37aab4d09fddcdf30c5cd35a0bbfd59ca0718b9aa50cc5f9e71a1"
+          },
+          {
+            "file": "m0000009.fat",
+            "id": 9,
+            "mode": "kernel",
+            "name": "unix-socket",
+            "sha256": "a871913067c2783855f1fac832a5028d2cf73104f08fb7a4cabe2a11c25a474c"
+          },
+          {
+            "file": "m0000010.fat",
+            "id": 10,
+            "mode": "kernel",
+            "name": "unix-wait",
+            "sha256": "45224f22920bac32ed22d76ced9f4d70439c6edceed5f6f3b0862ab3c9d0da8c"
+          },
+          {
+            "file": "m0000011.fat",
+            "id": 11,
+            "mode": "kernel",
+            "name": "virtio-net",
+            "sha256": "59dea869fc09baebccd5f7bfea27f992a5a4581963abcd0174964167b6db5182"
+          }
+        ],
+        "product": {
+          "dev_slice": 0,
+          "personality": "native",
+          "rootfs": "9c14cccaa88fa6a8bf5308b2044962085c370a6a00c2340ab8a3f11b26f3ca27",
+          "service": "15ebf937110f79e698d5fa02a0e281961bbacc9a94dd00844edcb594e86fbb96"
+        },
+        "revision": 10,
+        "sha256": "7d36894c0e3a7dc4efb4f2eddc30ad704c910ee896e35ecb97499dc6b4a98753",
+        "version": 1
+      }
+    },
+    "before": {
+      "service": "a8a57cb43ef1d0ed3deade554f9e5116bc7902afb43ebf8087f327ad41aa1812",
+      "image": "626b57d5b3e38251625924865bcf5330b7269859c99b7b4c208c32e850f9e51a"
+    },
+    "after": {
+      "service": "02fdde72e1ba655c59beb1507f438e514ec6c3cc44d35b011910deb536626130",
+      "image": "ceb910d1cd79fbda463aa5a658c0404600cb46869fd675bb459077b59779304b"
+    },
+    "source": "fa9aa95778412d8ece8253c2121ec7653c6c73c35118cd998031cdf82a222358",
+    "firmware": {
+      "loongarch64": [
+        "72ea2fc5ab35ced697fae2cd6013c9a97b97defc756ee4397bb6c266ce7a15a1",
+        "adbfcb31d6470ef090220baeb53559e26323b6cfb5e7614f879e89608a3ed748"
+      ],
+      "x86_64": [
+        "cbabb20bb33d960f9106e0d76cd0668000ffc5bbcc2de3717eb4db7806532801",
+        "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
+      ],
+      "aarch64": [
+        "f9899456b44a3ccd7987959f201c3934abe3ec910bbf0a3b49b8fbf3e9332767",
+        "b3b855c5a80310168051164986855692d1bdb06e67619856177965cd87c6774f"
+      ],
+      "riscv64": [
+        "2fba7aea3c0f49a75b9885d36131904084b8b5b13c7cbc4f589a1a29b8655695",
+        "ea8094e953b1215444bd001ee1cf22818f1f7f8abcb158e62180cbaa6c1f70af"
+      ]
+    },
+    "qemu": {
+      "loongarch64": "QEMU emulator version 11.2.0",
+      "x86_64": "QEMU emulator version 11.2.0",
+      "aarch64": "QEMU emulator version 11.2.0",
+      "riscv64": "QEMU emulator version 11.2.0"
+    }
+  },
+  "observations": [
+    {
+      "arch": "loongarch64",
+      "variant": "before",
+      "name": "loongarch64-0-before.log",
+      "sha256": "cd427844ad717573eeba5427362525538536e7c17d7434732d0fd0a8bb9bab7b",
+      "hz": 100000000,
+      "ticks": {
+        "threads": 76517,
+        "files": 11635140,
+        "process": 39349,
+        "receipts": 34225,
+        "endpoints": 99639
+      },
+      "files_ns": 116351400
+    },
+    {
+      "arch": "loongarch64",
+      "variant": "after",
+      "name": "loongarch64-0-after.log",
+      "sha256": "d7c05fe52bd4ef1f4be5b92fb75a8a6dde7c70df3381407e22028a14f836ccc8",
+      "hz": 100000000,
+      "ticks": {
+        "threads": 71290,
+        "files": 82915,
+        "process": 37915,
+        "receipts": 24158,
+        "endpoints": 118987
+      },
+      "files_ns": 829150
+    },
+    {
+      "arch": "x86_64",
+      "variant": "after",
+      "name": "x86_64-0-after.log",
+      "sha256": "22bf320b9c9e5bd49efda26dc93c95dc3a1d2d801a15ba0667737a801e213fb6",
+      "hz": 2303181700,
+      "ticks": {
+        "threads": 1527470,
+        "files": 2158096,
+        "process": 642016,
+        "receipts": 733427,
+        "endpoints": 1712238
+      },
+      "files_ns": 937006
+    },
+    {
+      "arch": "x86_64",
+      "variant": "before",
+      "name": "x86_64-0-before.log",
+      "sha256": "f5da0b1514f23e4567e0f57136b6fd03c89035814463de110f656392acca5157",
+      "hz": 2303836700,
+      "ticks": {
+        "threads": 1629067,
+        "files": 358013452,
+        "process": 660143,
+        "receipts": 745553,
+        "endpoints": 1757488
+      },
+      "files_ns": 155398797
+    },
+    {
+      "arch": "aarch64",
+      "variant": "before",
+      "name": "aarch64-0-before.log",
+      "sha256": "8b16b5265ce174d2710aea9ab7d7cdf7166b672c97b70170819a09da86f04e46",
+      "hz": 62500000,
+      "ticks": {
+        "threads": 56310,
+        "files": 10029163,
+        "process": 29209,
+        "receipts": 21739,
+        "endpoints": 60862
+      },
+      "files_ns": 160466608
+    },
+    {
+      "arch": "aarch64",
+      "variant": "after",
+      "name": "aarch64-0-after.log",
+      "sha256": "52b3beb765d80e53c28b4de7324a35fc0eae15a968e96aba1042c6c8e3df7acf",
+      "hz": 62500000,
+      "ticks": {
+        "threads": 54258,
+        "files": 55585,
+        "process": 27652,
+        "receipts": 18634,
+        "endpoints": 44255
+      },
+      "files_ns": 889360
+    },
+    {
+      "arch": "riscv64",
+      "variant": "after",
+      "name": "riscv64-0-after.log",
+      "sha256": "de676b2b39876edef1d2a1ec4894a49ff8a5310595164acbec821e039426c9c4",
+      "hz": 10000000,
+      "ticks": {
+        "threads": 5743,
+        "files": 7674,
+        "process": 2379,
+        "receipts": 2532,
+        "endpoints": 9022
+      },
+      "files_ns": 767400
+    },
+    {
+      "arch": "riscv64",
+      "variant": "before",
+      "name": "riscv64-0-before.log",
+      "sha256": "991c8ce15fd8e7282e64b69ab0ea87ec192318d0fa0d45c172a1e942ba87269c",
+      "hz": 10000000,
+      "ticks": {
+        "threads": 5493,
+        "files": 1661986,
+        "process": 2660,
+        "receipts": 2446,
+        "endpoints": 8647
+      },
+      "files_ns": 166198600
+    },
+    {
+      "arch": "loongarch64",
+      "variant": "after",
+      "name": "loongarch64-1-after.log",
+      "sha256": "950b1a1031114c68706a4a140c5041d959392d6dbc9e48bbf95598b88b948d76",
+      "hz": 100000000,
+      "ticks": {
+        "threads": 88709,
+        "files": 85975,
+        "process": 37394,
+        "receipts": 28399,
+        "endpoints": 121859
+      },
+      "files_ns": 859750
+    },
+    {
+      "arch": "loongarch64",
+      "variant": "before",
+      "name": "loongarch64-1-before.log",
+      "sha256": "2d239a7f8e6db820bbb8cfcef9e0301baeabeb4be09c823a59f471a5cd585874",
+      "hz": 100000000,
+      "ticks": {
+        "threads": 66657,
+        "files": 10366339,
+        "process": 62773,
+        "receipts": 24268,
+        "endpoints": 81905
+      },
+      "files_ns": 103663390
+    },
+    {
+      "arch": "x86_64",
+      "variant": "before",
+      "name": "x86_64-1-before.log",
+      "sha256": "c05ab0e91bfa75b6e22b68d67ab36a436d7aadd81749ab57831c88a31a932cd1",
+      "hz": 2304296100,
+      "ticks": {
+        "threads": 1632917,
+        "files": 356438593,
+        "process": 734591,
+        "receipts": 803570,
+        "endpoints": 1925739
+      },
+      "files_ns": 154684371
+    },
+    {
+      "arch": "x86_64",
+      "variant": "after",
+      "name": "x86_64-1-after.log",
+      "sha256": "df5cf134263f2211c63619ef1dbc29168f3f30989503233926cf5188c02bac0a",
+      "hz": 2309691000,
+      "ticks": {
+        "threads": 1671298,
+        "files": 2214360,
+        "process": 666939,
+        "receipts": 794871,
+        "endpoints": 1773881
+      },
+      "files_ns": 958725
+    },
+    {
+      "arch": "aarch64",
+      "variant": "after",
+      "name": "aarch64-1-after.log",
+      "sha256": "ca021bda27e5c9114992b09b3bb8e1221ef7614146d96cdef271ae2840e42ac0",
+      "hz": 62500000,
+      "ticks": {
+        "threads": 55699,
+        "files": 57962,
+        "process": 28420,
+        "receipts": 21604,
+        "endpoints": 562091
+      },
+      "files_ns": 927392
+    },
+    {
+      "arch": "aarch64",
+      "variant": "before",
+      "name": "aarch64-1-before.log",
+      "sha256": "07c61d32a98ba653ba9f89e890b8f46a592a64c01bd2d2abaa4dfa5500566f9d",
+      "hz": 62500000,
+      "ticks": {
+        "threads": 57158,
+        "files": 9920355,
+        "process": 30561,
+        "receipts": 21104,
+        "endpoints": 49131
+      },
+      "files_ns": 158725680
+    },
+    {
+      "arch": "riscv64",
+      "variant": "before",
+      "name": "riscv64-1-before.log",
+      "sha256": "2220b1378445b52c6e6d5c07db8f701130cb52a5ae9e1ffa97bc65f6036055fd",
+      "hz": 10000000,
+      "ticks": {
+        "threads": 6011,
+        "files": 1649988,
+        "process": 2653,
+        "receipts": 2811,
+        "endpoints": 9565
+      },
+      "files_ns": 164998800
+    },
+    {
+      "arch": "riscv64",
+      "variant": "after",
+      "name": "riscv64-1-after.log",
+      "sha256": "b69e8aa1dcb9b2f267564ff9d81e44dcf6eff629addd7589cea93d86c21296a1",
+      "hz": 10000000,
+      "ticks": {
+        "threads": 5963,
+        "files": 7585,
+        "process": 2461,
+        "receipts": 2426,
+        "endpoints": 9058
+      },
+      "files_ns": 758500
+    },
+    {
+      "arch": "loongarch64",
+      "variant": "before",
+      "name": "loongarch64-2-before.log",
+      "sha256": "82b31e2896d986186a7fdf18f6ac23738abdb8ed36ee9457c230951f3bb10d73",
+      "hz": 100000000,
+      "ticks": {
+        "threads": 68166,
+        "files": 17199678,
+        "process": 39070,
+        "receipts": 26839,
+        "endpoints": 114135
+      },
+      "files_ns": 171996780
+    },
+    {
+      "arch": "loongarch64",
+      "variant": "after",
+      "name": "loongarch64-2-after.log",
+      "sha256": "e42f36594a05506adba404dd6b0018698992e8cf5e4c06a0099344323e5b8e8f",
+      "hz": 100000000,
+      "ticks": {
+        "threads": 71686,
+        "files": 82468,
+        "process": 37692,
+        "receipts": 24813,
+        "endpoints": 142318
+      },
+      "files_ns": 824680
+    },
+    {
+      "arch": "x86_64",
+      "variant": "after",
+      "name": "x86_64-2-after.log",
+      "sha256": "759abed03c0d1bf3323e4906d5ba60dc7119636099a29fd72a1cebda24424a1c",
+      "hz": 2307552600,
+      "ticks": {
+        "threads": 1687340,
+        "files": 2192792,
+        "process": 670861,
+        "receipts": 834529,
+        "endpoints": 1845615
+      },
+      "files_ns": 950267
+    },
+    {
+      "arch": "x86_64",
+      "variant": "before",
+      "name": "x86_64-2-before.log",
+      "sha256": "a568c6fecb0b1130630b44b18f7c62632211a0d8f4e7b6faf69be33837280c18",
+      "hz": 2308023000,
+      "ticks": {
+        "threads": 1853173,
+        "files": 376988832,
+        "process": 674940,
+        "receipts": 742004,
+        "endpoints": 1841661
+      },
+      "files_ns": 163338420
+    },
+    {
+      "arch": "aarch64",
+      "variant": "before",
+      "name": "aarch64-2-before.log",
+      "sha256": "a285d8b5c77d9630e083b8530318a30caa1b23cb3b5352605e6bea4dd4783c2a",
+      "hz": 62500000,
+      "ticks": {
+        "threads": 56856,
+        "files": 10349664,
+        "process": 28914,
+        "receipts": 20452,
+        "endpoints": 60829
+      },
+      "files_ns": 165594624
+    },
+    {
+      "arch": "aarch64",
+      "variant": "after",
+      "name": "aarch64-2-after.log",
+      "sha256": "1b59d4df802fe202640e1fe35d6f64241188b02ebf3a50ccbf118420cfc6a960",
+      "hz": 62500000,
+      "ticks": {
+        "threads": 60205,
+        "files": 74699,
+        "process": 30245,
+        "receipts": 20461,
+        "endpoints": 323711
+      },
+      "files_ns": 1195184
+    },
+    {
+      "arch": "riscv64",
+      "variant": "after",
+      "name": "riscv64-2-after.log",
+      "sha256": "5f065eb9597e2c6ad912183b0df33b1a96035df2a8af54c58b4610222b97fa04",
+      "hz": 10000000,
+      "ticks": {
+        "threads": 5785,
+        "files": 7543,
+        "process": 2551,
+        "receipts": 2474,
+        "endpoints": 8965
+      },
+      "files_ns": 754300
+    },
+    {
+      "arch": "riscv64",
+      "variant": "before",
+      "name": "riscv64-2-before.log",
+      "sha256": "d324b0840cc086f188f37c49a84ceb52cd4c49af46091cd8fe3f4376c5db06ce",
+      "hz": 10000000,
+      "ticks": {
+        "threads": 5838,
+        "files": 1649383,
+        "process": 2558,
+        "receipts": 2626,
+        "endpoints": 9314
+      },
+      "files_ns": 164938300
+    }
+  ],
+  "median_files_ns": {
+    "loongarch64": {
+      "before": 116351400,
+      "after": 829150
+    },
+    "x86_64": {
+      "before": 155398797,
+      "after": 950267
+    },
+    "aarch64": {
+      "before": 160466608,
+      "after": 927392
+    },
+    "riscv64": {
+      "before": 164998800,
+      "after": 758500
+    }
+  }
+}

@@ -1,0 +1,69 @@
+// A detached thread must leave its own g0 stack pinned through Thread.exit.
+// Only another M can observe the subsequent REAPED state. Retain logical
+// IDs across IPC, never pointers into the free list.
+package runtime
+
+type glendaBatch [8]uintptr
+
+// Protected by sched.lock. Rotate through long lists even when some
+// records still have no usable receipt. No waits or retry loops here.
+var glendaPass uint64 = 1
+
+func glendaSnapshot() (batch glendaBatch) {
+	lock(&sched.lock)
+	n := 0
+	for mp := sched.freem; mp != nil; mp = mp.freelink {
+		if mp.glendaID == 0 || mp.freeWait.Load() != freeMWait || mp.glendaChecked == glendaPass {
+			continue
+		}
+		if n == len(batch) {
+			unlock(&sched.lock)
+			return
+		}
+		mp.glendaChecked = glendaPass
+		batch[n] = mp.glendaID
+		n++
+	}
+	glendaPass++
+	unlock(&sched.lock)
+	return
+}
+
+// Only the non-migrating profile is authorized. Its run generation is
+// one. After slot reuse the old logical ID has a terminal tombstone
+// with zero flags. Stale, EXITING and even EXITED are not sufficient.
+func GlendaThreadReaped(thread uint64) bool {
+	id := uintptr(thread)
+	if id == 0 {
+		return false
+	}
+	w := [8]uintptr{glendaThreads, id}
+	_, err := glendaRPC(5, 16, 24, &w)
+	return err == 0 && w[1] == id && w[2] == 1 && (w[0] == 5 || w[0] == 5|3<<32)
+}
+
+func glendaFinished() glendaBatch {
+	ids := glendaSnapshot()
+	for i, id := range ids {
+		if id == 0 {
+			break
+		}
+		if !GlendaThreadReaped(uint64(id)) {
+			ids[i] = 0
+		}
+	}
+	return ids
+}
+
+// Called only while walking the current sched.freem under sched.lock.
+// Another allocm may have reclaimed the original M during the query.
+func (b *glendaBatch) confirmed(id uintptr) bool {
+	if id != 0 {
+		for _, v := range b {
+			if v == id {
+				return true
+			}
+		}
+	}
+	return false
+}

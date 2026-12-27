@@ -161,6 +161,18 @@ impl Program<'_> {
         Ok((thread,signal))
     }
 
+    /// Only the signed static Go SMP profile uses this runtime trampoline.
+    pub fn static_go_thread(&self,bytes:&[u8])->Result<u64> {
+        let elf=ElfBytes::<LittleEndian>::minimal_parse(bytes).map_err(|_|"invalid static ELF")?;
+        if elf.ehdr.e_type!=ET_EXEC || self.interpreter.is_some() || self.dynamic.is_some()
+            || self.bias!=0 {
+            return Err("invalid static Go layout");
+        }
+        let thread=self.entry_symbol(bytes,"__glenda_go_thread_start",true)?;
+        if thread==self.entry {return Err("duplicate static Go continuation");}
+        Ok(thread)
+    }
+
     fn entry_symbol(&self,bytes:&[u8],name:&str,ordinary:bool)->Result<u64>{
         let elf=ElfBytes::<LittleEndian>::minimal_parse(bytes).map_err(|_|"invalid entry ELF")?;
         let table=if ordinary {elf.symbol_table()} else {elf.dynamic_symbol_table()};

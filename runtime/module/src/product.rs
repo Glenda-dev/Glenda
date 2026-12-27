@@ -163,6 +163,31 @@ impl<'a> Root<'a> {
         moa_cpio::CpioArchive::new(self.0).entries().nth(index)?.ok().map(|v|v.name)
     }
 
+    /// Both the builder and loader check the complete signed profile.
+    /// Neither multi-M variant supports managed or fabric-backed images.
+    pub fn go_smp(self) -> Result<bool> {
+        use crate::assembly::fabric;
+        let services = self.get(b"etc/glenda/services");
+        let approved = match self.get(b"etc/glenda/runtime") {
+            Ok(b"go-smp-v1\n") => services == Ok(b"unix-v1\n"),
+            Ok(b"go-cluster-smp-v1\n") => services == Ok(b"cluster-v1\n")
+                && matches!(self.get(b"etc/glenda/node"), Ok([1..=3]))
+                && self.get(b"etc/glenda/node.json").is_ok_and(|v| (2..=1<<20).contains(&v.len()))
+                && self.get(fabric::WORKER_TEXT).is_err()
+                && self.get(fabric::PERSONA_MAP).is_err()
+                && self.get(fabric::MEMORY).is_err(),
+            _ => return Ok(false),
+        };
+        if !approved
+            || self.get(b"etc/glenda/application").is_ok()
+            || self.get(b"etc/glenda/web-move").is_ok()
+            || self.get(fabric::PATH).is_ok()
+        {
+            return Err("invalid Go SMP provider profile");
+        }
+        Ok(true)
+    }
+
     pub fn visit(self,mut f:impl FnMut(&'a [u8],&'a [u8])->Result<()>)->Result<()> {
         for item in moa_cpio::CpioArchive::new(self.0).entries() {
             let file=item.map_err(|_|"bad rootfs cpio")?;

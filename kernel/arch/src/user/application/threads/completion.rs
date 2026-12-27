@@ -60,6 +60,15 @@ pub(super) fn publish(me: u64) {
         if t.info[1] >> 32 & 1 != 0 {
             t.state = REAPED;
             entry.result = 0;
+            // Record terminal ownership before another preparation or status
+            // query can observe the reusable slot. EXITED alone is too early.
+            if PROCESS.get().is_some_and(|app| app.go_smp) {
+                let [tid, _, _, _, binding, _, stack, size] = t.info;
+                let rx = binding - 8 * PAGE;
+                log(format_args!(
+                    "GLENDA:THREAD reaped tid={tid} stack={stack:#x} size={size} rx={rx:#x}"
+                ));
+            }
         }
         return;
     };

@@ -66,9 +66,14 @@ pub(super) fn block(
     }
     let fields = |b: u8| b == 0;
     let argc = args.iter().filter(|v| fields(**v)).count();
-    let envc = env.iter().filter(|v| fields(**v)).count();
+    let user_envc = env.iter().filter(|v| fields(**v)).count();
     let policy = policy::Policy::load(root)?;
-    let caps = NAMED.iter().filter(|entry| unix && policy.allows(entry.2));
+    let runtime = root.get(b"etc/glenda/runtime");
+    let go_smp = epoch == 1 && !unix && root.go_smp()?;
+    let envc = user_envc + usize::from(go_smp);
+    let caps = NAMED
+        .iter()
+        .filter(|entry| (unix || go_smp && go_smp::session(entry.2)) && policy.allows(entry.2));
     let managed =
         epoch == process::client(2, 1) && !unix && root.get(b"etc/glenda/application").is_ok();
     let migratable = unix
@@ -81,8 +86,8 @@ pub(super) fn block(
         .iter()
         .filter(|entry| migratable && policy.allows(entry.2));
     let remote = REMOTE.iter().filter(|_| managed);
-    let input = !managed && root.get(b"input").is_ok();
-    let platform = epoch == 1 && !unix && root.get(b"etc/glenda/runtime") == Ok(b"go-v1\n");
+    let input = !managed && !go_smp && root.get(b"input").is_ok();
+    let platform = go_smp || epoch == 1 && !unix && runtime == Ok(b"go-v1\n");
     let capc = caps.clone().count()
         + waits.clone().count()
         + remote.clone().count()
@@ -117,7 +122,16 @@ pub(super) fn block(
         string(page, at, &mut tail, arg)?;
         at += 8;
     }
-    for field in env.split(|b| *b == 0).take(envc) {
+    if go_smp {
+        use core::fmt::Write;
+        let mut ncpu = heapless::String::<20>::new();
+        write!(&mut ncpu, "{}", crate::smp::native::execution_cpus())
+            .map_err(|_| "Native CPU count")?;
+        string(page, at, &mut tail, b"GLENDA_NCPU")?;
+        string(page, at + 8, &mut tail, ncpu.as_bytes())?;
+        at += 16;
+    }
+    for field in env.split(|b| *b == 0).take(user_envc) {
         let eq = field
             .iter()
             .position(|b| *b == b'=')

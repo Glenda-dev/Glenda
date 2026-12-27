@@ -1,0 +1,25 @@
+// A single Go poller waits for its next timer. A racing break sets a
+// persistent bit before waking so that a pre-park break is not lost.
+package runtime
+
+import "internal/runtime/atomic"
+
+var glendaPollWord uint32
+
+func netpollinit()                                 {}
+func netpollIsPollDescriptor(fd uintptr) bool      { return false }
+func netpollopen(fd uintptr, pd *pollDesc) uintptr { return 38 }
+func netpollclose(fd uintptr) uintptr              { return 38 }
+func netpollarm(pd *pollDesc, mode int)            { throw("invalid native file descriptor") }
+func netpollBreak() {
+	if atomic.Xchg(&glendaPollWord, 1) == 0 {
+		futexwakeup(&glendaPollWord, 1)
+	}
+}
+func netpoll(delay int64) (gList, int32) {
+	if delay != 0 {
+		futexsleep(&glendaPollWord, 0, delay)
+		atomic.Xchg(&glendaPollWord, 0)
+	}
+	return gList{}, 0
+}

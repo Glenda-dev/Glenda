@@ -439,11 +439,15 @@ func Entry(op, arg uint64) uint64 {
 		return 0
 	}
 	t := &tasks[slot]
-	if t.cwd == 0 && !recheck && p[500] == nativeVolume {
+	// A group can exit without ever using files. Close any residual
+	// descriptions below, without importing a fresh volume or opening
+	// three console descriptors just to immediately dispose of them.
+	initialize := t.cwd == 0 && !recheck && op != 16
+	if initialize && p[500] == nativeVolume {
 		if rc := t.nativeRoot(p, slot); rc != 0 {
 			return rc
 		}
-	} else if t.cwd == 0 && !recheck {
+	} else if initialize {
 		t.cwd, t.root = volumeRoot, volumeRoot
 		for i := uint64(0); i < 3; i++ {
 			t.install(i, console, devConsole, 2, slot)

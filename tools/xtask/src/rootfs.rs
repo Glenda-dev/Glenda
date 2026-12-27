@@ -86,6 +86,7 @@ pub fn native(source:&Path)->Result<Vec<u8>> {
 fn validate_native(data:&[u8])->Result<()> {
     let root=Root::parse(data).map_err(anyhow::Error::msg)?;
     root.get(b"init").map_err(anyhow::Error::msg)?;
+    let go_smp=root.go_smp().map_err(anyhow::Error::msg)?;
     use glenda_module::assembly::fabric;
     fabric::Profile::read(root).map_err(anyhow::Error::msg)?;
     root.visit(|name,file|{
@@ -97,6 +98,7 @@ fn validate_native(data:&[u8])->Result<()> {
             for isa in Isa::ALL {
                 let slice=glenda_module::select_elf(file,isa.machine(),true)?;
                 let image=glenda_module::program::Program::parse(slice,isa.machine(),0x400000)?;
+                if go_smp && name==b"init" {image.static_go_thread(slice)?;}
                 if common.is_some_and(|p|p!=image.interpreter) {return Err("inconsistent interpreter paths");}
                 common=Some(image.interpreter);
                 if let Some(path)=image.interpreter {
@@ -190,7 +192,8 @@ impl Startup {
         let root=Root::parse(&self.bytes).map_err(anyhow::Error::msg)?;
         match root.get(b"etc/glenda/services") {
             Ok(b"unix-v1\n")=>Ok(&glenda_module::product::UNIX_PROVIDERS),
-            Ok(b"cluster-v1\n") if root.get(b"etc/glenda/runtime")==Ok(b"go-v1\n") =>
+            Ok(b"cluster-v1\n") if root.get(b"etc/glenda/runtime")==Ok(b"go-v1\n")
+                || root.go_smp().map_err(anyhow::Error::msg)? =>
                 Ok(&glenda_module::product::CLUSTER_PROVIDERS),
             Err(_)=>Ok(&[]),
             _=>anyhow::bail!("unknown native provider profile"),
@@ -306,6 +309,56 @@ fn management_root(snapshot:&[u8], bridge:&[u8],idl:&[u8],workers:&[u8])->Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn standalone_go_requires_unix_providers_and_no_managed_handoff() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        let config = path.join("etc/glenda");
+        fs::create_dir_all(&config).unwrap();
+        let selected = || {
+            let bytes = archive_root(path, Boot::Vm1, &[Isa::Aarch64]).unwrap();
+            Root::parse(&bytes).unwrap().go_smp()
+        };
+        fs::write(config.join("runtime"), b"go-v1\n").unwrap();
+        assert_eq!(selected(), Ok(false));
+        fs::write(config.join("runtime"), b"go-smp-v1\n").unwrap();
+        assert!(selected().is_err());
+        fs::write(config.join("services"), b"cluster-v1\n").unwrap();
+        assert!(selected().is_err());
+        fs::write(config.join("services"), b"unix-v1\n").unwrap();
+        assert_eq!(selected(), Ok(true));
+        for name in ["application", "fabric.bin", "web-move"] {
+            fs::write(config.join(name), b"reserved").unwrap();
+            assert!(selected().is_err());
+            fs::remove_file(config.join(name)).unwrap();
+        }
+    }
+    #[test]
+    fn cluster_go_requires_the_signed_node_and_no_fabric() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        let config = path.join("etc/glenda");
+        fs::create_dir_all(&config).unwrap();
+        let selected = || {
+            let bytes = archive_root(path, Boot::Vm1, &[Isa::Aarch64]).unwrap();
+            Root::parse(&bytes).unwrap().go_smp()
+        };
+        fs::write(config.join("runtime"), b"go-cluster-smp-v1\n").unwrap();
+        fs::write(config.join("services"), b"cluster-v1\n").unwrap();
+        assert!(selected().is_err());
+        fs::write(config.join("node.json"), b"{}").unwrap();
+        for id in 1..=3 {
+            fs::write(config.join("node"), [id]).unwrap();
+            assert_eq!(selected(), Ok(true));
+        }
+        for name in ["application", "web-move", "fabric.bin", "worker.rx", "persona.map"] {
+            fs::write(config.join(name), b"reserved").unwrap();
+            assert!(selected().is_err());
+            fs::remove_file(config.join(name)).unwrap();
+        }
+        fs::write(config.join("services"), b"unix-v1\n").unwrap();
+        assert!(selected().is_err());
+    }
     #[test]
     fn standard_newc_with_stable_names_and_no_external_links() {
         let tmp=tempfile::tempdir().unwrap();

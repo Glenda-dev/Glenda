@@ -11,6 +11,7 @@ use glenda_module::{Approval, product::Root, program::Program};
 
 mod access;
 mod context;
+mod go_smp;
 mod launch;
 mod managed;
 mod memory;
@@ -47,6 +48,8 @@ struct Process {
     service: Service,
     providers: bool,
     go_runtime: bool,
+    go_smp: bool,
+    go_cluster_smp: bool,
     policy: policy::Policy,
 }
 
@@ -138,7 +141,10 @@ pub(crate) fn launch(
     if providers != approval.contains("unix-files") {
         return Err("native root and services mismatch");
     }
-    let go_runtime = match root.get(b"etc/glenda/runtime") {
+    let runtime = root.get(b"etc/glenda/runtime");
+    let go_smp = root.go_smp()?;
+    let go_runtime = match runtime {
+        Ok(_) if go_smp => true,
         Ok(b"go-v1\n") => true,
         Ok(b"musl-static-v1\n") if root.get(b"etc/glenda/services") == Ok(b"unix-v1\n") => false,
         Ok(_) => return Err("unknown native runtime"),
@@ -163,6 +169,8 @@ pub(crate) fn launch(
         service,
         providers,
         go_runtime,
+        go_smp,
+        go_cluster_smp: go_smp && cluster,
         policy,
     });
     process::launch(app)
@@ -375,7 +383,9 @@ fn service_queue(
             p[14] = 2; // RuntimeError.Denied
         } else if p[6] == 43 && !(app.go_runtime && image.client == 1 && !image.unix) {
             p[14] = 13;
-        } else if !image.unix && !matches!(p[6], 42 | 43) {
+        } else if app.go_smp && !go_smp::allows(p[6], p[4], app.go_cluster_smp) {
+            p[14] = 13;
+        } else if !app.go_smp && !image.unix && !matches!(p[6], 42 | 43) {
             p[14] = 9;
         } else {
             let code = [p[6], p[4]];
@@ -507,7 +517,14 @@ extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
             _ => errno(22),
         };
     }
-    if !image.unix && (h != 0 || !(op == 21 || app.go_runtime && matches!(op, 6 | 7))) {
+    // The existing execution adapter uses these internal operations for
+    // Threads, process exit, the resident window and the synchronous word wait.
+    if !image.unix
+        && (h != 0
+            || !(op == 21
+                || app.go_runtime && matches!(op, 6 | 7)
+                || app.go_smp && matches!(op, 8 | 13..=18 | 22)))
+    {
         return errno(13);
     }
     if h != 0 || matches!(op,18..=20|22|23|25..=28|30|31) {

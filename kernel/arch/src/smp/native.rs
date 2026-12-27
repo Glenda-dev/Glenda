@@ -26,6 +26,16 @@ pub(crate) fn available() -> bool {
     }
     LAYOUT.get().is_some()
 }
+
+// An application may be launched on a platform with a firmware CPU list
+// but no Native SMP entry. Only report CPUs that will join this domain.
+pub(crate) fn execution_cpus() -> usize {
+    if available() {
+        LAYOUT.get().unwrap().boot.cpus().filter(|c| c.flags & 2 != 0).count()
+    } else {
+        1
+    }
+}
 pub(crate) fn start(entry: fn(usize, usize)) -> ! {
     let l = LAYOUT.get().unwrap();
     ENTRY.call_once(|| entry);
@@ -56,7 +66,7 @@ fn join(index: usize, l: &Layout) -> ! {
         super::rv::retired().unwrap_or_else(|e| fail(e));
     }
     super::online(index).unwrap_or_else(|e| fail(e));
-    let count = l.boot.cpus().filter(|c| c.flags & 2 != 0).count();
+    let count = execution_cpus();
     READY.fetch_add(1, AcqRel);
     let start = machine::ticks();
     while READY.load(Acquire) != count {

@@ -1,0 +1,15 @@
+// B0..B3 already occupy the first four ABIInternal argument registers.
+TEXT runtime·glendaEntry(SB), NOSPLIT|NOFRAME, $0-8
+	MOVD $__glenda_go_thread_start(SB), R0
+	MOVD R0, ret+0(FP)
+	RET
+
+TEXT __glenda_go_thread_start(SB), NOSPLIT|NOFRAME|TOPFRAME, $0
+	MOVD ZR, g
+	ADD $-64, RSP
+	CALL runtime·glendaChild<ABIInternal>(SB)
+	MOVD R0, g
+	MOVD (g_stack+stack_hi)(g), R9
+	MOVD R9, RSP
+	CALL runtime·mstart(SB)
+	UNDEF

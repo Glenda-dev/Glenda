@@ -1,0 +1,879 @@
+{
+  "inputs": {
+    "image": "18ce624e350d1223b02c833cf73f4463ebf247f1b31e439c197c618825438471",
+    "source": "fa9aa95778412d8ece8253c2121ec7653c6c73c35118cd998031cdf82a222358",
+    "cpus": [
+      2,
+      1,
+      4,
+      8
+    ],
+    "arches": [
+      "x86_64",
+      "loongarch64",
+      "aarch64",
+      "riscv64"
+    ],
+    "clock": [
+      "gate",
+      "local"
+    ],
+    "rounds": 1,
+    "firmware": {
+      "x86_64": [
+        "cbabb20bb33d960f9106e0d76cd0668000ffc5bbcc2de3717eb4db7806532801",
+        "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
+      ],
+      "loongarch64": [
+        "72ea2fc5ab35ced697fae2cd6013c9a97b97defc756ee4397bb6c266ce7a15a1",
+        "adbfcb31d6470ef090220baeb53559e26323b6cfb5e7614f879e89608a3ed748"
+      ],
+      "aarch64": [
+        "f9899456b44a3ccd7987959f201c3934abe3ec910bbf0a3b49b8fbf3e9332767",
+        "b3b855c5a80310168051164986855692d1bdb06e67619856177965cd87c6774f"
+      ],
+      "riscv64": [
+        "2fba7aea3c0f49a75b9885d36131904084b8b5b13c7cbc4f589a1a29b8655695",
+        "ea8094e953b1215444bd001ee1cf22818f1f7f8abcb158e62180cbaa6c1f70af"
+      ]
+    },
+    "qemu": {
+      "x86_64": "QEMU emulator version 11.2.0",
+      "loongarch64": "QEMU emulator version 11.2.0",
+      "aarch64": "QEMU emulator version 11.2.0",
+      "riscv64": "QEMU emulator version 11.2.0"
+    }
+  },
+  "summary": "18534011a8c0d0a43f5a5941253e34f605bcd3bb632e43aa8d2733f50cd55d0e",
+  "rejected": 508,
+  "runs": [
+    {
+      "arch": "x86_64",
+      "cpus": 2,
+      "clock": "gate",
+      "carriers": 8,
+      "workers": [
+        3,
+        1
+      ],
+      "requests": 487,
+      "elapsed_ns": [
+        89660436,
+        89862465
+      ],
+      "overlap_ns": 9676786,
+      "cpus_in_pair": [
+        1,
+        0
+      ],
+      "frequency": 2307994000,
+      "busy": 0,
+      "full": 0,
+      "read_clock": {
+        "calls": 546,
+        "local": 0,
+        "errors": 0,
+        "ticks": 0,
+        "gate": 546,
+        "wait": 162366320,
+        "hold": 65963959
+      }
+    },
+    {
+      "arch": "x86_64",
+      "cpus": 2,
+      "clock": "local",
+      "carriers": 7,
+      "workers": [
+        3,
+        1
+      ],
+      "requests": 470,
+      "elapsed_ns": [
+        88810184,
+        87606335
+      ],
+      "overlap_ns": 9107381,
+      "cpus_in_pair": [
+        0,
+        1
+      ],
+      "frequency": 2303476200,
+      "busy": 3,
+      "full": 0,
+      "read_clock": {
+        "calls": 553,
+        "local": 543,
+        "errors": 0,
+        "ticks": 14737980,
+        "gate": 10,
+        "wait": 1063063,
+        "hold": 1535680
+      }
+    },
+    {
+      "arch": "x86_64",
+      "cpus": 1,
+      "clock": "gate",
+      "carriers": 7,
+      "workers": [
+        3,
+        1
+      ],
+      "requests": 260,
+      "elapsed_ns": [
+        167931137,
+        160755773
+      ]
+    },
+    {
+      "arch": "x86_64",
+      "cpus": 4,
+      "clock": "gate",
+      "carriers": 8,
+      "workers": [
+        1,
+        6
+      ],
+      "requests": 551,
+      "elapsed_ns": [
+        85553697,
+        85156741
+      ],
+      "overlap_ns": 9981332,
+      "cpus_in_pair": [
+        2,
+        3
+      ],
+      "frequency": 2307452000,
+      "busy": 0,
+      "full": 0,
+      "read_clock": {
+        "calls": 724,
+        "local": 0,
+        "errors": 0,
+        "ticks": 0,
+        "gate": 724,
+        "wait": 75227635,
+        "hold": 80430240
+      }
+    },
+    {
+      "arch": "x86_64",
+      "cpus": 4,
+      "clock": "local",
+      "carriers": 8,
+      "workers": [
+        1,
+        4
+      ],
+      "requests": 512,
+      "elapsed_ns": [
+        85347991,
+        85006297
+      ],
+      "overlap_ns": 9880132,
+      "cpus_in_pair": [
+        2,
+        1
+      ],
+      "frequency": 2305725000,
+      "busy": 3,
+      "full": 0,
+      "read_clock": {
+        "calls": 656,
+        "local": 637,
+        "errors": 0,
+        "ticks": 16450066,
+        "gate": 19,
+        "wait": 3406040,
+        "hold": 2778973
+      }
+    },
+    {
+      "arch": "x86_64",
+      "cpus": 8,
+      "clock": "local",
+      "carriers": 7,
+      "workers": [
+        1,
+        4
+      ],
+      "requests": 392,
+      "elapsed_ns": [
+        85374354,
+        85766354
+      ],
+      "overlap_ns": 9680799,
+      "cpus_in_pair": [
+        0,
+        2
+      ],
+      "frequency": 2303009000,
+      "busy": 0,
+      "full": 0,
+      "read_clock": {
+        "calls": 534,
+        "local": 528,
+        "errors": 0,
+        "ticks": 18207602,
+        "gate": 6,
+        "wait": 3274289,
+        "hold": 1543121
+      }
+    },
+    {
+      "arch": "x86_64",
+      "cpus": 8,
+      "clock": "gate",
+      "carriers": 8,
+      "workers": [
+        5,
+        1
+      ],
+      "requests": 429,
+      "elapsed_ns": [
+        85170029,
+        85452737
+      ],
+      "overlap_ns": 9732339,
+      "cpus_in_pair": [
+        1,
+        4
+      ],
+      "frequency": 2306832700,
+      "busy": 4,
+      "full": 0,
+      "read_clock": {
+        "calls": 536,
+        "local": 0,
+        "errors": 0,
+        "ticks": 0,
+        "gate": 536,
+        "wait": 37343357,
+        "hold": 58036158
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "cpus": 2,
+      "clock": "gate",
+      "carriers": 8,
+      "workers": [
+        5,
+        1
+      ],
+      "requests": 424,
+      "elapsed_ns": [
+        64499700,
+        63329170
+      ],
+      "overlap_ns": 6622500,
+      "cpus_in_pair": [
+        0,
+        1
+      ],
+      "frequency": 100000000,
+      "busy": 3,
+      "full": 0,
+      "read_clock": {
+        "calls": 468,
+        "local": 0,
+        "errors": 0,
+        "ticks": 0,
+        "gate": 468,
+        "wait": 1472506,
+        "hold": 4580734
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "cpus": 2,
+      "clock": "local",
+      "carriers": 8,
+      "workers": [
+        3,
+        1
+      ],
+      "requests": 470,
+      "elapsed_ns": [
+        65739380,
+        63703240
+      ],
+      "overlap_ns": 10154140,
+      "cpus_in_pair": [
+        0,
+        1
+      ],
+      "frequency": 100000000,
+      "busy": 0,
+      "full": 0,
+      "read_clock": {
+        "calls": 500,
+        "local": 487,
+        "errors": 0,
+        "ticks": 1152705,
+        "gate": 13,
+        "wait": 95502,
+        "hold": 152152
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "cpus": 1,
+      "clock": "gate",
+      "carriers": 7,
+      "workers": [
+        3,
+        1
+      ],
+      "requests": 258,
+      "elapsed_ns": [
+        102446730,
+        97094140
+      ]
+    },
+    {
+      "arch": "loongarch64",
+      "cpus": 4,
+      "clock": "gate",
+      "carriers": 8,
+      "workers": [
+        1,
+        4
+      ],
+      "requests": 390,
+      "elapsed_ns": [
+        78041840,
+        62497950
+      ],
+      "overlap_ns": 8232180,
+      "cpus_in_pair": [
+        2,
+        3
+      ],
+      "frequency": 100000000,
+      "busy": 1,
+      "full": 0,
+      "read_clock": {
+        "calls": 443,
+        "local": 0,
+        "errors": 0,
+        "ticks": 0,
+        "gate": 443,
+        "wait": 2305050,
+        "hold": 4040860
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "cpus": 4,
+      "clock": "local",
+      "carriers": 8,
+      "workers": [
+        5,
+        1
+      ],
+      "requests": 451,
+      "elapsed_ns": [
+        65813360,
+        61924830
+      ],
+      "overlap_ns": 9974180,
+      "cpus_in_pair": [
+        3,
+        0
+      ],
+      "frequency": 100000000,
+      "busy": 1,
+      "full": 0,
+      "read_clock": {
+        "calls": 622,
+        "local": 603,
+        "errors": 0,
+        "ticks": 1357154,
+        "gate": 19,
+        "wait": 362324,
+        "hold": 212247
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "cpus": 8,
+      "clock": "local",
+      "carriers": 8,
+      "workers": [
+        5,
+        1
+      ],
+      "requests": 393,
+      "elapsed_ns": [
+        61759010,
+        61997130
+      ],
+      "overlap_ns": 10012710,
+      "cpus_in_pair": [
+        2,
+        0
+      ],
+      "frequency": 100000000,
+      "busy": 1,
+      "full": 0,
+      "read_clock": {
+        "calls": 537,
+        "local": 528,
+        "errors": 0,
+        "ticks": 1046257,
+        "gate": 9,
+        "wait": 138979,
+        "hold": 107418
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "cpus": 8,
+      "clock": "gate",
+      "carriers": 8,
+      "workers": [
+        5,
+        1
+      ],
+      "requests": 516,
+      "elapsed_ns": [
+        62231150,
+        61818390
+      ],
+      "overlap_ns": 7622060,
+      "cpus_in_pair": [
+        6,
+        3
+      ],
+      "frequency": 100000000,
+      "busy": 0,
+      "full": 0,
+      "read_clock": {
+        "calls": 666,
+        "local": 0,
+        "errors": 0,
+        "ticks": 0,
+        "gate": 666,
+        "wait": 6725344,
+        "hold": 6395162
+      }
+    },
+    {
+      "arch": "aarch64",
+      "cpus": 2,
+      "clock": "gate",
+      "carriers": 8,
+      "workers": [
+        5,
+        1
+      ],
+      "requests": 429,
+      "elapsed_ns": [
+        74088816,
+        74123664
+      ],
+      "overlap_ns": 10029248,
+      "cpus_in_pair": [
+        1,
+        0
+      ],
+      "frequency": 62500000,
+      "busy": 3,
+      "full": 0,
+      "read_clock": {
+        "calls": 629,
+        "local": 0,
+        "errors": 0,
+        "ticks": 0,
+        "gate": 629,
+        "wait": 731624,
+        "hold": 1978919
+      }
+    },
+    {
+      "arch": "aarch64",
+      "cpus": 2,
+      "clock": "local",
+      "carriers": 8,
+      "workers": [
+        3,
+        1
+      ],
+      "requests": 428,
+      "elapsed_ns": [
+        74695776,
+        74316576
+      ],
+      "overlap_ns": 7991488,
+      "cpus_in_pair": [
+        1,
+        0
+      ],
+      "frequency": 62500000,
+      "busy": 1,
+      "full": 0,
+      "read_clock": {
+        "calls": 614,
+        "local": 596,
+        "errors": 0,
+        "ticks": 489723,
+        "gate": 18,
+        "wait": 95210,
+        "hold": 80789
+      }
+    },
+    {
+      "arch": "aarch64",
+      "cpus": 1,
+      "clock": "gate",
+      "carriers": 7,
+      "workers": [
+        3,
+        1
+      ],
+      "requests": 270,
+      "elapsed_ns": [
+        135565744,
+        133981872
+      ]
+    },
+    {
+      "arch": "aarch64",
+      "cpus": 4,
+      "clock": "gate",
+      "carriers": 8,
+      "workers": [
+        1,
+        5
+      ],
+      "requests": 383,
+      "elapsed_ns": [
+        73481152,
+        73390320
+      ],
+      "overlap_ns": 9292784,
+      "cpus_in_pair": [
+        1,
+        2
+      ],
+      "frequency": 62500000,
+      "busy": 3,
+      "full": 0,
+      "read_clock": {
+        "calls": 557,
+        "local": 0,
+        "errors": 0,
+        "ticks": 0,
+        "gate": 557,
+        "wait": 1613919,
+        "hold": 1910258
+      }
+    },
+    {
+      "arch": "aarch64",
+      "cpus": 4,
+      "clock": "local",
+      "carriers": 8,
+      "workers": [
+        4,
+        1
+      ],
+      "requests": 483,
+      "elapsed_ns": [
+        73952336,
+        73496032
+      ],
+      "overlap_ns": 9109872,
+      "cpus_in_pair": [
+        1,
+        3
+      ],
+      "frequency": 62500000,
+      "busy": 6,
+      "full": 0,
+      "read_clock": {
+        "calls": 683,
+        "local": 659,
+        "errors": 0,
+        "ticks": 660055,
+        "gate": 24,
+        "wait": 264985,
+        "hold": 124931
+      }
+    },
+    {
+      "arch": "aarch64",
+      "cpus": 8,
+      "clock": "local",
+      "carriers": 8,
+      "workers": [
+        1,
+        6
+      ],
+      "requests": 466,
+      "elapsed_ns": [
+        74289392,
+        73398272
+      ],
+      "overlap_ns": 9743376,
+      "cpus_in_pair": [
+        1,
+        2
+      ],
+      "frequency": 62500000,
+      "busy": 5,
+      "full": 0,
+      "read_clock": {
+        "calls": 749,
+        "local": 717,
+        "errors": 0,
+        "ticks": 620016,
+        "gate": 32,
+        "wait": 278012,
+        "hold": 125179
+      }
+    },
+    {
+      "arch": "aarch64",
+      "cpus": 8,
+      "clock": "gate",
+      "carriers": 8,
+      "workers": [
+        3,
+        1
+      ],
+      "requests": 515,
+      "elapsed_ns": [
+        80864384,
+        73362000
+      ],
+      "overlap_ns": 8812096,
+      "cpus_in_pair": [
+        2,
+        0
+      ],
+      "frequency": 62500000,
+      "busy": 5,
+      "full": 0,
+      "read_clock": {
+        "calls": 794,
+        "local": 0,
+        "errors": 0,
+        "ticks": 0,
+        "gate": 794,
+        "wait": 2578017,
+        "hold": 2430006
+      }
+    },
+    {
+      "arch": "riscv64",
+      "cpus": 2,
+      "clock": "gate",
+      "carriers": 8,
+      "workers": [
+        3,
+        1
+      ],
+      "requests": 469,
+      "elapsed_ns": [
+        68712000,
+        68068700
+      ],
+      "overlap_ns": 8344500,
+      "cpus_in_pair": [
+        1,
+        0
+      ],
+      "frequency": 10000000,
+      "busy": 5,
+      "full": 0,
+      "read_clock": {
+        "calls": 556,
+        "local": 0,
+        "errors": 0,
+        "ticks": 0,
+        "gate": 556,
+        "wait": 92350,
+        "hold": 245106
+      }
+    },
+    {
+      "arch": "riscv64",
+      "cpus": 2,
+      "clock": "local",
+      "carriers": 8,
+      "workers": [
+        5,
+        1
+      ],
+      "requests": 455,
+      "elapsed_ns": [
+        68151300,
+        68158000
+      ],
+      "overlap_ns": 10041900,
+      "cpus_in_pair": [
+        0,
+        1
+      ],
+      "frequency": 10000000,
+      "busy": 7,
+      "full": 0,
+      "read_clock": {
+        "calls": 585,
+        "local": 571,
+        "errors": 0,
+        "ticks": 83978,
+        "gate": 14,
+        "wait": 13291,
+        "hold": 8038
+      }
+    },
+    {
+      "arch": "riscv64",
+      "cpus": 1,
+      "clock": "gate",
+      "carriers": 7,
+      "workers": [
+        3,
+        1
+      ],
+      "requests": 246,
+      "elapsed_ns": [
+        128096500,
+        119514500
+      ]
+    },
+    {
+      "arch": "riscv64",
+      "cpus": 4,
+      "clock": "gate",
+      "carriers": 8,
+      "workers": [
+        5,
+        1
+      ],
+      "requests": 456,
+      "elapsed_ns": [
+        67105100,
+        67833200
+      ],
+      "overlap_ns": 9824700,
+      "cpus_in_pair": [
+        3,
+        2
+      ],
+      "frequency": 10000000,
+      "busy": 7,
+      "full": 0,
+      "read_clock": {
+        "calls": 506,
+        "local": 0,
+        "errors": 0,
+        "ticks": 0,
+        "gate": 506,
+        "wait": 175658,
+        "hold": 244360
+      }
+    },
+    {
+      "arch": "riscv64",
+      "cpus": 4,
+      "clock": "local",
+      "carriers": 7,
+      "workers": [
+        3,
+        1
+      ],
+      "requests": 424,
+      "elapsed_ns": [
+        67090100,
+        67518500
+      ],
+      "overlap_ns": 9568400,
+      "cpus_in_pair": [
+        2,
+        0
+      ],
+      "frequency": 10000000,
+      "busy": 3,
+      "full": 0,
+      "read_clock": {
+        "calls": 547,
+        "local": 539,
+        "errors": 0,
+        "ticks": 76436,
+        "gate": 8,
+        "wait": 9636,
+        "hold": 5758
+      }
+    },
+    {
+      "arch": "riscv64",
+      "cpus": 8,
+      "clock": "local",
+      "carriers": 7,
+      "workers": [
+        1,
+        4
+      ],
+      "requests": 404,
+      "elapsed_ns": [
+        67232700,
+        67111400
+      ],
+      "overlap_ns": 9514900,
+      "cpus_in_pair": [
+        1,
+        3
+      ],
+      "frequency": 10000000,
+      "busy": 4,
+      "full": 0,
+      "read_clock": {
+        "calls": 511,
+        "local": 501,
+        "errors": 0,
+        "ticks": 69682,
+        "gate": 10,
+        "wait": 19346,
+        "hold": 7357
+      }
+    },
+    {
+      "arch": "riscv64",
+      "cpus": 8,
+      "clock": "gate",
+      "carriers": 8,
+      "workers": [
+        1,
+        4
+      ],
+      "requests": 451,
+      "elapsed_ns": [
+        67230600,
+        67590200
+      ],
+      "overlap_ns": 9909200,
+      "cpus_in_pair": [
+        3,
+        1
+      ],
+      "frequency": 10000000,
+      "busy": 1,
+      "full": 0,
+      "read_clock": {
+        "calls": 568,
+        "local": 0,
+        "errors": 0,
+        "ticks": 0,
+        "gate": 568,
+        "wait": 207921,
+        "hold": 257318
+      }
+    }
+  ]
+}

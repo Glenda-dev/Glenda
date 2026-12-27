@@ -264,20 +264,28 @@ pub(in super::super) fn retire(tid: u64) {
         bank.forward(0, 21, 88, [0; 4]);
     }
 }
-pub(in super::super) fn exit(task: u64, status: i32) {
-    let Some(bank) = BANK.get() else { return };
+pub(in super::super) fn exit(task: u64, status: i32, stamp: impl Fn() -> u64) -> [u64; 3] {
+    let Some(bank) = BANK.get() else { return [0; 3] };
     if !valid(task) {
-        return;
+        return [0; 3];
     }
+    let start = stamp();
     for tid in 1..=64 {
         if THREADS.lock().rows[tid as usize].task == task {
             retire(tid);
         }
     }
+    let retired = stamp();
     bank.put_field(21, task);
     bank.put_field(22, task);
     bank.forward(0, 9, 16, [0; 4]);
+    let closed = stamp();
     let _ = bank.process(4, [status as u32 as u64, 0, 0, 0]);
+    [
+        retired.saturating_sub(start),
+        closed.saturating_sub(retired),
+        stamp().saturating_sub(closed),
+    ]
 }
 // An untimed word wait can only leave the queue through an explicit
 // wake, cancellation or retirement. Other service waits may also need

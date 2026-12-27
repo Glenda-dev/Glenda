@@ -40,22 +40,32 @@ pub(super) fn run(
     slot: u64,
     job: &mut Job,
     seen: u64,
-    stats: &mut Stats,
+    lane: &mut super::Stats,
+    settings: &Settings,
 ) -> Outcome {
     let req = decode(&job.frame);
-    if req.number != INVOKE || !matches!(req.method, 0x510..=0x512 | 0x702 | 0x703) {
+    let clock = req.method == 0x407;
+    if req.number != INVOKE {
         return Outcome::Gate;
     }
-    // Isolate the checked return path. Submit and every non-ACK call
-    // retain their original service-side validation and publication.
-    if req.method != 0x511 && INIT.get().unwrap().1 == Policy::AckOnly {
-        return Outcome::Gate;
+    let stats = &mut lane.queues;
+    if clock {
+        if !settings.local_clock {
+            return Outcome::Gate;
+        }
+    } else {
+        if settings.queue == Policy::Gate
+            || !matches!(req.method, 0x510..=0x512 | 0x702 | 0x703)
+            || settings.queue == Policy::AckOnly && req.method != 0x511
+        {
+            return Outcome::Gate;
+        }
+        stats.attempts += 1;
     }
     // An editor can hold task/thread/endpoint locks while draining this
     // reader. Never spin on such a lock, or nest locks in this section.
     // Release the lease before every serialized fallback.
     let i = slot as usize - 1;
-    stats.attempts += 1;
     let mut proof = None;
     if !memory::fresh(seen)
         || !THREADS[i].try_lock().is_some_and(|t| {
@@ -87,6 +97,14 @@ pub(super) fn run(
     let reply = mapping.submit(app, pair, req, start);
     mapping.publish(pair, before);
     let end = machine::ticks();
+    // ReadClock is a register reply, including on an Invoke error. It never
+    // consumes SQEs or delivers signals. Once submitted it cannot fall back.
+    if clock {
+        lane.service
+            .clock
+            .returned(end.saturating_sub(start), reply.0 != 0);
+        return returned(job, reply);
+    }
     let cursors = pair.cursors();
     stats.local += 1;
     stats.ticks += end.saturating_sub(start);
@@ -118,6 +136,10 @@ pub(super) fn run(
         let sample = (req.method == 0x510 && reply.1 != 0 && start < end).then_some((start, end));
         return Outcome::Service(Submitted { reply, cursors }, sample);
     }
+    returned(job, reply)
+}
+
+fn returned(job: &mut Job, reply: Reply) -> Outcome {
     let [s, a, b, ..] = machine::OUTPUTS;
     job.frame.regs[s] = reply.0 as u64;
     job.frame.regs[a] = reply.1;
@@ -207,7 +229,7 @@ impl Stats {
         }
     }
     pub(super) fn report(&self, cpu: usize) {
-        let mode = match INIT.get().unwrap().1 {
+        let mode = match INIT.get().unwrap().queue {
             Policy::Gate => "gate",
             Policy::Local => "local",
             policy @ (Policy::Checked | Policy::AckOnly) => {
