@@ -93,6 +93,18 @@ def deferred_sample(data, enabled):
         raise RuntimeError("delayed block delivery mismatch")
 
 
+def neon_sample(output, enabled, task):
+    record = b"XNU Mach: NEON bytes=520 first=0 A=1 B=2 control=3 retired=0"
+    rows = re.findall(rb"^GLENDA:KHI NEON sampled=(\d+)\r?$", output, re.M)
+    if (output.count(b"XNU Mach: NEON ") != int(enabled) or
+            output.splitlines().count(record) != int(enabled) or
+            output.count(b"GLENDA:KHI NEON ") != len(rows) or
+            len(rows) != int(enabled and task is not None) or
+            rows and int(rows[0]) != task["interrupts"]):
+        raise RuntimeError("incomplete NEON state or inconsistent IRQ observations")
+    return int(rows[0]) if rows else 0
+
+
 def task_sample(output, flat, enabled, hosted, khp=None):
     # Locate the unique arithmetic interval in the already digest-checked RX.
     signature = struct.pack("<6I", 0xd2884a0f, 0xf2a9690f, 0x91000e94,
@@ -465,6 +477,10 @@ def main():
         common = images["xnu"].get("common_rx",False)
         if any(i.get("common_rx",False) is not common or (common and i["rx_bytes"]!=131072) for i in images.values()):
             raise ValueError("invalid common RX profile")
+        simd = images["xnu"].get("simd", False)
+        if (type(simd) is not bool or images["hosted"].get("simd", False) is not simd or
+                simd and workload != MACH):
+            raise ValueError("inconsistent NEON task profile")
         common_proof=None
         wrap = images["xnu"].get("ring_wrap", False)
         if type(wrap) is not bool or images["hosted"].get("ring_wrap", False) is not wrap:
@@ -549,6 +565,7 @@ def main():
                     proof["task_sample"] = task_sample(
                         data, (root / f"{stem}.bin").read_bytes()[:images[stem]["rx_bytes"]],
                         images[stem].get("preempt", False), stem == "hosted", (root / f"{stem}.khp").read_bytes())
+                    proof["neon_samples"] = neon_sample(data, simd, proof["task_sample"])
                     channel = b"GLENDA:KHR1 transport frames=5 tunnel=1 blocked=1 file=19 agent=20 closed=2"
                     if args.native_exports:
                         channel = b"GLENDA:KHR1 clients=3 frames=5 tunnel=1 closed=2"

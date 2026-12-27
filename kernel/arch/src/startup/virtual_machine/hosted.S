@@ -19,7 +19,7 @@
 .globl glenda_khi_run
 .hidden glenda_khi_run
 glenda_khi_run:
-    sub sp, sp, #256
+    sub sp, sp, #672
     .irp n, 18,19,20,21,22,23,24,25,26,27,28,29,30
     str x\n, [sp, #8*(\n-18)]
     .endr
@@ -36,8 +36,8 @@ glenda_khi_run:
     mrs x2, fpcr
     mrs x3, fpsr
     stp x2, x3, [sp, #144]
-    .irp n, 8,9,10,11,12,13,14,15
-    str d\n, [sp, #160+8*(\n-8)]
+    .irp n, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+    str q\n, [sp, #160+16*\n]
     .endr
     mov x2, sp
     msr sp_el0, x2
@@ -102,8 +102,8 @@ glenda_khi_return:
     clrex
     mrs x2, sp_el0
     mov sp, x2
-    .irp n, 8,9,10,11,12,13,14,15
-    ldr d\n, [sp, #160+8*(\n-8)]
+    .irp n, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+    ldr q\n, [sp, #160+16*\n]
     .endr
     ldp x2, x3, [sp, #144]
     msr fpcr, x2
@@ -118,7 +118,7 @@ glenda_khi_return:
     .irp n, 18,19,20,21,22,23,24,25,26,27,28,29,30
     ldr x\n, [sp, #8*(\n-18)]
     .endr
-    add sp, sp, #256
+    add sp, sp, #672
     ret
 
 // Bounded, position-independent external ABI test application. No kernel

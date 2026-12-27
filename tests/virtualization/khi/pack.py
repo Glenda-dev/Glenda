@@ -41,6 +41,7 @@ record = {
     "workload": "XNU Mach scheduler port" if os.getenv("KHI_MACH")=="1" else "KHI interoperability fixture",
     "slow_records": 64,
     "remap": os.getenv("KHI_REMAP") == "1",
+    "simd": os.getenv("KHI_SIMD") == "1",
     "idle_test": os.getenv("KHI_IDLE_TEST") == "1",
     "common_rx": os.getenv("KHI_COMMON_RX") == "1",
     "late": os.getenv("KHI_LATE") == "1",

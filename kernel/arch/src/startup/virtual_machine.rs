@@ -651,6 +651,9 @@ fn run_hosted(
         }
         if frame[10] == 3 {
             observe_block(&frame);
+            if account.neon != 0 {
+                log(format_args!("GLENDA:KHI NEON sampled={}", account.neon));
+            }
             if account.samples != 0 {
                 log(format_args!(
                     "GLENDA:KHI sample count={} pc_offset={} stack_depth={} invalid={}",

@@ -60,6 +60,7 @@ pub struct IrqSample {
     pub max_pc: u64,
     pub sp_offset: u64,
     pub invalid: u64,
+    pub neon: u64,
 }
 
 impl IrqSample {
@@ -85,6 +86,14 @@ impl IrqSample {
             || !matches!(sum, 0xc03141 | 0xc03144)
         {
             self.invalid += 1;
+        }
+        // Count every exact B-bank observation without exposing register
+        // contents to the console or changing the resume decision.
+        if f.fpsr == 2 && f.fpcr == 2 << 22
+            && f.simd.iter().flat_map(|v| v.to_le_bytes()).enumerate()
+                .all(|(i, b)| b == (i as u8 ^ 0x6a))
+        {
+            self.neon += 1;
         }
         self.count += 1;
     }

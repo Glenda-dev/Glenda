@@ -1,5 +1,5 @@
 // All guest state lives in the continuation or logical user pages.
-// The carrier has no API for FP/vector restore, PAC keys, TPIDRRO or
+// The carrier has no API for arbitrary vector restore, PAC keys, TPIDRRO or
 // privileged exceptions. Fail before changing CPU ownership.
 static __attribute__((noinline)) kern_return_t
 admit_state(struct carrier_task *t, const arm_context_t *state, uint64_t tls,
@@ -19,13 +19,19 @@ admit_state(struct carrier_task *t, const arm_context_t *state, uint64_t tls,
       state->ss.ash.count != ARM_SAVED_STATE64_COUNT ||
       state->ns.nsh.flavor != ARM_NEON_SAVED_STATE64 ||
       state->ns.nsh.count != ARM_NEON_SAVED_STATE64_COUNT ||
-      state->ns.ns_64.fpcr != FPCR_DEFAULT || state->ns.ns_64.fpsr ||
       regs->x[18] || regs->lr || regs->pc != (uintptr_t)th->continuation)
+    return KERN_NOT_SUPPORTED;
+#ifdef KHI_SIMD
+  if (neon_owner || !neon_matches(&state->ns.ns_64, t->resumes ? neon_id(t) : 0))
+    return KERN_NOT_SUPPORTED;
+#else
+  if (state->ns.ns_64.fpcr != FPCR_DEFAULT || state->ns.ns_64.fpsr)
     return KERN_NOT_SUPPORTED;
   const unsigned char *v = (const unsigned char *)&state->ns.ns_64.v;
   for (unsigned i = 0; i < sizeof(state->ns.ns_64.v); ++i)
     if (v[i])
       return KERN_NOT_SUPPORTED;
+#endif
   return KERN_SUCCESS;
 }
 

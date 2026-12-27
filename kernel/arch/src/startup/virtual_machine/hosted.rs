@@ -30,6 +30,7 @@ pub(super) struct Account {
     pub ticks: u64,
     pub permits: u64,
     pub samples: u64,
+    pub neon: u64,
     pub relative_pc: u64,
     pub stack_depth: u64,
     pub invalid_samples: u64,
@@ -107,6 +108,12 @@ impl Account {
                         || ctx.tls != b.cfg.tls
                     {
                         self.invalid_samples += 1;
+                    }
+                    if ctx.fpsr == 2 && ctx.fpcr == 2 << 22
+                        && ctx.fp.iter().flatten().flat_map(|v| v.to_le_bytes()).enumerate()
+                            .all(|(i, b)| b == (i as u8 ^ 0x6a))
+                    {
+                        self.neon += 1;
                     }
                     self.samples += 1;
                 }

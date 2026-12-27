@@ -125,6 +125,9 @@ impl hypervisor::Monitor for Provider<'_> {
             if s.count != 0 {
                 log(format_args!("GLENDA:KHI EL1 sample count={} min_pc={} max_pc={} sp_offset={} invalid={}",
                     s.count,s.min_pc,s.max_pc,s.sp_offset,s.invalid));
+                if s.neon != 0 {
+                    log(format_args!("GLENDA:KHI NEON sampled={}",s.neon));
+                }
             }
             log(format_args!("GLENDA:KHI SPI64 kind={} changes={} bells={} wakes={}",
                 if self.links { 2 } else { 0 },r.lines,r.bells,r.bell_wakes));

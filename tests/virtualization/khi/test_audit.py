@@ -16,6 +16,25 @@ class Activation(unittest.TestCase):
                        input=f".text\n.globl start\nstart: {instruction}\nret\n",
                        text=True, check=True)
 
+    def test_neon_leaves(self):
+        source = Path(__file__).resolve().parents[3] / "runtime/xnu/simd.S"
+        with tempfile.TemporaryDirectory() as tmp:
+            image = Path(tmp) / "hosted.o"
+            def build(code):
+                subprocess.run(["clang", "--target=aarch64-none-elf", "-x", "assembler",
+                                "-c", "-", "-o", image], input=code, text=True, check=True)
+            original = source.read_text()
+            build(original)
+            audit.check(image, True)
+            with self.assertRaises(ValueError):
+                audit.check(image)
+            for bad in (original.replace("mrs x1, fpsr", "mrs x1, fpcr"),
+                        original.replace("#516", "#512"), original.replace("bank ldr", "bank str"),
+                        original + "fmov d0, x1\n", original.replace("msr fpcr, x1", "nop")):
+                build(bad)
+                with self.assertRaises(ValueError):
+                    audit.check(image, True)
+
     def test_rejections(self):
         cases = (
             ("msr tpidrro_el0, x0", "machine instruction"),

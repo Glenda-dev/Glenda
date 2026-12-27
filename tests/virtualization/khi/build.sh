@@ -72,6 +72,14 @@ if [[ ${KHI_PREEMPT:-0} == 1 ]]; then
     clang "${flags[@]}" -c tests/virtualization/khi/preempt.S -o "$out/preempt.o"
     probe=("$out/preempt.o")
 fi
+case ${KHI_SIMD:-0} in
+    0) ;;
+    1) [[ ${KHI_MACH:-0} == 1 ]] || { echo 'KHI_SIMD requires Mach tasks' >&2; exit 1; }
+       flags+=(-DKHI_SIMD)
+       clang "${flags[@]}" -c runtime/xnu/simd.S -o "$out/simd.o"
+       probe+=("$out/simd.o") ;;
+    *) echo 'KHI_SIMD must be 0 or 1' >&2; exit 1 ;;
+esac
 tracking=()
 case ${KHI_COMMON_RX:-0} in
     0) span=0 ;;

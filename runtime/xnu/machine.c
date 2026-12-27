@@ -64,6 +64,9 @@ void zone_require_ro(zone_id_t zone, vm_size_t size, void *ptr) {
 }
 
 #include "trap.h"
+#ifdef KHI_SIMD
+#include "simd.h"
+#endif
 #include "admission.h"
 #include "context.h"
 
@@ -305,8 +308,17 @@ carrier_call_continuation(struct carrier_task *task) {
     return -5;
   uintptr_t before, after;
   __asm__ volatile("mov %0, sp" : "=r"(before));
+#ifdef KHI_SIMD
+  neon_bank control;
+  if (!neon_enter(task, &control))
+    return -28;
+#endif
   th->continuation = NULL;
   continuation(task, th->wait_result);
+#ifdef KHI_SIMD
+  if (!neon_leave(task, &control))
+    return -29;
+#endif
   __asm__ volatile("mov %0, sp" : "=r"(after));
   if (current_processor() != &cpu || before != after || !on_carrier_stack() ||
       current_thread() != th || failure)
@@ -318,6 +330,10 @@ extern bool carrier_ipc_drained(void);
 static int finish_task(struct carrier_task *t) {
   thread_t th = &t->thread;
   task_t task = get_threadtask(th);
+#ifdef KHI_SIMD
+  if (neon_owner || !neon_matches(&t->context.ns.ns_64, 0) || !neon_live(0))
+    return -30;
+#endif
   if (t->resumes != 2 || th->continuation || t->stored ||
       t->restores != (t == &carrier_tasks[0] ? 1 : 2))
     return -8;
