@@ -12,7 +12,7 @@ from run import parse, report  # noqa: E402
 
 
 def negative(directory):
-    report(directory)
+    arch = report(directory)["parameters"]["arch"]
     source = (directory / "round-0-8.log").read_text(errors="replace")
     (group,) = re.findall(r"^GLENDA:USER_GROUP batch=\d+ width=8 .*", source, re.M)
     batch, _, slot, tid, _, start, end = re.findall(r"=(0x[0-9a-f]+|\d+)", group)
@@ -41,7 +41,7 @@ def negative(directory):
                 raise ValueError("no mutation " + name)
             log.write_text(data)
             try:
-                parse(log, 8)
+                parse(log, 8, arch)
             except RuntimeError:
                 continue
             raise ValueError("accepted " + name)

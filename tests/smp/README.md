@@ -1,8 +1,10 @@
-# AMD64 Linux Persona 多核试验
+# Linux Persona 多核试验
+
+## AMD64 负载
 
 本试验在同一来宾运行真实的静态 musl 程序。八个 pthread 共享页表与锁，每个线程分别维护 FS 下的线程局部变量、由 arch_prctl 设置的 GS 基址、独立的 TID 和浮点累加器。全部线程通过原子计数汇合前不再调用系统服务，单核也须依靠计时抢占推进。每个线程在 48 轮中每轮执行 120000 次标量浮点加法，争用一次用户态锁，每 16 轮主动让出并复查 TID。正常结束必须有 384 次受锁保护的更新，浮点结果合计 207360028。父线程完成全部 join 后才打印结果。
 
-## 复现
+## AMD64 复现
 
 从仓库根启动。使用已有的 x86_64 Alpine 基础卷、probe-sysroot 的 musl 头文件和静态库、GCC、debugfs、QEMU 和 OVMF。默认输入位于 `target/alpine/x86_64/`，可用 `--root` 和 `--sysroot` 覆盖。每次启动复制全新 ext4 层和固件变量，原始镜像只读。每轮按 1、2、4、8 核串行执行，默认三轮。报告目录必须尚未创建。
 
@@ -25,7 +27,7 @@ python3 -B tests/context/ring3/run.py --report "$work/ring3"
 python3 -B tests/context/ring3/run.py --replay "$work/ring3"
 ```
 
-## 结果与口径
+## AMD64 结果与口径
 
 [初版](baseline.json)为每个辅助核发放独立 10 ms 期限。[当前版](aligned.json)沿用主核当前切片的绝对截止时刻，剩余不足两次空闲唤醒间隔时跳过发放，按主核选中线程之后的顺序轮转候选。两组各 12 次 QEMU 11.2.0 TCG 实跑使用同一源文件、静态 ELF 和基础卷。开发快照以 `a923ea4` 为底，加入每核用户态切换、调度及 Linux Persona 变更。初版仅保留结果。实测镜像未纳入同期的 EFI PCI、ACPI 和设备驱动重构。
 
@@ -42,6 +44,33 @@ python3 -B tests/context/ring3/run.py --replay "$work/ring3"
 
 ## 限定条件
 
-- 当前只在 AMD64 常驻 Linux Persona 的普通同线程组调度路径使用，最多七个辅助核。远程执行模式、待交付陷阱、非默认优先级、等待、待处理信号、rseq 登记和未完成首次恢复的候选不派发。新增路径没有扩展 Linux CPU 拓扑、亲和性或 rseq ABI。
+- 仅在常驻 Linux Persona 的普通同线程组调度路径使用，最多七个辅助核。远程执行模式、待交付陷阱、非默认优先级、等待、待处理信号、rseq 登记和未完成首次恢复的候选不派发。新增路径没有扩展 Linux CPU 拓扑、亲和性或 rseq ABI。
 - 主核串行处理系统调用、信号与页表修改。辅助核持有一份独占的执行帧，切回内核 CR3 并交回后才允许修改共享页表。写时复制留到该批全部退出后。待处置的系统调用和异常随线程保存，下次被选中时先交付再恢复用户执行。
-- 每核有单项收件区、单调决定号和本地中断，空闲时每毫秒复查。当前共享根采用批次收敛，主核仍集中选择和回收，尚未实现冻结核心 §9 的独立决定区、事件区、定向 TLB 失效、跨代迁移及通用多核服务并行。结果只证明这一受限路径。
+- 每核有单项收件区、单调决定号和本地中断，AMD64 空闲时每毫秒复查，AArch64 在发布后以 SEV 唤醒 WFE 等待者。当前共享根采用批次收敛，主核仍集中选择和回收，尚未实现冻结核心 §9 的独立决定区、事件区、定向 TLB 失效、跨代迁移及通用多核服务并行。结果只证明这一受限路径。
+
+## AArch64 EL1
+
+在 `577eb54` 的独立副本上加入 AArch64 调度适配。QEMU virt 使用 GICv3、Cortex-A72 和 2048 MiB。每个辅助核在启动确认前设置本地定时器和重分发器，从空 TTBR0、ASID 0 进入用户态。返回路径恢复 TTBR0，完成本核 TLBI ASIDE1、DSB ISH、ISB，恢复 VBAR 后才交回帧。每次派发前还在目标核失效本地指令缓存。主核保留原 PAN 条件下的 ASID 1 路径。辅助核在切换前后核对 EL1、空低根、向量基址与 DAIF。此路径仅在 EL1 启动，使用原有任务向量。
+
+[十二轮证据](aarch64.json)采用和 AMD64 相同的线程数、汇合、锁、浮点加法与检查次数。每轮对照线程专属 TPIDR_EL0、线程局部数据和 FPCR 舍入模式。表中各列均取三轮中位数，计量口径同上。使用不同指令和不同 ABI，倍数只在本架构内比较。
+
+| vCPU | 来宾耗时 ms | 相对单核倍数 | 回收耗时 ms | 区间重叠 ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 1323.43 | 1.000 | 0 | 0 |
+| 2 | 995.34 | 1.330 | 92.02 | 500.03 |
+| 4 | 872.47 | 1.517 | 108.31 | 279.43 |
+| 8 | 784.20 | 1.688 | 105.28 | 277.13 |
+
+[四核映射复用试验](remap.json)由八个线程读取同一虚拟地址的一页代码和一页数据。主线程只在全部读者结束上一代后解除映射，插入具有不同内容的额外分配，再于原地址重新建立两页，先写入当代指令及数据，随后分别降权为 RX 和 R。每个读者每代执行 120000 次调用并核对数据，连续 8 代全部通过。辅助核完成 275 次派发、253 次计时抢占。试验覆盖换页后旧虚址的行为。没有记录每一代的物理帧号，也没有在用户代码仍运行时强制撤销页表。
+
+使用 clang、LLD 和 AArch64 的 Alpine probe-sysroot 静态链接。构建镜像和测试使用同一份源码。原始目录包含逐轮串口记录。
+
+```sh
+work=$(mktemp -d)
+glenda --offline --config aarch64-alpine image --release --dev-slice --image-dir "$work/image"
+python3 -B tests/smp/run.py --arch aarch64 --image "$work/image/glenda.img" --report "$work/live"
+python3 -B tests/smp/run.py --replay "$work/live" | cmp - "$work/live/summary.json"
+python3 -B tests/smp/negative.py "$work/live"
+python3 -B tests/smp/remap.py --image "$work/image/glenda.img" --report "$work/remap" > "$work/remap.json"
+python3 -B tests/smp/remap.py --replay "$work/remap" | cmp - "$work/remap.json"
+```

@@ -3,9 +3,11 @@
 //! retiring that mapping. No initial execution budget is granted to a sibling.
 
 mod rendezvous;
-#[cfg(target_arch = "x86_64")]
+#[cfg(target_arch = "aarch64")]
+mod arm;
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 mod permit;
-#[cfg(target_arch = "x86_64")]
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 pub(crate) mod user;
 #[cfg(target_arch = "aarch64")]
 pub(crate) mod hosted;
@@ -27,6 +29,8 @@ static LAYOUT: Once<Layout> = Once::new();
 struct Layout {
     boot: BootInfo<'static>,
     root: u64,
+    #[cfg(target_arch = "aarch64")]
+    low: u64,
     entry: u64,
 }
 
@@ -72,6 +76,8 @@ pub fn prepare(boot: BootInfo<'static>, tables: &mut Tables) -> Result<(), &'sta
     LAYOUT.call_once(|| Layout {
         boot,
         root: tables.root,
+        #[cfg(target_arch = "aarch64")]
+        low: tables.low,
         entry,
     });
     Ok(())
@@ -164,8 +170,12 @@ pub(crate) extern "C" fn glenda_secondary_main(index: usize, hwid: u64) -> ! {
     ACK[index].store(ONLINE, Ordering::Release);
     rendezvous::serve(index, layout.boot).unwrap_or_else(|_| fail("cross-CPU Call service"));
     // No execution permit is installed by the startup exchange.
+    #[cfg(target_arch = "aarch64")]
+    if user::selected(index, layout) {
+        arm::initialize(layout, hwid);
+    }
     ACK[index].store(QUIESCENT, Ordering::Release);
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     user::serve(index, layout);
     machine::park()
 }

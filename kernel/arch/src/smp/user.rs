@@ -1,4 +1,4 @@
-//! AMD64 resident execution. The boot CPU alone services Linux operations
+//! Resident user execution. The boot CPU alone services Linux operations
 //! and changes mappings. Secondaries return their private copy of one
 //! frame after switching back to the kernel root.
 use super::{
@@ -58,7 +58,9 @@ fn execute(
     if machine::root() != layout.root {
         return Err("AP kernel root");
     }
-    // Same TSC clock and absolute deadline as the dispatch CPU. A late
+    #[cfg(target_arch = "aarch64")]
+    super::arm::prepare(layout);
+    // Same counter and absolute deadline as the dispatch CPU. A late
     // wake programs an immediately due interrupt, never a new quantum.
     machine::arm_timer(grant.deadline)?;
     let start = machine::ticks();
@@ -71,8 +73,22 @@ fn execute(
         fail("AP returned under user root")
     }
     machine::stop_timer()?;
+    #[cfg(target_arch = "x86_64")]
     machine::retire_boot_irq()?;
+    #[cfg(target_arch = "aarch64")]
+    super::arm::retire(layout);
     Ok(Sample { trap, start, end })
+}
+
+#[cfg(target_arch = "aarch64")]
+pub(super) fn selected(index: usize, layout: &Layout) -> bool {
+    RESIDENT.load(Acquire)
+        && layout
+            .boot
+            .cpus()
+            .filter(|c| c.flags == 2)
+            .take(PEERS)
+            .any(|c| c.index as usize == index)
 }
 
 pub(super) fn serve(index: usize, layout: &Layout) {
@@ -90,6 +106,7 @@ pub(super) fn serve(index: usize, layout: &Layout) {
     };
     let lane = &LANES[i];
     let mut cursor = Cursor::default();
+    #[cfg(target_arch = "x86_64")]
     machine::init_user_cpu(index, &layout.boot).unwrap_or_else(|e| fail(e));
     loop {
         match lane.state.load(Acquire) {
@@ -104,6 +121,9 @@ pub(super) fn serve(index: usize, layout: &Layout) {
                 *lane.job.lock() = Some(job);
                 lane.state.store(DONE, Release);
             }
+            #[cfg(target_arch = "aarch64")]
+            _ => super::arm::idle(),
+            #[cfg(target_arch = "x86_64")]
             _ => {
                 // A missed publication is observed at the next local tick.
                 // No device IRQ or BSP timer is borrowed for idle wakeup.
@@ -116,11 +136,18 @@ pub(super) fn serve(index: usize, layout: &Layout) {
 }
 
 pub(crate) fn start() {
+    #[cfg(target_arch = "aarch64")]
+    if machine::at_el2() {
+        return super::start();
+    }
     RESIDENT.store(true, Release);
     super::start()
 }
 
 pub(crate) fn peers() -> usize {
+    if !RESIDENT.load(Acquire) {
+        return 0;
+    }
     LAYOUT.get().map_or(0, |layout| {
         layout
             .boot
@@ -135,6 +162,8 @@ pub(crate) fn stop() {
     for lane in &LANES[..peers()] {
         lane.state.store(STOP, Release);
     }
+    #[cfg(target_arch = "aarch64")]
+    super::arm::notify();
 }
 
 pub(crate) struct Ticket {
@@ -171,7 +200,9 @@ impl Ticket {
         Ok(Self { lane, issued })
     }
     pub fn publish(&self) {
-        LANES[self.lane].state.store(RUN, Release)
+        LANES[self.lane].state.store(RUN, Release);
+        #[cfg(target_arch = "aarch64")]
+        super::arm::notify();
     }
     pub fn slot(&self) -> usize {
         self.issued.slot

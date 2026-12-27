@@ -60,7 +60,7 @@ type Reply = Result<u64, i64>;
 type Record = [u64; 512];
 
 mod remote;
-#[cfg(target_arch = "x86_64")]
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 mod parallel;
 
 struct Host {
@@ -339,9 +339,9 @@ pub fn run(
     // A successful resident boot shuts down directly and never reaches
     // the native user fixture. Complete AP startup on the kernel root
     // before granting any service access to the arena or devices.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     crate::smp::user::start();
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
     crate::smp::start();
     crate::preempt::finish();
     crate::sources::initialize(boot)?;
@@ -752,7 +752,7 @@ impl Host {
         );
         detail(format_args!("GLENDA:ROOT_AUTHORIZED epoch={epoch}"));
         *persona = true;
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
         let mut group = parallel::Group::new(self);
         let mut op = 1;
         let mut args = [0; 4];
@@ -772,7 +772,7 @@ impl Host {
                 0 => (),
                 1 => {
                     machine::stop_timer()?;
-                    #[cfg(target_arch = "x86_64")]
+                    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
                     group.finish(self);
                     if let Some(r) = self.remote.lock().as_mut() {
                         r.finish(self.scale.hz())?;
@@ -815,7 +815,7 @@ impl Host {
                     args = [0; 4];
                     continue;
                 }
-                #[cfg(target_arch = "x86_64")]
+                #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
                 3 => {
                     (op, args) = parallel::Group::pending();
                     if !matches!(op, 2 | 4) {
@@ -854,11 +854,11 @@ impl Host {
             if !armed {
                 let deadline = machine::ticks() + self.scale.hz() / 100;
                 machine::arm_timer(deadline)?;
-                #[cfg(target_arch = "x86_64")]
+                #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
                 group.arm(deadline);
                 armed = true;
             }
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
             let mut batch = if group.offered(self.scale.hz()) {
                 drop(users);
                 let result = group.run(self, slot, root, &mut copied)?;
@@ -867,7 +867,7 @@ impl Host {
             } else {
                 None
             };
-            #[cfg(not(target_arch = "x86_64"))]
+            #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
             let mut batch: Option<(Trap, u64)> = None;
             let frame = &mut users[slot].frame;
             let trap = loop {

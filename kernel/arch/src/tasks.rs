@@ -108,7 +108,7 @@ unsafe extern "C" {
 /// Timer delivery retires the one-shot event. The caller owns rearming.
 ///
 /// # Safety
-/// Call on the boot CPU or an initialized x86 user CPU, with interrupts
+/// Call on the boot CPU or an initialized AMD64 or EL1 user CPU, with interrupts
 /// masked and only the local timer eligible for delivery. The caller owns the CPU and its FP unit exclusively.
 /// The pinned private root must share the kernel mappings, including the
 /// stack and frame. User access must be confined to the task's own pages.
