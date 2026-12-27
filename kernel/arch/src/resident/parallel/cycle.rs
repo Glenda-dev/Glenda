@@ -90,7 +90,9 @@ pub(super) fn configure(d: &Domain) -> Check {
     Ok(())
 }
 pub(super) fn enabled(i: usize) -> bool {
-    TARGET.load(Relaxed) != i || !matches!(COMMAND.load(Acquire), DRAIN | STOP | START)
+    // Pair the worker's executing.store with seal's COMMAND.store and
+    // executing.load. Never wait for a per-slot redirect to close admission.
+    TARGET.load(Relaxed) != i || !matches!(COMMAND.load(SeqCst), DRAIN | STOP | START)
 }
 
 // POLICY is the only writer. The configured target is a member of the
@@ -154,14 +156,14 @@ pub(super) fn draining(i: usize) -> bool {
 
 // Only the current owner writes its slot. The SPSC receipt publishes all
 // fields before collect() can read them. LIVE prevents intervening reuse.
-static PROOF: [[AtomicU64; 4]; SLOTS] = [const { [const { AtomicU64::new(0) }; 4] }; SLOTS];
-pub(super) fn returned(g: Permit, end: u64, due: u64) {
+static PROOF: [[AtomicU64; 5]; SLOTS] = [const { [const { AtomicU64::new(0) }; 5] }; SLOTS];
+pub(super) fn returned(g: Permit, end: u64, due: u64, admitted: bool) {
     if TARGET.load(Relaxed) == g.cpu {
         let phase = COMMAND.load(SeqCst);
         if matches!(phase, OPEN | DRAIN) {
             for (out, v) in PROOF[g.slot]
                 .iter()
-                .zip([g.decision, end, due, phase as u64])
+                .zip([g.decision, end, due, phase as u64, u64::from(admitted)])
             {
                 out.store(v, Relaxed);
             }
@@ -172,7 +174,7 @@ pub(super) fn collect(g: Permit, interrupted: bool, trap: &Trap, pc: u64) -> Che
     if !draining(g.cpu) {
         return Ok(());
     }
-    let [id, end, due, phase] = PROOF[g.slot].each_ref().map(|x| x.load(Relaxed));
+    let [id, end, due, phase, admitted] = PROOF[g.slot].each_ref().map(|x| x.load(Relaxed));
     if id != g.decision || RESELECT[g.slot].load(Acquire) != id {
         return Err("stale CPU exit receipt");
     }
@@ -190,6 +192,10 @@ pub(super) fn collect(g: Permit, interrupted: bool, trap: &Trap, pc: u64) -> Che
         _ => "other",
     };
     if MODE.load(Relaxed) != 0 {
+        detail(format_args!(
+            "GLENDA:DRAIN_ADMISSION cpu={} grant={id} allowed={admitted}",
+            g.cpu
+        ));
         detail(format_args!(
             "GLENDA:DRAIN_FRAME cpu={} tid={} grant={} trap={kind} pc={pc:#x} due={due} end={end} sealed={}",
             g.cpu,
@@ -278,6 +284,13 @@ fn seal(i: usize, d: &Domain, page: &Record) -> Check {
     COMMAND.store(DRAIN, SeqCst);
     let active = l.executing.load(SeqCst);
     let waiting = l.ready.load(Acquire);
+    // POLICY holds collection until all live slots have been redirected.
+    // Start interrupt delivery now, before the scan can delay a busy peer.
+    let sent = active != 0 || l.sleeping.load(SeqCst);
+    let request = machine::ticks();
+    if sent {
+        smp::kick(i)?;
+    }
     let mut count = 0;
     for (slot, live) in LIVE.iter().enumerate().skip(1) {
         let id = live.load(Acquire);
@@ -285,11 +298,6 @@ fn seal(i: usize, d: &Domain, page: &Record) -> Check {
             RESELECT[slot].store(id, SeqCst);
             count += 1;
         }
-    }
-    let sent = l.executing.load(SeqCst) != 0 || l.sleeping.load(SeqCst);
-    let request = machine::ticks();
-    if sent {
-        smp::kick(i)?;
     }
     if mode != 0 {
         detail(format_args!(

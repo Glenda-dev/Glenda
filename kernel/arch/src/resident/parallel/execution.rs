@@ -166,7 +166,8 @@ pub(super) fn execute(
     // change must either see this worker or be observed before entry.
     cycle::observe(grant, due);
     lane.executing.store(grant.decision, SeqCst);
-    if begin < due && RESELECT[grant.slot].load(SeqCst) != grant.decision {
+    let admitted = cycle::enabled(cpu);
+    if admitted && begin < due && RESELECT[grant.slot].load(SeqCst) != grant.decision {
         machine::arm_timer(due)?;
         #[cfg(target_arch = "aarch64")]
         // SAFETY: Executable lines were cleaned to PoU by the authoring
@@ -206,6 +207,7 @@ pub(super) fn execute(
             }
             if !matches!(trap, Trap::Syscall)
                 || blocked(grant.root, SEALED.load(Acquire))
+                || !cycle::enabled(cpu)
                 || RESELECT[grant.slot].load(Acquire) == grant.decision
                 || end >= due
                 || !job.local.as_ref().is_some_and(|op| {
@@ -235,7 +237,7 @@ pub(super) fn execute(
             fail("resident service root not restored")
         }
     }
-    cycle::returned(grant, last_end, due);
+    cycle::returned(grant, last_end, due, admitted);
     lane.executing.store(0, Release);
     lane.reading.store(0, SeqCst);
     let retired = machine::ticks();

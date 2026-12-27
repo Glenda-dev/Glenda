@@ -7,7 +7,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from cycle_race import check, witness  # noqa: E402
+from cycle_witness import check, witness  # noqa: E402
 
 
 def exercise(out, cpu):
@@ -20,7 +20,12 @@ def exercise(out, cpu):
     skip = next(s for s in source.splitlines() if " trap=skipped " in s)
     first = re.search(r"first=(\d+)", request)[1]
     grant = re.search(r"grant=(\d+)", ipi)[1]
+    authorized = next(s for s in source.splitlines() if " allowed=1" in s)
+    refused = next(s for s in source.splitlines() if " allowed=0" in s)
     changes = [
+        (authorized, "allowed=1", "allowed=0"),
+        (refused, "allowed=0", "allowed=1"),
+        (refused, r"grant=\d+", f"grant={grant}"),
         (request, r"second=\d+", f"second={first}"),
         (request, r"sent=1", "sent=0"),
         (request, r"tid=\d+", "tid=0"),
