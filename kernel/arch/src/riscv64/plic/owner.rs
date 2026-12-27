@@ -14,6 +14,9 @@ use core::{
 use glenda_core::boot::{BOOTSTRAP, BootInfo, IMAGE, MMIO};
 use spin::Once;
 
+#[path = "runtime.rs"]
+pub(crate) mod runtime;
+
 const IDLE: usize = 0;
 const READY: usize = 1;
 const RUNNING: usize = 2;
@@ -45,6 +48,15 @@ fn build(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Plan> {
             }
         }
     }
+    create(boot, tables, target, false)
+}
+
+fn create(
+    boot: &BootInfo<'_>,
+    tables: &mut Tables,
+    target: Option<usize>,
+    runtime: bool,
+) -> Result<Plan> {
     let cpu = boot
         .cpus()
         .find(|cpu| {
@@ -85,14 +97,16 @@ fn build(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Plan> {
         {
             tables.map(root, r.va, r.pa, r.bytes, r.flags, r.attr)?;
         }
-        tables.map(
-            root,
-            stack.start,
-            grant.pa + (stack.start - grant.va),
-            stack.end - stack.start,
-            3,
-            0,
-        )?;
+        if !runtime {
+            tables.map(
+                root,
+                stack.start,
+                grant.pa + (stack.start - grant.va),
+                stack.end - stack.start,
+                3,
+                0,
+            )?;
+        }
         for r in [p.priority, p.enable, p.context, disk.regions[0]] {
             let addr = r.va & !(PAGE - 1);
             let frame = r.pa & !(PAGE - 1);

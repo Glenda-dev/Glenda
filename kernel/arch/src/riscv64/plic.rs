@@ -287,17 +287,22 @@ impl Route {
             .map_err(|_| "PLIC progress")?;
         self.space.finish_reply(OWNER, t).map_err(|_| "PLIC Finish")
     }
-    pub(crate) fn retire(mut self) -> Result<()> {
+    pub(crate) fn retire(self) -> Result<()> {
+        self.drain(true)
+    }
+    fn drain(mut self, report: bool) -> Result<()> {
         if self.cut(0x423)? != Reply(0, self.seq, 0)
             || self.cut(0x425)? != Reply(0, 0, 0)
             || self.line.route.is_some()
         {
             return Err("PLIC unconfirmed hardware drain");
         }
-        crate::platform::detail(format_args!(
-            "GLENDA:PLIC_RETIRED irq={} seq={} mask=drained unbind=restored",
-            self.line.irq, self.seq
-        ));
+        if report {
+            crate::platform::detail(format_args!(
+                "GLENDA:PLIC_RETIRED irq={} seq={} mask=drained unbind=restored",
+                self.line.irq, self.seq
+            ));
+        }
         Ok(())
     }
     pub(crate) fn receive(&mut self, _hz: u64) -> Result<bool> {

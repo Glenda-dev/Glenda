@@ -418,6 +418,8 @@ pub fn run(
     }
     #[cfg(target_arch = "riscv64")]
     let _irq_cleanup = machine::plic::owner::prepare(boot, &mut tables);
+    #[cfg(target_arch = "riscv64")]
+    let _runtime = machine::plic::owner::runtime::prepare(boot, &mut tables)?;
     let host = publish(
         tables,
         layout,
@@ -497,6 +499,8 @@ pub fn run(
     })();
     #[cfg(target_arch = "riscv64")]
     machine::plic::owner::discard();
+    #[cfg(target_arch = "riscv64")]
+    machine::plic::owner::runtime::close();
     // Attempt independent shutdown steps even if another device is stuck.
     // A rejected drain keeps the arena pinned and management charged.
     let timer = if persona && outcome.is_err() {
@@ -550,6 +554,10 @@ impl Host {
         // The internal preload tag is never a valid storage request length.
         if size > LIMIT {
             return -22;
+        }
+        #[cfg(target_arch = "riscv64")]
+        if (4..=6).contains(&op) && machine::plic::owner::runtime::enabled() {
+            return machine::plic::owner::runtime::request(op, off, size);
         }
         self.block_call(op, off, size)
     }
@@ -705,6 +713,10 @@ impl Host {
     }
 
     fn session(&self, epoch: u64, persona: &mut bool) -> Result<(), &'static str> {
+        #[cfg(not(target_arch = "riscv64"))]
+        if options().text.split_ascii_whitespace().any(|w| w.starts_with("glenda.blk.runtime=")) {
+            return Err("runtime IRQ unavailable");
+        }
         let mut choice = None;
         let mut interrupt = false;
         for word in options().text.split_ascii_whitespace() {
@@ -1467,4 +1479,13 @@ pub(crate) fn irq_preload(
     host.preload(requested, |off| {
         reader.read(requested, |tag| host.block_call(4, off, tag))
     })
+}
+
+#[cfg(target_arch = "riscv64")]
+pub(crate) fn irq_transfer(op: u64, off: u64, tag: u64) -> i64 {
+    let Some(host) = HOST.get() else { return -19 };
+    if host.owner.load(Relaxed) != 5 || host.active.load(Relaxed) & (1 << 5) == 0 {
+        return -13;
+    }
+    host.block_call(op, off | 1, tag)
 }

@@ -15,8 +15,8 @@ pub(crate) struct Reader {
     resident: u64,
     route: Route,
     hz: u64,
-    vectors: u64,
-    sleeps: u64,
+    pub(super) vectors: u64,
+    pub(super) sleeps: u64,
     batches: u64,
 }
 
@@ -25,6 +25,17 @@ pub(crate) fn run(
     index: usize,
     hart: u64,
     hz: u64,
+    work: impl FnOnce(&mut Reader) -> Result<()>,
+) -> Result<()> {
+    with_route(supervisor, index, hart, hz, true, work)
+}
+
+pub(super) fn with_route(
+    supervisor: u64,
+    index: usize,
+    hart: u64,
+    hz: u64,
+    report: bool,
     work: impl FnOnce(&mut Reader) -> Result<()>,
 ) -> Result<()> {
     let resident = machine::root();
@@ -53,7 +64,7 @@ pub(crate) fn run(
     let seq = reader.route.seq;
     // If claim/drain cannot be proven, keep the arena and the generation
     // pinned. There must never be a return to the ordinary release path.
-    if reader.route.retire().is_err() {
+    if reader.route.drain(report).is_err() {
         crate::platform::fail("root PLIC retirement");
     }
     machine::activate(resident, 0);
@@ -61,10 +72,12 @@ pub(crate) fn run(
     if reader.vectors < reader.batches || seq < reader.vectors {
         return Err("missing root interrupts");
     }
-    crate::platform::detail(format_args!(
-        "GLENDA:ROOT_IRQ hart={hart} irq={irq} batches={} vectors={} seq={seq} waits={} retired=1",
-        reader.batches, reader.vectors, reader.sleeps
-    ));
+    if report {
+        crate::platform::detail(format_args!(
+            "GLENDA:ROOT_IRQ hart={hart} irq={irq} batches={} vectors={} seq={seq} waits={} retired=1",
+            reader.batches, reader.vectors, reader.sleeps
+        ));
+    }
     Ok(())
 }
 
@@ -108,6 +121,25 @@ impl Reader {
         self.batches += 1;
         machine::activate(self.supervisor, 0);
         let result = self.collect(deadline, || call(COLLECT | width));
+        machine::activate(self.resident, 0);
+        result
+    }
+
+    pub(super) fn transfer(&mut self, key: u64, mut call: impl FnMut(u64) -> i64) -> Result<i64> {
+        let deadline = machine::ticks()
+            .checked_add(self.hz.checked_mul(15).ok_or("IO clock")?)
+            .ok_or("IO deadline")?;
+        let first = call(0x5342_0000_0000_0000 | key);
+        if first != IN_PROGRESS {
+            return if first < 0 {
+                Ok(first)
+            } else {
+                Err("unconfirmed IO submit")
+            };
+        }
+        self.batches += 1;
+        machine::activate(self.supervisor, 0);
+        let result = self.collect(deadline, || call(0x4342_0000_0000_0000 | key));
         machine::activate(self.resident, 0);
         result
     }
