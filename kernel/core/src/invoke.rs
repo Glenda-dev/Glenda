@@ -423,6 +423,8 @@ impl BootInfo<'_> {
             }
             0x410..=0x417 => SCHED,
             0x420..=0x426 => crate::irq::IRQ,
+            0x430..=0x436 => crate::dma::DOMAIN,
+            0x314 => MAP,
             // The boot dispatcher has no live domain-3 object owner. Check
             // primary rights before returning UNSUPPORTED for VM calls.
             _ => match crate::hypervisor::required_rights(op) {

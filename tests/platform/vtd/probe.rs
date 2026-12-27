@@ -2,6 +2,8 @@
 //! not a kind-5 capability provider. No untrusted module executes.
 use crate::{machine::ticks, platform::log};
 use core::arch::x86_64::{__cpuid, _mm_clflush, _mm_mfence};
+#[path = "bridge.rs"]
+mod bridge;
 use glenda_core::boot::{BootInfo, IMAGE, MMIO};
 type Result<T> = core::result::Result<T, &'static str>;
 const REG: u64 = 0xffff_ffff_f110_0000;
@@ -259,6 +261,9 @@ impl Host {
                 && reason == u64::from(expected),
             "unexpected fault record",
         )?;
+        Ok(())
+    }
+    fn acknowledge(&self) -> Result<()> {
         write(self.fault + 12, 1u32 << 31);
         require(
             read::<u32>(REG + 0x34) == 0 && read::<u64>(self.fault + 8) & PRESENT == 0,
@@ -289,23 +294,18 @@ impl Host {
         }
         self.enable()?;
         self.transfer(0, true, 2)?;
+        self.acknowledge()?;
+        let mut owner = bridge::Owner::new(self)?;
         for (round, dest) in [(1, 9), (2, 10)] {
             let seed = 0x8976543210000000 + round;
             self.pattern(8, seed, false)?;
-            self.attach(8, 1)?;
-            self.transfer(0, true, 5)?;
-            self.transfer(1, true, 5)?;
-            // This adjacent IOVA has no leaf in the live context.
-            self.transfer(1, false, 6)?;
-            self.transfer(0, false, 0)?;
-            self.detach()?;
+            owner.session(8)?;
             self.pattern(8, seed, true)?;
-            self.attach(dest, 3)?;
-            self.transfer(0, true, 0)?;
-            self.detach()?;
+            owner.session(dest)?;
             self.pattern(dest, seed, true)?;
             self.pattern(dest, dest, false)?;
             self.transfer(0, true, 2)?;
+            self.acknowledge()?;
             for i in [5, 6, 7, 9, 10] {
                 self.pattern(i, i, true)?;
             }
@@ -313,6 +313,7 @@ impl Host {
                 "VTD round={round} bytes={COUNT} page={dest} guard=clean detached=1"
             ));
         }
+        owner.finish()?;
         self.pci(0x400)?;
         require(
             read::<u32>(REG + 28) & TE != 0

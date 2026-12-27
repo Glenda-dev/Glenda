@@ -5,7 +5,10 @@ function and one legacy [VT-d register model](https://github.com/qemu/qemu/blob/
 The runner builds a disposable copy of the AMD64 base loader and kernel,
 using the existing read-only boot disk and no data disk, host device, or
 network interface. Nothing is installed in a production image. The test
-ends before the first user task. It issues **no kind-5 grant**.
+ends before the first user task. A private, temporary CSpace contains the
+test authority for EDU. No kind-5 grant is published to the boot directory
+or passed to any runtime task. The CPU performing this test acquires no
+runtime privilege.
 
 Use the normal offline build tools, OVMF, QEMU with EDU and Intel IOMMU,
 and a new report path. The recorded fixture uses QEMU 11.2.0. Earlier
@@ -36,6 +39,18 @@ is returned to the allocator. The driver polls for idle, disables bus
 mastering, withdraws the context and waits for global context invalidation
 and IOTLB read/write drain before CPU reuse. On failure the VM terminates
 without releasing the pinned allocation.
+
+The [test adapter](bridge.rs) implements the same safe core `dma::Hardware`
+interface used by `dma::Group`. Each payload crosses two independently
+bound sessions, one in each direction. The test calls 0430 to attach, 0314
+to synchronize, 0431 to start, 0432 to stop, 0314 to reclaim CPU access,
+and 0433 to detach. For both asynchronous calls, Finish must fail with
+AGAIN before the hardware poll and deliver success after completion.
+The three faults inside each read-only session go through the bounded
+fault queue. The test checks notification delivery, every field of the
+80-byte 0435 response and 0436 termination before acknowledging the hardware
+record. The default-deny checks run outside a binding and consume no
+unrelated fault records. Neither reset nor fault retry is advertised.
 
 [Recorded results](report.json) include two PCI slots, two rounds per slot
 and nine acknowledged fault records per slot. The first and post-detach

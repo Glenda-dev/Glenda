@@ -1,67 +1,70 @@
 {
   "inputs": {
     "qemu": "QEMU emulator version 11.2.0",
-    "image": "7bd1bd52096cf341ac2b64b27e17b1d5b33df001c0bebadccf987022818351c5",
+    "image": "eef8da868ad61a53e3bb70bf6354762d58389332a6927fa4ab742df27ff4fbaa",
     "profile": "q35-tcg-edu",
     "sources": {
       "dmar.rs": "cd58bdc850ea2393b285b9d77ca5b61ef92848adb10172cd8ca431471c6986d8",
-      "probe.rs": "3908f7f48bece9f15b9bcff07d455c0fe22d3bd44876aa19a11ea178711f76b0",
-      "inject.py": "a21dc65a036e2c7511bce527ad7681d5db6a0ffa629c5fe1e81499919ace486d"
+      "probe.rs": "2a0d1f489297509920dc8eccaaf9b7e41d330fee1669640f01cca7c8848bd81f",
+      "bridge.rs": "6bca18f4f5d200d1e69328f5eb2031859105bf1889f384dad44adfa782376294",
+      "inject.py": "1f541422343701a6117e1c56c66303356fdfa664edc2953667f7fb6a4fc679e5"
     }
   },
   "runs": {
     "slot7": {
-      "sha256": "34ca3cd3caae343d261934f3ae346f556d8e65166e2ab811d1089f787aa9f3e5",
+      "sha256": "4bcb7ec6448e6cc5419bcdcf239440c11c69a37593c07317e9c76ce9b568200e",
       "records": [
-        "VTD discovery sid=56 base=0xfed90000 cap=0x80d2008c22260206 ecap=0xf42 aw=39 mask=32 iova=0x7d5ad000",
+        "VTD discovery sid=56 base=0xfed90000 cap=0x80d2008c22260206 ecap=0xf42 aw=39 mask=32 iova=0x7d69c000",
         "VTD enabled context=absent bme=0",
-        "VTD fault sid=56 iova=0x7d5ad000 read=0 reason=2 status=0x2",
-        "VTD fault sid=56 iova=0x7d5ad000 read=0 reason=5 status=0x2",
-        "VTD fault sid=56 iova=0x7d5ae000 read=0 reason=5 status=0x2",
-        "VTD fault sid=56 iova=0x7d5ae000 read=1 reason=6 status=0x2",
-        "VTD fault sid=56 iova=0x7d5ad000 read=0 reason=2 status=0x2",
+        "VTD fault sid=56 iova=0x7d69c000 read=0 reason=2 status=0x2",
+        "VTD fault sid=56 iova=0x7d69c000 read=0 reason=5 status=0x2",
+        "VTD fault sid=56 iova=0x7d69d000 read=0 reason=5 status=0x2",
+        "VTD fault sid=56 iova=0x7d69d000 read=1 reason=6 status=0x2",
+        "VTD fault sid=56 iova=0x7d69c000 read=0 reason=2 status=0x2",
         "VTD round=1 bytes=256 page=9 guard=clean detached=1",
-        "VTD fault sid=56 iova=0x7d5ad000 read=0 reason=5 status=0x2",
-        "VTD fault sid=56 iova=0x7d5ae000 read=0 reason=5 status=0x2",
-        "VTD fault sid=56 iova=0x7d5ae000 read=1 reason=6 status=0x2",
-        "VTD fault sid=56 iova=0x7d5ad000 read=0 reason=2 status=0x2",
+        "VTD fault sid=56 iova=0x7d69c000 read=0 reason=5 status=0x2",
+        "VTD fault sid=56 iova=0x7d69d000 read=0 reason=5 status=0x2",
+        "VTD fault sid=56 iova=0x7d69d000 read=1 reason=6 status=0x2",
+        "VTD fault sid=56 iova=0x7d69c000 read=0 reason=2 status=0x2",
         "VTD round=2 bytes=256 page=10 guard=clean detached=1",
+        "VTD core sessions=4 sync=8 tickets=8 resolved=6",
         "VTD PASS sid=56 rounds=2 faults=9 bme=0 te=1 kind5=0"
       ]
     },
     "slot13": {
-      "sha256": "0fb0211b7a4c5d4097151d9776ae0fcf60dc9553c7050499e4b1b63a919c937b",
+      "sha256": "bfdd0b6ee9094a4f174d342a7df788eb1312bcbd986b5d3bae969befd8fe2f0a",
       "records": [
-        "VTD discovery sid=104 base=0xfed90000 cap=0x80d2008c22260206 ecap=0xf42 aw=39 mask=32 iova=0x7d5ad000",
+        "VTD discovery sid=104 base=0xfed90000 cap=0x80d2008c22260206 ecap=0xf42 aw=39 mask=32 iova=0x7d69c000",
         "VTD enabled context=absent bme=0",
-        "VTD fault sid=104 iova=0x7d5ad000 read=0 reason=2 status=0x2",
-        "VTD fault sid=104 iova=0x7d5ad000 read=0 reason=5 status=0x2",
-        "VTD fault sid=104 iova=0x7d5ae000 read=0 reason=5 status=0x2",
-        "VTD fault sid=104 iova=0x7d5ae000 read=1 reason=6 status=0x2",
-        "VTD fault sid=104 iova=0x7d5ad000 read=0 reason=2 status=0x2",
+        "VTD fault sid=104 iova=0x7d69c000 read=0 reason=2 status=0x2",
+        "VTD fault sid=104 iova=0x7d69c000 read=0 reason=5 status=0x2",
+        "VTD fault sid=104 iova=0x7d69d000 read=0 reason=5 status=0x2",
+        "VTD fault sid=104 iova=0x7d69d000 read=1 reason=6 status=0x2",
+        "VTD fault sid=104 iova=0x7d69c000 read=0 reason=2 status=0x2",
         "VTD round=1 bytes=256 page=9 guard=clean detached=1",
-        "VTD fault sid=104 iova=0x7d5ad000 read=0 reason=5 status=0x2",
-        "VTD fault sid=104 iova=0x7d5ae000 read=0 reason=5 status=0x2",
-        "VTD fault sid=104 iova=0x7d5ae000 read=1 reason=6 status=0x2",
-        "VTD fault sid=104 iova=0x7d5ad000 read=0 reason=2 status=0x2",
+        "VTD fault sid=104 iova=0x7d69c000 read=0 reason=5 status=0x2",
+        "VTD fault sid=104 iova=0x7d69d000 read=0 reason=5 status=0x2",
+        "VTD fault sid=104 iova=0x7d69d000 read=1 reason=6 status=0x2",
+        "VTD fault sid=104 iova=0x7d69c000 read=0 reason=2 status=0x2",
         "VTD round=2 bytes=256 page=10 guard=clean detached=1",
+        "VTD core sessions=4 sync=8 tickets=8 resolved=6",
         "VTD PASS sid=104 rounds=2 faults=9 bme=0 te=1 kind5=0"
       ]
     },
     "no-device": {
-      "sha256": "6aa3226a6eff6c661c3227bb4a551a15b705b2f241d06516fc94ec3c4d11766a",
+      "sha256": "86bc986d5b8735ebecbace800f156420c6860dd2130cdff3f8354afc9414bbfd",
       "records": [
         "VTD unsupported"
       ]
     },
     "no-dmar": {
-      "sha256": "39d6cae6ede54fb546b094e7496a04815badb8273804d0f80aeef7319f0f49d9",
+      "sha256": "f9116f50a4b40b05e7f6cf22dc828acdbcb5c34a879a065ec420afc377ec9670",
       "records": [
         "VTD unsupported"
       ]
     },
     "width48": {
-      "sha256": "6f12b2202d1b367dcb5344f1526689d5139ffef745a3aa2dceb29d0c706f93b4",
+      "sha256": "2c12e7599a3240959afb3fc1fa23643d865614e71d1f7ebe2cc23ca3784be66e",
       "records": [
         "VTD unsupported"
       ]

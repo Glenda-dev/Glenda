@@ -54,6 +54,7 @@ def parse(case, text):
     for gen in (1, 2):
         expected += [fault(0, 0, 5), fault(4096, 0, 5), fault(4096, 1, 6), fault(0, 0, 2),
                      f'VTD round={gen} bytes=256 page={8 + gen} guard=clean detached=1']
+    expected.append('VTD core sessions=4 sync=8 tickets=8 resolved=6')
     expected.append(f'VTD PASS sid={sid} rounds=2 faults=9 bme=0 te=1 kind5=0')
     check(records == expected, f'{case} fault sequence or final state')
     return records
@@ -119,7 +120,7 @@ def exercise(report, glenda):
         inputs = {'qemu': sp.check_output(qemu_command('x86_64') + ['--version'],
                                           text=True).splitlines()[0],
                   'image': digest(disk), 'profile': 'q35-tcg-edu',
-                  'sources': {name: digest(HERE/name) for name in ('dmar.rs', 'probe.rs', 'inject.py')}}
+                  'sources': {name: digest(HERE/name) for name in ('dmar.rs', 'probe.rs', 'bridge.rs', 'inject.py')}}
         (report/'inputs.json').write_text(json.dumps(inputs, indent=2)+'\n')
         for case in CASES:
             launch(case, disk, src, report/(case+'.log'))
@@ -129,7 +130,7 @@ def replay(report):
     inputs = json.loads((report/'inputs.json').read_text())
     check(inputs['profile'] == 'q35-tcg-edu' and re.fullmatch('[0-9a-f]{64}', inputs['image'])
           and inputs['qemu'].startswith('QEMU emulator version ')
-          and inputs['sources'] == {name: digest(HERE/name) for name in ('dmar.rs', 'probe.rs', 'inject.py')},
+          and inputs['sources'] == {name: digest(HERE/name) for name in ('dmar.rs', 'probe.rs', 'bridge.rs', 'inject.py')},
           'input provenance')
     runs = {}
     for case in CASES:

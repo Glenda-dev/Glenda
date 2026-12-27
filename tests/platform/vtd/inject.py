@@ -14,6 +14,7 @@ def inject(src):
         file.write_text(text.replace(old, new))
 
     shutil.copyfile(here / 'dmar.rs', loader / 'dmar.rs')
+    shutil.copyfile(here / 'bridge.rs', kernel / 'bridge.rs')
     shutil.copyfile(here / 'probe.rs', kernel / 'vtd.rs')
     replace(loader / 'lib.rs', 'pub mod acpi;', 'pub mod acpi; pub mod dmar;')
     replace(loader / 'amd64.rs', 'fn resource(', 'pub(crate) fn resource(')

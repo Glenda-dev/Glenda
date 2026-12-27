@@ -29,6 +29,9 @@ def negative(report):
         'missing-detach': text.replace('detached=1', 'detached=0'),
         'bad-canary': text.replace('guard=clean', 'guard=dirty'),
         'boot-failure': text + 'GLENDA:FAIL\n',
+        'missing-ticket': text.replace('tickets=8', 'tickets=7'),
+        'missing-sync': text.replace('sync=8', 'sync=7'),
+        'leaked-fault': text.replace('resolved=6', 'resolved=5'),
         'missing-end': text.replace(lines[-1], ''),
     }
     for name, altered in failures.items():
