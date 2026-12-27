@@ -120,6 +120,10 @@ impl hypervisor::Monitor for Provider<'_> {
         if self.khi { Ok(()) } else { pins::drain(root) }
     }
     fn retired(&mut self, r: &hypervisor::Report) {
+        if self.khi {
+            log(format_args!("GLENDA:KHI SPI64 kind={} changes={} bells={} wakes={}",
+                if self.links { 2 } else { 0 },r.lines,r.bells,r.bell_wakes));
+        }
         if self.links {
             log(format_args!("GLENDA:LINKS root={} traps={} exits={} bells={} wakes={} lines={} retired={} stale={}",
                 r.root,r.entries,r.entries-r.bells,r.bells,r.bell_wakes,r.lines,r.retired_links,r.stale_links));

@@ -1,0 +1,74 @@
+{
+  "source": "xnu-12377.121.6 ac9718fb1af618d5ce8678d0dc6e8a58f252216f",
+  "images": {
+    "xnu": {
+      "workload": "XNU Mach scheduler port",
+      "slow_records": 64,
+      "remap": true,
+      "idle_test": true,
+      "common_rx": true,
+      "late": true,
+      "rebind": true,
+      "preempt": true,
+      "producers": true,
+      "disorder": true,
+      "exports": true,
+      "ring_wrap": true,
+      "linked_hook_objects": 2,
+      "backend": "hardware",
+      "entry": "0x40000000",
+      "rx_bytes": 131072,
+      "flat_bytes": 148068,
+      "flat_sha256": "c37841f920ae2feaa1b1386628e84eb14b4e4e99b34dc95d2cc6c0e489302ac8",
+      "khp_bytes": 152164,
+      "khp_sha256": "bf5c2bdecc8e3b92d31abac03f6eaacee2127196e9de86da54a485104b0920b1"
+    },
+    "hosted": {
+      "workload": "XNU Mach scheduler port",
+      "slow_records": 64,
+      "remap": true,
+      "idle_test": true,
+      "common_rx": true,
+      "late": true,
+      "rebind": true,
+      "preempt": true,
+      "producers": true,
+      "disorder": true,
+      "exports": true,
+      "ring_wrap": true,
+      "linked_hook_objects": 2,
+      "backend": "hosted",
+      "entry": "0xfffffffec0000000",
+      "rx_bytes": 131072,
+      "flat_bytes": 143972,
+      "flat_sha256": "e68d07eedaf4c28c988e4f43ec0a73cff59be05ba06412000097b3d961516b4c",
+      "khp_bytes": 148068,
+      "khp_sha256": "8b5f82044e5788bc21365a100f0a1068105305a3a02fedbd9d5b9625dd9fa80f"
+    }
+  },
+  "control": {
+    "khb_sha256": "4df4c0fe15798d25a761ed2d14c126dffa4d110c8c554d5c8bb394ddd70579b9",
+    "selected": 223,
+    "seq": 65758,
+    "index": 222
+  },
+  "placement": "kernel",
+  "kernels": [
+    "a6d86212eb1985befe1d1ccc5e078f4538bf6904165a1045ebda1471f330dab3",
+    "a6d86212eb1985befe1d1ccc5e078f4538bf6904165a1045ebda1471f330dab3"
+  ],
+  "boots": [
+    {
+      "kind": 0,
+      "changes": 6,
+      "vm_log": "79884bbfe4d27d873a7d432b70351f2ddeea5b14d61dd66e38476e71c95ffb55",
+      "hosted_log": "aaf595d72e2f22d575d478c16421d3b63c2d9cefb7b197e7496eb85dc91d0dd9"
+    },
+    {
+      "kind": 2,
+      "changes": 6,
+      "vm_log": "149befd21a66aca87bd36628758c218fb8964fb87c412b7c06ffe6a3a2783949",
+      "hosted_log": "efcdd6f3d3471d045b6e7d3b974ba1d9aaaa5415575e3ff6b7031ebd8a4abc99"
+    }
+  ]
+}

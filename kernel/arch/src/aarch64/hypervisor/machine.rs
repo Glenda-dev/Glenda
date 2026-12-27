@@ -317,11 +317,16 @@ pub(super) fn boot(
             w[13] = owner.vm.virtual_count(now);
             call(owner, monitor, &mut w)?;
             if w[2] != levels {
+                if cfg.arg1 != 0 && w[2] & !8 != 0 {
+                    return Err("KHI unexpected device line");
+                }
+                let changed = levels ^ w[2];
                 levels = w[2];
                 if links {
                     report.lines += core_result(owner.set_levels(levels))?;
                 } else {
                     gic::lines(&mut owner.vm, levels)?;
+                    report.lines += u64::from(changed.count_ones());
                 }
             }
             poll = now.wrapping_add(quantum);
@@ -511,6 +516,9 @@ pub(super) fn boot(
                     report.lines += owner.set_levels(0).map_err(|_| "VM1 lower device lines")?;
                     (report.retired_links, report.stale_links) =
                         owner.retire_links().map_err(|_| "VM1 unlink provider")?;
+                } else if cfg.arg1 != 0 && levels != 0 {
+                    gic::lines(&mut owner.vm, 0)?;
+                    report.lines += 1;
                 }
                 // SAFETY: read the final receipt before table retirement.
                 (report.demand_creates, report.demand_joins) = unsafe { cfg.demand_counts() };
