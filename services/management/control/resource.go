@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"crypto/sha256"
 	"slices"
+	"sort"
 )
 
 // HintNodes selects up to two candidates from the caller's allowed partition
@@ -138,9 +139,36 @@ func OpenResource(l Local, obj Ref, ownerGen uint64, io ResourceIO) (*Resource, 
 	if j.v.Generation != ownerGen {
 		return nil, ErrDenied
 	}
+	// Legacy journals kept insertion order. No registration or receipt
+	// refers to a slice index, so normalize once on open without a write.
+	slices.SortFunc(j.v.Branches, func(a, b branchRecord) int { return branchOrder(a.ID, b.ID) })
+	for i, branch := range j.v.Branches {
+		if !branch.ID.Valid() || i > 0 && j.v.Branches[i-1].ID == branch.ID {
+			return nil, ErrDisk
+		}
+	}
 	return &Resource{j, io}, nil
 }
-func (v branchSet) lookup(id ID) *branchRecord {
+
+func branchOrder(a, b ID) int {
+	return cmp.Or(cmp.Compare(a.Issuer, b.Issuer), cmp.Compare(a.Serial, b.Serial))
+}
+
+func (v *branchSet) position(id ID) (int, bool) {
+	return sort.Find(len(v.Branches), func(i int) int {
+		return branchOrder(id, v.Branches[i].ID)
+	})
+}
+
+func (v *branchSet) lookup(id ID) *branchRecord {
+	// Contiguous scans win on small local tables. Large tables must not
+	// walk unrelated bindings on every access or ancestor lookup.
+	if len(v.Branches) > 128 {
+		if i, ok := v.position(id); ok {
+			return &v.Branches[i]
+		}
+		return nil
+	}
 	for i := range v.Branches {
 		if v.Branches[i].ID == id {
 			return &v.Branches[i]
@@ -161,9 +189,10 @@ func (v branchSet) status(id ID, self Peer) State {
 	x := v.lookup(id)
 	s := State{Prepared, Clear, x.Generation, self, 0}
 	if !x.Closed {
-		for _, l := range x.Links {
-			if l.Enabled {
+		for i := range x.Links {
+			if x.Links[i].Enabled {
 				s.Phase = Active
+				break
 			}
 		}
 		return s
@@ -193,14 +222,14 @@ func (v branchSet) status(id ID, self Peer) State {
 func (e Evidence) path() Path { return Path{e.Holder, e.Range, e.Offset, e.Bytes, e.AccessGen, e.Path} }
 
 func (r *Resource) CanUse(branch ID, gen uint64, point Peer, method uint32) bool {
-	v := r.j.v
-	x := v.lookup(branch)
+	x := r.j.v.lookup(branch)
 	if r.j.failed || x == nil || x.Closed || x.Generation != gen {
 		return false
 	}
-	for _, l := range x.Links {
-		q := l.Registration
-		if l.Enabled && q.Point == point && slices.Contains(q.Bind.Methods, method) && r.io.Bound(q) {
+	for i := range x.Links {
+		l := &x.Links[i]
+		q := &l.Registration
+		if l.Enabled && q.Point == point && slices.Contains(q.Bind.Methods, method) && r.io.Bound(*q) {
 			return true
 		}
 	}
@@ -223,6 +252,18 @@ func branchID(q Request) ID {
 		return q.Branch
 	}
 }
+
+// Both registrations have passed the CONTROL decoder. Compare the fields
+// encoded by method 3 directly, including the method ceiling. Other arms
+// of the request union carry no identity for a branch registration.
+func sameRegistration(a, b *Request) bool {
+	x, y := &a.Bind, &b.Bind
+	return a.Method == 3 && b.Method == 3 && a.Op == b.Op && a.Object == b.Object && a.Expected == b.Expected &&
+		a.Parent == b.Parent && a.ParentGen == b.ParentGen && a.Receiver == b.Receiver && a.Point == b.Point &&
+		x.Actor == y.Actor && x.Partition == y.Partition && x.Branch == y.Branch && x.BranchGen == y.BranchGen &&
+		x.Object == y.Object && x.OwnerGen == y.OwnerGen && x.Protocol == y.Protocol && slices.Equal(x.Methods, y.Methods)
+}
+
 func (r *Resource) apply(peer Peer, q Request) (State, error) {
 	j := r.j
 	if err := j.check(peer, q); err != nil {
@@ -232,13 +273,13 @@ func (r *Resource) apply(peer Peer, q Request) (State, error) {
 	if q.Expected != v.Generation && (q.Method != 7 || q.Expected != 0) {
 		return State{}, ErrDenied
 	}
-	v.Branches = slices.Clone(v.Branches)
 	id := branchID(q)
 	if q.Method == 7 || q.Method == 8 {
 		if q.Family != Branch {
 			return State{}, ErrDenied
 		}
-		for _, a := range v.History {
+		for i := range v.History {
+			a := &v.History[i]
 			if a.Request.Op == q.Op && a.Peer == peer {
 				id = branchID(a.Request)
 				break
@@ -248,13 +289,14 @@ func (r *Resource) apply(peer Peer, q Request) (State, error) {
 	if !id.Valid() {
 		return State{}, ErrDenied
 	}
-	x := v.lookup(id)
-	for _, a := range v.History {
-		prev := a.Request
+	index, exists := v.position(id)
+	for i := range v.History {
+		a := &v.History[i]
+		prev := &a.Request
 		if prev.Op != q.Op {
 			continue
 		}
-		if branchID(prev) != id {
+		if branchID(*prev) != id {
 			return State{}, ErrDenied
 		}
 		if prev.Method != q.Method {
@@ -266,16 +308,27 @@ func (r *Resource) apply(peer Peer, q Request) (State, error) {
 		if (q.Method == 3 || q.Method == 4) && prev.Point != q.Point {
 			continue
 		}
-		if peer != a.Peer || !same(prev, q) {
+		if peer != a.Peer || q.Method == 3 && !sameRegistration(prev, &q) ||
+			q.Method != 3 && !same(*prev, q) {
 			return State{}, ErrDenied
 		}
-		if x == nil || x.Closed && (q.Method == 3 || q.Method == 4) {
+		if !exists || v.Branches[index].Closed && (q.Method == 3 || q.Method == 4) {
 			return State{}, ErrDenied
 		}
 		return v.status(id, j.Self), nil
 	}
-	if q.Method != 3 && x == nil {
+	if q.Method != 3 && !exists {
 		return State{}, ErrDenied
+	}
+	if q.Method == 7 {
+		return v.status(id, j.Self), nil
+	}
+	// A local status lookup or repeated receipt never changes the journal.
+	// Only take a private branch copy once a command can actually mutate it.
+	var x *branchRecord
+	if exists {
+		v.Branches = slices.Clone(v.Branches)
+		x = &v.Branches[index]
 	}
 	switch q.Method {
 	case 3:
@@ -309,8 +362,12 @@ func (r *Resource) apply(peer Peer, q Request) (State, error) {
 			}
 		}
 		if x == nil {
-			v.Branches = append(v.Branches, branchRecord{ID: id, Parent: q.Parent, Generation: q.Bind.BranchGen, ParentGen: q.ParentGen})
-			x = v.lookup(id)
+			next := make([]branchRecord, len(v.Branches)+1)
+			copy(next, v.Branches[:index])
+			copy(next[index+1:], v.Branches[index:])
+			v.Branches = next
+			x = &next[index]
+			*x = branchRecord{ID: id, Parent: q.Parent, Generation: q.Bind.BranchGen, ParentGen: q.ParentGen}
 		} else {
 			if x.Closed || x.Parent != q.Parent || x.ParentGen != q.ParentGen || x.Generation != q.Bind.BranchGen {
 				return State{}, ErrDenied
@@ -400,8 +457,6 @@ func (r *Resource) apply(peer Peer, q Request) (State, error) {
 		if !slices.Contains(x.Evidence, evidence) {
 			x.Evidence = append(slices.Clone(x.Evidence), evidence)
 		}
-	case 7:
-		return v.status(id, j.Self), nil
 	default:
 		return State{}, ErrDenied
 	}
