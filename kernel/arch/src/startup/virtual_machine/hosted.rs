@@ -30,11 +30,26 @@ pub(super) struct Account {
     pub ticks: u64,
     pub permits: u64,
     pub checked: u64,
+    pub guard_irqs: u64,
+    pub guard_armed: bool,
+    pub guard_warmup: u64,
     pub samples: u64,
     pub neon: u64,
     pub relative_pc: u64,
     pub stack_depth: u64,
     pub invalid_samples: u64,
+}
+
+// The Mach adapter installs this pattern on its own first activation.
+// CPU0 has returned to the supervisor, the registered stack remains
+// mapped and pinned, and no other CPU can hold the execution permit.
+fn resident_guard(stack: u64) -> bool {
+    (0..256usize).step_by(8).all(|offset| {
+        let expected = u64::from_le_bytes(core::array::from_fn(|i| (offset + i) as u8 ^ 0xa5));
+        // SAFETY: registration requires an aligned 64 KiB private stack.
+        let actual = unsafe { ((stack as *const u8).add(offset) as *const u64).read_volatile() };
+        actual == expected
+    })
 }
 
 impl Account {
@@ -94,6 +109,16 @@ impl Account {
                 || (exit.irq == 0 && ctx.sp() != entry.sp)
             {
                 return Err("hosted return SP or TLS");
+            }
+            if self.guard_armed {
+                if !resident_guard(b.cfg.stack[0]) {
+                    return Err("hosted stack guard changed");
+                }
+                self.guard_irqs += u64::from(exit.irq != 0);
+            } else if self.checked == self.interrupts && exit.irq == 0 {
+                // Other approved KHP1 programs need not use this pattern.
+                self.guard_armed = resident_guard(b.cfg.stack[0]);
+                self.guard_warmup = self.interrupts;
             }
             self.checked += 1;
             if exit.irq == 0 {

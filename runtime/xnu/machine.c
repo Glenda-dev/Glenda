@@ -10,7 +10,7 @@
 #include "pmap.h"
 
 struct carrier_task {
-  struct task task;
+  task_t task;
   struct thread thread;
   struct thread_ro ro;
   arm_context_t context;
@@ -27,7 +27,7 @@ vm_map_t carrier_task_map(task_t task) {
   if (task == kernel_task)
     return kernel_map;
   for (unsigned i = 0; i < 2; ++i)
-    if (task == &carrier_tasks[i].task)
+    if (task == carrier_tasks[i].task)
       return carrier_vm_map(&spaces[i], tls_va, stack_va);
   __builtin_trap();
 }
@@ -78,8 +78,8 @@ static void resume_task(void *parameter, wait_result_t result) {
   volatile uint64_t *tls = resolve(th, th->machine.cthread_self);
   volatile uint64_t *frame = resolve(th, t->context.ss.ss_64.sp);
   if (!on_carrier_stack() || !tls || !frame || *frame != thread_tid(th) ||
-      th != &t->thread || get_threadtask(th) != &t->task ||
-      !task_is_active(&t->task) || !thread_is_active(th) ||
+      th != &t->thread || get_threadtask(th) != t->task ||
+      !task_is_active(t->task) || !thread_is_active(th) ||
       result != THREAD_AWAKENED || t->saved_tls != *tls ||
       th->kernel_stack != 0 || t->context.ss.ss_64.sp != stack_top - 16) {
     failure = 1;
@@ -98,7 +98,7 @@ static void resume_task(void *parameter, wait_result_t result) {
     uint64_t tid = thread_tid(th), saved = *tls;
     if (khi_busy(tid) != 0xc03141 || !on_carrier_stack() ||
         current_thread() != th || thread_tid(th) != tid || *frame != tid ||
-        get_threadtask(th) != &t->task || *tls != saved ||
+        get_threadtask(th) != t->task || *tls != saved ||
         resolve(th, th->machine.cthread_self) != tls ||
         resolve(th, t->context.ss.ss_64.sp) != frame) {
       failure = 0x53;
@@ -118,7 +118,7 @@ static void resume_task(void *parameter, wait_result_t result) {
   }
 #endif
   extern bool carrier_private_right(task_t, unsigned, unsigned);
-  if (!carrier_private_right(&t->task, t == &carrier_tasks[1], t->resumes)) {
+  if (!carrier_private_right(t->task, t == &carrier_tasks[1], t->resumes)) {
     failure = 0x55;
     return;
   }
@@ -152,7 +152,7 @@ void carrier_control_unlock(thread_t);
 // Keep a task hold nested with an independent thread stop across the KHI
 // return. A task release must never consume the thread's own stop.
 static bool hold_blocked(struct carrier_task *t) {
-  task_t task = &t->task;
+  task_t task = t->task;
   thread_t th = &t->thread;
   carrier_tasks_lock();
   bool ok = task->active && th->active && task->thread_count == 1 &&
@@ -167,7 +167,7 @@ static bool hold_blocked(struct carrier_task *t) {
 }
 
 static bool release_blocked(struct carrier_task *t) {
-  task_t task = &t->task;
+  task_t task = t->task;
   thread_t th = &t->thread;
   if (!(th->state & TH_WAIT) || th->state & TH_RUN ||
       task->suspend_count != 2 || th->suspend_count != 2)
@@ -228,7 +228,7 @@ static void run(void *parameter, wait_result_t result) {
 
 thread_t carrier_thread_storage(task_t task) {
   for (unsigned i = 0; i < 2; ++i)
-    if (task == &carrier_tasks[i].task && !carrier_tasks[i].thread.active)
+    if (task == carrier_tasks[i].task && !carrier_tasks[i].thread.active)
       return &carrier_tasks[i].thread;
   __builtin_trap();
 }
@@ -236,7 +236,7 @@ thread_t carrier_thread_storage(task_t task) {
 void carrier_thread_ro_init(task_t task, thread_t th) {
   for (unsigned i = 0; i < 2; ++i) {
     struct carrier_task *t = &carrier_tasks[i];
-    if (task == &t->task && th == &t->thread && !th->t_tro) {
+    if (task == t->task && th == &t->thread && !th->t_tro) {
       t->ro.tro_owner = th;
       t->ro.tro_task = task;
       th->t_tro = &t->ro;
@@ -246,9 +246,11 @@ void carrier_thread_ro_init(task_t task, thread_t th) {
   __builtin_trap();
 }
 
+extern task_t carrier_task_alloc(unsigned);
+extern void carrier_task_drop(task_t, unsigned);
 static int start_task(unsigned i) {
   struct carrier_task *t = &carrier_tasks[i];
-  task_t task = &t->task;
+  task_t task = t->task = carrier_task_alloc(i + 1);
   thread_t th = &t->thread;
   if (task_create_internal(TASK_NULL, NULL, NULL, FALSE, TRUE, TRUE, 0, 0, 0, 0,
                            task) != KERN_SUCCESS)
@@ -395,6 +397,11 @@ static int finish_task(struct carrier_task *t) {
   th->machine.cthread_self = 0;
   carrier_vm_drop(th->map);
   th->map = task->map = NULL;
+  th->t_tro = NULL;
+  t->ro.tro_task = NULL;
+  t->ro.tro_owner = NULL;
+  t->task = NULL;
+  carrier_task_drop(task, t == &carrier_tasks[0] ? 2 : 1);
   t->context.ss.ss_64.pc = t->context.ss.ss_64.sp = t->saved_tls = 0;
   return 0;
 }
@@ -455,7 +462,7 @@ static int dispatch(uint64_t now, uint64_t expiry) {
          queue_first(&tasks) != (queue_entry_t)kernel_task ||
          !queue_empty(&terminated_tasks) || !queue_empty(&terminated_threads) ||
          !queue_empty(&threads) || sched_run_buckets[TH_BUCKET_RUN] ||
-         carrier_tasks[0].task.active || carrier_tasks[1].task.active))
+         carrier_tasks[0].task || carrier_tasks[1].task))
       return -11;
     status = 3 + id;
   } else if (th->state & TH_WAIT) {

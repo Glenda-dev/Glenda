@@ -655,6 +655,10 @@ fn run_hosted(
                 return Err("hosted return accounting");
             }
             log(format_args!("GLENDA:KHI resident returns={} tls=1 stack=1", account.checked));
+            if account.guard_armed {
+                log(format_args!("GLENDA:KHI guard bytes=256 irq={} warmup={}",
+                    account.guard_irqs,account.guard_warmup));
+            }
             if account.neon != 0 {
                 log(format_args!("GLENDA:KHI NEON sampled={}", account.neon));
             }

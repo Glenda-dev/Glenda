@@ -8,7 +8,7 @@ admit_state(struct carrier_task *t, const arm_context_t *state, uint64_t tls,
   const arm_saved_state64_t *regs = &state->ss.ss_64;
   if (physical_sp < carrier_top - 65536 || physical_sp > carrier_top ||
       (physical_sp & 15) || th->kernel_stack || regs->sp != stack_top - 16 ||
-      tls != tls_va || get_threadtask(th) != &t->task ||
+      tls != tls_va || get_threadtask(th) != t->task ||
       th->machine.upcb != &t->context.ss || th->machine.uNeon != &t->context.ns)
     return KERN_INVALID_ADDRESS;
   volatile uint64_t *stack = resolve(th, regs->sp);

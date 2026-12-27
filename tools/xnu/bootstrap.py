@@ -46,9 +46,10 @@ orig = once(orig, "\tbsd_scale_setup(scale);", "\tif (scale) __builtin_trap();")
 orig = Path("osfmk/kern/task.c").read_text()
 init = body(orig, "task_init")
 s = span(init, "\tif (max_task_footprint_mb", "\ttask_ref_init();", "")
-s = once(s, "\ttask_zone_init();", "")
-s = span(s, "\tkernproc =", "\t/*", """	static struct task kernel_storage;
-	kernel_task = &kernel_storage;
+# The KHI machine has no preceding BSD proc. Wire the actual XNU zone
+# before task_create_internal initializes its first (kernel) task.
+s = span(s, "\tkernproc =", "\t/*", """	extern task_t carrier_task_alloc(unsigned);
+	kernel_task = carrier_task_alloc(0);
 
 """)
 s = s[:s.index("#if HAS_MTE")] + "}"
@@ -214,7 +215,9 @@ s = span(s, "\t\ttask_unlock(parent_task);", "\tnew_thread->thread_id =", """		_
 	}
 
 """)
-s = span(s, "\tmachine_thread_inherit_taskwide(", "\t/* Instantiate a thread ledger */", """	os_ref_retain(&parent_task->ref_count);
+s = span(s, "\tmachine_thread_inherit_taskwide(", "\t/* Instantiate a thread ledger */", """	if (parent_task->task_debug || parent_task->rusage_cpu_flags)
+		__builtin_trap();
+	task_reference_grp(parent_task, TASK_GRP_INTERNAL);
 """)
 s = once(s, "\trecount_thread_init(&new_thread->th_recount);", "")
 s = span(s, "\tnew_thread->depress_timer =", "\tnew_thread->max_priority", """	new_thread->sched_mode = TH_MODE_FIXED;
@@ -336,3 +339,13 @@ orig = once(orig, "zfree(lt->lt_zone, ledger);", "zfree_id(zone_index(lt->lt_zon
 # The carrier owns the explicit unsupported interrupt charging path.
 orig = once(orig, body(orig, "ledger_credit_sched"), "\nledger_credit_sched(thread_t, ledger_t, ledger_entry_id_t, ledger_amount_t);")
 (work/"khi_ledger.c").write_text(orig + '\n#include "ledger.h"\n')
+
+# task_require() normally checks the BSD proc prefix. Validate the task
+# itself against its live zone slot on this proc-less release profile.
+orig = Path("osfmk/kern/task_ref.c").read_text()
+release = orig.index("#else /* DEVELOPMENT || DEBUG */")
+section = orig[release:]
+f = body(section, "task_reference_grp")
+g = once(f, "task_require(task);", """extern void carrier_task_require(task_t);
+	carrier_task_require(task);""")
+(work/"khi_task_ref.c").write_text(orig[:release] + once(section, f, g))

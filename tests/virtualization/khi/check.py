@@ -95,6 +95,15 @@ def deferred_sample(data, enabled):
         raise RuntimeError("delayed block delivery mismatch")
 
 
+def guard_sample(output, mach, irq):
+    rows = re.findall(rb"^GLENDA:KHI guard bytes=256 irq=(\d+) warmup=(\d+)\r?$", output, re.M)
+    if (len(rows) != int(mach and irq is not None) or output.count(b"GLENDA:KHI guard ") != len(rows) or
+            rows and (not int(rows[0][0]) or sum(map(int, rows[0])) != irq)):
+        raise RuntimeError("incomplete IRQ stack guard accounting")
+    if rows:
+        return dict(checked=int(rows[0][0]), warmup=int(rows[0][1]))
+
+
 def resident_sample(output, mach, permits):
     depths = re.findall(rb"^XNU Mach: resident guard=256 tls=1 write_depth=(\d{5})\r?$", output, re.M)
     returns = re.findall(rb"^GLENDA:KHI resident returns=(\d+) tls=1 stack=1\r?$", output, re.M)
@@ -229,6 +238,7 @@ def markers(output, mode, workload, wrap=False, slow=0):
                       b"timer AST_PREEMPT B requeued", b"task A resumed exited",
                       b"ARM_THREAD_STATE64 bank cleared restored A=1 B=2",
                       b"IPC dead names A B private refs=2 underflow denied stale cleared",
+                      b"task zone live=1,2,3,2,1 ledgers=2 released=2",
                       b"task B resumed exited",
                       b"task_terminate_internal abort APC reaped A B", b"DualQ drained")]
     else:
@@ -584,6 +594,7 @@ def main():
                     proof["task_sample"] = task_sample(
                         data, (root / f"{stem}.bin").read_bytes()[:images[stem]["rx_bytes"]],
                         images[stem].get("preempt", False), stem == "hosted", (root / f"{stem}.khp").read_bytes())
+                    proof["irq_guard"] = guard_sample(data, workload == MACH, proof.get("irq"))
                     proof["resident"] = resident_sample(data, workload == MACH, proof.get("permits"))
                     proof["neon_samples"] = neon_sample(data, simd, proof["task_sample"])
                     channel = b"GLENDA:KHR1 transport frames=5 tunnel=1 blocked=1 file=19 agent=20 closed=2"

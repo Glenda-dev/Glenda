@@ -27,6 +27,7 @@ XNU Mach: timer AST_PREEMPT B requeued
 XNU Mach: task A resumed exited
 XNU Mach: ARM_THREAD_STATE64 bank cleared restored A=1 B=2
 XNU Mach: IPC dead names A B private refs=2 underflow denied stale cleared
+XNU Mach: task zone live=1,2,3,2,1 ledgers=2 released=2
 XNU Mach: task B resumed exited
 XNU Mach: task_terminate_internal abort APC reaped A B
 XNU Mach: DualQ drained

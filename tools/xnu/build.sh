@@ -95,7 +95,7 @@ python3 "$root/tools/xnu/processor.py" "$work/processor.c"
 modules=("$work/priority_queue.bc")
 files=(
     "$root/runtime/xnu/"{machine,wait,clock_arm,vm,ipc}.c
-    "$work/"{khi_ledger,khi_startup,khi_task,khi_thread_act,khi_compact_id,khi_ipc_space,khi_ipc_init,khi_ipc_entry,khi_ipc_tt,khi_ipc_policy}.c
+    "$work/"{khi_task_ref,khi_ledger,khi_startup,khi_task,khi_thread_act,khi_compact_id,khi_ipc_space,khi_ipc_init,khi_ipc_entry,khi_ipc_tt,khi_ipc_policy}.c
     osfmk/kern/ipc_kobject.c osfmk/ipc/{ipc_port,ipc_mqueue,ipc_object}.c
     "$work/"{vm_map_store,vm_entry_lock}.c
     osfmk/vm/{vm_init,vm_resident,vm_map,vm_object,vm_fault}.c
@@ -103,12 +103,12 @@ files=(
     osfmk/kern/timer_call.c osfmk/arm/{cpu_common,arm_timer}.c
     bsd/kern/qsort.c osfmk/arm64/{status,machine_task,sme}.c
     osfmk/kern/{clock,clock_oldops,lock_mtx,lock_group,lock_rw,turnstile,sched_rt,sched_common,thread_group}.c
-    osfmk/kern/{task_policy,thread_policy,task_ref,sched_prim}.c
+    osfmk/kern/{task_policy,thread_policy,sched_prim}.c
     osfmk/kern/{sched_dualq,bsd_kern,timer,priority}.c
     libkern/os/refcnt.c libkern/gen/OSAtomicOperations.c
 )
 diagnostic=("${modules[@]}")
-inventory_files=("$work/startup.c" osfmk/kern/{task,thread_act,compact_id,ipc_tt}.c
+inventory_files=("$work/startup.c" osfmk/kern/{task_ref,task,thread_act,compact_id,ipc_tt}.c
     osfmk/ipc/{ipc_init,ipc_space,ipc_entry,ipc_policy}.c)
 for file in "${files[@]}" "${inventory_files[@]}"; do
     object="$work/$(basename "$file" .c).bc"
@@ -129,7 +129,7 @@ for file in "${files[@]}" "${inventory_files[@]}"; do
         clang "${flags[@]}" -DKHI_BOOTSTRAP_INVENTORY -c "$file" -o "$work/inventory_machine.bc"
         diagnostic+=("$work/inventory_machine.bc");;
       "$work/khi_"*) modules+=("$object");;
-      "$work/startup.c"|osfmk/kern/task.c|osfmk/kern/thread_act.c|osfmk/kern/compact_id.c|osfmk/kern/ipc_tt.c|\
+      "$work/startup.c"|osfmk/kern/task_ref.c|osfmk/kern/task.c|osfmk/kern/thread_act.c|osfmk/kern/compact_id.c|osfmk/kern/ipc_tt.c|\
       osfmk/ipc/ipc_init.c|osfmk/ipc/ipc_space.c|osfmk/ipc/ipc_entry.c|osfmk/ipc/ipc_policy.c)
         diagnostic+=("$object");;
       *) diagnostic+=("$object"); modules+=("$object");;
@@ -149,7 +149,7 @@ opt -passes='internalize,globaldce' -internalize-public-api-list=kernel_bootstra
 llvm-nm --undefined-only --just-symbol-name bootstrap.bc | LC_ALL=C sort -u > "$out/mach.bootstrap-externs"
 opt -passes='internalize,globaldce' -internalize-public-api-list=glenda_xnu_step,glenda_xnu_boot,glenda_xnu_user_fault \
     selected.ll -S -o reachable.ll
-for name in thread_init ledger_template_finalize ledger_key_lookup ledger_instantiate ledger_reference ledger_dereference saved_state_to_thread_state64 thread_state64_to_saved_state \
+for name in task_reference_grp thread_init ledger_template_finalize ledger_key_lookup ledger_instantiate ledger_reference ledger_dereference saved_state_to_thread_state64 thread_state64_to_saved_state \
         carrier_private_right mach_port_type mach_port_get_refs mach_port_mod_refs ipc_right_delta \
         ipc_task_init ipc_thread_init ipc_kobject_alloc_port ipc_port_alloc_special \
         ipc_mqueue_init ipc_kobject_register_startup kernel_bootstrap ipc_init ipc_space_create ipc_space_terminate ipc_entry_claim \

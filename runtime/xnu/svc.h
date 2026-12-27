@@ -10,7 +10,7 @@ static int user_fault(uint64_t *frame) {
   uint64_t *stack = (uint64_t *)resolve(th, stack_va);
   uint64_t *tls = (uint64_t *)resolve(th, tls_va);
   if (!stack || !tls || !on_carrier_stack() || initialized != 3 ||
-      cpu.active_thread != boot_thread || th->map != carrier_tasks[0].task.map)
+      cpu.active_thread != boot_thread || th->map != carrier_tasks[0].task->map)
     return -41;
   if (!svc_stage) {
     // The EL0 program has no authority over carrier state. Hand it only

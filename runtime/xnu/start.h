@@ -90,7 +90,7 @@ STARTUP(SCHED, STARTUP_RANK_SECOND, carrier_time_init);
 extern void carrier_ipc_check(task_t a, task_t b);
 void carrier_start_scheduling(void) {
   if (initialized == 2 && phase_events && !start_task(0) && !start_task(1)) {
-    carrier_ipc_check(&carrier_tasks[0].task, &carrier_tasks[1].task);
+    carrier_ipc_check(carrier_tasks[0].task, carrier_tasks[1].task);
     if (check_rejections(&carrier_tasks[0]) &&
         check_rejections(&carrier_tasks[1]))
       initialized = 3;

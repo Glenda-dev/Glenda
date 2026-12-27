@@ -9,7 +9,7 @@
 #include <vm/vm_kern.h>
 #include <zone_size.inc>
 
-enum { reserved_pages = 24, zone_count = ZONE_ID__FIRST_DYNAMIC + 12 };
+enum { reserved_pages = 26, zone_count = ZONE_ID__FIRST_DYNAMIC + 12 };
 static uint8_t arena[reserved_pages][PAGE_SIZE]
     __attribute__((aligned(PAGE_SIZE)));
 extern vm_page_t vm_pages;
@@ -254,19 +254,24 @@ bool carrier_vm_drained(void) {
 
 // Permanently wired extension carved from the fixed kernel map. Bootstrap
 // is serialized; no caller can observe a half-registered arena.
-zone_id_t carrier_zone_reserve(const char *name, vm_size_t elem,
-                               unsigned required, zone_id_t id) {
+static void wire_zone(zone_t z, const char *name, vm_size_t elem,
+                      unsigned required, zone_create_flags_t flags) {
   if (!kernel_map || !required || required > 256 || !elem || elem > PAGE_SIZE)
     __builtin_trap();
-  zone_t z = zone_create_ext(name, elem, ZC_ZFREE_CLEARMEM, id, NULL);
   vm_size_t size =
-      zone_get_early_alloc_size(name, elem, ZC_ZFREE_CLEARMEM, required);
+      zone_get_early_alloc_size(name, elem, flags, required);
   vm_offset_t start = zone_early_mem_init(size);
   zone_cram_early(z, start, size);
   if (zone_count_free(z) < required)
     __builtin_trap();
   VM_PAGE_MOVE_STOLEN(size >> PAGE_SHIFT);
   kernel_map->min_offset = next;
+}
+
+zone_id_t carrier_zone_reserve(const char *name, vm_size_t elem,
+                               unsigned required, zone_id_t id) {
+  zone_t z = zone_create_ext(name, elem, ZC_ZFREE_CLEARMEM, id, NULL);
+  wire_zone(z, name, elem, required, ZC_ZFREE_CLEARMEM);
   return zone_index(z);
 }
 
@@ -288,4 +293,44 @@ uint64_t max_mem_actual = sizeof(arena);
 // service, per-CPU tabs or dynamic expansion is available in this port.
 zone_t carrier_thread_ledger_zone(const char *name, vm_size_t size) {
   return &zone_array[carrier_zone_reserve(name, size, 2, ZONE_ID_ANY)];
+}
+
+// task_zone_init computes its native stride and creates the real zone.
+// A zero-byte prefix means no BSD process record exists in this port.
+size_t proc_struct_size, proc_and_task_size;
+const size_t proc_alignment = _Alignof(struct task);
+zone_t proc_task_zone;
+
+void carrier_task_require(task_t task) {
+  if (!task || !carrier_zone_contains(ZONE_ID_PROC_TASK, (uintptr_t)task))
+    __builtin_trap();
+}
+
+task_t carrier_task_alloc(unsigned existing) {
+  if (!proc_task_zone || zone_index(proc_task_zone) != ZONE_ID_PROC_TASK ||
+      proc_struct_size || proc_and_task_size != sizeof(struct task) || existing > 2)
+    __builtin_trap();
+  if (!existing)
+    wire_zone(proc_task_zone, "proc_task", proc_and_task_size, 3,
+              ZC_ZFREE_CLEARMEM | ZC_SEQUESTER);
+  if (zone_count_allocated(proc_task_zone) != existing)
+    __builtin_trap();
+  task_t task = (zalloc_id)(ZONE_ID_PROC_TASK, Z_WAITOK_ZERO_NOFAIL);
+  carrier_task_require(task);
+  if (zone_count_allocated(proc_task_zone) != existing + 1)
+    __builtin_trap();
+  return task;
+}
+
+void carrier_task_drop(task_t task, unsigned remaining) {
+  carrier_task_require(task);
+  if (task == kernel_task || task->active || task->thread_count ||
+      os_ref_get_count(&task->ref_count) || !remaining || remaining > 2)
+    __builtin_trap();
+  uintptr_t addr = (uintptr_t)task;
+  zfree_id(ZONE_ID_PROC_TASK, task);
+  if (zone_count_allocated(proc_task_zone) != remaining ||
+      carrier_zone_contains(ZONE_ID_PROC_TASK, addr))
+    __builtin_trap();
+  carrier_task_require(kernel_task);
 }

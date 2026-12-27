@@ -612,6 +612,7 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
 #endif
                      LABEL "ARM_THREAD_STATE64 bank cleared restored A=1 B=2\n" LABEL
                      "IPC dead names A B private refs=2 underflow denied stale cleared\n" LABEL
+                     "task zone live=1,2,3,2,1 ledgers=2 released=2\n" LABEL
                      "task B resumed exited\n" LABEL
                      "task_terminate_internal abort APC reaped A B\n");
     }
