@@ -50,3 +50,5 @@ C 端在两个映射基址上逐一拒绝所有截断长度，并检查非法计
 [重新构建后的完整复验](common-responses.json)使用本文开关、四架构 release 介质和 `--placement kernel`。两个入口都收割了 65795 条回复，共 4210880 字节，校验和均为 `53ffbe5406283287`。旧版共同配置需要同时重建两个入口。
 
 [普通 TCG 时钟的用户态管理复验](common-user-responses.json)仍使用同一组 KHP1，检查命令改用 `--placement user --move-probe`，移除 `--icount --links`，taskset 允许集合为 45,66,48,43。两入口的 KHB1、绝对序号、索引和完整回复校验和都与本次 kernel 管理的固定步进结果一致。物理中断在 B 计算区间内分别命中 13 次和 12 次，托管外部 EL0 线程完成 CPU 0 到 CPU 1 的交接。本轮不改变[先前普通时钟的超时记录](context.md)。
+
+[独立 C 样例](common-interop.json)采用 `KHI_COMMON_RX=1 KHI_PRODUCERS=1 KHI_WRAP=1 bash tests/virtualization/khi/build.sh "$out/fixture"`。检查命令指定 `--release --offline --icount --placement user` 和 CLI、超时、报告目录。硬件和托管入口各收割 65677 条回复，索引 141，校验和均为 `0d54a1007bdb4878`。此样例没有链接 Apple XNU，不能替代 Mach 启动记录。
