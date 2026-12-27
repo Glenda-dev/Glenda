@@ -117,7 +117,8 @@ optional pending Word. Only the second thread in the reuse case can reuse the pr
 joins. Output from the benchmark must be kept separate from the three-guest observations.
 
 ```sh
-python3 -B tests/bench/movement.py "$work/movement" --base c0609d8 --head f0fe50c > "$work/perf.json"
+python3 -B tests/bench/movement.py "$work/movement" --base c0609d8 --head fecab5c \
+  --common-fix fecab5c > "$work/perf.json"
 python3 -B tests/bench/movement.py "$work/movement" | cmp - "$work/perf.json"
 ```
 

@@ -19,7 +19,7 @@ CASES = tuple(product(("first", "reuse", "private"), (1, 100000), (0, 1)))
 VALUES = ("TotalNS", "StopToReleaseNS", "LastLookupNS", "Commands", "CommandBytes")
 
 
-def build(folder, ref, variant):
+def build(folder, ref, variant, fix=None):
     revision = output("git", "rev-parse", "--verify", f"{ref}^{{commit}}")
     binary = folder / variant
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
@@ -27,18 +27,25 @@ def build(folder, ref, variant):
             subprocess.run(["tar", "-xf", "-", "-C", tmp], stdin=source.stdout, check=True)
             if source.wait():
                 raise RuntimeError("incomplete source archive")
+        if fix:
+            patch = subprocess.check_output(["git", "diff", f"{fix}^", fix, "--", str(PACKAGE)])
+            subprocess.run(["git", "apply", "--whitespace=error", "-"], cwd=tmp, input=patch, check=True)
         digest = sha256()
         for name in ("move_test.go", "scale_test.go"):
             digest.update((Path(tmp) / PACKAGE / name).read_bytes())
         subprocess.run(["go", "test", "-trimpath", "-c", "-o", binary, "./" + str(PACKAGE)], cwd=tmp, check=True)
-    return dict(revision=revision, fixture=digest.hexdigest(), executable=sha256(binary.read_bytes()).hexdigest())
+    return dict(revision=revision, applied_fix=fix, fixture=digest.hexdigest(), executable=sha256(binary.read_bytes()).hexdigest())
 
 
 def execute(folder, args):
     if args.pairs < 2 or args.pairs % 2 or args.rounds < 1 or args.rounds > 10000:
         raise ValueError("use an even number of pairs and 1..10000 rounds per run")
     folder.mkdir(mode=0o700, parents=True)
-    inputs = {variant: build(folder, ref, variant) for variant, ref in [("old", args.base), ("new", args.head)]}
+    fix = None
+    if args.common_fix:
+        fix = output("git", "rev-parse", "--verify", f"{args.common_fix}^{{commit}}")
+        subprocess.run(["git", "merge-base", "--is-ancestor", fix, args.head], check=True)
+    inputs = dict(old=build(folder, args.base, "old", fix), new=build(folder, args.head, "new"))
     if inputs["old"]["fixture"] != inputs["new"]["fixture"]:
         raise ValueError("both revisions must use the same measurement fixture")
     cpus = sorted(os.sched_getaffinity(0))
@@ -117,6 +124,7 @@ if __name__ == "__main__":
     cli.add_argument("folder", type=Path)
     cli.add_argument("--base", help="benchmark the two specified commits in a new output directory")
     cli.add_argument("--head", default="HEAD")
+    cli.add_argument("--common-fix", help="apply the specified head-side correctness fix to the base migration package")
     cli.add_argument("--cpus", help="four allowed logical CPU IDs, comma separated")
     cli.add_argument("--pairs", default=8, type=int)
     cli.add_argument("--rounds", default=16, type=int)
