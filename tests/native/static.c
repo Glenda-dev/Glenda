@@ -48,6 +48,22 @@ int main(int argc, char **argv) {
       pthread_join(child, &result) || result != &cookie || cookie != 17 ||
       scratch[8192] != 32 || errno != ERANGE)
     return 44;
+  // A failed output copy must leave the blocked signal pending. Querying
+  // it twice must not consume it. Unblocking delivers it exactly once.
+  sigset_t block, old, pending;
+  sigemptyset(&block);
+  sigaddset(&block, SIGUSR1);
+  if (pthread_sigmask(SIG_BLOCK, &block, &old) || sigpending(&pending) ||
+      sigismember(&pending, SIGUSR1) || kill(getpid(), SIGUSR1) || handled != 1)
+    return 47;
+  if (sigpending((sigset_t *)0x1000) != -1 || errno != EFAULT)
+    return 48;
+  for (int i = 0; i < 2; ++i)
+    if (sigpending(&pending) || sigismember(&pending, SIGUSR1) != 1)
+      return 49;
+  if (pthread_sigmask(SIG_SETMASK, &old, NULL) || handled != 2 ||
+      sigpending(&pending) || sigismember(&pending, SIGUSR1))
+    return 50;
   char *area = malloc(16384);
   if (!area)
     return 45;

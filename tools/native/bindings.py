@@ -84,6 +84,7 @@ sched_setaffinity affinity 0 a b c
 kill signal a 0 b 0 0 0
 rt_sigaction signal_action a b c d
 rt_sigprocmask signal_mask a b c d
+rt_sigpending signal_pending a b
 rt_sigsuspend suspend a b
 uname host_info a
 """,
