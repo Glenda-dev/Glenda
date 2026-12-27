@@ -222,6 +222,7 @@ impl Policy {
                     return Err("wrong receipt CPU");
                 }
                 self.owners.collect(g, g)?;
+                cycle::collect(g, interrupted, &trap, job.frame.pc)?;
                 self.release(slot);
                 let redirected = RESELECT[slot].load(Acquire) == g.decision;
                 self.witness.record(cpu, d, span);

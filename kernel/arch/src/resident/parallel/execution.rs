@@ -135,6 +135,7 @@ pub(super) fn execute(
     let mut output = Output::default();
     let mut longest = Span::EMPTY;
     let mut running = 0;
+    let mut last_end = 0;
     let mut calls = 0;
     let mut immediate = 0;
     let begin = machine::ticks();
@@ -144,6 +145,7 @@ pub(super) fn execute(
     let due = grant.deadline.min(begin.saturating_add(job.budget));
     // Publish before checking the redirect. A simultaneous affinity
     // change must either see this worker or be observed before entry.
+    cycle::observe(grant, due);
     lane.executing.store(grant.decision, SeqCst);
     if begin < due && RESELECT[grant.slot].load(SeqCst) != grant.decision {
         machine::arm_timer(due)?;
@@ -164,6 +166,7 @@ pub(super) fn execute(
             // owns the CPU and frame. Readers pin all live mappings.
             trap = unsafe { tasks::run_on(cpu, &mut job.frame, grant.root) };
             let end = machine::ticks();
+            last_end = end;
             let duration = end.wrapping_sub(start);
             if duration > longest.end - longest.start {
                 longest = Span::new(grant, start, end);
@@ -207,7 +210,7 @@ pub(super) fn execute(
             fail("resident service root not restored")
         }
     }
-    cycle::returned(grant, running!=0, interrupted);
+    cycle::returned(grant, last_end, due);
     lane.executing.store(0, Release);
     lane.reading.store(0, SeqCst);
     let system = machine::ticks().wrapping_sub(begin).saturating_sub(running);

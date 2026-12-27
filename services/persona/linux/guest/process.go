@@ -322,6 +322,7 @@ func (p *page) schedule() uint64 {
 func (p *page) process(t *task, n, a, b, c, d, e uint64) int64 {
 	switch n {
 	case 124:
+		p.cycleWitness(t, a, b, c)
 		return 0
 	case 129, 130:
 		if n == 130 && int32(a) <= 0 {

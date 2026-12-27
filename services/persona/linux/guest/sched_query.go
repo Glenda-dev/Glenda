@@ -233,3 +233,22 @@ func (p *page) vetoPinned(mask *cpuSet) {
 // A retirement-only receipt is still an SMP call, including when the
 // surviving CPUs have no free capacity. p[320] counts real free slots.
 func (p *page) parallelActive() bool { return p[320] != 0 || p[483] != 0 }
+
+// During an explicitly requested CPU cycle only, a yielding sibling may
+// report the latest heartbeat. The normal yield result is unchanged.
+func (p *page) cycleWitness(t *task, tag, tid, token uint64) {
+	if p[484] != 1 || tag != 0x474c4359434c4531 || token == 0 || tid == 0 || tid > 0x7fffffff || tid == p[22] || p[481] != 1 || !p.parallelActive() {
+		return
+	}
+	slot := p.visibleTask(int32(tid))
+	if slot <= 0 || slot >= int64(len(tasks)) || uint64(slot) == p[21] || !tasks[slot].active || p[321]&(1<<(slot-1)) == 0 {
+		return
+	}
+	leader := tasks[slot].leader
+	if leader == 0 {
+		leader = uint64(slot)
+	}
+	if leader == p.groupSlot(t) {
+		p[485], p[486], p[487] = uint64(slot), tid, token
+	}
+}

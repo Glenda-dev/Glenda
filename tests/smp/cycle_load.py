@@ -15,7 +15,7 @@ from receipts import drain  # noqa: E402
 SOURCE = Path(__file__).with_suffix(".c")
 
 
-def parse(log, target, *, events=True):
+def parse(log, target, *, events=True, race=None):
     lines = log.read_text(errors="replace").splitlines()
 
     def one(prefix, pattern):
@@ -25,9 +25,13 @@ def parse(log, target, *, events=True):
         check(m, "invalid " + prefix)
         return lines.index(hits[0]), *map(int, m.groups())
 
-    begin, = one("GLENDA:DRAIN_BEGIN ", rf"cpu={target} issued=2 running=1 queued=1")
+    if race is None:
+        occupancy, outcome = "running=1 queued=1", "skipped=1 interrupted=1"
+    else:
+        occupancy, outcome = race
+    begin, = one("GLENDA:DRAIN_BEGIN ", rf"cpu={target} issued=2 {occupancy}")
     end, full = one("GLENDA:DRAIN_END ",
-                    rf"cpu={target} returned=2 skipped=1 interrupted=1 full=([12])")
+                    rf"cpu={target} returned=2 {outcome} full=([12])")
     off, old = one("GLENDA:CYCLE_CLOSE ", rf"cpu={target} entries=(\d+) remaining=1")
     on, timer = one("GLENDA:CYCLE_OPEN ", rf"cpu={target} turns=128 timer_ticks=(\d+)")
     done, = one("SMP_CYCLE_LOAD ", "threads=6 steps=1152 futex=ok signal=ok tls=ok")

@@ -11,9 +11,23 @@ fn control() -> &'static Control {
     CONTROL.get().expect("missing CPU control endpoint")
 }
 const DRAIN: usize = 4;
+const QUICK: usize = 1;
+const COMPUTE: usize = 2;
+const SHORT: usize = 3;
+static MODE: AtomicUsize = AtomicUsize::new(0);
+static DUE: AtomicU64 = AtomicU64::new(0);
+static PHASE: AtomicU64 = AtomicU64::new(0);
+static STARTED: AtomicU64 = AtomicU64::new(0);
+
+pub(super) fn observe(g: Permit, due: u64) {
+    if TARGET.load(Relaxed) == g.cpu && MODE.load(Relaxed) == COMPUTE {
+        DUE.store(due, Relaxed);
+    }
+}
+
 static SAMPLE: AtomicU64 = AtomicU64::new(0);
 static SINCE: AtomicU64 = AtomicU64::new(0);
-static PRESSURE: AtomicBool = AtomicBool::new(false);
+
 static WITHDRAWN: AtomicUsize = AtomicUsize::new(0);
 static RETURNED: AtomicUsize = AtomicUsize::new(0);
 static INTERRUPTED: AtomicUsize = AtomicUsize::new(0);
@@ -36,8 +50,16 @@ pub(super) fn configure(d: &Domain) -> Check {
     let mut id = None;
     let mut length = None;
     for arg in options().text.split_ascii_whitespace() {
-        if arg == "glenda.cpu.cycle_pressure=1" && PRESSURE.swap(true, Relaxed) {
-            return Err("duplicate CPU cycle pressure");
+        if let Some(kind) = arg.strip_prefix("glenda.cpu.cycle_pressure=") {
+            let mode = match kind {
+                "1" => QUICK,
+                "compute" => COMPUTE,
+                "short" => SHORT,
+                _ => return Err("invalid CPU cycle pressure"),
+            };
+            if MODE.swap(mode, Relaxed) != 0 {
+                return Err("duplicate CPU cycle pressure");
+            }
         }
         if let Some(n) = arg.strip_prefix("glenda.cpu.cycle=") {
             let i = n.parse::<usize>().map_err(|_| "invalid CPU cycle")?;
@@ -62,7 +84,7 @@ pub(super) fn configure(d: &Domain) -> Check {
         LENGTH.store(length.unwrap_or(128), Release);
         CONTROL.call_once(|| Control::new(i));
         TARGET.store(i, Release);
-    } else if length.is_some() || PRESSURE.load(Relaxed) {
+    } else if length.is_some() || MODE.load(Relaxed) != 0 {
         return Err("CPU cycle duration without target");
     }
     Ok(())
@@ -107,6 +129,7 @@ pub(super) fn offer(page: &mut Record, remote: bool, origin: usize) {
         && COMMAND.load(Acquire) == OPEN
         && !remote
         && WARMUP.fetch_add(1, Relaxed) >= 64;
+    page[484..488].copy_from_slice(&[u64::from(ask && MODE.load(Relaxed) == COMPUTE), 0, 0, 0]);
     page[480..484].copy_from_slice(&[
         if ask { i as u64 + 1 } else { 0 },
         0,
@@ -119,17 +142,53 @@ pub(super) fn draining(i: usize) -> bool {
     TARGET.load(Relaxed) == i && COMMAND.load(Acquire) == DRAIN
 }
 
-// Called from the actual per-CPU trap path. A skipped execution still
-// publishes a full receipt; cancellation alone never releases the slot.
-pub(super) fn returned(g: Permit, entered: bool, interrupted: bool) {
-    if draining(g.cpu) && RESELECT[g.slot].load(Acquire) == g.decision {
-        if !entered {
-            WITHDRAWN.fetch_add(1, Relaxed);
-        }
-        if interrupted {
-            INTERRUPTED.fetch_add(1, Relaxed);
+// Only the current owner writes its slot. The SPSC receipt publishes all
+// fields before collect() can read them. LIVE prevents intervening reuse.
+static PROOF: [[AtomicU64; 4]; SLOTS] = [const { [const { AtomicU64::new(0) }; 4] }; SLOTS];
+pub(super) fn returned(g: Permit, end: u64, due: u64) {
+    if TARGET.load(Relaxed) == g.cpu {
+        let phase = COMMAND.load(SeqCst);
+        if matches!(phase, OPEN | DRAIN) {
+            for (out, v) in PROOF[g.slot]
+                .iter()
+                .zip([g.decision, end, due, phase as u64])
+            {
+                out.store(v, Relaxed);
+            }
         }
     }
+}
+pub(super) fn collect(g: Permit, interrupted: bool, trap: &Trap, pc: u64) -> Check {
+    if !draining(g.cpu) {
+        return Ok(());
+    }
+    let [id, end, due, phase] = PROOF[g.slot].each_ref().map(|x| x.load(Relaxed));
+    if id != g.decision || RESELECT[g.slot].load(Acquire) != id {
+        return Err("stale CPU exit receipt");
+    }
+    let kind = match trap {
+        Trap::Timer if end == 0 && !interrupted => {
+            WITHDRAWN.fetch_add(1, Relaxed);
+            "skipped"
+        }
+        Trap::Timer if interrupted => {
+            INTERRUPTED.fetch_add(1, Relaxed);
+            "ipi"
+        }
+        Trap::Timer => "timer",
+        Trap::Syscall => "call",
+        _ => "other",
+    };
+    if MODE.load(Relaxed) != 0 {
+        detail(format_args!(
+            "GLENDA:DRAIN_FRAME cpu={} tid={} grant={} trap={kind} pc={pc:#x} due={due} end={end} sealed={}",
+            g.cpu,
+            g.tid,
+            id,
+            usize::from(phase == DRAIN as u64)
+        ));
+    }
+    Ok(())
 }
 
 pub(super) fn conflict(remote: bool) {
@@ -147,9 +206,9 @@ pub(super) fn conflict(remote: bool) {
 // Keep SPSC ownership and LIVE intact. Redirect both a queued grant and
 // the concurrently running frame. The SC handshake in execution::execute
 // either observes the redirect before entry or exposes executing here.
-fn seal(i: usize, d: &Domain) -> Check {
+fn seal(i: usize, d: &Domain, page: &Record) -> Check {
     let l = &LANES[i];
-    if PRESSURE.load(Relaxed)
+    if MODE.load(Relaxed) != 0
         && (d
             .cpus()
             .iter()
@@ -162,7 +221,7 @@ fn seal(i: usize, d: &Domain) -> Check {
     // In the pressure diagnostic, sample a sustained execution across
     // separate policy turns. A trap that has already naturally returned
     // cannot demonstrate an IPI interrupting user code.
-    if PRESSURE.load(Relaxed) {
+    if MODE.load(Relaxed) == QUICK {
         let current = l.executing.load(SeqCst);
         let now = machine::ticks();
         if current == 0 || SAMPLE.swap(current, Relaxed) != current {
@@ -173,6 +232,39 @@ fn seal(i: usize, d: &Domain) -> Check {
             return Ok(());
         }
     }
+    // A trusted notification must identify an active peer with the same
+    // uninterrupted decision at both observations. Neither its slot nor
+    // its TID alone proves that it is running on this CPU.
+    let mode = MODE.load(Relaxed);
+    if mode == COMPUTE {
+        let slot = page[485] as usize;
+        let tid = page[486];
+        let token = page[487];
+        let id = l.executing.load(SeqCst);
+        if id == 0
+            || slot == 0
+            || slot >= LIVE.len()
+            || tid == 0
+            || token == 0
+            || LIVE[slot].load(Acquire) != id
+            || CONTEXTS.lock()[slot].identity[0] != tid
+        {
+            return Ok(());
+        }
+        let now = machine::ticks();
+        if SAMPLE.swap(id, Relaxed) != id {
+            PHASE.store(token, Relaxed);
+            STARTED.store(now, Relaxed);
+            return Ok(());
+        }
+        if token <= PHASE.load(Relaxed)
+            || now.saturating_add(d.hz / 500) >= DUE.load(Relaxed)
+            || l.executing.load(SeqCst) != id
+        {
+            return Ok(());
+        }
+    }
+    let seal_time = machine::ticks();
     COMMAND.store(DRAIN, SeqCst);
     let active = l.executing.load(SeqCst);
     let waiting = l.ready.load(Acquire);
@@ -184,8 +276,21 @@ fn seal(i: usize, d: &Domain) -> Check {
             count += 1;
         }
     }
-    if l.executing.load(SeqCst) != 0 || l.sleeping.load(SeqCst) {
+    let sent = l.executing.load(SeqCst) != 0 || l.sleeping.load(SeqCst);
+    let request = machine::ticks();
+    if sent {
         smp::kick(i)?;
+    }
+    if mode != 0 {
+        detail(format_args!(
+            "GLENDA:DRAIN_REQUEST cpu={i} grant={active} tid={} first={} second={} begin={} seal={seal_time} request={request} sent={} hz={}",
+            page[486],
+            PHASE.load(Relaxed),
+            page[487],
+            STARTED.load(Relaxed),
+            usize::from(sent),
+            d.hz
+        ));
     }
     detail(format_args!(
         "GLENDA:DRAIN_BEGIN cpu={i} issued={count} running={} queued={waiting}",
@@ -204,7 +309,7 @@ pub(super) fn advance(page: &Record, host: &Host, d: &Domain) -> Check {
             COMMAND.store(DONE, Release);
             detail(format_args!("GLENDA:CYCLE_BUSY cpu={i} reason=affinity"));
         } else if host.remote.lock().is_none() && LANES[i].stats.entries.load(Acquire) > 0 {
-            seal(i, d)?;
+            seal(i, d, page)?;
         }
     }
     if page[483] != 0 {
