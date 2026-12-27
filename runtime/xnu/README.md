@@ -108,8 +108,14 @@ python3 -B tests/virtualization/khi/check.py "$out" \
 
 复验可比对本次 XNU 的 KHP1 摘要。硬件包为 `dfc3e8a4c17d19054b78be1cee11c2d53ba065d5d7205afe1bf55862b5ee6bc8`，托管包为 `80192883e0aff197545d0fe9fedc23bce58e0f6f8832307f2a797fbc546a0d49`。原始计数、管理包和日志摘要保存在 [本轮检查报告](pressure-report.json)。编译工具、版本及映像输入变化会影响产物摘要。
 
+### ARM64 续执行与满载召回
+
+重新构建时按[共同启动配置](../../tests/virtualization/khi/common.md)设置选项。旧报告只对应各自的映像摘要。当前 Mach 载荷在等待、量子到期和重新入队时使用上游 [ARM64 状态双向转换](../../tests/virtualization/khi/context.md)，核对任务身份、逻辑 SP、TLS 和寄存器。任务跨调度保留[私有 IPC 名称](../../tests/virtualization/khi/rights.md)，退出前释放引用。启用换页时 A 的逻辑栈在等待期间[撤下并迁到新页](../../tests/virtualization/khi/remap.md)。
+
+启用相应选项后，测试还要求[真实登记的满环 Idle 召回](../../tests/virtualization/khi/recall.md)、[复位后迟到结果丢弃](../../tests/virtualization/khi/deferred.md)和[两条入口的物理定时器中断样本](../../tests/virtualization/khi/hardware-sample.md)。[SPI 64 对照](../../tests/virtualization/khi/spi.md)分别记录使用直接电平更新与生产者绑定时的输入线变化。
+
 ## 验收边界
 
-硬件模式校验 Go 交接次数非零、恢复次数相同及挂起根扫描。托管模式分别核对 EL0 故障结算和受信执行期间实际发生的物理抢占。两者均核对 KHI 事件、存储读回、任务阻塞与唤醒、时钟到期、任务退出及资源回收顺序。外部 EL0 程序可以跨核交接，Mach 内部任务仍限单核。硬件后端验证 Glenda 管理堆的收拢和旧回调拒绝，尚未覆盖托管 XNU 与标准 Go 收集器同时运行、真实设备热拔除或 Darwin ABI。单核启动策略收到有效 Leave 后，监控器撤去 RAM 与设备回调地址，停止提供代理访问，终局和回收由监督者结算。宿主 Go 测试强制 GC 后重新投递带旧状态的计时器、设备通知、执行许可和 Leave，要求全部拒绝且监控器不变。该测试不证明客体内 Go STW。此单核引导配置没有协商慢操作及硬件通知快路径，控制环满载结果只覆盖已协商的命令。
+硬件模式校验 Go 交接次数非零、恢复次数相同及挂起根扫描。托管模式分别核对 EL0 故障结算和受信执行期间实际发生的物理抢占。两者均核对 KHI 事件、存储读回、任务阻塞与唤醒、时钟到期、任务退出及资源回收顺序。外部 EL0 程序可以跨核交接，Mach 内部任务仍限单核。硬件后端验证 Glenda 管理堆的收拢和旧回调拒绝，尚未覆盖托管 XNU 与标准 Go 收集器同时运行、真实设备热拔除或 Darwin ABI。单核启动策略收到有效 Leave 后，监控器撤去 RAM 与设备回调地址，停止提供代理访问，终局和回收由监督者结算。宿主 Go 测试强制 GC 后重新投递带旧状态的计时器、设备通知、执行许可和 Leave，要求全部拒绝且监控器不变。该测试不证明客体内 Go STW。慢操作用独立记录保留结果。KHI 直接通知始终经过 0xc6004703。硬件优化只在完成端使用 0326 kind 2 和 0328，不登记 MMIO 门铃。
 
 构建还使用未裁减的上游启动、任务、线程与 IPC 源文件，结合当前机器适配模块，以 `kernel_bootstrap` 为根单独生成 `mach.bootstrap-externs`。这份清单含最终 ELF 运行库能供应的符号，未递归跟踪所有缺失模块。可用 `wc -l` 查看当前编译配置的外部依赖数量。完整路径仍需 `pmap_create_options`、`pmap_switch`、`mac_policy_init`、`workq_init` 等。本配置不运行 IOKit、BSD、平台代码签名、MACF 和 Apple 启动守护线程。诊断模块不会链接进 KHP。

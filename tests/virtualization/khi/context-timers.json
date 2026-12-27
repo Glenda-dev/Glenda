@@ -1,0 +1,134 @@
+[
+  {
+    "round": 1,
+    "log": "xnu-hosted-0.log",
+    "sha256": "b2cd82cfcb453aac45c86d9c8925dfc155475a2332f7fa4b0f50eaf74478737a",
+    "observations": [
+      "GLENDA:MANAGER mode=1 el=0 admin=0 denied=2 backend=3 machine=183 cpus=1 devices=7 slices=4 manager=efadb7da8c3c7bc547b7dd87e24454912cbc9338316c61999db58b5adabe6ab5 image=a076b5bc92c0ee6ad2335151c4d59f076b1c843b01ceceafb09b590576a0e684",
+      "GLENDA:KHI KHB1 bytes=416 offered=223 copy=1 sha256=4df4c0fe15798d25a761ed2d14c126dffa4d110c8c554d5c8bb394ddd70579b9",
+      "GLENDA:KHI external stop=0523 move=0524 source=0 target=1 denied=2 AP=1 quiescent=1",
+      "GLENDA:EXPORT el=0 slot=4 principal=140737488355492 b2=10 paired=1 replay=1 denied=2 retired=1 image=21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709",
+      "GLENDA:MANAGER trap=Timer pc=0x20001e10 sp=0x20210f10 start=939621750 deadline=940246750 observed=940304393",
+      "GLENDA:FAIL second file client"
+    ],
+    "completed_boots": [
+      {
+        "boot": "xnu-vm",
+        "monitor_calls": 4720,
+        "isa_count": 4,
+        "kernel_sha256": "fa756f36816b1bdf61d6309b116da3a88afb93d5800ce12e4311791b411e1b99",
+        "handoffs": 2485,
+        "resumes": 2485,
+        "suspended_scan": 1,
+        "control": {
+          "khb_sha256": "4df4c0fe15798d25a761ed2d14c126dffa4d110c8c554d5c8bb394ddd70579b9",
+          "selected": 223,
+          "seq": 65791,
+          "index": 255
+        },
+        "late_block": true,
+        "idle": [
+          "deadline",
+          "event",
+          "recall"
+        ],
+        "task_sample": {
+          "interrupts": 13,
+          "min_pc": 56,
+          "max_pc": 56,
+          "stack_depth": 736
+        },
+        "channels": true,
+        "clients": [
+          {
+            "role": "launch",
+            "principal": 140737488355460,
+            "b2": 16,
+            "grants": 1,
+            "replay": 3,
+            "denied": 0,
+            "console_bytes": 0,
+            "imports": 0,
+            "crossed": 0,
+            "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+          },
+          {
+            "role": "audit",
+            "principal": 140737488355684,
+            "b2": 9,
+            "grants": 1,
+            "replay": 2,
+            "denied": 2,
+            "console_bytes": 0,
+            "imports": 2,
+            "crossed": 7,
+            "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+          },
+          {
+            "role": "terminal",
+            "principal": 140737488355716,
+            "b2": 5,
+            "grants": 1,
+            "replay": 0,
+            "denied": 1,
+            "console_bytes": 1740,
+            "imports": 0,
+            "crossed": 0,
+            "sha256": "21bc6eaf460d078f8406b0dbf9f6b95455580962e3d66e7312bf6d2d74365709"
+          }
+        ],
+        "exports": [
+          {
+            "slot": 4,
+            "principal": 140737488355492,
+            "b2": 10,
+            "paired": 1,
+            "replay": 1,
+            "denied": 2
+          },
+          {
+            "slot": 5,
+            "principal": 140737488355524,
+            "b2": 7,
+            "paired": 3,
+            "replay": 1,
+            "denied": 1
+          },
+          {
+            "slot": 6,
+            "principal": 140737488355652,
+            "b2": 3,
+            "paired": 2,
+            "replay": 0,
+            "denied": 1
+          }
+        ],
+        "disorder": {
+          "principal": 140737488355588,
+          "outstanding": 2,
+          "order": [
+            2,
+            3,
+            1
+          ],
+          "late_grant": "closed",
+          "retries": 0
+        },
+        "suspended_sweep": true,
+        "execution_calls": 0,
+        "moved": false,
+        "resource_probe": true,
+        "access_probe": true,
+        "index": "GMI1",
+        "view_transport": "0510",
+        "registration": "0520",
+        "grants": 6,
+        "placement": "user",
+        "manager_el": 0,
+        "manager_sha256": "efadb7da8c3c7bc547b7dd87e24454912cbc9338316c61999db58b5adabe6ab5",
+        "log": "xnu-vm-0.log",
+        "sha256": "2a696bebb608f7d0bc81c73e6cc4c200e79de3c7a5348268f01eed1c6d1af3c7"
+      }
+    ]
+  }
+]

@@ -9,3 +9,11 @@
 转换只处理内部任务的逻辑状态，未更改宿主真实 SP、寄存器基址、异常向量或中断屏蔽。此配置继续拒绝需使用 PAC、非默认 FP/SIMD 或额外 CPU 的上下文。
 
 [固定步进结果](context-report.json)来自四架构 release 介质和 kernel 管理部署。两次启动都出现 `ARM_THREAD_STATE64 bank cleared restored A=1 B=2`，控制序号均为 65791。采样结果与逻辑寄存器恢复次数分别记录。
+
+## 普通 TCG 时钟与外部线程交接
+
+沿用相同两份 KHP1 和四架构 release 介质，按[共同启动配置](common.md)的检查命令移除 `--links --icount`，改用 `--placement user --move-probe`。两轮分别以 taskset 选择当时较空闲的四个核，允许集合为 58,59,61,66 和 64,24,29,56。没有独占 CPU 或修改原有预算。
+
+[第一轮摘录](context-timers.json)的硬件启动通过。托管启动完成外部线程从 CPU 0 到 CPU 1 的交接，第二个文件客户端收到 Timer 后停止。计数频率 62500000 Hz，start=939621750，deadline=940246750，observed=940304393。停止后读数距开始约 10.92 ms。用与日志摘要相同的客户端 ELF 反查，PC 0x20001e10 位于 glenda_native 的 Boot::parse 中。该位置和返回后的读数无法单独确定耗时原因。
+
+[第二轮报告](context-ordinary.json)包含完整的硬件与托管启动。两种入口在 B 的计算区间分别采到 13 和 12 次物理定时器中断，均恢复寄存器并完成退出。托管路径的外部 EL0 线程完成 0523 停止和 0524 交接，Mach 内部任务仍在单个逻辑 CPU 上运行。这次通过未消除第一轮观察到的计时波动。
