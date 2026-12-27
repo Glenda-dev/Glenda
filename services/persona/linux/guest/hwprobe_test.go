@@ -33,6 +33,9 @@ func TestProbeSelectedHarts(t *testing.T) {
 				return 0
 			case 20:
 				if a == 12 {
+					if c == 1 {
+						return ^uint64(21)
+					}
 					p[12], p[13] = uint64(len(ids)), 256
 					return ids[b]
 				}

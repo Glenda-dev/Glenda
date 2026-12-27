@@ -1108,6 +1108,9 @@ impl Host {
             19 => self.checkpoint(false),
             20 => match a {
                 12 if c | d == 0 => parallel::cpu_info(self, b),
+                12 if b | d == 0 && c == 1 && self.owner.load(Relaxed) == ENV => {
+                    parallel::cpu_mask(self)
+                }
                 // Short, pre-authorized service entry for the current CPU
                 // address space only. Never accept a caller-selected root.
                 17 if self.owner.load(Relaxed) == ENV && b | c | d == 0 => {

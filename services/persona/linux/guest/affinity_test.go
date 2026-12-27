@@ -19,6 +19,9 @@ func TestCPUSet(t *testing.T) {
 	ids := [...]uint64{1, 63, 64, 255}
 	ringGate = func(h, op, a, b, c, d uint64) uint64 {
 		if h == 0 && op == 20 && a == 12 {
+			if c == 1 {
+				return ^uint64(21)
+			}
 			p[12], p[13] = uint64(len(ids)), 256
 			return ids[b]
 		}
@@ -71,6 +74,9 @@ func TestRedirectedAffinity(t *testing.T) {
 			}
 			return ^uint64(2)
 		case h == 0 && op == 20 && arg == 12:
+			if n == 1 {
+				return ^uint64(21)
+			}
 			p[12], p[13] = 3, 256
 			return ids[off]
 		case h == 0 && op == 20 && arg == 15 && off == 2 && n|d == 0:
@@ -188,5 +194,47 @@ func TestRetirementWithoutCapacity(t *testing.T) {
 	tasks[1].blocked = true
 	if p.timedEntry(3) != 2 || !tasks[1].blocked || tasks[1].waitnr != 98 || p[64] != 0x4000 {
 		t.Fatal("retirement consumed a pending wait")
+	}
+}
+
+func TestPackedAffinitySnapshot(t *testing.T) {
+	old := ringGate
+	defer func() { ringGate = old }()
+	var p page
+	var status int64
+	calls := 0
+	ringGate = func(h, op, a, b, c, d uint64) uint64 {
+		calls++
+		if h|b|d != 0 || op != 20 || a != 12 || c != 1 {
+			t.Fatal("unexpected affinity fallback")
+		}
+		return uint64(status)
+	}
+	for _, tt := range []struct {
+		bits         cpuSet
+		n, limit     uint64
+		status, want int64
+	}{
+		{cpuSet{1}, 1, 1, 0, 8},
+		{cpuSet{1 << 63}, 1, 64, 0, 8},
+		{cpuSet{^uint64(0), 1}, 65, 65, 0, 16},
+		{cpuSet{1, 1, 0, 1 << 63}, 3, 256, 0, 32},
+		{cpuSet{1}, 1, 256, 0, 32},
+		{cpuSet{1, 1}, 2, 64, 0, -5},
+		{cpuSet{1, 2}, 2, 65, 0, -5},
+		{cpuSet{}, 0, 1, 0, -5},
+		{cpuSet{1}, 2, 2, 0, -5},
+		{cpuSet{1}, 1, 257, 0, -5},
+		{cpuSet{1}, 1, 1, 1, -5},
+		{cpuSet{1}, 1, 1, -13, -13},
+	} {
+		copy(p[8:12], tt.bits[:])
+		p[12], p[13], status = tt.n, tt.limit, tt.status
+		mask := cpuSet{7}
+		calls = 0
+		if got := p.onlineMask(&mask); got != tt.want || calls != 1 ||
+			got > 0 && mask != tt.bits || got < 0 && mask != (cpuSet{7}) {
+			t.Fatalf("mask %+v got %d %v calls=%d", tt, got, mask, calls)
+		}
 	}
 }

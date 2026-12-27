@@ -158,12 +158,6 @@ impl Witness {
     }
 }
 
-pub(in crate::resident) fn cpu_count() -> u64 {
-    DOMAIN.get().map_or(1, |d| {
-        d.cpus().iter().filter(|&&i| cycle::enabled(i)).count() as u64
-    })
-}
-
 fn sample(host: &Host, cpu: usize) -> [u64; 5] {
     // USER_HZ is 100 regardless of the platform clock. HALT/WFI
     // includes time awaiting policy. CPU_TIME still reports the two
@@ -196,22 +190,42 @@ pub(in crate::resident) fn cpu_totals(host: &Host) -> [u64; 6] {
     total
 }
 
+// Both private CPU queries use the six existing reply words. The bitmap
+// is for the actual online set, independent of lease capacity and affinity.
+// A cycle is a temporary hole, so it must not reduce the reported width.
+pub(in crate::resident) fn cpu_mask(host: &Host) -> Reply {
+    let mut fields = [1, 0, 0, 0, 1, 1];
+    if let Some(d) = DOMAIN.get() {
+        fields[..4].copy_from_slice(&d.online);
+        fields[4] = d.count as u64;
+        fields[5] = *d.cpus().last().ok_or(-22_i64)? as u64 + 1;
+        if let Some(cpu) = cycle::withdrawn() {
+            fields[cpu / 64] &= !(1 << (cpu % 64));
+            fields[4] -= 1;
+        }
+    }
+    reply_info(host, 0, &fields)
+}
+
 pub(in crate::resident) fn cpu_info(host: &Host, index: u64) -> Reply {
     let ids = DOMAIN.get().map_or(&[0usize][..], Domain::cpus);
-    let id = *ids
-        .iter()
-        .filter(|&&i| cycle::enabled(i))
-        .nth(index as usize)
-        .ok_or(-22_i64)?;
+    let removed = cycle::withdrawn();
+    let i = index as usize;
+    let skip = removed.is_some_and(|v| ids.get(i).is_some_and(|&id| v <= id));
+    let id = *ids.get(i + usize::from(skip)).ok_or(-22_i64)?;
     let [user, system, idle, _, switches] = sample(host, id);
     let fields = [
         user,
         system,
         idle,
         switches,
-        cpu_count(),
+        (ids.len() - usize::from(removed.is_some())) as u64,
         *ids.last().ok_or(-22_i64)? as u64 + 1,
     ];
+    reply_info(host, id as u64, &fields)
+}
+
+fn reply_info(host: &Host, value: u64, fields: &[u64; 6]) -> Reply {
     let caller = host.owner.load(Relaxed);
     if caller != ENV && caller != 24 {
         return Err(-13);
@@ -225,7 +239,7 @@ pub(in crate::resident) fn cpu_info(host: &Host, index: u64) -> Reply {
             fields.len(),
         )
     };
-    Ok(id as u64)
+    Ok(value)
 }
 
 pub(super) fn report(host: &Host, d: &Domain) {

@@ -2,6 +2,8 @@
 
 package guest
 
+import "math/bits"
+
 // Linux priority bounds describe the numeric ABI, not permission to install
 // a policy. The resident currently schedules all tasks as SCHED_OTHER.
 func schedPriorityBound(policy int32, maximum bool) int64 {
@@ -100,7 +102,39 @@ func (p *page) chooseCPU(m *cpuSet) uint64 {
 	return 0
 }
 
+// Request the four words together, under one policy lease. A kernel
+// predating the selector rejects it with EINVAL. Only that case retries
+// the original per-row query, never a malformed or denied reply.
 func (p *page) onlineMask(mask *cpuSet) int64 {
+	rc := p.core(20, 12, 0, 1, 0)
+	if rc == -22 {
+		return p.onlineRows(mask)
+	}
+	if rc < 0 {
+		return rc
+	}
+	size, limit := p[12], p[13]
+	if rc != 0 || size == 0 || size > limit || limit > 256 {
+		return -5
+	}
+	var snapshot cpuSet
+	var count uint64
+	for i := uint64(0); i < 4; i++ {
+		v := p[8+i]
+		if i*64 >= limit && v != 0 || i*64 < limit && v>>(limit-i*64) != 0 {
+			return -5
+		}
+		snapshot[i] = v
+		count += uint64(bits.OnesCount64(v))
+	}
+	if count != size {
+		return -5
+	}
+	*mask = snapshot
+	return int64((limit + 63) / 64 * 8)
+}
+
+func (p *page) onlineRows(mask *cpuSet) int64 {
 	var size, limit uint64
 	for i := uint64(0); i == 0 || i < size; i++ {
 		rc := p.core(20, 12, i, 0, 0)

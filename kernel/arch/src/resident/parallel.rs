@@ -32,7 +32,7 @@ use seal::{ALL_ROOTS, blocked};
 use dispatch::{Policy, Return};
 use mailbox::{Channels, Completion, Duplex};
 use stats::Stats;
-pub(super) use stats::{cpu_info, cpu_totals};
+pub(super) use stats::{cpu_info, cpu_mask, cpu_totals};
 type Check<T = ()> = Result<T, &'static str>;
 
 const DEPTH: usize = 2;
@@ -49,6 +49,7 @@ struct Domain {
     merge: bool,
     tickless: bool,
     ids: [usize; MAX_CPUS],
+    online: [u64; MAX_CPUS / 64],
     count: usize,
     root: u64,
     low: u64,
@@ -400,6 +401,7 @@ pub(super) fn session(host: &Host) -> Check {
         tickless: true,
         poll_ticks: 0,
         ids: [0; MAX_CPUS],
+        online: [0; MAX_CPUS / 64],
         count: 0,
         root,
         low,
@@ -490,6 +492,7 @@ pub(super) fn session(host: &Host) -> Check {
     for &id in &topology.ids[..topology.count] {
         if Some(id) != omit {
             domain.ids[domain.count] = id;
+            domain.online[id / 64] |= 1 << (id % 64);
             domain.count += 1;
         }
     }

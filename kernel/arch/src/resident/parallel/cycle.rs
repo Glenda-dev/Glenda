@@ -93,6 +93,13 @@ pub(super) fn enabled(i: usize) -> bool {
     TARGET.load(Relaxed) != i || !matches!(COMMAND.load(Acquire), DRAIN | STOP | START)
 }
 
+// POLICY is the only writer. The configured target is a member of the
+// immutable domain, including when the static offline mask is nonempty.
+pub(super) fn withdrawn() -> Option<usize> {
+    let id = TARGET.load(Relaxed);
+    (id < MAX_CPUS && matches!(COMMAND.load(Acquire), DRAIN | STOP | START)).then_some(id)
+}
+
 // Handoff runs outside POLICY. Join senders already committed to an IPI
 // before the target deactivates the old endpoint.
 pub(super) fn kick(i: usize) -> Check {
