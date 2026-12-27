@@ -286,3 +286,60 @@ The snapshot stays local to the worker. A first seal updates the
 shared drain sample under the existing gate. A nested drain of a
 sealed domain does not update it. Idle entry and ordinary service
 calls need no shared counter writes for this measurement.
+
+## Caller-side queue comparison
+
+```sh
+python3 -B tests/native/sender.py --arch x86_64 --probe queue --sdk "$SDK" --glenda "$GLENDA" --report /tmp/sender
+python3 -B tests/native/sender.py --replay /tmp/sender
+python3 -B tests/native/smp.py --queue --arch x86_64 --sdk "$SDK" --glenda "$GLENDA" --report /tmp/default
+```
+
+Repeat with aarch64, riscv64 or loongarch64. The comparison accepts
+`--image FILE` for a signed workload of the same kind. Each sweep boots
+the same image at 4, 2 and 8 CPUs, local first except at 2 CPUs.
+`--probe batch` checks backpressure, an accepted prefix before failure,
+repeat ACK, stale epoch, invalid destination and a sleeping receiver.
+`route` exercises an independent identity request behind a blocked primary.
+`unbound` checks refusal without the explicit identity grant.
+`owner` and `contention` cover lifetime and ordinary pthreads.
+Keep the logs and report together for replay. Replay compares log digests
+and decoded counters, rejects policy and CPU census mutations and checks
+that the overlap detector rejects a fabricated same-CPU pair.
+
+The SMP command line defaults to `glenda.native.queue=gate`.
+`glenda.native.queue=local` admits the issuing CPU to its own endpoint
+while it holds the execution reader lease. Before admission a stale alias
+generation, unavailable try-lock or failed identity check sends the whole
+operation through the ordinary service path. The sender holds one lock at
+a time. Each SQE is copied and authorized with the existing channel budget.
+The endpoint publishes cursors and any fresh CQ records before unlock.
+A non-copyable receipt carries the result and cursor tuple into serialized
+service for queued work and successful fully drained ACKs. Service checks
+task, TID and root again before using this receipt. It never resubmits
+the accepted prefix. A retired caller's continuation is discarded. Timer
+and direct returns rejoin the same rotating ready set. Business dispatch,
+signal delivery and mapping changes retain their existing serialization.
+Single CPU execution uses the original path.
+
+The queue probe runs four threads in four rounds, primary, mixed, mixed,
+primary. Each thread has a private SQ/CQ and endpoint OIDs. Mixed alternates
+the normal endpoint and the expressly granted identity-only endpoint on
+that SQ. All requests read the same process identity. Each worker submits
+24 batches of 16 per round, compares every complete CQ record, peeks and
+consumes the notification, checks an empty wait and stale cancellation,
+and acknowledges in two halves. Each round times 1536 identities from
+the earliest worker start to the latest completion using guest monotonic
+nanoseconds. This includes checking and ACKs. A sweep must observe at least
+one pair of successful local submissions on distinct CPUs and thread slots
+with intersecting guest tick intervals. The spans cover sender work and
+publication. They include host descheduling and do not measure concurrent
+business execution.
+
+`NATIVE_QUEUE` reports caller attempts, local admissions, elapsed local
+ticks, errors (including expected rejections), accepted SQEs, successful
+ACKs and local handovers to serialized service. Subtract local from attempts
+for pre-admission fallbacks. Subtract handovers from local for direct returns.
+All these fields are zero in gate mode. Existing service counters include
+setup, waits, worker barrier traffic and teardown, so totals can vary even
+at identical application work. Raw results are in the external report.

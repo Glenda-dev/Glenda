@@ -43,7 +43,17 @@ def parse(arch, n, log, dynamic=False, probe="smp"):
     prepared = rows(
         r"GLENDA:THREAD prepared tid=(\d+) stack=(0x[0-9a-f]+) size=\d+ rx=(0x[0-9a-f]+)"
     )
-    if probe == "alarm":
+    if probe == "queue":
+        tids = set(range(1, 6))
+        check(
+            [int(x[0]) for x in prepared] == [2, 3, 4, 5] and len({x[2] for x in prepared}) == 4,
+            "queue windows",
+        )
+        for tid in range(2, 6):
+            one(f"GLENDA:THREAD started tid={tid}")
+            one(f"GLENDA:THREAD exit tid={tid} status=0")
+        one("native queue verified=6144 stale=384 empty=384 joined=4")
+    elif probe == "alarm":
         ids = [64 * gen + slot for gen in range(8) for slot in (2, 3)]
         check(
             [int(x[0]) for x in prepared] == ids and len({x[2] for x in prepared}) == 2,
@@ -129,6 +139,32 @@ def parse(arch, n, log, dynamic=False, probe="smp"):
     if probe == "batch":
         check(requests >= 418, "missing requests")
     report = dict(cpus=n, requests=requests, log_sha256=hashlib.sha256(log).hexdigest())
+    if probe == "queue":
+        check(requests >= 6144, "missing independent calls")
+        rounds = []
+        last = 0
+        for i, mode in enumerate(("primary", "mixed", "mixed", "primary")):
+            points = list(map(int, one(rf"native queue {i} ([0-9 ]+)")[0].split()))
+            check(
+                len(points) == 8 and all(last <= x < y for x, y in zip(points[::2], points[1::2])),
+                "invalid worker intervals",
+            )
+            elapsed = max(points[1::2]) - min(points[::2])
+            rounds.append(
+                dict(
+                    mode=mode,
+                    ns=points,
+                    elapsed=elapsed,
+                    operations=1536,
+                    rate=round(1536e9 / elapsed, 2),
+                )
+            )
+            last = max(points[1::2])
+        report["waves"] = rounds
+    if any(line.startswith("GLENDA:NATIVE_QUEUE ") for line in lines):
+        from sender import audit
+
+        report["queue"] = audit(n, rows, tids, requests, check)
     if any(line.startswith("GLENDA:NATIVE_IDLE ") for line in lines):
         alarms, notifications = map(
             int, one(r"GLENDA:NATIVE_IDLE alarms=(\d+) notifications=(\d+)")
@@ -254,7 +290,7 @@ def build(sdk, glenda, arch, tmp, dynamic, probe="smp"):
         [ROOT / "tools/native/make-root.sh", sdk, stage, "pthread" if dynamic else "static"],
         check=True,
     )
-    if probe == "route":
+    if probe in ("route", "queue"):
         (stage / "etc/glenda/grants").write_bytes(b"bind unix.process.identity\n")
     if probe == "unbound":
         check(not (stage / "etc/glenda/grants").exists(), "unexpected grants in unbound root")
@@ -321,6 +357,7 @@ def summary(arch, image, out, dynamic=False, probe="smp"):
         contention=probe == "contention",
         park=probe == "park",
         alarm=probe == "alarm",
+        queue=probe == "queue",
         route=probe == "route",
         unbound=probe == "unbound",
         image_sha256=sha(image),
@@ -342,6 +379,7 @@ def replay(out):
             "route",
             "unbound",
             "alarm",
+            "queue",
             "park",
             "contention",
             "dynamic",
@@ -366,6 +404,7 @@ def replay(out):
         "contention": b"2320498688",
         "park": b"all_idle_pending=5",
         "alarm": b"all_idle_pending=3",
+        "queue": b"verified=6144",
         "window": b"ack=ok",
         "route": b"bypass=4",
         "unbound": b"unchanged=4",
@@ -423,7 +462,17 @@ def main():
     p.add_argument("--arch", choices=PLATFORMS, default="x86_64")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--dynamic", action="store_true")
-    for name in ("owner", "window", "batch", "route", "unbound", "park", "alarm", "contention"):
+    for name in (
+        "owner",
+        "window",
+        "batch",
+        "route",
+        "unbound",
+        "park",
+        "alarm",
+        "contention",
+        "queue",
+    ):
         mode.add_argument("--" + name, dest="probe", action="store_const", const=name)
     p.set_defaults(probe="smp")
     p.add_argument("--glenda", default="glenda")
