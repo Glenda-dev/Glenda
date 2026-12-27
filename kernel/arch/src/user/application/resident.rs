@@ -22,7 +22,7 @@ mod node;
 mod wait;
 pub(super) use node::platform;
 pub(super) use wait::{
-    bind, blocked, delivery, exec, exit, fork, interrupt, poll, requires_alarm, retire, returning,
+    alarm_ns, bind, blocked, delivery, exec, exit, fork, interrupt, poll, retire, returning,
     thread,
 };
 

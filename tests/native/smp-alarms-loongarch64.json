@@ -1,0 +1,400 @@
+{
+  "alarm": {
+    "arch": "loongarch64",
+    "dynamic": false,
+    "image_sha256": "e8837e28132fb0c53d6c6facd846fd7cd02207dca5dd4af5af1a36edc3b088fb",
+    "kernel_fatelf_sha256": "d7ab53319e2ada6218d6947d74f75a75793f94b332133a7bca41c38de8b7ae5c",
+    "source_sha256": "49650ffb41feb83a18d82e11dc91a139fdf55655ae0c4b11c0670a3cbd4f1ff9",
+    "runs": [
+      {
+        "cpus": 1,
+        "requests": 1392,
+        "log_sha256": "f137c4aca021a9d6aa28ef861c87b6790c95ace4e7849e5daba80efc033d4c63"
+      },
+      {
+        "cpus": 2,
+        "requests": 638,
+        "log_sha256": "07c1a9251145646dc7f3c01ea327d4ed6a68a2698e51d5567c4e0b17a8e71305",
+        "idle_calls": {
+          "alarms": 54,
+          "notifications": 25
+        },
+        "gate": [
+          {"cpu": 0, "entries": 531, "wait": 2286172, "hold": 11280996, "max_wait": 125294, "max_hold": 1315083, "batches": 0, "requests": 251, "peak": 1},
+          {"cpu": 1, "entries": 797, "wait": 1901986, "hold": 17139960, "max_wait": 132091, "max_hold": 1829545, "batches": 0, "requests": 387, "peak": 1}
+        ],
+        "alarm": {
+          "earlier": 8,
+          "moves": 13
+        },
+        "all_idle_pending": 3,
+        "calls": [
+          508,
+          783
+        ],
+        "timers": [
+          0,
+          0
+        ],
+        "idle": [
+          35,
+          36
+        ],
+        "ipi": [
+          1,
+          3
+        ],
+        "hz": 100000000,
+        "overlap_ticks": 21746,
+        "a": [
+          0,
+          1,
+          668388173,
+          668409919
+        ],
+        "b": [
+          1,
+          3,
+          668373048,
+          668412743
+        ]
+      },
+      {
+        "cpus": 4,
+        "requests": 655,
+        "log_sha256": "3cf2836bf484bb70d57cb709d3747987ac05519744f3218ef9485bc2ceb868df",
+        "idle_calls": {
+          "alarms": 35,
+          "notifications": 66
+        },
+        "gate": [
+          {"cpu": 0, "entries": 695, "wait": 1781644, "hold": 12315932, "max_wait": 140583, "max_hold": 653060, "batches": 0, "requests": 334, "peak": 1},
+          {"cpu": 1, "entries": 169, "wait": 646701, "hold": 2819546, "max_wait": 76769, "max_hold": 183042, "batches": 0, "requests": 82, "peak": 1},
+          {"cpu": 2, "entries": 479, "wait": 1690073, "hold": 8980841, "max_wait": 173066, "max_hold": 722033, "batches": 0, "requests": 239, "peak": 1},
+          {"cpu": 3, "entries": 0, "wait": 0, "hold": 0, "max_wait": 0, "max_hold": 0, "batches": 0, "requests": 0, "peak": 0}
+        ],
+        "alarm": {
+          "earlier": 8,
+          "moves": 23
+        },
+        "all_idle_pending": 3,
+        "calls": [
+          687,
+          166,
+          472,
+          0
+        ],
+        "timers": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "idle": [
+          45,
+          35,
+          12,
+          1
+        ],
+        "ipi": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "hz": 100000000,
+        "overlap_ticks": 27141,
+        "a": [
+          2,
+          1,
+          720898036,
+          720925177
+        ],
+        "b": [
+          0,
+          3,
+          720886486,
+          720930752
+        ]
+      },
+      {
+        "cpus": 8,
+        "requests": 630,
+        "log_sha256": "5a60e2eda9b831c16b3b85c6a7096daa46043201108343687008b2c623de3b04",
+        "idle_calls": {
+          "alarms": 36,
+          "notifications": 69
+        },
+        "gate": [
+          {"cpu": 0, "entries": 596, "wait": 1622273, "hold": 9406510, "max_wait": 80008, "max_hold": 146549, "batches": 0, "requests": 282, "peak": 1},
+          {"cpu": 1, "entries": 278, "wait": 1228235, "hold": 5135272, "max_wait": 131956, "max_hold": 191563, "batches": 0, "requests": 139, "peak": 1},
+          {"cpu": 2, "entries": 376, "wait": 1426058, "hold": 7987721, "max_wait": 80472, "max_hold": 798805, "batches": 0, "requests": 187, "peak": 1},
+          {"cpu": 3, "entries": 0, "wait": 0, "hold": 0, "max_wait": 0, "max_hold": 0, "batches": 0, "requests": 0, "peak": 0},
+          {"cpu": 4, "entries": 44, "wait": 262050, "hold": 8967763, "max_wait": 141313, "max_hold": 5355286, "batches": 0, "requests": 22, "peak": 1},
+          {"cpu": 5, "entries": 0, "wait": 0, "hold": 0, "max_wait": 0, "max_hold": 0, "batches": 0, "requests": 0, "peak": 0},
+          {"cpu": 6, "entries": 0, "wait": 0, "hold": 0, "max_wait": 0, "max_hold": 0, "batches": 0, "requests": 0, "peak": 0},
+          {"cpu": 7, "entries": 0, "wait": 0, "hold": 0, "max_wait": 0, "max_hold": 0, "batches": 0, "requests": 0, "peak": 0}
+        ],
+        "alarm": {
+          "earlier": 8,
+          "moves": 23
+        },
+        "all_idle_pending": 3,
+        "calls": [
+          586,
+          276,
+          369,
+          0,
+          44,
+          0,
+          0,
+          0
+        ],
+        "timers": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "idle": [
+          50,
+          30,
+          12,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "ipi": [
+          1,
+          0,
+          0,
+          0,
+          2,
+          0,
+          0,
+          0
+        ],
+        "hz": 100000000,
+        "overlap_ticks": 36100,
+        "a": [
+          4,
+          3,
+          711182192,
+          711218292
+        ],
+        "b": [
+          1,
+          1,
+          711172764,
+          711235764
+        ]
+      }
+    ],
+    "alarm": true
+  },
+  "park": {
+    "arch": "loongarch64",
+    "dynamic": false,
+    "image_sha256": "cab98eb84f9e5390e5b2cadf17709de55a8c5c6bb566eb7dbf30415fc64e9014",
+    "kernel_fatelf_sha256": "d7ab53319e2ada6218d6947d74f75a75793f94b332133a7bca41c38de8b7ae5c",
+    "source_sha256": "b2f9f9310ba3c8a1494ffa53a60e008ad5581712f1badad4829c6599eac05292",
+    "runs": [
+      {
+        "cpus": 1,
+        "requests": 170,
+        "log_sha256": "e381d3bb84ec1d2b456b07bff1229dc85790e9ff9fc1495beadb35cb242d202c"
+      },
+      {
+        "cpus": 2,
+        "requests": 181,
+        "log_sha256": "35f5e2ebd23d86b146d27ccdb0989cb8302451612bb3cde45f07f3c9b508a87b",
+        "idle_calls": {
+          "alarms": 111,
+          "notifications": 10
+        },
+        "gate": [
+          {"cpu": 0, "entries": 250, "wait": 935236, "hold": 5739768, "max_wait": 117033, "max_hold": 700838, "batches": 0, "requests": 96, "peak": 1},
+          {"cpu": 1, "entries": 230, "wait": 820455, "hold": 6192349, "max_wait": 92179, "max_hold": 648644, "batches": 0, "requests": 85, "peak": 1}
+        ],
+        "alarm": {
+          "earlier": 2,
+          "moves": 8
+        },
+        "all_idle_pending": 5,
+        "calls": [
+          194,
+          175
+        ],
+        "timers": [
+          0,
+          0
+        ],
+        "idle": [
+          10,
+          11
+        ],
+        "ipi": [
+          0,
+          2
+        ],
+        "hz": 100000000,
+        "overlap_ticks": 32245,
+        "a": [
+          1,
+          1,
+          784772047,
+          784804292
+        ],
+        "b": [
+          0,
+          3,
+          784759771,
+          784817800
+        ]
+      },
+      {
+        "cpus": 4,
+        "requests": 180,
+        "log_sha256": "4fe89f9c12fb16daae3d64bfda02a8821b0ceee4d0d5f31424f32d1af25f8b2d",
+        "idle_calls": {
+          "alarms": 107,
+          "notifications": 26
+        },
+        "gate": [
+          {"cpu": 0, "entries": 152, "wait": 923202, "hold": 10628383, "max_wait": 102307, "max_hold": 4329952, "batches": 0, "requests": 71, "peak": 1},
+          {"cpu": 1, "entries": 178, "wait": 1148761, "hold": 4601901, "max_wait": 131774, "max_hold": 315020, "batches": 0, "requests": 64, "peak": 1},
+          {"cpu": 2, "entries": 142, "wait": 648718, "hold": 2977658, "max_wait": 127039, "max_hold": 712192, "batches": 0, "requests": 45, "peak": 1},
+          {"cpu": 3, "entries": 0, "wait": 0, "hold": 0, "max_wait": 0, "max_hold": 0, "batches": 0, "requests": 0, "peak": 0}
+        ],
+        "alarm": {
+          "earlier": 2,
+          "moves": 6
+        },
+        "all_idle_pending": 5,
+        "calls": [
+          149,
+          126,
+          92,
+          0
+        ],
+        "timers": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "idle": [
+          14,
+          11,
+          8,
+          1
+        ],
+        "ipi": [
+          5,
+          0,
+          0,
+          0
+        ],
+        "hz": 100000000,
+        "overlap_ticks": 32779,
+        "a": [
+          1,
+          1,
+          721901789,
+          721934568
+        ],
+        "b": [
+          0,
+          4,
+          721882231,
+          721948050
+        ]
+      },
+      {
+        "cpus": 8,
+        "requests": 175,
+        "log_sha256": "f908e33e1cc15c09d443cdfc1516c60c60787c48424373e46b6a4c02655666f6",
+        "idle_calls": {
+          "alarms": 106,
+          "notifications": 29
+        },
+        "gate": [
+          {"cpu": 0, "entries": 248, "wait": 1224854, "hold": 9144849, "max_wait": 156571, "max_hold": 1026199, "batches": 0, "requests": 98, "peak": 1},
+          {"cpu": 1, "entries": 90, "wait": 692646, "hold": 2211724, "max_wait": 84544, "max_hold": 167577, "batches": 0, "requests": 41, "peak": 1},
+          {"cpu": 2, "entries": 124, "wait": 451344, "hold": 1864089, "max_wait": 146312, "max_hold": 79839, "batches": 0, "requests": 36, "peak": 1},
+          {"cpu": 3, "entries": 0, "wait": 0, "hold": 0, "max_wait": 0, "max_hold": 0, "batches": 0, "requests": 0, "peak": 0},
+          {"cpu": 4, "entries": 0, "wait": 0, "hold": 0, "max_wait": 0, "max_hold": 0, "batches": 0, "requests": 0, "peak": 0},
+          {"cpu": 5, "entries": 0, "wait": 0, "hold": 0, "max_wait": 0, "max_hold": 0, "batches": 0, "requests": 0, "peak": 0},
+          {"cpu": 6, "entries": 0, "wait": 0, "hold": 0, "max_wait": 0, "max_hold": 0, "batches": 0, "requests": 0, "peak": 0},
+          {"cpu": 7, "entries": 0, "wait": 0, "hold": 0, "max_wait": 0, "max_hold": 0, "batches": 0, "requests": 0, "peak": 0}
+        ],
+        "alarm": {
+          "earlier": 2,
+          "moves": 7
+        },
+        "all_idle_pending": 5,
+        "calls": [
+          197,
+          86,
+          74,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "timers": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "idle": [
+          12,
+          12,
+          7,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "ipi": [
+          3,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "hz": 100000000,
+        "overlap_ticks": 43527,
+        "a": [
+          1,
+          1,
+          735607256,
+          735650783
+        ],
+        "b": [
+          0,
+          3,
+          735592330,
+          735653033
+        ]
+      }
+    ],
+    "park": true
+  }
+}

@@ -26,19 +26,38 @@ static WAITS: AtomicU64 = AtomicU64::new(0);
 static STOP: AtomicBool = AtomicBool::new(false);
 // Any idle CPU may hold the fallback alarm for timed and device waits.
 // A producer with a ready job reserves another sleeper if no alarm is held.
-static TIMED: AtomicU64 = AtomicU64::new(0);
-fn arm_wait(slot: u64) {
-    if resident::requires_alarm(slot) {
-        TIMED.fetch_or(bit(slot), SeqCst);
-    } else {
-        TIMED.fetch_and(!bit(slot), SeqCst);
+mod deadlines;
+static QUEUE: Mutex<deadlines::Deadlines> = Mutex::new(deadlines::Deadlines::new());
+static ALARM: AtomicUsize = AtomicUsize::new(MAX_CPUS);
+static PROGRAMMED: AtomicU64 = AtomicU64::new(u64::MAX);
+static PREVIOUS: AtomicUsize = AtomicUsize::new(MAX_CPUS);
+static EARLIER: AtomicU64 = AtomicU64::new(0);
+static POLL: AtomicU64 = AtomicU64::new(u64::MAX);
+static POLLING: AtomicBool = AtomicBool::new(false);
+fn schedule(slot: u64, at: u64) {
+    if at == u64::MAX && !needs_alarm() {
+        return;
     }
+    let mut q = QUEUE.lock();
+    q.set(slot as usize - 1, at);
+    POLL.store(q.next(), SeqCst);
+}
+fn arm_wait(slot: u64) {
+    let at = match resident::alarm_ns(slot) {
+        v @ (0 | u64::MAX) => v,
+        ns => PROCESS
+            .get()
+            .unwrap()
+            .boot
+            .clock_scale()
+            .ticks_ceil(ns)
+            .clamp(1, u64::MAX - 1),
+    };
+    schedule(slot, at);
 }
 fn needs_alarm() -> bool {
-    TIMED.load(SeqCst) != 0
+    POLL.load(SeqCst) != u64::MAX
 }
-static ALARM: AtomicUsize = AtomicUsize::new(MAX_CPUS);
-static POLL: AtomicU64 = AtomicU64::new(0);
 static LEFT: AtomicUsize = AtomicUsize::new(0);
 static STATUS: AtomicU64 = AtomicU64::new(0);
 static SERVICE: Mutex<()> = Mutex::new(());
@@ -102,7 +121,7 @@ pub(super) fn withdraw(slot: u64) {
             HINTS.fetch_and(!bit(slot), Relaxed);
         }
         WAITS.fetch_and(!bit(slot), Relaxed);
-        TIMED.fetch_and(!bit(slot), SeqCst);
+        schedule(slot, u64::MAX);
         SIGNALLED.fetch_and(!bit(slot), Relaxed);
         *JOBS[slot as usize - 1].lock() = None;
     }
@@ -204,7 +223,7 @@ fn poll(app: &Process, mask: u64) {
             }
         }
         WAITS.fetch_and(!bit(slot), Relaxed);
-        TIMED.fetch_and(!bit(slot), SeqCst);
+        schedule(slot, u64::MAX);
         publish_awake(slot, true);
     }
 }
@@ -217,9 +236,10 @@ fn service_wakes(app: &Process) {
         }
         poll(app, SIGNALLED.swap(0, Relaxed));
     }
-    let remaining = SIGNALLED.load(Relaxed) & WAITS.load(Relaxed);
-    if remaining != 0 {
-        TIMED.fetch_or(remaining, SeqCst);
+    let mut remaining = SIGNALLED.load(Relaxed) & WAITS.load(Relaxed);
+    while remaining != 0 {
+        schedule(1 + u64::from(remaining.trailing_zeros()), 0);
+        remaining &= remaining - 1;
     }
 }
 
@@ -228,12 +248,17 @@ fn notify(app: &Process, cpu: usize, all: bool) {
     // Cancel an obsolete alarm, even if the publisher will take
     // the only ready job itself. A pending kick covers the arm-to-IRQ gap.
     let owner = ALARM.load(SeqCst);
+    let at = POLL.load(SeqCst);
+    let armed = PROGRAMMED.load(SeqCst);
     if !all
         && owner != cpu
         && owner != MAX_CPUS
-        && !needs_alarm()
+        && armed != at
         && SLEEP[owner].armed.swap(false, SeqCst)
     {
+        if at < armed && armed != u64::MAX {
+            EARLIER.fetch_add(1, Relaxed);
+        }
         smp::kick(owner).unwrap_or_else(|e| fail(e));
     }
     let mut others = (READY.load(SeqCst).count_ones() + reserve).saturating_sub(1);
@@ -263,6 +288,8 @@ const EMPTY: Run = Run {
 };
 #[derive(Clone, Copy)]
 struct Stats {
+    service: ServiceStats,
+    migrations: u64,
     defer: bool,
     probes: u64,
     clears: u64,
@@ -285,6 +312,8 @@ static LANES: [Lane; MAX_CPUS] = [const {
     Lane {
         last: Mutex::new(EMPTY),
         totals: Mutex::new(Stats {
+            service: ServiceStats::EMPTY,
+            migrations: 0,
             defer: false,
             probes: 0,
             clears: 0,
@@ -368,12 +397,19 @@ fn idle_waiters(app: &Process, peak: u32) -> u32 {
 
 fn report(app: &Process) {
     let mut idle_waiters = 0;
+    let mut moves = 0;
     let (mut probes, mut clears, mut claimed, mut changed) = (0, 0, 0, 0);
     let (mut alarms, mut notifications) = (0, 0);
     let mut best = *LANES[0].totals.lock();
     for c in app.boot.cpus().filter(|c| c.flags & 2 != 0) {
         let cpu = c.index as usize;
         let s = *LANES[cpu].totals.lock();
+        moves += s.migrations;
+        let d = s.service;
+        log(format_args!(
+            "GLENDA:NATIVE_GATE cpu={cpu} entries={} wait={} hold={} max_wait={} max_hold={} batches={} requests={} peak={}",
+            d.entries, d.wait, d.hold, d.max_wait, d.max_hold, d.batches, d.requests, d.peak
+        ));
         idle_waiters = idle_waiters.max(s.idle_waiters);
         alarms += s.alarms;
         probes += s.probes;
@@ -400,6 +436,10 @@ fn report(app: &Process) {
     log(format_args!(
         "GLENDA:NATIVE_WAKE policy={mode} probes={probes} clears={clears} claimed={claimed} changed={changed}"
     ));
+    log(format_args!(
+        "GLENDA:NATIVE_ALARM earlier={} moves={moves}",
+        EARLIER.load(Relaxed)
+    ));
     let [a, b] = best.pair;
     log(format_args!(
         "GLENDA:NATIVE_SMP hz={} overlap={} a={},{},{},{} b={},{},{},{}",
@@ -421,8 +461,75 @@ fn bind(slot: u64) {
     PID.store(t.task, Ordering::Relaxed);
     resident::bind(t.task, slot, t.parent).unwrap_or_else(|e| fail(e));
 }
-fn service(app: &Process, cpu: usize, slot: u64, job: Job, r: Receipt, aliases: &mut u64) {
-    let _guard = SERVICE.lock();
+#[derive(Clone, Copy)]
+struct ServiceStats {
+    entries: u64,
+    wait: u64,
+    hold: u64,
+    max_wait: u64,
+    max_hold: u64,
+    batches: u64,
+    requests: u64,
+    peak: u64,
+}
+impl ServiceStats {
+    const EMPTY: Self = Self {
+        entries: 0,
+        wait: 0,
+        hold: 0,
+        max_wait: 0,
+        max_hold: 0,
+        batches: 0,
+        requests: 0,
+        peak: 0,
+    };
+}
+struct Visit<'a> {
+    start: u64,
+    ops: u64,
+    totals: &'a mut ServiceStats,
+    _guard: spin::MutexGuard<'static, ()>,
+}
+fn enter(stats: &mut Stats) -> Visit<'_> {
+    let before = machine::ticks();
+    let guard = SERVICE.lock();
+    let start = machine::ticks();
+    let wait = start.saturating_sub(before);
+    let totals = &mut stats.service;
+    totals.entries += 1;
+    totals.wait += wait;
+    totals.max_wait = totals.max_wait.max(wait);
+    Visit {
+        start,
+        ops: OPERATIONS.load(Relaxed),
+        totals,
+        _guard: guard,
+    }
+}
+impl Drop for Visit<'_> {
+    fn drop(&mut self) {
+        let requests = OPERATIONS.load(Relaxed).wrapping_sub(self.ops);
+        let hold = machine::ticks().saturating_sub(self.start);
+        let s = &mut self.totals;
+        s.hold += hold;
+        s.max_hold = s.max_hold.max(hold);
+        s.requests += requests;
+        s.peak = s.peak.max(requests);
+        if requests > 1 {
+            s.batches += 1;
+        }
+    }
+}
+fn service(
+    app: &Process,
+    cpu: usize,
+    slot: u64,
+    job: Job,
+    r: Receipt,
+    aliases: &mut u64,
+    stats: &mut Stats,
+) {
+    let _guard = enter(stats);
     if STOP.load(Acquire) {
         return;
     }
@@ -507,28 +614,34 @@ pub(super) fn worker(cpu: usize, count: usize) {
         hint
     });
     while !STOP.load(Acquire) {
-        // A bounded polling interval is needed for devices and timed waits.
-        // At most one CPU takes the service gate for a periodic poll.
-        if needs_alarm() {
-            let now = machine::ticks();
-            let deadline = POLL.load(Relaxed);
-            let due = deadline <= now
-                && POLL
-                    .compare_exchange(deadline, now + hz / 1000, AcqRel, Relaxed)
-                    .is_ok();
-            if due {
-                let _guard = SERVICE.lock();
-                if STOP.load(Acquire) {
-                    break;
-                }
+        // Only one worker enters for a due alarm. Recompute after
+        // taking SERVICE: cancellation or a new reply may have won.
+        let deadline = POLL.load(Acquire);
+        if deadline != u64::MAX
+            && deadline <= machine::ticks()
+            && POLLING
+                .compare_exchange(false, true, AcqRel, Relaxed)
+                .is_ok()
+        {
+            let _guard = enter(&mut stats);
+            if STOP.load(Acquire) {
+                break;
+            }
+            let due = {
+                let mut q = QUEUE.lock();
+                let mask = q.due(machine::ticks(), hz.div_ceil(1000));
+                POLL.store(q.next(), SeqCst);
+                mask
+            };
+            if due != 0 {
                 memory::refresh(&mut aliases);
-                poll(app, TIMED.load(Relaxed) | SIGNALLED.swap(0, Relaxed));
+                poll(app, due | SIGNALLED.swap(0, Relaxed));
                 service_wakes(app);
-                // A resumed suffix may have edited a mapping.
                 memory::detach();
                 native::reopen();
                 notify(app, cpu, false);
             }
+            POLLING.store(false, Release);
         }
         if READY.load(Acquire) == 0 {
             SLEEP[cpu].armed.store(true, SeqCst);
@@ -542,8 +655,19 @@ pub(super) fn worker(cpu: usize, count: usize) {
                 SLEEP[cpu].epoch.fetch_add(1, SeqCst);
                 stats.idle_waiters = idle_waiters(app, stats.idle_waiters);
                 if alarm {
-                    stats.alarms += 1;
-                    smp::idle(cpu, machine::ticks() + hz / 1000).unwrap_or_else(|e| fail(e));
+                    // Pair publication with a fresh deadline read. Changes
+                    // after it kick this CPU, even if IRQs are still masked.
+                    let at = POLL.load(SeqCst);
+                    PROGRAMMED.store(at, SeqCst);
+                    if at != u64::MAX && POLL.load(SeqCst) == at && machine::ticks() < at {
+                        let previous = PREVIOUS.swap(cpu, Relaxed);
+                        if previous != MAX_CPUS && previous != cpu {
+                            stats.migrations += 1;
+                        }
+                        stats.alarms += 1;
+                        smp::idle(cpu, at).unwrap_or_else(|e| fail(e));
+                    }
+                    PROGRAMMED.store(u64::MAX, SeqCst);
                 } else {
                     stats.notifications += 1;
                     smp::wait_notification(cpu).unwrap_or_else(|e| fail(e));
@@ -556,7 +680,7 @@ pub(super) fn worker(cpu: usize, count: usize) {
                 // If we take work now, transfer the timed wait to a peer.
                 // Otherwise this worker can immediately claim it again.
                 if READY.load(SeqCst) != 0 && needs_alarm() && !STOP.load(Acquire) {
-                    let _guard = SERVICE.lock();
+                    let _guard = enter(&mut stats);
                     if !STOP.load(Acquire) {
                         notify(app, cpu, false);
                     }
@@ -589,7 +713,7 @@ pub(super) fn worker(cpu: usize, count: usize) {
         drop(lease);
         stats.record(app, cpu, job.tid, &r);
         if !timer {
-            service(app, cpu, slot, job, r, &mut aliases)
+            service(app, cpu, slot, job, r, &mut aliases, &mut stats)
         }
     }
     // Join any outstanding sender before allowing this CPU to leave.

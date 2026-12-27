@@ -230,3 +230,46 @@ not measure cache transfers or sent IPI messages.
 
 Pass `--check-options` to also test the omitted key and rejection of
 invalid and duplicate keys at two CPUs.
+
+## Earlier alarms and serialized service time
+
+```sh
+rustc --edition 2024 --test tests/native/deadlines.rs -o /tmp/native-deadlines
+/tmp/native-deadlines
+python3 -B tests/native/smp.py --arch x86_64 --sdk "$SDK" --glenda "$GLENDA" --alarm --report /tmp/alarms
+python3 -B tests/native/smp.py --replay /tmp/alarms
+```
+
+Each of eight waves arms two one-second condition waits. After both
+waiters release the mutex, the main thread stays runnable for 10 ms.
+It inserts a 40 ms timeout, checks at least 40 ms and less than 900 ms
+elapsed, cancels one waiter and broadcasts to the other. The test checks
+one cleanup, two joins and new logical thread generations in every wave.
+The 900 ms bound detects sleeping to the old deadline. It is a test
+margin under TCG, not a hardware guarantee.
+
+On SMP, earlier counts successful requests to interrupt an idle owner
+when the new earliest deadline precedes the one it published. Moves
+counts changes of CPU between successive future alarm waits. These
+counters establish that both paths ran. They do not associate every
+IPI delivery with a distinct timeout. The user checks cover settlement.
+The serial scheduler uses the same pthread probe without SMP counters.
+
+The service gate serializes the invocation identity, alias refresh,
+record area and signed service. Per-CPU entries count dispatch, due
+scan and transfer visits. Wait ticks bracket acquisition. Hold ticks
+cover the work after acquisition up to the final accounting sample.
+They include scheduling delay and measuring overhead. Neither includes
+the final join and logging phase. Requests count received operations.
+Batches count visits with more than one request, including any resumed
+suffix. Peak is the largest request count in a visit. Divide tick sums
+by the guest clock frequency. Sums of waits can overlap across CPUs.
+
+Finite word waits have a fixed admission deadline, converted with the
+boot clock scale and rounded upward. They no longer require a scan
+every millisecond. Cancellation, explicit wake and retirement update
+the same slot before reuse. An earlier deadline interrupts the current
+owner and the owner rechecks publication before waiting. Signal-aware
+sleep and device waits still need a bounded scan. Their next check
+is scheduled one millisecond from the prior scan, rounded up to ticks.
+Contention and unavailable CPU time can delay the actual visit.

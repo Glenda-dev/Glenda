@@ -282,14 +282,11 @@ pub(in super::super) fn exit(task: u64, status: i32) {
 // An untimed word wait can only leave the queue through an explicit
 // wake, cancellation or retirement. Other service waits may also need
 // a deadline check or a device/signal scan.
-pub(in super::super) fn requires_alarm(tid: u64) -> bool {
-    !matches!(
-        THREADS.lock().rows[tid as usize].wait,
-        Pending::Word {
-            until: u64::MAX,
-            ..
-        }
-    )
+pub(in super::super) fn alarm_ns(tid: u64) -> u64 {
+    match THREADS.lock().rows[tid as usize].wait {
+        Pending::Word { until, .. } => until,
+        _ => 0,
+    }
 }
 pub(in super::super) fn blocked(tid: u64) -> bool {
     valid(tid) && !matches!(THREADS.lock().rows[tid as usize].wait, Pending::Idle)
