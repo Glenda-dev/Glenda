@@ -269,7 +269,7 @@ pub(super) fn command(app: &Process, op: u64, a: u64, b: u64, c: u64, d: u64) ->
         0x212 if b == (8 * ANSWER) as u64 && c | d == 0 => complete(app, a),
         0x213 | 0x214 => transfer(op == 0x214, a, b, c, d),
         0x215 if d == 0 => revoke(a, b, c),
-        0x216..=0x21e => movement::command(app, op, a, b, c, d),
+        0x216..=0x21f => movement::command(app, op, a, b, c, d),
         0x240..=0x25e => web::command(app, op, a, b, c, d),
         0x230..=0x232 => persona::command(app, op, a, b, c, d),
         _ => errno(22),

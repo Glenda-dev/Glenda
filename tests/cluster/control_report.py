@@ -150,13 +150,7 @@ def verify(folder):
         outcome = partition(meta, attempts[last], logs[last])
     result = {k: attempts["fresh"][k] for k in ("arch", "profile", "kernel", "qemu")}
     if "build" in meta:
-        build = meta["build"]
-        require(set(build) == {"revision", "launcher", "init"}
-                and (build["revision"] is None or evidence.valid_id(build["revision"], 40))
-                and evidence.valid_id(build["launcher"]) and set(build["init"]) == set(evidence.ISAS)
-                and all(evidence.valid_id(v) for v in build["init"].values())
-                and len(set(build["init"].values())) == 4, "invalid build identities")
-        result["build"] = build
+        result["build"] = evidence.check_inputs(meta["build"])
     result.update(workload=workload, outcome=outcome, inputs=evidence.digest(json.dumps(inputs, sort_keys=True).encode()))
     result["boots"] = {p: a["boots"] for p, a in attempts.items()}
     result["fabric"] = {p: a["fabric"] for p, a in attempts.items() if "fabric" in a}

@@ -63,6 +63,13 @@ func configureProgram(cfg *node.Config, spec deployment, volume *remote.Exercise
 			Faults: true, Admit: admit, Log: logf}
 		if spec.PrivateMemory {
 			c.PrivateMode = spec.Transfer
+			if spec.PrivateHolds {
+				probe := &admissionProbe{Movement: local, mode: spec.Transfer, source: spec.Self == 1}
+				c.Platform = probe
+				if spec.Self == 1 {
+					cfg.RCDevice = admissionDevice{cfg.RCDevice, probe}
+				}
+			}
 		}
 		if spec.Workload != "move" {
 			h, err := files.NewHandoff(asyncfile.HandoffConfig{Disk: platform.PortStore(disk), Cluster: spec.Cluster, Admit: admit, Faults: true})

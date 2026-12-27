@@ -658,6 +658,15 @@ impl Address {
         let mut n = 0;
         for (i, &p) in self.rights.iter().enumerate() {
             let at = i as u64 * PAGE;
+            // Only the immutable image and local launch records may be
+            // reconstructed by the static target. An anonymous mapping can
+            // still own data after mprotect removes its write permission.
+            if p & SHARED != 0 {
+                return Err("external migration participant");
+            }
+            if p & (ANONYMOUS | DEVICE) != 0 {
+                return Err("unreconstructible migration page");
+            }
             if p & 2 == 0 || at == RX + 4 * PAGE {
                 continue;
             }

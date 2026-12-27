@@ -108,3 +108,10 @@ func (*Movement) ReadPage(pid, va uint64, dst []byte) error {
 func (*Movement) WritePage(pid, va uint64, src []byte) error {
 	return privatePages(pid, va, src, true)
 }
+
+// AdmissionHold is local to a signed test root. No address or access
+// permission crosses the controller interface.
+func (*Movement) AdmissionHold(kind uint64) error {
+	_, err := invoke(0x21f, 2, 2, uintptr(kind), 0)
+	return err
+}

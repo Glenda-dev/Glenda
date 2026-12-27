@@ -84,3 +84,38 @@ class PrivateMemoryTest(unittest.TestCase):
             memory.verify(a + b"\nGLENDA:APP joined", b, "move", 2)
         with self.assertRaises(ValueError):
             memory.verify(a.replace(b"1"*64, b"0"*64), b.replace(b"1"*64, b"0"*64), "move", 2)
+
+    def test_live_registration_and_holds_precede_transfer(self):
+        a = b"""GLENDA:APP admission busy pid=2 active_output=1
+GLENDA:ADMISSION registered mode=2 bytes=20480 result=busy
+Port settle op=72057594037927937:2 prefix=20480
+GLENDA:APP stopped pid=2 tid=2
+GLENDA:APP hold shared pid=2 companion=3 writable=1 bytes=4096
+GLENDA:APP op=0x21c rejected external migration participant
+GLENDA:APP hold released pid=2 shared=true
+GLENDA:ADMISSION hold=1 denied released=1
+GLENDA:APP hold anonymous pid=2 writable=0 bytes=4096
+GLENDA:APP op=0x21c rejected unreconstructible migration page
+GLENDA:APP hold released pid=2 shared=false
+GLENDA:ADMISSION hold=2 denied released=1
+GLENDA:MOVE prepared node=1
+GLENDA:APP private node=1 region=1"""
+        b = b"""GLENDA:APP op=0x21e rejected private migration chunk
+GLENDA:APP op=0x21e rejected private migration cursor
+GLENDA:APP op=0x21e rejected private migration cursor
+GLENDA:ADMISSION target wrong-direction=denied gap=denied replay=denied
+GLENDA:APP private node=2 region=1"""
+        self.assertEqual(memory.verify_holds(a, b, 2)["alias_bytes"], 4096)
+        for before in (b"active_output=1", b"result=busy", b"shared=true", b"companion=3",
+                       b"writable=0", b"unreconstructible", b"released=1", b"hold=2 denied"):
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                memory.verify_holds(a.replace(before, b"missing"), b, 2)
+        for other in (b.split(b"\n", 1)[1], b + b, b.replace(b"cursor", b"chunk")):
+            with self.assertRaises(ValueError):
+                memory.verify_holds(a, other, 2)
+        with self.assertRaises(ValueError):
+            memory.verify_holds(a, b, 3)
+        lines = a.splitlines()
+        lines[2], lines[1] = lines[1], lines[2]
+        with self.assertRaises(ValueError):
+            memory.verify_holds(b"\n".join(lines), b, 2)

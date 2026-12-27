@@ -28,6 +28,15 @@ def valid_id(value, digits=64):
             and re.fullmatch("[0-9a-f]+", value) and int(value, 16) > 0)
 
 
+def check_inputs(build):
+    require(set(build) == {"revision", "launcher", "init"}
+            and (build["revision"] is None or valid_id(build["revision"], 40))
+            and valid_id(build["launcher"]) and set(build["init"]) == set(ISAS)
+            and all(valid_id(v) for v in build["init"].values())
+            and len(set(build["init"].values())) == 4, "invalid build identities")
+    return build
+
+
 def counters(row, names):
     return (row.keys() == set(names)
             and all(type(n) is int and 0 <= n < 1 << 64 for n in row.values()))

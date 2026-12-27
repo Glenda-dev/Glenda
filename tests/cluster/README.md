@@ -73,6 +73,15 @@ and `--profile 1 --allow-isolated-rc --transfer 3`. Pass all 36 distinct directo
 to `move_report.py --private-memory --matrix`. The verifier checks per-lane completion
 counts, both regions and their digests, retained Port state, retirement and the single exit.
 
+The separate admission matrix uses `--workload move-claim --private-memory --private-holds`
+with both RC modes and all four ISAs. A attempts to enumerate transfer ranges while a
+20 KiB output registration is live, while a stopped companion maps the same writable
+page and while a populated anonymous page has only read permission. Release each hold
+before proceeding. B must reject exports, gaps and cursor reuse. Use
+`move_report.py --private-memory --private-holds --matrix` on these eight runs.
+The RNIC is real Soft-RoCE in an isolated VM. The observation is a live registration
+before the device posts the transfer. This exercise cannot establish hardware DMA drain.
+
 For the web matrix see [Native Nginx](../../docs/implementation/native-nginx.md)
 and [Linux Persona](../../docs/implementation/linux-persona.md). Use
 `matrix.py verify` for the 32 Native Nginx measurements and `web_report.py --matrix`

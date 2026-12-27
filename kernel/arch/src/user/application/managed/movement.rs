@@ -5,12 +5,15 @@ use crate::startup::fabric::{self, Permit, Window};
 use glenda_module::assembly::fabric::Profile;
 use sha2::{Digest, Sha256};
 
+mod admission;
+
 const POINT: u64 = 0x1f020;
 const N: usize = 16;
 const RECORD: usize = 24 + context::BYTES;
 const PROFILE: u64 = 120;
 pub(super) struct Move {
     pub(super) private: bool,
+    hold: Option<admission::Hold>,
     prepared: [bool; N],
     copied: [u64; N],
     evidence: [u64; 3],
@@ -25,6 +28,7 @@ impl Move {
     pub(super) const fn new() -> Self {
         Self {
             private: false,
+            hold: None,
             prepared: [false; N],
             copied: [0; N],
             evidence: [0; 3],
@@ -119,8 +123,8 @@ fn input<T>(ptr: u64, b: &mut T) -> Result<()> {
     }
 }
 fn profile(app: &Process, ptr: u64) -> Result<u64> {
-    // Startup already verified all four ET_REL slices.
-    // The immutable assignment is the only object to read after loading.
+    // Startup validated the signed device assignment. Only shared
+    // placements have an application memory driver.
     let p = Profile::parse(app.root.get(glenda_module::assembly::fabric::PATH)?)?;
     if app.root.get(b"etc/glenda/node")? != [p.node as u8] || !matches!(p.node, 1 | 2) {
         return Err("unexpected move assignment");
@@ -363,6 +367,12 @@ fn apply(app: &Process, op: u64, a: u64, b: u64, c: u64, d: u64) -> Result<u64> 
             machine::publish_user(process::root());
             Ok(0)
         }
+        0x21c if d == N as u64 * 32 && s.loan != 0 => {
+            log(format_args!(
+                "GLENDA:APP admission busy pid={PID} active_output=1"
+            ));
+            Ok(errno(16))
+        }
         0x21c if matches!(s.phase, Phase::Stopped | Phase::Target) && d == N as u64 * 32 => {
             regions(&mut s.movement, c)
         }
@@ -375,6 +385,20 @@ fn apply(app: &Process, op: u64, a: u64, b: u64, c: u64, d: u64) -> Result<u64> 
                 && s.ticket[0] == 0 =>
         {
             private_chunk(&mut s.movement, node, c, d)
+        }
+        0x21f
+            if node == 1
+                && s.movement.private
+                && s.movement.count == 0
+                && s.phase == Phase::Stopped
+                && d == 0
+                && app.root.get(b"etc/glenda/private-admission") == Ok(b"holds-v1\n") =>
+        {
+            let result = admission::change(&mut s.movement.hold, c);
+            // Creating or retiring a companion root can activate the
+            // supervisor page tables. Do not return with those active.
+            machine::publish_user(process::root());
+            result
         }
         _ => Err("invalid migration transition"),
     }

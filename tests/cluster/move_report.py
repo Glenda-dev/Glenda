@@ -76,7 +76,7 @@ def check_port(a, b, boot, variant):
     return int(mode)
 
 
-def replay(folder, private=False):
+def replay(folder, private=False, holds=False):
     info = evidence.replay(folder, private=private)
     meta = json.loads((folder / "membership.json").read_bytes())
     arch, workload = info["arch"], meta["workload"]
@@ -114,7 +114,7 @@ def replay(folder, private=False):
             and b.count(b"GLENDA:APP verified status=0") == 1, "invalid execution or exit count")
     if private:
         import private_memory
-        app = private_memory.verify(a, b, workload, mode)
+        app = private_memory.verify(a, b, workload, mode, holds)
         require(all(row["op"][0] == boot for row in app["regions"]), "different private source boot")
         private_memory.check_lanes(final, mode, app["fragments"])
     else:
@@ -125,10 +125,16 @@ def replay(folder, private=False):
                    ranges=len(REGIONS), exits=1, reads=1)
     require(app == meta["application"], "application report changed")
     pause = int(one(a, rb"GLENDA:MOVE source retired without exit elapsed_ns=(\d+)"))
-    return dict(**app, arch=arch, kernel=info["kernel"], profile=info["profile"], image=image[3].decode(),
+    row = dict(**app, arch=arch, kernel=info["kernel"], profile=info["profile"], image=image[3].decode(),
                 boots=info["boots"], app=info["fabric"]["app"], operations=ops, freeze_to_retire_ns=pause,
                 context_bytes=size, extension_bytes=ext, cq=info["fabric"]["totals"]["2"]["cq"],
                 inputs=evidence.digest(json.dumps(info["receipts"], sort_keys=True).encode()))
+    if private:
+        row.update(qemu=info["qemu"], adapter_cq={n: v["cq"] for n, v in info["fabric"]["totals"].items()},
+                   fragment_bytes=app["copied"] + 76 * app["fragments"])
+        if "build" in meta or holds:
+            row["build"] = evidence.check_inputs(meta["build"])
+    return row
 
 
 if __name__ == "__main__":
@@ -136,12 +142,17 @@ if __name__ == "__main__":
     cli.add_argument("folders", nargs="+", type=Path)
     cli.add_argument("--matrix", action="store_true")
     cli.add_argument("--private-memory", action="store_true", help="verify exclusive GMG1 backing copies and no application BAR")
+    cli.add_argument("--private-holds", action="store_true", help="require source admission and target cursor refusals")
     opts = cli.parse_args()
-    rows = [replay(folder, opts.private_memory) for folder in sorted(opts.folders)]
+    if opts.private_holds and not opts.private_memory:
+        cli.error("--private-holds requires --private-memory")
+    rows = [replay(folder, opts.private_memory, opts.private_holds) for folder in sorted(opts.folders)]
     if opts.matrix:
-        keys = set(product(evidence.ISAS, VARIANTS, (1, 2, 3)))
+        keys = (set(product(evidence.ISAS, ("move-claim",), (2, 3))) if opts.private_holds
+                else set(product(evidence.ISAS, VARIANTS, (1, 2, 3))))
         require(len(rows) == len(keys) and {(r["arch"], r["variant"], r["mode"]) for r in rows} == keys,
                 "missing or repeated Native trial")
         require(len({r["kernel"] for r in rows}) == 1 and len({r["app"] for r in rows}) == len(rows),
                 "mixed kernels or reused application backing")
+        require(all(r.get("build") == rows[0].get("build") for r in rows), "mixed build inputs")
     print(json.dumps(rows, indent=2))

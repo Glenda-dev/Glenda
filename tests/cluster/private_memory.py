@@ -29,7 +29,43 @@ def check_lanes(final, mode, parts):
                     f"unexpected private transfer count {node}/{key}")
 
 
-def verify(a, b, variant, mode):
+def verify_holds(a, b, mode):
+    require(mode in (2, 3), "live RDMA hold required")
+    source = [
+        b"GLENDA:APP admission busy pid=2 active_output=1",
+        f"GLENDA:ADMISSION registered mode={mode} bytes=20480 result=busy".encode(),
+        b"Port settle op=72057594037927937:2 prefix=20480",
+        b"GLENDA:APP stopped pid=2 tid=2",
+        b"GLENDA:APP hold shared pid=2 companion=3 writable=1 bytes=4096",
+        b"GLENDA:APP op=0x21c rejected external migration participant",
+        b"GLENDA:APP hold released pid=2 shared=true",
+        b"GLENDA:ADMISSION hold=1 denied released=1",
+        b"GLENDA:APP hold anonymous pid=2 writable=0 bytes=4096",
+        b"GLENDA:APP op=0x21c rejected unreconstructible migration page",
+        b"GLENDA:APP hold released pid=2 shared=false",
+        b"GLENDA:ADMISSION hold=2 denied released=1",
+        b"GLENDA:MOVE prepared node=1",
+        b"GLENDA:APP private node=1 region=1",
+    ]
+    for line in source:
+        require(a.count(line) == 1 and line not in b, "wrong source admission events")
+    require(a.count(b"GLENDA:APP op=0x21") == 2 and b.count(b"GLENDA:APP op=0x21") == 3 and
+            a.count(b"GLENDA:ADMISSION ") == 3 and b.count(b"GLENDA:ADMISSION ") == 1,
+            "unexpected admission rejection")
+    positions = [a.index(line) for line in source]
+    require(positions == sorted(positions), "admission events out of order")
+    denial = b"GLENDA:APP op=0x21e rejected "
+    reasons = re.findall(denial + rb"([^\r\n]+)", b)
+    target = b"GLENDA:ADMISSION target wrong-direction=denied gap=denied replay=denied"
+    require(reasons == [b"private migration chunk", b"private migration cursor", b"private migration cursor"]
+            and b.count(target) == 1 and denial not in a and target not in a
+            and b.rindex(denial) < b.index(target) < b.index(b"GLENDA:APP private node=2 region=1"),
+            "missing target range checks")
+    return dict(registered_bytes=20480, alias_bytes=4096, anonymous_bytes=4096,
+                blocked=["output", "shared", "anonymous"], target_denials=["direction", "gap", "replay"])
+
+
+def verify(a, b, variant, mode, holds=False):
     require(mode in (1, 2, 3), "unsupported private transfer mode")
     copies = []
     for node, raw in enumerate((a, b), 1):
@@ -63,5 +99,11 @@ def verify(a, b, variant, mode):
             < a.index(b"GLENDA:MOVE private copied") < a.index(b"GLENDA:MOVE decided")
             and b.rindex(b"GLENDA:MOVE private node=2") < b.index(b"GLENDA:MOVE staged stopped")
             < b.index(b"GLENDA:APP resumed"), "private copy outside stopped interval")
-    return dict(variant=variant, pid=2, tid=2, run_gen=2, mode=mode, copied=sum(LENGTHS),
-                fragments=sum(row["parts"] for row in copies[0]), regions=copies[0], exits=1, reads=1)
+    result = dict(variant=variant, pid=2, tid=2, run_gen=2, mode=mode, copied=sum(LENGTHS),
+                  fragments=sum(row["parts"] for row in copies[0]), regions=copies[0], exits=1, reads=1)
+    if holds:
+        result["admission"] = verify_holds(a, b, mode)
+    else:
+        require(all(b"GLENDA:ADMISSION " not in data and b"GLENDA:APP op=0x21" not in data
+                    for data in (a, b)), "unexpected admission fixture or rejected operation")
+    return result
