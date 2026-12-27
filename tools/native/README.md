@@ -93,3 +93,9 @@ runs=("$work"/prefix-{0,1}-{x86_64,aarch64,riscv64,loongarch64})
 python3 -B tests/cluster/libc_move.py --prefix --both-profiles --matrix "${runs[@]}"
 python3 -B tests/native/prefix_replay.py "${runs[@]}"
 ```
+
+### 私有条件变量的多等待者
+
+使用上一节的构建与运行命令，将选项 `--prefix` 换成 `--conditions`，目录名中的 `prefix` 换成 `conditions`，最后运行 `python3 -B tests/native/conditions_replay.py "${runs[@]}"`。仍使用测试版 libc 和独立应用。三机成员、密钥、传输与撤离要求相同。
+
+TID 4 和 5 在同一个私有条件变量等待。撤离 A 后，B 新建 TID 7 等待广播，TID 6 定时等待。持有互斥量时取消 TID 4，等到 TID 4、6 都将重新加锁再广播。测试版 libc 在 musl 进入重新加锁步骤前记录返回类别，在等待适配器核对 `FUTEX_REQUEUE | FUTEX_PRIVATE` 成功且恰好移动一项。TID 5 恢复原等待，重排 TID 7 的等待并释放互斥量。检查四个等待者各自的锁、返回或清理结果。两个私有键由 B 本地协调。这一试次与三机 `--workload pairs` 的跨归属 Word 服务试次分别核验。

@@ -104,7 +104,7 @@ python3 -B tests/native/static.py "$work/br8-static"
 | C1 | [四片类型视图](./native-views.json)、动态依赖与实际加载、131 个 UnixError、每片 218 个头文件 | 每项导出符号的运行时行为，及服务绑定实时消费视图摘要 |
 | C2 | pthread 夹具的 errno、TSD、取消清理和 once 重试，四片跨机清理一次、TSD 析构两轮 | 全部清理阶段中断与恢复 |
 | C3 | 单机和跨机 ERRORCHECK 重入 EDEADLK、异主 EPERM、原主解锁 | 多次往返和进程共享锁 |
-| C4 | 跨机条件唤醒、取消和重获锁，跨机 Word/Ready 登记及三机双归属 Word 重排与取消、超时竞争 | 真实共享后备上的跨归属 pthread 重排 |
+| C4 | 跨机条件广播、取消、定时等待、私有重排和重获锁，跨机 Word/Ready 登记及三机双归属 Word 重排与取消、超时竞争 | 真实共享后备上的跨归属 pthread 重排 |
 | C5 | 取消 join、竞争 detach，160 次 join 和 160 次 detach 重建，父 Port 保持期间连续更换 160 个子拥有者 | 长期未结记录的全量审计 |
 | C6 | master fork、子 worker 建线程、异步文件及共享打开对象 | 任意映射组合的完整审计 |
 | C7 | [fork.c](../../tests/native/fork.c) 对持锁、禁止转移资源及未知 DSO 拒绝，安全时子进程分配、建线程、装库及写标准流，父线程继续 | 更广泛 DSO 合同 |
@@ -338,6 +338,15 @@ python3 -B tests/cluster/libc_move.py --matrix --pipe-claim target/v1/evidence/p
 
 对八个原始目录运行 `python3 -B tests/native/c4_replay.py --matrix <目录…>`。脚本先完整复核控制面和原有三例，再对每次试次分别篡改 10 处证据，包含去掉全部竞争日志，要求全部拒绝。历史格式仍可用旧入口回放。
 
+### C4 私有条件变量与真实定时等待
+
+[八次三机试验](./native-libc-conditions.json)使用 `970231a95a7e213259766d71aad1dfb92f1b1076` 的四片内核、可迁移 SDK 与上一节的四片节点，并加入测试版 musl、应用和回放检查。四架构各运行一次 TLS/TCP 和一次管理员批准的隔离明文 Soft-RoCE RC，控制会话均双向 TLS。各组核对相同的内核、libc 和应用摘要。构建、撤离与回放方法见[工作台说明](../../tools/native/README.md)。
+
+TID 4 在 B 等待，TID 5 在 A 登记，两个线程共享同一私有条件变量。沿原号 70、71 切换 TID 5 的分派位置，撤空 A 和其代理后，B 新建的 TID 7 加入条件等待，TID 6 用 `pthread_cond_timedwait` 设置 250 ms 的时限。主调线程持有互斥量，发出取消并保持锁，直到 TID 4 已选取消、TID 6 已选超时且两者都进入重新加锁路径。此时广播给剩余两个等待者，在调用方释放互斥量前，这四项均不得返回或运行取消清理。
+
+测试版 libc 在 musl 的 relock 标签记录返回类别，在结果交付前核对私有 `FUTEX_REQUEUE` 成功移动一项且没有重发。TID 5 取得锁并重排 TID 7 的等待，双方重获锁并解锁。TID 6 确认 ETIMEDOUT，TID 4 由持锁的清理回调解锁，join 确认 PTHREAD_CANCELED 且析构两轮。释放后的四条完成记录允许调度产生不同顺序。两把私有等待键都留在 B，没有分配给 C。
+
+[反例回放](./native-libc-conditions-checks.json)逐次改动 17 处证据，包含改换四个等待者各自的归属、提前重获锁、重排或投递两次、修改路由代次、丢失超时与取消。每次都须拒绝。
 ### 同时保留 PEEK、WAITALL 和大写入的未交付结果
 
 在 GitHub 独立检出的 `970231a95a7e213259766d71aad1dfb92f1b1076` 上加入本节测试和管道写入日志，重新构建四片 SDK、来宾节点与应用。运行命令见[独立 libc 试次](../../tools/native/README.md)。开发阶段旧内核不支持新版同址替换测试，此试次随后与映射试次分开运行。RV64 的一次额外 Nginx 镜像预热和节点编译共用中间文件导致预热失败，单独重建后内核摘要与正式试次相同。未将预热和旧内核运行计入下列结果。

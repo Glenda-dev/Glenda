@@ -161,6 +161,9 @@ static void *waiter(void *unused) {
   for (;;)
     sched_yield();
 }
+#ifdef GLENDA_TEST_CONDITIONS
+#include "conditions.h"
+#endif
 static _Atomic int entering, spawned;
 static void *new_thread(void *addr) {
   CHECK(!pthread_getspecific(key) && !tls && *(volatile unsigned *)addr == 73);
@@ -170,6 +173,9 @@ static void *new_thread(void *addr) {
   CHECK(!pthread_mutex_lock(&owner));
   CHECK(!pthread_mutex_unlock(&owner));
   spawned = 1;
+#ifdef GLENDA_TEST_CONDITIONS
+  timed_waiter();
+#endif
   return addr;
 }
 static void transmit(int fd, unsigned n, char value) {
@@ -438,6 +444,12 @@ int main(void) {
   for (int i = 0; i < 10; i++)
     sched_yield();
   CHECK(!pthread_mutex_unlock(&owner));
+#ifdef GLENDA_TEST_CONDITIONS
+  while (!spawned)
+    sched_yield();
+  NOTE("new page and thread");
+  transfer_condition(a1, t, (void *)page);
+#else
   CHECK(!pthread_join(t, &ret) && ret == page && spawned);
   NOTE("new page and thread");
 
@@ -447,10 +459,14 @@ int main(void) {
   CHECK(!pthread_cond_signal(&cv) && !pthread_mutex_unlock(&gate));
   while (!returned || !cleaned)
     sched_yield();
+#endif
   void *status = 0;
   CHECK(!pthread_join(a1, &status) && status == PTHREAD_CANCELED &&
         cleaned == 1 && destructors == 2);
   CHECK(!pthread_key_delete(key));
+#ifdef GLENDA_TEST_CONDITIONS
+  NOTE("C4 requeued 1 timeout 1 cancel 1 broadcast 2");
+#endif
   NOTE("C2 clean=1 destructors=2");
   CHECK(!kill(getppid(), SIGUSR1));
   CHECK(epoll_wait(edge, signals, 2, 0) == 2);

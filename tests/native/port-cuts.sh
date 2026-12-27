@@ -8,6 +8,7 @@ stage=${2:?new staging directory}
 flags=()
 case ${3:-} in
     "") ;;
+    --conditions) flags+=(-DGLENDA_TEST_CONDITIONS) ;;
     --signals) flags+=(-DGLENDA_TEST_SIGNALS) ;;
     --prefix) flags+=(-DGLENDA_TEST_PREFIX) ;;
     --pipe-claim) flags+=(-DGLENDA_TEST_MAPS) ;;
@@ -19,7 +20,7 @@ case ${3:-} in
     --levels) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS) ;;
     --mixed) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS -DGLENDA_TEST_MIXED) ;;
     --mixed-pending|--messages) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_PENDING -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS -DGLENDA_TEST_MIXED) ;;
-    *) echo "expected --signals, --prefix, --pipe, --pipe-claim, --claim, --maps, --reuse, --select, --levels, --mixed, --mixed-pending or --messages" >&2; exit 2 ;;
+    *) echo "expected --signals, --conditions, --prefix, --pipe, --pipe-claim, --claim, --maps, --reuse, --select, --levels, --mixed, --mixed-pending or --messages" >&2; exit 2 ;;
 esac
 if [[ ${3:-} == --messages ]]; then flags+=(-DGLENDA_TEST_MESSAGES); fi
 mkdir -- "$stage"
@@ -31,7 +32,41 @@ for isa in riscv64 x86_64 aarch64 loongarch64; do
     mkdir "$sdk"
     cp -a "$web/fat-$isa"/{musl,sysroot,libbridge.a,invoke.o,safepoint.o} "$sdk/"
     cat "$here/port-cuts.h" >>"$sdk/musl/src/env/glenda.c"
-    if [[ ${3:-} == --signals ]]; then
+    if [[ ${3:-} == --conditions ]]; then
+        python3 - "$sdk/musl/src" <<'PYTHON'
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+cond = root/"thread/pthread_cond_timedwait.c"
+src = cond.read_text()
+if src.count("relock:") != 1:
+    raise ValueError(cond)
+cond.write_text(src.replace("relock:", """relock:
+    {
+        hidden void glenda_before_relock(int);
+        glenda_before_relock(e);
+    }"""))
+adapter = root/"env/movable.h"
+src = adapter.read_text()
+marker = "  return error ? -(long)error : result;"
+if src.count(marker) != 1:
+    raise ValueError(adapter)
+adapter.write_text("""
+static unsigned observed;
+unsigned glenda_condition_state(void) {
+  return __atomic_load_n(&observed, __ATOMIC_ACQUIRE);
+}
+hidden void glenda_before_relock(int e) {
+  unsigned bit = e == ECANCELED ? 1 : e == ETIMEDOUT ? 2 : e == 0 ? 4 : 0;
+  __atomic_fetch_or(&observed, bit, __ATOMIC_RELEASE);
+}
+""" + src.replace(marker, """  if (method == 7 && registration == 3) {
+    if (field32(args + 8) != (3|128) || error || result != 1 || (__atomic_fetch_or(&observed, 8, __ATOMIC_RELEASE) & 8))
+      __builtin_trap();
+  }
+""" + marker))
+PYTHON
+    elif [[ ${3:-} == --signals ]]; then
         cp "$here/signal-replay.h" "$sdk/musl/src/env/"
         python3 - "$sdk/musl/src/env/glenda.c" <<'PYTHON'
 from pathlib import Path
