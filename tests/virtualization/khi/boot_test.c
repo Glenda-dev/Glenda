@@ -19,7 +19,53 @@ static uint64_t h[52] = {
     BASE+4*PAGE, PAGE, KIND(3,3), 1,
     BASE+5*PAGE, PAGE, KIND(4,1), 1,
 };
+// KHS1 and its prelinked copy of KHB1 occupy disjoint parts of one
+// read-only page in the live image. Modify only this private host fixture.
+static void hosted_binding(void) {
+    static uint64_t page[512] __attribute__((aligned(4096))) = {
+        0x13153484bull, 256ull | 6ull<<32, 7, 3, 0, 416, 0x8000, PAGE,
+        1, 101, 0x8800, 1,
+        2, 102, 0x3000, 1,
+        3, 103, 0x0400, 1,
+        4, 104, 0x0400, 1,
+        6, 106, 0x0400, 1,
+        7, 0,   0x0001, 1,
+    };
+    page[4] = (uintptr_t)(page+128);
+    memcpy(page+128,h,sizeof h);
+    assert(!khi_binding(page,0x8000,sizeof h));
+    for (unsigned n=0;n<sizeof h;++n)
+        assert(khi_binding(page,0x8000,n));
+    assert(khi_binding(page,0x9000,sizeof h));
+    const uint64_t invalid[][2] = {
+        {0,page[0] | (1ull<<48)}, {1,224ull | 6ull<<32},
+        {1,1056ull | 31ull<<32}, {2,8}, {3,4}, {4,h[7]}, {5,408},
+        {6,0x9000}, {7,8192}, {8,1ull | 1ull<<32}, {9,0}, {10,0x800},
+        {15,0}, {16,4}, {20,5}, {24,7}, {28,8}, {29,107}, {30,0x400},
+        {132,9}, {133,2},
+    };
+    for (unsigned i=0;i<sizeof invalid/sizeof *invalid;++i) {
+        uint64_t index=invalid[i][0], old=page[index];
+        page[index]=invalid[i][1];
+        assert(khi_binding(page,0x8000,sizeof h));
+        page[index]=old;
+    }
+    // Only provider roles can carry different service slot indices.
+    page[1]=320ull | 8ull<<32;
+    for (unsigned i=0;i<2;++i) {
+        uint64_t *role=page+32+i*4;
+        role[0]=5ull | ((uint64_t)i<<32);
+        role[1]=108+i;
+        role[2]=0x400;
+        role[3]=1;
+    }
+    assert(!khi_binding(page,0x8000,sizeof h));
+    page[36]=page[32];
+    assert(khi_binding(page,0x8000,sizeof h));
+}
+
 int main(void) {
+    hosted_binding();
     static uint8_t mapped[4096] __attribute__((aligned(4096)));
     uintptr_t bases[] = {RAM, (uintptr_t)mapped};
     for (unsigned k=0; k<2; ++k) {
