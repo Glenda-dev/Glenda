@@ -41,8 +41,11 @@ func private(op uint64, p *[512]uint64) int64 {
 	if op == 88 { // Authenticated owner departure, not an application method.
 		for i := range ports {
 			q := &ports[i]
-			if q.task == task && q.owner == tid && q.phase != 2 && q.phase != 3 {
-				q.closed = true
+			if q.task == task && q.owner == tid {
+				// The authenticated departure path has stopped this
+				// owner and detached its result references. Preserve the
+				// handle generation and retire even outstanding claims.
+				*q = privatePort{task: task, owner: tid, handle: q.handle, closed: true}
 			}
 		}
 		return 0

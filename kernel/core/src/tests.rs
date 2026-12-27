@@ -845,3 +845,46 @@ fn worker_receipt_rejects_wrong_carrier_and_stale_or_aborted_calls() {
         link.release_kernel(&mut app, &mut service).unwrap();
     }
 }
+
+#[test]
+fn scheduler_requires_the_original_cpu_object_and_current_branch_rights() {
+    use crate::cspace::{REVOKED, Space};
+    for target in TARGETS {
+        let (data, entry) = fixture(target);
+        let boot = BootInfo::parse(&data, entry).unwrap();
+        let mut first = Space::new(1);
+        boot.install_first(&mut first).unwrap();
+        let root = FIRST_GRANT + 1;
+        let mut r = Request {
+            number: INVOKE,
+            handle: root,
+            method: 0x417,
+            args: [0; 4],
+        };
+        let cpu = boot.resolve_scheduler(&first, r).unwrap();
+        assert_eq!((cpu.index, cpu.hwid), (0, entry.hwid));
+        r.handle = first.derive(root, (1 << 17) | 8, 0).unwrap();
+        assert_eq!(boot.resolve_scheduler(&first, r).unwrap().index, 0);
+        r.method = 0x416;
+        assert_eq!(boot.resolve_scheduler(&first, r).err(), Some(DENIED));
+        assert_eq!(
+            boot.invoke(Context::First(&mut first), r, 0, &mut [0; 1024]),
+            Reply::error(DENIED)
+        );
+        r.method = 0x417;
+        r.args[0] = 1;
+        assert_eq!(boot.resolve_scheduler(&first, r).err(), Some(INVALID));
+        r.args[0] = 0;
+        let revoke = first.revoke(1, r.handle).unwrap();
+        assert_eq!(boot.resolve_scheduler(&first, r).err(), Some(REVOKED));
+        first.finish(1, revoke).unwrap();
+        assert_eq!(boot.resolve_scheduler(&first, r).err(), Some(BAD_HANDLE));
+        r.handle = ADMIN;
+        assert_eq!(boot.resolve_scheduler(&first, r).err(), Some(DENIED));
+        r.handle = SELF;
+        assert_eq!(boot.resolve_scheduler(&first, r).err(), Some(WRONG_TYPE));
+        first.install(0x89, FIRST_GRANT, 4, 1 << 17, false).unwrap();
+        r.handle = 0x89;
+        assert_eq!(boot.resolve_scheduler(&first, r).err(), Some(DENIED));
+    }
+}

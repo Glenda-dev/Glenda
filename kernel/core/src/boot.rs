@@ -529,6 +529,12 @@ impl<'a> BootInfo<'a> {
     pub fn first_pc(&self) -> u64 {
         u64_at(self.data, 168)
     }
+    /// Pinned private stack of the initial subject, disjoint from all
+    /// per-CPU stacks. The boot validator checked both endpoints.
+    pub fn first_stack(&self) -> core::ops::Range<u64> {
+        let top = self.first_sp();
+        top - u64_at(self.data, 224)..top
+    }
     pub fn first_sp(&self) -> u64 {
         u64_at(self.data, 176)
     }

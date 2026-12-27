@@ -13,6 +13,7 @@ pub mod hypervisor;
 pub mod invoke;
 pub mod ipc;
 pub mod irq;
+pub mod scheduling;
 pub mod untyped;
 
 #[cfg(test)]

@@ -12,9 +12,11 @@ mod la;
 pub(crate) use ipi::{idle, kick, kick_counts, offline, online};
 pub(crate) mod permit;
 mod rendezvous;
+pub(crate) mod scheduler;
 #[cfg(target_arch = "riscv64")]
 mod rv;
 pub(crate) mod user;
+pub(crate) mod native;
 
 use crate::{
     machine,
@@ -101,6 +103,12 @@ pub fn start() {
     rendezvous::prepare().unwrap_or_else(|_| fail("cross-CPU Call setup"));
     let mut count = 1;
     for cpu in layout.boot.cpus().filter(|c| c.flags == 2) {
+        if ACK[cpu.index as usize]
+            .compare_exchange(0, scheduler::STARTING, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            fail("secondary already claimed");
+        }
         #[cfg(target_arch = "x86_64")]
         let status = machine::start_cpu(
             cpu.hwid,
@@ -209,10 +217,13 @@ pub(crate) extern "C" fn glenda_secondary_main(index: usize, hwid: u64) -> ! {
     rendezvous::serve(index, layout.boot).unwrap_or_else(|_| fail("cross-CPU Call service"));
     // No execution permit is installed by the startup exchange.
     #[cfg(target_arch = "aarch64")]
-    if user::selected(index, layout) {
+    if native::selected() || user::selected(index, layout) {
         arm::initialize(layout, hwid);
     }
     ACK[index].store(QUIESCENT, Ordering::Release);
+    if native::selected() {
+        native::secondary(index, layout);
+    }
     user::serve(index, layout);
     machine::park()
 }

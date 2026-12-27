@@ -273,3 +273,54 @@ func TestStaticRuntime(t *testing.T) {
 		}
 	}
 }
+
+func TestDepartureControl(t *testing.T) {
+	runtimeHistory = [len(runtimeHistory)]runtimeReceipt{}
+	receiptFloors = [65]receiptFloor{}
+	defer func() {
+		runtimeHistory = [len(runtimeHistory)]runtimeReceipt{}
+		receiptFloors = [65]receiptFloor{}
+		HostGate = nil
+	}()
+	const epoch = 2<<56 | 5
+	receiptFloors[3] = receiptFloor{image: 5, epoch: epoch}
+	p := [32]uint64{0: 5, 1: 3, 2: 67, 3: 5, 4: 6, 5: 60, 6: 2, 7: epoch, 8: 1, 9: 0x10003, 10: 7, 11: 256, 12: 42<<32 | 96, 31: epoch}
+	calls := 0
+	HostGate = func(g, h, m, a, b, c, d uint64) uint64 { calls++; return 0 }
+	dispatch(&p)
+	h := &runtimeHistory[len(runtimeHistory)-1]
+	if !h.pinned || calls != 1 {
+		t.Fatal("missing join")
+	}
+	p[2] = 3
+	dispatch(&p)
+	if p[14] != 11 || calls != 1 {
+		t.Fatal("wrong owner replay")
+	}
+	p[2] = 67
+	lifecycle := [32]uint64{3, 67, 5, epoch}
+	invoke := func(n uint64) uint64 { return Entry(n, uint64(uintptr(unsafe.Pointer(&lifecycle)))) }
+	if invoke(32) == 0 || invoke(3) == 0 || !h.pinned {
+		t.Fatal("ordinary request selected lifecycle")
+	}
+	lifecycle[2], lifecycle[3] = 4, epoch-1
+	if invoke(4) == 0 || !h.pinned {
+		t.Fatal("stale image")
+	}
+	lifecycle[2] = 5
+	if invoke(4) == 0 || !h.pinned {
+		t.Fatal("wrong client epoch")
+	}
+	lifecycle[3], lifecycle[1] = epoch, 3
+	if invoke(4) != 0 || !h.pinned {
+		t.Fatal("old thread touched current slot")
+	}
+	lifecycle[1] = 67
+	if invoke(4) != 0 || invoke(4) != 0 || h.pinned {
+		t.Fatal("owner release")
+	}
+	dispatch(&p)
+	if p[14] != 3 || calls != 1 || reserveReceipt(&p) != len(runtimeHistory)-1 {
+		t.Fatal("late replay, double completion or pinned receipt")
+	}
+}

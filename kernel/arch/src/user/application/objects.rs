@@ -38,6 +38,10 @@ impl Objects {
         }
     }
 
+    pub fn stable_sequence(&self) -> Option<u64> {
+        (!self.busy()).then_some(self.seq)
+    }
+
     pub fn busy(&self) -> bool {
         self.items
             .iter()

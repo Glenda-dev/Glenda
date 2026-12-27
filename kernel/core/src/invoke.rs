@@ -421,7 +421,8 @@ impl BootInfo<'_> {
                 }
                 CTL
             }
-            0x410..=0x417 => SCHED,
+            0x416 => SCHED | CTL,
+            0x410..=0x415 | 0x417 => SCHED,
             0x420..=0x426 => crate::irq::IRQ,
             0x430..=0x436 => crate::dma::DOMAIN,
             0x314 => MAP,

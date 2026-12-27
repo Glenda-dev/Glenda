@@ -66,6 +66,25 @@ fn arena() -> MutexGuard<'static, Arena> {
     ARENA.get().unwrap().lock()
 }
 
+// Direct-map splits and immutable backing reuse are visible through the
+// common supervisor root. A CPU may have slept across several such edits.
+// It must invalidate its high aliases before any further service access.
+static ALIASES: AtomicU64 = AtomicU64::new(0);
+fn change_aliases() {
+    crate::smp::native::drain();
+    if ALIASES.fetch_add(1, Ordering::Release) == u64::MAX {
+        fail("Native alias generation overflow")
+    }
+}
+pub(super) fn refresh(seen: &mut u64) {
+    let generation = ALIASES.load(Ordering::Acquire);
+    if *seen != generation {
+        let t = tables();
+        machine::activate(t.root, t.low);
+        *seen = generation;
+    }
+}
+
 pub fn detach() {
     let t = tables();
     machine::retire_user(t.root, t.low);
@@ -149,6 +168,7 @@ impl Address {
     }
 
     pub fn install(&mut self, va: u64, len: u64, flags: u8) -> Result<()> {
+        crate::smp::native::drain();
         let end = va
             .checked_add(len)
             .filter(|e| *e <= LIMIT)
@@ -246,6 +266,7 @@ impl Address {
     /// Retire writable aliases of text, constants and GNA1 before the first
     /// user continuation. RX remains writable only through the core's alias.
     pub fn seal(&mut self, from: u64, to: u64) -> Result<()> {
+        change_aliases();
         if from % BIG != 0 || to % BIG != 0 || from > to || to > LIMIT {
             return Err("seal bounds");
         }
@@ -319,6 +340,7 @@ impl Address {
     /// There are no runnable users on this CPU while the old GUB is
     /// temporarily writable through the supervisor alias.
     pub fn renew_window(&mut self, rx: u64, boot: &BootInfo<'_>, binding: [u64; 8]) -> Result<()> {
+        change_aliases();
         let tx = rx + 4 * PAGE;
         let bind = rx + 8 * PAGE;
         if rx % PAGE != 0
@@ -412,6 +434,7 @@ impl Address {
     }
 
     pub fn edit(&mut self, va: u64, len: u64, prot: Option<u64>) -> u64 {
+        crate::smp::native::drain();
         let Some(end) = va
             .checked_add(len)
             .and_then(|v| v.checked_next_multiple_of(PAGE))
@@ -421,6 +444,9 @@ impl Address {
         };
         if va % PAGE != 0 || len == 0 || prot.is_some_and(|p| p & !3 != 0) {
             return errno(22);
+        }
+        if prot.unwrap_or(0) & 2 == 0 && threads::pinned(va, end) {
+            return errno(16);
         }
         let pages = &self.rights[(va / PAGE) as usize..(end / PAGE) as usize];
         if pages.iter().any(|p| {
@@ -465,6 +491,7 @@ impl Address {
         Ok(())
     }
     pub fn stage_object(&mut self, image: &Program<'_>, reset: bool) -> Result<()> {
+        crate::smp::native::drain();
         for seg in &image.loads {
             let rights = if seg.rights == 3 { 3 } else { 1 | IMMUTABLE };
             let start = seg.va / PAGE * PAGE;
@@ -489,6 +516,7 @@ impl Address {
     }
 
     pub fn finish_object(&mut self, image: &Program<'_>, publish: bool) -> Result<()> {
+        crate::smp::native::drain();
         for seg in &image.loads {
             if publish && seg.rights != 5 {
                 continue;
@@ -566,6 +594,7 @@ impl Address {
     /// The parent is stopped. Private data, including TLS and control
     /// pages, is copied. A shared map retains its original backing.
     pub fn fork(&self, binding: u64, child_id: u64, client: u64) -> Result<Self> {
+        crate::smp::native::drain();
         if self.rights.iter().any(|p| p & DEVICE != 0) {
             return Err("non-transferable device mapping");
         }
@@ -612,6 +641,7 @@ impl Address {
 
 impl Drop for Address {
     fn drop(&mut self) {
+        change_aliases();
         let mut t = tables();
         machine::retire_user(t.root, t.low);
         for (i, &flags) in self.rights.iter().enumerate() {
@@ -687,6 +717,7 @@ impl Address {
     /// DEVICE also excludes these pages from every generic kernel copy
     /// path. The controller must restore its own root before user return.
     pub(super) fn join(&mut self, va: u64, window: &crate::startup::fabric::Window) -> Result<()> {
+        crate::smp::native::drain();
         let bytes = window.bytes;
         if bytes == 0 || (va | bytes | window.pa) % PAGE != 0 || !self.permits(va, bytes, 3) {
             return Err("invalid migration binding");

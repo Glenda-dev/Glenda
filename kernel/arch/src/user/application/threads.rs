@@ -3,6 +3,7 @@
 //! retains its reply ID until the provider completes it or reports an error.
 use super::*;
 mod completion;
+mod parallel;
 pub(super) mod web;
 pub(super) use completion::managed;
 
@@ -17,6 +18,7 @@ struct Thread {
     task: u64,
     parent: u64,
     creator: u64,
+    launch_version: (u64, u64),
     info: [u64; 8],
     state: u64,
     frame: Frame,
@@ -29,6 +31,7 @@ impl Thread {
             task: 0,
             parent: 0,
             creator: 0,
+            launch_version: (0, 0),
             info: [0; 8],
             state: 0,
             frame: Frame::new(0, 0),
@@ -100,8 +103,12 @@ fn prepare(
     app: &Process,
     mem: &mut Address,
     image: process::Image,
+    sequence: u64,
     req: [u64; 5],
 ) -> Result<[u64; 8]> {
+    if thread(current()).state != STARTED {
+        return Err("creator retiring");
+    }
     let [entry, arg, base, bytes, flags] = req;
     if let Some(limit) = app.policy.thread_limit {
         // Charge stopped preparations too. They already own IPC windows.
@@ -130,9 +137,10 @@ fn prepare(
     {
         return Err("thread preparation");
     }
-    // SAFETY: The initializer's aligned first word is readable and the
-    // process is stopped. It is an untrusted TLS address, never a handle.
-    let tp = unsafe { (mem.alias(arg) as *const u64).read() };
+    let mut tp = 0u64;
+    // SAFETY: The readable initializer is pinned. Always validate the
+    // copied TLS address, even when the initializer changes concurrently.
+    unsafe { access::transfer(mem.alias(arg), core::ptr::addr_of_mut!(tp) as u64, 8) }
     if tp == 0 || !mem.permits(tp - 1, 1, 2) {
         return Err("thread TLS");
     }
@@ -147,7 +155,7 @@ fn prepare(
         if other.task == pid()
             && matches!(other.state, PREPARED..=EXITING)
             && base < start + size
-            && top > start
+            && base + bytes > start
         {
             return Err("overlapping thread stack");
         }
@@ -189,6 +197,8 @@ fn prepare(
     ];
     let mut child = thread(slot);
     *child = Thread::new();
+    completion::reset(slot);
+    child.launch_version = (image.epoch, sequence);
     child.task = pid();
     child.parent = thread(current()).parent;
     child.creator = logical(current());
@@ -216,10 +226,68 @@ fn output<const N: usize>(app: &Process, va: u64, data: [u64; N]) -> u64 {
     0
 }
 
+// A stopped preparation is bound to one image, loader sequence and
+// immutable GUB. Never infer a valid launch solely from the slot number.
+fn valid_start(t: &Thread, mem: &Address, image: process::Image, sequence: Option<u64>) -> bool {
+    let [id, _, entry, arg, binding, tp, base, size] = t.info;
+    if sequence != Some(t.launch_version.1)
+        || image.epoch != t.launch_version.0
+        || t.frame.pc != image.thread_entry
+        || !mem.permits(entry, 1, 4)
+        || !mem.permits(base, size, 2)
+        || !mem.permits(binding, 64, 1)
+        || !mem.permits(arg, 8, 1)
+        || tp == 0
+        || !mem.permits(tp - 1, 1, 2)
+    {
+        return false;
+    }
+    let mut current_tp = 0u64;
+    let mut gub = [0u64; 8];
+    // SAFETY: The address guard pins both verified ranges. The GUB is
+    // read-only to the user and the TLS initializer is sampled anew.
+    unsafe {
+        access::transfer(
+            mem.alias(arg),
+            core::ptr::addr_of_mut!(current_tp) as u64,
+            8,
+        );
+        access::transfer(mem.alias(binding), gub.as_mut_ptr() as u64, 64);
+    }
+    current_tp == tp
+        && gub
+            == [
+                0x131425547,
+                64,
+                id,
+                1,
+                SEND_HANDLE,
+                binding - 8 * PAGE,
+                1 + (id - 1) / LIMIT as u64,
+                image.epoch,
+            ]
+}
+
+// A user stack and the thread-pointer anchor remain live through physical
+// departure. The allocator may reclaim them once join or detach wins.
+pub(super) fn pinned(start: u64, end: u64) -> bool {
+    (1..=LAST.load(Ordering::Relaxed)).any(|slot| {
+        let t = thread(slot);
+        if t.task != pid() || !(PREPARED..=EXITED).contains(&t.state) {
+            return false;
+        }
+        let [_, _, _, arg, _, tp, base, size] = t.info;
+        start < base + size && end > base
+            || tp > start && tp <= end
+            || t.state == PREPARED && start < arg + 8 && end > arg
+    })
+}
+
 pub(super) fn request(
     app: &Process,
     mem: &mut Address,
     image: process::Image,
+    sequence: Option<u64>,
     op: u64,
     a: u64,
     b: u64,
@@ -237,7 +305,10 @@ pub(super) fn request(
         {
             // SAFETY: Snapshot only the checked, stopped adapter's loan.
             let req = unsafe { (a as *const [u64; 5]).read() };
-            match prepare(app, mem, image, req) {
+            let Some(sequence) = sequence else {
+                return errno(16);
+            };
+            match prepare(app, mem, image, sequence, req) {
                 Ok(info) => output(app, b, info),
                 Err(e) => {
                     log(format_args!("native thread: {e}"));
@@ -255,12 +326,16 @@ pub(super) fn request(
                 return errno(116);
             }
             if op == 14 {
+                if thread(me).state != STARTED || !valid_start(&t, mem, image, sequence) {
+                    return errno(116);
+                }
                 if app.providers
                     && let Err(e) = resident::thread(slot)
                 {
                     return e as u64;
                 }
                 t.state = STARTED;
+                parallel::created(slot);
                 log(format_args!("GLENDA:THREAD started tid={a}"));
             } else {
                 t.state = REAPED;
@@ -268,8 +343,18 @@ pub(super) fn request(
             0
         }
         16 if b | c | d == 0 => {
-            completion::record_result(me, a);
-            thread(me).state = EXITING;
+            let mut t = thread(me);
+            if t.state == EXITING {
+                if !completion::matches(me, a) {
+                    return errno(116);
+                }
+            } else if t.state == STARTED {
+                completion::record_result(me, a);
+                t.state = EXITING;
+            } else {
+                return errno(116);
+            }
+            drop(t);
             u64::from(!(1..=last).any(|id| {
                 let t = thread(id);
                 t.task == pid() && t.state == STARTED
@@ -367,10 +452,25 @@ fn wake(app: &Process, tid: u64, id: u64) -> bool {
     true
 }
 
+// Invoke only after the 32-word user service call has returned. The
+// lifecycle record is constructed entirely from authenticated kernel state.
+pub(super) fn retire_receipts(tid: u64) {
+    let Some(app) = PROCESS.get() else { return };
+    if app.go_runtime || !app.providers {
+        return;
+    }
+    let image = process::meta();
+    app.service
+        .call(&mut [pid(), tid, image.epoch, image.client])
+        .unwrap_or_else(|e| fail(e));
+}
+
 pub(super) fn stop(status: u64) {
     let me = current();
     let owner = logical(me);
+    completion::abandon_owner(pid(), owner);
     resident::retire(me);
+    retire_receipts(owner);
     thread(me).state = EXITED;
     completion::publish(me);
     for id in 1..=LAST.load(Ordering::Relaxed) {
@@ -489,6 +589,13 @@ pub(super) fn run(app: &Process, mut frame: Frame, root: u64) -> Result<()> {
         first.state = STARTED;
         first.info = [1, 1, 0, 0, BINDING, INITIAL_TP, SP - (2 << 20), 2 << 20];
     }
+    // The verifier has already checked either the static startup contract
+    // or the signed interpreter. Managed handoff still has a single owner.
+    if app.providers && !app.go_runtime && process::meta().unix && crate::smp::native::available() {
+        thread(1).frame = frame;
+        memory::detach();
+        crate::smp::native::start(parallel::worker);
+    }
     machine::publish_user(root);
     let mut armed = false;
     loop {
@@ -523,38 +630,8 @@ pub(super) fn run(app: &Process, mut frame: Frame, root: u64) -> Result<()> {
         };
         let status = EXIT.swap(u64::MAX, Ordering::AcqRel);
         if status != u64::MAX {
-            let dead = pid();
-            managed::web::exited(dead);
-            let (status, wait) = if status & SIGNAL_EXIT != 0 {
-                let sig = status & 127;
-                (128 + sig, sig)
-            } else {
-                (status, (status & 255) << 8)
-            };
-            if managed::owns(app, dead) {
-                managed::exited(status);
-            } else {
-                resident::exit(dead, wait as i32);
-            }
-            for id in 1..=LAST.load(Ordering::Relaxed) {
-                let mut t = thread(id);
-                if t.task == dead {
-                    t.state = REAPED;
-                    t.pending = 0;
-                    t.signal = None;
-                    *endpoint(id) = None;
-                }
-            }
-            log(format_args!(
-                "GLENDA:PROCESS exit pid={dead} status={status} wait={wait}"
-            ));
-            if dead == 1 {
+            if let Some(status) = reap(app, status) {
                 finish(status);
-            }
-            drop(process::task(dead).take());
-            managed::web::detached(dead);
-            if managed::owns(app, dead) {
-                managed::release();
             }
             schedule(app, &mut frame)?;
             continue;
@@ -568,7 +645,63 @@ pub(super) fn run(app: &Process, mut frame: Frame, root: u64) -> Result<()> {
     }
 }
 
+fn reap(app: &Process, status: u64) -> Option<u64> {
+    let dead = pid();
+    managed::web::exited(dead);
+    let (status, wait) = if status & SIGNAL_EXIT != 0 {
+        let sig = status & 127;
+        (128 + sig, sig)
+    } else {
+        (status, (status & 255) << 8)
+    };
+    if managed::owns(app, dead) {
+        managed::exited(status);
+    } else {
+        resident::exit(dead, wait as i32);
+    }
+    for id in 1..=LAST.load(Ordering::Relaxed) {
+        let mut t = thread(id);
+        if t.task == dead {
+            if matches!(t.state, STARTED | EXITING) {
+                retire_receipts(t.info[0]);
+            }
+            parallel::withdraw(id);
+            completion::reset(id);
+            t.state = REAPED;
+            t.pending = 0;
+            t.signal = None;
+            *endpoint(id) = None;
+        }
+    }
+    log(format_args!(
+        "GLENDA:PROCESS exit pid={dead} status={status} wait={wait}"
+    ));
+    if dead == 1 {
+        return Some(status);
+    }
+    drop(process::task(dead).take());
+    managed::web::detached(dead);
+    if managed::owns(app, dead) {
+        managed::release();
+    }
+    None
+}
+
 pub(super) fn reset(tid: u64) {
+    // exec has verified there is only one registered thread. Old stopped
+    // preparations and unclaimed exits no longer belong to this image.
+    for slot in 1..=LAST.load(Ordering::Relaxed) {
+        let mut old = thread(slot);
+        if old.task == pid() {
+            if slot != tid {
+                if matches!(old.state, STARTED | EXITING) {
+                    fail("Native exec with live sibling")
+                }
+                old.state = REAPED;
+            }
+            completion::reset(slot);
+        }
+    }
     let mut t = thread(tid);
     t.state = STARTED;
     let logical = t.info[0];
@@ -718,6 +851,7 @@ pub(super) fn resume_child(app: &Process, req: Request, frame: &Frame) -> Result
     mapping.publish(pair, previous);
     child.frame = *frame;
     child.state = STARTED;
+    parallel::created(id);
     Ok(())
 }
 

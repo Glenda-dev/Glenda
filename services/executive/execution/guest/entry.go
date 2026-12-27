@@ -5,12 +5,20 @@ package guest
 
 import "unsafe"
 
-// Entry borrows one private 32-word control frame on the carrier stack.
+// Entry borrows a 32-word request or a four-word lifecycle record on the carrier stack.
 // An application cannot nominate the frame, gateway or principal.
 //
 //export glenda_entry
 func Entry(words, address uint64) uint64 {
-	if words != 32 || address == 0 || address&7 != 0 || address > ^uint64(0)-255 {
+	if address == 0 || address&7 != 0 || address > ^uint64(0)-255 {
+		return 1
+	}
+	// Application requests always enter through the fixed 32-word path.
+	// Only the trusted scheduler selects this shorter invocation.
+	if words == 4 {
+		return depart(*(*[4]uint64)(*(*unsafe.Pointer)(unsafe.Pointer(&address))))
+	}
+	if words != 32 {
 		return 1
 	}
 	p := (*[32]uint64)(*(*unsafe.Pointer)(unsafe.Pointer(&address)))

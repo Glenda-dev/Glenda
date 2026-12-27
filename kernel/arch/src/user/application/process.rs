@@ -294,6 +294,7 @@ pub(super) fn commit(frame: &mut Frame) -> Result<bool> {
         pair: endpoint.pair.restart().map_err(|_| "exec channel")?,
     });
     memory::detach();
+    threads::retire_receipts(threads::logical(tid));
     let meta = next.task.image;
     let old = active().replace(next.task);
     drop(old);

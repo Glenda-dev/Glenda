@@ -85,7 +85,7 @@ def boot(arch, args, name, trace):
             selection.bind(("127.0.0.1", 0))
             port = selection.getsockname()[1]
         network = f"user,id=net0,hostfwd=tcp:127.0.0.1:{port}-:8080"
-        command = firmware(arch, args.image, Path(tmp), 1) + devices(arch, None, network)
+        command = firmware(arch, args.image, Path(tmp), args.cpus) + devices(arch, None, network)
         command += kernel_args(verbose=trace)
         if args.pcap:
             path = log.with_suffix(".pcap")
@@ -104,6 +104,8 @@ def boot(arch, args, name, trace):
                            b"interpreter=true", b'nginx/1.30.9', b'using the "epoll" event method',
                            f"GLENDA:FORK parent={master} child={worker} ".encode(),
                            f"GLENDA:THREAD started tid={worker + 2}".encode())
+                if args.cpus > 1:
+                    guest.wait(f"online={args.cpus} boot_hwid=".encode(), b"GLENDA:SMP")
                 if not lifecycle and not args.stage:
                     guest.wait(b"Glenda native userspace", b"Buildroot ", b"BusyBox ",
                                b"Starting /usr/sbin/nginx", b"GLENDA:EXEC pid=1 ")
@@ -225,6 +227,25 @@ def lifecycle(guest, command):
     return {"before_kill": prior, "after_respawn": replacement, "wait": 9}
 
 
+def execution(out, trace, cpus):
+    # [first, end) is the set of B2 operations supplied by this user trap.
+    groups = re.findall(rb"native dispatch cpu=(\d+) pid=2 tid=(\d+) from=(\d+) to=(\d+)", out)
+    owners = {}
+    for group in groups:
+        cpu, tid, first, end = map(int, group)
+        check(cpu < cpus and 0 < end - first <= 64, "invalid Native dispatch")
+        for seq in range(first, end):
+            check(seq not in owners, "duplicate Native dispatch")
+            owners[seq] = (tid, cpu)
+    for job in trace["tasks"]:
+        owner = owners.get(job["io"])
+        check(owner and owner[0] == job["thread"], "AIO operation without owning CPU")
+        job["cpu"] = owner[1]
+    active = sorted({cpu for tid, cpu in owners.values() if tid in (2, 3, 4)})
+    check(len(active) >= 2, "Nginx worker and pool used only one CPU")
+    trace["cpus"] = active
+
+
 def exercise_http(guest, args):
     with guest.connect() as c:
         local = c.sock.getsockname()
@@ -256,6 +277,8 @@ def exercise_http(guest, args):
             out = guest.read()
     check(out.count(b"GLENDA:FORK ") == 1 and out.count(b"GLENDA:THREAD started ") == 2 and
           b"GLENDA:PROCESS exit" not in out, "master, worker or pool changed during workload")
+    if args.cpus > 1:
+        execution(out, trace, args.cpus)
     return {"connection": local, "keepalive": results[:-1], "new_connection": results[-1],
             "trace": trace}
 
@@ -311,6 +334,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--cpus", type=int, default=1, choices=(1, 2, 4, 8))
     parser.add_argument("--arch", choices=PLATFORMS, action="append")
     parser.add_argument("--mode", choices=["http", "lifecycle", "bench"], default="http")
     parser.add_argument("--sendfile", action="store_true")
@@ -327,7 +351,7 @@ def main():
     targets = args.arch or list(PLATFORMS)
     args.report.mkdir(parents=True, exist_ok=True)
     report = {"revision": os.getenv("GLENDA_REVISION"), "simulation": True,
-              "esp_sha256": digest(args.image), "mode": args.mode, "guest_cpus": 1,
+              "esp_sha256": digest(args.image), "mode": args.mode, "guest_cpus": args.cpus,
               "nginx": "1.30.9", "pool": 2, "sendfile_requested": args.sendfile,
               "boots": {}, "errors": {}}
     with ThreadPoolExecutor(args.jobs) as pool:

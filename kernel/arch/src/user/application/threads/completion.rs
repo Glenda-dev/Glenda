@@ -26,6 +26,29 @@ fn slot(id: u64) -> MutexGuard<'static, Slot> {
     SLOTS[(id - 1) as usize].lock()
 }
 
+pub(super) fn reset(id: u64) {
+    *slot(id) = Slot::default();
+}
+
+pub(super) fn matches(id: u64, value: u64) -> bool {
+    slot(id).result == value
+}
+
+// Before the authenticated Port owner is retired, release any claim that
+// has not yet won publication. The target retains its own result and may
+// still be joined. The service gate orders this against publish().
+pub(super) fn abandon_owner(task: u64, owner: u64) {
+    for lock in &SLOTS {
+        let mut entry = lock.lock();
+        if entry
+            .ticket
+            .is_some_and(|t| t.owner == owner && t.task == task)
+        {
+            entry.ticket = None;
+        }
+    }
+}
+
 pub(super) fn record_result(me: u64, value: u64) {
     slot(me).result = value;
 }

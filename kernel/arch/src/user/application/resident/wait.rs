@@ -397,6 +397,20 @@ impl Args {
     }
 }
 
+fn wait_word(bank: &Bank, addr: u64) -> Result<u64> {
+    let task = bank.field(21);
+    if !valid(task) || addr & 3 != 0 {
+        return Err(-14);
+    }
+    let t = super::super::process::task(task);
+    let mem = &t.as_ref().ok_or(-14)?.address;
+    if !mem.permits(addr, 4, 1) {
+        return Err(-14);
+    }
+    // SAFETY: An aligned user word cannot straddle pages. The Native
+    // service gate and task guard pin the translation for this load.
+    Ok(unsafe { super::super::access::word(mem.alias(addr)) } as u64)
+}
 fn word_wait(bank: &Bank, r: &Args) -> Result<i64> {
     let addr = r.word(0);
     let op = r.int(8) & !128;
@@ -406,7 +420,7 @@ fn word_wait(bank: &Bank, r: &Args) -> Result<i64> {
     if addr & 3 != 0 {
         return Err(-22);
     }
-    let current = u32::from_le_bytes(bank.read(addr)?) as u64;
+    let current = wait_word(bank, addr)?;
     match op {
         0 => {
             if current != value {
@@ -436,7 +450,7 @@ fn word_wait(bank: &Bank, r: &Args) -> Result<i64> {
                 if target & 3 != 0 || target == addr {
                     return Err(-22);
                 }
-                bank.read::<4>(target)?;
+                wait_word(bank, target)?;
                 if op == 4 && current != r.int(32) {
                     return Err(-11);
                 }
@@ -637,6 +651,8 @@ pub(in super::super) fn exec(task: u64, tid: u64) -> Result<()> {
     if rc < 0 {
         return Err(rc);
     }
+    // The old image cannot consume a private claim after successful exec.
+    bank.forward(0, 21, 88, [0; 4]);
     all[tid as usize].wait = Pending::Idle;
     all[tid as usize].returning = false;
     Ok(())

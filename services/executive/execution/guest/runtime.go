@@ -96,11 +96,11 @@ func runtimeRequest(p *[32]uint64) {
 // Mutation receipts are retained in the authenticated client epoch. Exhaustion
 // closes admission rather than reusing a sequence or losing an earlier reply.
 type runtimeReceipt struct {
-	task, image, epoch, sequence, op, size uint64
-	pinned                                 bool
-	request                                [8]uint64
-	result                                 [11]uint64
-	name                                   [255]byte
+	task, owner, image, epoch, sequence, op, size uint64
+	pinned                                        bool
+	request                                       [8]uint64
+	result                                        [11]uint64
+	name                                          [255]byte
 }
 
 var runtimeHistory [512]runtimeReceipt
@@ -111,6 +111,28 @@ var runtimeHistory [512]runtimeReceipt
 type receiptFloor struct{ image, epoch, through uint64 }
 
 var receiptFloors [65]receiptFloor
+
+// depart runs after the execution right and any pending result references
+// have retired. Keep the sequence for duplicate rejection. Do not make a
+// dead owner's Port answer available to a new occupant of the same slot.
+func depart(record [4]uint64) uint64 {
+	task, owner, image, client := record[0], record[1], record[2], record[3]
+	if task == 0 || task > 64 || owner == 0 || owner > 0x3ffffffe || image == 0 || image >= 1<<56 || client != ((task-1)<<56|image) {
+		return 1
+	}
+	floor := receiptFloors[task]
+	if image < floor.image || (image == floor.image && client != floor.epoch) {
+		return 1
+	}
+	for i := range runtimeHistory {
+		h := &runtimeHistory[i]
+		if h.pinned && h.task == task && h.owner == owner && h.image == image && h.epoch == client {
+			h.pinned = false
+			h.result = [11]uint64{3}
+		}
+	}
+	return 0
+}
 
 func reserveReceipt(p *[32]uint64) int {
 	victim := len(runtimeHistory)
@@ -229,7 +251,7 @@ func runtimeRecorded(p *[32]uint64) {
 		if h.task != task || h.image != p[3] || h.epoch != p[7] || h.sequence != p[8] {
 			continue
 		}
-		if h.op != op || h.size != p[5] {
+		if h.owner != p[2] || h.op != op || h.size != p[5] {
 			p[14] = 11
 			return
 		}
@@ -267,7 +289,7 @@ func runtimeRecorded(p *[32]uint64) {
 	}
 	h := &runtimeHistory[free]
 	h.pinned = false
-	h.task, h.image, h.epoch, h.sequence, h.op, h.size = task, p[3], p[7], p[8], op, p[5]
+	h.task, h.owner, h.image, h.epoch, h.sequence, h.op, h.size = task, p[2], p[3], p[7], p[8], op, p[5]
 	for j := range h.request {
 		h.request[j] = p[6+j]
 	}

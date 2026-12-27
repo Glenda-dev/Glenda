@@ -106,3 +106,52 @@ func TestPortGenerations(t *testing.T) {
 		t.Fatal("unrelated live port invalidated")
 	}
 }
+
+func TestPortOwnerLeaves(t *testing.T) {
+	defer func() { ports = [len(ports)]privatePort{} }()
+	for _, phase := range []string{"pending", "published", "claimed", "cancelled", "acked"} {
+		t.Run(phase, func(t *testing.T) {
+			ports = [len(ports)]privatePort{}
+			p := [512]uint64{4: 1, 21: 7, 34: 2, 500: 0x31414e47}
+			h := uint64(dispatch(80, &p))
+			call := func(op, id, a, b, c uint64, want int64) {
+				t.Helper()
+				p[4], p[5], p[6], p[7] = id, a, b, c
+				if got := dispatch(op, &p); got != want {
+					t.Fatalf("op %d got %d want %d", op, got, want)
+				}
+			}
+			call(81, h, 3, 7, 8, 0)
+			p[34] = 8
+			call(88, 0, 0, 0, 0, 0)
+			p[34] = 2
+			call(85, h, 3, 7, 0, 2)
+			if phase == "cancelled" {
+				call(86, h, 3, 7, 0, 0)
+			} else if phase != "pending" {
+				call(82, h, 3, 7, 8, 0)
+				call(82, h, 3, 7, 8, 0)
+			}
+			if phase == "claimed" || phase == "acked" {
+				call(83, h, 0, 0, 0, 0)
+			}
+			claim := p[8]
+			if phase == "acked" {
+				call(84, h, claim, 0, 0, 0)
+			}
+			call(88, 0, 0, 0, 0, 0)
+			call(88, 0, 0, 0, 0, 0)
+			call(82, h, 3, 7, 8, -6)
+			call(83, h, 0, 0, 0, -6)
+			p[4] = 1
+			next := uint64(dispatch(80, &p))
+			if next != h+uint64(len(ports)) {
+				t.Fatal("generation did not advance")
+			}
+			call(82, h, 3, 7, 8, -3)
+			call(84, h, claim, 0, 0, -3)
+			call(81, next, 5, 9, 10, 0)
+			call(85, next, 5, 9, 0, 2)
+		})
+	}
+}

@@ -323,6 +323,8 @@ extern "C" fn glenda_first_main(thread: u64, space: u64, tx: u64, rx: u64) -> ! 
         fail("initial grants");
     }
     log(format_args!("GLENDA:STARTINFO"));
+    let initial = crate::smp::scheduler::Initial::enter();
+    let mut schedulers = [0u64; glenda_core::boot::MAX_CPUS];
     let mut grant = None;
     let mut arena = (0, 0, 0);
     let mut start = 0;
@@ -340,6 +342,13 @@ extern "C" fn glenda_first_main(thread: u64, space: u64, tx: u64, rx: u64) -> ! 
             let h = read_word(record + 16);
             let rights = read_word(record + 24);
             let base = read_word(record + 32);
+            if read_word(record) & 0xffff == 6 {
+                let id = read_word(record + 8) as usize;
+                if id >= schedulers.len() || schedulers[id] != 0 || h == 0 {
+                    fail("scheduler grant identity");
+                }
+                schedulers[id] = h;
+            }
             if read_word(record)&0xffff == 3 {
                 let id=read_word(record+8);
                 let m=boot.modules().find(|m|u64::from(m.id)==id).unwrap_or_else(||fail("BootItem ID"));
@@ -369,6 +378,7 @@ extern "C" fn glenda_first_main(thread: u64, space: u64, tx: u64, rx: u64) -> ! 
         }
         start += n;
     }
+    crate::smp::scheduler::verify(boot, entry, &schedulers, false);
     for (number, h, method, expected) in [
         (0, 0, 0, NO_CALL),
         (INVOKE, 0, 0xff, NO_METHOD),
@@ -431,8 +441,12 @@ extern "C" fn glenda_first_main(thread: u64, space: u64, tx: u64, rx: u64) -> ! 
     log(format_args!("GLENDA:CARRIER_CHECK"));
     glenda_go_runtime::exercise().unwrap_or_else(|reason| fail(reason));
     log(format_args!("GLENDA:GO_RUNTIME_CHECK"));
+    drop(initial);
     crate::leaf::run(boot, arena).unwrap_or_else(|e| fail(e));
+    let initial = crate::smp::scheduler::Initial::enter();
     crate::smp::start();
+    crate::smp::scheduler::verify(boot, entry, &schedulers, true);
+    drop(initial);
     crate::user::enter()
 }
 
@@ -468,6 +482,12 @@ extern "C" fn glenda_dispatch(
         unsafe {
             result.write([status as u64, v0, v1]);
         }
+        return;
+    }
+    if req.number == INVOKE && matches!(req.method as u32, 0x410..=0x417) {
+        let Reply(status, v0, v1) = crate::smp::scheduler::invoke(boot, &INITIAL.lock(), req, result as u64);
+        // SAFETY: The register gateway reserved the current result slot.
+        unsafe { result.write([status as u64, v0, v1]) };
         return;
     }
     // SAFETY: The initial thread is the only writer to its private RX.Control.

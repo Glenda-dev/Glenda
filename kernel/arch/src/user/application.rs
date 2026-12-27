@@ -9,6 +9,7 @@ use crate::{
 use glenda_core::ipc::native::SEND_HANDLE;
 use glenda_module::{Approval, product::Root, program::Program};
 
+mod access;
 mod context;
 mod launch;
 mod managed;
@@ -365,9 +366,9 @@ fn copy_user(task: u64, write: bool, user: u64, kernel: u64, len: u64) -> bool {
         (mem.alias(user), kernel)
     };
     // SAFETY: Native provider code holds an exclusive kernel buffer, and
-    // the checked user mapping cannot change while the task is stopped.
+    // the gate pins the checked user mapping until the transfer returns.
     unsafe {
-        core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, len as usize);
+        access::transfer(src, dst, len);
     }
     true
 }
@@ -431,10 +432,10 @@ extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
             } else {
                 (b, mem.alias(a))
             };
-            // SAFETY: The disjoint service and stopped user ranges have
+            // SAFETY: The disjoint service and pinned user ranges have
             // been checked for their respective access directions.
             unsafe {
-                core::ptr::copy_nonoverlapping(src as *const u8, dst as *mut u8, c as usize);
+                access::transfer(src, dst, c);
             }
             0
         }
@@ -442,17 +443,26 @@ extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
         4 => mem.edit(a, b, Some(c)),
         5 => mem.edit(a, b, None),
         6 if mem.permits(a, b, 2) && b <= 1 << 20 => {
-            // SAFETY: The checked output is held exclusively while stopped.
-            let bytes =
-                unsafe { core::slice::from_raw_parts_mut(mem.alias(a) as *mut u8, b as usize) };
-            crate::sources::random(bytes).map_or_else(|e| e as u64, |_| b)
+            let mut scratch = [0u8; 256];
+            for off in (0..b).step_by(scratch.len()) {
+                let n = (b - off).min(scratch.len() as u64);
+                if let Err(e) = crate::sources::random(&mut scratch[..n as usize]) {
+                    return e as u64;
+                }
+                // SAFETY: The entire destination is writable and pinned.
+                unsafe { access::transfer(scratch.as_ptr() as u64, mem.alias(a + off), n) }
+            }
+            b
         }
         7 if matches!(c, 1 | 2) && mem.permits(a, b, 1) => {
-            // SAFETY: The range is readable and there is no running writer.
-            let bytes =
-                unsafe { core::slice::from_raw_parts(mem.alias(a) as *const u8, b as usize) };
-            for &byte in bytes {
-                machine::put(byte);
+            let mut scratch = [0u8; 256];
+            for off in (0..b).step_by(scratch.len()) {
+                let n = (b - off).min(scratch.len() as u64);
+                // SAFETY: The entire source is readable and pinned.
+                unsafe { access::transfer(mem.alias(a + off), scratch.as_mut_ptr() as u64, n) }
+                for &byte in &scratch[..n as usize] {
+                    machine::put(byte);
+                }
             }
             b
         }
@@ -468,7 +478,7 @@ extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
             }
         }
         10..=12 => objects::request(app, mem, objects, op, a, b, c, d),
-        13..=17 => threads::request(app, mem, image, op, a, b, c, d),
+        13..=17 => threads::request(app, mem, image, objects.stable_sequence(), op, a, b, c, d),
         21 if d == 0
             && a.checked_add(c).is_some_and(|e| e <= HEAP_BYTES)
             && mem.permits(HEAP + a, c, 2) =>
@@ -482,7 +492,7 @@ extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
             let n = source.len().min(c as usize);
             // SAFETY: File and pinned destination are separate boot grants.
             unsafe {
-                core::ptr::copy_nonoverlapping(source.as_ptr(), mem.alias(HEAP + a) as *mut u8, n);
+                access::transfer(source.as_ptr() as u64, mem.alias(HEAP + a), n as u64);
             }
             n as u64
         }
