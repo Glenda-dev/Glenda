@@ -32,8 +32,7 @@ s = span(s, "#if CONFIG_ATM", "\tkernel_startup_initialize_upto(STARTUP_SUB_OSLO
 s = span(s, "#if CONFIG_UBSAN_MINIMAL", "\tkernel_startup_initialize_upto(STARTUP_SUB_MACH_IPC)", "")
 s = span(s, "\t/*", '\tkernel_bootstrap_log("thread_machine_init_template")', "")
 s = span(s, "\t/*", '\tkernel_bootstrap_log("task_init")', "")
-s = s[:s.index('\tkernel_bootstrap_log("thread_init")')] + '''
-	machine_thread_init();
+s = s[:s.index('\tkernel_bootstrap_log("restartable_init")')] + '''
 	extern void carrier_start_scheduling(void);
 	carrier_start_scheduling();
 }'''
@@ -188,6 +187,10 @@ s = modified[:modified.index("\tKERNEL_DEBUG_CONSTANT(")] + "}"
 # Carrier tasks are created with preapproved thread/PCB records, not the
 # BSD uthread tail. The physical init thread remains the real boot carrier.
 orig = Path("osfmk/kern/thread.c").read_text()
+# CPU-limit warnings depend on BSD exception delivery. The admitted
+# thread ledger has an infinite limit and no warning callback.
+orig = once(orig, 'LEDGER_ENTRY_CALLBACK("cpu_time", "sched", "ns", LFEAT_REFILL,\n    thread_cpu_time_usage_exceeded, NULL)',
+            'LEDGER_ENTRY("cpu_time", "sched", "ns", LFEAT_REFILL)')
 create = body(orig, "thread_create_internal")
 s = span(create, "\tnew_thread = zalloc_flags", "\tos_ref_init_count_raw", """	extern thread_t carrier_thread_storage(task_t);
 	extern void carrier_tasks_lock(void);
@@ -211,8 +214,9 @@ s = span(s, "\t\ttask_unlock(parent_task);", "\tnew_thread->thread_id =", """		_
 	}
 
 """)
-s = span(s, "\tmachine_thread_inherit_taskwide(", "\tnew_thread->map =", """	os_ref_retain(&parent_task->ref_count);
+s = span(s, "\tmachine_thread_inherit_taskwide(", "\t/* Instantiate a thread ledger */", """	os_ref_retain(&parent_task->ref_count);
 """)
+s = once(s, "\trecount_thread_init(&new_thread->th_recount);", "")
 s = span(s, "\tnew_thread->depress_timer =", "\tnew_thread->max_priority", """	new_thread->sched_mode = TH_MODE_FIXED;
 """)
 s = once(s, "\tthread_group_init_thread(new_thread, parent_task);", "")
@@ -313,3 +317,22 @@ modify = once(body(ports, "mach_port_mod_refs"),
 # Keep the non-user CPSR rejection that ARM64 status.c calls on restore.
 routines = Path("osfmk/arm64/machine_routines.c").read_text()
 (work/"inc/khi_cpsr.inc").write_text("void" + body(routines, "ml_panic_on_invalid_new_cpsr") + "\n")
+
+# Preserve the upstream template layout, lookup, reference lifecycle and
+# allocation initialization. Only the non-scalable per-thread zone is wired.
+orig = Path("osfmk/kern/ledger.c").read_text()
+orig = once(orig, "#include <vm/pmap.h>", "#include <vm/pmap.h>\n#include <kern/zalloc_internal.h>")
+orig = once(orig, "assert(!lt->lt_size);", """
+    if (lt != &thread_ledger_template || lt->lt_size || options != LEDGER_TPL_NONE)
+        __builtin_trap();
+""")
+orig = once(orig, "lt->lt_zone = zone_create(lt->lt_name, offset, ZC_NONE);", """
+        extern zone_t carrier_thread_ledger_zone(const char *, vm_size_t);
+        lt->lt_zone = carrier_thread_ledger_zone(lt->lt_name, offset);
+""")
+orig = once(orig, "ledger = zalloc_flags(lt->lt_zone, Z_WAITOK_ZERO_NOFAIL);",
+            "ledger = (zalloc_id)(zone_index(lt->lt_zone), Z_WAITOK_ZERO_NOFAIL);")
+orig = once(orig, "zfree(lt->lt_zone, ledger);", "zfree_id(zone_index(lt->lt_zone), ledger);")
+# The carrier owns the explicit unsupported interrupt charging path.
+orig = once(orig, body(orig, "ledger_credit_sched"), "\nledger_credit_sched(thread_t, ledger_t, ledger_entry_id_t, ledger_amount_t);")
+(work/"khi_ledger.c").write_text(orig + '\n#include "ledger.h"\n')

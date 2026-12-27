@@ -21,6 +21,8 @@ struct carrier_task {
 };
 
 static struct carrier_task carrier_tasks[2];
+extern bool carrier_ledger_live(ledger_t, ledger_entry_id_t);
+extern bool carrier_ledger_drop(thread_t, ledger_entry_id_t);
 vm_map_t carrier_task_map(task_t task) {
   if (task == kernel_task)
     return kernel_map;
@@ -258,6 +260,9 @@ static int start_task(unsigned i) {
   carrier_tasks_unlock();
   if (created != th || !th->ctid || ctid_get_thread_unsafe(th->ctid) != th)
     return -1;
+  if (!carrier_ledger_live(th->t_threadledger, thread_ledgers.cpu_time) ||
+      (i && carrier_tasks[0].thread.t_threadledger == th->t_threadledger))
+    return -1;
   th->started = TRUE;
   if (th->machine.upcb != &t->context.ss ||
       th->machine.uNeon != &t->context.ns ||
@@ -379,6 +384,8 @@ static int finish_task(struct carrier_task *t) {
   ctid_table_remove(th);
   if (ctid_get_thread_unsafe(old_id) || os_ref_release(&task->ref_count) != 2)
     return -20;
+  if (!carrier_ledger_drop(th, thread_ledgers.cpu_time))
+    return -31;
   machine_thread_destroy(th);
   if (thread_ref_release(th) || !thread_ref_release(th) ||
       os_ref_release(&task->ref_count) != 1 || os_ref_release(&task->ref_count))

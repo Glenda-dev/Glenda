@@ -283,3 +283,9 @@ bool carrier_zone_contains(zone_id_t id, uintptr_t addr) {
 
 vm_size_t mem_size = sizeof(arena);
 uint64_t max_mem_actual = sizeof(arena);
+
+// Two private thread ledgers share an early, bounded zone. No CPU limit
+// service, per-CPU tabs or dynamic expansion is available in this port.
+zone_t carrier_thread_ledger_zone(const char *name, vm_size_t size) {
+  return &zone_array[carrier_zone_reserve(name, size, 2, ZONE_ID_ANY)];
+}
