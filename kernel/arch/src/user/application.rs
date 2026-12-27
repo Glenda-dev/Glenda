@@ -184,7 +184,7 @@ fn entry_frame(pc: u64, sp: u64, args: [u64; 4]) -> Frame {
     frame
 }
 
-fn dispatch(app: &Process, frame: &mut Frame) -> bool {
+fn dispatch(app: &Process, frame: &mut Frame, sampled: Option<&mut [u64; 2]>) -> bool {
     let next = frame.pc;
     let regs = &mut frame.regs;
     if !process::active()
@@ -216,7 +216,7 @@ fn dispatch(app: &Process, frame: &mut Frame) -> bool {
     let Reply(status, value, other) = mapping.submit(app, pair, req, machine::ticks());
     if req.number == INVOKE && req.method == 0x510 {
         let (head, ack, ..) = pair.cursors();
-        service_queue(app, pair, req.args[2] != 1 || head - ack != 1);
+        service_queue(app, pair, req.args[2] != 1 || head - ack != 1, sampled);
     }
     mapping.publish(pair, before);
     let [s, a, b, ..] = machine::OUTPUTS;
@@ -253,7 +253,12 @@ fn finish(status: u64) -> ! {
 }
 
 #[inline(never)]
-fn service_queue(app: &Process, pair: &mut Pair<'_>, batch: bool) {
+fn service_queue(
+    app: &Process,
+    pair: &mut Pair<'_>,
+    batch: bool,
+    mut sampled: Option<&mut [u64; 2]>,
+) {
     let mut inbox = Inbox([0; 1024]);
     for _ in 0..CAPACITY {
         let Some(receiver) = pair.next_receiver(threads::waiting(threads::current())) else {
@@ -342,7 +347,17 @@ fn service_queue(app: &Process, pair: &mut Pair<'_>, batch: bool) {
         } else if !image.unix && !matches!(p[6], 42 | 43) {
             p[14] = 9;
         } else {
+            let code = [p[6], p[4]];
             app.service.call(&mut p).unwrap_or_else(|e| fail(e));
+            // Only retain a successfully dispatched static service code.
+            // No dynamic handles, user payload, identifier or address.
+            if p[14] == 0
+                && code[0] < 64
+                && code[1] < 256
+                && let Some(sample) = sampled.as_deref_mut()
+            {
+                *sample = code;
+            }
         }
         if EXIT.load(Ordering::Acquire) != u64::MAX {
             break;

@@ -273,3 +273,16 @@ owner and the owner rechecks publication before waiting. Signal-aware
 sleep and device waits still need a bounded scan. Their next check
 is scheduled one millisecond from the prior scan, rounded up to ticks.
 Contention and unavailable CPU time can delay the actual visit.
+
+## Locating long service visits
+
+Run the static `--park` and `--owner` modes on ARM64. Each SMP CPU
+reports aggregate first seals, reader targets and drain ticks. A
+separate snapshot describes its longest serialized visit. It records
+the trap, due-scan or alarm-transfer path, time before and during
+dispatch, validated service code when available, and the drain that
+occurred inside the visit. An empty sample is valid on an idle CPU.
+The snapshot stays local to the worker. A first seal updates the
+shared drain sample under the existing gate. A nested drain of a
+sealed domain does not update it. Idle entry and ordinary service
+calls need no shared counter writes for this measurement.

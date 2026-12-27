@@ -168,7 +168,6 @@ impl Address {
     }
 
     pub fn install(&mut self, va: u64, len: u64, flags: u8) -> Result<()> {
-        crate::smp::native::drain();
         let end = va
             .checked_add(len)
             .filter(|e| *e <= LIMIT)
@@ -183,6 +182,9 @@ impl Address {
         {
             return Err("overlapping user mappings");
         }
+        // Only kernel metadata protected by the service gate has been
+        // examined. Drain before touching backing bytes or translations.
+        crate::smp::native::drain();
         if flags & SHARED == 0 {
             // SAFETY: All pages are owned and detached, including when
             // this extent is reused after a prior address-space retirement.
@@ -434,7 +436,6 @@ impl Address {
     }
 
     pub fn edit(&mut self, va: u64, len: u64, prot: Option<u64>) -> u64 {
-        crate::smp::native::drain();
         let Some(end) = va
             .checked_add(len)
             .and_then(|v| v.checked_next_multiple_of(PAGE))
@@ -456,6 +457,9 @@ impl Address {
         }) {
             return errno(13);
         }
+        // Only kernel metadata protected by the service gate has been
+        // examined. Drain before touching backing bytes or translations.
+        crate::smp::native::drain();
         for addr in (va..end).step_by(PAGE as usize) {
             let attrs = self.rights[(addr / PAGE) as usize] & !7;
             let perm = prot.map_or(0, |p| if p == 0 { 0 } else { p as u8 | 1 });
@@ -594,10 +598,12 @@ impl Address {
     /// The parent is stopped. Private data, including TLS and control
     /// pages, is copied. A shared map retains its original backing.
     pub fn fork(&self, binding: u64, child_id: u64, client: u64) -> Result<Self> {
-        crate::smp::native::drain();
         if self.rights.iter().any(|p| p & DEVICE != 0) {
             return Err("non-transferable device mapping");
         }
+        // Only kernel metadata protected by the service gate has been
+        // examined. Drain before touching backing bytes or translations.
+        crate::smp::native::drain();
         let mut child = Self::new()?;
         child.low = self.low;
         child.shared = self.shared;
@@ -717,11 +723,13 @@ impl Address {
     /// DEVICE also excludes these pages from every generic kernel copy
     /// path. The controller must restore its own root before user return.
     pub(super) fn join(&mut self, va: u64, window: &crate::startup::fabric::Window) -> Result<()> {
-        crate::smp::native::drain();
         let bytes = window.bytes;
         if bytes == 0 || (va | bytes | window.pa) % PAGE != 0 || !self.permits(va, bytes, 3) {
             return Err("invalid migration binding");
         }
+        // Only kernel metadata protected by the service gate has been
+        // examined. Drain before touching backing bytes or translations.
+        crate::smp::native::drain();
         let mut t = tables();
         machine::retire_user(t.root, t.low);
         for off in (0..bytes).step_by(PAGE as usize) {

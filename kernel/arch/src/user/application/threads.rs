@@ -486,7 +486,7 @@ fn resume_batch(app: &Process, slot: u64) -> bool {
     let Endpoint { mapping, pair } = ep.as_mut().unwrap_or_else(|| fail("native batch endpoint"));
     let (head, _, tail, _) = pair.cursors();
     if head != tail {
-        service_queue(app, pair, true);
+        service_queue(app, pair, true, None);
         mapping.publish(pair, tail);
     }
     !waiting(slot)
@@ -652,7 +652,7 @@ pub(super) fn run(app: &Process, mut frame: Frame, root: u64) -> Result<()> {
         // thread and its private translations until it traps again.
         let active_root = process::root();
         let yield_now = match unsafe { crate::tasks::run(&mut frame, active_root) } {
-            Trap::Syscall => dispatch(app, &mut frame),
+            Trap::Syscall => dispatch(app, &mut frame, None),
             Trap::Timer => {
                 armed = false;
                 true

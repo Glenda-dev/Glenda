@@ -167,6 +167,36 @@ def parse(arch, n, log, dynamic=False, probe="smp"):
         if probe == "batch":
             check(any(g["batches"] for g in gates), "no batched service")
         report["gate"] = gates
+        if any(line.startswith(("GLENDA:NATIVE_DRAIN ", "GLENDA:NATIVE_PEAK ")) for line in lines):
+            for g in gates:
+                cpu = g["cpu"]
+                for label, keys in (
+                    ("drain", "count ticks targets"),
+                    (
+                        "peak_visit",
+                        "kind method handle op before dispatch drains quiesce targets requests",
+                    ),
+                ):
+                    marker = "DRAIN" if label == "drain" else "PEAK"
+                    fields = " ".join(key + r"=(\d+)" for key in keys.split())
+                    values = one(f"GLENDA:NATIVE_{marker} cpu={cpu} " + fields)
+                    g[label] = dict(zip(keys.split(), map(int, values)))
+                peak = g["peak_visit"]
+                drain = g["drain"]
+                check(
+                    peak["kind"] in range(4)
+                    and bool(g["max_hold"]) == bool(peak["kind"])
+                    and peak["method"] in (0, 0x510, 0x511, 0x526, 0x407)
+                    and peak["handle"] < 64
+                    and peak["op"] < 256
+                    and peak["before"] + peak["dispatch"] <= g["max_hold"]
+                    and peak["requests"] <= g["peak"]
+                    and peak["quiesce"] <= min(g["max_hold"], drain["ticks"])
+                    and peak["targets"] <= drain["targets"]
+                    and peak["drains"] <= drain["count"]
+                    and drain["ticks"] <= g["hold"],
+                    "invalid peak service sample",
+                )
         earlier, moves = map(int, one(r"GLENDA:NATIVE_ALARM earlier=(\d+) moves=(\d+)"))
         report["alarm"] = dict(earlier=earlier, moves=moves)
     if probe == "alarm" and n > 1:
@@ -350,6 +380,19 @@ def replay(out):
             pass
         else:
             raise RuntimeError("mutated idle evidence accepted")
+    if any("peak_visit" in g for g in expected[2].get("gate", [])):
+        try:
+            parse(
+                record["arch"],
+                4,
+                sample.replace(b"NATIVE_PEAK cpu=0", b"NATIVE_PEAK cpu=1"),
+                record["dynamic"],
+                probe,
+            )
+        except RuntimeError:
+            pass
+        else:
+            raise RuntimeError("mutated peak evidence accepted")
     if "gate" in expected[2]:
         for invalid in (
             sample.replace(b"NATIVE_GATE cpu=0", b"NATIVE_GATE cpu=1"),

@@ -406,6 +406,24 @@ fn report(app: &Process) {
         let s = *LANES[cpu].totals.lock();
         moves += s.migrations;
         let d = s.service;
+        let p = d.worst;
+        log(format_args!(
+            "GLENDA:NATIVE_DRAIN cpu={cpu} count={} ticks={} targets={}",
+            d.total_drains, d.total_quiesce, d.total_targets
+        ));
+        log(format_args!(
+            "GLENDA:NATIVE_PEAK cpu={cpu} kind={} method={} handle={} op={} before={} dispatch={} drains={} quiesce={} targets={} requests={}",
+            p.kind,
+            p.method,
+            p.code[0],
+            p.code[1],
+            p.before,
+            p.dispatch,
+            p.drains,
+            p.quiesce,
+            p.targets,
+            p.operations
+        ));
         log(format_args!(
             "GLENDA:NATIVE_GATE cpu={cpu} entries={} wait={} hold={} max_wait={} max_hold={} batches={} requests={} peak={}",
             d.entries, d.wait, d.hold, d.max_wait, d.max_hold, d.batches, d.requests, d.peak
@@ -463,6 +481,10 @@ fn bind(slot: u64) {
 }
 #[derive(Clone, Copy)]
 struct ServiceStats {
+    total_drains: u64,
+    total_quiesce: u64,
+    total_targets: u64,
+    worst: Peak,
     entries: u64,
     wait: u64,
     hold: u64,
@@ -474,6 +496,10 @@ struct ServiceStats {
 }
 impl ServiceStats {
     const EMPTY: Self = Self {
+        total_drains: 0,
+        total_quiesce: 0,
+        total_targets: 0,
+        worst: Peak::ZERO,
         entries: 0,
         wait: 0,
         hold: 0,
@@ -484,13 +510,40 @@ impl ServiceStats {
         peak: 0,
     };
 }
+#[derive(Clone, Copy)]
+struct Peak {
+    kind: u64,
+    method: u64,
+    code: [u64; 2],
+    before: u64,
+    dispatch: u64,
+    drains: u64,
+    quiesce: u64,
+    targets: u64,
+    operations: u64,
+}
+impl Peak {
+    const ZERO: Self = Self {
+        kind: 0,
+        method: 0,
+        code: [0; 2],
+        before: 0,
+        dispatch: 0,
+        drains: 0,
+        quiesce: 0,
+        targets: 0,
+        operations: 0,
+    };
+}
 struct Visit<'a> {
+    sample: Peak,
+    epoch: u64,
     start: u64,
     ops: u64,
     totals: &'a mut ServiceStats,
     _guard: spin::MutexGuard<'static, ()>,
 }
-fn enter(stats: &mut Stats) -> Visit<'_> {
+fn enter(stats: &mut Stats, kind: u64) -> Visit<'_> {
     let before = machine::ticks();
     let guard = SERVICE.lock();
     let start = machine::ticks();
@@ -500,6 +553,8 @@ fn enter(stats: &mut Stats) -> Visit<'_> {
     totals.wait += wait;
     totals.max_wait = totals.max_wait.max(wait);
     Visit {
+        sample: Peak { kind, ..Peak::ZERO },
+        epoch: native::drain_epoch(),
         start,
         ops: OPERATIONS.load(Relaxed),
         totals,
@@ -512,7 +567,20 @@ impl Drop for Visit<'_> {
         let hold = machine::ticks().saturating_sub(self.start);
         let s = &mut self.totals;
         s.hold += hold;
-        s.max_hold = s.max_hold.max(hold);
+        let [drains, quiesce, targets] = native::drain_sample(self.epoch);
+        s.total_drains += drains;
+        s.total_quiesce += quiesce;
+        s.total_targets += targets;
+        if hold > s.max_hold {
+            s.max_hold = hold;
+            s.worst = Peak {
+                drains,
+                quiesce,
+                targets,
+                operations: requests,
+                ..self.sample
+            };
+        }
         s.requests += requests;
         s.peak = s.peak.max(requests);
         if requests > 1 {
@@ -529,7 +597,7 @@ fn service(
     aliases: &mut u64,
     stats: &mut Stats,
 ) {
-    let _guard = enter(stats);
+    let mut visit = enter(stats, 1);
     if STOP.load(Acquire) {
         return;
     }
@@ -553,7 +621,14 @@ fn service(
     match r.trap {
         Trap::Syscall => {
             let first = OPERATIONS.load(Ordering::Relaxed);
-            dispatch(app, &mut frame);
+            let method = frame.regs[machine::INPUTS[1]];
+            if matches!(method, 0x510 | 0x511 | 0x526 | 0x407) {
+                visit.sample.method = method;
+            }
+            let start = machine::ticks();
+            visit.sample.before = start.saturating_sub(visit.start);
+            dispatch(app, &mut frame, Some(&mut visit.sample.code));
+            visit.sample.dispatch = machine::ticks().saturating_sub(start);
             let end = OPERATIONS.load(Ordering::Relaxed);
             if crate::platform::show_details() && end > first && first < 3000 {
                 log(format_args!(
@@ -623,7 +698,7 @@ pub(super) fn worker(cpu: usize, count: usize) {
                 .compare_exchange(false, true, AcqRel, Relaxed)
                 .is_ok()
         {
-            let _guard = enter(&mut stats);
+            let _guard = enter(&mut stats, 2);
             if STOP.load(Acquire) {
                 break;
             }
@@ -680,7 +755,7 @@ pub(super) fn worker(cpu: usize, count: usize) {
                 // If we take work now, transfer the timed wait to a peer.
                 // Otherwise this worker can immediately claim it again.
                 if READY.load(SeqCst) != 0 && needs_alarm() && !STOP.load(Acquire) {
-                    let _guard = enter(&mut stats);
+                    let _guard = enter(&mut stats, 3);
                     if !STOP.load(Acquire) {
                         notify(app, cpu, false);
                     }

@@ -6,8 +6,8 @@ use super::{
 };
 use crate::tasks::{Frame, Trap};
 use core::sync::atomic::{
-    AtomicBool, AtomicUsize,
-    Ordering::{AcqRel, Acquire, SeqCst},
+    AtomicBool, AtomicU64, AtomicUsize,
+    Ordering::{AcqRel, Acquire, Relaxed, SeqCst},
 };
 
 static ENTRY: Once<fn(usize, usize)> = Once::new();
@@ -97,14 +97,43 @@ pub(crate) fn borrow(cpu: usize) -> Option<Lease> {
 pub(crate) fn reopen() {
     SEALED.store(false, SeqCst)
 }
+// Only a successful first seal writes this cold sample. SERVICE
+// serializes the writer and the before/after reads for a visit.
+#[repr(align(128))]
+struct LastDrain {
+    epoch: AtomicU64,
+    ticks: AtomicU64,
+    targets: AtomicUsize,
+}
+static LAST_DRAIN: LastDrain = LastDrain {
+    epoch: AtomicU64::new(0),
+    ticks: AtomicU64::new(0),
+    targets: AtomicUsize::new(0),
+};
+pub(crate) fn drain_epoch() -> u64 {
+    LAST_DRAIN.epoch.load(Relaxed)
+}
+pub(crate) fn drain_sample(before: u64) -> [u64; 3] {
+    let epoch = drain_epoch();
+    if before == epoch {
+        return [0; 3];
+    }
+    [
+        epoch.wrapping_sub(before),
+        LAST_DRAIN.ticks.load(Relaxed),
+        LAST_DRAIN.targets.load(Relaxed) as u64,
+    ]
+}
 pub(crate) fn drain() {
     if !selected() || SEALED.swap(true, SeqCst) {
         return;
     }
     let l = LAYOUT.get().unwrap();
     let start = machine::ticks();
+    let mut targets = 0;
     for (i, r) in READER.iter().enumerate() {
         if r.0.load(SeqCst) {
+            targets += 1;
             super::kick(i).unwrap_or_else(|e| fail(e))
         }
     }
@@ -116,6 +145,13 @@ pub(crate) fn drain() {
             core::hint::spin_loop();
         }
     }
+    LAST_DRAIN
+        .ticks
+        .store(machine::ticks().saturating_sub(start), Relaxed);
+    LAST_DRAIN.targets.store(targets, Relaxed);
+    LAST_DRAIN
+        .epoch
+        .store(drain_epoch().wrapping_add(1), Relaxed);
 }
 pub(crate) struct Grants(Owners);
 pub(crate) struct Grant(Permit);
