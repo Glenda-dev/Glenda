@@ -10,6 +10,31 @@ import shutil
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"tools/selfhost"))
 import verify_inputs as checks
+import inputs
+
+
+class LinuxAdapters(unittest.TestCase):
+    def test_linux_product_ignores_other_personalities(self):
+        result = inputs.guest_packages(inputs.ROOT, checks.FOUR_ARCHES)
+        self.assertEqual(result, inputs.guest_packages(inputs.ROOT, checks.ARCHES))
+        self.assertEqual(len(set(result)), 22)
+        self.assertIn("./services/executive/execution", result)
+        self.assertIn("./services/persona/linux/guest", result)
+        self.assertNotIn("./services/executive/execution/guest", result)
+        self.assertNotIn("./services/virtualization/chimera/guest", result)
+
+    def test_mixed_products_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/"config").mkdir()
+            for arch in checks.FOUR_ARCHES:
+                name = f"config/{arch}-alpine.toml"
+                text = (inputs.ROOT/name).read_text()
+                if arch == "loongarch64":
+                    text = text.replace('event = "kernel"', 'chimera = "kernel"')
+                (root/name).write_text(text)
+            with self.assertRaisesRegex(ValueError, "sets differ"):
+                inputs.guest_packages(root, checks.FOUR_ARCHES)
 
 
 class Dependencies(unittest.TestCase):

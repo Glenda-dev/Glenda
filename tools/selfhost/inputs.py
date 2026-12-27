@@ -58,6 +58,43 @@ def project(stage, commit):
     return src
 
 
+def guest_packages(src, arches):
+    """Select the Linux product's Go adapters, including its execution bootstrap."""
+    modules = None
+    for arch in arches:
+        preset = tomllib.loads((src/f"config/{arch}-alpine.toml").read_text())
+        selected = preset["modules"]
+        require(preset["product"]["targets"] == [arch] and set(selected.values()) == {"kernel"},
+                "unexpected Linux product")
+        require(modules is None or modules == selected, "Linux module sets differ between targets")
+        modules = selected
+    require(modules and len(modules) == 24, "unexpected Linux module set")
+    workspace = tomllib.loads((src/"Glenda.toml").read_text())["workspace"]["members"]
+    packages = {}
+    for member in workspace:
+        require(re.fullmatch(r"(services|drivers)/[a-z0-9_-]+/[a-z0-9_-]+", member),
+                "invalid workspace member")
+        package = tomllib.loads((src/member/"Glenda.toml").read_text())
+        name = package["package"]["name"]
+        require(name not in packages, "duplicate workspace package")
+        packages[name] = (member, package)
+    targets = []
+    for name in modules:
+        require(name in packages, "unknown Linux module: " + name)
+        member, package = packages[name]
+        if "driver" in package:
+            require(package["driver"]["language"] == "cpp", "unexpected driver language")
+            continue
+        require(package["service"]["language"] == "go", "unexpected service language")
+        # tools/llgo/build.sh compiles execution itself, even when the separate
+        # Native execution adapter is present in the same checkout.
+        path = member if name == "execution" else member + "/guest"
+        require((src/path).is_dir(), "missing Go adapter: " + path)
+        targets.append("./" + path)
+    require(len(targets) == 22, "unexpected Go module set")
+    return sorted(targets)
+
+
 def llgo(stage, out, arches=ARCHES):
     archive = TARGET/f"host/llgo/{REV}.tar.gz"
     require(sha(archive) == LLGO_SHA, "LLGo source differs from pin")
@@ -92,9 +129,7 @@ def llgo(stage, out, arches=ARCHES):
         print(arch, "LLGo bootstrap ready", flush=True)
     env["GOMODCACHE"] = str(stage/"empty-mod-cache")
     src = stage/"src"
-    targets = ["./services/executive/execution"] + ["./"+str(p.relative_to(src))
-                                                     for p in sorted(src.glob("services/*/*/guest"))]
-    require(len(targets) == 22, "unexpected Go module set")
+    targets = guest_packages(src, arches)
     for arch, target in arches.items():
         env["GOARCH"] = target
         deps = go("list", "-mod=readonly", "-tags=glendaguest", "-deps", "-f",
