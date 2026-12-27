@@ -48,6 +48,18 @@ def idle_sample(output, enabled):
     return [s.decode() for s in proof]
 
 
+def deferred_sample(data, enabled):
+    expected = [
+        b"XNU Mach: deferred sector completed reset retained sentinel",
+        b"XNU Mach: block detached catalog=68 next=3 closed used=1 untouched=512",
+        b"GLENDA:KHI deferred published=1 stale=2",
+    ]
+    records = [line for line in data.splitlines() if line.startswith((
+        b"XNU Mach: deferred sector ", b"XNU Mach: block detached ", b"GLENDA:KHI deferred "))]
+    if records != (expected if enabled else []):
+        raise RuntimeError("delayed block delivery mismatch")
+
+
 def task_sample(output, flat, enabled, hosted, khp=None):
     # Locate the unique arithmetic interval in the already digest-checked RX.
     signature = struct.pack("<6I", 0xd2884a0f, 0xf2a9690f, 0x91000e94,
@@ -485,10 +497,7 @@ def main():
                         raise RuntimeError("control producer proof mismatch")
                     calls = markers(data, mode, workload, wrap, slow)
                     proof = evidence(data, mode, args.dev_slice)
-                    if (data.count(b"GLENDA:KHI deferred ") != int(args.late_block) or
-                            data.count(b"GLENDA:KHI deferred published=1 stale=1\r\n") != int(args.late_block) or
-                            data.count(b"XNU Mach: deferred sector completed reset retained sentinel") != int(args.late_block)):
-                        raise RuntimeError("delayed block delivery mismatch")
+                    deferred_sample(data, args.late_block)
                     sample=control_sample(data, stem=="hosted", args.channels, wrap)
                     if common and common_proof is not None and sample!=common_proof:
                         raise RuntimeError("KHB1 bytes or control results diverged across carriers")

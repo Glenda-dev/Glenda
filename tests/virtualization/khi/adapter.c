@@ -232,7 +232,7 @@ static int drain_commands(void) {
 // The scratch volume is read twice into independently seeded buffers while
 // task A waits. No persistent writes are required for this boot check.
 #define DISK 0x5f900000ull
-static int read_sector(uint64_t *f, unsigned sequence) {
+static int read_sector(uint64_t *f, unsigned sequence, uint64_t binding) {
   struct khi_desc *d = khi_view(&ctx, DISK, 48);
   uint16_t *avail = khi_view(&ctx, DISK + 128, 20);
   uint8_t *buf = khi_view(&ctx, DISK + 512 + sequence * 512, 512);
@@ -244,7 +244,7 @@ static int read_sector(uint64_t *f, unsigned sequence) {
   d[2] = (struct khi_desc){DISK + 400, 1, 2, 0};
   avail[2 + sequence] = 0;
   khi_publish(avail + 1, sequence + 1);
-  return direct(f, KHI_NOTIFY, 2, 1, 0, 1);
+  return direct(f, KHI_NOTIFY, 2, binding, 0, 1);
 }
 
 #ifdef KHI_REBIND
@@ -277,7 +277,7 @@ static int storage(uint64_t *f) {
       return -23;
     if (reserve_commands(32))
       return -63;
-    return read_sector(f, 0);
+    return read_sector(f, 0, 1);
   case 6:
   case 7: {
     uint16_t *used = khi_view(&ctx, DISK + 256, 68);
@@ -289,7 +289,7 @@ static int storage(uint64_t *f) {
     if (khi_reap(&ctx, previous) != -7 || !(khi_visible(&ctx) & 2))
       return -64;
     if (count == 1)
-      return read_sector(f, 1);
+      return read_sector(f, 1, 1);
     uint8_t *buf = khi_view(&ctx, DISK + 512, 1024);
     for (unsigned i = 0; i < 512; i++)
       if (buf[i] != buf[i + 512])
@@ -396,6 +396,12 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
       ((volatile unsigned char *)khi_view(&ctx, CONSOLE, 8192))[i] = 0;
   }
 #ifdef KHI_REBIND
+#ifdef KHI_LATE
+  else if (rebinding == 19) {
+    if (frame[0] || (int64_t)frame[2] != -8)
+      return -135;
+  }
+#endif
   else if (rebinding == 7 || rebinding == 8) {
     if (frame[0] || (int64_t)frame[2] != -4)
       return -108;
@@ -421,7 +427,7 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
 #endif
     return free_records(frame);
 #ifdef KHI_REBIND
-  if (phase == 16 && rebinding < 13)
+  if (phase == 16 && rebinding < rebind_steps)
     return rebind_block(frame);
 #endif
 #ifdef KHI_CHANNELS

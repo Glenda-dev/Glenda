@@ -1,6 +1,11 @@
 // The second sector copy is the reference read from this authorized volume.
 // A fresh descriptor deliberately reuses the same ring and first buffer.
 static unsigned rebinding;
+#ifdef KHI_LATE
+enum { rebind_steps = 22 };
+#else
+enum { rebind_steps = 13 };
+#endif
 static int rebind_block(uint64_t *f) {
   static struct receipt reset;
   volatile uint8_t *disk = khi_view(&ctx, DISK, 2560);
@@ -12,7 +17,7 @@ static int rebind_block(uint64_t *f) {
     switch (delayed++) {
     case 0:
       *(uint16_t *)khi_view(&ctx, DISK + 128, 2) = 1; // suppress interrupt
-      return read_sector(f, 2);
+      return read_sector(f, 2, 1);
     case 1:
       if (khi_acquire(used + 1) != 2 || disk[400] != 0xff)
         return -122;
@@ -23,7 +28,7 @@ static int rebind_block(uint64_t *f) {
       for (unsigned i = 1536; i < 2048; ++i)
         if (disk[i] != disk[i - 512])
           return -124;
-      return read_sector(f, 3);
+      return read_sector(f, 3, 1);
     case 3:
       if (khi_acquire(used + 1) != 3 || disk[400] != 0xff)
         return -125;
@@ -62,7 +67,7 @@ static int rebind_block(uint64_t *f) {
     if (previous[2] != 3 || previous[6] != 2)
       return -93;
     // Stage a valid chain under the new binding but kick the old one.
-    return read_sector(f, 0);
+    return read_sector(f, 0, 1);
   case 7:
   case 8:
     if (khi_acquire(used + 1) || disk[400] != 0xff)
@@ -97,6 +102,45 @@ static int rebind_block(uint64_t *f) {
                    "block reset gen=2 stale=2 untouched=512 used=1 duplicate=empty IRQ acknowledged\n");
 #else
     return console(f, LABEL "block reset gen=2 stale=2 untouched=512 used=1 duplicate=empty IRQ acknowledged\n");
+#endif
+#ifdef KHI_LATE
+  case 13:
+    // Under generation 2, withhold another read across virtual detach.
+    *(uint16_t *)khi_view(&ctx, DISK + 128, 2) = 1;
+    return read_sector(f, 1, 2);
+  case 14:
+    if (khi_acquire(used + 1) != 1 || disk[400] != 0xff)
+      return -130;
+    return slow_request(f, KHI_DEVICE_STATE, 2, 2, 3);
+  case 15:
+    if (khi_reap(&ctx, previous) || previous[1] != 1 ||
+        previous[0] != ctx.published || previous[2] <= reset.id)
+      return -131;
+    reset = (struct receipt){previous[2], previous[0]};
+    return command(f, KHI_POLL, reset.id, ctx.generation, reset.seq, 0, 0, 0);
+  case 16:
+    if (previous[2] != 5 || previous[4] || previous[6] != 2 ||
+        khi_event_read(&ctx, &event) || event.catalog != 68)
+      return -132;
+    return command(f, KHI_FORGET, reset.id, ctx.generation, reset.seq, 0, 0, 0);
+  case 17:
+    return command(f, KHI_DEVICE_NEXT, ctx.instance, ctx.generation, 68, 1, 0, 0);
+  case 18:
+    if (previous[2] != 3 || previous[3] != 66 || previous[4] != 1)
+      return -133;
+    // This binding is now Closed. No queue callback may be admitted.
+    return direct(f, KHI_NOTIFY, 2, 2, 0, 1);
+  case 19:
+    return direct(f, KHI_YIELD, 0, 0, 0, 0);
+  case 20:
+    return direct(f, KHI_YIELD, 0, 0, 0, 0);
+  case 21:
+    if (khi_acquire(used + 1) != 1 || disk[400] != 0xff)
+      return -134;
+    for (unsigned i = 1024; i < 1536; ++i)
+      if (disk[i] != 0x55)
+        return -136;
+    return console(f, LABEL "block detached catalog=68 next=3 closed used=1 untouched=512\n");
 #endif
   default:
     return -100;

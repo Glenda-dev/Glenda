@@ -38,13 +38,20 @@ int khi_producer(unsigned task, unsigned resume) {
 
 static int collect_producers(uint64_t *frame) {
   uint64_t r[8];
+#ifdef KHI_LATE
+  // Device 2 was detached before B captured the fresh catalog.
+  const uint64_t after_console = 3;
+#else
+  const uint64_t after_console = 2;
+#endif
   switch (producer_phase++) {
   case 1:
     if (khi_reap(&ctx, r) != -7)
       return -80;
     break;
   case 2:
-    if (khi_reap(&ctx, r) || r[0] != sequence_b || r[1] || r[2] != 2 ||
+    if (khi_reap(&ctx, r) || r[0] != sequence_b || r[1] ||
+        r[2] != after_console ||
         khi_reap(&ctx, r) || r[0] != sequence_a || r[1] || r[2] != 1 ||
         khi_reap(&ctx, r) != -7)
       return -81;
