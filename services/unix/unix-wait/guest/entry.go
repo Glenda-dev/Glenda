@@ -1,7 +1,10 @@
 // Package guest implements level-triggered Unix waits over resident providers.
 package guest
 
-import "unsafe"
+import (
+	"math/bits"
+	"unsafe"
+)
 
 const (
 	files           = 9
@@ -85,7 +88,17 @@ func (p *page) watch(slot uint64, r *request, fd, mask, mode uint64) int64 {
 }
 
 func (p *page) check(slot uint64, r *request, now uint64) int64 {
-	if r.watching && (now >= r.probe || r.timed && now >= r.deadline) {
+	// Most armed waits need no provider call at this instant.
+	expired := r.timed && now >= r.deadline
+	if !expired && (!r.watching || now < r.probe) {
+		return 0
+	}
+	return p.checkDue(slot, r, now, expired)
+}
+
+func (p *page) checkDue(slot uint64, r *request, now uint64, expired bool) int64 {
+	// When both are due, readiness still takes precedence over timeout.
+	if r.watching {
 		for i := uint64(0); ; i++ {
 			rc := p.invoke(event, 3, slot, r.generation, i, 0)
 			if rc != 0 {
@@ -112,7 +125,7 @@ func (p *page) check(slot uint64, r *request, now uint64) int64 {
 		}
 		r.probe = now + recheckInterval
 	}
-	if r.timed && now >= r.deadline {
+	if expired {
 		rc := p.invoke(clock, 4, slot, r.generation, 0, 0)
 		if rc <= 0 {
 			return rc
@@ -136,11 +149,10 @@ func (p *page) filter(mask, changed uint64) int64 {
 		return ns
 	}
 	var next uint64
-	for slot := uint64(1); mask != 0 && slot <= 64; slot++ {
-		bit := uint64(1) << (slot - 1)
-		if mask&bit == 0 {
-			continue
-		}
+	// Iterate the input separately: ready slots must stay in the result.
+	for left := mask; left != 0; left &= left - 1 {
+		slot := uint64(bits.TrailingZeros64(left)) + 1
+		bit := left & -left
 		r := &requests[slot]
 		if !r.active || !r.armed {
 			continue
