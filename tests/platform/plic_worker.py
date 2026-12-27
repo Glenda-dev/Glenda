@@ -55,7 +55,9 @@ def launch(args, out):
             check(sp.check_output(["debugfs", "-R", "cat /ioprobe", layer]) == app.read_bytes(),
                   "probe installation")
             options = "init=/ioprobe glenda.log=audit glenda.blk.batch=8 glenda.blk.irq=1"
-            options += f" glenda.blk.runtime={mode} glenda.smp.batch={1 if args.async_flush else 16}"
+            # Use the same helper load in both worker comparisons. A
+            # budget of one isolates lease handovers in the async cases.
+            options += f" glenda.blk.runtime={mode} glenda.smp.batch={1 if mode == 'async' else 16}"
             if omit is not None:
                 options += f" glenda.cpu.offline={omit}"
             with (out / (name + ".log")).open("xb") as f:

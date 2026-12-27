@@ -30,6 +30,13 @@ pub(super) fn control(host: &Host, op: u64, tid: u64, id: u64, reserved: u64) ->
     if reserved != 0 || tid == 0 || host.owner.load(Relaxed) != ENV {
         return Err(-22);
     }
+    let slot = host.slot.load(Relaxed) as usize;
+    if runtime::current().is_none()
+        || !(1..SLOTS).contains(&slot)
+        || CONTEXTS.lock()[slot].identity[0] != tid
+    {
+        return Err(-116);
+    }
     match op {
         1 if id == 0 => {
             if PENDING.lock().is_some() {
@@ -57,6 +64,9 @@ pub(super) fn control(host: &Host, op: u64, tid: u64, id: u64, reserved: u64) ->
 }
 
 pub(super) fn begin(host: &Host, issue: u64) -> i64 {
+    let Some(cpu) = runtime::current() else {
+        return -13;
+    };
     let generation = host.generation.load(Relaxed);
     let tid = REQUESTER.load(Relaxed);
     if !runtime::asynchronous()
@@ -72,8 +82,11 @@ pub(super) fn begin(host: &Host, issue: u64) -> i64 {
     }
     DEVICE_GENERATION.store(generation, Release);
     runtime::snapshot();
-    let id = parallel::io::flush(runtime::current());
+    let id = parallel::io::flush(cpu);
     if id <= 0 {
+        if id < 0 {
+            BROKEN.store(1, Release);
+        }
         release(host);
         return id;
     }
@@ -160,7 +173,13 @@ pub(super) fn drain(host: &Host) -> Reply {
         return Ok(0);
     };
     if p.status.is_none() {
-        let status = parallel::io::join(runtime::current(), p.id);
+        let cpu = runtime::current().unwrap_or_else(|| fail("flush outside service lease"));
+        if p.generation != host.generation.load(Relaxed)
+            || DEVICE_GENERATION.load(Acquire) != p.generation
+        {
+            fail("flush binding changed");
+        }
+        let status = parallel::io::join(cpu, p.id);
         release(host);
         p.status = Some(status);
         if status != 0 {

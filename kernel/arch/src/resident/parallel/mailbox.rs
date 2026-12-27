@@ -269,6 +269,13 @@ impl Channels {
                     if CLOSING.load(Acquire) {
                         return Ok(None);
                     }
+                    // An async loan can be published by the previous
+                    // policy owner after our first mailbox check. Never
+                    // enter a service that might join our own reservation.
+                    #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+                    if io::offered(cpu) {
+                        continue;
+                    }
                     service.serve(host, cpu, d)?;
                     let next = service.drain;
                     drop(service);
@@ -281,6 +288,12 @@ impl Channels {
                 }
             }
             if lane.ready.load(Acquire) != 0 {
+                // A newly issued execution or long clock wait cannot
+                // pass an earlier committed IO assignment.
+                #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+                if io::offered(cpu) {
+                    continue;
+                }
                 lane.ready.fetch_sub(1, AcqRel);
                 return self
                     .inbox

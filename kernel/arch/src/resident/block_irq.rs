@@ -34,8 +34,8 @@ static TRACE: AtomicU64 = AtomicU64::new(0);
 pub(crate) fn asynchronous() -> bool {
     ASYNC.load(Acquire)
 }
-pub(crate) fn current() -> usize {
-    CURRENT.load(Relaxed)
+pub(crate) fn current() -> Option<usize> {
+    (enabled() && asynchronous() && ORIGIN.load(Relaxed) < MAX_CPUS).then(|| CURRENT.load(Relaxed))
 }
 pub(crate) fn snapshot() {
     TRACE.store(
@@ -245,6 +245,9 @@ pub(crate) fn execute(index: usize, [op, offset, length]: [u64; 3]) -> i64 {
     if !plan.owns_cpu() {
         fail("runtime IRQ restore")
     }
+    if result < 0 {
+        FAILED.store(true, Release);
+    }
     result
 }
 
@@ -270,29 +273,29 @@ extern "C" fn trampoline(index: usize, args: *const [u64; 3]) -> i64 {
         }
         SERVED[index].fetch_add(1, Relaxed);
         COUNTS[(op - 4) as usize].fetch_add(1, Relaxed);
-        VECTORS.fetch_add(vectors, Relaxed);
-        SLEEPS.fetch_add(sleeps, Relaxed);
-        // Keep audit volume bounded, even for large dirty journals.
-        if key >> 16 <= 64 {
-            let receipt = Receipt {
-                ticket: key >> 16,
-                trace: TRACE.load(Acquire),
-                index,
-                op,
-                offset,
-                status,
-                vectors,
-                sleeps,
-            };
-            // Reporting is serialized by the borrower. In particular an
-            // independent worker must not write the UART concurrently.
-            if asynchronous() {
-                if AUDIT.lock().replace(receipt).is_some() {
-                    fail("uncollected device receipt")
-                }
-            } else {
-                receipt.report()
+    }
+    VECTORS.fetch_add(vectors, Relaxed);
+    SLEEPS.fetch_add(sleeps, Relaxed);
+    // Keep audit volume bounded, even for large dirty journals.
+    if status < 0 || key >> 16 <= 64 {
+        let receipt = Receipt {
+            ticket: key >> 16,
+            trace: TRACE.load(Acquire),
+            index,
+            op,
+            offset,
+            status,
+            vectors,
+            sleeps,
+        };
+        // Reporting is serialized by the borrower. In particular an
+        // independent worker must not write the UART concurrently.
+        if asynchronous() {
+            if AUDIT.lock().replace(receipt).is_some() {
+                fail("uncollected device receipt")
             }
+        } else {
+            receipt.report()
         }
     }
     status
@@ -326,6 +329,12 @@ impl Receipt {
             trace >> 32,
             trace as u32
         ));
+        if status < 0 {
+            detail(format_args!(
+                "GLENDA:IO_REJECTED ticket={ticket} cpu={index} op={op} offset={offset} status={status} vectors={vectors} waits={sleeps}"
+            ));
+            return;
+        }
         detail(format_args!(
             "GLENDA:IO_RECEIPT ticket={ticket} cpu={index} op={op} offset={offset} bytes={status} vectors={vectors} waits={sleeps}"
         ));

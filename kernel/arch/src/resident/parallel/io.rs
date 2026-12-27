@@ -1,6 +1,7 @@
 //! A single storage lease is lent only under POLICY. Worker selection is
-//! revocable before the claimant owns the operation, never after ticket
-//! issuance. No worker touches the sender's ENV stack or mutable receipt.
+//! revocable for synchronous loans before the claimant owns the operation.
+//! Publishing a detached transfer commits it to exactly one worker. No
+//! worker touches the sender's ENV stack or mutable receipt.
 use super::*;
 use crate::resident::block_irq as runtime;
 
@@ -40,19 +41,27 @@ pub(super) fn retired() -> Check {
     Ok(())
 }
 
-fn candidate(cpu: usize, d: &Domain) -> Option<usize> {
+fn candidate(cpu: usize, d: &Domain, detach: bool) -> Option<usize> {
     if d.count < 2 || !cycle::enabled(cpu) {
         return None;
     }
     let start = ISSUED.load(Relaxed) as usize % d.count;
-    (0..d.count)
-        .map(|n| d.ids[(start + n) % d.count])
-        .find(|&i| {
-            i != cpu
-                && cycle::enabled(i)
-                && LANES[i].sleeping.load(SeqCst)
-                && LANES[i].ready.load(Acquire) == 0
-        })
+    let mut spare = None;
+    for n in 0..d.count {
+        let i = d.ids[(start + n) % d.count];
+        if i == cpu || !cycle::enabled(i) || LANES[i].ready.load(Acquire) != 0 {
+            continue;
+        }
+        if LANES[i].sleeping.load(SeqCst) {
+            return Some(i);
+        }
+        // Workers between their last completion and the next park also
+        // revisit the mailbox. No timer or execution permit is in flight.
+        if detach && spare.is_none() && LANES[i].occupied.load(Acquire) == 0 {
+            spare = Some(i);
+        }
+    }
+    spare
 }
 
 pub(crate) fn submit(cpu: usize, args: [u64; 3]) -> i64 {
@@ -67,7 +76,7 @@ fn issue(cpu: usize, args: [u64; 3], detach: bool) -> i64 {
     if !d.cpus().contains(&cpu) || !POLICY.is_locked() || CLOSING.load(Acquire) || !empty() {
         return -16;
     }
-    let Some(target) = candidate(cpu, d) else {
+    let Some(target) = candidate(cpu, d, detach) else {
         LOCAL.fetch_add(1, Relaxed);
         return runtime::execute(cpu, args);
     };
@@ -82,21 +91,21 @@ fn issue(cpu: usize, args: [u64; 3], detach: bool) -> i64 {
     for (out, arg) in ARGS.iter().zip(args) {
         out.store(arg, Relaxed)
     }
-    let now = machine::ticks();
-    let admit = now.saturating_add(d.hz.div_ceil(1000));
-    let end = now.saturating_add(d.hz.saturating_mul(20));
     PHASE.store(token | OFFER, SeqCst);
     let lane = &LANES[target];
     if lane.sleeping.load(SeqCst) {
         lane.notify(target, d).unwrap_or_else(|e| fail(e));
     }
+    if detach {
+        // No sender stack, no admission timer and no withdrawn offer.
+        // The reservation itself is joinable, even before the target runs.
+        return id as i64;
+    }
+    let now = machine::ticks();
+    let admit = now.saturating_add(d.hz.div_ceil(1000));
+    let end = now.saturating_add(d.hz.saturating_mul(20));
     loop {
         let phase = PHASE.load(Acquire);
-        // Only a successful CPU claim can produce a continuation. The
-        // signalled worker may already have completed before we return.
-        if detach && phase >> 8 == token >> 8 && phase != token | OFFER {
-            return id as i64;
-        }
         if phase == token | DONE {
             let status = RESULT.load(Relaxed) as i64;
             PHASE.store(0, Release);
@@ -150,11 +159,8 @@ pub(super) fn serve(cpu: usize, d: &Domain) -> Check<bool> {
     // The worker may have been idle through earlier service-root edits.
     machine::activate(d.root, d.low);
     let args = core::array::from_fn(|i| ARGS[i].load(Relaxed));
-    if detach {
-        if args != [6, 0, 0] {
-            return Err("unexpected detached transfer");
-        }
-        cycle::kick(owner)?;
+    if detach && args != [6, 0, 0] {
+        return Err("unexpected detached transfer");
     }
     let result = runtime::execute(cpu, args);
     RESULT.store(result as u64, Relaxed);
@@ -188,7 +194,12 @@ pub(crate) fn join(cpu: usize, id: u64) -> i64 {
                 COMPLETED.fetch_add(1, Release);
                 return status;
             }
-            OWNED => smp::idle(cpu, end).unwrap_or_else(|e| fail(e)),
+            OFFER | OWNED => {
+                if (phase >> 8) & 255 == cpu as u64 {
+                    fail("storage worker waiting on its own reservation")
+                }
+                smp::idle(cpu, end).unwrap_or_else(|e| fail(e));
+            }
             RETURNING => core::hint::spin_loop(),
             _ => fail("unclaimed flush"),
         }

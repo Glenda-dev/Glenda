@@ -579,6 +579,12 @@ impl Host {
             return result;
         }
         if result < 0 {
+            // Runtime tags carry a ticket, not a byte count.
+            let (off, size) = if matches!(size >> 48, 0x5342 | 0x4342) {
+                (off & !1, (size & 65535) * 512)
+            } else {
+                (off, size)
+            };
             log(format_args!(
                 "GLENDA:BLOCK_ERROR op={op} offset={off} bytes={size} status={result}"
             ));
