@@ -122,7 +122,7 @@ func TestMoveOverPortal(t *testing.T) {
 	checkCohortGrowth(t, ctx, cancel, a, b, pa, pb)
 }
 
-func connectMoves(t *testing.T, ctx context.Context, a, b *Move) {
+func connectMoves(t *testing.T, ctx context.Context, a, b *Move, cohort ...[2]*Move) {
 	t.Helper()
 	var err error
 	var certs [3]tls.Certificate
@@ -151,6 +151,9 @@ func connectMoves(t *testing.T, ctx context.Context, a, b *Move) {
 			}
 			return nil
 		}})
+		for _, pair := range cohort {
+			pc = pair[n-1].Configure(pc)
+		}
 		return pc
 	}
 	c, d := net.Pipe()
@@ -169,6 +172,10 @@ func connectMoves(t *testing.T, ctx context.Context, a, b *Move) {
 	t.Cleanup(func() { la.Close(); lb.Close() })
 	a.Attach(testNetwork{la})
 	b.Attach(testNetwork{lb})
+	for _, pair := range cohort {
+		pair[0].Attach(testNetwork{la})
+		pair[1].Attach(testNetwork{lb})
+	}
 }
 
 func checkCohortGrowth(t *testing.T, ctx context.Context, cancel context.CancelFunc, a, b *Move, pa, pb *movePlatform) {
