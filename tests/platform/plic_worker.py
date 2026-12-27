@@ -38,6 +38,7 @@ def launch(args, out):
     meta = dict(arch=args.arch, image=digest(args.image), disk=digest(args.root), size=args.root.stat().st_size)
     if args.async_flush:
         meta["async_flush"] = True
+        meta["continuations"] = 2
     for source in ("plic_runtime", "plic_worker"):
         app = out / source
         build(args.sysroot, app, args.arch, Path(__file__).with_name(source + ".c"))
@@ -74,7 +75,7 @@ def launch(args, out):
     check(digest(args.root) == meta["disk"] and digest(args.image) == meta["image"], "changed source")
 
 
-def verify(out, size, name, count, mode, concurrent, omit, *, arch=ARCH):
+def verify(out, size, name, count, mode, concurrent, omit, *, arch=ARCH, staged=False):
     log = out / (name + ".log")
     fsck = out / (name + ".fsck")
     lines = log.read_text(errors="replace").splitlines()
@@ -148,17 +149,51 @@ def verify(out, size, name, count, mode, concurrent, omit, *, arch=ARCH):
     else:
         row["data"] = parse(out, name, count, mode, size, arch, preload_cpu=0)["data"]
     pending = records("GLENDA:IO_PENDING ", r"id=(\d+) slot=(\d+) tid=(\d+) generation=(\d+)")
-    resume = records("GLENDA:IO_RESUME ", r"id=(\d+) slot=(\d+) tid=(\d+) turns=(\d+) leases=(\d+) peers=(\d+) overlap=(\d+) cancel=0 status=0")
+    resume = records("GLENDA:IO_RESUME ", r"id=(\d+) slot=(\d+) tid=(\d+) turns=(\d+) leases=(\d+) peers=(\d+) overlap=(\d+) cancel=0 status=(\d+)")
+    stored = records("GLENDA:IO_STORED ", r"id=(\d+) slot=(\d+) tid=(\d+) generation=(\d+)")
+    stages = records("GLENDA:IO_JOURNAL ", r"id=(\d+) phase=(\d+)")
+    check((staged and name == "dirty") or not stages, "unexpected journal")
+    check((staged and name == "clean") or not stored, "unexpected stored receipt")
     if name == "clean":
         check(pending and len(pending) == len(resume) <= completed, "missing completion")
+        # Collection of a finished device operation and delivery of
+        # its result may occur on different turns and in different orders.
+        complete = {r[1]: r for r in resume}
+        parked = {r[1]: r for r in stored}
+        check(len(complete) == len(resume) and len(parked) == len(stored)
+              and parked.keys() <= complete.keys(), "duplicate or unknown ticket")
         previous = last = 0
-        for p, r in zip(pending, resume):
+        delivered = {}
+        for p in pending:
+            check(p[1] in complete, "lost syscall result")
+            r = complete[p[1]]
             check(previous < p[0] < r[0] < mark and p[1:4] == r[1:4] and p[4] > 0
-                  and last < p[1] <= issued and r[6] >= r[7], "continuation ownership")
-            previous, last = r[0], p[1]
+                  and last < p[1] <= issued and r[6] >= r[7] and r[-1] == 0
+                  and delivered.get(p[2], 0) < p[0], "continuation ownership")
+            delivered[p[2]] = r[0]
+            if p[1] in parked:
+                saved = parked[p[1]]
+                check(p[1:] == saved[1:] and p[0] < saved[0] < r[0], "stale stored result")
+                previous = saved[0]
+            else:
+                previous = r[0]
+            last = p[1]
+        if staged:
+            check(len(pending) == completed and not withdrawn, "detached worker not conserved")
+            row.update(stored=len(stored))
         check(any(r[4] and r[5] and r[6] for r in resume), "no peer progress across policy leases")
         row.update(continuations=len(resume), peers=sum(r[6] for r in resume),
                    worker_overlap=sum(r[7] for r in resume))
+    elif staged and name == "dirty":
+        check(len(pending) == len(resume) == len(stages) == 10 and
+              [s[2] for s in stages] == list(range(1, 6)) * 2, "missing journal stage")
+        flush = [e for e in events if e[3] == 6]
+        for i, (stage, p, r) in enumerate(zip(stages, pending, resume)):
+            following = 0 if i % 5 == 4 else pending[i+1][1]
+            check(stage[1] == p[1] == r[1] and stage[0] < p[0] < flush[i][0] < r[0] < mark
+                  and p[2:4] == r[2:4] == (1, 1) and p[4] and r[-1] == following,
+                  "broken journal cursor")
+        row.update(continuations=len(pending))
     else:
         check(not pending and not resume, "unexpected continuation")
     return row
@@ -171,7 +206,9 @@ def replay(out):
     cases = ASYNC_CASES if meta.get("async_flush") else CASES
     arch = meta.get("arch", ARCH)
     check(arch in (ARCH, "aarch64"), "unexpected ISA")
-    rows = [verify(out, meta["size"], *case, arch=arch) for case in cases]
+    check(meta.get("continuations", 1) in (1, 2), "invalid journal format")
+    rows = [verify(out, meta["size"], *case, arch=arch, staged=meta.get("continuations") == 2)
+            for case in cases]
     check(sum(row["distinct"] for row in rows), "no three-way service transfer")
     return json.dumps(dict(inputs=meta, results=rows), indent=2)+"\n"
 

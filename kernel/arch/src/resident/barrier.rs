@@ -14,6 +14,10 @@ static BROKEN: AtomicU64 = AtomicU64::new(0);
 static LEASE: AtomicU64 = AtomicU64::new(0);
 static REQUESTER: AtomicU64 = AtomicU64::new(0);
 static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
+// The device has one ordered cursor. A terminal result occupies only
+// its caller's context slot, so later issuers need not wait for that
+// thread to be scheduled. POLICY serializes transitions between the two.
+static COMPLETED: Mutex<[Option<Pending>; SLOTS]> = Mutex::new([const { None }; SLOTS]);
 struct Pending {
     id: u64,
     slot: u64,
@@ -43,10 +47,21 @@ pub(super) fn control(host: &Host, op: u64, tid: u64, id: u64, nonblocking: u64)
     {
         return Err(-116);
     }
+    let owns = |p: &Pending| {
+        p.slot == slot as u64
+            && p.tid == tid
+            && p.id == id
+            && p.generation == host.generation.load(Relaxed)
+    };
     match op {
         1 if id == 0 => {
-            if PENDING.lock().is_some() {
-                return host.checkpoint(false);
+            if COMPLETED.lock()[slot].is_some()
+                || PENDING
+                    .lock()
+                    .as_ref()
+                    .is_some_and(|p| p.slot == slot as u64)
+            {
+                return Err(-16);
             }
             REQUESTER.store(tid, Relaxed);
             let r = host.checkpoint_mode(false, CLEAN);
@@ -54,22 +69,16 @@ pub(super) fn control(host: &Host, op: u64, tid: u64, id: u64, nonblocking: u64)
             r
         }
         2 if id != 0 => {
-            let slot = host.slot.load(Relaxed);
-            if !PENDING.lock().as_ref().is_some_and(|p| {
-                p.id == id
-                    && p.slot == slot
-                    && p.tid == tid
-                    && p.generation == host.generation.load(Relaxed)
-            }) {
+            if COMPLETED.lock()[slot].as_ref().is_some_and(owns) {
+                return collect(host, slot, false);
+            }
+            if !PENDING.lock().as_ref().is_some_and(owns) {
                 return Err(-116);
             }
-            if nonblocking == 1
-                && PENDING.lock().as_ref().is_some_and(|p| p.status.is_none())
-                && !parallel::io::ready(id)
-            {
+            if nonblocking == 1 && !parallel::io::ready(id) {
                 return Ok(id);
             }
-            finish(host, false)
+            collect(host, slot, false)
         }
         _ => Err(-22),
     }
@@ -209,7 +218,17 @@ pub(super) fn drain(host: &Host) -> Reply {
         return Ok(0);
     };
     let result = advance(host, &mut p, false);
-    *PENDING.lock() = Some(p);
+    let slot = p.slot as usize;
+    if p.status.is_none_or(|s| s > 0) || !(1..SLOTS).contains(&slot) {
+        fail("nonterminal dependent flush")
+    }
+    detail(format_args!(
+        "GLENDA:IO_STORED id={} slot={} tid={} generation={}",
+        p.id, p.slot, p.tid, p.generation
+    ));
+    if COMPLETED.lock()[slot].replace(p).is_some() {
+        fail("overwritten flush receipt")
+    }
     result
 }
 
@@ -269,8 +288,15 @@ fn advance(host: &Host, p: &mut Pending, detach: bool) -> Reply {
     if status == 0 { Ok(0) } else { Err(status) }
 }
 
-fn finish(host: &Host, cancel: bool) -> Reply {
-    let mut p = PENDING.lock().take().ok_or(-116)?;
+fn collect(host: &Host, slot: usize, cancel: bool) -> Reply {
+    let saved = COMPLETED.lock()[slot].take();
+    let mut p = match saved {
+        Some(record) => record,
+        None => PENDING.lock().take().ok_or(-116)?,
+    };
+    if p.slot != slot as u64 || p.generation != host.generation.load(Relaxed) {
+        fail("changed flush recipient")
+    }
     let r = advance(host, &mut p, !cancel);
     detail(format_args!(
         "GLENDA:IO_RESUME id={} slot={} tid={} turns={} leases={} peers={} overlap={} cancel={} status={}",
@@ -288,16 +314,20 @@ fn finish(host: &Host, cancel: bool) -> Reply {
 }
 
 pub(super) fn cancel(host: &Host, slot: u64) -> Reply {
-    if runtime::asynchronous() && PENDING.lock().as_ref().is_some_and(|p| p.slot == slot) {
-        retire(host);
+    if runtime::asynchronous()
+        && (1..SLOTS as u64).contains(&slot)
+        && (COMPLETED.lock()[slot as usize].is_some()
+            || PENDING.lock().as_ref().is_some_and(|p| p.slot == slot))
+    {
+        retire(host, slot as usize);
     }
     Ok(0)
 }
 
 // A disappearing issuer has no syscall result destination. Always retire
 // its slot after joining, while preserving the device failure for shutdown.
-fn retire(host: &Host) {
-    if let Err(e) = finish(host, true) {
+fn retire(host: &Host, slot: usize) {
+    if let Err(e) = collect(host, slot, true) {
         freeze();
         log(format_args!("GLENDA:IO_CANCEL_ERROR status={e}"));
     }
@@ -307,14 +337,26 @@ pub(super) fn turn(host: &Host, result: i64) {
     if !runtime::asynchronous() {
         return;
     }
-    if let Some(p) = PENDING.lock().as_mut() {
+    let active = PENDING.lock().as_mut().map(|p| {
         p.turns += 1;
-    } else {
-        return;
-    }
+        p.slot as usize
+    });
     if result == 1 {
-        retire(host);
+        if let Some(slot) = active {
+            retire(host, slot);
+        }
+        for slot in 1..SLOTS {
+            if COMPLETED.lock()[slot].is_some() {
+                retire(host, slot);
+            }
+        }
     }
+}
+
+pub(super) fn empty() -> bool {
+    PENDING.lock().is_none()
+        && COMPLETED.lock().iter().all(Option::is_none)
+        && DEVICE_GENERATION.load(Acquire) == 0
 }
 
 pub(super) fn lease() {

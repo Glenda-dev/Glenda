@@ -30,7 +30,7 @@ pub(super) fn retired() -> Check {
     let cancelled = CANCEL.load(Acquire);
     let completed = COMPLETED.load(Acquire);
     let local = LOCAL.load(Acquire);
-    if !empty() || cancelled + completed != issued {
+    if !empty() || !barrier::empty() || cancelled + completed != issued {
         return Err("unretired IO reservation");
     }
     if issued + local != 0 {

@@ -59,3 +59,22 @@ error on the first barrier. An IO_RESUME peer count measures service turns
 while a receipt is outstanding. Its overlap counter samples actual worker
 ownership and can be zero when the device finishes early. Neither metric
 alone establishes a throughput improvement.
+
+## Concurrent completion delivery
+
+An issuer first checks the slot, TID and volume generation. A device
+reservation becomes joinable when queued. No new reservation can replace
+an active cursor. A dependent call may join a barrier and finish the
+remaining groups. When that happens, the kernel moves the terminal
+result into one slot in a fixed table and logs `IO_STORED`. The device
+can then admit the next operation without waiting for the issuer to be
+scheduled. Delivery by the original caller and cancellation during exit
+both consume the result exactly once. The final drain checks the table,
+the active cursor, the device generation and the worker mailbox.
+
+The clean case of `plic_worker.py --async-flush` uses eight competing
+threads. It reconciles all 48 calls with worker ownership, completion,
+the stored result when present and the thread's return. The dirty case
+writes a file twice and requires both five-stage chains in order. The
+single CPU case completes locally. The worker comparison uses the same
+multi-receipt service budget as the separate worker suite.
