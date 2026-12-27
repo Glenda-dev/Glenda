@@ -10,6 +10,7 @@ use glenda_module::{
 use remote::{Packet, Remote};
 type Check<T> = Result<T, &'static str>;
 mod relay;
+mod wait;
 
 struct State {
     relay: Option<relay::Relay>,
@@ -17,6 +18,7 @@ struct State {
     returned: bool,
     aio_wait: bool,
     park: bool,
+    words: Option<wait::Words>,
     notified: bool,
     sealed: Option<(usize, [u64; 8])>,
     root: u64,
@@ -68,7 +70,9 @@ pub(crate) fn reserve(
     };
     // The reverse web executor owns the initial window clearing right.
     // Its peer holds the Linux scheduler, the volume and the relay.
-    let park = file.node == 1 && code == b"GWA1" || file.node == 2 && code.starts_with(b"GWB1");
+    let words = file.node == 1 && code == b"GTA1" || file.node == 2 && code.starts_with(b"GTB1");
+    let park =
+        words || file.node == 1 && code == b"GWA1" || file.node == 2 && code.starts_with(b"GWB1");
     let aio = match file.node {
         1 | 2 if park => Some(&code[4..]),
         1 if code == b"GHA1" => Some(&code[4..]),
@@ -84,6 +88,7 @@ pub(crate) fn reserve(
         _ => relay,
     };
     let relay = match aio {
+        Some(data) if words && file.node == 2 => Some(relay::Relay::with_cold(data, &file)?),
         Some(data) if file.node == 2 => Some(relay::Relay::new(data, &file)?),
         _ => relay,
     };
@@ -162,6 +167,7 @@ pub(crate) fn reserve(
         returned: false,
         aio_wait: false,
         park,
+        words: (words && file.node == 2).then(wait::Words::new),
         notified: false,
         sealed: None,
         root: tables.root,
@@ -330,6 +336,14 @@ impl State {
                 r.tid, r.seq, u.frame.pc
             ));
             return Ok(0);
+        }
+        if let Some(words) = self.words.as_mut() {
+            if op == 0x231 && input && !r.pending && words.reply(p)? {
+                return Ok(0);
+            }
+            if !words.ready() || op == 0x232 && !words.empty() {
+                return Err("wait pending");
+            }
         }
         match op {
             0x230 if !self.started => {
@@ -636,6 +650,9 @@ impl State {
         if users[slot].root != vm.root() || users[slot].saved != 0 {
             return Err("Linux slot");
         }
+        if self.words.as_ref().is_some_and(|q| q.blocked(slot)) {
+            return Ok(0);
+        }
         if r.web
             && !self.returned
             && slot > 1
@@ -721,8 +738,17 @@ impl State {
         }
         match trap {
             Trap::Syscall => {
+                if let Some(words) = self.words.as_mut()
+                    && words.trap(slot, tid, f, &mut vm, p)?
+                {
+                    self.op = 3;
+                    return Ok(3);
+                }
                 self.op = 2;
                 if let Some(relay) = self.relay.as_mut() {
+                    if relay.fault(tid, f, p)? {
+                        return Ok(3);
+                    }
                     let accept = if machine::MACHINE == 62 { 43 } else { 202 };
                     if f.regs[machine::NUMBER] == accept {
                         relay.accepting = true;

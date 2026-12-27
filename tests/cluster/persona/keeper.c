@@ -59,6 +59,9 @@ static void wake_once(_Atomic int *word,int flags) {
     check(sys(98,(long)word,1|flags,1,0,0,0)==0);
 }
 #endif
+#ifdef WAIT_OWNER
+#include "keeper_wait.h"
+#endif
 #if defined(__x86_64__)
 __attribute__((force_align_arg_pointer))
 #endif
@@ -85,6 +88,9 @@ __attribute__((noreturn)) void _start(void) {
         __builtin_unreachable();
     }
     queue(PROCESS,PROCESS+1,0);
+#ifdef WAIT_OWNER
+    long children=begin_words();
+#endif
 #endif
 #ifdef KEEPER_HTTP
     long master=start_server();
@@ -92,6 +98,10 @@ __attribute__((noreturn)) void _start(void) {
 #endif
     long file=sys(56,-100,(long)"/handoff",2,0,0,0);
     check(file>=0);
+#ifdef WAIT_OWNER
+    long cold=sys(56,-100,(long)"/input",0,0,0,0);
+    check(cold==5 && cold!=file);
+#endif
     long listener=sys(198,2,1,0,0,0,0);
     static const unsigned char address[16]={2,0,0x46,0xa0,127,0,0,1};
     check(listener>=0 && !sys(200,listener,(long)address,16,0,0,0));
@@ -138,6 +148,9 @@ __attribute__((noreturn)) void _start(void) {
 #endif
     check(sys(62,file,0,1,0,0,0)==8);
 #if defined(WORKER) || defined(REMOTE_AIO)
+#ifdef WAIT_OWNER
+    end_words(children);
+#endif
     wake_once(PROCESS+1,0);
     int status=-1;
     check(sys(260,pid,(long)&status,0,0,0,0)==pid && status==0 && atomic_load(PROCESS)==2);
@@ -174,6 +187,13 @@ __attribute__((noreturn)) void _start(void) {
     long other=sys(202,listener,0,0,0,0,0);
     check(other>=0 && other!=old);
     receive(other,"confirm!");
+#ifdef WAIT_OWNER
+    unsigned char page[4096];
+    check(sys(67,cold,(long)page,4096,16384,0,0)==4096);
+    for(unsigned j=0;j<4096;j++) check(page[j]==(j+16384)%251);
+    check(!sys(57,cold,0,0,0,0,0));
+    say("KEEP cold pread verified=4096\n");
+#endif
     check(sys(62,file,16,0,0,0,0)==16);
     exchange(file,63,data);
 #ifdef KEEPER_HTTP

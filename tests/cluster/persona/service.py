@@ -24,7 +24,16 @@ HERE = Path(__file__).resolve().parent
 
 
 def install(
-    root, glenda, arch, node, worker, nginx=None, sendfile=False, remote_aio=False, blocked=False
+    root,
+    glenda,
+    arch,
+    node,
+    worker,
+    nginx=None,
+    sendfile=False,
+    remote_aio=False,
+    blocked=False,
+    wait_owner=False,
 ):
     worker = worker and not remote_aio
     dst = root / "lib/glenda"
@@ -50,6 +59,7 @@ def install(
                 "-fuse-ld=lld",
                 "-Oz" if nginx else "-Os",
                 *(["-DKEEPER_HTTP"] if nginx else []),
+                *(["-DWAIT_OWNER", "-Wl,--defsym=LOCAL_PID1=1"] if wait_owner else []),
                 *(["-DBLOCKED"] if blocked else []),
                 *(["-DREMOTE_AIO"] if remote_aio else []),
                 *(["-DWORKER"] if worker else []),
@@ -84,6 +94,8 @@ def install(
             text = image[:size].ljust(4096, b"\0")
             (out / "grant").write_bytes((etc / "persona.map").read_bytes())
         (out / "handoff").write_bytes(b"K" * 4096)
+        if wait_owner:
+            (out / "cold").write_bytes(b"M" * 20480)
         subprocess.run(
             [
                 "mke2fs",
@@ -107,6 +119,7 @@ def install(
             cwd=out,
             check=True,
             input=b"write worker /worker\nset_inode_field /worker mode 0100755\nwrite handoff /handoff\nset_inode_field /handoff mode 0100600\n"
+            + (b"write cold /input\nset_inode_field /input mode 0100600\n" if wait_owner else b"")
             + (b"write grant /grant\nset_inode_field /grant mode 0100600\n" if worker else b""),
             capture_output=True,
         )
@@ -121,6 +134,13 @@ def install(
             code = b"GHA1" if node == 1 else b"GHB1" + payload
         if blocked:
             code = b"GWA1" if node == 1 else b"GWB1" + payload
+        if wait_owner:
+            blocks = subprocess.check_output(
+                ["debugfs", "-R", "blocks /input", "disk"], cwd=out
+            ).split()
+            if len(blocks) != 5:
+                raise ValueError("expected five pinned cold file blocks")
+            code = b"GTA1" if node == 1 else b"GTB1" + payload + struct.pack("<I", int(blocks[-1]))
         (etc / "worker.rx").write_bytes(code)
         if worker:
             stat = subprocess.check_output(["debugfs", "-R", "stat /grant", "disk"], cwd=out)
@@ -195,6 +215,8 @@ def exercise(opts):
     run.bridge()
     members = run.test_identities()
     result = dict(arch=opts.arch, profile=opts.profile, worker=opts.worker)
+    if opts.wait_owner:
+        result["wait_owner"] = True
     if opts.blocked:
         result["blocked"] = True
     if opts.remote_aio:
@@ -229,6 +251,7 @@ def exercise(opts):
                             opts.sendfile,
                             opts.remote_aio,
                             opts.blocked,
+                            opts.wait_owner,
                         )
 
             run.build(opts, members, folder, True, opts.profile, Deployment())
@@ -327,10 +350,15 @@ def main():
     p.add_argument(
         "--blocked", action="store_true", help="hand back a registered futex continuation"
     )
+    p.add_argument(
+        "--wait-owner", action="store_true", help="transfer live shared futex waits from A"
+    )
     p.add_argument("--sendfile", action="store_true")
     opts = p.parse_args()
     if opts.nginx and (not opts.worker or opts.arch != "x86_64"):
         p.error("--nginx requires --worker on x86_64")
+    if opts.wait_owner and not opts.blocked:
+        p.error("--wait-owner requires --blocked")
     if opts.blocked and not opts.remote_aio:
         p.error("--blocked requires --remote-aio")
     if opts.remote_aio and not opts.nginx:
@@ -342,7 +370,10 @@ def main():
     opts.glenda = opts.glenda.resolve(strict=True)
     opts.workload = "linux-keeper-worker" if opts.worker else "linux-keeper"
     opts.profile = int(opts.allow_isolated_rc)
-    opts.transfer, opts.web = 1, 2 if opts.blocked else int(opts.remote_aio)
+    opts.transfer, opts.web = (
+        1,
+        3 if opts.wait_owner else 2 if opts.blocked else int(opts.remote_aio),
+    )
     opts.debug = opts.web_libc = False
     opts.cold_only = True
     os.umask(0o077)

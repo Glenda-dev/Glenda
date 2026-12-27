@@ -21,6 +21,7 @@ const linuxSID uint64 = 0x5500_0000_0000_0001
 const linuxBytes = 1408
 
 type personaProgram struct {
+	trial                *waitTrial
 	web, blocked         bool
 	owner, executor      uint64
 	hold                 bool
@@ -53,7 +54,10 @@ func configurePersona(cfg *node.Config, spec deployment) (*personaProgram, error
 	if reverse {
 		p.owner, p.executor = 2, 1
 		p.web = spec.Web != 0
-		p.blocked = spec.Web == 2
+		p.blocked = spec.Web >= 2
+		if spec.Web == 3 {
+			p.trial = &waitTrial{}
+		}
 	}
 	cfg.Business.Classify = func(peer portal.Peer, lane uint8, f portal.Frame) portal.Class {
 		if reverse && f.Op.Serial>>56 != linuxSID>>56 {
@@ -176,6 +180,21 @@ func (p *personaProgram) handle(ctx context.Context, peer portal.Peer, _ uint8, 
 }
 
 func (p *personaProgram) execute(ctx context.Context, a *portal.Association, f portal.Frame, pkt *platform.LinuxContext) ([]byte, error) {
+	if p.trial != nil {
+		r := waitRequestOf(pkt)
+		if r.Kind == waitSubmit || r.Kind == waitQuery || r.Kind == waitSeal {
+			reply, err := p.decide(r)
+			if err != nil {
+				logf("GLENDA:WAIT failure: %v", err)
+				return nil, err
+			}
+			clear(pkt[:])
+			if _, err = binary.Encode(pkt[:], binary.LittleEndian, reply); err != nil {
+				return nil, err
+			}
+			return p.copyReply(ctx, a, f, pkt)
+		}
+	}
 	for input := true; ctx.Err() == nil; input = false {
 		event, err := platform.LinuxStep(pkt, input)
 		if err != nil {
@@ -192,11 +211,7 @@ func (p *personaProgram) execute(ctx context.Context, a *portal.Association, f p
 				<-ctx.Done()
 				return nil, ctx.Err()
 			}
-			token, err := a.Copy(ctx, f, p.linuxPart(2), pkt[:])
-			if err != nil {
-				return nil, err
-			}
-			return (portal.Result{Parts: []portal.Part{{Kind: 2, Index: 1, Bytes: linuxBytes, Token: token}}}).MarshalBinary()
+			return p.copyReply(ctx, a, f, pkt)
 		default:
 			return nil, portal.ErrProtocol
 		}
@@ -356,4 +371,12 @@ func linuxExit(frame *platform.LinuxContext) bool {
 		nr = 11
 	}
 	return binary.LittleEndian.Uint64(frame[64+8*nr:]) == exit
+}
+
+func (p *personaProgram) copyReply(ctx context.Context, a *portal.Association, f portal.Frame, pkt *platform.LinuxContext) ([]byte, error) {
+	token, err := a.Copy(ctx, f, p.linuxPart(2), pkt[:])
+	if err != nil {
+		return nil, err
+	}
+	return (portal.Result{Parts: []portal.Part{{Kind: 2, Index: 1, Bytes: linuxBytes, Token: token}}}).MarshalBinary()
 }

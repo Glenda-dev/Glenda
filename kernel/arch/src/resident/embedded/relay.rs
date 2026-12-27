@@ -4,6 +4,8 @@ use super::*;
 
 pub(super) struct Relay {
     block: u64,
+    cold: Option<u64>,
+    fetching: bool,
     pub generation: u64,
     part: u64,
     socket: u64,
@@ -20,6 +22,8 @@ impl Relay {
         }
         Ok(Self {
             block,
+            cold: None,
+            fetching: false,
             generation: 0,
             part: 0,
             socket: 0,
@@ -27,7 +31,48 @@ impl Relay {
         })
     }
 
+    pub fn with_cold(data: &[u8], file: &FilePermit) -> Check<Self> {
+        let (page, last) = data.split_first_chunk::<4>().ok_or("missing first block")?;
+        let mut r = Self::new(page, file)?;
+        let offset =
+            u32::from_le_bytes(last.try_into().map_err(|_| "cold descriptor")?) as u64 * PAGE;
+        if offset == 0 || offset >= SMALL || offset == r.block {
+            return Err("cold block");
+        }
+        r.cold = Some(offset);
+        Ok(r)
+    }
+    pub fn fault(&mut self, tid: u64, f: &Frame, p: &mut Packet) -> Check<bool> {
+        let arg = |i: usize| f.regs[machine::INPUTS[i]];
+        if self.cold.is_none() || tid != 1 || f.regs[machine::NUMBER] != 17 {
+            return Ok(false);
+        }
+        if self.generation != 42
+            || self.fetching
+            || self.part != 0
+            || arg(0) != 5
+            || arg(2) != 4096
+            || arg(3) != 16384
+        {
+            return Err("unexpected cold read");
+        }
+        self.fetching = true;
+        p.fill(0);
+        p[0] = u64::MAX - 5;
+        log(format_args!(
+            "GLENDA:COLD B trap tid=1 fd=5 offset=16384 bytes=4096"
+        ));
+        Ok(true)
+    }
     pub fn validate(&self, pages: &[u8]) -> Check<()> {
+        if let Some(block) = self.cold
+            && !pages.chunks_exact(4100).any(|p| {
+                u32::from_le_bytes(p[..4].try_into().unwrap()) as u64 * PAGE == block
+                    && p[4..].iter().all(|b| *b == b'M')
+            })
+        {
+            return Err("cold marker");
+        }
         if pages.chunks_exact(4100).any(|p| {
             u32::from_le_bytes(p[..4].try_into().unwrap()) as u64 * PAGE == self.block
                 && p[4..].iter().all(|b| *b == b'K')
@@ -41,7 +86,23 @@ impl Relay {
     pub fn request(&mut self, h: &Host, p: &mut Packet) -> Check<u64> {
         let n = p[1];
         let data = p[4..].as_mut_ptr().cast::<u8>();
+        if self.fetching && p[0] != 12 {
+            return Err("cold load pending");
+        }
         let result = match p[0] {
+            12 if self.fetching && n == self.part && n < 4 && p[2] == 42 => {
+                let block = self.cold.ok_or("cold grant")?;
+                let page = (h.layout.volume_va + block + n * 1024) as *mut u8;
+                // SAFETY: the signed private volume page is disjoint from
+                // the request. Linux cannot resume until all four chunks arrive.
+                unsafe { core::ptr::copy_nonoverlapping(data, page, 1024) };
+                self.part = (n + 1) % 4;
+                if self.part == 0 {
+                    self.cold = None;
+                    self.fetching = false
+                }
+                1024
+            }
             10 | 11 if n < 4 => {
                 let page = (h.layout.volume_va + self.block + n * 1024) as *mut u8;
                 if p[0] == 10 {
@@ -112,9 +173,9 @@ impl Relay {
     }
 
     pub fn runnable(&self) -> bool {
-        self.generation != 0 && self.part == 0
+        self.generation != 0 && self.part == 0 && !self.fetching
     }
     pub fn retired(&self) -> bool {
-        self.generation == 42 && self.socket == 0
+        self.generation == 42 && self.socket == 0 && self.cold.is_none()
     }
 }

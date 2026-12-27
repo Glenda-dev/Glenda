@@ -15,7 +15,7 @@ def ordered(data, *patterns):
         position += len(pattern)
 
 
-def verify_http(log, sendfile, remote=False, blocked=False):
+def verify_http(log, sendfile, remote=False, blocked=False, cold=False):
     """Match Nginx's own worker and aio thread against all three range responses."""
     [(master, worker)] = re.findall(rb"(\d+)#\d+: start worker process (\d+)", log)
     ordered(
@@ -117,6 +117,37 @@ def verify_http(log, sendfile, remote=False, blocked=False):
             # dup, fcntl or close_range calls that could recycle an FD.
             if calls(1, 2, 32, 33, 72, 85, 292, 436, 437):
                 raise ValueError("unexpected descriptor manipulation")
+            if cold:
+                [(_, name, cold_fd)] = opens[1:2]
+                if cold_fd != 5 or name == opens[0][1]:
+                    raise ValueError("expected second Linux file")
+                opens = opens[:1] + opens[2:]
+                [(fd, _, n)] = calls(1, 17)
+                if fd != cold_fd or n != 4096:
+                    raise ValueError("cold read returned wrong page")
+                [inode] = re.findall(rb"COLD B metadata inode=(\d+) volume=40", log)
+                digest = hashlib.sha256(bytes(i % 251 for i in range(16384, 20480))).hexdigest()
+                probe = f"TRACE t=1 a=257 b=0xffffffffffffff9c c={name:#x} d=0x5".encode()
+                fetched = f"COLD B fetched inode={int(inode)} volume=42 offset=16384 bytes=4096 A-link=none sha256={digest}".encode()
+                ordered(
+                    log,
+                    b"COLD B metadata",
+                    probe,
+                    b"KEEP B open",
+                    b"HANDOFF B A-disconnected",
+                    b"KEEP B flushed",
+                    b"COLD B trap tid=1 fd=5 offset=16384 bytes=4096",
+                    fetched,
+                    b"TRACE t=1 a=17 b=0x5 ",
+                    b"KEEP cold pread verified=4096",
+                    b"KEEP HTTP fresh 206",
+                )
+                held = log.split(probe)[1].split(b"TRACE t=1 a=17 b=0x5 ")[0]
+                if re.search(rb"TRACE t=1 a=(?:0|3|19|295|327) b=0x5 ", held):
+                    raise ValueError("cold FD accessed or closed early")
+                details["cold_page"] = dict(
+                    inode=int(inode), fd=cold_fd, offset=16384, bytes=n, sha256=digest
+                )
             [(base, path, fd), (base2, path2, create), (base3, path3, fresh)] = opens
             if not (
                 path == path2 == path3
@@ -182,6 +213,85 @@ def verify(folder, record, *, details=None):
     return verify_serial(logs, record, details=details)
 
 
+def verify_wait_owner(a, b):
+    """Correlate application operations, not the retry's Portal envelope."""
+
+    def extract(pattern, log):
+        return [tuple(map(int, row)) for row in re.findall(pattern + rb"\r?\n", log)]
+
+    registrations = extract(rb"GLENDA:WAIT admitted key=(\d+) op=(\d+) tid=(\d+) budget=(\d+)", a)
+    budgets = [90_000_000_000, 50_000_000, 120_000_000_000, 20_000_000_000]
+    if [(i, t, n) for i, _, t, n in registrations] != [
+        (i, 3 if i < 3 else 4, n) for i, n in enumerate(budgets)
+    ]:
+        raise ValueError("source registrations")
+    waits = [op for _, op, _, _ in registrations]
+    if sorted(set(waits)) != waits or waits[0] == 0:
+        raise ValueError("wait identity")
+    before, after = b.split(b"HANDOFF B A-disconnected")
+    delivery = rb"GLENDA:WAIT delivered op=(\d+) tid=(\d+) result=(-?\d+)"
+    # The first two calls share a TID. The surviving calls do not:
+    # either child's delivery can run first after A is disconnected.
+    if extract(delivery, before) != [(waits[0], 3, 0), (waits[1], 3, -110)] or sorted(
+        extract(delivery, after)
+    ) != [(waits[2], 3, 0), (waits[3], 4, -110)]:
+        raise ValueError("one delivery per original wait")
+    seal = extract(rb"GLENDA:WAIT sealed key=(\d+) op=(\d+) remaining=(\d+) old-expiry=denied", a)
+    active = extract(
+        rb"GLENDA:WAIT active key=(\d+) op=(\d+) owner=2 version=2 remaining=(\d+)", before
+    )
+    if len(seal) != 2 or len(active) != 2:
+        raise ValueError("missing cut")
+    for i, (old, new) in enumerate(zip(seal, active), 2):
+        if old[:2] != (i, waits[i]) or old[:2] != new[:2] or not 0 < new[2] < old[2] < budgets[i]:
+            raise ValueError("wrong owner, wait or remaining budget")
+    wake = rb"GLENDA:WAIT wake owner=(\d+) key=(\d+) wait=(\d+) op=(\d+) count=(\d+) state=(\d+)"
+    expected = {op: (i, 1) for i, op in enumerate(waits)}
+    for owner, log in [(1, a), (2, after)]:
+        got = extract(wake, log)
+        first = (owner - 1) * 2
+        if [(o, i, w, n, s) for o, i, w, _, n, s in got] != [
+            (owner, first, waits[first], 1, 3),
+            (owner, first, waits[first], 0, 3),
+            (owner, first + 1, waits[first + 1], 0, 5),
+        ]:
+            raise ValueError("wake and expiry competition")
+        for _, i, w, op, n, state in got:
+            if op <= w or op in expected:
+                raise ValueError("reused operation")
+            expected[op] = (i, state)
+    receipts = extract(rb"GLENDA:WAIT receipt key=(\d+) op=(\d+) replay=match state=(\d+)", b)
+    if [(i, op, state) for op, (i, state) in sorted(expected.items())] != receipts:
+        raise ValueError("missing or changed wait receipt")
+    ordered(
+        a,
+        b"WAIT sealed key=2",
+        b"WAIT sealed key=3",
+        b"KEEP A yielded blocked",
+        b"LINUX retired node=1",
+    )
+    ordered(
+        before,
+        b"KEEP source wake=1 timeout=1",
+        b"WAIT prepared count=2 seal-replay=match",
+        b"WAIT active key=2",
+        b"WAIT active key=3",
+        b"KEEP aio returned",
+    )
+    ordered(after, b"KEEP target wake=1 timeout=1", b"KEEP wake shared=1")
+    if b"WAIT active" in a or b"WAIT admitted" in b or b"WAIT wake" in before:
+        raise ValueError("wrong wait authority")
+    return dict(
+        operations=waits,
+        tid=[r[2] for r in registrations],
+        budget_ns=budgets,
+        sealed_ns=[s[2] for s in seal],
+        active_ns=[s[2] for s in active],
+        outcomes=[0, -110, 0, -110],
+        replays=len(receipts),
+    )
+
+
 def verify_serial(logs, record, *, details=None):
     a, b, c = logs
     if any(
@@ -230,6 +340,14 @@ def verify_serial(logs, record, *, details=None):
     ):
         raise ValueError("file or stream identity changed")
     blocked = record.get("blocked", False)
+    if record.get("wait_owner"):
+        if not blocked:
+            raise ValueError("missing blocked wait deployment")
+        owner = verify_wait_owner(a, b)
+        if details is not None:
+            details["wait_owner"] = owner
+    elif b"GLENDA:WAIT admitted" in a:
+        raise ValueError("unrecorded wait owner")
     if blocked:
         if not record.get("remote_aio"):
             raise ValueError("missing blocked deployment")
@@ -256,7 +374,13 @@ def verify_serial(logs, record, *, details=None):
             details["replacement_inode"] = int(replacement)
             details["post_stop_cow"] = dict(tid=2, address="0x3100000", parent=17, child=23)
     if "sendfile" in record:
-        http = verify_http(b, record["sendfile"], record.get("remote_aio", False), blocked)
+        http = verify_http(
+            b,
+            record["sendfile"],
+            record.get("remote_aio", False),
+            blocked,
+            record.get("wait_owner", False),
+        )
         if details is not None:
             details["nginx"] = http
     elif b"KEEP HTTP" in b:

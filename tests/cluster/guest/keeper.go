@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -37,13 +38,14 @@ type keeperProgram struct {
 	gate     uint64
 	source   control.Peer
 	inode    uint32
+	cold     uint32
 	uuid     [16]byte
 	renamed  bool
 	replaced [8]byte
 }
 
 func configureKeeper(cfg *node.Config, spec deployment, x *remote.Exercise, s *stream.Exercise) (*keeperProgram, error) {
-	if spec.Transfer != 1 || spec.Web != 0 && (spec.Web > 2 || spec.Workload != "linux-keeper-worker" || runtime.GOARCH != "amd64") || !spec.Fresh {
+	if spec.Transfer != 1 || spec.Web != 0 && (spec.Web > 3 || spec.Workload != "linux-keeper-worker" || runtime.GOARCH != "amd64") || !spec.Fresh {
 		return nil, control.ErrDenied
 	}
 	s.ProviderOnly()
@@ -175,6 +177,18 @@ func (k *keeperProgram) page(ctx context.Context, write []byte) (data []byte, er
 		return nil, control.ErrInvalid
 	}
 	k.inode, k.uuid = meta.Ino, uuid
+	if k.cpu != nil && k.cpu.trial != nil && k.cold == 0 {
+		st, e := fs.Stat("/input")
+		if e != nil {
+			return nil, e
+		}
+		m, ok := st.Sys().(*ext4.StatT)
+		if !ok || !st.Mode().IsRegular() || st.Size() != 20480 || m.Ino == 0 || m.Nlink == 0 {
+			return nil, control.ErrInvalid
+		}
+		k.cold = m.Ino
+		logf("GLENDA:COLD B metadata inode=%d volume=40", k.cold)
+	}
 	mode := os.O_RDONLY
 	if write != nil {
 		mode = os.O_RDWR
@@ -215,7 +229,7 @@ func relay(op, n, gen uint64, b []byte) (int64, error) {
 	le.PutUint64(p[:], op)
 	le.PutUint64(p[8:], n)
 	le.PutUint64(p[16:], gen)
-	if op == 10 || op == 5 {
+	if op == 10 || op == 12 || op == 5 {
 		copy(p[32:], b)
 	}
 	event, err := platform.LinuxStep(&p, true)
@@ -280,9 +294,28 @@ func (k *keeperProgram) advance(ctx context.Context) (uintptr, error) {
 	}
 	runtime.Gosched()
 	var p platform.LinuxContext
+	if k.cpu != nil && k.cpu.trial != nil {
+		if e := k.cpu.pollWait(ctx); e != nil {
+			return 0, e
+		}
+	}
 	event, err := platform.LinuxStep(&p, false)
+	if err == nil && event == 3 && k.cpu != nil && k.cpu.trial != nil && binary.LittleEndian.Uint64(p[:]) == ^uint64(5) {
+		if !k.returned || !k.renamed || k.cpu.link != nil || k.cpu.n.Association(1) != nil || k.cold == 0 {
+			return 0, control.ErrDenied
+		}
+		return 0, k.fetchCold(ctx)
+	}
+	if err == nil && event == 3 && k.cpu != nil && k.cpu.trial != nil && binary.LittleEndian.Uint64(p[:]) == waitSubmit {
+		return 0, k.cpu.submitWait(ctx, &p)
+	}
 	if err == nil && event == 3 && k.cpu != nil && k.cpu.web && !k.returned {
 		parked := k.cpu.blocked && binary.LittleEndian.Uint64(p[:]) == ^uint64(0)
+		if parked && k.cpu.trial != nil {
+			if err = k.cpu.sealWait(ctx); err != nil {
+				return 0, err
+			}
+		}
 		if err = k.cpu.invoke(ctx, &p); err != nil || !parked {
 			return 0, err
 		}
@@ -307,6 +340,11 @@ func (k *keeperProgram) retire(ctx context.Context, p *platform.LinuxContext) (u
 	// Revoke A before re-entering the original TID on B.
 	if err := k.cpu.invoke(ctx, nil); err != nil {
 		return 0, err
+	}
+	if k.cpu.trial != nil {
+		if err := k.cpu.acceptWait(); err != nil {
+			return 0, err
+		}
 	}
 	k.cpu.mu.Lock()
 	k.cpu.closed = true
@@ -619,5 +657,57 @@ func (k *keeperProgram) target(ctx context.Context) error {
 		return e
 	}
 	logf("GLENDA:KEEP B new tcp=%d inode=%d readback=ok", fresh, k.inode)
+	return nil
+}
+
+// Open a fresh, uncached C binding only when the Linux pread is stopped.
+// /input is a separate, still-linked immutable fixture on the same volume.
+func (k *keeperProgram) fetchCold(ctx context.Context) (err error) {
+	c, err := k.volume.OpenBlocks(ctx, true)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if e := c.Close(); err == nil {
+			err = e
+		}
+	}()
+	var uuid [16]byte
+	if _, err = c.ReadAt(uuid[:], 1128); err != nil {
+		return err
+	}
+	if uuid != k.uuid {
+		return control.ErrDenied
+	}
+	fs, err := c.Mount()
+	if err != nil {
+		return err
+	}
+	defer fs.Close()
+	f, err := fs.OpenFile("/input", os.O_RDONLY)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	m, ok := st.Sys().(*ext4.StatT)
+	if !ok || !st.Mode().IsRegular() || st.Size() != 20480 || m.Ino != k.cold || m.Nlink == 0 {
+		return control.ErrDenied
+	}
+	if _, err = f.Seek(16384, io.SeekStart); err != nil {
+		return err
+	}
+	data := make([]byte, 4096)
+	if _, err = io.ReadFull(f, data); err != nil {
+		return err
+	}
+	if err = cachePage(12, 42, data); err != nil {
+		return err
+	}
+	logf("GLENDA:COLD B fetched inode=%d volume=42 offset=16384 bytes=4096 A-link=none sha256=%x", k.cold, sha256.Sum256(data))
+	k.cold = 0
 	return nil
 }

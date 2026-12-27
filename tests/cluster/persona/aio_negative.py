@@ -108,6 +108,21 @@ def negative(folder):
         post("wrong first open", rb"(TRACE t=1 a=257 .*? c=)0x[0-9a-f]+", rb"\g<1>0x1")
         post("no private fault", b"KEEP B copied tid=2")
         post("old OFD not flushed", b"KEEP B synced old=")
+    if record.get("wait_owner"):
+        post("source still linked", b"A-link=none", b"A-link=present")
+        post("cold file digest", rb"sha256=[0-9a-f]{64}", b"sha256=0")
+        post("early close cold FD", b"COLD B trap", b"TRACE t=1 a=3 b=0x5 c=0x0 d=0x0\nCOLD B trap")
+        check("missing source admission", 0, a.replace(b"WAIT admitted key=3", b"missing"))
+        check("missing source fence", 0, a.replace(b"old-expiry=denied", b"old-expiry=accepted", 1))
+        check(
+            "deadline restart",
+            1,
+            re.sub(rb"(WAIT active key=2 .*? remaining=)\d+", rb"\g<1>120000000000", b),
+        )
+        check("missing replay", 1, b.replace(b"replay=match", b"replay=missing", 1))
+        check("stale wait", 1, b.replace(b"owner=2 version=2", b"owner=2 version=1", 1))
+        post("winner rewritten", b"count=0 state=5", b"count=1 state=3")
+        post("duplicate delivery", rb"(GLENDA:WAIT delivered .*?\r?\n)", rb"\1\1")
     return dict(profile=report["profile"], operation=info["operation"], rejected=rejected)
 
 
