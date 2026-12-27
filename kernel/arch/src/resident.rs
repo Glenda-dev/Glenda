@@ -420,6 +420,10 @@ pub fn run(
     let _irq_cleanup = machine::plic::owner::prepare(boot, &mut tables);
     #[cfg(target_arch = "riscv64")]
     let _runtime = machine::plic::owner::runtime::prepare(boot, &mut tables)?;
+    #[cfg(target_arch = "aarch64")]
+    let _preload = machine::block_irq::preload::prepare(boot, &mut tables)?;
+    #[cfg(target_arch = "aarch64")]
+    let _runtime = machine::block_irq::runtime::prepare(boot, &mut tables)?;
     let host = publish(
         tables,
         layout,
@@ -501,6 +505,8 @@ pub fn run(
     machine::plic::owner::discard();
     #[cfg(target_arch = "riscv64")]
     machine::plic::owner::runtime::close();
+    #[cfg(target_arch = "aarch64")]
+    machine::block_irq::runtime::close();
     // Attempt independent shutdown steps even if another device is stuck.
     // A rejected drain keeps the arena pinned and management charged.
     let timer = if persona && outcome.is_err() {
@@ -558,6 +564,10 @@ impl Host {
         #[cfg(target_arch = "riscv64")]
         if (4..=6).contains(&op) && machine::plic::owner::runtime::enabled() {
             return machine::plic::owner::runtime::request(op, off, size);
+        }
+        #[cfg(target_arch = "aarch64")]
+        if (4..=6).contains(&op) && machine::block_irq::runtime::enabled() {
+            return machine::block_irq::runtime::request(op, off, size);
         }
         self.block_call(op, off, size)
     }
@@ -713,7 +723,7 @@ impl Host {
     }
 
     fn session(&self, epoch: u64, persona: &mut bool) -> Result<(), &'static str> {
-        #[cfg(not(target_arch = "riscv64"))]
+        #[cfg(not(any(target_arch = "riscv64", target_arch = "aarch64")))]
         if options().text.split_ascii_whitespace().any(|w| w.starts_with("glenda.blk.runtime=")) {
             return Err("runtime IRQ unavailable");
         }
@@ -742,7 +752,9 @@ impl Host {
         if interrupt {
             #[cfg(target_arch = "riscv64")]
             machine::plic::owner::start(requested)?;
-            #[cfg(not(target_arch = "riscv64"))]
+            #[cfg(target_arch = "aarch64")]
+            machine::block_irq::preload::start(requested)?;
+            #[cfg(not(any(target_arch = "riscv64", target_arch = "aarch64")))]
             return Err("root IRQ unavailable");
         } else {
             self.preload(requested, |off| {
@@ -1473,6 +1485,17 @@ extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
     host.call(h, op, [a, b, c, d]) as u64
 }
 
+#[cfg(target_arch = "aarch64")]
+pub(crate) fn irq_preload(
+    requested: u64,
+    reader: &mut machine::block_irq::preload::Reader<'_>,
+) -> Result<(), &'static str> {
+    let host = HOST.get().ok_or("unpublished volume owner")?;
+    host.preload(requested, |off| {
+        reader.read(requested, |tag| host.block_call(4, off, tag))
+    })
+}
+
 #[cfg(target_arch = "riscv64")]
 pub(crate) fn irq_preload(
     requested: u64,
@@ -1484,7 +1507,7 @@ pub(crate) fn irq_preload(
     })
 }
 
-#[cfg(target_arch = "riscv64")]
+#[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
 pub(crate) fn irq_transfer(op: u64, off: u64, tag: u64) -> i64 {
     let Some(host) = HOST.get() else { return -19 };
     if host.owner.load(Relaxed) != 5 || host.active.load(Relaxed) & (1 << 5) == 0 {

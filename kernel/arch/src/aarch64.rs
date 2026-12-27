@@ -1,5 +1,7 @@
 //! Non-secure EL1h, 4 KiB translation and the AArch64 Invoke gateway.
 
+#[path = "aarch64/block_irq.rs"]
+pub(crate) mod block_irq;
 #[path = "aarch64/spi.rs"]
 pub(crate) mod spi;
 

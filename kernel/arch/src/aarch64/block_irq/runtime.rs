@@ -1,0 +1,196 @@
+//! Runtime storage loans are serialized by the signed service graph.
+//! The IRQ root never contains the suspended storage or driver stacks.
+//! Only the actual worker entering ENV can lend the current CPU identity.
+use super::{
+    AtomicUsize, BootInfo, Once, Plan, Result, Tables, create, detail, erase, fail, options,
+    transfer,
+};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering::*};
+use glenda_core::boot::MAX_CPUS;
+use spin::Mutex;
+
+static PLANS: [Once<Plan>; MAX_CPUS] = [const { Once::new() }; MAX_CPUS];
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+static CURRENT: AtomicUsize = AtomicUsize::new(0);
+static TICKET: AtomicU64 = AtomicU64::new(0);
+static FAILED: AtomicBool = AtomicBool::new(false);
+static COUNTS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+static VECTORS: AtomicU64 = AtomicU64::new(0);
+static SLEEPS: AtomicU64 = AtomicU64::new(0);
+static SERVED: [AtomicU64; MAX_CPUS] = [const { AtomicU64::new(0) }; MAX_CPUS];
+
+#[repr(align(16))]
+struct Stack([u8; 32768]);
+static STACK: Mutex<Stack> = Mutex::new(Stack([0; 32768]));
+
+pub(crate) struct Cleanup;
+impl Drop for Cleanup {
+    fn drop(&mut self) {
+        close()
+    }
+}
+
+pub(crate) fn prepare(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Cleanup> {
+    let mut modes = options()
+        .text
+        .split_ascii_whitespace()
+        .filter_map(|v| v.strip_prefix("glenda.blk.runtime="));
+    let Some(mode) = modes.next() else {
+        return Ok(Cleanup);
+    };
+    if !matches!(mode, "local" | "auto") || modes.next().is_some() {
+        return Err("invalid runtime IRQ selection");
+    }
+    // No lane has been activated and no request can have been submitted.
+    // Auto is the only explicit authorization for a polling fallback.
+    if mode == "auto" && !super::available(boot) {
+        detail(format_args!(
+            "GLENDA:IO_FALLBACK reason=context tickets=0 mode=poll"
+        ));
+        return Ok(Cleanup);
+    }
+    let guard = Cleanup;
+    ACTIVE.store(true, Release);
+    for c in boot.cpus().filter(|c| c.flags & 2 != 0) {
+        let index = c.index as usize;
+        let plan = create(boot, tables, index, c.hwid)?;
+        PLANS[index].call_once(|| plan);
+        if c.flags == 3 {
+            CURRENT.store(index, Relaxed)
+        }
+    }
+    Ok(guard)
+}
+
+pub(crate) fn enabled() -> bool {
+    ACTIVE.load(Acquire)
+}
+
+pub(crate) fn close() {
+    if !ACTIVE.swap(false, AcqRel) {
+        return;
+    }
+    let _exclusive = STACK.try_lock().unwrap_or_else(|| fail("live runtime IRQ"));
+    let mut bytes = 0;
+    for (index, slot) in PLANS.iter().enumerate() {
+        if let Some(plan) = slot.get() {
+            erase(plan.va, plan.bytes);
+            bytes += plan.bytes;
+            detail(format_args!(
+                "GLENDA:IO_CPU cpu={index} mpidr={} serviced={}",
+                plan.mpidr,
+                SERVED[index].load(Relaxed)
+            ));
+        }
+    }
+    detail(format_args!(
+        "GLENDA:IO_RETIRED tickets={} reads={} writes={} flushes={} vectors={} waits={} failed={} zeroed={bytes}",
+        TICKET.load(Relaxed),
+        COUNTS[0].load(Relaxed),
+        COUNTS[1].load(Relaxed),
+        COUNTS[2].load(Relaxed),
+        VECTORS.load(Relaxed),
+        SLEEPS.load(Relaxed),
+        u8::from(FAILED.load(Relaxed))
+    ));
+}
+
+pub(crate) struct Scope(usize);
+pub(crate) fn scope(index: usize) -> Option<Scope> {
+    enabled().then(|| Scope(CURRENT.swap(index, Relaxed)))
+}
+impl Drop for Scope {
+    fn drop(&mut self) {
+        CURRENT.store(self.0, Relaxed)
+    }
+}
+
+unsafe extern "C" {
+    fn glenda_leaf_call(entry: u64, stack: u64, reason: u64, argument: u64) -> u64;
+}
+
+pub(crate) fn request(op: u64, offset: u64, length: u64) -> i64 {
+    if !(4..=6).contains(&op)
+        || (offset | length) % 512 != 0
+        || length > 4 << 20
+        || (op == 6) != (length == 0)
+        || (op == 6 && offset != 0)
+    {
+        return -22;
+    }
+    let Some(mut stack) = STACK.try_lock() else {
+        return -16;
+    };
+    if !enabled() || FAILED.load(Relaxed) {
+        return -5;
+    }
+    let index = CURRENT.load(Relaxed);
+    let Some(plan) = PLANS.get(index).and_then(Once::get) else {
+        return -19;
+    };
+    if !super::owner(plan) {
+        return -13;
+    }
+    let ticket = TICKET.load(Relaxed) + 1;
+    if ticket > u64::from(u32::MAX) {
+        return -75;
+    }
+    TICKET.store(ticket, Relaxed);
+    let key = ticket << 16 | length / 512;
+    let top = stack.0.as_mut_ptr() as u64 + stack.0.len() as u64;
+    let args = [op, offset, key];
+    // SAFETY: Only this owner uses the aligned kernel-image stack. Entry
+    // copies arguments before any IRQ root activation and returns after
+    // restoration of the original service root. No pointer escapes.
+    let result = unsafe {
+        glenda_leaf_call(
+            trampoline as *const () as u64,
+            top,
+            index as u64,
+            args.as_ptr() as u64,
+        )
+    } as i64;
+    stack.0.fill(0);
+    if !super::owner(plan) {
+        fail("runtime IRQ restore")
+    }
+    if result < 0 {
+        FAILED.store(true, Release);
+    }
+    result
+}
+
+extern "C" fn trampoline(index: usize, args: *const [u64; 3]) -> i64 {
+    let Some(plan) = PLANS[index].get() else {
+        return -19;
+    };
+    // SAFETY: request owns the array until this entry returns.
+    let [op, offset, key] = unsafe { args.read() };
+    let (status, vectors, sleeps) = match transfer(plan, op, offset, key) {
+        Ok(v) => v,
+        Err(e) => {
+            crate::platform::log(format_args!(
+                "GLENDA:IO_ERROR cpu={index} ticket={} error={e}",
+                key >> 16
+            ));
+            return -5;
+        }
+    };
+    if status >= 0 {
+        if status as u64 != (key & 65535) * 512 || vectors == 0 {
+            return -5;
+        }
+        SERVED[index].fetch_add(1, Relaxed);
+        COUNTS[(op - 4) as usize].fetch_add(1, Relaxed);
+        VECTORS.fetch_add(vectors, Relaxed);
+        SLEEPS.fetch_add(sleeps, Relaxed);
+        // Keep audit volume bounded, even for large dirty journals.
+        if key >> 16 <= 64 {
+            detail(format_args!(
+                "GLENDA:IO_RECEIPT ticket={} cpu={index} op={op} offset={offset} bytes={status} vectors={vectors} waits={sleeps}",
+                key >> 16
+            ));
+        }
+    }
+    status
+}

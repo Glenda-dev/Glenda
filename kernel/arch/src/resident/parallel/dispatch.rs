@@ -411,8 +411,10 @@ impl Policy {
             stats.services.fetch_add(1, Relaxed);
             #[cfg(target_arch = "riscv64")]
             let _io_scope = machine::plic::owner::runtime::scope(self.last, cpu);
+            #[cfg(target_arch = "aarch64")]
+            let _io_scope = machine::block_irq::runtime::scope(self.last);
             let result = host.call(ENV, op, args);
-            #[cfg(target_arch = "riscv64")]
+            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
             drop(_io_scope);
             host.transfer(true);
             self.retired();

@@ -68,7 +68,10 @@ pub(super) fn serve(index: usize, layout: &Layout) {
     let hz = layout.boot.clock_hz();
     while !parallel::published() {
         #[cfg(target_arch = "aarch64")]
-        super::arm::idle();
+        {
+            crate::machine::block_irq::preload::serve(index, &layout.boot, layout.root);
+            super::arm::idle();
+        }
         #[cfg(target_arch = "riscv64")]
         {
             machine::plic::owner::serve(index, &layout.boot, layout.root);
