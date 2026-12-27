@@ -30,7 +30,8 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "boot"))
-from qemu_platform import PLATFORMS, devices, firmware
+from qemu_platform import PLATFORMS, add_cpus, devices, firmware
+from evidence import check_topology, check_go_smp
 
 NODES = (1, 2, 3)
 MOVES = ("move", "move-queued", "move-claim")
@@ -99,7 +100,8 @@ def build(opts, members, scratch, fresh, profile=0, fabric=None):
         shutil.copytree(opts.root, root)
         config = root / "etc/glenda"
         config.mkdir(parents=True, exist_ok=True)
-        (config / "runtime").write_bytes(b"go-v1\n")
+        go_smp = getattr(opts, "go_smp", False)
+        (config / "runtime").write_bytes(b"go-cluster-smp-v1\n" if go_smp else b"go-v1\n")
         (config / "services").write_bytes(b"cluster-v1\n")
         (config / "node").write_bytes(bytes([i]))
         if workload in ("async",*MOVES):
@@ -115,6 +117,8 @@ def build(opts, members, scratch, fresh, profile=0, fabric=None):
             web.install(opts,root,PLATFORMS)
         spec = dict(members[i], Fresh=fresh, Profile=profile, Workload=workload,
                     IsolatedRC=profile==1,Transfer=opts.transfer,Web=opts.web)
+        if go_smp:
+            spec["GoSMP"] = opts.cpus
         if workload == "nginx" and i in (1, 2) and opts.web_libc:
             spec["WebLibc"] = True
             if opts.web_shared_words:
@@ -199,6 +203,7 @@ def bridge():
 class Guests:
     def __init__(self, opts, root, phase):
         self.opts, self.root, self.phase = opts, root, phase
+        self.cpus = getattr(opts, "cpus", 1)  # Persona runners also use Guests.
         self.live, self.logs = {}, {}
         self.clocks, self.recordings = {}, {}
 
@@ -206,7 +211,7 @@ class Guests:
         variables = self.root / self.phase / f"vars-{i}"
         variables.mkdir()
         esp = self.root / self.phase / f"esp-{i}.img"
-        cmd = firmware(self.opts.arch, esp, variables, 1)
+        cmd = firmware(self.opts.arch, esp, variables, self.cpus)
         if getattr(self.opts,"bench",None):
             self.machine = {flag[1:]:cmd[cmd.index(flag)+1]
                             for flag in ("-machine","-cpu","-accel","-smp","-m") if flag in cmd}
@@ -260,6 +265,7 @@ class Guests:
                 node, boot, leader, term, commit, applied, version, profile = map(int, rows[-1])
                 if node != i or not boot or leader not in self.live or not (0 < applied <= commit) or profile != self.opts.profile:
                     raise RuntimeError(f"inconsistent progress in {self.logs[i]}")
+                check_topology(data, i, self.cpus)
                 group[i] = dict(boot=boot, leader=leader, term=term, commit=commit,
                                 applied=applied, version=version, profile=profile)
             if len(group)==3 and len({d["leader"] for d in group.values()})==1:
@@ -463,6 +469,11 @@ def run_phase(opts,scratch,result,phase,rc):
         result["boots"].append(online)
         print(phase,online,flush=True)
         guests.wait_for({i: [f"GLENDA:VECTORS verified node={i} profile={opts.profile} count={4+8*opts.profile}".encode()] for i in NODES})
+        if getattr(opts, "go_smp", False):
+            guests.wait_for({i: [b"GLENDA:NODE_SMP ", b"GLENDA:NODE go-smp "] for i in NODES})
+            result.setdefault("go_smp", {})[phase] = {
+                i: check_go_smp(guests.check(i), i, opts.cpus) for i in NODES
+            }
         if rc and opts.profile:
             rc.active()
         if with_actors and opts.workload in ("volume","handoff","handles","review"):
@@ -561,9 +572,9 @@ def control_inputs(opts):
 
 def exercise(opts, scratch):
     bridge()
-    result = {"arch": opts.arch, "boots": [], "workload":opts.workload, "esp": {}, "rxe":{},
+    result = {"arch": opts.arch, "cpus_per_vm": opts.cpus, "boots": [], "workload":opts.workload, "esp": {}, "rxe":{},
               "qemu": subprocess.check_output(["qemu-system-"+opts.arch,"--version"],text=True).splitlines()[0]}
-    if opts.workload in ("handles", "review", "partition", "cuts", "pairs", *MOVES):
+    if opts.go_smp or opts.workload in ("handles", "review", "partition", "cuts", "pairs", *MOVES):
         result["build"] = control_inputs(opts)
     if opts.rxe:
         from rxe import IsolatedRC
@@ -590,6 +601,8 @@ def exercise(opts, scratch):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("arch",choices=PLATFORMS)
+    add_cpus(parser, default=1)
+    parser.add_argument("--go-smp", action="store_true", help="run multi-M Go membership on each TLS node (requires --cpus >= 2 and --smp binaries)")
     parser.add_argument("--report",type=Path,required=True)
     parser.add_argument("--web",type=int,choices=(0,4,12),default=0,help="Nginx movement policy (0 local, 4 safepoints, 12 migratable waits)")
     parser.add_argument("--web-faults",action="store_true",help="interrupt migration and handoff receipts in the Nginx evacuation trial")
@@ -618,6 +631,9 @@ def main():
     parser.add_argument("--isolated",type=Path,help=argparse.SUPPRESS)
     parser.add_argument("--linux-sendfile",action="store_true")
     opts=parser.parse_args()
+    if opts.go_smp and (opts.workload != "membership" or opts.cpus < 2 or opts.profile
+                        or opts.rxe or opts.allow_isolated_rc or opts.transfer != 1):
+        parser.error("--go-smp requires TLS membership with --cpus >= 2 and no RXE")
     if opts.bench is not None:
         if opts.workload!="nginx" or opts.web not in (4,12) or opts.web_libc:
             parser.error("--bench requires Native nginx --web 4 or 12")

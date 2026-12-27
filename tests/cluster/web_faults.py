@@ -157,7 +157,7 @@ if __name__ == "__main__":
             a, b = (folder.joinpath(f"{phase}-{i}.log").read_bytes() for i in (1, 2))
             meta = json.loads((folder / "membership.json").read_bytes())
             require(phase == "fresh" and meta["nginx"]["threads"] == [4, 5], "wrong workload")
-            require(all(b"1 CPU(s)" in (folder / f"{phase}-{i}.log").read_bytes() for i in (1, 2, 3)),
+            require(meta.get("cpus_per_vm", 1) == 1 and all(b" 1 CPU(s)" in (folder / f"{phase}-{i}.log").read_bytes() for i in (1, 2, 3)),
                     "unexpected CPU count")
             report.update(paired(a, b, meta["nginx"]["events"], base))
             report.update(esp=meta["esp"][phase], cpus_per_vm=1, worker_pool=2, emulated=True,

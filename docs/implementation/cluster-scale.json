@@ -1,0 +1,4146 @@
+[
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "copied": 19136512,
+    "fragments": 108,
+    "regions": [
+      {
+        "op": [
+          5,
+          288230376151711745
+        ],
+        "bytes": 2359296,
+        "parts": 14,
+        "sha256": "7add02a65f3290714fc6a304b0dc3f1095c026ce83d9f617233fb64189c440d0"
+      },
+      {
+        "op": [
+          5,
+          288230376151711746
+        ],
+        "bytes": 16777216,
+        "parts": 94,
+        "sha256": "ac4a7a55432b0d1648c7a84b05f872d3c2817740fec5a0d9fa654b02c0400217"
+      }
+    ],
+    "exits": 1,
+    "reads": 1,
+    "arch": "aarch64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 0,
+    "image": "170a8aed838a79e5",
+    "boots": [
+      5,
+      6,
+      7
+    ],
+    "app": "56852ef7955106dbdf9efcd6b372a077",
+    "operations": {
+      "mapping": "5:288230376151711745",
+      "thread": "5:288230376151711744"
+    },
+    "freeze_to_retire_ns": 7013164640,
+    "context_bytes": 1056,
+    "extension_bytes": 520,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "2e6a2f9277234a48e0180d909cf66ea752f0446467789fb9223163b3dbbdcc1a",
+    "qemu": "QEMU emulator version 11.2.0",
+    "adapter_cq": {
+      "1": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      },
+      "2": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      },
+      "3": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      }
+    },
+    "fragment_bytes": 19144720,
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "private": true,
+    "fs_handles": 1,
+    "lookup_ns": 385168,
+    "number": 42,
+    "tables": [
+      {
+        "digest": "50b2cbc36d3edf8c944cbdddf6945b85fd83cb4440a34298b99813ebb73d64ee",
+        "install_ns": 9981136,
+        "cut_ns": 171936,
+        "initial_bind_ns": {
+          "1": 59922944,
+          "3": 5464528,
+          "4": 5114960,
+          "2": 5256496
+        }
+      },
+      {
+        "digest": "50b2cbc36d3edf8c944cbdddf6945b85fd83cb4440a34298b99813ebb73d64ee",
+        "install_ns": 6848272,
+        "cut_ns": 166160,
+        "initial_bind_ns": {
+          "3": 6397024,
+          "4": 4459248
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 14,
+        "command_bytes": 2056,
+        "records": 19146048,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 5,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 772499784,
+      "ipc_receipt": 9452432,
+      "output": 31825733,
+      "after_drain_to_stop": 30344370,
+      "pending_to_stop": 62170103,
+      "stop_to_stage": 6668423680,
+      "stop_to_release": 7005210028,
+      "stop_to_dispatch": 7005553313,
+      "stop_to_user_effect": 7008306272,
+      "stop_to_retire": 7053130106,
+      "pending_to_retire": 7115300209
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "copied": 19136512,
+    "fragments": 108,
+    "regions": [
+      {
+        "op": [
+          6,
+          288230376151711745
+        ],
+        "bytes": 2359296,
+        "parts": 14,
+        "sha256": "33467a09a374ba543a9b1323e5d820bf97f7253382e2500fe7795500ffb74476"
+      },
+      {
+        "op": [
+          6,
+          288230376151711746
+        ],
+        "bytes": 16777216,
+        "parts": 94,
+        "sha256": "636b097a06ceec7ff04d4a8091803c5c6aed9c1a3c6cf9f54961e0a8b16cb91e"
+      }
+    ],
+    "exits": 1,
+    "reads": 1,
+    "arch": "aarch64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 0,
+    "image": "170a8aed838a79e5",
+    "boots": [
+      6,
+      7,
+      5
+    ],
+    "app": "b582ed7ff18040cc8e6e785f2ad08b7d",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 6589534400,
+    "context_bytes": 1056,
+    "extension_bytes": 520,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "399e36cebe2f16578c070dae45817eaab454fa77e1ac4b21acfe65ba697cbebc",
+    "qemu": "QEMU emulator version 11.2.0",
+    "adapter_cq": {
+      "1": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      },
+      "2": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      },
+      "3": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      }
+    },
+    "fragment_bytes": 19144720,
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "private": true,
+    "fs_handles": 100000,
+    "lookup_ns": 389664,
+    "number": 429492434632746,
+    "tables": [
+      {
+        "digest": "a63d64656c0cd125439888ea79c58007230c5d7b39d2734962738842021a170d",
+        "install_ns": 226893040,
+        "cut_ns": 163392,
+        "initial_bind_ns": {
+          "1": 188756176,
+          "3": 40596256,
+          "4": 111486448,
+          "2": 8743584
+        }
+      },
+      {
+        "digest": "a63d64656c0cd125439888ea79c58007230c5d7b39d2734962738842021a170d",
+        "install_ns": 173047440,
+        "cut_ns": 175552,
+        "initial_bind_ns": {
+          "3": 6459664,
+          "4": 5151216
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 19146048,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 999581426,
+      "ipc_receipt": 11117826,
+      "output": 35120472,
+      "after_drain_to_stop": 31279628,
+      "pending_to_stop": 66400100,
+      "stop_to_stage": 6248061374,
+      "stop_to_release": 6576310639,
+      "stop_to_dispatch": 6576719514,
+      "stop_to_user_effect": 6579824005,
+      "stop_to_retire": 6628864004,
+      "pending_to_retire": 6695264104
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "copied": 19136512,
+    "fragments": 108,
+    "regions": [
+      {
+        "op": [
+          6,
+          288230376151711745
+        ],
+        "bytes": 2359296,
+        "parts": 14,
+        "sha256": "ef69fdc423a8127b32c7832f1dc6466c7385b74a3155b5b215f366b8045a0396"
+      },
+      {
+        "op": [
+          6,
+          288230376151711746
+        ],
+        "bytes": 16777216,
+        "parts": 94,
+        "sha256": "f888394d4a418cd2420087e5ddd2b3c3f889512f5c7ea3842b2c5f1c1e95ce49"
+      }
+    ],
+    "exits": 1,
+    "reads": 1,
+    "arch": "aarch64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 1,
+    "image": "170a8aed838a79e5",
+    "boots": [
+      6,
+      5,
+      7
+    ],
+    "app": "3ad1e38a7cfa6c19a80042b741383136",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 6581979056,
+    "context_bytes": 1056,
+    "extension_bytes": 520,
+    "cq": {
+      "send": 902,
+      "recv": 902,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "8c61e61c347c1381b80cab3683d7673fa42531451d68c197625419930484b188",
+    "qemu": "QEMU emulator version 11.2.0",
+    "adapter_cq": {
+      "1": {
+        "send": 1055,
+        "recv": 1055,
+        "write": 111,
+        "read": 2
+      },
+      "2": {
+        "send": 902,
+        "recv": 902,
+        "write": 3,
+        "read": 2
+      },
+      "3": {
+        "send": 471,
+        "recv": 471,
+        "write": 2,
+        "read": 2
+      }
+    },
+    "fragment_bytes": 19144720,
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "private": true,
+    "fs_handles": 1,
+    "lookup_ns": 368032,
+    "number": 42,
+    "tables": [
+      {
+        "digest": "631896895a9a109ee0e947082723494cdac785bab35efae1974fa43c698fb1c1",
+        "install_ns": 12804528,
+        "cut_ns": 164128,
+        "initial_bind_ns": {
+          "1": 21263248,
+          "3": 20302944,
+          "4": 15790128,
+          "2": 4540672
+        }
+      },
+      {
+        "digest": "631896895a9a109ee0e947082723494cdac785bab35efae1974fa43c698fb1c1",
+        "install_ns": 5147264,
+        "cut_ns": 168816,
+        "initial_bind_ns": {
+          "3": 11177072,
+          "4": 11692752
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 14,
+        "command_bytes": 2056,
+        "records": 19146048,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 5,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 1218647269,
+      "ipc_receipt": 13900294,
+      "output": 46755030,
+      "after_drain_to_stop": 28072560,
+      "pending_to_stop": 74827590,
+      "stop_to_stage": 6184535466,
+      "stop_to_release": 6581596211,
+      "stop_to_dispatch": 6581924314,
+      "stop_to_user_effect": 6584617335,
+      "stop_to_retire": 6629731337,
+      "pending_to_retire": 6704558927
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "copied": 19136512,
+    "fragments": 108,
+    "regions": [
+      {
+        "op": [
+          7,
+          288230376151711745
+        ],
+        "bytes": 2359296,
+        "parts": 14,
+        "sha256": "c33e182b1f9116bbdde380865e2e25fd87b6fc9e1f3d2cfb47d8f17baf5d6ed6"
+      },
+      {
+        "op": [
+          7,
+          288230376151711746
+        ],
+        "bytes": 16777216,
+        "parts": 94,
+        "sha256": "56acf36ddfd4d85ac066eee4d4c36f6abf24fe3d493d740e84646fd7d43ee682"
+      }
+    ],
+    "exits": 1,
+    "reads": 1,
+    "arch": "aarch64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 1,
+    "image": "170a8aed838a79e5",
+    "boots": [
+      7,
+      6,
+      5
+    ],
+    "app": "377a16abda857b664986f9b97980ccfb",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 6760425600,
+    "context_bytes": 1056,
+    "extension_bytes": 520,
+    "cq": {
+      "send": 860,
+      "recv": 860,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "896dd3b536de7cb72cd1ff6eed6c5d099660d108d25bdf1c6eae328d6059a36d",
+    "qemu": "QEMU emulator version 11.2.0",
+    "adapter_cq": {
+      "1": {
+        "send": 723,
+        "recv": 723,
+        "write": 111,
+        "read": 2
+      },
+      "2": {
+        "send": 860,
+        "recv": 860,
+        "write": 3,
+        "read": 2
+      },
+      "3": {
+        "send": 740,
+        "recv": 740,
+        "write": 2,
+        "read": 2
+      }
+    },
+    "fragment_bytes": 19144720,
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "private": true,
+    "fs_handles": 100000,
+    "lookup_ns": 376672,
+    "number": 429492434632746,
+    "tables": [
+      {
+        "digest": "f67f1bfd062433a5cc79b697fe80715d23ad9c85bb43008ca9f54b8b88dfec50",
+        "install_ns": 170833712,
+        "cut_ns": 155152,
+        "initial_bind_ns": {
+          "1": 180984672,
+          "3": 47390144,
+          "4": 11687024,
+          "2": 6180384
+        }
+      },
+      {
+        "digest": "f67f1bfd062433a5cc79b697fe80715d23ad9c85bb43008ca9f54b8b88dfec50",
+        "install_ns": 161583728,
+        "cut_ns": 164944,
+        "initial_bind_ns": {
+          "3": 9612368,
+          "4": 9545392
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 19146048,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 1139283156,
+      "ipc_receipt": 10692847,
+      "output": 42688876,
+      "after_drain_to_stop": 30534689,
+      "pending_to_stop": 73223565,
+      "stop_to_stage": 6421506503,
+      "stop_to_release": 6758083846,
+      "stop_to_dispatch": 6758426243,
+      "stop_to_user_effect": 6761005580,
+      "stop_to_retire": 6804088641,
+      "pending_to_retire": 6877312206
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "aarch64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 0,
+    "image": "170a8aed838a79e5",
+    "boots": [
+      7,
+      5,
+      6
+    ],
+    "app": "47d05c864b5fe99b7d94d1b987c81373",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 726072864,
+    "context_bytes": 1056,
+    "extension_bytes": 520,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "1ce0c595355dbabe831e5b95feae0e96ac082962c2ccbd1fc770d3e8e7ddc7b7",
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "qemu": "QEMU emulator version 11.2.0",
+    "private": false,
+    "fs_handles": 1,
+    "lookup_ns": 359568,
+    "number": 42,
+    "tables": [
+      {
+        "digest": "27e92594742cd04c3301c7d27d8b4c32dbec1375255a181633fbd30743c0506a",
+        "install_ns": 6178176,
+        "cut_ns": 175824,
+        "initial_bind_ns": {
+          "1": 132403152,
+          "3": 10838368,
+          "4": 6739136,
+          "2": 5208720
+        }
+      },
+      {
+        "digest": "27e92594742cd04c3301c7d27d8b4c32dbec1375255a181633fbd30743c0506a",
+        "install_ns": 4873984,
+        "cut_ns": 163616,
+        "initial_bind_ns": {
+          "3": 7595936,
+          "4": 5254064
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 1328,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 767419588,
+      "ipc_receipt": 8936591,
+      "output": 30408302,
+      "after_drain_to_stop": 26697262,
+      "pending_to_stop": 57105564,
+      "stop_to_stage": 411144110,
+      "stop_to_release": 717304996,
+      "stop_to_dispatch": 717643938,
+      "stop_to_user_effect": 720255856,
+      "stop_to_retire": 765572959,
+      "pending_to_retire": 822678523
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "aarch64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 0,
+    "image": "170a8aed838a79e5",
+    "boots": [
+      6,
+      7,
+      5
+    ],
+    "app": "a3c13dc0e48fdd1673a22a3bceb231d2",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 1011203008,
+    "context_bytes": 1056,
+    "extension_bytes": 520,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "0387aa3edcf700016402890a2a84e12e5131b185a4b5e9878c88e7ac30ff0191",
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "qemu": "QEMU emulator version 11.2.0",
+    "private": false,
+    "fs_handles": 100000,
+    "lookup_ns": 484480,
+    "number": 429492434632746,
+    "tables": [
+      {
+        "digest": "a63d64656c0cd125439888ea79c58007230c5d7b39d2734962738842021a170d",
+        "install_ns": 248844896,
+        "cut_ns": 250688,
+        "initial_bind_ns": {
+          "1": 69396608,
+          "3": 8976240,
+          "4": 8415136,
+          "2": 6354368
+        }
+      },
+      {
+        "digest": "a63d64656c0cd125439888ea79c58007230c5d7b39d2734962738842021a170d",
+        "install_ns": 205081488,
+        "cut_ns": 175184,
+        "initial_bind_ns": {
+          "3": 10429552,
+          "4": 7545984
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 1328,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 898929292,
+      "ipc_receipt": 16135295,
+      "output": 51545986,
+      "after_drain_to_stop": 32003014,
+      "pending_to_stop": 83549000,
+      "stop_to_stage": 499374979,
+      "stop_to_release": 1032430286,
+      "stop_to_dispatch": 1032756887,
+      "stop_to_user_effect": 1035503829,
+      "stop_to_retire": 1089196553,
+      "pending_to_retire": 1172745553
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "aarch64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 1,
+    "image": "170a8aed838a79e5",
+    "boots": [
+      7,
+      5,
+      6
+    ],
+    "app": "26558fa419750ce6c0e6da0074c17b52",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 776865280,
+    "context_bytes": 1056,
+    "extension_bytes": 520,
+    "cq": {
+      "send": 349,
+      "recv": 349,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "96a3a519abf46fc2151c329024765e0a6068ef1354573293b0621c2de1f06a2a",
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "qemu": "QEMU emulator version 11.2.0",
+    "private": false,
+    "fs_handles": 1,
+    "lookup_ns": 382928,
+    "number": 42,
+    "tables": [
+      {
+        "digest": "27e92594742cd04c3301c7d27d8b4c32dbec1375255a181633fbd30743c0506a",
+        "install_ns": 6642688,
+        "cut_ns": 162976,
+        "initial_bind_ns": {
+          "1": 27827744,
+          "3": 22007792,
+          "4": 13593872,
+          "2": 4429552
+        }
+      },
+      {
+        "digest": "27e92594742cd04c3301c7d27d8b4c32dbec1375255a181633fbd30743c0506a",
+        "install_ns": 5766368,
+        "cut_ns": 165952,
+        "initial_bind_ns": {
+          "3": 17023776,
+          "4": 7382928
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 1328,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 951164770,
+      "ipc_receipt": 10464220,
+      "output": 53810157,
+      "after_drain_to_stop": 33228632,
+      "pending_to_stop": 87038789,
+      "stop_to_stage": 413554321,
+      "stop_to_release": 764033580,
+      "stop_to_dispatch": 764373219,
+      "stop_to_user_effect": 767067508,
+      "stop_to_retire": 825995838,
+      "pending_to_retire": 913034627
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "aarch64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 1,
+    "image": "170a8aed838a79e5",
+    "boots": [
+      7,
+      5,
+      6
+    ],
+    "app": "c4e8c7b29758a4b8ce10ce3cce9d0057",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 839155920,
+    "context_bytes": 1056,
+    "extension_bytes": 520,
+    "cq": {
+      "send": 463,
+      "recv": 464,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "14574c5bc1b08dfb677e41ce9bc5224243467f08113d11e8be8528e79d32ad96",
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "qemu": "QEMU emulator version 11.2.0",
+    "private": false,
+    "fs_handles": 100000,
+    "lookup_ns": 374064,
+    "number": 429492434632746,
+    "tables": [
+      {
+        "digest": "40f2ac77e7bf4d05f91f46340d00887daae52ef664fdcb95afb27281fcfb7dac",
+        "install_ns": 171200624,
+        "cut_ns": 173328,
+        "initial_bind_ns": {
+          "1": 514338016,
+          "3": 7156720,
+          "4": 8692896,
+          "2": 5910848
+        }
+      },
+      {
+        "digest": "40f2ac77e7bf4d05f91f46340d00887daae52ef664fdcb95afb27281fcfb7dac",
+        "install_ns": 178766320,
+        "cut_ns": 178240,
+        "initial_bind_ns": {
+          "3": 9923168,
+          "4": 9552624
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 1328,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 1367273065,
+      "ipc_receipt": 21092922,
+      "output": 55578316,
+      "after_drain_to_stop": 30744973,
+      "pending_to_stop": 86323289,
+      "stop_to_stage": 420798114,
+      "stop_to_release": 823811406,
+      "stop_to_dispatch": 824128876,
+      "stop_to_user_effect": 826761370,
+      "stop_to_retire": 880638577,
+      "pending_to_retire": 966961866
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "copied": 19136512,
+    "fragments": 108,
+    "regions": [
+      {
+        "op": [
+          5,
+          288230376151711745
+        ],
+        "bytes": 2359296,
+        "parts": 14,
+        "sha256": "428b96bb2712e769914e98367e3834527288a4c3209946406c0e03a6e696e292"
+      },
+      {
+        "op": [
+          5,
+          288230376151711746
+        ],
+        "bytes": 16777216,
+        "parts": 94,
+        "sha256": "23e13ce9766e57b6e2b944e50abce94d9cd772d06da9d97ebe03f947c8f2578d"
+      }
+    ],
+    "exits": 1,
+    "reads": 1,
+    "arch": "loongarch64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 0,
+    "image": "3b9eeeb1c815f026",
+    "boots": [
+      5,
+      6,
+      7
+    ],
+    "app": "7ab72fd822340c6fc1c1ebf96517a526",
+    "operations": {
+      "mapping": "5:288230376151711745",
+      "thread": "5:288230376151711744"
+    },
+    "freeze_to_retire_ns": 3611996690,
+    "context_bytes": 808,
+    "extension_bytes": 272,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "283244d5a2918d0547d2c77c8fb311fc8a0ed273e788bcd35ff08e97990dceb2",
+    "qemu": "QEMU emulator version 11.2.0",
+    "adapter_cq": {
+      "1": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      },
+      "2": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      },
+      "3": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      }
+    },
+    "fragment_bytes": 19144720,
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "private": true,
+    "fs_handles": 1,
+    "lookup_ns": 361810,
+    "number": 42,
+    "tables": [
+      {
+        "digest": "50b2cbc36d3edf8c944cbdddf6945b85fd83cb4440a34298b99813ebb73d64ee",
+        "install_ns": 26138910,
+        "cut_ns": 96480,
+        "initial_bind_ns": {
+          "1": 7546300,
+          "3": 2931940,
+          "4": 2457850,
+          "2": 2338890
+        }
+      },
+      {
+        "digest": "50b2cbc36d3edf8c944cbdddf6945b85fd83cb4440a34298b99813ebb73d64ee",
+        "install_ns": 5452240,
+        "cut_ns": 126510,
+        "initial_bind_ns": {
+          "3": 3397280,
+          "4": 1843290
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 19145800,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 345658719,
+      "ipc_receipt": 6536540,
+      "output": 20250253,
+      "after_drain_to_stop": 19142775,
+      "pending_to_stop": 39393028,
+      "stop_to_stage": 3267471923,
+      "stop_to_release": 3595654139,
+      "stop_to_dispatch": 3596286226,
+      "stop_to_user_effect": 3600228431,
+      "stop_to_retire": 3643712428,
+      "pending_to_retire": 3683105456
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "copied": 19136512,
+    "fragments": 108,
+    "regions": [
+      {
+        "op": [
+          5,
+          288230376151711745
+        ],
+        "bytes": 2359296,
+        "parts": 14,
+        "sha256": "5d2c28e1c0ea2843a3b8943a71f3c5584992db1797761bf5655509b4df173f02"
+      },
+      {
+        "op": [
+          5,
+          288230376151711746
+        ],
+        "bytes": 16777216,
+        "parts": 94,
+        "sha256": "c34c1f0b3256fd659237e2999909e31ec5fe974a38861006b8b30e88b77c6478"
+      }
+    ],
+    "exits": 1,
+    "reads": 1,
+    "arch": "loongarch64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 0,
+    "image": "3b9eeeb1c815f026",
+    "boots": [
+      5,
+      7,
+      6
+    ],
+    "app": "2dce6df7eb627eb747122ef673d48887",
+    "operations": {
+      "mapping": "5:288230376151711745",
+      "thread": "5:288230376151711744"
+    },
+    "freeze_to_retire_ns": 3637853530,
+    "context_bytes": 808,
+    "extension_bytes": 272,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "b861aba559d37caae4ae93ea087607b281958ad5600c07512ec97dca53398b4a",
+    "qemu": "QEMU emulator version 11.2.0",
+    "adapter_cq": {
+      "1": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      },
+      "2": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      },
+      "3": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      }
+    },
+    "fragment_bytes": 19144720,
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "private": true,
+    "fs_handles": 100000,
+    "lookup_ns": 353590,
+    "number": 429492434632746,
+    "tables": [
+      {
+        "digest": "e3b11b028909545167b609287187fd9fa1a6508ae13602eb95ed6dce68255859",
+        "install_ns": 158747390,
+        "cut_ns": 103620,
+        "initial_bind_ns": {
+          "1": 32104980,
+          "3": 3707540,
+          "4": 3134310,
+          "2": 2860420
+        }
+      },
+      {
+        "digest": "e3b11b028909545167b609287187fd9fa1a6508ae13602eb95ed6dce68255859",
+        "install_ns": 230563740,
+        "cut_ns": 100750,
+        "initial_bind_ns": {
+          "3": 3783170,
+          "4": 2156450
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 19145800,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 409884232,
+      "ipc_receipt": 6978918,
+      "output": 18718355,
+      "after_drain_to_stop": 19292105,
+      "pending_to_stop": 38010460,
+      "stop_to_stage": 3348753508,
+      "stop_to_release": 3626458144,
+      "stop_to_dispatch": 3626998610,
+      "stop_to_user_effect": 3629455256,
+      "stop_to_retire": 3666409958,
+      "pending_to_retire": 3704420418
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "copied": 19136512,
+    "fragments": 108,
+    "regions": [
+      {
+        "op": [
+          6,
+          288230376151711745
+        ],
+        "bytes": 2359296,
+        "parts": 14,
+        "sha256": "4c8448f53ace4cf7fc80e67dd299c3b7d75f87834be4075c70d24d187baef437"
+      },
+      {
+        "op": [
+          6,
+          288230376151711746
+        ],
+        "bytes": 16777216,
+        "parts": 94,
+        "sha256": "a9511dfc03a20e59e59aea142ea01c7c24ddd8f8cb8939e5a59849ce375283bd"
+      }
+    ],
+    "exits": 1,
+    "reads": 1,
+    "arch": "loongarch64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 1,
+    "image": "3b9eeeb1c815f026",
+    "boots": [
+      6,
+      7,
+      5
+    ],
+    "app": "7f1eddde7168c7db0b1f16a911824e6f",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 4243271210,
+    "context_bytes": 808,
+    "extension_bytes": 272,
+    "cq": {
+      "send": 755,
+      "recv": 756,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "5b75a248c1c6ca88c12d8e79b1c5f20be187f8c7b74d873409529d0f673610ed",
+    "qemu": "QEMU emulator version 11.2.0",
+    "adapter_cq": {
+      "1": {
+        "send": 813,
+        "recv": 813,
+        "write": 111,
+        "read": 2
+      },
+      "2": {
+        "send": 755,
+        "recv": 756,
+        "write": 3,
+        "read": 2
+      },
+      "3": {
+        "send": 394,
+        "recv": 394,
+        "write": 2,
+        "read": 2
+      }
+    },
+    "fragment_bytes": 19144720,
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "private": true,
+    "fs_handles": 1,
+    "lookup_ns": 374030,
+    "number": 42,
+    "tables": [
+      {
+        "digest": "3fe257e2d2e1b21c187f6aae6bf4257e6cef5a74e9e4088a75dac5a12b101c5c",
+        "install_ns": 5247440,
+        "cut_ns": 106220,
+        "initial_bind_ns": {
+          "1": 24192160,
+          "3": 13629840,
+          "4": 5183710,
+          "2": 2861010
+        }
+      },
+      {
+        "digest": "3fe257e2d2e1b21c187f6aae6bf4257e6cef5a74e9e4088a75dac5a12b101c5c",
+        "install_ns": 4886510,
+        "cut_ns": 94680,
+        "initial_bind_ns": {
+          "3": 6269120,
+          "4": 4307190
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 19145800,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 681113174,
+      "ipc_receipt": 7046842,
+      "output": 23890899,
+      "after_drain_to_stop": 18801912,
+      "pending_to_stop": 42692811,
+      "stop_to_stage": 4003034900,
+      "stop_to_release": 4235304846,
+      "stop_to_dispatch": 4235834397,
+      "stop_to_user_effect": 4238260844,
+      "stop_to_retire": 4272717667,
+      "pending_to_retire": 4315410478
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "copied": 19136512,
+    "fragments": 108,
+    "regions": [
+      {
+        "op": [
+          6,
+          288230376151711745
+        ],
+        "bytes": 2359296,
+        "parts": 14,
+        "sha256": "9f92f97ad65fadda2d343ea0a39c6cd9ef800a9d21e08284d7df493a8f898e49"
+      },
+      {
+        "op": [
+          6,
+          288230376151711746
+        ],
+        "bytes": 16777216,
+        "parts": 94,
+        "sha256": "3923f6154559b0db6a16a20b6bb8d1ec47ff2958627a54953ab412968a301915"
+      }
+    ],
+    "exits": 1,
+    "reads": 1,
+    "arch": "loongarch64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 1,
+    "image": "3b9eeeb1c815f026",
+    "boots": [
+      6,
+      7,
+      5
+    ],
+    "app": "9c2740180906b3025da163f65aa75a35",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 4478692240,
+    "context_bytes": 808,
+    "extension_bytes": 272,
+    "cq": {
+      "send": 990,
+      "recv": 990,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "34af0b9e3ba6a13091d0f0ec79a4aafd8e7358e0a2b00f280c11bbde918030d3",
+    "qemu": "QEMU emulator version 11.2.0",
+    "adapter_cq": {
+      "1": {
+        "send": 659,
+        "recv": 659,
+        "write": 111,
+        "read": 2
+      },
+      "2": {
+        "send": 990,
+        "recv": 990,
+        "write": 3,
+        "read": 2
+      },
+      "3": {
+        "send": 394,
+        "recv": 394,
+        "write": 2,
+        "read": 2
+      }
+    },
+    "fragment_bytes": 19144720,
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "private": true,
+    "fs_handles": 100000,
+    "lookup_ns": 359020,
+    "number": 429492434632746,
+    "tables": [
+      {
+        "digest": "a63d64656c0cd125439888ea79c58007230c5d7b39d2734962738842021a170d",
+        "install_ns": 163009910,
+        "cut_ns": 95730,
+        "initial_bind_ns": {
+          "1": 7498740,
+          "3": 3193840,
+          "4": 2861750,
+          "2": 2991950
+        }
+      },
+      {
+        "digest": "a63d64656c0cd125439888ea79c58007230c5d7b39d2734962738842021a170d",
+        "install_ns": 154069390,
+        "cut_ns": 97600,
+        "initial_bind_ns": {
+          "3": 4191920,
+          "4": 3090130
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 19145800,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 532495610,
+      "ipc_receipt": 7383368,
+      "output": 24961588,
+      "after_drain_to_stop": 20205421,
+      "pending_to_stop": 45167009,
+      "stop_to_stage": 4224499876,
+      "stop_to_release": 4467916301,
+      "stop_to_dispatch": 4468570066,
+      "stop_to_user_effect": 4471106874,
+      "stop_to_retire": 4508529352,
+      "pending_to_retire": 4553696361
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "loongarch64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 0,
+    "image": "3b9eeeb1c815f026",
+    "boots": [
+      5,
+      6,
+      7
+    ],
+    "app": "606aeca6bf5dc697aa75fe16cb5f775f",
+    "operations": {
+      "mapping": "5:288230376151711745",
+      "thread": "5:288230376151711744"
+    },
+    "freeze_to_retire_ns": 895620650,
+    "context_bytes": 808,
+    "extension_bytes": 272,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "c0b714d79d992171b2de318f0813ad07cf185a25e632732cbe00372488898970",
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "qemu": "QEMU emulator version 11.2.0",
+    "private": false,
+    "fs_handles": 1,
+    "lookup_ns": 342810,
+    "number": 42,
+    "tables": [
+      {
+        "digest": "50b2cbc36d3edf8c944cbdddf6945b85fd83cb4440a34298b99813ebb73d64ee",
+        "install_ns": 5336670,
+        "cut_ns": 95150,
+        "initial_bind_ns": {
+          "1": 6605000,
+          "3": 2685160,
+          "4": 2693890,
+          "2": 1931050
+        }
+      },
+      {
+        "digest": "50b2cbc36d3edf8c944cbdddf6945b85fd83cb4440a34298b99813ebb73d64ee",
+        "install_ns": 5172760,
+        "cut_ns": 93990,
+        "initial_bind_ns": {
+          "3": 3466070,
+          "4": 1869710
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 16,
+        "command_bytes": 2336,
+        "records": 1080,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 7,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 297942285,
+      "ipc_receipt": 6448657,
+      "output": 18713441,
+      "after_drain_to_stop": 17096742,
+      "pending_to_stop": 35810183,
+      "stop_to_stage": 651332508,
+      "stop_to_release": 885606441,
+      "stop_to_dispatch": 885887036,
+      "stop_to_user_effect": 888266529,
+      "stop_to_retire": 921270890,
+      "pending_to_retire": 957081073
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "loongarch64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 0,
+    "image": "3b9eeeb1c815f026",
+    "boots": [
+      7,
+      6,
+      5
+    ],
+    "app": "7618ef10cc8e112fef79a60711b14baf",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 911853260,
+    "context_bytes": 808,
+    "extension_bytes": 272,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "32b83017ad9d0eae5ab7cf76961bf3dd5956c4c1d4d6e2e2a9e96f133282a4fa",
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "qemu": "QEMU emulator version 11.2.0",
+    "private": false,
+    "fs_handles": 100000,
+    "lookup_ns": 358310,
+    "number": 429492434632746,
+    "tables": [
+      {
+        "digest": "f67f1bfd062433a5cc79b697fe80715d23ad9c85bb43008ca9f54b8b88dfec50",
+        "install_ns": 171298930,
+        "cut_ns": 101920,
+        "initial_bind_ns": {
+          "1": 170041570,
+          "3": 22305010,
+          "4": 2665920,
+          "2": 1976920
+        }
+      },
+      {
+        "digest": "f67f1bfd062433a5cc79b697fe80715d23ad9c85bb43008ca9f54b8b88dfec50",
+        "install_ns": 158311360,
+        "cut_ns": 97870,
+        "initial_bind_ns": {
+          "3": 3923850,
+          "4": 1740070
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 1080,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 468871709,
+      "ipc_receipt": 6189839,
+      "output": 17800410,
+      "after_drain_to_stop": 20959930,
+      "pending_to_stop": 38760340,
+      "stop_to_stage": 676276712,
+      "stop_to_release": 899291837,
+      "stop_to_dispatch": 899553717,
+      "stop_to_user_effect": 902052562,
+      "stop_to_retire": 936841299,
+      "pending_to_retire": 975601639
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "loongarch64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 1,
+    "image": "3b9eeeb1c815f026",
+    "boots": [
+      7,
+      6,
+      5
+    ],
+    "app": "39a0e10a46a313c826dbedb9a6e8f613",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 968301040,
+    "context_bytes": 808,
+    "extension_bytes": 272,
+    "cq": {
+      "send": 444,
+      "recv": 444,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "b722c05ebdae7ab5d64f52988e15445b0f87b13cd0be4d6383e9e98805579242",
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "qemu": "QEMU emulator version 11.2.0",
+    "private": false,
+    "fs_handles": 1,
+    "lookup_ns": 342850,
+    "number": 42,
+    "tables": [
+      {
+        "digest": "17f542e184a347c1fde808dbbadbd5fa15bb87e14ab15b950e4bc23c47262381",
+        "install_ns": 5545490,
+        "cut_ns": 99340,
+        "initial_bind_ns": {
+          "1": 36965900,
+          "3": 10980060,
+          "4": 87383600,
+          "2": 4145890
+        }
+      },
+      {
+        "digest": "17f542e184a347c1fde808dbbadbd5fa15bb87e14ab15b950e4bc23c47262381",
+        "install_ns": 22008440,
+        "cut_ns": 97650,
+        "initial_bind_ns": {
+          "3": 5714320,
+          "4": 3261940
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 14,
+        "command_bytes": 2056,
+        "records": 1080,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 5,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 677630608,
+      "ipc_receipt": 7833222,
+      "output": 26610865,
+      "after_drain_to_stop": 20987052,
+      "pending_to_stop": 47597917,
+      "stop_to_stage": 698713475,
+      "stop_to_release": 964993056,
+      "stop_to_dispatch": 965244851,
+      "stop_to_user_effect": 967745575,
+      "stop_to_retire": 1001681313,
+      "pending_to_retire": 1049279230
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "loongarch64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 1,
+    "image": "3b9eeeb1c815f026",
+    "boots": [
+      6,
+      5,
+      7
+    ],
+    "app": "6528f902ce3e97315c1756fb3156c799",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 827563160,
+    "context_bytes": 808,
+    "extension_bytes": 272,
+    "cq": {
+      "send": 399,
+      "recv": 399,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "21e65f82cf6b3687cd8c4c2dd760e4417c01ae6736b468c9d66a91f3814e15fb",
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "qemu": "QEMU emulator version 11.2.0",
+    "private": false,
+    "fs_handles": 100000,
+    "lookup_ns": 359810,
+    "number": 429492434632746,
+    "tables": [
+      {
+        "digest": "577184e1eb90d76fae8771cd3ff1f85d0be0f8c9bcad0579e099108d1bb463fa",
+        "install_ns": 164720420,
+        "cut_ns": 96050,
+        "initial_bind_ns": {
+          "1": 158734310,
+          "3": 113752910,
+          "4": 6154900,
+          "2": 2820900
+        }
+      },
+      {
+        "digest": "577184e1eb90d76fae8771cd3ff1f85d0be0f8c9bcad0579e099108d1bb463fa",
+        "install_ns": 143971780,
+        "cut_ns": 94510,
+        "initial_bind_ns": {
+          "3": 5267840,
+          "4": 3375040
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 1080,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 735975406,
+      "ipc_receipt": 7976052,
+      "output": 28157420,
+      "after_drain_to_stop": 19890343,
+      "pending_to_stop": 48047763,
+      "stop_to_stage": 551507405,
+      "stop_to_release": 821224881,
+      "stop_to_dispatch": 821477987,
+      "stop_to_user_effect": 823822175,
+      "stop_to_retire": 857342080,
+      "pending_to_retire": 905389843
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "copied": 19136512,
+    "fragments": 108,
+    "regions": [
+      {
+        "op": [
+          6,
+          288230376151711745
+        ],
+        "bytes": 2359296,
+        "parts": 14,
+        "sha256": "22f301346190b164293f60d3b73c6b4a18854f162130784342387374541a6009"
+      },
+      {
+        "op": [
+          6,
+          288230376151711746
+        ],
+        "bytes": 16777216,
+        "parts": 94,
+        "sha256": "a35ddbb06e9b04c6f407d48aeda4a1c31abdfed51b78ee9e8da19fc463901f54"
+      }
+    ],
+    "exits": 1,
+    "reads": 1,
+    "arch": "riscv64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 0,
+    "image": "4d9ac42142f7abbe",
+    "boots": [
+      6,
+      5,
+      7
+    ],
+    "app": "a970fa30b33e9c237345de53da8fbc26",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 4365423900,
+    "context_bytes": 800,
+    "extension_bytes": 264,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "160cd3c4be4a84047c80039c2cfc66e8785156cfab8dd9f06a34ff179fdc6fe1",
+    "qemu": "QEMU emulator version 11.2.0",
+    "adapter_cq": {
+      "1": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      },
+      "2": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      },
+      "3": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      }
+    },
+    "fragment_bytes": 19144720,
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "private": true,
+    "fs_handles": 1,
+    "lookup_ns": 375300,
+    "number": 42,
+    "tables": [
+      {
+        "digest": "631896895a9a109ee0e947082723494cdac785bab35efae1974fa43c698fb1c1",
+        "install_ns": 7849100,
+        "cut_ns": 212700,
+        "initial_bind_ns": {
+          "1": 7355700,
+          "3": 3402700,
+          "4": 2021000,
+          "2": 2809600
+        }
+      },
+      {
+        "digest": "631896895a9a109ee0e947082723494cdac785bab35efae1974fa43c698fb1c1",
+        "install_ns": 6876200,
+        "cut_ns": 199700,
+        "initial_bind_ns": {
+          "3": 3777900,
+          "4": 3726200
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 19145792,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 321374624,
+      "ipc_receipt": 6750605,
+      "output": 24236271,
+      "after_drain_to_stop": 18927978,
+      "pending_to_stop": 43164249,
+      "stop_to_stage": 4148667816,
+      "stop_to_release": 4362712146,
+      "stop_to_dispatch": 4362999080,
+      "stop_to_user_effect": 4366446734,
+      "stop_to_retire": 4400916923,
+      "pending_to_retire": 4444081172
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "copied": 19136512,
+    "fragments": 108,
+    "regions": [
+      {
+        "op": [
+          6,
+          288230376151711745
+        ],
+        "bytes": 2359296,
+        "parts": 14,
+        "sha256": "7485aa14d0d16cce4ba1537d24119007a0a0ea008b949010ef5edb10a7e1cdb9"
+      },
+      {
+        "op": [
+          6,
+          288230376151711746
+        ],
+        "bytes": 16777216,
+        "parts": 94,
+        "sha256": "fd6a478512949a37d657e47bd3457d653af90d7127e99307f7148e9d010fb2fe"
+      }
+    ],
+    "exits": 1,
+    "reads": 1,
+    "arch": "riscv64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 0,
+    "image": "4d9ac42142f7abbe",
+    "boots": [
+      6,
+      5,
+      7
+    ],
+    "app": "8741da8487ff751ee31ed1d442a5b410",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 4831125200,
+    "context_bytes": 800,
+    "extension_bytes": 264,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "d84ba5f34598752ddd98310aa96877515eefa7ebb5a6b8955a7e4963c1e00fb5",
+    "qemu": "QEMU emulator version 11.2.0",
+    "adapter_cq": {
+      "1": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      },
+      "2": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      },
+      "3": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      }
+    },
+    "fragment_bytes": 19144720,
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "private": true,
+    "fs_handles": 100000,
+    "lookup_ns": 341900,
+    "number": 429492434632746,
+    "tables": [
+      {
+        "digest": "577184e1eb90d76fae8771cd3ff1f85d0be0f8c9bcad0579e099108d1bb463fa",
+        "install_ns": 234712900,
+        "cut_ns": 211200,
+        "initial_bind_ns": {
+          "1": 245277300,
+          "3": 6310300,
+          "4": 3942200,
+          "2": 2154800
+        }
+      },
+      {
+        "digest": "577184e1eb90d76fae8771cd3ff1f85d0be0f8c9bcad0579e099108d1bb463fa",
+        "install_ns": 234879500,
+        "cut_ns": 210000,
+        "initial_bind_ns": {
+          "3": 4356700,
+          "4": 3571200
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 19145792,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 1553926291,
+      "ipc_receipt": 6674994,
+      "output": 20712149,
+      "after_drain_to_stop": 16817456,
+      "pending_to_stop": 37529605,
+      "stop_to_stage": 4256096690,
+      "stop_to_release": 4773176585,
+      "stop_to_dispatch": 4773467141,
+      "stop_to_user_effect": 4776152019,
+      "stop_to_retire": 4874951767,
+      "pending_to_retire": 4912481372
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "copied": 19136512,
+    "fragments": 108,
+    "regions": [
+      {
+        "op": [
+          7,
+          288230376151711745
+        ],
+        "bytes": 2359296,
+        "parts": 14,
+        "sha256": "42d1d38b71af4aaa5cb57cdc3fe818e8d85770a7a1e9ff7ffa1a617c0b5ef340"
+      },
+      {
+        "op": [
+          7,
+          288230376151711746
+        ],
+        "bytes": 16777216,
+        "parts": 94,
+        "sha256": "e97bcacab2beb7846a62117e9ab431e364a85253585ff86b18779a9fa7270928"
+      }
+    ],
+    "exits": 1,
+    "reads": 1,
+    "arch": "riscv64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 1,
+    "image": "4d9ac42142f7abbe",
+    "boots": [
+      7,
+      6,
+      5
+    ],
+    "app": "7050424aee48ff5393ff34169caea511",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 5152566700,
+    "context_bytes": 800,
+    "extension_bytes": 264,
+    "cq": {
+      "send": 837,
+      "recv": 837,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "170e4f846cb8b409a0f19b03919a2b02d736c342b5067bab885e284ed77d91b7",
+    "qemu": "QEMU emulator version 11.2.0",
+    "adapter_cq": {
+      "1": {
+        "send": 674,
+        "recv": 674,
+        "write": 111,
+        "read": 2
+      },
+      "2": {
+        "send": 837,
+        "recv": 837,
+        "write": 3,
+        "read": 2
+      },
+      "3": {
+        "send": 655,
+        "recv": 655,
+        "write": 2,
+        "read": 2
+      }
+    },
+    "fragment_bytes": 19144720,
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "private": true,
+    "fs_handles": 1,
+    "lookup_ns": 346800,
+    "number": 42,
+    "tables": [
+      {
+        "digest": "17f542e184a347c1fde808dbbadbd5fa15bb87e14ab15b950e4bc23c47262381",
+        "install_ns": 6959500,
+        "cut_ns": 208000,
+        "initial_bind_ns": {
+          "1": 22234100,
+          "3": 4826200,
+          "4": 3368100,
+          "2": 4438700
+        }
+      },
+      {
+        "digest": "17f542e184a347c1fde808dbbadbd5fa15bb87e14ab15b950e4bc23c47262381",
+        "install_ns": 6806100,
+        "cut_ns": 204900,
+        "initial_bind_ns": {
+          "3": 6419000,
+          "4": 3404400
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 19145792,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 787144376,
+      "ipc_receipt": 8435036,
+      "output": 31861045,
+      "after_drain_to_stop": 20639111,
+      "pending_to_stop": 52500156,
+      "stop_to_stage": 4812301680,
+      "stop_to_release": 5148360504,
+      "stop_to_dispatch": 5148641504,
+      "stop_to_user_effect": 5151345361,
+      "stop_to_retire": 5186356712,
+      "pending_to_retire": 5238856868
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "copied": 19136512,
+    "fragments": 108,
+    "regions": [
+      {
+        "op": [
+          5,
+          288230376151711745
+        ],
+        "bytes": 2359296,
+        "parts": 14,
+        "sha256": "5114b9c456ed392c6248446fc0b4e197bdd1f76c56da0ebacf1ef6c0b931c59d"
+      },
+      {
+        "op": [
+          5,
+          288230376151711746
+        ],
+        "bytes": 16777216,
+        "parts": 94,
+        "sha256": "96021792eabf0d05d03ede83cca8719e950441074abf19d3a20421f972699f05"
+      }
+    ],
+    "exits": 1,
+    "reads": 1,
+    "arch": "riscv64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 1,
+    "image": "4d9ac42142f7abbe",
+    "boots": [
+      5,
+      6,
+      7
+    ],
+    "app": "9e1fa9ae329d000bc6ccba08869cd319",
+    "operations": {
+      "mapping": "5:288230376151711745",
+      "thread": "5:288230376151711744"
+    },
+    "freeze_to_retire_ns": 4742772600,
+    "context_bytes": 800,
+    "extension_bytes": 264,
+    "cq": {
+      "send": 973,
+      "recv": 973,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "500a5dbef5c270245c984a98c9bd5ccf642414d81b685b70b2435d447f6391f3",
+    "qemu": "QEMU emulator version 11.2.0",
+    "adapter_cq": {
+      "1": {
+        "send": 649,
+        "recv": 649,
+        "write": 111,
+        "read": 2
+      },
+      "2": {
+        "send": 973,
+        "recv": 973,
+        "write": 3,
+        "read": 2
+      },
+      "3": {
+        "send": 386,
+        "recv": 386,
+        "write": 2,
+        "read": 2
+      }
+    },
+    "fragment_bytes": 19144720,
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "private": true,
+    "fs_handles": 100000,
+    "lookup_ns": 373700,
+    "number": 429492434632746,
+    "tables": [
+      {
+        "digest": "9b18faa3b933c0c4efc95e6e8cd5c8612df6c0e3b674439c9e22ef160eb86334",
+        "install_ns": 200356200,
+        "cut_ns": 240100,
+        "initial_bind_ns": {
+          "1": 8790600,
+          "3": 7708200,
+          "4": 5818500,
+          "2": 2864900
+        }
+      },
+      {
+        "digest": "9b18faa3b933c0c4efc95e6e8cd5c8612df6c0e3b674439c9e22ef160eb86334",
+        "install_ns": 195632000,
+        "cut_ns": 368100,
+        "initial_bind_ns": {
+          "3": 4686100,
+          "4": 4621600
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 19145792,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 588102819,
+      "ipc_receipt": 7619668,
+      "output": 29118814,
+      "after_drain_to_stop": 21135252,
+      "pending_to_stop": 50254066,
+      "stop_to_stage": 4494307124,
+      "stop_to_release": 4743623059,
+      "stop_to_dispatch": 4743897913,
+      "stop_to_user_effect": 4746883609,
+      "stop_to_retire": 4780055012,
+      "pending_to_retire": 4830309078
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "riscv64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 0,
+    "image": "4d9ac42142f7abbe",
+    "boots": [
+      7,
+      5,
+      6
+    ],
+    "app": "3e844d968a84f9c78efc2b1873bb7257",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 877697800,
+    "context_bytes": 800,
+    "extension_bytes": 264,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "f7c9945856dab05d392910e0d63ba9dc694d01dde71ac9e3d35f929f408da826",
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "qemu": "QEMU emulator version 11.2.0",
+    "private": false,
+    "fs_handles": 1,
+    "lookup_ns": 358600,
+    "number": 42,
+    "tables": [
+      {
+        "digest": "27e92594742cd04c3301c7d27d8b4c32dbec1375255a181633fbd30743c0506a",
+        "install_ns": 13596700,
+        "cut_ns": 208000,
+        "initial_bind_ns": {
+          "1": 17200700,
+          "3": 4499200,
+          "4": 3010200,
+          "2": 3056000
+        }
+      },
+      {
+        "digest": "27e92594742cd04c3301c7d27d8b4c32dbec1375255a181633fbd30743c0506a",
+        "install_ns": 5382500,
+        "cut_ns": 209300,
+        "initial_bind_ns": {
+          "3": 4063400,
+          "4": 2564300
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 1072,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 505244076,
+      "ipc_receipt": 6587957,
+      "output": 20737173,
+      "after_drain_to_stop": 17943138,
+      "pending_to_stop": 38680311,
+      "stop_to_stage": 416673522,
+      "stop_to_release": 899289423,
+      "stop_to_dispatch": 899577296,
+      "stop_to_user_effect": 902345358,
+      "stop_to_retire": 943971509,
+      "pending_to_retire": 982651820
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "riscv64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 0,
+    "image": "4d9ac42142f7abbe",
+    "boots": [
+      7,
+      5,
+      6
+    ],
+    "app": "11355fb8b7755a2f2dd4f76e11c5ae2c",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 713792000,
+    "context_bytes": 800,
+    "extension_bytes": 264,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "83b7b9b640b51010c987d1c91a4f3eeb36dded30102e25e7798c66bf09e2c944",
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "qemu": "QEMU emulator version 11.2.0",
+    "private": false,
+    "fs_handles": 100000,
+    "lookup_ns": 373200,
+    "number": 429492434632746,
+    "tables": [
+      {
+        "digest": "40f2ac77e7bf4d05f91f46340d00887daae52ef664fdcb95afb27281fcfb7dac",
+        "install_ns": 221975000,
+        "cut_ns": 210600,
+        "initial_bind_ns": {
+          "1": 27557300,
+          "3": 4533700,
+          "4": 3796200,
+          "2": 1975300
+        }
+      },
+      {
+        "digest": "40f2ac77e7bf4d05f91f46340d00887daae52ef664fdcb95afb27281fcfb7dac",
+        "install_ns": 201811200,
+        "cut_ns": 209100,
+        "initial_bind_ns": {
+          "3": 3978100,
+          "4": 2212700
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 1072,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 508025797,
+      "ipc_receipt": 7232300,
+      "output": 21764239,
+      "after_drain_to_stop": 18165814,
+      "pending_to_stop": 39930053,
+      "stop_to_stage": 424218745,
+      "stop_to_release": 708358880,
+      "stop_to_dispatch": 708647441,
+      "stop_to_user_effect": 711877200,
+      "stop_to_retire": 745294822,
+      "pending_to_retire": 785224875
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "riscv64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 1,
+    "image": "4d9ac42142f7abbe",
+    "boots": [
+      7,
+      5,
+      6
+    ],
+    "app": "e78929bb942cacf360504226d0910b34",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 722051300,
+    "context_bytes": 800,
+    "extension_bytes": 264,
+    "cq": {
+      "send": 381,
+      "recv": 381,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "4d65aaf9c49827a4e94e04ed9db74dc9d08dd26b29883e3bc8d347ace4c2ee0e",
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "qemu": "QEMU emulator version 11.2.0",
+    "private": false,
+    "fs_handles": 1,
+    "lookup_ns": 325200,
+    "number": 42,
+    "tables": [
+      {
+        "digest": "27e92594742cd04c3301c7d27d8b4c32dbec1375255a181633fbd30743c0506a",
+        "install_ns": 6259900,
+        "cut_ns": 202700,
+        "initial_bind_ns": {
+          "1": 17000100,
+          "3": 5298100,
+          "4": 3909500,
+          "2": 3724100
+        }
+      },
+      {
+        "digest": "27e92594742cd04c3301c7d27d8b4c32dbec1375255a181633fbd30743c0506a",
+        "install_ns": 5204100,
+        "cut_ns": 191600,
+        "initial_bind_ns": {
+          "3": 5121500,
+          "4": 3033500
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 1072,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 542226716,
+      "ipc_receipt": 7938652,
+      "output": 24321113,
+      "after_drain_to_stop": 19076774,
+      "pending_to_stop": 43397887,
+      "stop_to_stage": 450249764,
+      "stop_to_release": 712899340,
+      "stop_to_dispatch": 713187572,
+      "stop_to_user_effect": 716154170,
+      "stop_to_retire": 753776961,
+      "pending_to_retire": 797174848
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "riscv64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 1,
+    "image": "4d9ac42142f7abbe",
+    "boots": [
+      7,
+      6,
+      5
+    ],
+    "app": "f5c33914a30a131e2be9917df08b5903",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 771320400,
+    "context_bytes": 800,
+    "extension_bytes": 264,
+    "cq": {
+      "send": 339,
+      "recv": 339,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "fb317f891d026ea75cf01adcbea1d0406adc7422a4e87f8cd4ea612256b773df",
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "qemu": "QEMU emulator version 11.2.0",
+    "private": false,
+    "fs_handles": 100000,
+    "lookup_ns": 369500,
+    "number": 429492434632746,
+    "tables": [
+      {
+        "digest": "f67f1bfd062433a5cc79b697fe80715d23ad9c85bb43008ca9f54b8b88dfec50",
+        "install_ns": 200495000,
+        "cut_ns": 204600,
+        "initial_bind_ns": {
+          "1": 302876200,
+          "3": 3431800,
+          "4": 4810300,
+          "2": 3541100
+        }
+      },
+      {
+        "digest": "f67f1bfd062433a5cc79b697fe80715d23ad9c85bb43008ca9f54b8b88dfec50",
+        "install_ns": 251168500,
+        "cut_ns": 253000,
+        "initial_bind_ns": {
+          "3": 5142100,
+          "4": 3330900
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 1072,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 768708936,
+      "ipc_receipt": 16933962,
+      "output": 36534234,
+      "after_drain_to_stop": 19907845,
+      "pending_to_stop": 56442079,
+      "stop_to_stage": 449989262,
+      "stop_to_release": 762963126,
+      "stop_to_dispatch": 763258159,
+      "stop_to_user_effect": 765730134,
+      "stop_to_retire": 805128361,
+      "pending_to_retire": 861570440
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "copied": 19136512,
+    "fragments": 108,
+    "regions": [
+      {
+        "op": [
+          5,
+          288230376151711745
+        ],
+        "bytes": 2359296,
+        "parts": 14,
+        "sha256": "0afc759bd5d3167dd2c6acbf94fcc3fb43eb1f8e806da2952bcb24b78b560c00"
+      },
+      {
+        "op": [
+          5,
+          288230376151711746
+        ],
+        "bytes": 16777216,
+        "parts": 94,
+        "sha256": "03407dbd5a992cd5cad83d2d877a0379c30be4eb5cd8009165e8b607a36b5ef2"
+      }
+    ],
+    "exits": 1,
+    "reads": 1,
+    "arch": "x86_64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 0,
+    "image": "3e87d2bda8f49f20",
+    "boots": [
+      5,
+      7,
+      6
+    ],
+    "app": "4cf403839b28ffb55a7c726c17f847ec",
+    "operations": {
+      "mapping": "5:288230376151711745",
+      "thread": "5:288230376151711744"
+    },
+    "freeze_to_retire_ns": 6215927557,
+    "context_bytes": 1368,
+    "extension_bytes": 832,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "f5889f63f91b7dc3fb7cd7bef3374c8c7d687d1ad112f406bc797bcc89f5154b",
+    "qemu": "QEMU emulator version 11.2.0",
+    "adapter_cq": {
+      "1": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      },
+      "2": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      },
+      "3": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      }
+    },
+    "fragment_bytes": 19144720,
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "private": true,
+    "fs_handles": 1,
+    "lookup_ns": 425271,
+    "number": 42,
+    "tables": [
+      {
+        "digest": "432ae705f7e58cab2ac3aea7b21f58d396d458b4b6755ce3dbb91aea36dbd8d9",
+        "install_ns": 6612869,
+        "cut_ns": 170265,
+        "initial_bind_ns": {
+          "1": 20489065,
+          "3": 4292902,
+          "4": 4180505,
+          "2": 3339060
+        }
+      },
+      {
+        "digest": "432ae705f7e58cab2ac3aea7b21f58d396d458b4b6755ce3dbb91aea36dbd8d9",
+        "install_ns": 5594220,
+        "cut_ns": 168496,
+        "initial_bind_ns": {
+          "3": 6377277,
+          "4": 6072253
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 19146360,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 894953559,
+      "ipc_receipt": 17722825,
+      "output": 37564334,
+      "after_drain_to_stop": 24618215,
+      "pending_to_stop": 62182549,
+      "stop_to_stage": 5943714026,
+      "stop_to_release": 6253500750,
+      "stop_to_dispatch": 6253802727,
+      "stop_to_user_effect": 6256183608,
+      "stop_to_retire": 6295835040,
+      "pending_to_retire": 6358017589
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "copied": 19136512,
+    "fragments": 108,
+    "regions": [
+      {
+        "op": [
+          5,
+          288230376151711745
+        ],
+        "bytes": 2359296,
+        "parts": 14,
+        "sha256": "b189f2ccc853045f549db71057e427d7639c1f2ed67300c4b5bf4c756902683f"
+      },
+      {
+        "op": [
+          5,
+          288230376151711746
+        ],
+        "bytes": 16777216,
+        "parts": 94,
+        "sha256": "ab3947b50879b0e8a180bd5e571acd74a695e77d596282c8c8bcdde1132a4f21"
+      }
+    ],
+    "exits": 1,
+    "reads": 1,
+    "arch": "x86_64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 0,
+    "image": "3e87d2bda8f49f20",
+    "boots": [
+      5,
+      6,
+      7
+    ],
+    "app": "7299a1b70fb982e02b5236125e1deba0",
+    "operations": {
+      "mapping": "5:288230376151711745",
+      "thread": "5:288230376151711744"
+    },
+    "freeze_to_retire_ns": 6055261666,
+    "context_bytes": 1368,
+    "extension_bytes": 832,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "5f83a1be361a491d14ce285f1239aa0894a15c18afe305ba8c599a2bddef7098",
+    "qemu": "QEMU emulator version 11.2.0",
+    "adapter_cq": {
+      "1": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      },
+      "2": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      },
+      "3": {
+        "send": 0,
+        "recv": 0,
+        "write": 0,
+        "read": 0
+      }
+    },
+    "fragment_bytes": 19144720,
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "private": true,
+    "fs_handles": 100000,
+    "lookup_ns": 449133,
+    "number": 429492434632746,
+    "tables": [
+      {
+        "digest": "9b18faa3b933c0c4efc95e6e8cd5c8612df6c0e3b674439c9e22ef160eb86334",
+        "install_ns": 145613967,
+        "cut_ns": 173279,
+        "initial_bind_ns": {
+          "1": 250029584,
+          "3": 6642348,
+          "4": 6165832,
+          "2": 3471411
+        }
+      },
+      {
+        "digest": "9b18faa3b933c0c4efc95e6e8cd5c8612df6c0e3b674439c9e22ef160eb86334",
+        "install_ns": 163171232,
+        "cut_ns": 165928,
+        "initial_bind_ns": {
+          "3": 7533120,
+          "4": 4635514
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 19146360,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 943232086,
+      "ipc_receipt": 9476703,
+      "output": 27780062,
+      "after_drain_to_stop": 24491110,
+      "pending_to_stop": 52271172,
+      "stop_to_stage": 5796509882,
+      "stop_to_release": 6135326838,
+      "stop_to_dispatch": 6135632904,
+      "stop_to_user_effect": 6137997030,
+      "stop_to_retire": 6180519207,
+      "pending_to_retire": 6232790379
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "copied": 19136512,
+    "fragments": 108,
+    "regions": [
+      {
+        "op": [
+          7,
+          288230376151711745
+        ],
+        "bytes": 2359296,
+        "parts": 14,
+        "sha256": "51464e34b929100d6d4363337ef2e1acc55f984993d802e7e5805866812344ce"
+      },
+      {
+        "op": [
+          7,
+          288230376151711746
+        ],
+        "bytes": 16777216,
+        "parts": 94,
+        "sha256": "8e25f92de50fa4c711a574a364af4efb0f1497a1ddd91fabf06e42484c431ea7"
+      }
+    ],
+    "exits": 1,
+    "reads": 1,
+    "arch": "x86_64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 1,
+    "image": "3e87d2bda8f49f20",
+    "boots": [
+      7,
+      6,
+      5
+    ],
+    "app": "be44ba5b31a023c31537348cafd435ce",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 6199639028,
+    "context_bytes": 1368,
+    "extension_bytes": 832,
+    "cq": {
+      "send": 874,
+      "recv": 874,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "5ea52a7ab27835bebe28dc1a73eeb4f41c17477bc34c6b436aa9e975c1e49b47",
+    "qemu": "QEMU emulator version 11.2.0",
+    "adapter_cq": {
+      "1": {
+        "send": 717,
+        "recv": 717,
+        "write": 111,
+        "read": 2
+      },
+      "2": {
+        "send": 874,
+        "recv": 874,
+        "write": 3,
+        "read": 2
+      },
+      "3": {
+        "send": 751,
+        "recv": 751,
+        "write": 2,
+        "read": 2
+      }
+    },
+    "fragment_bytes": 19144720,
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "private": true,
+    "fs_handles": 1,
+    "lookup_ns": 427114,
+    "number": 42,
+    "tables": [
+      {
+        "digest": "17f542e184a347c1fde808dbbadbd5fa15bb87e14ab15b950e4bc23c47262381",
+        "install_ns": 6549622,
+        "cut_ns": 174633,
+        "initial_bind_ns": {
+          "1": 21097289,
+          "3": 6818904,
+          "4": 14639664,
+          "2": 4188055
+        }
+      },
+      {
+        "digest": "17f542e184a347c1fde808dbbadbd5fa15bb87e14ab15b950e4bc23c47262381",
+        "install_ns": 5356381,
+        "cut_ns": 166194,
+        "initial_bind_ns": {
+          "3": 8649142,
+          "4": 7697188
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 19146360,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 1244416500,
+      "ipc_receipt": 11500879,
+      "output": 47936966,
+      "after_drain_to_stop": 37040330,
+      "pending_to_stop": 84977296,
+      "stop_to_stage": 5875198088,
+      "stop_to_release": 6228378096,
+      "stop_to_dispatch": 6228678340,
+      "stop_to_user_effect": 6231849493,
+      "stop_to_retire": 6278523468,
+      "pending_to_retire": 6363500764
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "copied": 19136512,
+    "fragments": 108,
+    "regions": [
+      {
+        "op": [
+          7,
+          288230376151711745
+        ],
+        "bytes": 2359296,
+        "parts": 14,
+        "sha256": "2b2d88b4aa9e5627110e63c6e69a18623b21d05cf39da84d05e39e114d70a667"
+      },
+      {
+        "op": [
+          7,
+          288230376151711746
+        ],
+        "bytes": 16777216,
+        "parts": 94,
+        "sha256": "2906f94904e1b3b9d336678412da1b7bc400c65d50a1b546afa23ef228c7bb8e"
+      }
+    ],
+    "exits": 1,
+    "reads": 1,
+    "arch": "x86_64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 1,
+    "image": "3e87d2bda8f49f20",
+    "boots": [
+      7,
+      6,
+      5
+    ],
+    "app": "a9e17230278124b0c2361dabcd2a385b",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 6145941591,
+    "context_bytes": 1368,
+    "extension_bytes": 832,
+    "cq": {
+      "send": 867,
+      "recv": 866,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "f0574dab384fa820d99d248e72733c38b38b445c96f3389bcdba12e73e722c55",
+    "qemu": "QEMU emulator version 11.2.0",
+    "adapter_cq": {
+      "1": {
+        "send": 716,
+        "recv": 716,
+        "write": 111,
+        "read": 2
+      },
+      "2": {
+        "send": 867,
+        "recv": 866,
+        "write": 3,
+        "read": 2
+      },
+      "3": {
+        "send": 746,
+        "recv": 746,
+        "write": 2,
+        "read": 2
+      }
+    },
+    "fragment_bytes": 19144720,
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "private": true,
+    "fs_handles": 100000,
+    "lookup_ns": 604215,
+    "number": 429492434632746,
+    "tables": [
+      {
+        "digest": "f67f1bfd062433a5cc79b697fe80715d23ad9c85bb43008ca9f54b8b88dfec50",
+        "install_ns": 135832533,
+        "cut_ns": 255033,
+        "initial_bind_ns": {
+          "1": 31688803,
+          "3": 8748407,
+          "4": 11944009,
+          "2": 9458636
+        }
+      },
+      {
+        "digest": "f67f1bfd062433a5cc79b697fe80715d23ad9c85bb43008ca9f54b8b88dfec50",
+        "install_ns": 138281722,
+        "cut_ns": 190587,
+        "initial_bind_ns": {
+          "3": 8183410,
+          "4": 7236338
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 19146360,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 913515952,
+      "ipc_receipt": 10648999,
+      "output": 36346361,
+      "after_drain_to_stop": 28423055,
+      "pending_to_stop": 64769416,
+      "stop_to_stage": 5730598663,
+      "stop_to_release": 6169643242,
+      "stop_to_dispatch": 6169992745,
+      "stop_to_user_effect": 6173183774,
+      "stop_to_retire": 6217033570,
+      "pending_to_retire": 6281802986
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "x86_64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 0,
+    "image": "3e87d2bda8f49f20",
+    "boots": [
+      6,
+      5,
+      7
+    ],
+    "app": "553b5c8b1fb13f4451e73203b23bcf1d",
+    "operations": {
+      "mapping": "6:288230376151711745",
+      "thread": "6:288230376151711744"
+    },
+    "freeze_to_retire_ns": 937263687,
+    "context_bytes": 1368,
+    "extension_bytes": 832,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "f032b7bc37e8006bf25738152cc94281f0c3bed81f61a97660c6fd06f1911d37",
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "qemu": "QEMU emulator version 11.2.0",
+    "private": false,
+    "fs_handles": 1,
+    "lookup_ns": 713644,
+    "number": 42,
+    "tables": [
+      {
+        "digest": "631896895a9a109ee0e947082723494cdac785bab35efae1974fa43c698fb1c1",
+        "install_ns": 11153420,
+        "cut_ns": 309470,
+        "initial_bind_ns": {
+          "1": 23459938,
+          "3": 15461519,
+          "4": 8261986,
+          "2": 5678404
+        }
+      },
+      {
+        "digest": "631896895a9a109ee0e947082723494cdac785bab35efae1974fa43c698fb1c1",
+        "install_ns": 5619269,
+        "cut_ns": 171223,
+        "initial_bind_ns": {
+          "3": 10962982,
+          "4": 6511046
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 1640,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 807736737,
+      "ipc_receipt": 13118271,
+      "output": 40949435,
+      "after_drain_to_stop": 133930260,
+      "pending_to_stop": 174879695,
+      "stop_to_stage": 582178413,
+      "stop_to_release": 952025515,
+      "stop_to_dispatch": 952375017,
+      "stop_to_user_effect": 956003673,
+      "stop_to_retire": 1020461895,
+      "pending_to_retire": 1195341590
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 1,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "x86_64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 0,
+    "image": "3e87d2bda8f49f20",
+    "boots": [
+      7,
+      6,
+      5
+    ],
+    "app": "5a7221daa2398c5805c254a118d2f89a",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 774620362,
+    "context_bytes": 1368,
+    "extension_bytes": 832,
+    "cq": {
+      "send": 0,
+      "recv": 0,
+      "write": 0,
+      "read": 0
+    },
+    "inputs": "4b11522eb0cb3f0905b8fe8e2ef6893e8c27a4d95e1a351d2bc68d82eecab5c9",
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "qemu": "QEMU emulator version 11.2.0",
+    "private": false,
+    "fs_handles": 100000,
+    "lookup_ns": 479379,
+    "number": 429492434632746,
+    "tables": [
+      {
+        "digest": "f67f1bfd062433a5cc79b697fe80715d23ad9c85bb43008ca9f54b8b88dfec50",
+        "install_ns": 146782912,
+        "cut_ns": 171779,
+        "initial_bind_ns": {
+          "1": 160234342,
+          "3": 6557198,
+          "4": 8672707,
+          "2": 6684220
+        }
+      },
+      {
+        "digest": "f67f1bfd062433a5cc79b697fe80715d23ad9c85bb43008ca9f54b8b88dfec50",
+        "install_ns": 146892435,
+        "cut_ns": 182286,
+        "initial_bind_ns": {
+          "3": 6647353,
+          "4": 5837410
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 1640,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 895094680,
+      "ipc_receipt": 14482702,
+      "output": 34644062,
+      "after_drain_to_stop": 26238372,
+      "pending_to_stop": 60882434,
+      "stop_to_stage": 393531652,
+      "stop_to_release": 740301686,
+      "stop_to_dispatch": 740799199,
+      "stop_to_user_effect": 743893902,
+      "stop_to_retire": 826223489,
+      "pending_to_retire": 887105923
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "x86_64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 1,
+    "image": "3e87d2bda8f49f20",
+    "boots": [
+      7,
+      6,
+      5
+    ],
+    "app": "c336718478d6cfce4c5881346502b56a",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 747073545,
+    "context_bytes": 1368,
+    "extension_bytes": 832,
+    "cq": {
+      "send": 392,
+      "recv": 392,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "99aaa7b0f31c36bc28104b800be6ad6eb43784610b23306a4391e2434beee70a",
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "qemu": "QEMU emulator version 11.2.0",
+    "private": false,
+    "fs_handles": 1,
+    "lookup_ns": 637772,
+    "number": 42,
+    "tables": [
+      {
+        "digest": "17f542e184a347c1fde808dbbadbd5fa15bb87e14ab15b950e4bc23c47262381",
+        "install_ns": 7104551,
+        "cut_ns": 178503,
+        "initial_bind_ns": {
+          "1": 82644206,
+          "3": 8314348,
+          "4": 4776685,
+          "2": 8975396
+        }
+      },
+      {
+        "digest": "17f542e184a347c1fde808dbbadbd5fa15bb87e14ab15b950e4bc23c47262381",
+        "install_ns": 6899971,
+        "cut_ns": 174534,
+        "initial_bind_ns": {
+          "3": 9675015,
+          "4": 4630815
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 1640,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 970149730,
+      "ipc_receipt": 12132920,
+      "output": 46539512,
+      "after_drain_to_stop": 45168570,
+      "pending_to_stop": 91708082,
+      "stop_to_stage": 428561752,
+      "stop_to_release": 756509817,
+      "stop_to_dispatch": 756807401,
+      "stop_to_user_effect": 759357602,
+      "stop_to_retire": 813615940,
+      "pending_to_retire": 905324022
+    }
+  },
+  {
+    "variant": "move-claim",
+    "pid": 2,
+    "tid": 2,
+    "run_gen": 2,
+    "mode": 2,
+    "mapped": 19136512,
+    "ranges": 2,
+    "exits": 1,
+    "reads": 1,
+    "arch": "x86_64",
+    "kernel": "e9f95b7143cc2c00ebad3606cd5dc9b7dd7f0c07423bd7a93106e18d0ce4cc88",
+    "profile": 1,
+    "image": "3e87d2bda8f49f20",
+    "boots": [
+      7,
+      5,
+      6
+    ],
+    "app": "fad7a9e771fb6d15e8a78f21e7cf0860",
+    "operations": {
+      "mapping": "7:288230376151711745",
+      "thread": "7:288230376151711744"
+    },
+    "freeze_to_retire_ns": 814923242,
+    "context_bytes": 1368,
+    "extension_bytes": 832,
+    "cq": {
+      "send": 406,
+      "recv": 406,
+      "write": 3,
+      "read": 2
+    },
+    "inputs": "6b97b9d4f4781bd4e6171ba292e862c14c2d1650b1b0a201081e6ae061d940ca",
+    "build": {
+      "revision": "29fd249c0de5c79391e52772b8aff818c13bf4a8",
+      "launcher": "9c40184dfb2b6dc0af246df909723e9e003c7a9c8d049fc81cf6e3a1d5fff2f7",
+      "init": {
+        "loongarch64": "d44c4ad636f6b4467b11739b423cbd22315cfa8290775cd31238a57f11e80f2a",
+        "x86_64": "cf18b38fdffdf0cea12197bc1c54cf66415ec92d349d75f1f29ec1ae36e4c30d",
+        "aarch64": "bfbe73ae43abe921c1812600b81fa61ab871cefcc165e8455be648df41ec28c8",
+        "riscv64": "30f907405f81f2ac3e1e976d15b4c26ac0d81586789db9e79bbba2ba311ce012"
+      }
+    },
+    "qemu": "QEMU emulator version 11.2.0",
+    "private": false,
+    "fs_handles": 100000,
+    "lookup_ns": 448120,
+    "number": 429492434632746,
+    "tables": [
+      {
+        "digest": "40f2ac77e7bf4d05f91f46340d00887daae52ef664fdcb95afb27281fcfb7dac",
+        "install_ns": 142970491,
+        "cut_ns": 181983,
+        "initial_bind_ns": {
+          "1": 108763007,
+          "3": 9923827,
+          "4": 9036355,
+          "2": 5111454
+        }
+      },
+      {
+        "digest": "40f2ac77e7bf4d05f91f46340d00887daae52ef664fdcb95afb27281fcfb7dac",
+        "install_ns": 135531319,
+        "cut_ns": 173524,
+        "initial_bind_ns": {
+          "3": 9327472,
+          "4": 5449333
+        }
+      }
+    ],
+    "traffic": [
+      {
+        "commands": 15,
+        "command_bytes": 2196,
+        "records": 1640,
+        "methods": {
+          "7": 2,
+          "50": 2,
+          "51": 2,
+          "53": 6,
+          "60": 3
+        }
+      },
+      {
+        "commands": 7,
+        "command_bytes": 844,
+        "records": 0,
+        "methods": {
+          "7": 2,
+          "52": 2,
+          "61": 3
+        }
+      }
+    ],
+    "host_serial_ns": {
+      "launch_to_pending": 951737492,
+      "ipc_receipt": 12497463,
+      "output": 40194840,
+      "after_drain_to_stop": 27829124,
+      "pending_to_stop": 68023964,
+      "stop_to_stage": 437957268,
+      "stop_to_release": 812107670,
+      "stop_to_dispatch": 814509874,
+      "stop_to_user_effect": 817091312,
+      "stop_to_retire": 868636663,
+      "pending_to_retire": 936660627
+    }
+  }
+]

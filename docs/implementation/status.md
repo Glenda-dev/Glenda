@@ -4,6 +4,8 @@
 
 ## 当前系统
 
+[原生 Go 多线程与计时](go-smp.md)记录同一张四架构盘上的工作线程执行区间、GC、栈复用、退出和应用吞吐。[SMP 设计选择](smp-decisions.md)汇总测量口径、备选方案和已知限制。
+
 [设备分层与换槽验证](device-stack.md)说明 DTB、ACPI、总线发现、驱动目录、授权与中断交付。[多核实测](../../tests/smp/README.md)列出同一地址空间内并行用户线程、定时抢占、回收、重映射与当前调度限制。
 
 [Linux 启动和根卷](linux-boot.md)使用 `riscv64-linux`、`aarch64-linux`、`x86_64-linux`、`loongarch64-linux`。四种原生 UEFI 装载器从同一张 GPT 盘选择一个内核和 24 个模块的 FatELF 切片。RV64 和 ARM64 使用 virt 与现代 virtio-mmio，AMD64 使用 Q35 与现代 virtio-pci，LoongArch64 使用 virt 与现代 virtio-pci。每台机器按 `--disk` 挂接独立的 ext4 写层。仓库中的实测使用 QEMU TCG。AMD64 的 KVM 入口需要可访问的 `/dev/kvm`。

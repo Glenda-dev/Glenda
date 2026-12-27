@@ -116,6 +116,40 @@ def check_build(raw, arch):
     return builds[0][1].decode()
 
 
+def check_topology(raw, node, expected):
+    """Count CPUs discovered by the kernel before this guest joins the cluster."""
+    roots = list(re.finditer(rb"^root=0x[0-9a-f]+ direct_bytes=[0-9]+ cpus=([0-9]+)\r?$", raw, re.M))
+    require(type(expected) is int and expected > 0 and len(roots) == 1
+            and roots[0][1] == str(expected).encode()
+            and roots[0].end() < raw.find(b"GLENDA:NODE online "),
+            f"node {node} expected one kernel boot with {expected} CPUs before membership")
+
+
+def check_go_smp(raw, node, cpus):
+    """Match the resident process to one pair of completed Native permits."""
+    check_topology(raw, node, cpus)
+    runtime = f"GLENDA:NODE go-smp id={node} cpus={cpus} procs={cpus}".encode()
+    lines = raw.splitlines()
+    require(cpus >= 2 and [s for s in lines if s.startswith(b"GLENDA:NODE go-smp ")] == [runtime]
+            and raw.index(runtime) < raw.index(b"GLENDA:NODE online "), "Go scheduler topology")
+    spans = [s for s in lines if s.startswith(b"GLENDA:NODE_SMP ")]
+    require(len(spans) == 1, "missing or duplicate live SMP receipt")
+    span = rb"(\d+),(\d+),(\d+),(\d+)"
+    match = re.fullmatch(rb"GLENDA:NODE_SMP hz=(\d+) overlap=(\d+) a=" + span + b" b=" + span, spans[0])
+    require(match, "malformed live SMP receipt")
+    hz, ticks, *values = map(int, match.groups())
+    a, b = values[:4], values[4:]
+    prior = lines[:lines.index(spans[0])]
+    for cpu, tid, start, end in (a, b):
+        require(cpu < cpus and 0 < tid <= 0x3fff_fffe and start < end < (1 << 64),
+                "invalid CPU, TID or permit span")
+        if tid != 1:
+            require(f"GLENDA:THREAD started tid={tid}".encode() in prior, "missing Go thread start")
+    require(a[0] != b[0] and a[1] != b[1] and 0 < hz < (1 << 64)
+            and 0 < ticks == min(a[3], b[3]) - max(a[2], b[2]), "invalid live SMP overlap")
+    return dict(cpus=cpus, hz=hz, overlap=ticks, a=a, b=b)
+
+
 def check_member(raw, arch, node, member, profile, fabric, persona, private=False):
     require(isinstance(member["boot"], int) and member["boot"] > 0
             and str(member["leader"]) in NODES and member["term"] > 0
@@ -172,7 +206,17 @@ def replay(folder, phase="fresh", evacuated=False, private=False):
     for n in NODES:
         kernels.add(check_build(read(f"build-{phase}-{n}.log"), arch))
         persona = meta["workload"] in ("persona", "linux-nginx") and n != "3"
-        check_member(read(f"{phase}-{n}.log"), arch, n, members[n], profile, bool(rxe), persona, private)
+        raw = read(f"{phase}-{n}.log")
+        if "go_smp" in meta:
+            require(meta["workload"] == "membership" and not profile and not rxe
+                    and set(meta["go_smp"][phase]) == set(NODES)
+                    and meta["go_smp"][phase][n] == check_go_smp(raw, n, meta["cpus_per_vm"]),
+                    "inconsistent multi-M membership evidence")
+        else:
+            check_topology(raw, n, meta.get("cpus_per_vm", 1))
+            require(b"GLENDA:NODE_SMP " not in raw and b"GLENDA:NODE go-smp " not in raw,
+                    "unreported multi-M membership")
+        check_member(raw, arch, n, members[n], profile, bool(rxe), persona, private)
     require(len(kernels) == 1, "kernel differs between nodes")
     report = dict(arch=arch, profile=profile, kernel=kernels.pop(), qemu=meta["qemu"],
                   receipts=files, boots=[members[n]["boot"] for n in NODES])

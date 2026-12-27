@@ -7,6 +7,40 @@ temporary directory with enough space for the three independent node images and 
 Each trial uses a single ISA for A, B and C. Images normally contain all four slices.
 The guest Go runtime is built by [gonative](../../tools/gonative/build.py) in an isolated overlay.
 
+Add `--cpus 4` to a `tests/cluster/run.py` command to present four virtual CPUs
+to each Glenda node. The default is one. Each fresh and recovered node must
+report that topology before joining. `membership.json` records `cpus_per_vm`.
+The managed Go runtime still uses one scheduler. For simultaneous Native
+execution and per-CPU accounting use [Native SMP](../native/smp.md).
+The paired web fault comparison still requires one CPU per node.
+
+## Multi-M Go membership
+
+To run the three TLS control participants with multiple Go scheduler threads,
+build a separate root and select `--go-smp`. Use the current offline `glenda`
+launcher and set `glenda` to its path. The default trial includes a cold boot
+and recovery from the same three member disks.
+
+```sh
+work=$(mktemp -d)
+for isa in x86_64 aarch64 riscv64 loongarch64; do
+    python3 -B tools/gonative/build.py --smp "$isa" ./tests/cluster/guest "$work/root/$isa/init"
+done
+python3 -B tests/cluster/run.py x86_64 --root "$work/root" --glenda "$glenda" \
+    --report "$work/report" --workload membership --cpus 2 --go-smp --timeout 350
+```
+
+The signed `go-cluster-smp-v1` runtime requires `cluster-v1`, node identity and
+configuration. It uses the existing platform boot, TCP and block interfaces,
+plus the same per-thread windows, wait and exit operations as standalone Go.
+Only membership over mutually authenticated TLS is exercised here. The runner
+rejects a managed workload or RXE with this flag. Each guest must report the
+expected Go CPU and scheduler counts and a pair of overlapping Native execution
+intervals on distinct CPUs and threads. `membership.json` stores the original
+counter ranges and frequency under `go_smp` for each phase and node. This
+demonstrates parallel user execution in the participant. Device and provider
+calls continue to share the serial service gate.
+
 ## Control and recovery
 
 The default run uses mutually authenticated TLS over TCP. It needs no RDMA device.

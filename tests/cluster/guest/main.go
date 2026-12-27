@@ -25,6 +25,7 @@ type deployment struct {
 	Self                     uint64
 	Cluster, App             [16]byte
 	Fresh                    bool
+	GoSMP                    int
 	Certificate, Private, CA []byte
 	Profile, Web             uint8
 	Workload                 string
@@ -60,6 +61,14 @@ func run() error {
 	}
 	if spec.Self != id || spec.Cluster == [16]byte{} || spec.Profile > 1 || spec.IsolatedRC != (spec.Profile == 1) {
 		return fmt.Errorf("invalid node grant")
+	}
+	if spec.GoSMP != 0 {
+		cpus, procs := runtime.NumCPU(), runtime.GOMAXPROCS(0)
+		if spec.Workload != "membership" || spec.Profile != 0 || spec.Transfer != 1 ||
+			spec.App != [16]byte{} || cpus < 2 || cpus != spec.GoSMP || procs != cpus {
+			return fmt.Errorf("invalid Go SMP membership configuration cpus=%d procs=%d", cpus, procs)
+		}
+		logf("GLENDA:NODE go-smp id=%d cpus=%d procs=%d", id, cpus, procs)
 	}
 	if spec.PrivateMemory && (id == 3 || spec.App == [16]byte{} || spec.Transfer < 1 || spec.Transfer > 3 ||
 		(spec.Profile == 0) != (spec.Transfer == 1) || spec.Web != 0 ||
