@@ -16,6 +16,9 @@ static int command_outstanding;
 static uint32_t quantum;
 #ifdef KHI_HOSTED
 static unsigned user_enabled;
+#ifdef KHI_COMMON_RX
+static unsigned svc_complete;
+#endif
 extern int glenda_xnu_user_fault(uint64_t *frame);
 #endif
 extern uint32_t glenda_xnu_boot(uint64_t now, uint64_t hz, uintptr_t top);
@@ -87,6 +90,35 @@ static int console(uint64_t *frame, const char *msg) {
   khi_publish(avail + 1, idx + 1);
   return direct(frame, KHI_NOTIFY, 1, 1, 1, 1);
 }
+
+#ifdef KHI_COMMON_RX
+// Compare the complete stream of replies, including errors and out-of-order
+// completions. This checksum is test telemetry, never an integrity decision.
+static uint64_t replies, checksum = 14695981039346656037ull;
+extern int __real_khi_reap(struct khi_context *, uint64_t[8]);
+int __wrap_khi_reap(struct khi_context *c, uint64_t reply[8]) {
+  int rc = __real_khi_reap(c, reply);
+  if (!rc) {
+    const unsigned char *bytes = (const unsigned char *)reply;
+    for (unsigned i = 0; i < 64; ++i)
+      checksum = (checksum ^ bytes[i]) * 1099511628211ull;
+    ++replies;
+  }
+  return rc;
+}
+
+static int reply_report(uint64_t *frame) {
+  if (!replies || replies != ctx.reaped || replies != ctx.published)
+    return -137;
+  static char line[] = "KHI responses=0000000000000000 fnv64=0000000000000000\n";
+  static const char digits[] = "0123456789abcdef";
+  for (unsigned i = 0; i < 16; ++i) {
+    line[14 + i] = digits[replies >> (60 - i*4) & 15];
+    line[37 + i] = digits[checksum >> (60 - i*4) & 15];
+  }
+  return console(frame, line);
+}
+#endif
 
 // Hold every reset receipt while the independent control and data queues
 // are saturated. Only the network device is reset. Device 1 and 2 retain
@@ -539,6 +571,12 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
       return actual < 0 ? actual : -20;
     switch (expected) {
     case 1:
+#if defined(KHI_COMMON_RX) && defined(KHI_HOSTED)
+      if (svc_complete)
+        return console(frame, LABEL "EL0 mach_timebase_info_trap resumed exited\n" LABEL
+                       "task A blocked\n" LABEL
+                       "A task holds=2 thread stops=1 APC pending\n");
+#endif
       return console(frame, LABEL "task A blocked\n" LABEL
                      "A task holds=2 thread stops=1 APC pending\n");
     case 2:
@@ -595,7 +633,6 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
   case 21:
     return console(frame, LABEL "DualQ drained\n");
   case 22:
-    return direct(frame, KHI_LEAVE, 2, 0, 0, 0);
 #else
   case 14:
   case 15:
@@ -616,8 +653,13 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
       return -16;
     return console(frame, "KHI fixture: two tasks Yield Leave\n");
   case 19:
-    return direct(frame, KHI_LEAVE, 2, 0, 0, 0);
 #endif
+#ifdef KHI_COMMON_RX
+    phase = 24;
+    return reply_report(frame);
+  case 24:
+#endif
+    return direct(frame, KHI_LEAVE, 2, 0, 0, 0);
   default:
     return -18;
   }
@@ -657,8 +699,15 @@ uint64_t hosted_entry(uint64_t *frame, uintptr_t ram, uint64_t bytes) {
     if (rc)
       return (uint64_t)(int64_t)rc;
     user_enabled = 0;
+#ifdef KHI_COMMON_RX
+    // Fold this hosted-only diagnostic into the next console transaction.
+    // A separate TX completion would advance every subsequent event ID.
+    svc_complete = 1;
+    return (uint64_t)(int64_t)direct(frame, KHI_YIELD, 0, 0, 0, 0);
+#else
     return (uint64_t)(int64_t)console(
         frame, LABEL "EL0 mach_timebase_info_trap resumed exited\n");
+#endif
   }
 #endif
   return (uint64_t)(int64_t)step(frame, ram, __bind + 128, bytes);

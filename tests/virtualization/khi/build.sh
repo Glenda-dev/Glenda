@@ -72,9 +72,10 @@ if [[ ${KHI_PREEMPT:-0} == 1 ]]; then
     clang "${flags[@]}" -c tests/virtualization/khi/preempt.S -o "$out/preempt.o"
     probe=("$out/preempt.o")
 fi
+tracking=()
 case ${KHI_COMMON_RX:-0} in
     0) span=0 ;;
-    1) span=131072 ;;
+    1) span=131072; flags+=(-DKHI_COMMON_RX); tracking+=(--wrap=khi_reap) ;;
     *) echo 'KHI_COMMON_RX must be 0 or 1' >&2; exit 1 ;;
 esac
 for mode in xnu hosted; do
@@ -88,7 +89,7 @@ for mode in xnu hosted; do
         entry=hosted_entry
     fi
     clang "${flags[@]}" -c tests/virtualization/khi/adapter.c -o "$out/$mode.o"
-    ld.lld -static --no-undefined --build-id=none -T tests/virtualization/khi/image.ld \
+    ld.lld -static "${tracking[@]}" --no-undefined --build-id=none -T tests/virtualization/khi/image.ld \
         "--defsym=image_base=$base" "--defsym=shared_rx=$span" --entry="$entry" -o "$out/$mode.elf" \
         "${arch[@]}" "${probe[@]}" "$out/$mode.o" "$out/khi.o" "$@"
     llvm-objcopy -O binary "$out/$mode.elf" "$out/$mode.bin"

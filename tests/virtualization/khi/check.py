@@ -30,6 +30,17 @@ def control_sample(output, hosted, exports, wrap):
     return dict(khb_sha256=blocks[0][2].decode(), selected=selected, seq=seq, index=used)
 
 
+def response_sample(output, common, control):
+    rows = re.findall(rb"^KHI responses=([0-9a-f]{16}) fnv64=([0-9a-f]{16})\r?$", output, re.M)
+    if len(rows) != int(common) or output.count(b"KHI responses=") != len(rows):
+        raise RuntimeError("missing or duplicate KHI response checksum")
+    if common:
+        count, checksum = rows[0]
+        if int(count, 16) != control["seq"]:
+            raise RuntimeError("KHI response count disagrees with host")
+        control["responses_fnv64"] = checksum.decode()
+
+
 def idle_sample(output, enabled):
     matches = re.findall(rb"GLENDA:KHI idle outcome=([a-z]+) registered=1 slept=1 original=(\d+) settled=(\d+)\r?$",
                          output, re.M)
@@ -499,6 +510,7 @@ def main():
                     proof = evidence(data, mode, args.dev_slice)
                     deferred_sample(data, args.late_block)
                     sample=control_sample(data, stem=="hosted", args.channels, wrap)
+                    response_sample(data, common, sample)
                     if common and common_proof is not None and sample!=common_proof:
                         raise RuntimeError("KHB1 bytes or control results diverged across carriers")
                     common_proof=sample

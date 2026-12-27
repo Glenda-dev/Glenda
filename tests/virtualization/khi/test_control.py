@@ -18,3 +18,15 @@ class Control(unittest.TestCase):
                       trace.replace(b"accepted=223", b"accepted=31")):
             with self.assertRaises(RuntimeError):
                 check.control_sample(wrong, True, True, True)
+
+    def test_response_stream(self):
+        line = b"KHI responses=0000000000010103 fnv64=0123456789abcdef\r\n"
+        control = {"seq": 65795}
+        check.response_sample(line, True, control)
+        self.assertEqual(control["responses_fnv64"], "0123456789abcdef")
+        for bad in (b"", line + line, line.replace(b"10103", b"10102"),
+                    line.replace(b"abcdef", b"abcdeg"), line.replace(b"abcdef", b"abcdef0")):
+            with self.subTest(bad=bad), self.assertRaises(RuntimeError):
+                check.response_sample(bad, True, {"seq": 65795})
+        with self.assertRaises(RuntimeError):
+            check.response_sample(line, False, {"seq": 65795})
