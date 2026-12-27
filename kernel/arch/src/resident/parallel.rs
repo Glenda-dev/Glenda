@@ -25,7 +25,9 @@ mod dispatch;
 mod execution;
 mod interest;
 mod mailbox;
+mod seal;
 mod stats;
+use seal::{ALL_ROOTS, blocked};
 use dispatch::{Policy, Return};
 use mailbox::{Channels, Completion, Duplex};
 use stats::Stats;
@@ -64,9 +66,7 @@ static ARRIVED: AtomicUsize = AtomicUsize::new(0);
 static RETIRED: AtomicUsize = AtomicUsize::new(0);
 static CLOSING: AtomicBool = AtomicBool::new(false);
 static NOTIFIED: AtomicBool = AtomicBool::new(false);
-// Zero permits all live roots, a nonzero value closes that root. A
-// transaction touching another root upgrades before its first edit.
-const ALL_ROOTS: u64 = u64::MAX;
+// A service owner extends this mask monotonically until release.
 static SEALED: AtomicU64 = AtomicU64::new(0);
 static LIVE: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
 static RESELECT: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
@@ -232,10 +232,6 @@ pub(crate) fn quiesce() {
     quiesce_root(ALL_ROOTS)
 }
 
-fn blocked(root: u64, seal: u64) -> bool {
-    root != 0 && (seal == root || seal == ALL_ROOTS)
-}
-
 // ENV has exclusive access to the owners table. Redirect just the current
 // incarnation, including a permit still in an inbox. Never wait for a
 // receipt here, since collecting one requires returning from ENV first.
@@ -269,14 +265,10 @@ pub(crate) fn quiesce_root(root: u64) {
         return;
     }
     let old = SEALED.load(SeqCst);
-    if blocked(root, old) {
+    let target = seal::extend(old, root);
+    if target == old {
         return;
     }
-    let target = if root == 0 || old != 0 {
-        ALL_ROOTS
-    } else {
-        root
-    };
     SEALED.store(target, SeqCst);
     LOCAL_EPOCH.fetch_add(1, AcqRel);
     let d = domain();

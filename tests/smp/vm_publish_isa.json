@@ -1,0 +1,218 @@
+{
+  "aarch64": {
+    "inputs": {
+      "arch": "aarch64",
+      "image": "710cdab4b45dc676c500fd75c8125a51e8a60aea13f5542df4ee1f1559c78324",
+      "probe": "db6bb505fa8e1821aeabda69d6449b7ed3c71fd339babca654af367b430cf80e",
+      "root": "0286292c25518048ae0fcbd512011900ababa6ac4db34105da71341acbab73ee",
+      "source": "b2320394fb7bcb2038121742f9a76839fe78e49f1240b221efb6e24a95042d2f"
+    },
+    "result": {
+      "cow": 1968,
+      "duration_ns": {
+        "exec": [
+          56984736,
+          103036832,
+          52814336,
+          67190912,
+          51781984,
+          62116048
+        ],
+        "processes": [
+          55669152,
+          51449152,
+          46669328,
+          57772496,
+          47073888,
+          56738848
+        ],
+        "threads": [
+          74858432,
+          55593648,
+          58084064,
+          58167824,
+          55267344,
+          56054208
+        ]
+      },
+      "overlap": 4,
+      "returned": 132120576,
+      "serial": "d3b736aa50873ee2a0f10e9cb03cb448842c58d8454fd60dc413ba2a81f2fb09",
+      "totals": {
+        "calls": 0,
+        "dispatch": 7893,
+        "entries": 7893,
+        "idle_ipi": 7126,
+        "idle_ns": 740783072,
+        "policy_wait_ns": 2898988128,
+        "services": 5323,
+        "system_ns": 1378031792,
+        "timers": 20,
+        "user_ipi": 549,
+        "user_ns": 434889968
+      }
+    }
+  },
+  "loongarch64": {
+    "inputs": {
+      "arch": "loongarch64",
+      "image": "710cdab4b45dc676c500fd75c8125a51e8a60aea13f5542df4ee1f1559c78324",
+      "probe": "3a71d329ccf153fb788056788b6fdcdeb0ea2fdd333f1244bc82aaa42e379750",
+      "root": "db0b99a32aecd2a2cecc9af4b7b882e99cff38f3a638eb57bacfc301fdb05e4b",
+      "source": "b2320394fb7bcb2038121742f9a76839fe78e49f1240b221efb6e24a95042d2f"
+    },
+    "result": {
+      "cow": 1968,
+      "duration_ns": {
+        "exec": [
+          70826080,
+          79239120,
+          71115020,
+          71774400,
+          94619590,
+          88988170
+        ],
+        "processes": [
+          65822310,
+          75375740,
+          58467330,
+          92612910,
+          71958940,
+          60503110
+        ],
+        "threads": [
+          83202660,
+          87305830,
+          81426220,
+          81120060,
+          71912170,
+          73619420
+        ]
+      },
+      "overlap": 4,
+      "returned": 132120576,
+      "serial": "055c3202b8d464606e5eef482c7992e70447e7572c2118b3e800e83ac7aa643c",
+      "totals": {
+        "calls": 0,
+        "dispatch": 8085,
+        "entries": 8085,
+        "idle_ipi": 7166,
+        "idle_ns": 715464540,
+        "policy_wait_ns": 3660640940,
+        "services": 5289,
+        "system_ns": 2098239510,
+        "timers": 36,
+        "user_ipi": 782,
+        "user_ns": 243119460
+      }
+    }
+  },
+  "riscv64": {
+    "inputs": {
+      "arch": "riscv64",
+      "image": "710cdab4b45dc676c500fd75c8125a51e8a60aea13f5542df4ee1f1559c78324",
+      "probe": "6565390f63b01b28d3713ae15f6b94ed7e8abc36b325a88d729fa0f62092da7f",
+      "root": "2b31000fd6befc7cfaa8ac25503210be40b283c1180c2fbae230b6c07b63c00a",
+      "source": "b2320394fb7bcb2038121742f9a76839fe78e49f1240b221efb6e24a95042d2f"
+    },
+    "result": {
+      "cow": 1968,
+      "duration_ns": {
+        "exec": [
+          64270900,
+          74663900,
+          87730100,
+          82033600,
+          77374200,
+          91398700
+        ],
+        "processes": [
+          60710500,
+          57435500,
+          67961600,
+          65834300,
+          56513600,
+          71553200
+        ],
+        "threads": [
+          85254300,
+          80808300,
+          80228800,
+          63327800,
+          64553300,
+          78305500
+        ]
+      },
+      "overlap": 4,
+      "returned": 132120576,
+      "serial": "69c9e24eb47404d449076796ea27587175857ab7b4c536856f03892fc8dcd27f",
+      "totals": {
+        "calls": 0,
+        "dispatch": 7791,
+        "entries": 7791,
+        "idle_ipi": 7112,
+        "idle_ns": 679495300,
+        "policy_wait_ns": 3711810100,
+        "services": 5350,
+        "system_ns": 1999299200,
+        "timers": 27,
+        "user_ipi": 421,
+        "user_ns": 201571300
+      }
+    }
+  },
+  "x86_64": {
+    "inputs": {
+      "arch": "x86_64",
+      "image": "710cdab4b45dc676c500fd75c8125a51e8a60aea13f5542df4ee1f1559c78324",
+      "probe": "de4d781f762918c27a08c1c1741d3ed5207e8874fbe651719b91bc4cfafc1817",
+      "root": "b7266b065f968f93a540ba9f6152c1b92a6721ee4dc5fb209eef3637d960329b",
+      "source": "b2320394fb7bcb2038121742f9a76839fe78e49f1240b221efb6e24a95042d2f"
+    },
+    "result": {
+      "cow": 1968,
+      "duration_ns": {
+        "exec": [
+          75205080,
+          64856629,
+          64626791,
+          72573864,
+          58289092,
+          64236489
+        ],
+        "processes": [
+          57241020,
+          52316066,
+          48265742,
+          55220832,
+          52024080,
+          53194596
+        ],
+        "threads": [
+          71798158,
+          54349923,
+          53940517,
+          56144267,
+          56113206,
+          55862255
+        ]
+      },
+      "overlap": 4,
+      "returned": 132120576,
+      "serial": "9cbf9893b69899c33d83f4ff71c301f8ce1173a854227cd459873b5c829fc147",
+      "totals": {
+        "calls": 0,
+        "dispatch": 8038,
+        "entries": 8038,
+        "idle_ipi": 7041,
+        "idle_ns": 896130387,
+        "policy_wait_ns": 2880095751,
+        "services": 5418,
+        "system_ns": 1431839874,
+        "timers": 7,
+        "user_ipi": 603,
+        "user_ns": 269926049
+      }
+    }
+  }
+}

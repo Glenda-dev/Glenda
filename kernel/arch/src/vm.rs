@@ -77,7 +77,8 @@ pub struct Vm {
     segments: [u64; 32],
     futex_leases: [u64; 65],
     user_live: bool,
-    batch_aliases: bool,
+    // None outside a batch. Some(true) requires local invalidation.
+    batch_aliases: Option<bool>,
     available: usize,
     source: Pages,
 }
@@ -152,7 +153,7 @@ impl Vm {
             segments: [0; 32],
             futex_leases: [0; 65],
             user_live: false,
-            batch_aliases: false,
+            batch_aliases: None,
             available: count,
             source,
         };
@@ -445,7 +446,9 @@ impl Vm {
         if self.tables.lookup(self.tables.root, self.alias(frame))?.0 & !ignored != value {
             self.tables
                 .set_leaf(self.tables.root, self.alias(frame), value)?;
-            if !self.batch_aliases {
+            if let Some(changed) = &mut self.batch_aliases {
+                *changed = true;
+            } else {
                 machine::invalidate_alias(self.alias(frame));
             }
         }
@@ -654,10 +657,13 @@ impl Vm {
             return edit(self);
         }
         self.retire_user();
-        self.batch_aliases = true;
+        self.batch_aliases = Some(false);
         let result = edit(self);
-        self.batch_aliases = false;
-        machine::activate(self.tables.root, self.tables.low);
+        // User translations retired before this batch. Only a supervisor
+        // alias change requires an additional local flush, even on error.
+        if self.batch_aliases.take() == Some(true) {
+            machine::activate(self.tables.root, self.tables.low);
+        }
         result
     }
 
@@ -680,7 +686,7 @@ impl Vm {
                 walk.write(&mut self.tables, va, 0)?;
                 // Only the last owner may restore a writable pool alias.
                 // Never alter the pinned zero page or any live CoW sibling.
-                if self.batch_aliases
+                if self.batch_aliases.is_some()
                     && frame.index != 0
                     && self.refs(frame.index) == 1
                     && (frame.cow || frame.perm & WRITE == 0)
