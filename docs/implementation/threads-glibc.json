@@ -1,0 +1,786 @@
+{
+  "inputs": {
+    "image": "620594393d195e19c26054ed702e148f9156aa3a527ba3547eb85ab3bded743f",
+    "options": "init=/threads glenda.log=audit",
+    "arches": [
+      "x86_64",
+      "aarch64",
+      "riscv64",
+      "loongarch64"
+    ],
+    "distros": [
+      "debian"
+    ],
+    "rounds": 1,
+    "source": "4ae970f239a9afc3a22fba646975f02b115e787c823417942f803bb99956440f",
+    "platforms": {
+      "x86_64": {
+        "firmware": [
+          "cbabb20bb33d960f9106e0d76cd0668000ffc5bbcc2de3717eb4db7806532801",
+          "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
+        ],
+        "debian": {
+          "version": "13.8",
+          "disk": "ea1729013ad1d93e3127f483ecd8c2e735dccfe3feebc4822c62378f529a7e35",
+          "size": 536870912
+        },
+        "glibc": {
+          "version": "2.41",
+          "libs": {
+            "libc.so.6": "cc7377e8816cefadbb4ee083f5387f67a4a883d90bc273160842a6ac075af662",
+            "ld-linux-x86-64.so.2": "8642358c60bdf4579911381070c69cc7b1a447809b73d483ce799c4421609d21"
+          },
+          "sources": {
+            "linux_glibc.c": "086466948bc3709e81207b8d8a3f29b462dfac53b63e44c883c02ba4f56338cd",
+            "linux_glibc.S": "5d7b0c28416d353670ec4893290b01b16affd0ad5a2068d66339a377415bafdc",
+            "../rseq/glibc-start.S": "5e8b947f922a3d403ed5ae1a47fa20b8e90204f3655037f86b77a29eef49d594"
+          }
+        },
+        "app": "ea24ec9c623eabc2fe44e09a9ce41a6d2e12acf8b385c7dcbedc7536fc387f67"
+      },
+      "aarch64": {
+        "firmware": [
+          "f9899456b44a3ccd7987959f201c3934abe3ec910bbf0a3b49b8fbf3e9332767",
+          "b3b855c5a80310168051164986855692d1bdb06e67619856177965cd87c6774f"
+        ],
+        "debian": {
+          "version": "13.8",
+          "disk": "b034ed20d433b17f2d9d1d15ea313ff9464bb435346b1756276479a55780836f",
+          "size": 536870912
+        },
+        "glibc": {
+          "version": "2.41",
+          "libs": {
+            "libc.so.6": "8ca3645e66bacafe8f1f0d3a1919ec2b1f3931ec99015beec432a88ec5a4704e",
+            "ld-linux-aarch64.so.1": "8839358cf3489b3399256c8ad6daff5147e61023cc3dd584966dfb3eb1928035"
+          },
+          "sources": {
+            "linux_glibc.c": "086466948bc3709e81207b8d8a3f29b462dfac53b63e44c883c02ba4f56338cd",
+            "linux_glibc.S": "5d7b0c28416d353670ec4893290b01b16affd0ad5a2068d66339a377415bafdc",
+            "../rseq/glibc-start.S": "5e8b947f922a3d403ed5ae1a47fa20b8e90204f3655037f86b77a29eef49d594"
+          }
+        },
+        "app": "2e3bf303607947f6ce9f2da9816048470121f9f87f4839a9fbfb2ed0f2b02509"
+      },
+      "riscv64": {
+        "firmware": [
+          "2fba7aea3c0f49a75b9885d36131904084b8b5b13c7cbc4f589a1a29b8655695",
+          "ea8094e953b1215444bd001ee1cf22818f1f7f8abcb158e62180cbaa6c1f70af"
+        ],
+        "debian": {
+          "version": "13.8",
+          "disk": "02c483deceedc76d3a1f2f669a3a0ed91f82a5068cf57ea0e3a378fc3b798541",
+          "size": 536870912
+        },
+        "glibc": {
+          "version": "2.41",
+          "libs": {
+            "libc.so.6": "8dd3f774e8cedb64150d4e9bffc6ce0f4fa849af6849f2e830a85eea799cbcf7",
+            "ld-linux-riscv64-lp64d.so.1": "c5fa40a46ae61e5a72c02ab270bbd85829cf8eec1b9a5bc51bf7ab7b3f25db0c"
+          },
+          "sources": {
+            "linux_glibc.c": "086466948bc3709e81207b8d8a3f29b462dfac53b63e44c883c02ba4f56338cd",
+            "linux_glibc.S": "5d7b0c28416d353670ec4893290b01b16affd0ad5a2068d66339a377415bafdc",
+            "../rseq/glibc-start.S": "5e8b947f922a3d403ed5ae1a47fa20b8e90204f3655037f86b77a29eef49d594"
+          }
+        },
+        "app": "7096a604452f4e294fde1586b39e169b96da3ae4ff8a6dc93606c3cca0c24282"
+      },
+      "loongarch64": {
+        "firmware": [
+          "72ea2fc5ab35ced697fae2cd6013c9a97b97defc756ee4397bb6c266ce7a15a1",
+          "adbfcb31d6470ef090220baeb53559e26323b6cfb5e7614f879e89608a3ed748"
+        ],
+        "debian": {
+          "version": "forky/sid",
+          "disk": "4cd5dfdda1ccd4fa59170fcc7aae42949d72d043f7346876eecd34bbcb4c933e",
+          "size": 536870912
+        },
+        "glibc": {
+          "version": "2.44",
+          "libs": {
+            "libc.so.6": "099c6200bcb2f2686eface31526b34da04943279814b49d7add0af89f8777e16",
+            "ld-linux-loongarch-lp64d.so.1": "47506dd7c952411af4c22ec92f541140890bf1fab7440b0528902202a249aaf1"
+          },
+          "sources": {
+            "linux_glibc.c": "086466948bc3709e81207b8d8a3f29b462dfac53b63e44c883c02ba4f56338cd",
+            "linux_glibc.S": "5d7b0c28416d353670ec4893290b01b16affd0ad5a2068d66339a377415bafdc",
+            "../rseq/glibc-start.S": "5e8b947f922a3d403ed5ae1a47fa20b8e90204f3655037f86b77a29eef49d594"
+          }
+        },
+        "app": "8549d187c7b512bab682efcdc1e7eab48c39ec8411500487c87bd6adac3133b2"
+      }
+    },
+    "glibc": true
+  },
+  "runs": [
+    {
+      "name": "x86_64-debian-0",
+      "arch": "x86_64",
+      "distro": "debian",
+      "fsck": "cde594a9a18501ae5234aa2d1bcb2b175c69f0131a0d3e12bfef455604ade6e9",
+      "workers": 8,
+      "visits": 384,
+      "sum": 207360028,
+      "elapsed_ns": 353994926,
+      "peak": 4,
+      "overlap_ticks": 3718,
+      "timers": 124,
+      "cpu_work": [
+        {
+          "cpu": 0,
+          "entries": 117,
+          "calls": 0,
+          "services": 101,
+          "dispatch": 117,
+          "timers": 30
+        },
+        {
+          "cpu": 1,
+          "entries": 139,
+          "calls": 0,
+          "services": 112,
+          "dispatch": 139,
+          "timers": 35
+        },
+        {
+          "cpu": 2,
+          "entries": 91,
+          "calls": 0,
+          "services": 70,
+          "dispatch": 91,
+          "timers": 29
+        },
+        {
+          "cpu": 3,
+          "entries": 92,
+          "calls": 0,
+          "services": 67,
+          "dispatch": 92,
+          "timers": 30
+        }
+      ],
+      "cpu_time": [
+        {
+          "cpu": 0,
+          "user_ns": 317049279,
+          "system_ns": 46072620,
+          "idle_ns": 105583576,
+          "policy_wait_ns": 8674458,
+          "idle_ipi": 39,
+          "user_ipi": 22
+        },
+        {
+          "cpu": 1,
+          "user_ns": 332782463,
+          "system_ns": 35109792,
+          "idle_ns": 97893610,
+          "policy_wait_ns": 11853774,
+          "idle_ipi": 43,
+          "user_ipi": 21
+        },
+        {
+          "cpu": 2,
+          "user_ns": 312985719,
+          "system_ns": 28793056,
+          "idle_ns": 76502448,
+          "policy_wait_ns": 30026566,
+          "idle_ipi": 44,
+          "user_ipi": 19
+        },
+        {
+          "cpu": 3,
+          "user_ns": 303400627,
+          "system_ns": 16833194,
+          "idle_ns": 147911889,
+          "policy_wait_ns": 10403335,
+          "idle_ipi": 42,
+          "user_ipi": 15
+        }
+      ],
+      "cpus": 4,
+      "log_sha256": "32f938bf26d09623ee6a97cfa44a607d86ff9d7f99d5d4124235d63e8d027b4c",
+      "glibc": "2.41",
+      "io": {
+        "mode": "async",
+        "tickets": 1,
+        "vectors": 1,
+        "waits": 1,
+        "zeroed": 163840
+      },
+      "drain": [
+        {
+          "cpu": 0,
+          "issued": 117,
+          "posted": 117,
+          "received": 117,
+          "discarded": 0,
+          "turns": 87,
+          "drained": 126,
+          "remote": 39,
+          "batch": 4,
+          "high": 1,
+          "dwell_ns": 9028107,
+          "limit": 4,
+          "work_high": 1,
+          "deferred": 0
+        },
+        {
+          "cpu": 1,
+          "issued": 139,
+          "posted": 139,
+          "received": 139,
+          "discarded": 0,
+          "turns": 99,
+          "drained": 125,
+          "remote": 26,
+          "batch": 4,
+          "high": 1,
+          "dwell_ns": 10309562,
+          "limit": 4,
+          "work_high": 1,
+          "deferred": 0
+        },
+        {
+          "cpu": 2,
+          "issued": 91,
+          "posted": 91,
+          "received": 91,
+          "discarded": 0,
+          "turns": 50,
+          "drained": 89,
+          "remote": 39,
+          "batch": 4,
+          "high": 1,
+          "dwell_ns": 12906859,
+          "limit": 4,
+          "work_high": 1,
+          "deferred": 0
+        },
+        {
+          "cpu": 3,
+          "issued": 92,
+          "posted": 92,
+          "received": 92,
+          "discarded": 0,
+          "turns": 57,
+          "drained": 99,
+          "remote": 42,
+          "batch": 4,
+          "high": 1,
+          "dwell_ns": 9331952,
+          "limit": 4,
+          "work_high": 1,
+          "deferred": 0
+        }
+      ],
+      "refill": {
+        "limit": 4,
+        "attempts": 3,
+        "accepted": 3,
+        "peak": 2
+      }
+    },
+    {
+      "name": "aarch64-debian-0",
+      "arch": "aarch64",
+      "distro": "debian",
+      "fsck": "622a1dccdb762f70db46adaa767e8b4d624b507b6130b4de5d3c7e1c6f2cfc1d",
+      "workers": 8,
+      "visits": 384,
+      "sum": 207360028,
+      "elapsed_ns": 353398080,
+      "peak": 4,
+      "overlap_ticks": 2174,
+      "timers": 111,
+      "cpu_work": [
+        {
+          "cpu": 0,
+          "entries": 124,
+          "calls": 0,
+          "services": 90,
+          "dispatch": 124,
+          "timers": 27
+        },
+        {
+          "cpu": 1,
+          "entries": 92,
+          "calls": 0,
+          "services": 70,
+          "dispatch": 92,
+          "timers": 29
+        },
+        {
+          "cpu": 2,
+          "entries": 90,
+          "calls": 0,
+          "services": 69,
+          "dispatch": 90,
+          "timers": 29
+        },
+        {
+          "cpu": 3,
+          "entries": 90,
+          "calls": 0,
+          "services": 63,
+          "dispatch": 90,
+          "timers": 26
+        }
+      ],
+      "cpu_time": [
+        {
+          "cpu": 0,
+          "user_ns": 305810576,
+          "system_ns": 57182976,
+          "idle_ns": 67043008,
+          "policy_wait_ns": 27322432,
+          "idle_ipi": 42,
+          "user_ipi": 22
+        },
+        {
+          "cpu": 1,
+          "user_ns": 283843584,
+          "system_ns": 43143072,
+          "idle_ns": 89191088,
+          "policy_wait_ns": 14199808,
+          "idle_ipi": 38,
+          "user_ipi": 24
+        },
+        {
+          "cpu": 2,
+          "user_ns": 275799952,
+          "system_ns": 21305360,
+          "idle_ns": 134750560,
+          "policy_wait_ns": 27125824,
+          "idle_ipi": 37,
+          "user_ipi": 16
+        },
+        {
+          "cpu": 3,
+          "user_ns": 290106784,
+          "system_ns": 19107152,
+          "idle_ns": 119661904,
+          "policy_wait_ns": 30428112,
+          "idle_ipi": 39,
+          "user_ipi": 29
+        }
+      ],
+      "cpus": 4,
+      "log_sha256": "d039bc1143d3e7db084028caf8ec847524de17622ce1e6671ed59eebbbb332a9",
+      "glibc": "2.41",
+      "io": {
+        "mode": "async",
+        "tickets": 1,
+        "vectors": 1,
+        "waits": 0,
+        "zeroed": 180224
+      },
+      "drain": [
+        {
+          "cpu": 0,
+          "issued": 124,
+          "posted": 124,
+          "received": 124,
+          "discarded": 0,
+          "turns": 87,
+          "drained": 124,
+          "remote": 37,
+          "batch": 4,
+          "high": 1,
+          "dwell_ns": 26473968,
+          "limit": 4,
+          "work_high": 1,
+          "deferred": 0
+        },
+        {
+          "cpu": 1,
+          "issued": 92,
+          "posted": 92,
+          "received": 92,
+          "discarded": 0,
+          "turns": 57,
+          "drained": 90,
+          "remote": 33,
+          "batch": 4,
+          "high": 1,
+          "dwell_ns": 13683488,
+          "limit": 4,
+          "work_high": 1,
+          "deferred": 0
+        },
+        {
+          "cpu": 2,
+          "issued": 90,
+          "posted": 90,
+          "received": 90,
+          "discarded": 0,
+          "turns": 56,
+          "drained": 104,
+          "remote": 48,
+          "batch": 4,
+          "high": 1,
+          "dwell_ns": 25970544,
+          "limit": 4,
+          "work_high": 1,
+          "deferred": 0
+        },
+        {
+          "cpu": 3,
+          "issued": 90,
+          "posted": 90,
+          "received": 90,
+          "discarded": 0,
+          "turns": 54,
+          "drained": 78,
+          "remote": 24,
+          "batch": 4,
+          "high": 1,
+          "dwell_ns": 29716384,
+          "limit": 4,
+          "work_high": 1,
+          "deferred": 0
+        }
+      ],
+      "refill": {
+        "limit": 4,
+        "attempts": 3,
+        "accepted": 3,
+        "peak": 2
+      }
+    },
+    {
+      "name": "riscv64-debian-0",
+      "arch": "riscv64",
+      "distro": "debian",
+      "fsck": "48847a9ac5341c34ee70dd7f4ca20b8dc5ea18a15250492f1d5b8f6bb3156595",
+      "workers": 8,
+      "visits": 384,
+      "sum": 207360028,
+      "elapsed_ns": 337962300,
+      "peak": 4,
+      "overlap_ticks": 90,
+      "timers": 111,
+      "cpu_work": [
+        {
+          "cpu": 0,
+          "entries": 124,
+          "calls": 0,
+          "services": 104,
+          "dispatch": 124,
+          "timers": 30
+        },
+        {
+          "cpu": 1,
+          "entries": 88,
+          "calls": 0,
+          "services": 53,
+          "dispatch": 88,
+          "timers": 27
+        },
+        {
+          "cpu": 2,
+          "entries": 86,
+          "calls": 0,
+          "services": 63,
+          "dispatch": 86,
+          "timers": 27
+        },
+        {
+          "cpu": 3,
+          "entries": 92,
+          "calls": 0,
+          "services": 70,
+          "dispatch": 92,
+          "timers": 27
+        }
+      ],
+      "cpu_time": [
+        {
+          "cpu": 0,
+          "user_ns": 282498700,
+          "system_ns": 53742000,
+          "idle_ns": 84765500,
+          "policy_wait_ns": 11371600,
+          "idle_ipi": 28,
+          "user_ipi": 12
+        },
+        {
+          "cpu": 1,
+          "user_ns": 289249700,
+          "system_ns": 22589600,
+          "idle_ns": 103806600,
+          "policy_wait_ns": 18417700,
+          "idle_ipi": 45,
+          "user_ipi": 30
+        },
+        {
+          "cpu": 2,
+          "user_ns": 288661800,
+          "system_ns": 21292000,
+          "idle_ns": 115962600,
+          "policy_wait_ns": 8121400,
+          "idle_ipi": 32,
+          "user_ipi": 24
+        },
+        {
+          "cpu": 3,
+          "user_ns": 285625700,
+          "system_ns": 32611600,
+          "idle_ns": 72202500,
+          "policy_wait_ns": 12710300,
+          "idle_ipi": 35,
+          "user_ipi": 21
+        }
+      ],
+      "cpus": 4,
+      "log_sha256": "090cfd06bc080292124997cbae258985b37e54d627ee9c4a385bd398718d4e39",
+      "glibc": "2.41",
+      "io": {
+        "mode": "async",
+        "tickets": 1,
+        "vectors": 1,
+        "waits": 0,
+        "zeroed": 159744
+      },
+      "drain": [
+        {
+          "cpu": 0,
+          "issued": 124,
+          "posted": 124,
+          "received": 124,
+          "discarded": 0,
+          "turns": 100,
+          "drained": 143,
+          "remote": 43,
+          "batch": 4,
+          "high": 1,
+          "dwell_ns": 10412800,
+          "limit": 4,
+          "work_high": 1,
+          "deferred": 0
+        },
+        {
+          "cpu": 1,
+          "issued": 88,
+          "posted": 88,
+          "received": 88,
+          "discarded": 0,
+          "turns": 48,
+          "drained": 68,
+          "remote": 20,
+          "batch": 4,
+          "high": 1,
+          "dwell_ns": 13189000,
+          "limit": 4,
+          "work_high": 1,
+          "deferred": 0
+        },
+        {
+          "cpu": 2,
+          "issued": 86,
+          "posted": 86,
+          "received": 86,
+          "discarded": 0,
+          "turns": 60,
+          "drained": 90,
+          "remote": 30,
+          "batch": 4,
+          "high": 1,
+          "dwell_ns": 7587100,
+          "limit": 4,
+          "work_high": 1,
+          "deferred": 0
+        },
+        {
+          "cpu": 3,
+          "issued": 92,
+          "posted": 92,
+          "received": 92,
+          "discarded": 0,
+          "turns": 60,
+          "drained": 89,
+          "remote": 29,
+          "batch": 4,
+          "high": 1,
+          "dwell_ns": 11652400,
+          "limit": 4,
+          "work_high": 1,
+          "deferred": 0
+        }
+      ],
+      "refill": {
+        "limit": 4,
+        "attempts": 3,
+        "accepted": 3,
+        "peak": 2
+      }
+    },
+    {
+      "name": "loongarch64-debian-0",
+      "arch": "loongarch64",
+      "distro": "debian",
+      "fsck": "afe715b5141701df7b122b1e50c194f4435be54e5eae41e90d8958190d5b1235",
+      "workers": 8,
+      "visits": 384,
+      "sum": 207360028,
+      "elapsed_ns": 360244090,
+      "peak": 4,
+      "overlap_ticks": 1239,
+      "timers": 120,
+      "cpu_work": [
+        {
+          "cpu": 0,
+          "entries": 135,
+          "calls": 0,
+          "services": 107,
+          "dispatch": 135,
+          "timers": 30
+        },
+        {
+          "cpu": 1,
+          "entries": 95,
+          "calls": 0,
+          "services": 66,
+          "dispatch": 95,
+          "timers": 30
+        },
+        {
+          "cpu": 2,
+          "entries": 92,
+          "calls": 0,
+          "services": 72,
+          "dispatch": 92,
+          "timers": 30
+        },
+        {
+          "cpu": 3,
+          "entries": 93,
+          "calls": 0,
+          "services": 67,
+          "dispatch": 93,
+          "timers": 30
+        }
+      ],
+      "cpu_time": [
+        {
+          "cpu": 0,
+          "user_ns": 328294650,
+          "system_ns": 47260220,
+          "idle_ns": 61843860,
+          "policy_wait_ns": 11187360,
+          "idle_ipi": 46,
+          "user_ipi": 23
+        },
+        {
+          "cpu": 1,
+          "user_ns": 298304750,
+          "system_ns": 21178650,
+          "idle_ns": 119982530,
+          "policy_wait_ns": 10884130,
+          "idle_ipi": 42,
+          "user_ipi": 28
+        },
+        {
+          "cpu": 2,
+          "user_ns": 303145360,
+          "system_ns": 48088060,
+          "idle_ns": 41266110,
+          "policy_wait_ns": 33475490,
+          "idle_ipi": 28,
+          "user_ipi": 17
+        },
+        {
+          "cpu": 3,
+          "user_ns": 306810590,
+          "system_ns": 23266260,
+          "idle_ns": 111956250,
+          "policy_wait_ns": 7715080,
+          "idle_ipi": 35,
+          "user_ipi": 22
+        }
+      ],
+      "cpus": 4,
+      "log_sha256": "d8a0235d5cead42db2d8d7a2ec87edcd5596890f15ae9aa50a1165fad02d74a0",
+      "glibc": "2.44",
+      "io": {
+        "mode": "async",
+        "tickets": 1,
+        "vectors": 1,
+        "waits": 1,
+        "zeroed": 196608
+      },
+      "drain": [
+        {
+          "cpu": 0,
+          "issued": 135,
+          "posted": 135,
+          "received": 135,
+          "discarded": 0,
+          "turns": 92,
+          "drained": 132,
+          "remote": 40,
+          "batch": 4,
+          "high": 1,
+          "dwell_ns": 11029470,
+          "limit": 4,
+          "work_high": 1,
+          "deferred": 0
+        },
+        {
+          "cpu": 1,
+          "issued": 95,
+          "posted": 95,
+          "received": 95,
+          "discarded": 0,
+          "turns": 57,
+          "drained": 90,
+          "remote": 33,
+          "batch": 4,
+          "high": 1,
+          "dwell_ns": 12205060,
+          "limit": 4,
+          "work_high": 1,
+          "deferred": 0
+        },
+        {
+          "cpu": 2,
+          "issued": 92,
+          "posted": 92,
+          "received": 92,
+          "discarded": 0,
+          "turns": 66,
+          "drained": 102,
+          "remote": 36,
+          "batch": 4,
+          "high": 1,
+          "dwell_ns": 9543320,
+          "limit": 4,
+          "work_high": 1,
+          "deferred": 0
+        },
+        {
+          "cpu": 3,
+          "issued": 93,
+          "posted": 93,
+          "received": 93,
+          "discarded": 0,
+          "turns": 61,
+          "drained": 91,
+          "remote": 30,
+          "batch": 4,
+          "high": 1,
+          "dwell_ns": 9032870,
+          "limit": 4,
+          "work_high": 1,
+          "deferred": 0
+        }
+      ],
+      "refill": {
+        "limit": 4,
+        "attempts": 3,
+        "accepted": 3,
+        "peak": 2
+      }
+    }
+  ]
+}

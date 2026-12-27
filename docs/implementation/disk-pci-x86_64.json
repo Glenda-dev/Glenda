@@ -1,0 +1,150 @@
+{
+  "inputs": {
+    "arch": "x86_64",
+    "image": "99674056554c4efe6d011d4dc5dca0b1b0478269a78aba7a0b29cc29129c8054",
+    "disk": "b7266b065f968f93a540ba9f6152c1b92a6721ee4dc5fb209eef3637d960329b",
+    "size": 268435456,
+    "source": "0039346e81af1f98b56f965fc1da60627d46867f3121ad20df192e876054b271",
+    "probe": "2c953ac81450976c4709791e4e7cea759342b07ebb86e7ac44f45577f26b5664"
+  },
+  "metadata": "9cb9c2e2a35f634dcf66512f5c83656201f0ba519307cbc9492296935a698ae8",
+  "runs": [
+    {
+      "case": "normal",
+      "grant": 1,
+      "reason": "available",
+      "options": "init=/ioprobe glenda.log=audit glenda.blk.batch=8 glenda.blk.runtime=auto",
+      "mode": "async",
+      "bdf": "0x20",
+      "lanes": [
+        226,
+        226,
+        226,
+        226
+      ],
+      "zeroed": 163840,
+      "active": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "preload_irqs": 0,
+      "tickets": 33,
+      "remote": 31,
+      "continuations": 26,
+      "vectors": 33,
+      "waits": 33,
+      "log": "fa88fd19f2778cf4804adb20afb8dbd6c36e2dcb85778e90fcfb2979f7822f78",
+      "proof": "725bcd6c66d02acf6ebeab9c92410e010ea22e336876256aaf05a211f4ce1902",
+      "fsck": "834aa30b84d613275bd82e48210257912efcda666aae1fcfe908fb1d8a91d1de",
+      "volume": [
+        533,
+        65536,
+        10508,
+        65536
+      ]
+    },
+    {
+      "case": "move",
+      "grant": 1,
+      "reason": "available",
+      "options": "init=/ioprobe glenda.log=audit glenda.blk.batch=8 glenda.blk.runtime=auto",
+      "mode": "async",
+      "bdf": "0x68",
+      "lanes": [
+        226,
+        226,
+        226,
+        226
+      ],
+      "zeroed": 163840,
+      "active": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "preload_irqs": 0,
+      "tickets": 33,
+      "remote": 31,
+      "continuations": 26,
+      "vectors": 33,
+      "waits": 33,
+      "log": "4aac0377e701100b274fe25047d81bae7e0506f457d55ef9bbe8b7261b7430b6",
+      "proof": "725bcd6c66d02acf6ebeab9c92410e010ea22e336876256aaf05a211f4ce1902",
+      "fsck": "834aa30b84d613275bd82e48210257912efcda666aae1fcfe908fb1d8a91d1de",
+      "volume": [
+        533,
+        65536,
+        10508,
+        65536
+      ]
+    },
+    {
+      "case": "novectors",
+      "grant": 0,
+      "reason": "no-vectors",
+      "options": "init=/ioprobe glenda.log=audit glenda.blk.batch=8 glenda.blk.runtime=auto",
+      "mode": "poll",
+      "bdf": "0x20",
+      "lanes": [],
+      "zeroed": 0,
+      "active": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "preload_irqs": 0,
+      "tickets": 0,
+      "log": "d56e991b8a26b557e1ecd9f826a6806f1d68d35434cc715be1d80ee6b7a16960",
+      "proof": "725bcd6c66d02acf6ebeab9c92410e010ea22e336876256aaf05a211f4ce1902",
+      "fsck": "834aa30b84d613275bd82e48210257912efcda666aae1fcfe908fb1d8a91d1de",
+      "volume": [
+        533,
+        65536,
+        10508,
+        65536
+      ]
+    },
+    {
+      "case": "strict",
+      "grant": 0,
+      "reason": "no-vectors",
+      "options": "init=/ioprobe glenda.log=audit glenda.blk.batch=8 glenda.blk.runtime=async",
+      "mode": "reject",
+      "bdf": "0x20",
+      "lanes": [],
+      "zeroed": 0,
+      "log": "f98c7730ddd611c8b0e18f7befd36cca03a8fc87101e09ef9beb25e44412a481"
+    },
+    {
+      "case": "remapping",
+      "grant": 0,
+      "reason": "remapping",
+      "options": "init=/ioprobe glenda.log=audit glenda.blk.batch=8 glenda.blk.runtime=auto",
+      "mode": "poll",
+      "bdf": "0x20",
+      "lanes": [],
+      "zeroed": 0,
+      "active": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "preload_irqs": 0,
+      "tickets": 0,
+      "log": "4454d86981f544d0a250baa6dbfe12e3c146818651d9169b7bbb840d2530419e",
+      "proof": "725bcd6c66d02acf6ebeab9c92410e010ea22e336876256aaf05a211f4ce1902",
+      "fsck": "834aa30b84d613275bd82e48210257912efcda666aae1fcfe908fb1d8a91d1de",
+      "volume": [
+        533,
+        65536,
+        10508,
+        65536
+      ]
+    }
+  ]
+}

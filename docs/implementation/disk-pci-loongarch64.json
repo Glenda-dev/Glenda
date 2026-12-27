@@ -1,0 +1,123 @@
+{
+  "inputs": {
+    "arch": "loongarch64",
+    "image": "99674056554c4efe6d011d4dc5dca0b1b0478269a78aba7a0b29cc29129c8054",
+    "disk": "db0b99a32aecd2a2cecc9af4b7b882e99cff38f3a638eb57bacfc301fdb05e4b",
+    "size": 268435456,
+    "source": "0039346e81af1f98b56f965fc1da60627d46867f3121ad20df192e876054b271",
+    "probe": "67afa6200f3622643dfea3db5b970408942f970bfd8f928e30a744eb4311e66c"
+  },
+  "metadata": "5edc74dcc1e95ac25bf7cfcca36d86235c2bb8579c7c4cc74c16f8ef2d0fc438",
+  "runs": [
+    {
+      "case": "normal",
+      "grant": 1,
+      "reason": "available",
+      "options": "init=/ioprobe glenda.log=audit glenda.blk.batch=8 glenda.blk.runtime=auto",
+      "mode": "async",
+      "bdf": "0x20",
+      "lanes": [
+        64,
+        65,
+        66,
+        67
+      ],
+      "zeroed": 196608,
+      "active": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "preload_irqs": 0,
+      "tickets": 33,
+      "remote": 31,
+      "continuations": 26,
+      "vectors": 33,
+      "waits": 33,
+      "log": "bb045e3a913bbe400059dd02101750b117227acdafa056b69b1ce0c9f730204e",
+      "proof": "725bcd6c66d02acf6ebeab9c92410e010ea22e336876256aaf05a211f4ce1902",
+      "fsck": "832fe1206487d24634d56a2ab833eedf647455be053009d2a1304fda493fb16d",
+      "volume": [
+        531,
+        65536,
+        10249,
+        65536
+      ]
+    },
+    {
+      "case": "move",
+      "grant": 1,
+      "reason": "available",
+      "options": "init=/ioprobe glenda.log=audit glenda.blk.batch=8 glenda.blk.runtime=auto",
+      "mode": "async",
+      "bdf": "0x68",
+      "lanes": [
+        64,
+        65,
+        66,
+        67
+      ],
+      "zeroed": 196608,
+      "active": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "preload_irqs": 0,
+      "tickets": 33,
+      "remote": 31,
+      "continuations": 26,
+      "vectors": 33,
+      "waits": 33,
+      "log": "0dafaeb570fbd4c8fed3de164efd7f08d420f84c137e18b9aef70baad67bf8f3",
+      "proof": "725bcd6c66d02acf6ebeab9c92410e010ea22e336876256aaf05a211f4ce1902",
+      "fsck": "832fe1206487d24634d56a2ab833eedf647455be053009d2a1304fda493fb16d",
+      "volume": [
+        531,
+        65536,
+        10249,
+        65536
+      ]
+    },
+    {
+      "case": "novectors",
+      "grant": 0,
+      "reason": "no-vectors",
+      "options": "init=/ioprobe glenda.log=audit glenda.blk.batch=8 glenda.blk.runtime=auto",
+      "mode": "poll",
+      "bdf": "0x20",
+      "lanes": [],
+      "zeroed": 0,
+      "active": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "preload_irqs": 0,
+      "tickets": 0,
+      "log": "2a552e9a66bd68df1b53e18279e058e1a259777837b3708028df72e9590835ed",
+      "proof": "725bcd6c66d02acf6ebeab9c92410e010ea22e336876256aaf05a211f4ce1902",
+      "fsck": "832fe1206487d24634d56a2ab833eedf647455be053009d2a1304fda493fb16d",
+      "volume": [
+        531,
+        65536,
+        10249,
+        65536
+      ]
+    },
+    {
+      "case": "strict",
+      "grant": 0,
+      "reason": "no-vectors",
+      "options": "init=/ioprobe glenda.log=audit glenda.blk.batch=8 glenda.blk.runtime=async",
+      "mode": "reject",
+      "bdf": "0x20",
+      "lanes": [],
+      "zeroed": 0,
+      "log": "791dd416ce80b233498ea52cd9e43b279135404ec3d1cce471c571d5d173fbae"
+    }
+  ]
+}
