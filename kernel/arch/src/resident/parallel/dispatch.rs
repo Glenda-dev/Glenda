@@ -449,8 +449,16 @@ impl Policy {
                     // one timed poll. A running lease otherwise supplies
                     // its own scheduling boundary.
                     if self.running == 0 {
-                        let delta = p[8].saturating_sub(host.nanos()).min(5_000_000);
-                        let until = machine::ticks().saturating_add(host.scale.ticks_ceil(delta));
+                        // 492 changes from offer (1) to clock-only reply (2)
+                        // only if ENV ruled out independent wake sources.
+                        let now = machine::ticks();
+                        let retry = now.saturating_add(host.scale.ticks_ceil(5_000_000));
+                        let deadline = host.scale.ticks_ceil(p[8]);
+                        let until = if p[492] == 2 && !remote && deadline != u64::MAX {
+                            deadline
+                        } else {
+                            deadline.min(retry)
+                        };
                         let id=if cycle::enabled(cpu){cpu}else{self.free(d)?};
                         LANES[id].submit(
                             self.sender[id].as_mut().ok_or("CPU sender unavailable")?,

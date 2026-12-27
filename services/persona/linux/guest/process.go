@@ -225,20 +225,27 @@ func (p *page) exit(t *task, status uint64) uint64 {
 }
 
 func (p *page) schedule() uint64 {
+	// Consume the offer once. A recursive selection cannot reuse a reply.
+	offered := p[492] == 1 && p[320] != 0 && p[321] == 0
+	p[492] = 0
 	// No new selection on an evacuating CPU. Keep waits and signals on
 	// their original task until a survivor has an actual slot.
 	if p[483] != 0 {
 		return 2
 	}
-	p.terminalSignals()
-	p.proc(13, 0, 0, 0, 0)
+	quiet := p.terminalSignals()
+	listed := p.proc(13, 0, 0, 0, 0)
 	mask, pending, epoch, adjusted := p[8], p[9], p[12], p[13]
+	exact := offered && quiet && listed == 0 && pending == 0 && mask == waiting
 	// A slot stays owned across user mode, a local trap, and the wait
 	// for the non-reentrant management service. It cannot be lent twice.
 	if p.parallelActive() {
 		mask &^= p[321]
 	}
 	for i := uint64(1); i <= 64; i++ {
+		if exact && tasks[i].active && waiting&(1<<(i-1)) == 0 {
+			exact = false
+		}
 		if tasks[i].exiting || (mask&(1<<(i-1)) != 0 && !tasks[i].affinity.empty() &&
 			p.chooseCPU(&tasks[i].affinity) == 0) {
 			mask &^= uint64(1) << (i - 1)
@@ -249,6 +256,9 @@ func (p *page) schedule() uint64 {
 	}
 	var hint uint64
 	if mask&waiting != 0 {
+		if exact && mask == waiting {
+			p[492] = 1
+		}
 		mask, hint = p.filterWaits(mask, pending, epoch)
 	}
 	if mask == 0 {

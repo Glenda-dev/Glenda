@@ -77,7 +77,9 @@ func (t *terminal) init(p *page) {
 //     pointer requests, or the scalar value for immediate requests.
 //   - 4 returns ready poll bits selected by a (input 1 and output 4).
 //   - 5 samples UART and removes one pending signal, returning pgid<<32
-//     plus signal number, or zero. With a=1 cancel the caller’s read timer instead. The caller delivers to the entire group.
+//     plus signal number, or zero. For a=0, output word 8 is one only
+//     if no signal was delivered and UART signal generation is disabled.
+//     With a=1 cancel the caller’s read timer instead. The caller delivers to the entire group.
 //
 // Negative values are errno. The service never sleeps. On -EAGAIN the
 // persona retries blocking operations after polling and servicing signals.
@@ -185,6 +187,9 @@ func (t *terminal) operate(op uint64, p *page, b loan, n, arg uint64) uint64 {
 			}
 			return 0
 		}
+		// Explicit reply to the signal sample only. Older callers ignore
+		// this output. A queued PTY or console signal always wins.
+		p[8] = 0
 		for j := 0; j < len(pairs); j++ {
 			line := &pairs[j].line
 			if line.pending != 0 {
@@ -197,6 +202,9 @@ func (t *terminal) operate(op uint64, p *page, b loan, n, arg uint64) uint64 {
 			t.fill(p[0], 1)
 		}
 		r := t.pending
+		if r == 0 && t.local&isig == 0 {
+			p[8] = 1
+		}
 		t.pending = 0
 		return r
 	}

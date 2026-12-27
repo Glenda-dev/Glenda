@@ -24,11 +24,14 @@ func (p *page) trampoline() int64 {
 	return p.core(3, returnPage, 4096, 5, 0)
 }
 
-func (p *page) terminalSignals() {
+// A missing or older provider never authorizes a longer idle interval.
+func (p *page) terminalSignals() bool {
+	p[8] = 0
 	s := uint64(p.call(10, 5, 0, 0, 0, 0))
 	if int64(s) > 0 {
 		p.proc(11, s>>32, s&0xffffffff, 1, 0)
 	}
+	return s == 0 && p[8] == 1
 }
 
 func (p *page) signals(t *task) uint64 {

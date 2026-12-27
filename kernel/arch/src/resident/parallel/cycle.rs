@@ -125,6 +125,9 @@ fn empty(i: usize) -> bool {
 // syscall handling. A narrowing setaffinity may veto the same proposal.
 pub(super) fn offer(page: &mut Record, remote: bool, origin: usize) {
     let i = TARGET.load(Relaxed);
+    // A remote worker or configured CPU control transaction needs the
+    // original bounded recheck, even before an evacuation starts.
+    page[492] = u64::from(!remote && i == MAX_CPUS);
     let ask = i < MAX_CPUS
         && COMMAND.load(Acquire) == OPEN
         && !remote

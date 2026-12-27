@@ -280,6 +280,8 @@ func (p *page) sleep(t *task, clock, flags, ptr, rem uint64) int64 {
 // Signals and alarms can wake a task independently of I/O readiness.
 // Check masked signals without consuming them before switching contexts.
 func (p *page) filterWaits(mask, pending, epoch uint64) (uint64, uint64) {
+	exact := p[492] == 1 && pending == 0 && mask == waiting
+	p[492] = 0
 	candidates := mask & waiting
 	if p.call(12, 4, candidates, changedIO, 0, 0) < 0 {
 		return mask, 0
@@ -295,6 +297,12 @@ func (p *page) filterWaits(mask, pending, epoch uint64) (uint64, uint64) {
 			continue
 		}
 		t := &tasks[i]
+		// A descriptor, asynchronous operation, shared futex or indefinite
+		// wait may need a device/control recheck independently of time.
+		if exact && (!t.active || !t.blocked || registrations[i] == 0 ||
+			t.waitnr != 101 && t.waitnr != 115 || t.deadline <= now || next == 0 || next > t.deadline) {
+			exact = false
+		}
 		switch t.waitnr {
 		case 56: // A FIFO peer opened after this thread began waiting.
 			if t.fifoEpoch != fifoEpoch {
@@ -347,6 +355,13 @@ func (p *page) filterWaits(mask, pending, epoch uint64) (uint64, uint64) {
 			}
 		}
 		mask &^= bit
+	}
+	// All outstanding work is a registered clock wait. The provider
+	// supplies its earliest absolute monotonic deadline, reduced above
+	// for an earlier alarm. Never opt in for a missing or expired hint.
+	if exact && mask == 0 && sleeping && next > now && int64(next) > 0 {
+		p[492] = 2
+		return mask, next
 	}
 	limit := now + 1000000
 	if mask == 0 && sleeping && passive {
