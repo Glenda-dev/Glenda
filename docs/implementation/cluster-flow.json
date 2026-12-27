@@ -1,0 +1,1211 @@
+{
+  "workload": "cuts",
+  "status": "simulation_pass",
+  "cases": 8,
+  "trials": [
+    {
+      "arch": "x86_64",
+      "profile": 1,
+      "kernel": "acc0396480f9909e0248fbacf3cfc0a5d848b4bcfedc4bacfff09bf36d76d79c",
+      "qemu": "QEMU emulator version 11.2.0",
+      "build": {
+        "revision": "d844a7caa20edc09cd1dfd1d84cc9d4969900a46",
+        "launcher": "80512bcf076cab622b88c81dcb956f92cec26082717ae706af59b6c088251be3",
+        "init": {
+          "loongarch64": "7bdb3b25c0448a80772433fb0f191035e1eed37b77abfa6878b9d7f08d97be53",
+          "x86_64": "ab38e67b208667b2777e288d91aa3ed7e19af1a8df900cebe0d5ede390558ebe",
+          "aarch64": "f58b0795c14abc3e1bd39aad3029710ba2d7004706e46d8b99ea12c5eeecfb1b",
+          "riscv64": "7515df2784a444f1414cb7c9dd8212e55de2e4d9c3f1950553c6fd09ea37276f"
+        }
+      },
+      "workload": "cuts",
+      "outcome": {
+        "source": 6,
+        "held": 16,
+        "recovered": 48,
+        "serving": false,
+        "first_op": [
+          6,
+          6196953087261802596
+        ],
+        "last_op": [
+          6,
+          6196953087261802611
+        ],
+        "budget": {
+          "transfer_ops": [
+            [
+              6,
+              6196953087261806592
+            ],
+            [
+              6,
+              6196953087261806593
+            ],
+            [
+              6,
+              6196953087261806594
+            ]
+          ],
+          "total_bytes": 68719476736,
+          "pending_bytes": [
+            8589934592,
+            8589934592,
+            0
+          ],
+          "credited_bytes": [
+            0,
+            8589934592,
+            8589934592
+          ],
+          "winners": [
+            6196953087261806602,
+            6196953087261806604
+          ],
+          "permits": 0
+        },
+        "flow": {
+          "normal_credits": 2,
+          "held": 2,
+          "member_version": 7,
+          "take": [
+            6,
+            6341068275337658370
+          ],
+          "read": [
+            7,
+            6341068275337658381
+          ],
+          "claim": 1,
+          "stale_ack": "refused",
+          "duplicate_ack": "stable",
+          "slots": [
+            3,
+            2
+          ],
+          "reused": 2,
+          "elapsed_ns": 323293973,
+          "sealed_bytes": 8192,
+          "corrupt_bytes_accepted": 0
+        }
+      },
+      "inputs": "2ebf1c088f6b93a7ace3f10dbc74b32623ef58ab990698fac2abcb52b7cc3db9",
+      "boots": {
+        "fresh": [
+          6,
+          5,
+          7
+        ],
+        "recovered": [
+          10,
+          9,
+          11
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "5af47627d801fe2b68ea32a093bd7263",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 2202,
+                "rx_packets": 2766,
+                "tx_bytes": 623444,
+                "rx_bytes": 1024044
+              },
+              "cq": {
+                "send": 880,
+                "recv": 880,
+                "write": 3,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 1447,
+                "rx_packets": 3548,
+                "tx_bytes": 518702,
+                "rx_bytes": 1131346
+              },
+              "cq": {
+                "send": 514,
+                "recv": 514,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 1334,
+                "rx_packets": 3677,
+                "tx_bytes": 506704,
+                "rx_bytes": 1144522
+              },
+              "cq": {
+                "send": 458,
+                "recv": 458,
+                "write": 2,
+                "read": 2
+              }
+            }
+          }
+        },
+        "recovered": {
+          "app": "9ad3d142ec29f0c8d927832e2819c77b",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 715,
+                "rx_packets": 1531,
+                "tx_bytes": 448894,
+                "rx_bytes": 905538
+              },
+              "cq": {
+                "send": 148,
+                "recv": 148,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 864,
+                "rx_packets": 1415,
+                "tx_bytes": 462380,
+                "rx_bytes": 895310
+              },
+              "cq": {
+                "send": 217,
+                "recv": 217,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 708,
+                "rx_packets": 1644,
+                "tx_bytes": 447168,
+                "rx_bytes": 917212
+              },
+              "cq": {
+                "send": 141,
+                "recv": 141,
+                "write": 2,
+                "read": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "x86_64",
+      "profile": 0,
+      "kernel": "acc0396480f9909e0248fbacf3cfc0a5d848b4bcfedc4bacfff09bf36d76d79c",
+      "qemu": "QEMU emulator version 11.2.0",
+      "build": {
+        "revision": "d844a7caa20edc09cd1dfd1d84cc9d4969900a46",
+        "launcher": "80512bcf076cab622b88c81dcb956f92cec26082717ae706af59b6c088251be3",
+        "init": {
+          "loongarch64": "7bdb3b25c0448a80772433fb0f191035e1eed37b77abfa6878b9d7f08d97be53",
+          "x86_64": "ab38e67b208667b2777e288d91aa3ed7e19af1a8df900cebe0d5ede390558ebe",
+          "aarch64": "f58b0795c14abc3e1bd39aad3029710ba2d7004706e46d8b99ea12c5eeecfb1b",
+          "riscv64": "7515df2784a444f1414cb7c9dd8212e55de2e4d9c3f1950553c6fd09ea37276f"
+        }
+      },
+      "workload": "cuts",
+      "outcome": {
+        "source": 7,
+        "held": 16,
+        "recovered": 48,
+        "serving": false,
+        "first_op": [
+          7,
+          6196953087261802596
+        ],
+        "last_op": [
+          7,
+          6196953087261802611
+        ],
+        "budget": {
+          "transfer_ops": [
+            [
+              7,
+              6196953087261806592
+            ],
+            [
+              7,
+              6196953087261806593
+            ],
+            [
+              7,
+              6196953087261806594
+            ]
+          ],
+          "total_bytes": 68719476736,
+          "pending_bytes": [
+            8589934592,
+            8589934592,
+            0
+          ],
+          "credited_bytes": [
+            0,
+            8589934592,
+            8589934592
+          ],
+          "winners": [
+            6196953087261806602,
+            6196953087261806604
+          ],
+          "permits": 0
+        },
+        "flow": {
+          "normal_credits": 2,
+          "held": 2,
+          "member_version": 7,
+          "take": [
+            7,
+            6341068275337658370
+          ],
+          "read": [
+            6,
+            6341068275337658381
+          ],
+          "claim": 1,
+          "stale_ack": "refused",
+          "duplicate_ack": "stable",
+          "slots": [
+            3,
+            2
+          ],
+          "reused": 2,
+          "elapsed_ns": 204432070,
+          "sealed_bytes": 8192,
+          "corrupt_bytes_accepted": 0
+        }
+      },
+      "inputs": "5ac0c1802712ab4b1bb1910ea75b5d6169a55366516270389ccc3aa825e256ca",
+      "boots": {
+        "fresh": [
+          7,
+          5,
+          6
+        ],
+        "recovered": [
+          10,
+          9,
+          11
+        ]
+      },
+      "fabric": {}
+    },
+    {
+      "arch": "aarch64",
+      "profile": 1,
+      "kernel": "acc0396480f9909e0248fbacf3cfc0a5d848b4bcfedc4bacfff09bf36d76d79c",
+      "qemu": "QEMU emulator version 11.2.0",
+      "build": {
+        "revision": "d844a7caa20edc09cd1dfd1d84cc9d4969900a46",
+        "launcher": "80512bcf076cab622b88c81dcb956f92cec26082717ae706af59b6c088251be3",
+        "init": {
+          "loongarch64": "7bdb3b25c0448a80772433fb0f191035e1eed37b77abfa6878b9d7f08d97be53",
+          "x86_64": "ab38e67b208667b2777e288d91aa3ed7e19af1a8df900cebe0d5ede390558ebe",
+          "aarch64": "f58b0795c14abc3e1bd39aad3029710ba2d7004706e46d8b99ea12c5eeecfb1b",
+          "riscv64": "7515df2784a444f1414cb7c9dd8212e55de2e4d9c3f1950553c6fd09ea37276f"
+        }
+      },
+      "workload": "cuts",
+      "outcome": {
+        "source": 7,
+        "held": 16,
+        "recovered": 48,
+        "serving": false,
+        "first_op": [
+          7,
+          6196953087261802596
+        ],
+        "last_op": [
+          7,
+          6196953087261802611
+        ],
+        "budget": {
+          "transfer_ops": [
+            [
+              7,
+              6196953087261806592
+            ],
+            [
+              7,
+              6196953087261806593
+            ],
+            [
+              7,
+              6196953087261806594
+            ]
+          ],
+          "total_bytes": 68719476736,
+          "pending_bytes": [
+            8589934592,
+            8589934592,
+            0
+          ],
+          "credited_bytes": [
+            0,
+            8589934592,
+            8589934592
+          ],
+          "winners": [
+            6196953087261806602,
+            6196953087261806604
+          ],
+          "permits": 0
+        },
+        "flow": {
+          "normal_credits": 2,
+          "held": 2,
+          "member_version": 7,
+          "take": [
+            7,
+            6341068275337658370
+          ],
+          "read": [
+            5,
+            6341068275337658381
+          ],
+          "claim": 1,
+          "stale_ack": "refused",
+          "duplicate_ack": "stable",
+          "slots": [
+            3,
+            2
+          ],
+          "reused": 2,
+          "elapsed_ns": 374540656,
+          "sealed_bytes": 8192,
+          "corrupt_bytes_accepted": 0
+        }
+      },
+      "inputs": "bbf616c81c67afe9614b7f19d57b7df022dc98940f5db4cb769e15bde584e057",
+      "boots": {
+        "fresh": [
+          7,
+          6,
+          5
+        ],
+        "recovered": [
+          10,
+          9,
+          11
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "82409ae2a51486ef5a8db8384970fa30",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 1722,
+                "rx_packets": 3601,
+                "tx_bytes": 579476,
+                "rx_bytes": 1101926
+              },
+              "cq": {
+                "send": 631,
+                "recv": 631,
+                "write": 3,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 1528,
+                "rx_packets": 3826,
+                "tx_bytes": 526032,
+                "rx_bytes": 1158268
+              },
+              "cq": {
+                "send": 555,
+                "recv": 555,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 2106,
+                "rx_packets": 3263,
+                "tx_bytes": 579732,
+                "rx_bytes": 1107320
+              },
+              "cq": {
+                "send": 842,
+                "recv": 842,
+                "write": 2,
+                "read": 2
+              }
+            }
+          }
+        },
+        "recovered": {
+          "app": "7e5b9e48d1cef7b7edd4849b9ec2ab86",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 896,
+                "rx_packets": 1441,
+                "tx_bytes": 465876,
+                "rx_bytes": 897146
+              },
+              "cq": {
+                "send": 225,
+                "recv": 226,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 767,
+                "rx_packets": 1640,
+                "tx_bytes": 453106,
+                "rx_bytes": 916444
+              },
+              "cq": {
+                "send": 170,
+                "recv": 170,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 707,
+                "rx_packets": 1705,
+                "tx_bytes": 447526,
+                "rx_bytes": 924048
+              },
+              "cq": {
+                "send": 149,
+                "recv": 149,
+                "write": 2,
+                "read": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "profile": 1,
+      "kernel": "acc0396480f9909e0248fbacf3cfc0a5d848b4bcfedc4bacfff09bf36d76d79c",
+      "qemu": "QEMU emulator version 11.2.0",
+      "build": {
+        "revision": "d844a7caa20edc09cd1dfd1d84cc9d4969900a46",
+        "launcher": "80512bcf076cab622b88c81dcb956f92cec26082717ae706af59b6c088251be3",
+        "init": {
+          "loongarch64": "7bdb3b25c0448a80772433fb0f191035e1eed37b77abfa6878b9d7f08d97be53",
+          "x86_64": "ab38e67b208667b2777e288d91aa3ed7e19af1a8df900cebe0d5ede390558ebe",
+          "aarch64": "f58b0795c14abc3e1bd39aad3029710ba2d7004706e46d8b99ea12c5eeecfb1b",
+          "riscv64": "7515df2784a444f1414cb7c9dd8212e55de2e4d9c3f1950553c6fd09ea37276f"
+        }
+      },
+      "workload": "cuts",
+      "outcome": {
+        "source": 5,
+        "held": 16,
+        "recovered": 48,
+        "serving": false,
+        "first_op": [
+          5,
+          6196953087261802596
+        ],
+        "last_op": [
+          5,
+          6196953087261802611
+        ],
+        "budget": {
+          "transfer_ops": [
+            [
+              5,
+              6196953087261806592
+            ],
+            [
+              5,
+              6196953087261806593
+            ],
+            [
+              5,
+              6196953087261806594
+            ]
+          ],
+          "total_bytes": 68719476736,
+          "pending_bytes": [
+            8589934592,
+            8589934592,
+            0
+          ],
+          "credited_bytes": [
+            0,
+            8589934592,
+            8589934592
+          ],
+          "winners": [
+            6196953087261806602,
+            6196953087261806604
+          ],
+          "permits": 0
+        },
+        "flow": {
+          "normal_credits": 2,
+          "held": 2,
+          "member_version": 7,
+          "take": [
+            5,
+            6341068275337658370
+          ],
+          "read": [
+            7,
+            6341068275337658381
+          ],
+          "claim": 1,
+          "stale_ack": "refused",
+          "duplicate_ack": "stable",
+          "slots": [
+            3,
+            2
+          ],
+          "reused": 2,
+          "elapsed_ns": 203670240,
+          "sealed_bytes": 8192,
+          "corrupt_bytes_accepted": 0
+        }
+      },
+      "inputs": "09c89f084f9c3464382a06f202c67779ed613096c4ae716151d49d76aaf77f6a",
+      "boots": {
+        "fresh": [
+          5,
+          6,
+          7
+        ],
+        "recovered": [
+          11,
+          10,
+          9
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "f43743a870c466300ff3995a3a598473",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 1625,
+                "rx_packets": 3110,
+                "tx_bytes": 570366,
+                "rx_bytes": 1056176
+              },
+              "cq": {
+                "send": 591,
+                "recv": 591,
+                "write": 3,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 1324,
+                "rx_packets": 3425,
+                "tx_bytes": 507056,
+                "rx_bytes": 1120778
+              },
+              "cq": {
+                "send": 452,
+                "recv": 452,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 1824,
+                "rx_packets": 2975,
+                "tx_bytes": 552620,
+                "rx_bytes": 1079760
+              },
+              "cq": {
+                "send": 693,
+                "recv": 693,
+                "write": 2,
+                "read": 2
+              }
+            }
+          }
+        },
+        "recovered": {
+          "app": "83fbe4cc911085ef6af16c03d82fdf4d",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 702,
+                "rx_packets": 1669,
+                "tx_bytes": 447716,
+                "rx_bytes": 918438
+              },
+              "cq": {
+                "send": 138,
+                "recv": 138,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 792,
+                "rx_packets": 1592,
+                "tx_bytes": 455384,
+                "rx_bytes": 911972
+              },
+              "cq": {
+                "send": 185,
+                "recv": 185,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 894,
+                "rx_packets": 1505,
+                "tx_bytes": 465132,
+                "rx_bytes": 904710
+              },
+              "cq": {
+                "send": 237,
+                "recv": 237,
+                "write": 2,
+                "read": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "riscv64",
+      "profile": 1,
+      "kernel": "acc0396480f9909e0248fbacf3cfc0a5d848b4bcfedc4bacfff09bf36d76d79c",
+      "qemu": "QEMU emulator version 11.2.0",
+      "build": {
+        "revision": "d844a7caa20edc09cd1dfd1d84cc9d4969900a46",
+        "launcher": "80512bcf076cab622b88c81dcb956f92cec26082717ae706af59b6c088251be3",
+        "init": {
+          "loongarch64": "7bdb3b25c0448a80772433fb0f191035e1eed37b77abfa6878b9d7f08d97be53",
+          "x86_64": "ab38e67b208667b2777e288d91aa3ed7e19af1a8df900cebe0d5ede390558ebe",
+          "aarch64": "f58b0795c14abc3e1bd39aad3029710ba2d7004706e46d8b99ea12c5eeecfb1b",
+          "riscv64": "7515df2784a444f1414cb7c9dd8212e55de2e4d9c3f1950553c6fd09ea37276f"
+        }
+      },
+      "workload": "cuts",
+      "outcome": {
+        "source": 7,
+        "held": 16,
+        "recovered": 48,
+        "serving": false,
+        "first_op": [
+          7,
+          6196953087261802596
+        ],
+        "last_op": [
+          7,
+          6196953087261802611
+        ],
+        "budget": {
+          "transfer_ops": [
+            [
+              7,
+              6196953087261806592
+            ],
+            [
+              7,
+              6196953087261806593
+            ],
+            [
+              7,
+              6196953087261806594
+            ]
+          ],
+          "total_bytes": 68719476736,
+          "pending_bytes": [
+            8589934592,
+            8589934592,
+            0
+          ],
+          "credited_bytes": [
+            0,
+            8589934592,
+            8589934592
+          ],
+          "winners": [
+            6196953087261806602,
+            6196953087261806604
+          ],
+          "permits": 0
+        },
+        "flow": {
+          "normal_credits": 2,
+          "held": 2,
+          "member_version": 7,
+          "take": [
+            7,
+            6341068275337658370
+          ],
+          "read": [
+            6,
+            6341068275337658381
+          ],
+          "claim": 1,
+          "stale_ack": "refused",
+          "duplicate_ack": "stable",
+          "slots": [
+            3,
+            2
+          ],
+          "reused": 2,
+          "elapsed_ns": 212433800,
+          "sealed_bytes": 8192,
+          "corrupt_bytes_accepted": 0
+        }
+      },
+      "inputs": "702a50456357aa1c1c5432135eae2011affc7a5555667f35005ea1eb334b8c55",
+      "boots": {
+        "fresh": [
+          7,
+          5,
+          6
+        ],
+        "recovered": [
+          11,
+          10,
+          9
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "73ab48b27f543dc77d331c159230fc51",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 1622,
+                "rx_packets": 3207,
+                "tx_bytes": 569904,
+                "rx_bytes": 1065282
+              },
+              "cq": {
+                "send": 590,
+                "recv": 590,
+                "write": 3,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 1376,
+                "rx_packets": 3502,
+                "tx_bytes": 511932,
+                "rx_bytes": 1128098
+              },
+              "cq": {
+                "send": 473,
+                "recv": 473,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 1888,
+                "rx_packets": 3026,
+                "tx_bytes": 558644,
+                "rx_bytes": 1084432
+              },
+              "cq": {
+                "send": 729,
+                "recv": 729,
+                "write": 2,
+                "read": 2
+              }
+            }
+          }
+        },
+        "recovered": {
+          "app": "f57d5bece1d165c216fe309ad9dd2dfd",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 701,
+                "rx_packets": 1564,
+                "tx_bytes": 447478,
+                "rx_bytes": 908624
+              },
+              "cq": {
+                "send": 140,
+                "recv": 140,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 738,
+                "rx_packets": 1557,
+                "tx_bytes": 450428,
+                "rx_bytes": 908426
+              },
+              "cq": {
+                "send": 159,
+                "recv": 159,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 879,
+                "rx_packets": 1473,
+                "tx_bytes": 463702,
+                "rx_bytes": 901886
+              },
+              "cq": {
+                "send": 219,
+                "recv": 219,
+                "write": 2,
+                "read": 2
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "aarch64",
+      "profile": 0,
+      "kernel": "acc0396480f9909e0248fbacf3cfc0a5d848b4bcfedc4bacfff09bf36d76d79c",
+      "qemu": "QEMU emulator version 11.2.0",
+      "build": {
+        "revision": "d844a7caa20edc09cd1dfd1d84cc9d4969900a46",
+        "launcher": "80512bcf076cab622b88c81dcb956f92cec26082717ae706af59b6c088251be3",
+        "init": {
+          "loongarch64": "7bdb3b25c0448a80772433fb0f191035e1eed37b77abfa6878b9d7f08d97be53",
+          "x86_64": "ab38e67b208667b2777e288d91aa3ed7e19af1a8df900cebe0d5ede390558ebe",
+          "aarch64": "f58b0795c14abc3e1bd39aad3029710ba2d7004706e46d8b99ea12c5eeecfb1b",
+          "riscv64": "7515df2784a444f1414cb7c9dd8212e55de2e4d9c3f1950553c6fd09ea37276f"
+        }
+      },
+      "workload": "cuts",
+      "outcome": {
+        "source": 6,
+        "held": 16,
+        "recovered": 48,
+        "serving": false,
+        "first_op": [
+          6,
+          6196953087261802596
+        ],
+        "last_op": [
+          6,
+          6196953087261802611
+        ],
+        "budget": {
+          "transfer_ops": [
+            [
+              6,
+              6196953087261806592
+            ],
+            [
+              6,
+              6196953087261806593
+            ],
+            [
+              6,
+              6196953087261806594
+            ]
+          ],
+          "total_bytes": 68719476736,
+          "pending_bytes": [
+            8589934592,
+            8589934592,
+            0
+          ],
+          "credited_bytes": [
+            0,
+            8589934592,
+            8589934592
+          ],
+          "winners": [
+            6196953087261806602,
+            6196953087261806604
+          ],
+          "permits": 0
+        },
+        "flow": {
+          "normal_credits": 2,
+          "held": 2,
+          "member_version": 7,
+          "take": [
+            6,
+            6341068275337658370
+          ],
+          "read": [
+            7,
+            6341068275337658381
+          ],
+          "claim": 1,
+          "stale_ack": "refused",
+          "duplicate_ack": "stable",
+          "slots": [
+            3,
+            2
+          ],
+          "reused": 2,
+          "elapsed_ns": 222545152,
+          "sealed_bytes": 8192,
+          "corrupt_bytes_accepted": 0
+        }
+      },
+      "inputs": "937d89f9a6673db6fba6981f914b8cc4b0f746fdc7b7df1938dcefe12e456a00",
+      "boots": {
+        "fresh": [
+          6,
+          5,
+          7
+        ],
+        "recovered": [
+          9,
+          11,
+          10
+        ]
+      },
+      "fabric": {}
+    },
+    {
+      "arch": "loongarch64",
+      "profile": 0,
+      "kernel": "acc0396480f9909e0248fbacf3cfc0a5d848b4bcfedc4bacfff09bf36d76d79c",
+      "qemu": "QEMU emulator version 11.2.0",
+      "build": {
+        "revision": "d844a7caa20edc09cd1dfd1d84cc9d4969900a46",
+        "launcher": "80512bcf076cab622b88c81dcb956f92cec26082717ae706af59b6c088251be3",
+        "init": {
+          "loongarch64": "7bdb3b25c0448a80772433fb0f191035e1eed37b77abfa6878b9d7f08d97be53",
+          "x86_64": "ab38e67b208667b2777e288d91aa3ed7e19af1a8df900cebe0d5ede390558ebe",
+          "aarch64": "f58b0795c14abc3e1bd39aad3029710ba2d7004706e46d8b99ea12c5eeecfb1b",
+          "riscv64": "7515df2784a444f1414cb7c9dd8212e55de2e4d9c3f1950553c6fd09ea37276f"
+        }
+      },
+      "workload": "cuts",
+      "outcome": {
+        "source": 7,
+        "held": 16,
+        "recovered": 48,
+        "serving": false,
+        "first_op": [
+          7,
+          6196953087261802596
+        ],
+        "last_op": [
+          7,
+          6196953087261802611
+        ],
+        "budget": {
+          "transfer_ops": [
+            [
+              7,
+              6196953087261806592
+            ],
+            [
+              7,
+              6196953087261806593
+            ],
+            [
+              7,
+              6196953087261806594
+            ]
+          ],
+          "total_bytes": 68719476736,
+          "pending_bytes": [
+            8589934592,
+            8589934592,
+            0
+          ],
+          "credited_bytes": [
+            0,
+            8589934592,
+            8589934592
+          ],
+          "winners": [
+            6196953087261806602,
+            6196953087261806604
+          ],
+          "permits": 0
+        },
+        "flow": {
+          "normal_credits": 2,
+          "held": 2,
+          "member_version": 7,
+          "take": [
+            7,
+            6341068275337658370
+          ],
+          "read": [
+            5,
+            6341068275337658381
+          ],
+          "claim": 1,
+          "stale_ack": "refused",
+          "duplicate_ack": "stable",
+          "slots": [
+            3,
+            2
+          ],
+          "reused": 2,
+          "elapsed_ns": 142543020,
+          "sealed_bytes": 8192,
+          "corrupt_bytes_accepted": 0
+        }
+      },
+      "inputs": "c7c5977e61818ff4b03f35eb4f8de044fff03049fa4e8b7bec088c44356922c2",
+      "boots": {
+        "fresh": [
+          7,
+          6,
+          5
+        ],
+        "recovered": [
+          10,
+          11,
+          9
+        ]
+      },
+      "fabric": {}
+    },
+    {
+      "arch": "riscv64",
+      "profile": 0,
+      "kernel": "acc0396480f9909e0248fbacf3cfc0a5d848b4bcfedc4bacfff09bf36d76d79c",
+      "qemu": "QEMU emulator version 11.2.0",
+      "build": {
+        "revision": "d844a7caa20edc09cd1dfd1d84cc9d4969900a46",
+        "launcher": "80512bcf076cab622b88c81dcb956f92cec26082717ae706af59b6c088251be3",
+        "init": {
+          "loongarch64": "7bdb3b25c0448a80772433fb0f191035e1eed37b77abfa6878b9d7f08d97be53",
+          "x86_64": "ab38e67b208667b2777e288d91aa3ed7e19af1a8df900cebe0d5ede390558ebe",
+          "aarch64": "f58b0795c14abc3e1bd39aad3029710ba2d7004706e46d8b99ea12c5eeecfb1b",
+          "riscv64": "7515df2784a444f1414cb7c9dd8212e55de2e4d9c3f1950553c6fd09ea37276f"
+        }
+      },
+      "workload": "cuts",
+      "outcome": {
+        "source": 7,
+        "held": 16,
+        "recovered": 48,
+        "serving": false,
+        "first_op": [
+          7,
+          6196953087261802596
+        ],
+        "last_op": [
+          7,
+          6196953087261802611
+        ],
+        "budget": {
+          "transfer_ops": [
+            [
+              7,
+              6196953087261806592
+            ],
+            [
+              7,
+              6196953087261806593
+            ],
+            [
+              7,
+              6196953087261806594
+            ]
+          ],
+          "total_bytes": 68719476736,
+          "pending_bytes": [
+            8589934592,
+            8589934592,
+            0
+          ],
+          "credited_bytes": [
+            0,
+            8589934592,
+            8589934592
+          ],
+          "winners": [
+            6196953087261806602,
+            6196953087261806604
+          ],
+          "permits": 0
+        },
+        "flow": {
+          "normal_credits": 2,
+          "held": 2,
+          "member_version": 7,
+          "take": [
+            7,
+            6341068275337658370
+          ],
+          "read": [
+            5,
+            6341068275337658381
+          ],
+          "claim": 1,
+          "stale_ack": "refused",
+          "duplicate_ack": "stable",
+          "slots": [
+            3,
+            2
+          ],
+          "reused": 2,
+          "elapsed_ns": 176799300,
+          "sealed_bytes": 8192,
+          "corrupt_bytes_accepted": 0
+        }
+      },
+      "inputs": "0c6c1942cb646049480fb5aa1423e98d58d043d4dd31005e2b434ebd9de9f7ae",
+      "boots": {
+        "fresh": [
+          7,
+          6,
+          5
+        ],
+        "recovered": [
+          10,
+          11,
+          9
+        ]
+      },
+      "fabric": {}
+    }
+  ]
+}
