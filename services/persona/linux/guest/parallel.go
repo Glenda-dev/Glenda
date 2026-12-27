@@ -112,7 +112,7 @@ func (p *page) authorizeLocal(i uint64) {
 // Keep an identity published by getcpu or rseq bound to its dispatch.
 // A scheduling decision may already have selected a different CPU.
 func (p *page) returnCPU() uint64 {
-	if p[320] == 0 {
+	if !p.parallelActive() {
 		return 0
 	}
 	p[455] = 1

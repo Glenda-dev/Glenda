@@ -173,7 +173,7 @@ func (p *page) exit(t *task, status uint64) uint64 {
 	}
 	// A sibling can call exit_group while the leader is running or
 	// queued elsewhere. Withdraw the leader before reclaiming its group.
-	if p[320] != 0 && p[321]&(1<<(p[21]-1)) != 0 && p.core(20, 16, p[21], 0, 0) < 0 {
+	if p.parallelActive() && p[321]&(1<<(p[21]-1)) != 0 && p.core(20, 16, p[21], 0, 0) < 0 {
 		return ^uint64(4)
 	}
 	if !p.dropSiblings() {
@@ -225,12 +225,17 @@ func (p *page) exit(t *task, status uint64) uint64 {
 }
 
 func (p *page) schedule() uint64 {
+	// No new selection on an evacuating CPU. Keep waits and signals on
+	// their original task until a survivor has an actual slot.
+	if p[483] != 0 {
+		return 2
+	}
 	p.terminalSignals()
 	p.proc(13, 0, 0, 0, 0)
 	mask, pending, epoch, adjusted := p[8], p[9], p[12], p[13]
 	// A slot stays owned across user mode, a local trap, and the wait
 	// for the non-reentrant management service. It cannot be lent twice.
-	if p[320] != 0 {
+	if p.parallelActive() {
 		mask &^= p[321]
 	}
 	for i := uint64(1); i <= 64; i++ {
@@ -276,7 +281,7 @@ func (p *page) schedule() uint64 {
 		return ^uint64(4)
 	}
 	t := &tasks[next]
-	if p[320] != 0 {
+	if p.parallelActive() {
 		p[396] = 0
 		if !t.affinity.empty() {
 			p[396] = p.chooseCPU(&t.affinity)
@@ -306,7 +311,7 @@ func (p *page) schedule() uint64 {
 	result := p.signals(t)
 	if result == 0 && p[21] == next && t.active {
 		t.peerReady = true
-		if p[320] != 0 {
+		if p.parallelActive() {
 			p[326] = 1
 			p.offerPeers(peers)
 		}

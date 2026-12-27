@@ -18,7 +18,7 @@ func (p *page) timedEntry(op uint64) uint64 {
 	elapsed := start - runningSince
 	local := uint64(0)
 	p[471], p[472], p[474], p[475] = 0, 0, 0, 0
-	if p[320] != 0 {
+	if p.parallelActive() {
 		charge = p[323] != 0
 		elapsed = p[323] - 1
 		local = p[327]
@@ -32,13 +32,22 @@ func (p *page) timedEntry(op uint64) uint64 {
 	}
 	p.checkCycle()
 	rc := p.enter(op)
+	if p[483] != 0 {
+		// Settle the real syscall, blocked PC/wait record, fault or exit
+		// first. The next resume must run through schedule (signals and
+		// rseq included), even for a task previously eligible as a peer.
+		t.peerReady = false
+		if rc == 0 {
+			rc = 2
+		}
+	}
 	// A completed syscall retains its result even if the old CPU has
 	// become ineligible or the grant ran out of credit at the trap.
-	if rc == 0 && p[320] != 0 && p[326] == 0 &&
+	if rc == 0 && p.parallelActive() && p[326] == 0 &&
 		(!tasks[p[21]].affinity.allows(p[324]) || p[397] != 0 && op == 2) {
 		rc = p.schedule()
 	}
-	if rc == 0 && p[320] != 0 {
+	if rc == 0 && p.parallelActive() {
 		p.authorizeLocal(p[21])
 	}
 	end := p.now()

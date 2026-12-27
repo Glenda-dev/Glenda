@@ -162,3 +162,31 @@ func TestCycleAffinity(t *testing.T) {
 		t.Fatal("spurious proposal")
 	}
 }
+
+// A full survivor queue must not switch Persona back to the uniprocessor
+// path or issue an unbacked lease for the retiring CPU.
+func TestRetirementWithoutCapacity(t *testing.T) {
+	var p page
+	old, gate, charged, start := tasks[1], ringGate, running, runningSince
+	defer func() { tasks[1], ringGate, running, runningSince = old, gate, charged, start }()
+	tasks[1] = task{active: true, started: true, peerReady: true}
+	p[1], p[21], p[32], p[40], p[64] = 183, 1, 777, 124, 0x4000
+	p[320], p[323], p[327], p[473], p[483] = 0, 19, 7, 3, 1
+	ringGate = func(h, op, a, b, c, d uint64) uint64 {
+		if h == 0 && op == 7 {
+			return 100
+		}
+		t.Fatalf("unexpected selection %d %d", h, op)
+		return 0
+	}
+	if p.timedEntry(2) != 2 || p[32] != 0 || p[64] != 0x4000 ||
+		tasks[1].peerReady || p[322]|p[325]|p[326] != 0 || p[473] != 3 ||
+		tasks[1].usage.thread.user != 18 || tasks[1].usage.thread.system != 7 {
+		t.Fatal("lost syscall result or issued without room")
+	}
+	tasks[1].waitnr = 98
+	tasks[1].blocked = true
+	if p.timedEntry(3) != 2 || !tasks[1].blocked || tasks[1].waitnr != 98 || p[64] != 0x4000 {
+		t.Fatal("retirement consumed a pending wait")
+	}
+}

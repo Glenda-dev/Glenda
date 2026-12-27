@@ -289,6 +289,7 @@ impl Policy {
 
         loop {
             let remote = host.remote.lock().is_some();
+            cycle::conflict(remote);
             let mut available = 0;
             let mut eligible = [0u64; 4];
             for &i in d.cpus() {
@@ -308,7 +309,7 @@ impl Policy {
             // stacks. This short borrow ends before entering trusted code.
             unsafe {
                 let page = &mut *(control(ENV) as *mut Record);
-                cycle::offer(page, remote);
+                cycle::offer(page, remote, cpu);
                 page[455] = 0;
                 page[473] = d.wake;
                 page[392..396].copy_from_slice(&eligible);
@@ -329,6 +330,7 @@ impl Policy {
             let result = host.call(ENV, op, args);
             host.transfer(true);
             self.retired();
+            if cycle::draining(cpu) {cycle::conflict(host.remote.lock().is_some());}
             // SAFETY: ENV returned and no other core can invoke it before
             // this policy lease is released. Workers receive copied data.
             let p = unsafe { &*(control(ENV) as *const Record) };
@@ -374,10 +376,11 @@ impl Policy {
                     if self.running == 0 {
                         let delta = p[8].saturating_sub(host.nanos()).min(5_000_000);
                         let until = machine::ticks().saturating_add(host.scale.ticks_ceil(delta));
-                        LANES[cpu].submit(
-                            self.sender[cpu].as_mut().ok_or("CPU sender unavailable")?,
+                        let id=if cycle::enabled(cpu){cpu}else{self.free(d)?};
+                        LANES[id].submit(
+                            self.sender[id].as_mut().ok_or("CPU sender unavailable")?,
                             self.last,
-                            cpu,
+                            id,
                             Work::Poll(until),
                         )?;
                     }

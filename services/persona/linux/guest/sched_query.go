@@ -73,7 +73,7 @@ func (m *cpuSet) allows(id uint64) bool {
 // ENV 392..395 describes online CPUs with an available execution slot.
 // Return id+1 so zero can mean no eligible destination.
 func (p *page) chooseCPU(m *cpuSet) uint64 {
-	if p[320] == 0 {
+	if !p.parallelActive() {
 		if m.allows(0) {
 			return 1
 		}
@@ -190,7 +190,7 @@ func (p *page) setAffinity(caller *task, pid int32, length, src uint64) int64 {
 	}
 	// Withdraw a sibling's old decision before publishing a narrower
 	// mask. Queued syscall returns retain their original results.
-	if !all && p[320] != 0 && p[321]&(1<<(uint64(slot)-1)) != 0 {
+	if !all && p.parallelActive() && p[321]&(1<<(uint64(slot)-1)) != 0 {
 		if rc := p.core(20, 15, uint64(slot), 0, 0); rc < 0 {
 			return rc
 		}
@@ -203,7 +203,7 @@ func (p *page) setAffinity(caller *task, pid int32, length, src uint64) int64 {
 // One proposal per serialized ENV turn. Active masks are subsets of the
 // current domain. Blocked tasks still need a permitted CPU for their wake.
 func (p *page) checkCycle() {
-	if p[320] == 0 || p[480] == 0 || p[480] > 256 {
+	if !p.parallelActive() || p[480] == 0 || p[480] > 256 {
 		return
 	}
 	p[481] = 1
@@ -229,3 +229,7 @@ func (p *page) vetoPinned(mask *cpuSet) {
 	}
 	p[481] = 2
 }
+
+// A retirement-only receipt is still an SMP call, including when the
+// surviving CPUs have no free capacity. p[320] counts real free slots.
+func (p *page) parallelActive() bool { return p[320] != 0 || p[483] != 0 }

@@ -207,6 +207,7 @@ pub(super) fn execute(
             fail("resident service root not restored")
         }
     }
+    cycle::returned(grant, running!=0, interrupted);
     lane.executing.store(0, Release);
     lane.reading.store(0, SeqCst);
     let system = machine::ticks().wrapping_sub(begin).saturating_sub(running);

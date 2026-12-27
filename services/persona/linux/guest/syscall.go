@@ -392,7 +392,7 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 			}
 			// The service gate drains this address space and keeps it
 			// sealed until the policy call releases the new state.
-			if p[320] != 0 {
+			if p.parallelActive() {
 				if rc := p.core(20, 14, 0, 0, 0); rc != 0 {
 					return rc
 				}
