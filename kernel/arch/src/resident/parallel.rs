@@ -459,6 +459,7 @@ pub(super) fn session(host: &Host) -> Check {
                 "resume" => 1,
                 "on" => 3,
                 "fair" => 7,
+                "timed" => 11,
                 _ => return Err("invalid waiter dispatch mode"),
             };
         }

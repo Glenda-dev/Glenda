@@ -2,6 +2,8 @@
 
 package guest
 
+import "math/bits"
+
 func (p *page) duration(ptr uint64, unit uint64) int64 {
 	if p.copyin(ptr, 0, 16) < 0 {
 		return -14
@@ -58,16 +60,30 @@ func (p *page) beginWait(t *task, mode uint64) int64 {
 	return 0
 }
 func (p *page) cancelWait() int64 {
+	if rc := p.withdrawWait(); rc < 0 {
+		return rc
+	}
+	return 0
+}
+
+// Return zero only for an exact live ticket withdrawn before an event won.
+// An absent or stale registration is benign cleanup but cannot certify a
+// timed continuation. Nonzero provider winners likewise require a retry.
+func (p *page) withdrawWait() int64 {
 	slot := p[21]
 	if registrations[slot] != 0 {
-		if rc := p.call(12, 3, registrations[slot], 0, 0, 0); rc < 0 && rc != -116 {
+		rc := p.call(12, 3, registrations[slot], 0, 0, 0)
+		if rc < 0 && rc != -116 {
 			return rc
 		}
 		registrations[slot] = 0
 		waiting &^= uint64(1) << (slot - 1)
 		changedIO &^= uint64(1) << (slot - 1)
+		if rc != -116 {
+			return rc
+		}
 	}
-	return 0
+	return 1
 }
 func (p *page) finishWait(t *task, result int64) int64 {
 	if result == 0 {
@@ -291,11 +307,10 @@ func (p *page) filterWaits(mask, pending, epoch uint64) (uint64, uint64) {
 	runnable, next, now := p[8], p[9], p[10]
 	// Only passive signal/child waits may accompany a longer sleep.
 	sleeping, passive := false, candidates == waiting && mask == candidates
-	for i := uint64(1); i <= 64; i++ {
-		bit := uint64(1) << (i - 1)
-		if candidates&bit == 0 || runnable&bit != 0 {
-			continue
-		}
+	// Keep the provider's order and skip slots it has already released.
+	for left := candidates &^ runnable; left != 0; left &= left - 1 {
+		i := uint64(bits.TrailingZeros64(left)) + 1
+		bit := left & -left
 		t := &tasks[i]
 		// A descriptor, asynchronous operation, shared futex or indefinite
 		// wait may need a device/control recheck independently of time.

@@ -329,10 +329,11 @@ selectTask:
 		}
 	}
 	registered := registrations[next] != 0
-	if p.cancelWait() < 0 {
+	withdrawn := p.withdrawWait()
+	if withdrawn < 0 {
 		return ^uint64(4)
 	}
-	if registered && pending&(1<<(next-1)) == 0 {
+	if registered && pending&(1<<(next-1)) == 0 && (t.deadline == 0 || withdrawn == 0) {
 		p.finishWake(t)
 	}
 	p.credentials(t)

@@ -29,14 +29,20 @@ func (p *page) wakeCandidates(mask, pending uint64) uint64 {
 	return mask
 }
 
-// A successful untimed FUTEX_WAIT has one predetermined result. Complete
+// A successful FUTEX_WAIT has one predetermined result. Complete
 // it at dispatch only after withdrawing this exact registration. The trap
 // saved the original number and rewound the PC. Every exceptional path
 // still retries through the regular signal, rseq, filter and trace logic.
 func (p *page) finishWake(t *task) {
 	if p[473]&1 == 0 || !t.blocked || !t.awoken || t.waitnr != 98 || t.futexAddr == 0 ||
-		!t.active || !t.started || t.exiting || t.deadline != 0 || t.filter != 0 ||
+		!t.active || !t.started || t.exiting || t.filter != 0 ||
 		t.rseq.addr != 0 || t.alarm != 0 || t.returning || t.replace || traceAll {
+		return
+	}
+	// WAKE already removed this waiter and schedule cancelled its exact
+	// registration. An expired or shared timed wait retains the ordinary
+	// restart path, including its existing wake versus timeout ordering.
+	if t.deadline != 0 && (p[473]&8 == 0 || t.futexShared || p.now() >= t.deadline) {
 		return
 	}
 	reg, nr, width := uint64(40), uint64(98), uint64(4)
@@ -57,7 +63,7 @@ func (p *page) finishWake(t *task) {
 	p[64] += width
 	p[p.argreg()] = 0
 	t.blocked, t.awoken, t.futexShared = false, false, false
-	t.waitnr, t.futexAddr, t.futexMask = 0, 0, 0
+	t.waitnr, t.futexAddr, t.futexMask, t.deadline = 0, 0, 0, 0
 	p[472] = 1
 }
 
