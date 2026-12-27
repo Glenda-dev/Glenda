@@ -52,6 +52,7 @@ func configurePersona(cfg *node.Config, spec deployment) (*personaProgram, error
 	reverse := spec.Workload == "linux-keeper-worker"
 	if reverse {
 		p.owner, p.executor = 2, 1
+		p.web = spec.Web == 1
 	}
 	cfg.Business.Classify = func(peer portal.Peer, lane uint8, f portal.Frame) portal.Class {
 		if reverse && f.Op.Serial>>56 != linuxSID>>56 {
@@ -159,7 +160,11 @@ func (p *personaProgram) handle(ctx context.Context, peer portal.Peer, _ uint8, 
 	body, err := p.execute(ctx, a, f, &frame)
 	p.mu.Lock()
 	p.busy = false
-	p.exited = binary.LittleEndian.Uint64(frame[:]) != 0 && (p.owner == 2 || linuxExit(&frame))
+	if p.owner == 2 {
+		p.exited = p.keeperReturn(&frame)
+	} else {
+		p.exited = binary.LittleEndian.Uint64(frame[:]) != 0 && linuxExit(&frame)
+	}
 	if err != nil {
 		p.closed = true
 		p.done <- err

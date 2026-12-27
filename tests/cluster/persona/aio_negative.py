@@ -1,0 +1,90 @@
+"""Verify the real aio receipts, then corrupt one observation in memory per check."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+
+from keeper_evidence import replay, verify_serial
+
+
+def negative(folder):
+    report = replay(folder)
+    record = json.loads((folder / "membership.json").read_bytes())
+    if not record.get("remote_aio"):
+        raise ValueError("expected --remote-aio reports")
+    logs = [(folder / f"fresh-{i}.log").read_bytes() for i in (1, 2, 3)]
+    info = report["nginx"]
+    worker, thread = info["worker"], info["thread"]
+    source = 40 if record["sendfile"] else 17
+    first, after = logs[1].split(b"HANDOFF B A-disconnected")
+    rejected = []
+
+    def check(label, node, altered):
+        trial = logs.copy()
+        if trial[node] == altered:
+            raise AssertionError(f"{label}: marker missing")
+        trial[node] = altered
+        try:
+            verify_serial(trial, record)
+        except ValueError:
+            rejected.append(label)
+            return
+        raise AssertionError(f"{label}: accepted")
+
+    a, b, c = logs
+    check("extra Linux", 2, c + b"Starting PID 1")
+    [epoch] = re.findall(rb"executor epoch=(\d+)", a)
+    check(
+        "stale epoch",
+        0,
+        a.replace(b"executor epoch=" + epoch, f"executor epoch={int(epoch) - 1}".encode()),
+    )
+    check("lost CPU trap", 0, a.replace(f" nr={source}".encode(), b" nr=0", 1))
+    check(
+        "duplicate retirement", 0, a + f"LINUX retired node=1 seq={info['remote_traps']}".encode()
+    )
+    check("lost manifest", 0, a.replace(b"cohort validated", b"cohort rejected"))
+    check("no local execution", 1, b.replace(b"LINUX local", b"Linux skipped"))
+    check("worker restart", 1, b + f"3#3: start worker process {worker + 1}".encode())
+    check("missing eventfd", 1, b.replace(f"TRACE t={thread} a=1 ".encode(), b"missing ", 1))
+    check("lost accept", 1, b.replace(f"TRACE t={worker} a=288 ".encode(), b"missing ", 1))
+    check("lost retained descriptor", 1, b.replace(b"TRACE t=1 a=257 ", b"missing ", 1))
+    check(
+        "no private wait",
+        1,
+        first.replace(f"TRACE t={thread} a=1013 b=0xca".encode(), b"missing")
+        + b"HANDOFF B A-disconnected"
+        + after,
+    )
+
+    def post(label, pattern, replacement=b"missing"):
+        check(
+            label,
+            1,
+            first + b"HANDOFF B A-disconnected" + re.sub(pattern, replacement, after, count=1),
+        )
+
+    post(
+        "private wake lost",
+        f"TRACE t={worker} a=202 b={info['private_futex']} c=0x81 d=0x1".encode(),
+    )
+    post(
+        "shared duplicate wake",
+        b"TRACE t=1 a=202 b=0x3000004 c=0x1 d=0x0",
+        b"TRACE t=1 a=202 b=0x3000004 c=0x1 d=0x1",
+    )
+    post("missing original socket", b"KEEP HTTP reused 206")
+    post("missing second accept response", b"KEEP HTTP fresh 206")
+    post(
+        "short aio",
+        f"(TRACE t={thread} a={source} b=0x[0-9a-f]+ c=0x[0-9a-f]+ d=)0x8".encode(),
+        rb"\g<1>0x7",
+    )
+    return dict(profile=report["profile"], operation=info["operation"], rejected=rejected)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("reports", type=Path, nargs="+")
+    print(json.dumps([negative(path) for path in parser.parse_args().reports], indent=2))

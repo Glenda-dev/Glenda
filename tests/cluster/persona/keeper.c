@@ -42,7 +42,7 @@ static void receive(long fd,const char *expected) {
     exchange(fd,63,buf);
     for(int i=0;i<8;i++) check(buf[i]==expected[i]);
 }
-#ifdef WORKER
+#if defined(WORKER) || defined(REMOTE_AIO)
 #define PROCESS ((_Atomic int *)0x3000000ul)
 static void queue(_Atomic int *from,_Atomic int *to,int flags) {
     // CMP_REQUEUE proves the waiter is queued before releasing A.
@@ -63,7 +63,7 @@ static void wake_once(_Atomic int *word,int flags) {
 __attribute__((force_align_arg_pointer))
 #endif
 __attribute__((noreturn)) void _start(void) {
-#ifdef WORKER
+#if defined(WORKER) || defined(REMOTE_AIO)
     check(sys(222,(long)PROCESS,4096,3,0x21,-1,0)==(long)PROCESS);
     atomic_store(PROCESS,1);
     long pid=sys(220,17,0,0,0,0,0);
@@ -113,10 +113,15 @@ __attribute__((noreturn)) void _start(void) {
     say("KEEP open offset=8\n");
     receive(old,"after--A");
     check(sys(62,file,0,1,0,0,0)==8);
-#ifdef WORKER
+#if defined(WORKER) || defined(REMOTE_AIO)
     wake_once(PROCESS+1,0);
     int status=-1;
     check(sys(260,pid,(long)&status,0,0,0,0)==pid && status==0 && atomic_load(PROCESS)==2);
+#ifdef REMOTE_AIO
+    say("KEEP wake shared=1 duplicate=0\n");
+#endif
+#endif
+#ifdef WORKER
     wake_once(&SH->resumed,128);
     while (atomic_load(&SH->tid)) sys(124,0,0,0,0,0,0);
     check(atomic_load(&SH->resumed)==1);

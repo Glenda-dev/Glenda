@@ -147,7 +147,34 @@ C 持有外部 TCP 和 ext4 卷。B 的 PID 1 把三条八字节命令分别转�
 
 [仿真记录](linux-persona-keeper-http.json)使用上一轮四片控制器根及 RXE 缓存，加入本轮 Linux 探针和 Alpine 文件。回放逐项检查 worker 的 clone、epoll、open、两次 accept、aio 线程的文件操作和三次 eventfd 通知。关闭 sendfile 时还检查 worker 的 writev，开启时直接检查 sendfile 的输出 FD。另按停机前后的系统调用记录核对子线程相同的文件描述符和读缓冲区，以及共享和私有 futex 各一次重排、一次唤醒、一次重复唤醒。
 
-此处外部协议是八字节命令，HTTP 连接由 B 上的 Linux 发起。跨机执行的是 PID 1 的子线程。Nginx 整组在 B 驻留。前述 A 上 Nginx 的 aio 线程跨机执行和这里的停机后服务连续性仍是各自独立的试次。
+此处外部协议是八字节命令，HTTP 连接由 B 上的 Linux 发起。跨机执行的是 PID 1 的子线程。Nginx 整组在 B 驻留。此对照组单独核对 PID 1 的子线程执行与 Nginx 服务连续性。下组才向 A 派送原 Nginx 线程。
+
+### 同一次 Nginx 跨机执行与停机后服务
+
+上述命令增加 `--remote-aio`，报告目录从 `http-$mode-$path` 改为 `aio-$mode-$path`。此选项只对 x86_64 的 `--worker --nginx` 组合开放，使用签名部署里的 `Web=1`。B 在整个试次持有 Linux 调度、打开文件和回环 TCP，C 持有外部 TCP 与持久卷，A 是初始挂载写方和临时的 Linux 执行节点。PID 1 只保留跨进程共享等待和客户操作。被送往 A 的线程由 Alpine Nginx 的 worker 自行 clone。
+
+1. A 获准初始化 126 MiB 共享窗口，在启动阶段取得保留项，随后才接受绑定。B 暂停 Linux 执行，在 4 个地址空间根中检查别名，提升共享的可写页并发送有序清单。A 使用校验过的私有代码页，数据页仍在同一窗口。B 可以在 A 持有该线程的运行权时调度原 worker，遇到本地系统调用先停住，直到 A 交回现场。回放把本地执行记录的 TID 与 clone 发起者交叉核对，把远端 TID 与 clone 返回值、执行代次和连续的陷入序号核对。记录说明同进程两条线程的调度重叠，不测量物理同时执行的时长。
+2. A 在首个文件调用和事件通知处分别陷入。B 在原槽位分派系统调用，第一次 eventfd write 前先要求 A 退役执行权并清除副本。只有收到退出回执，B 才能在原现场继续运行该线程。开启 sendfile 时文件内容可能先到达套接字，B 仍扣留首个外部答复，直到原线程再次提交 FUTEX_WAIT_PRIVATE。回放还需找到进入阻塞的 1013 记录，且它必须早于开放交接。
+3. 停 A 与网卡仿真器后，第二条命令仍在旧连接上发出。原 worker 唤醒原 aio 线程的同一 futex，原线程继续处理第二、三次文件请求。对照 PID 1 的跨进程共享等待、原 FD 和共享卷内容，核对原 master、单 worker、单 aio 线程、两个 accept、各三次 eventfd 和相应文件调用。第三条响应后才正常退出。关闭 sendfile 时回放核对 writev 的输出套接字，开启时直接核对 sendfile 的输出套接字。
+
+```sh
+set -- "$work/aio-tls-off" "$work/aio-tls-on" "$work/aio-rc-off" "$work/aio-rc-on"
+python3 -B tests/cluster/persona/keeper_evidence.py "$@"
+python3 -B tests/cluster/persona/aio_negative.py "$@"
+```
+
+[实测回放](linux-persona-keeper-aio.json)沿用隔离测试目录的 CLI、RXE 和未运行的其他三种 ISA 根，重编 x86_64 控制器和内核。复验只使用 [Alpine 固定包](../../tests/cluster/persona/packages.json) 和隔离的合成数据。负例在内存中分别改动一项来宾记录，再调用同一个回放器检查身份、代次、描述符、等待和连续性，不修改原日志。
+
+四个试次的内核摘要相同，master、worker 和 aio 的标识分别为 3、4、5。每轮提升 999 页，A 校验 3076 页的映射清单。线程 5 在 A 陷入 6 次，归还后等待地址为 `0x807909d4`。线程 4 接受两个套接字，三次响应使用 FD 3、3、9。每组 16 种独立扰动都被拒绝。
+
+| 数据通路 | 文件操作 | 远端尚未归还时 worker 的本地执行记录 | 停 A 后 B、C 双向 SEND 和 RECV 各自增量 |
+| --- | --- | ---: | ---: |
+| TLS | pread64 | 9 | 0 |
+| TLS | sendfile | 10 | 0 |
+| 隔离 RC | pread64 | 9 | 228 |
+| 隔离 RC | sendfile | 8 | 228 |
+
+本试次的两类等待均由 B 登记并结算。A 交还的是 aio 执行现场和原卷写权。它没有把 A 上的通用 Linux 协调者、等待队列、定时器或完整 VFS 搬到 B，也没有验证透明的外部 HTTP 接入、旧打开文件重命名及新建同名文件后的区别。
 
 ## 范围和差距
 

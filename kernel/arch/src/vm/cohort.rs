@@ -113,6 +113,14 @@ impl Vm {
         }
         Ok((Some(self.decode(val).map_err(|_| "cohort leaf")?), next))
     }
+    pub(crate) fn initialize_cohort(&mut self, file: &FilePermit) -> Check<()> {
+        if file.node != 1 || self.cohort.window.is_some() || self.count as u64 * PAGE != file.bytes
+        {
+            return Err("Linux initial cohort");
+        }
+        self.cohort.bind(file)?;
+        Ok(())
+    }
     fn prepare_cohort(&mut self, file: &FilePermit) -> Check<()> {
         if self.external.is_some()
             || self.count as u64 * PAGE != file.bytes

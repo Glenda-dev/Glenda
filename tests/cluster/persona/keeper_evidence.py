@@ -15,7 +15,7 @@ def ordered(data, *patterns):
         position += len(pattern)
 
 
-def verify_http(log, sendfile):
+def verify_http(log, sendfile, remote=False):
     """Match Nginx's own worker and aio thread against all three range responses."""
     [(master, worker)] = re.findall(rb"(\d+)#\d+: start worker process (\d+)", log)
     ordered(
@@ -44,22 +44,24 @@ def verify_http(log, sendfile):
             if int(t) == tid and int(a) in numbers
         ]
 
-    [returned] = map(int, re.findall(rb"KEEP CPU returned tid=(\d+)", log))
     first, after = log.split(b"HANDOFF B A-disconnected")
-    read = rb"TRACE t=%d a=0 b=0x([a-f0-9]+) c=0x([a-f0-9]+) d=0x8\r?\n" % returned
-    [(file_fd, buf)] = re.findall(read, first)
-    if re.findall(read, after) != [(file_fd, buf)] or len(calls(returned, 0)) != 2:
-        raise ValueError("returned thread lost the original descriptor or read buffer")
-    for source, target, flags, waiter in [
-        (0x3000000, 0x3000004, 0, 2),
-        (0x200000C, 0x2000010, 128, returned),
-    ]:
+    waits = [(0x3000000, 0x3000004, 0, 2)]
+    details = {}
+    if not remote:
+        [returned] = map(int, re.findall(rb"KEEP CPU returned tid=(\d+)", log))
+        read = rb"TRACE t=%d a=0 b=0x([a-f0-9]+) c=0x([a-f0-9]+) d=0x8\r?\n" % returned
+        [(file_fd, buf)] = re.findall(read, first)
+        if re.findall(read, after) != [(file_fd, buf)] or len(calls(returned, 0)) != 2:
+            raise ValueError("returned thread lost the original descriptor or read buffer")
+        waits.append((0x200000C, 0x2000010, 128, returned))
+        details["returned_fd"] = int(file_fd, 16)
+    for source, target, flags, waiter in waits:
         moved = f"TRACE t=1 a=202 b={source:#x} c={flags | 4:#x} d=0x1".encode()
         wake = f"TRACE t=1 a=202 b={target:#x} c={flags | 1:#x} d=".encode()
         waited = f"TRACE t={waiter} a=202 b={source:#x} c={flags:#x} d=0x0".encode()
         ordered(first, moved, b"KEEP B open")
-        ordered(after, wake + b"0x1", wake + b"0x0", b"KEEP wake private")
-        ordered(after, waited, b"KEEP wake private")
+        ordered(after, wake + b"0x1", wake + b"0x0", b"KEEP wake ")
+        ordered(after, waited, b"KEEP wake ")
     worker = int(worker)
     [(flags, _, thread)] = calls(worker, 56)
     if not flags & 0x10000 or thread == worker or not calls(worker, 232, 281):
@@ -81,19 +83,54 @@ def verify_http(log, sendfile):
     events = {fd for _, _, fd in calls(worker, 290)}
     if [n for fd, _, n in calls(thread, 1) if fd in events] != [8, 8, 8]:
         raise ValueError("aio eventfd notifications")
+    if remote:
+        parked = f"TRACE t={thread} a=1013 b=0xca ".encode()
+        _, returned = first.split(b"KEEP aio returned")
+        ordered(returned, parked, b"KEEP B open")
+        [addr] = set(b for b, c, d in calls(thread, 202) if c == 128 and d == 0)
+        wake = f"TRACE t={worker} a=202 b={addr:#x} c=0x81 d=0x1".encode()
+        resumed = f"TRACE t={thread} a=202 b={addr:#x} c=0x80 d=0x0".encode()
+        ordered(after.split(b"KEEP HTTP reused 206")[0], wake, resumed)
+        details["private_futex"] = hex(addr)
+        seeks = calls(1, 8)
+        [old_fd] = {fd for fd, _, _ in seeks}
+        if [(arg, pos) for _, arg, pos in seeks] != [(0, 8), (0, 8), (0, 16), (0, 24), (16, 16)]:
+            raise ValueError("lost Linux file cursor")
+        if [n for fd, _, n in calls(1, 0) if fd == old_fd] != [8, 8, 8]:
+            raise ValueError("missing retained Linux descriptor reads")
+        if [d for _, _, d in calls(1, 257)] != [old_fd] or [
+            n for fd, _, n in calls(1, 1) if fd == old_fd
+        ] != [8]:
+            raise ValueError("expected one open and one write on the retained file")
+        details["retained_fd"] = old_fd
+        parallel = re.findall(rb"LINUX local tid=(\d+) while pending tid=(\d+) seq=(\d+)", first)
+        [last] = map(int, re.findall(rb"KEEP aio returned tid=\d+ seq=(\d+)", first))
+        if not parallel or any(
+            int(t) != worker or int(remote_tid) != thread or not 1 <= int(seq) <= last
+            for t, remote_tid, seq in parallel
+        ):
+            raise ValueError("no same-process worker during remote aio")
+        details["local_while_pending"] = len(parallel)
+        details["remote_traps"] = last
     return dict(
         master=int(master),
         worker=worker,
         thread=thread,
         sockets=expected,
         files=files,
-        returned_fd=int(file_fd, 16),
-        operation="sendfile" if sendfile else "pread64", bytes=[n for _, _, n in reads],
+        **details,
+        operation="sendfile" if sendfile else "pread64",
+        bytes=[n for _, _, n in reads],
     )
 
 
-def verify(folder, record):
-    a, b, c = logs = [(folder / f"fresh-{i}.log").read_bytes() for i in (1, 2, 3)]
+def verify(folder, record, *, details=None):
+    logs = [(folder / f"fresh-{i}.log").read_bytes() for i in (1, 2, 3)]
+    return verify_serial(logs, record, details=details)
+
+
+def verify_serial(logs, record, *, details=None):
+    a, b, c = logs
     if any(
         marker in log
         for log in logs
@@ -122,7 +159,7 @@ def verify(folder, record):
         b"HANDOFF B active mount=8 volume=42 waiting-for-A",
         b"HANDOFF B old-result mount=8 volume=42",
         b"HANDOFF B A-disconnected ext4 read-write-sync-reopen",
-        b"KEEP open offset=8",
+        *([] if record.get("remote_aio") else [b"KEEP open offset=8"]),
         b"KEEP B flushed",
         b"KEEP same-fd offset=24",
         b"KEEP PASS new-connection",
@@ -140,11 +177,66 @@ def verify(folder, record):
     ):
         raise ValueError("file or stream identity changed")
     if "sendfile" in record:
-        verify_http(b, record["sendfile"])
+        http = verify_http(b, record["sendfile"], record.get("remote_aio", False))
+        if details is not None:
+            details["nginx"] = http
     elif b"KEEP HTTP" in b:
         raise ValueError("unrecorded HTTP trial")
     task = None
-    if record["worker"]:
+    if record.get("remote_aio"):
+        if not record["worker"] or "sendfile" not in record:
+            raise ValueError("missing remote aio deployment")
+        # Linux can log the cursor before the controller releases the
+        # buffered sendfile response. The second command still comes from
+        # the host only after both A processes have exited.
+        ordered(b, b"KEEP HTTP first 206", b"KEEP open offset=8", b"KEEP wake shared=1")
+        task = http["thread"]
+        [(tid, epoch)] = re.findall(rb"LINUX thread tid=(\d+) epoch=(\d+)", b)
+        if (
+            int(tid) != task
+            or int(epoch) == 0
+            or re.findall(rb"LINUX executor epoch=(\d+)", a) != [epoch]
+        ):
+            raise ValueError("aio execution identity")
+        traps = re.findall(rb"REMOTE syscall tid=(\d+) seq=(\d+) nr=(\d+)", a)
+        if not traps or [(t, int(n)) for t, n, _ in traps] != [
+            (tid, i + 1) for i in range(len(traps))
+        ]:
+            raise ValueError("aio execution sequence")
+        layouts = re.findall(rb"LINUX cohort stopped roots=(\d+) promoted=(\d+)", b)
+        imports = re.findall(rb"LINUX cohort validated pages=(\d+)", a)
+        if (
+            not layouts
+            or len(imports) != len(layouts)
+            or int(layouts[0][0]) < 4
+            or int(layouts[0][1]) == 0
+        ):
+            raise ValueError("cohort stop or import")
+        if any(int(count) == 0 for count in imports):
+            raise ValueError("empty Linux mapping import")
+        http["cohorts"] = [
+            dict(roots=int(roots), promoted=int(promoted), imported=int(count))
+            for (roots, promoted), count in zip(layouts, imports)
+        ]
+        http["remote_syscalls"] = [int(n) for _, _, n in traps]
+        io = 40 if record["sendfile"] else 17
+        if [int(n) for _, _, n in traps][-2:] != [io, 1]:
+            raise ValueError("missing remote file and notification traps")
+        ordered(
+            a,
+            b"LINUX executor epoch=",
+            f"LINUX retired node=1 seq={len(traps)}".encode(),
+            b"HANDOFF A COMMIT",
+        )
+        ordered(
+            b,
+            f"KEEP aio returned tid={task} seq={len(traps)} dispatch=write".encode(),
+            b"KEEP B open",
+            b"HANDOFF B A-disconnected",
+            b"KEEP wake shared=1 duplicate=0",
+            b"KEEP HTTP reused 206",
+        )
+    elif record["worker"]:
         [(owner, epoch)] = re.findall(rb"REMOTE clone pid=1 tid=(\d+) epoch=(\d+)", b)
         if re.findall(rb"LINUX executor epoch=(\d+)", a) != [epoch] or int(epoch) == 0:
             raise ValueError("CPU epoch changed")
@@ -188,7 +280,8 @@ def verify(folder, record):
 def replay(folder):
     raw = (folder / "membership.json").read_bytes()
     record = json.loads(raw)
-    receipt = verify(folder, record)
+    details = {}
+    receipt = verify(folder, record, details=details)
     if receipt != record["receipts"]:
         raise ValueError("changed guest receipts")
     before, after = record["before_stop"], record["after_stop"]
@@ -219,9 +312,18 @@ def replay(folder):
             if n < 0 or (n > 0) != (record["profile"] == 1):
                 raise ValueError("surviving transport")
             delta.append(n)
-    if "sendfile" in record:
-        receipt["nginx"] = verify_http((folder / "fresh-2.log").read_bytes(), record["sendfile"])
-    if record["worker"]:
+    receipt.update(details)
+    if record.get("remote_aio"):
+        kernels = []
+        for node in (1, 2, 3):
+            build = (folder / f"build-fresh-{node}.log").read_bytes()
+            [kernel] = re.findall(rb"kernel FatELF SHA-256 ([0-9a-f]{64})", build)
+            kernels.append(kernel.decode())
+        if len(set(kernels)) != 1:
+            raise ValueError("different kernels in one aio trial")
+        receipt["kernel_sha256"] = kernels[0]
+        receipt["post_stop_wake"] = dict(shared=1, shared_duplicates=0, aio_private=1)
+    elif record["worker"]:
         receipt["post_stop_wake"] = dict(private=1, shared=1, duplicates=0, read=8)
     return dict(
         **receipt,

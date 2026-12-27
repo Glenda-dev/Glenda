@@ -14,6 +14,8 @@ mod relay;
 struct State {
     relay: Option<relay::Relay>,
     reverse: bool,
+    returned: bool,
+    aio_wait: bool,
     root: u64,
     low: u64,
     native: u64,
@@ -61,7 +63,14 @@ pub(crate) fn reserve(
         2 => code.strip_prefix(b"GKB1"),
         _ => None,
     };
-    let reverse = worker.is_some();
+    // The reverse web executor owns the initial window clearing right.
+    // Its peer holds the Linux scheduler, the volume and the relay.
+    let aio = match file.node {
+        1 if code == b"GHA1" => Some(&code[4..]),
+        2 => code.strip_prefix(b"GHB1"),
+        _ => None,
+    };
+    let reverse = worker.is_some() || aio.is_some();
     let relay = match worker {
         Some(data) if file.node == 2 => Some(relay::Relay::new(
             data.get(..4).ok_or("keeper block")?,
@@ -69,7 +78,16 @@ pub(crate) fn reserve(
         )?),
         _ => relay,
     };
-    let r = if let Some(data) = worker {
+    let relay = match aio {
+        Some(data) if file.node == 2 => Some(relay::Relay::new(data, &file)?),
+        _ => relay,
+    };
+    let r = if aio.is_some() {
+        if machine::MACHINE != 62 {
+            return Err("keeper aio ABI");
+        }
+        Remote::controller(&[0; 4096], &file, true)?
+    } else if let Some(data) = worker {
         Remote::controller(if file.node == 2 { &data[4..] } else { data }, &file, false)?
     } else if relay.is_some() {
         Remote::controller(&[0; 4096], &file, false)?
@@ -136,6 +154,8 @@ pub(crate) fn reserve(
     let state = State {
         relay,
         reverse,
+        returned: false,
+        aio_wait: false,
         root: tables.root,
         low: tables.low,
         native: native.root,
@@ -275,7 +295,11 @@ impl State {
                 }
                 h.vm.lock().claim(file.manager)?;
                 if executor && self.reverse {
-                    r.map(&mut h.vm.lock(), file)?;
+                    if r.web {
+                        h.vm.lock().initialize_cohort(file)?;
+                    } else {
+                        r.map(&mut h.vm.lock(), file)?;
+                    }
                 }
                 if !executor {
                     if h.call(7, 1, [file.manager, 0, 0, 0]) != 0 {
@@ -288,22 +312,37 @@ impl State {
                 self.started = true;
                 Ok(0)
             }
-            0x231 if self.started && input && self.relay.is_some() && r.pending => {
-                if !self.reverse || self.reply.is_some() || r.seq != 1 {
+            0x231
+                if self.started
+                    && input
+                    && self.relay.is_some()
+                    && r.pending
+                    && self.reply.is_none() =>
+            {
+                if !self.reverse || self.reply.is_some() || self.returned || !r.web && r.seq != 1 {
                     return Err("unexpected CPU reply");
                 }
                 let f = r.restore(p)?;
-                if f.regs[machine::NUMBER] != (if machine::MACHINE == 62 { 0 } else { 63 }) {
+                if !r.web
+                    && f.regs[machine::NUMBER] != (if machine::MACHINE == 62 { 0 } else { 63 })
+                {
                     return Err("expected Linux read");
                 }
                 self.reply = Some(*p);
                 self.owner(h, r, p)
             }
             0x231 if self.started && input && self.relay.is_some() => {
+                // sendfile may fill the socket before the aio thread has
+                // notified the worker. Hold the first upstream read until
+                // its next private wait has been dispatched on B.
+                if r.web && p[0] == 6 && !self.aio_wait {
+                    p[0] = (-11i64) as u64;
+                    return Ok(4);
+                }
                 self.relay.as_mut().ok_or("no relay")?.request(h, p)
             }
             0x231 if self.started && !self.done && self.relay.is_some() => {
-                if r.pending || !self.relay.as_ref().is_some_and(relay::Relay::runnable) {
+                if r.pending && !r.web || !self.relay.as_ref().is_some_and(relay::Relay::runnable) {
                     return Err("incomplete Linux file load");
                 }
                 self.owner(h, r, p)
@@ -323,10 +362,14 @@ impl State {
             }
             0x232
                 if self.done
-                    && (!self.reverse || r.seq == 1 && !r.pending)
+                    && (!self.reverse
+                        || !r.pending && if r.web { self.returned } else { r.seq == 1 })
                     && self.relay.as_ref().is_some_and(relay::Relay::retired) =>
             {
                 h.vm.lock().finish()?;
+                if r.web {
+                    h.vm.lock().close_cohort(file.node)?;
+                }
                 if h.call(7, 5, [file.manager, 0, 0, 0]) != 0 {
                     return Err("relay console close");
                 }
@@ -378,7 +421,7 @@ impl State {
         let mut users = CONTEXTS.lock();
         let f = &mut users[1].frame;
         if input {
-            if r.pending || self.reverse && r.seq != 0 {
+            if r.pending || self.reverse && !r.web && r.seq != 0 {
                 return Err("Linux request active");
             }
             if r.web && p[0] == 0 {
@@ -447,12 +490,22 @@ impl State {
         }
         // The relay does not advance the owner while A has the child.
         // Reattach its syscall to the selected slot before scheduling again.
-        let result = if self.staged || self.reverse && r.pending && self.reply.is_some() {
+        let result = if self.staged || self.reverse && !r.web && r.pending && self.reply.is_some() {
             0
         } else {
+            let wait = self.returned && !self.aio_wait && self.op == 2 && {
+                let users = CONTEXTS.lock();
+                let u = &users[h.slot.load(Relaxed) as usize];
+                u.identity[0] == r.tid
+                    && u.frame.regs[machine::NUMBER] == 202
+                    && u.frame.regs[machine::INPUTS[1]] == 128
+            };
             h.transfer(false);
             let res = h.call(ENV, self.op, [0; 4]);
             h.transfer(true);
+            if wait {
+                self.aio_wait = true;
+            }
             res
         };
         self.op = 3;
@@ -475,6 +528,7 @@ impl State {
             return Err("Linux slot");
         }
         if r.web
+            && !self.returned
             && slot > 1
             && (r.tid == 0 && users[1..slot].iter().any(|c| c.root == users[slot].root)
                 || users[slot].identity[0] == r.tid)
@@ -482,6 +536,15 @@ impl State {
             if r.pending {
                 if let Some(q) = self.reply.take() {
                     users[slot].frame = r.restore(&q)?;
+                    // The controller retires A before returning the first
+                    // eventfd write. Subsequent dispatch stays local.
+                    if self.reverse && users[slot].frame.regs[machine::NUMBER] == 1 {
+                        self.returned = true;
+                        log(format_args!(
+                            "GLENDA:KEEP aio returned tid={} seq={} dispatch=write",
+                            r.tid, r.seq
+                        ));
+                    }
                     self.op = 2;
                     r.pending = false;
                 }

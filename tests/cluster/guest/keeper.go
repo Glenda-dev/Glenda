@@ -40,7 +40,7 @@ type keeperProgram struct {
 }
 
 func configureKeeper(cfg *node.Config, spec deployment, x *remote.Exercise, s *stream.Exercise) (*keeperProgram, error) {
-	if spec.Transfer != 1 || spec.Web != 0 || !spec.Fresh {
+	if spec.Transfer != 1 || spec.Web != 0 && (spec.Web != 1 || spec.Workload != "linux-keeper-worker" || runtime.GOARCH != "amd64") || !spec.Fresh {
 		return nil, control.ErrDenied
 	}
 	s.ProviderOnly()
@@ -236,6 +236,37 @@ func cachePage(op, gen uint64, data []byte) error {
 	}
 	return nil
 }
+
+// The x86_64 aio thread's first write notifies the worker via eventfd.
+// Manifest chunks (sequence zero) do not transfer CPU ownership.
+func (p *personaProgram) keeperReturn(packet *platform.LinuxContext) bool {
+	return binary.LittleEndian.Uint64(packet[:]) != 0 && (!p.web || binary.LittleEndian.Uint64(packet[64:]) == 1)
+}
+
+// While A owns the aio continuation B can run a different Linux slot.
+// Its first syscall is held at the trap until the worker returns.
+func (k *keeperProgram) dispatch(ctx context.Context, pkt *platform.LinuxContext) error {
+	if !k.cpu.web {
+		return k.cpu.invoke(ctx, pkt)
+	}
+	go func() { k.cpu.done <- k.cpu.invoke(ctx, pkt) }()
+	var local platform.LinuxContext
+	for {
+		runtime.Gosched()
+		select {
+		case err := <-k.cpu.done:
+			return err
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+		}
+		event, err := platform.LinuxStep(&local, false)
+		if err != nil || event != 0 {
+			return fmt.Errorf("parallel Linux step event=%d: %v", event, err)
+		}
+	}
+}
+
 func (k *keeperProgram) advance(ctx context.Context) (uintptr, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
@@ -243,14 +274,20 @@ func (k *keeperProgram) advance(ctx context.Context) (uintptr, error) {
 	runtime.Gosched()
 	var p platform.LinuxContext
 	event, err := platform.LinuxStep(&p, false)
+	if err == nil && event == 3 && k.cpu != nil && k.cpu.web && !k.returned {
+		return 0, k.cpu.invoke(ctx, &p)
+	}
 	if err != nil || event != 1 || k.cpu == nil {
 		return event, err
 	}
-	if k.returned || binary.LittleEndian.Uint64(p[:]) != 1 {
+	if k.returned || !k.cpu.web && binary.LittleEndian.Uint64(p[:]) != 1 {
 		return 0, control.ErrDenied
 	}
-	if err = k.cpu.invoke(ctx, &p); err != nil {
+	if err = k.dispatch(ctx, &p); err != nil {
 		return 0, err
+	}
+	if !k.cpu.keeperReturn(&p) {
+		return platform.LinuxStep(&p, true)
 	}
 	// Revoke A before re-entering the original TID on B.
 	if err = k.cpu.invoke(ctx, nil); err != nil {

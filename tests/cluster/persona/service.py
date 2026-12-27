@@ -23,7 +23,8 @@ from persona.keeper_evidence import verify
 HERE = Path(__file__).resolve().parent
 
 
-def install(root, glenda, arch, node, worker, nginx=None, sendfile=False):
+def install(root, glenda, arch, node, worker, nginx=None, sendfile=False, remote_aio=False):
+    worker = worker and not remote_aio
     dst = root / "lib/glenda"
     dst.mkdir(exist_ok=True, parents=True)
     etc = root / "etc/glenda"
@@ -47,6 +48,7 @@ def install(root, glenda, arch, node, worker, nginx=None, sendfile=False):
                 "-fuse-ld=lld",
                 "-Oz" if nginx else "-Os",
                 *(["-DKEEPER_HTTP"] if nginx else []),
+                *(["-DREMOTE_AIO"] if remote_aio else []),
                 *(["-DWORKER"] if worker else []),
                 *(["-mno-outline-atomics"] if arch == "aarch64" else []),
                 f"-Wl,-T,{HERE}/remote.ld,-z,max-page-size=4096",
@@ -59,7 +61,17 @@ def install(root, glenda, arch, node, worker, nginx=None, sendfile=False):
         )
         (etc / "persona.map").write_bytes(
             (etc / "fabric.bin").read_bytes()
-            + struct.pack("<8Q", 14 if worker else 0xFFFFFFFF, 1, 0, 2 << 20, 1, 1, 1, 3)
+            + struct.pack(
+                "<8Q",
+                14 if worker else 0xFFFFFFFF,
+                1,
+                0,
+                (126 if remote_aio else 2) << 20,
+                1,
+                1,
+                1,
+                3,
+            )
         )
         if worker:
             image = (out / "worker").read_bytes()
@@ -102,6 +114,8 @@ def install(root, glenda, arch, node, worker, nginx=None, sendfile=False):
             if worker
             else b"GKP1" + payload
         )
+        if remote_aio:
+            code = b"GHA1" if node == 1 else b"GHB1" + payload
         (etc / "worker.rx").write_bytes(code)
         if worker:
             stat = subprocess.check_output(["debugfs", "-R", "stat /grant", "disk"], cwd=out)
@@ -169,6 +183,8 @@ def exercise(opts):
     run.bridge()
     members = run.test_identities()
     result = dict(arch=opts.arch, profile=opts.profile, worker=opts.worker)
+    if opts.remote_aio:
+        result["remote_aio"] = True
     if opts.nginx:
         result["sendfile"] = opts.sendfile
     with tempfile.TemporaryDirectory(prefix="glenda-keeper-") as tmp:
@@ -189,7 +205,16 @@ def exercise(opts):
                 def install(self, i, root, glenda):
                     rc.deployment.install(i, root, glenda)
                     if i == 2 or i == 1 and opts.worker:
-                        install(root, glenda, opts.arch, i, opts.worker, opts.nginx, opts.sendfile)
+                        install(
+                            root,
+                            glenda,
+                            opts.arch,
+                            i,
+                            opts.worker,
+                            opts.nginx,
+                            opts.sendfile,
+                            opts.remote_aio,
+                        )
 
             run.build(opts, members, folder, True, opts.profile, Deployment())
             with run.Guests(opts, scratch, "fresh") as g:
@@ -275,10 +300,13 @@ def main():
         help="run a Linux clone child on A and resume its read on B",
     )
     p.add_argument("--nginx", type=Path, help="Alpine package cache for HTTP range probes")
+    p.add_argument("--remote-aio", action="store_true", help="dispatch the Nginx aio thread to A")
     p.add_argument("--sendfile", action="store_true")
     opts = p.parse_args()
     if opts.nginx and (not opts.worker or opts.arch != "x86_64"):
         p.error("--nginx requires --worker on x86_64")
+    if opts.remote_aio and not opts.nginx:
+        p.error("--remote-aio requires --nginx")
     if opts.sendfile and not opts.nginx:
         p.error("--sendfile requires --nginx")
     if opts.timeout <= 0:
@@ -286,7 +314,7 @@ def main():
     opts.glenda = opts.glenda.resolve(strict=True)
     opts.workload = "linux-keeper-worker" if opts.worker else "linux-keeper"
     opts.profile = int(opts.allow_isolated_rc)
-    opts.transfer, opts.web = 1, 0
+    opts.transfer, opts.web = 1, int(opts.remote_aio)
     opts.debug = opts.web_libc = False
     opts.cold_only = True
     os.umask(0o077)
