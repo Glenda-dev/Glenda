@@ -83,6 +83,8 @@ const (
 )
 
 type task struct {
+	peerReady                                                      bool
+	pendingPeer                                                    peerTrap
 	rseq                                                           rseqState
 	fifoEpoch                                                      uint64
 	fifoPending                                                    bool

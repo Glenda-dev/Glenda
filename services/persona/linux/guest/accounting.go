@@ -2,8 +2,8 @@
 
 package guest
 
-// The guest has one CPU. Time between the persona's return to a runnable
-// task and its next trap belongs to that task. Time inside a trap includes
+// The dispatch CPU serializes service time. Parallel returns report each
+// thread separately and exclude the wait for peers. Time inside a trap includes
 // nested service calls. Scheduler idle intervals have no owner.
 type cpuTime struct{ user, system uint64 }
 type accounting struct{ thread, group, children cpuTime }
@@ -15,15 +15,25 @@ func (p *page) timedEntry(op uint64) uint64 {
 	t := &tasks[p[21]]
 	leader := t.shared()
 	start := p.now()
+	if p[320] != 0 {
+		p[321] = 0
+		if !p.collectPeers() {
+			return ^uint64(4)
+		}
+	}
 	charge := running
 	if charge {
 		elapsed := start - runningSince
+		if p[320] != 0 && p[323] != 0 {
+			elapsed = p[323] - 1
+			p[323] = 0
+		}
 		t.usage.thread.user += elapsed
 		leader.usage.group.user += elapsed
 	}
 	rc := p.enter(op)
 	end := p.now()
-	if charge {
+	if charge || op == 2 || op == 4 {
 		leader.usage.group.system += end - start
 		if t.active {
 			t.usage.thread.system += end - start

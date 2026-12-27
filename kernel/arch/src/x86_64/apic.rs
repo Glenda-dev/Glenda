@@ -1,4 +1,4 @@
-//! BSP Local APIC. Prefer architectural TSC deadlines. Otherwise measure
+//! Per-CPU local APIC. Prefer architectural TSC deadlines. Otherwise measure
 //! the one-shot counter against the same TSC used for scheduling.
 use super::{AtomicBool, AtomicU64, BootInfo, Ordering, asm, output, read, ticks, write};
 use glenda_core::boot::MMIO;
@@ -15,11 +15,26 @@ const LVT: u32 = 0x320;
 const MASK: u32 = 1 << 16;
 const DEADLINE_MSR: u32 = 0x6e0;
 static X2: AtomicBool = AtomicBool::new(false);
-static TSC_DEADLINE: AtomicBool = AtomicBool::new(false);
-static COUNTS: AtomicU64 = AtomicU64::new(0);
-static INTERVAL: AtomicU64 = AtomicU64::new(0);
-static DEADLINE: AtomicU64 = AtomicU64::new(0);
-static BUDGET: AtomicBool = AtomicBool::new(false);
+#[repr(align(64))]
+struct Timer {
+    tsc_deadline: AtomicBool,
+    counts: AtomicU64,
+    interval: AtomicU64,
+    deadline: AtomicU64,
+    budget: AtomicBool,
+}
+static TIMERS: [Timer; glenda_core::boot::MAX_CPUS] = [const {
+    Timer {
+        tsc_deadline: AtomicBool::new(false),
+        counts: AtomicU64::new(0),
+        interval: AtomicU64::new(0),
+        deadline: AtomicU64::new(0),
+        budget: AtomicBool::new(false),
+    }
+}; glenda_core::boot::MAX_CPUS];
+fn local() -> &'static Timer {
+    &TIMERS[super::index()]
+}
 
 fn set(reg: u32, value: u32) {
     if X2.load(Ordering::Relaxed) {
@@ -61,6 +76,23 @@ pub fn setup_timer(boot: &BootInfo<'_>) -> Result<(), &'static str> {
     // Retire firmware's legacy interrupt sources before enabling IF.
     output(0x21, 255);
     output(0xa1, 255);
+    setup_local(boot)
+}
+
+pub(super) fn setup_secondary_timer(boot: &BootInfo<'_>) -> Result<(), &'static str> {
+    let base = read(0x1b);
+    if base & 0x900 != 0x800
+        || (base & 0x400 != 0) != X2.load(Ordering::Acquire)
+        || base & !4095 != startup::BASE.load(Ordering::Acquire)
+    {
+        return Err("secondary APIC mode");
+    }
+    setup_local(boot)
+}
+
+// Only the BSP touches the legacy PIC or publishes the APIC mode. Each
+// processor calibrates and programs its own one-shot independently.
+fn setup_local(boot: &BootInfo<'_>) -> Result<(), &'static str> {
     set(0x350, MASK);
     set(0x360, MASK);
     set(LVT, MASK | 32);
@@ -68,7 +100,7 @@ pub fn setup_timer(boot: &BootInfo<'_>) -> Result<(), &'static str> {
     set(0x80, 0);
     set(0xf0, 0x1ff);
     if core::arch::x86_64::__cpuid(1).ecx & (1 << 24) != 0 {
-        TSC_DEADLINE.store(true, Ordering::Relaxed);
+        local().tsc_deadline.store(true, Ordering::Relaxed);
         set(LVT, (2 << 17) | 32);
         // SAFETY: Serialize the LVT MMIO store before IA32_TSC_DEADLINE.
         unsafe { asm!("mfence", options(nostack)) }
@@ -87,40 +119,42 @@ pub fn setup_timer(boot: &BootInfo<'_>) -> Result<(), &'static str> {
         if first <= last || interval == 0 {
             return Err("local APIC timer stopped");
         }
-        COUNTS.store((first - last) as u64, Ordering::Relaxed);
-        INTERVAL.store(interval, Ordering::Relaxed);
+        local()
+            .counts
+            .store((first - last) as u64, Ordering::Relaxed);
+        local().interval.store(interval, Ordering::Relaxed);
         set(LVT, 32);
     }
     Ok(())
 }
 pub fn arm_timer(deadline: u64) -> Result<(), &'static str> {
-    DEADLINE.store(deadline, Ordering::Relaxed);
-    if TSC_DEADLINE.load(Ordering::Relaxed) {
+    local().deadline.store(deadline, Ordering::Relaxed);
+    if local().tsc_deadline.load(Ordering::Relaxed) {
         write(DEADLINE_MSR, deadline.max(1));
     } else {
         let n = (u128::from(deadline.saturating_sub(ticks()))
-            * u128::from(COUNTS.load(Ordering::Relaxed)))
-        .div_ceil(INTERVAL.load(Ordering::Relaxed).into())
+            * u128::from(local().counts.load(Ordering::Relaxed)))
+        .div_ceil(local().interval.load(Ordering::Relaxed).into())
         .clamp(1, u32::MAX.into());
         set(0x380, n as u32);
     }
     Ok(())
 }
 pub fn stop_timer() -> Result<(), &'static str> {
-    if TSC_DEADLINE.load(Ordering::Relaxed) {
+    if local().tsc_deadline.load(Ordering::Relaxed) {
         write(DEADLINE_MSR, 0)
     } else {
         set(0x380, 0)
     }
-    DEADLINE.store(0, Ordering::Relaxed);
+    local().deadline.store(0, Ordering::Relaxed);
     Ok(())
 }
 pub fn acknowledge_timer() -> Result<(), &'static str> {
-    let deadline = DEADLINE.load(Ordering::Relaxed);
+    let deadline = local().deadline.load(Ordering::Relaxed);
     stop_timer()?;
     set(0xb0, 0);
     // Do not debit a short budget early due to calibration rounding.
-    if BUDGET.load(Ordering::Relaxed) {
+    if local().budget.load(Ordering::Relaxed) {
         while ticks() < deadline {
             core::hint::spin_loop()
         }
@@ -137,7 +171,7 @@ pub fn wait_until_timer(deadline: u64) -> Result<(), &'static str> {
 }
 // A saved interrupt continuation restores IF only through iretq.
 pub(crate) fn resume_budget_irq() {
-    BUDGET.store(true, Ordering::Relaxed);
+    local().budget.store(true, Ordering::Relaxed);
 }
 pub fn enable_preemption() {
     resume_budget_irq();
@@ -147,11 +181,11 @@ pub fn enable_preemption() {
 pub fn disable_preemption() {
     // SAFETY: Kernel callers own interrupt state.
     unsafe { asm!("cli") }
-    BUDGET.store(false, Ordering::Relaxed)
+    local().budget.store(false, Ordering::Relaxed)
 }
 #[unsafe(no_mangle)]
 extern "C" fn glenda_x86_irq() {
-    if BUDGET.load(Ordering::Relaxed) {
+    if local().budget.load(Ordering::Relaxed) {
         crate::preempt::glenda_budget_irq()
     } else {
         let _ = acknowledge_timer();
@@ -176,8 +210,8 @@ pub(crate) fn cancel_due_first(now: u64, end: u64) -> Result<bool, &'static str>
     expiry::cancel_due(
         now,
         end,
-        DEADLINE.load(Ordering::Relaxed),
-        BUDGET.load(Ordering::Relaxed),
+        local().deadline.load(Ordering::Relaxed),
+        local().budget.load(Ordering::Relaxed),
         pending,
         stop_timer,
     )
@@ -187,14 +221,14 @@ pub(crate) fn cancel_due_first(now: u64, end: u64) -> Result<bool, &'static str>
 /// APIC IRR. Let the kernel IRQ path acknowledge that final interrupt
 /// before the next owner arms a timer and enables IF in ring three.
 pub fn retire_boot_irq() -> Result<(), &'static str> {
-    if BUDGET.load(Ordering::Relaxed) || DEADLINE.load(Ordering::Relaxed) != 0 {
+    if local().budget.load(Ordering::Relaxed) || local().deadline.load(Ordering::Relaxed) != 0 {
         return Err("boot timer still active");
     }
     for _ in 0..4096 {
         if !pending() {
             return Ok(());
         }
-        // SAFETY: The BSP still uses its kernel stack and IDT. No budget is
+        // SAFETY: This CPU still uses its kernel stack and IDT. No budget is
         // live. STI delays delivery through NOP, then CLI restores IF=0.
         unsafe {
             asm!("sti", "nop", "cli");

@@ -121,7 +121,7 @@ pub fn verify(boot: &BootInfo<'_>) -> bool {
         && boot.clock_hz() != 0
         && control() & 0x80010001 == 0x80010001
         && translation() & (1 << 12) == 0
-        && interrupts::init()
+        && boot.cpus().find(|c| c.flags == 3).is_some_and(|c| interrupts::init(c.index as usize, true))
 }
 pub fn ticks() -> u64 {
     // SAFETY: TSC and SSE2 ordering fences are available in long mode.
@@ -204,7 +204,17 @@ impl XState {
         state
     }
 }
+// Native startup opts into FSGSBASE on the BSP. An AP may have installed
+// its IDT and idle timer before that decision. Follow the same policy on
+// entry to the first native task without extending the Persona ABI.
+static USER_TLS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 pub fn prepare_user(f: &mut Frame) -> bool {
+    if USER_TLS.load(Ordering::Acquire)
+        && translation() & (1 << 16) == 0
+        && enable_user_tls().is_err()
+    {
+        return false;
+    }
     f.flags = (f.flags & 0x240dd5) | 0x202;
     let state = &mut f.xstate.0;
     state[64] &= 7;
@@ -226,7 +236,7 @@ pub const START_RX: usize = 1;
 pub const INPUTS: [usize; 6] = [7, 6, 2, 10, 8, 9];
 pub const OUTPUTS: [usize; 6] = [0, 2, 8, 7, 6, 10];
 pub const NUMBER: usize = 0;
-static USER_ROOT: AtomicU64 = AtomicU64::new(0);
+static FIXTURE_ROOT: AtomicU64 = AtomicU64::new(0);
 pub struct UserState;
 impl UserState {
     pub fn initial() -> Self {
@@ -234,7 +244,7 @@ impl UserState {
     }
 }
 pub fn replace_user(root: u64, _: &mut UserState) {
-    USER_ROOT.store(root, Ordering::Relaxed);
+    FIXTURE_ROOT.store(root, Ordering::Relaxed);
 }
 pub fn permission_fault(cause: u64, address: u64, write: bool) -> bool {
     let fault: u64;
@@ -254,19 +264,20 @@ pub fn enable_user_tls() -> Result<(), &'static str> {
     // SAFETY: CPUID advertises the extension. All other CR4 bits are
     // preserved, and the task switch saves both FS and GS bases.
     unsafe { asm!("mov cr4,{}",in(reg)translation() | (1<<16),options(nostack)); }
+    USER_TLS.store(true, Ordering::Release);
     Ok(())
 }
 
 pub fn enter_user(root: u64, pc: u64, sp: u64, _kernel_sp: u64, args: [u64; 4]) -> ! {
     let mut f = Frame::new(pc, sp);
     [f.regs[7],f.regs[6],f.regs[2],f.regs[START_RX]]=args;
-    USER_ROOT.store(root, Ordering::Relaxed);
+    FIXTURE_ROOT.store(root, Ordering::Relaxed);
     loop {
         if !prepare_user(&mut f) {
             crate::platform::fail("fixture state")
         }
         // SAFETY: The native fixture has the same pinned mappings as tasks.
-        let cause = unsafe { crate::tasks::fixture_run(&mut f, USER_ROOT.load(Ordering::Relaxed)) };
+        let cause = unsafe { crate::tasks::fixture_run(&mut f, FIXTURE_ROOT.load(Ordering::Relaxed)) };
         // The integer-only fixture can now be interrupted between CMP and
         // Jcc and resumed after the peer has run. Preserve its own flags
         // and segment bases in the unused tail of the diagnostic frame.

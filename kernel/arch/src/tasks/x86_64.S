@@ -1,8 +1,5 @@
-// BSP only. User-controlled GS is never used to locate kernel data.
-.bss
-.balign 8
-.Lsaved_cr3: .quad 0
-.Lsyscall_sp: .quad 0
+// IF is masked at all CPL0 transitions. Only the kernel side of SWAPGS
+// dereferences GS. Each CPU owns one pinned TSS and one live return frame.
 .section .rodata,"a"
 .balign 8
 .global glenda_vectors
@@ -24,16 +21,16 @@ glenda_task_run:
     push r14
     push r15
     push rdi
-    mov [rip+glenda_tss+4],rsp
+    mov gs:[{rsp0}],rsp
     mov rax,cr3
-    mov [rip+.Lsaved_cr3],rax
+    mov gs:[{kernel_cr3}],rax
     mov cr3,rsi
     mov ecx,0xc0000100
     mov rax,[rdi+{tls}]
     mov rdx,rax
     shr rdx,32
     wrmsr
-    inc ecx
+    mov ecx,0xc0000102
     mov rax,[rdi+{gs}]
     mov rdx,rax
     shr rdx,32
@@ -56,20 +53,23 @@ glenda_task_run:
     mov r\n,[rdi+8*\n]
     .endr
     mov rdi,[rdi+56]
+    swapgs
     iretq
 
 .global glenda_syscall
 glenda_syscall:
-    mov [rip+.Lsyscall_sp],rsp
-    mov rsp,[rip+glenda_tss+4]
+    swapgs
+    lfence
+    mov gs:[{user_sp}],rsp
+    mov rsp,gs:[{rsp0}]
     push 0x1b
-    push qword ptr [rip+.Lsyscall_sp]
+    push qword ptr gs:[{user_sp}]
     push r11
     push 0x23
     push rcx
     push 0
     push 256
-    jmp .Lcommon
+    jmp .Lsave
 
 .irp n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32
 .Lvector\n:
@@ -80,13 +80,19 @@ glenda_syscall:
     jmp .Lcommon
 .endr
 .Lcommon:
+    // Both exception forms have vector and error words before RIP, CS.
+    test byte ptr [rsp+24],3
+    jz .Lsave
+    swapgs
+    lfence
+.Lsave:
     cld
     .irp reg,r15,r14,r13,r12,r11,r10,r9,r8,rdi,rsi,rbp,0,rbx,rdx,rcx,rax
     push \reg
     .endr
     test byte ptr [rsp+152],3
     jz .Lkernel
-    mov rax,[rip+.Lsaved_cr3]
+    mov rax,gs:[{kernel_cr3}]
     mov cr3,rax
     mov rbx,[rsp+184]
     mov rax,[rsp+168]
@@ -109,14 +115,13 @@ glenda_syscall:
     shl rdx,32
     or rax,rdx
     mov [rbx+{tls}],rax
-    inc ecx
+    mov ecx,0xc0000102
     rdmsr
     shl rdx,32
     or rax,rdx
     mov [rbx+{gs}],rax
     xor eax,eax
     mov fs,ax
-    mov gs,ax
     mov rax,[rsp+128]
     xor edx,edx
     cmp eax,14

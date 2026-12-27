@@ -36,3 +36,6 @@ return the parent verifies the interrupted pattern and reports its spin count.
 Early delivery (under 1,000 iterations) and missing delivery both fail. This
 checks asynchronous progress without assuming a fixed scheduler quantum or
 counting switches per yield.
+
+For a separate check of AMD64 user transitions on multiple processors,
+see the [Q35 ring-three probe](ring3/README.md).

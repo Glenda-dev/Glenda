@@ -120,6 +120,8 @@ func (p *page) cloneTask(t *task, flags, stack, ptid, tls, ctid uint64, resetHan
 	}
 	child := &tasks[slot]
 	*child = *t
+	child.peerReady = false
+	child.pendingPeer = peerTrap{}
 	if flags&0x100 != 0 { // CLONE_VM, including vfork
 		child.rseq = rseqState{}
 	}
@@ -237,6 +239,7 @@ func (p *page) schedule() uint64 {
 		p[8] = hint
 		return 2
 	}
+	peers := mask &^ (pending | adjusted | waiting)
 	current := p[21]
 	// Keep the ordinary round-robin path when all contenders have nice 0.
 	if adjusted&mask != 0 && mask&(mask-1) != 0 {
@@ -259,6 +262,14 @@ func (p *page) schedule() uint64 {
 		return ^uint64(4)
 	}
 	t := &tasks[next]
+	// A peer's PC has already advanced past SYSCALL. Deliver the saved
+	// trap before any signal frame or return to user mode on this slot.
+	if t.pendingPeer.op != 0 {
+		p[8] = t.pendingPeer.op
+		copy(p[9:13], t.pendingPeer.args[:])
+		t.pendingPeer = peerTrap{}
+		return 3
+	}
 	p.cancelWait()
 	p.credentials(t)
 	if t.setTid != 0 {
@@ -271,7 +282,14 @@ func (p *page) schedule() uint64 {
 	if !p.rseqResume(t) {
 		return p.rseqFault(t)
 	}
-	return p.signals(t)
+	result := p.signals(t)
+	if result == 0 && p[21] == next && t.active {
+		t.peerReady = true
+		if p[320] != 0 && peers&(uint64(1)<<(next-1)) != 0 {
+			p.offerPeers(peers)
+		}
+	}
+	return result
 }
 
 func (p *page) process(t *task, n, a, b, c, d, e uint64) int64 {

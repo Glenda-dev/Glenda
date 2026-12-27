@@ -104,7 +104,7 @@ def firmware(arch, disk, tmp, cpus, *, vhe=False):
     shutil.copyfile(variables, vars_copy)
     args = qemu_command(arch)
     if arch == "x86_64":
-        check(cpus in (1, 4, 8), "unsupported AMD64 diagnostic CPU count")
+        check(cpus in (1, 2, 4, 8), "unsupported AMD64 diagnostic CPU count")
         accel = os.getenv("GLENDA_X86_ACCEL", "tcg")
         check(accel in ("tcg", "kvm"), "invalid AMD64 accelerator")
         args += ["-accel", accel]

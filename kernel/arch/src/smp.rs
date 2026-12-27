@@ -3,6 +3,10 @@
 //! retiring that mapping. No initial execution budget is granted to a sibling.
 
 mod rendezvous;
+#[cfg(target_arch = "x86_64")]
+mod permit;
+#[cfg(target_arch = "x86_64")]
+pub(crate) mod user;
 #[cfg(target_arch = "aarch64")]
 pub(crate) mod hosted;
 
@@ -159,8 +163,9 @@ pub(crate) extern "C" fn glenda_secondary_main(index: usize, hwid: u64) -> ! {
     }
     ACK[index].store(ONLINE, Ordering::Release);
     rendezvous::serve(index, layout.boot).unwrap_or_else(|_| fail("cross-CPU Call service"));
-    // The last reply has been published, all locks dropped. From this
-    // point the AP can only park; no scheduling permit is installed.
+    // No execution permit is installed by the startup exchange.
     ACK[index].store(QUIESCENT, Ordering::Release);
+    #[cfg(target_arch = "x86_64")]
+    user::serve(index, layout);
     machine::park()
 }

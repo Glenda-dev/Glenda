@@ -1,9 +1,9 @@
-//! Q35 diagnostic APs have private supervisor stacks and descriptor tables.
-//! No user entry, interrupt budget, scheduler context or firmware callbacks.
+//! APs switch to their private supervisor stacks and permanent descriptor
+//! tables before acknowledging the final kernel translation root.
 use super::{activate, control, interrupts, root, ticks, translation};
 use crate::paging::{PAGE, Tables};
 use core::{
-    arch::{asm, global_asm},
+    arch::global_asm,
     sync::atomic::{AtomicU64, Ordering},
 };
 use glenda_core::boot::{BOOT_TABLES, BootInfo};
@@ -19,7 +19,6 @@ unsafe extern "C" {
     fn glenda_secondary();
     fn glenda_reset_end();
     fn glenda_secondary_high();
-    fn glenda_ap_fault();
 }
 
 pub fn prepare_ap(boot: BootInfo<'_>, tables: &mut Tables, temp: u64) -> Result<u64, &'static str> {
@@ -125,41 +124,13 @@ pub fn retire_ap(entry: u64, final_root: u64) -> bool {
     wiped && root() == final_root
 }
 
-#[repr(C, packed)]
-struct Pointer {
-    limit: u16,
-    base: u64,
-}
-
 #[unsafe(no_mangle)]
 extern "C" fn glenda_ap_main(local: u64) -> ! {
-    let tss = local + 128;
-    let gdt = Pointer {
-        limit: 39,
-        base: local + 64,
-    };
-    let idt = Pointer {
-        limit: 4095,
-        base: local + PAGE,
-    };
-    let gate = glenda_ap_fault as *const () as u128;
-    let gate = (gate & 65535) | 0x8e0000080000 | ((gate & !65535) << 32);
-    let index;
     // SAFETY: A single AP claimed this GBI-checked, exclusive local area.
-    // Bytes 0..64 contain its context. Exceptions park until the BSP timeout.
-    unsafe {
-        index = ((local + 32) as *const u64).read() as usize;
-        (tss as *mut u8).write_bytes(0, 104);
-        ((tss + 102) as *mut u16).write(104);
-        (gdt.base as *mut [u64; 5]).write([
-            0,
-            0x00af9b000000ffff,
-            0x00cf93000000ffff,
-            103 | ((tss & 0xffffff) << 16) | 0x890000000000 | ((tss & 0xff000000) << 32),
-            tss >> 32,
-        ]);
-        (idt.base as *mut [u128; 256]).write([gate; 256]);
-        asm!("lgdt [{gdt}]","lidt [{idt}]","mov ax,24","ltr ax",gdt=in(reg)&gdt,idt=in(reg)&idt,out("rax")_);
+    // Bytes 0..64 contain its launch context.
+    let index = unsafe { ((local + 32) as *const u64).read() as usize };
+    if !interrupts::init(index, false) {
+        super::park()
     }
     let start = ticks();
     let Some(hwid) = interrupts::secondary_id() else {

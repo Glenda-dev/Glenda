@@ -60,6 +60,8 @@ type Reply = Result<u64, i64>;
 type Record = [u64; 512];
 
 mod remote;
+#[cfg(target_arch = "x86_64")]
+mod parallel;
 
 struct Host {
     embedded: bool,
@@ -144,6 +146,8 @@ fn stage<'a>(
         ..ram
     };
     let mut tables = Tables::temporary(boot, pool)?;
+    #[cfg(target_arch = "x86_64")]
+    parallel::map_stacks(boot, &mut tables)?;
     let root = tables.root;
     tables.map(root, pool.va, pa, pool.bytes, 3, 0)?;
     for r in boot.memory().filter(|r| {
@@ -335,6 +339,9 @@ pub fn run(
     // A successful resident boot shuts down directly and never reaches
     // the native user fixture. Complete AP startup on the kernel root
     // before granting any service access to the arena or devices.
+    #[cfg(target_arch = "x86_64")]
+    crate::smp::user::start();
+    #[cfg(not(target_arch = "x86_64"))]
     crate::smp::start();
     crate::preempt::finish();
     crate::sources::initialize(boot)?;
@@ -745,6 +752,8 @@ impl Host {
         );
         detail(format_args!("GLENDA:ROOT_AUTHORIZED epoch={epoch}"));
         *persona = true;
+        #[cfg(target_arch = "x86_64")]
+        let mut group = parallel::Group::new(self);
         let mut op = 1;
         let mut args = [0; 4];
         let mut armed = false;
@@ -763,6 +772,8 @@ impl Host {
                 0 => (),
                 1 => {
                     machine::stop_timer()?;
+                    #[cfg(target_arch = "x86_64")]
+                    group.finish(self);
                     if let Some(r) = self.remote.lock().as_mut() {
                         r.finish(self.scale.hz())?;
                     }
@@ -804,6 +815,14 @@ impl Host {
                     args = [0; 4];
                     continue;
                 }
+                #[cfg(target_arch = "x86_64")]
+                3 => {
+                    (op, args) = parallel::Group::pending();
+                    if !matches!(op, 2 | 4) {
+                        return Err("invalid pending peer trap");
+                    }
+                    continue;
+                }
                 error => {
                     log(format_args!("GLENDA:DISPATCH op={op} error={error}"));
                     return Err("environment dispatch");
@@ -830,19 +849,36 @@ impl Host {
                 op = if delivered { 2 } else { 3 };
                 continue;
             }
-            let frame = &mut users[slot].frame;
             // A syscall must not refresh the running budget. The timer
             // remains pending while IRQs are masked on a service stack.
             if !armed {
-                machine::arm_timer(machine::ticks() + self.scale.hz() / 100)?;
+                let deadline = machine::ticks() + self.scale.hz() / 100;
+                machine::arm_timer(deadline)?;
+                #[cfg(target_arch = "x86_64")]
+                group.arm(deadline);
                 armed = true;
             }
+            #[cfg(target_arch = "x86_64")]
+            let mut batch = if group.offered(self.scale.hz()) {
+                drop(users);
+                let result = group.run(self, slot, root, &mut copied)?;
+                users = CONTEXTS.lock();
+                result
+            } else {
+                None
+            };
+            #[cfg(not(target_arch = "x86_64"))]
+            let mut batch: Option<(Trap, u64)> = None;
+            let frame = &mut users[slot].frame;
             let trap = loop {
-                let start = machine::ticks();
-                // SAFETY: The private root and pinned user frame correspond
-                // to the selected, stopped thread. No other CPU is running.
-                let trap = unsafe { tasks::run(frame, root) };
-                running += machine::ticks().wrapping_sub(start);
+                let (trap, elapsed) = batch.take().unwrap_or_else(|| {
+                    let start = machine::ticks();
+                    // SAFETY: The private root and pinned user frame correspond
+                    // to the selected, stopped thread. All peers are stopped.
+                    let trap = unsafe { tasks::run(frame, root) };
+                    (trap, machine::ticks().wrapping_sub(start))
+                });
+                running += elapsed;
                 self.user_ticks.store(running, Relaxed);
                 let Trap::Fault {
                     address,

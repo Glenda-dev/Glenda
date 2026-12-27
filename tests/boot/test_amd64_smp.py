@@ -7,7 +7,7 @@ from media import check_amd64_aps, check_remote_calls
 
 class Acknowledgements(unittest.TestCase):
     def test_topologies(self):
-        for count in (1, 4, 8):
+        for count in (1, 2, 4, 8):
             with self.subTest(cpus=count):
                 peers = count - 1
                 rows = [f"root=0x3000 direct_bytes=4096 cpus={count}"]
@@ -27,6 +27,8 @@ class Acknowledgements(unittest.TestCase):
                 if peers:
                     for bad in ("index=1 apic=1 root=0x3000", "index=1 apic=6 root=0x3000",
                                 "index=2 apic=3 root=0x3000", "index=1 apic=3 root=0x5000"):
+                        if peers == 1 and "apic=6 " in bad:
+                            continue  # no second AP to collide with
                         with self.assertRaises(RuntimeError):
                             check_amd64_aps(rows[:1] + ["GLENDA:AP " + bad] + rows[2:], count, "test")
 

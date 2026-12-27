@@ -1,4 +1,4 @@
-//! Boot CPU transitions between the kernel and one stopped user context.
+//! Transitions between a processor and one exclusively owned user context.
 
 use crate::machine;
 use core::{arch::global_asm, mem::offset_of};
@@ -108,8 +108,8 @@ unsafe extern "C" {
 /// Timer delivery retires the one-shot event. The caller owns rearming.
 ///
 /// # Safety
-/// Call on the boot CPU with interrupts masked and only the local timer
-/// eligible for delivery. The caller owns the CPU and its FP unit exclusively.
+/// Call on the boot CPU or an initialized x86 user CPU, with interrupts
+/// masked and only the local timer eligible for delivery. The caller owns the CPU and its FP unit exclusively.
 /// The pinned private root must share the kernel mappings, including the
 /// stack and frame. User access must be confined to the task's own pages.
 /// Keep all mappings stable until return. RV64 requires F and D extensions.
@@ -218,6 +218,9 @@ global_asm!(
 #[cfg(target_arch = "x86_64")]
 global_asm!(
     include_str!("tasks/x86_64.S"),
+    kernel_cr3 = const machine::KERNEL_CR3,
+    user_sp = const machine::USER_SYSCALL_SP,
+    rsp0 = const machine::RSP0,
     pc = const offset_of!(Frame, pc),
     tls = const offset_of!(Frame, tls),
     gs = const offset_of!(Frame, gs),
