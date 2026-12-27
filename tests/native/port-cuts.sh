@@ -8,6 +8,7 @@ stage=${2:?new staging directory}
 flags=()
 case ${3:-} in
     "") ;;
+    --signals) flags+=(-DGLENDA_TEST_SIGNALS) ;;
     --pipe-claim) flags+=(-DGLENDA_TEST_MAPS) ;;
     --pipe) flags+=(-DGLENDA_TEST_PIPE) ;;
     --claim) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM) ;;
@@ -17,7 +18,7 @@ case ${3:-} in
     --levels) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS) ;;
     --mixed) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS -DGLENDA_TEST_MIXED) ;;
     --mixed-pending|--messages) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_PENDING -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS -DGLENDA_TEST_MIXED) ;;
-    *) echo "expected --pipe, --pipe-claim, --claim, --maps, --reuse, --select, --levels, --mixed, --mixed-pending or --messages" >&2; exit 2 ;;
+    *) echo "expected --signals, --pipe, --pipe-claim, --claim, --maps, --reuse, --select, --levels, --mixed, --mixed-pending or --messages" >&2; exit 2 ;;
 esac
 if [[ ${3:-} == --messages ]]; then flags+=(-DGLENDA_TEST_MESSAGES); fi
 mkdir -- "$stage"
@@ -29,7 +30,27 @@ for isa in riscv64 x86_64 aarch64 loongarch64; do
     mkdir "$sdk"
     cp -a "$web/fat-$isa"/{musl,sysroot,libbridge.a,invoke.o,safepoint.o} "$sdk/"
     cat "$here/port-cuts.h" >>"$sdk/musl/src/env/glenda.c"
-    if [[ ${3:-} == --pipe-claim ]]; then
+    if [[ ${3:-} == --signals ]]; then
+        cp "$here/signal-replay.h" "$sdk/musl/src/env/"
+        python3 - "$sdk/musl/src/env/glenda.c" <<'PYTHON'
+from pathlib import Path
+import sys
+p = Path(sys.argv[1])
+source = p.read_text()
+call = 'return __g_request(proxy, rx, method, (U)buf, n + start, result, size);'
+if source.count(call) != 1 or source.count('static long send(') != 1:
+    raise ValueError("unexpected Signals adapter")
+source = source.replace('static long send(', '#include "signal-replay.h"\nstatic long send(')
+source = source.replace(call, 'return observe_take(proxy, rx, method, buf, n + start, result, size);')
+p.write_text(source + """
+int glenda_signal_checkpoint(void) {
+  pthread_t td = __pthread_self();
+  const volatile U *b = td->g_binding;
+  return b[2] != 2 || b[3] != 1 || __g_checkpoint((U)b, td->g_tid) || b[3] != 1;
+}
+""")
+PYTHON
+    elif [[ ${3:-} == --pipe-claim ]]; then
         cp "$here/pipe-claim.h" "$sdk/musl/src/env/"
         python3 - "$sdk/musl/src" <<'PYTHON'
 from pathlib import Path

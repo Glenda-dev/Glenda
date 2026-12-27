@@ -30,8 +30,10 @@ type process struct {
 }
 
 type namespace struct {
-	procs            [65]process
-	next, childEpoch uint64
+	procs                        [65]process
+	next, childEpoch             uint64
+	deliveryStage, deliveryFloor uint64
+	deliveryLane                 uint64 // 0 local, 1 even source, 2 odd target
 }
 
 var space namespace

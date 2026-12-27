@@ -54,6 +54,38 @@ def exercise(guests, fabric):
                                           for arch in guests.opts.web_root.iterdir() if (arch / "init").is_file()})
 
 
+def verify_signals(a, b):
+    def check(log, expected):
+        rows = []
+        delivery = rb"GLENDA:SIGNAL pid=2 tid=2 sig=(\d+) sender=(\d+)\b"
+        replay = rb"GLENDA:SIGNAL replay serial=([a-f0-9]{16})\b"
+        events = list(re.finditer(delivery + b"|" + replay, log))
+        if len(events) != 2 * len(expected):
+            raise RuntimeError("signal receipt count")
+        for sent, taken, (sig, sender, serial) in zip(events[::2], events[1::2], expected):
+            if (sent[1] is None or taken[3] is None
+                    or (int(sent[1]), int(sent[2]), int(taken[3], 16)) != (sig, sender, serial)):
+                raise RuntimeError("signal order or receipt mismatch")
+            rows.append(dict(signal=sig, sender=sender, serial=serial,
+                             take_line=log.count(b"\n", 0, taken.start()) + 1))
+        return rows
+
+    before = check(a, [(12, 2, 1)])
+    after = check(b, [(12, 2, 2), (23, 3, 3), (10, 3, 4), (10, 2, 5)])
+    for log, keys in (
+        (a, (b"GLENDA:SIGNAL replay serial=0000000000000001", b"C8 active checkpoint", b"C8 active deferred", b"C8 pending before suspend",
+             b"GLENDA:WEB stopped pid=2 tid=2", b"GLENDA:WEB control node=1 stage=4 bytes=",
+             b"C8 split sent", b"GLENDA:WEB control node=1 stage=5 bytes=")),
+        (b, (b"GLENDA:WEB control node=2 stage=5 bytes=", b"GLENDA:SIGNAL replay serial=0000000000000002",
+             b"C8 pending delivered", b"GLENDA:SIGNAL replay serial=0000000000000003", b"C8 split delivered",
+             b"GLENDA:SIGNAL replay serial=0000000000000004", b"GLENDA:SIGNAL replay serial=0000000000000005",
+             b"C8 master resumed")),
+    ):
+        if any(log.count(key) != 1 for key in keys) or any(log.index(x) >= log.index(y) for x, y in zip(keys, keys[1:])):
+            raise RuntimeError("signal checkpoint order")
+    return dict(source=before, destination=after, active_deferred=True)
+
+
 def verify(a,b):
     if a.count(b"GLENDA:FORK ") != 1 or b"GLENDA:FORK " in b:
         raise RuntimeError("unexpected process")
@@ -81,6 +113,8 @@ def verify(a,b):
             raise RuntimeError("libc order")
     if not b.index(b"GLENDA:HANDOFF B A-disconnected ext4") < b.index(b"GLENDA:WEB released tcp=") < b.index(b"GLENDA:LIBC offset "):
         raise RuntimeError("old connection released early")
+    if b"C8 active checkpoint" in a:
+        verify_signals(a, b)
     if re.findall(rb"GLENDA:SIGNAL pid=2 tid=2 sig=10 sender=(\d+)", b) != [b"3",b"2"]:
         raise RuntimeError("master signal delivery")
     if not re.search(rb"GLENDA:NGINX registered peer=2 tid=6 .*?target=46 method=1", b):
@@ -208,7 +242,7 @@ def verify_maps(a, b):
     return dict(result, addresses=offsets)
 
 
-def audit(folder, stack=False, tsd=False, stream=False, port=False, pipe=False, claim=False, maps=False, reuse=False, select=False, levels=False, mixed=False, pending=False, messages=False, pipe_claim=False):
+def audit(folder, stack=False, tsd=False, stream=False, port=False, pipe=False, claim=False, maps=False, reuse=False, select=False, levels=False, mixed=False, pending=False, messages=False, pipe_claim=False, signals=False):
     """Replay the signed-product and application evidence without a guest."""
     pending |= messages
     mixed |= pending
@@ -235,6 +269,10 @@ def audit(folder, stack=False, tsd=False, stream=False, port=False, pipe=False, 
     if {str(k): v for k, v in verify(a, b).items()} != run["waits"]:
         raise RuntimeError("different original wait")
     extra = {}
+    if signals:
+        extra["signals"] = verify_signals(a, b)
+        run = {k: run[k] for k in ("source", "proxy", "waits", "binaries")}
+        port = True
     if pipe_claim:
         extra["pipe_claim"] = verify_claim(a, b, pipe=True)
         extra["mapping"] = verify_maps(a, b)
@@ -382,6 +420,7 @@ if __name__ == "__main__":
     parser.add_argument("--remap", action="store_true", help="require same-VA replacement and both delayed 60/61 proofs")
     parser.add_argument("--reuse", action="store_true", help="also check aliases, reused numbers and rearming")
     parser.add_argument("--select", action="store_true", help="include W3 counts and invalid descriptor handling")
+    parser.add_argument("--signals", action="store_true", help="require signal serials across evacuation and active handler deferral")
     parser.add_argument("--pipe-claim", action="store_true", help="verify saved Pipe.read result before readv writes 64+36")
     parser.add_argument("--messages", action="store_true", help="verify original packet queue, truncation and WAITALL short EOF")
     parser.add_argument("--mixed-pending", action="store_true", help="verify transfer of pending TCP/control poll instead of claimed W6")
@@ -389,7 +428,7 @@ if __name__ == "__main__":
     parser.add_argument("--levels", action="store_true", help="include nonzero timeout Ready.1 and Ready.2")
     options = parser.parse_args()
     reports = [audit(d, options.stack, options.tsd, options.stream, options.port,
-                     options.pipe, options.claim, options.maps or options.remap, options.reuse, options.select, options.levels, options.mixed, options.mixed_pending, options.messages, options.pipe_claim) for d in options.folders]
+                     options.pipe, options.claim, options.maps or options.remap, options.reuse, options.select, options.levels, options.mixed, options.mixed_pending, options.messages, options.pipe_claim, options.signals) for d in options.folders]
     if options.remap and any(len(r["mapping"].get("replacements", [])) != 1 for r in reports):
         raise RuntimeError("one complete same-address remap required per trial")
     if options.matrix:

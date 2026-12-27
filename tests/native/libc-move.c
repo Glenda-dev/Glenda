@@ -31,7 +31,26 @@ static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
 static _Atomic int held, migrated, attempted, unlocked, waiting, returned;
 static _Atomic int second_wait, cleaned;
 static volatile sig_atomic_t deliveries;
+#ifdef GLENDA_TEST_SIGNALS
+extern int glenda_signal_checkpoint(void);
+static volatile sig_atomic_t receipts, during_move;
+#endif
 static void sig_handler(int sig) {
+#ifdef GLENDA_TEST_SIGNALS
+  if (sig == SIGURG) {
+    during_move++;
+    return;
+  }
+  if (sig == SIGUSR2) {
+    if (++receipts == 1) {
+      NOTE("C8 active checkpoint");
+      if (glenda_signal_checkpoint())
+        receipts = -1;
+      NOTE("C8 active deferred");
+    }
+    return;
+  }
+#endif
   if (sig == SIGUSR1 && ++deliveries == 1 && kill(getpid(), SIGUSR1))
     deliveries = -1;
 }
@@ -188,12 +207,33 @@ int main(void) {
   struct sigaction sa = {.sa_handler = sig_handler};
   sigemptyset(&block);
   sigaddset(&block, SIGUSR1);
+#ifdef GLENDA_TEST_SIGNALS
+  sigaddset(&block, SIGUSR2);
+  sigaddset(&block, SIGURG);
+  CHECK(!sigaction(SIGURG, &sa, 0));
+  CHECK(!sigaction(SIGUSR2, &sa, 0) && !kill(getpid(), SIGUSR2) && receipts == 1);
+#endif
   CHECK(!sigaction(SIGUSR1, &sa, 0) &&
         !pthread_sigmask(SIG_BLOCK, &block, &orig));
   pid_t p = fork();
   CHECK(p >= 0);
   if (p) {
     sigset_t after;
+#ifdef GLENDA_TEST_SIGNALS
+    CHECK(!kill(getpid(), SIGUSR2) && receipts == 1);
+    NOTE("C8 pending before suspend");
+    sigset_t first = orig;
+    sigaddset(&first, SIGURG);
+    CHECK(sigsuspend(&first) == -1 && errno == EINTR && receipts == 2 &&
+          !deliveries && !during_move);
+    CHECK(!pthread_sigmask(SIG_SETMASK, 0, &after) &&
+          sigismember(&after, SIGUSR2) && sigismember(&after, SIGUSR1));
+    NOTE("C8 pending delivered");
+    CHECK(sigsuspend(&orig) == -1 && errno == EINTR && during_move == 1 &&
+          receipts == 2 && !deliveries);
+    CHECK(!pthread_sigmask(SIG_SETMASK, 0, &after) && sigismember(&after, SIGURG));
+    NOTE("C8 split delivered");
+#endif
     CHECK(sigsuspend(&orig) == -1 && errno == EINTR && deliveries == 1);
     CHECK(sigsuspend(&orig) == -1 && errno == EINTR && deliveries == 2);
     CHECK(!pthread_sigmask(SIG_SETMASK, &orig, &after) &&
@@ -257,6 +297,10 @@ int main(void) {
     sched_yield();
   CHECK(!pthread_mutex_lock(&owner) && !pthread_mutex_unlock(&owner));
   NOTE("C3 complete");
+#ifdef GLENDA_TEST_SIGNALS
+  CHECK(!kill(getppid(), SIGURG));
+  NOTE("C8 split sent");
+#endif
   struct epoll_event signals[2];
   CHECK(epoll_wait(edge, signals, 2, 0) == 2 &&
         signals[0].data.fd != signals[1].data.fd);

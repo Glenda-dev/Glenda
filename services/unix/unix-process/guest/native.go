@@ -122,7 +122,11 @@ func (s *namespace) native(op uint64, p *[512]uint64) int64 {
 					continue
 				}
 				action := actions[slot][sig]
-				if nextDelivery == ^uint64(0) {
+				serial := nextDelivery + 1
+				if s.deliveryLane != 0 && serial&1 != s.deliveryLane-1 {
+					serial++
+				}
+				if serial <= nextDelivery {
 					return -11
 				}
 				origin, sender := t.origin[sig], t.senders[sig]
@@ -135,7 +139,7 @@ func (s *namespace) native(op uint64, p *[512]uint64) int64 {
 				if action.handler == 1 || action.handler == 0 && (sig == 17 || sig == 18 || sig == 23 || sig == 28) {
 					continue
 				}
-				nextDelivery++
+				nextDelivery = serial
 				th.serial, th.selected = nextDelivery, action
 				if !th.suspended {
 					th.saved = th.mask

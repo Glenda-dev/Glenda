@@ -34,7 +34,7 @@ done
 
 `membership.json` 的 `nginx.execution` 记录关联的任务号、两个来宾各自的日志行、控制平面摘要、移交等待的原操作号和映像身份。核验用应用任务发布、B 完成文件操作、A 的 epoll 分派及同编号回调形成因果顺序。跨节点时间戳不能直接相减。撤离额外保存 `fresh-evacuation.jsonl`，其中的客户端时间来自同一单调时钟。判断原连接延续还须看 B 的同一 TCP 对象和实际已提交的前缀。有界等待会拒绝任务回调缺失、传输总量不符和状态摘要不同的试次。
 
-低号 FD 接管限于本次配置所需的终端和一对已排空的 Unix 控制端点。目标端重新分配本地对象，恢复共享描述符、关闭标志、异步通知、信号处置和线程掩码。存在未读控制消息、待传 FD、未交付信号或正在执行的处理器会拒绝切换。此夹具没有验证任意 Unix 程序的所有状态、无预告断电恢复或物理硬件时延。
+低号 FD 接管限于本次配置所需的终端和一对已排空的 Unix 控制端点。目标端重新分配本地对象，恢复共享描述符、关闭标志、异步通知、信号处置和线程掩码。存在未读控制消息、待传 FD 或正在执行的处理器时推迟切换。阶段 4 只交接 TID 4 的待决集合，master 的进程待决事实留在 A。阶段 5 交接其余线程及进程的待决集合和发送者信息。目标已有冲突待决事实时拒绝覆盖。此夹具没有验证任意 Unix 程序的所有状态、无预告断电恢复或物理硬件时延。
 
 ## 独立的跨机 libc 验证
 
@@ -57,6 +57,8 @@ python3 -B tests/cluster/libc_move.py --matrix --stream "$work"/libc-{x86_64,aar
 原 TCP 连接在 A 上用 MSG_PEEK 确认 3 字节，然后 MSG_WAITALL 读取这段前缀并经 epoll 进入可移交等待。只有 A 和其网络端点都已停止，客户端才发余下 6 字节。核验器同时检查同一个 TCP 对象在 B 的请求长度为 9、9、6，结果长度为 3、3、6。
 
 另外可用 `tests/native/port-cuts.sh "$work/web" "$work/port"` 单独构建故障夹具。把 ISA 循环的 `--web-root` 改成 `"$work/port"`，报告目录改为 `"$work/port-$isa"`。最后运行 `python3 -B tests/cluster/libc_move.py --matrix --port "$work"/port-{x86_64,aarch64,riscv64,loongarch64}`。此处的额外导出函数只编入夹具使用的 libc 副本，不修改生产 SDK。它在原 Port 上连续两轮重投登记、尝试超额提交、主动取消、复取批次，并插入上轮 ACK。
+
+使用 `tests/native/port-cuts.sh "$work/web" "$work/signals" --signals` 生成独立的 C8 夹具，将上述循环的根和报告前缀改为 `signals`，用 `python3 -B tests/cluster/libc_move.py --matrix --signals "$work"/signals-{x86_64,aarch64,riscv64,loongarch64}` 复核。处理器内尝试停点后必须在 A 上继续。A 在换掩码前登记 SIGUSR2，TID 4 开始在 B 上运行后由 A 的 worker 发出 SIGURG。两次交接完成后，B 的 master 先后处理这两个信号和两次 SIGUSR1。测试 libc 对每次 Signals.take 复取原号，比对全部 32 字节，并以十六进制记录交付序号。
 
 对管道和 W2，执行 `tests/native/port-cuts.sh "$work/web" "$work/pipe" --pipe`，原运行循环的根和报告前缀均改为 `pipe`，复核选项使用 `--pipe`。同样方式可换成 `--claim`、`--maps`、`--reuse`、`--select`、`--levels`。后五个选项依次增加 W6 领取后未确认切点、匿名映射两端联合发布与移除、保留别名时的编号复用和 FILE 预读、零超时 select、Ready.1 与 Ready.2 等待，每一级都保留前级检查。每次使用新目录，避免混合不同的夹具。
 

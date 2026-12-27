@@ -18,7 +18,10 @@ for isa in aarch64 loongarch64 riscv64 x86_64; do
     mkdir "$sdk"
     cp -a "$orig"/{musl,sysroot,libbridge.a,invoke.o,safepoint.o} "$sdk/"
     probe=cuts
-    if [[ ${3:-} == --pressure ]]; then probe=control; fi
+    if [[ ${3:-} == --pressure ]]; then
+        probe=control
+        cp "$here/signal-replay.h" "$sdk/musl/src/env/"
+    fi
     cp "$here/$probe.h" "$sdk/musl/src/env/"
     python3 - "$sdk/musl/src/env/glenda.c" "$probe" <<'PY'
 from pathlib import Path
