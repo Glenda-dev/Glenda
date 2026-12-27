@@ -55,6 +55,10 @@ func (m *vm) finishSector() {
 	if r.generation == 0 {
 		return
 	}
+	if !m.settleResets(true) {
+		m.fault = true
+		return
+	}
 	d := &m.devices[block]
 	q := &d.queues[0]
 	if r.generation != d.binding || !d.running() || !q.ready || !r.queue.ready {

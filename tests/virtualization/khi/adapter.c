@@ -92,6 +92,7 @@ static int console(uint64_t *frame, const char *msg) {
 }
 
 #ifdef KHI_COMMON_RX
+#include "boot_probe.h"
 // Compare the complete stream of replies, including errors and out-of-order
 // completions. This checksum is test telemetry, never an integrity decision.
 static uint64_t replies, checksum = 14695981039346656037ull;
@@ -421,6 +422,10 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
                 uint64_t size) {
   struct khi_event event;
   if (!phase) {
+#ifdef KHI_COMMON_RX
+    if (boot_probe(ram, block, size))
+      return -138;
+#endif
     if (khi_open(&ctx, ram, block, size) || khi_event_read(&ctx, &event) ||
         event.seq != 1 || event.flags != 1 || event.cpu_gen != 1)
       return -1;
@@ -429,7 +434,7 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
   }
 #ifdef KHI_REBIND
 #ifdef KHI_LATE
-  else if (rebinding == 19) {
+  else if (rebinding == 29) {
     if (frame[0] || (int64_t)frame[2] != -8)
       return -135;
   }
@@ -447,7 +452,7 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
     command_outstanding = 0;
   }
 #ifdef KHI_IDLE_TEST
-  if (phase == 13 && idle_phase < 12)
+  if (phase == 13 && idle_phase < idle_steps)
     return idle_probe(frame);
 #endif
   if (phase == 7 && filling < 70)
@@ -518,7 +523,11 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
   case 6:
     if (previous[2] != 3)
       return -9;
-    return console(frame, LABEL "KHB1 Accept console online\n");
+    return console(frame,
+#ifdef KHI_COMMON_RX
+                   LABEL "KHB1 preflight truncated=416 invalid=11 unchanged=1\n"
+#endif
+                   LABEL "KHB1 Accept console online\n");
   case 7:
     ctx.masked = 8;
     return command(frame, KHI_IPI, 0, 1, 0x42, 0, 0, 0);

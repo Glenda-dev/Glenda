@@ -2,7 +2,7 @@
 // A fresh descriptor deliberately reuses the same ring and first buffer.
 static unsigned rebinding;
 #ifdef KHI_LATE
-enum { rebind_steps = 22 };
+enum { rebind_steps = 32 };
 #else
 enum { rebind_steps = 13 };
 #endif
@@ -115,32 +115,74 @@ static int rebind_block(uint64_t *f) {
   case 15:
     if (khi_reap(&ctx, previous) || previous[1] != 1 ||
         previous[0] != ctx.published || previous[2] <= reset.id)
-      return -131;
+      return -139;
     reset = (struct receipt){previous[2], previous[0]};
-    return command(f, KHI_POLL, reset.id, ctx.generation, reset.seq, 0, 0, 0);
+    return slow_request(f, KHI_POLL, reset.id, ctx.generation, reset.seq);
   case 16:
+    if (khi_reap(&ctx, previous) || previous[1] != 1 ||
+        previous[0] != ctx.published || previous[2] != reset.id)
+      return -140;
+    return slow_request(f, KHI_FORGET, reset.id, ctx.generation, reset.seq);
+  case 17:
+    if (khi_reap(&ctx, previous) || (int64_t)previous[1] != -5 ||
+        previous[0] != ctx.published)
+      return -141;
+    return command(f, KHI_CANCEL, reset.id, ctx.generation, reset.seq, 0, 0, 0);
+  case 18:
+    return slow_request(f, KHI_POLL, reset.id, ctx.generation, reset.seq);
+  case 19:
+  case 20:
+    if (khi_reap(&ctx, previous) || (int64_t)previous[1] != -11 ||
+        previous[0] != ctx.published)
+      return -142;
+    if (rebinding == 20)
+      return slow_request(f, KHI_POLL, reset.id, ctx.generation, reset.seq);
+    return command(f, KHI_FORGET, reset.id, ctx.generation, reset.seq, 0, 0, 0);
+  case 21:
+    return slow_request(f, KHI_POLL, reset.id, ctx.generation, reset.seq);
+  case 22:
+    if (khi_reap(&ctx, previous) || (int64_t)previous[1] != -4 ||
+        previous[0] != ctx.published)
+      return -143;
+    return command(f, KHI_DEVICE_STATE, 2, 2, 0, 0, 0, 0);
+  case 23:
+    if (previous[2] != 3 || previous[6] != 2 ||
+        khi_event_read(&ctx, &event) || event.catalog != 67 ||
+        khi_acquire(used + 1) != 1 || disk[400] != 0xff)
+      return -144;
+    return slow_request(f, KHI_DEVICE_STATE, 2, 2, 3);
+  case 24:
+    if (khi_reap(&ctx, previous) || previous[1] != 1 ||
+        previous[0] != ctx.published || previous[2] <= reset.id)
+      return -145;
+    reset = (struct receipt){previous[2], previous[0]};
+    return direct(f, KHI_YIELD, 0, 0, 0, 0);
+  case 25:
+    return command(f, KHI_POLL, reset.id, ctx.generation, reset.seq, 0, 0, 0);
+  case 26:
     if (previous[2] != 5 || previous[4] || previous[6] != 2 ||
         khi_event_read(&ctx, &event) || event.catalog != 68)
       return -132;
     return command(f, KHI_FORGET, reset.id, ctx.generation, reset.seq, 0, 0, 0);
-  case 17:
+  case 27:
     return command(f, KHI_DEVICE_NEXT, ctx.instance, ctx.generation, 68, 1, 0, 0);
-  case 18:
+  case 28:
     if (previous[2] != 3 || previous[3] != 66 || previous[4] != 1)
       return -133;
     // This binding is now Closed. No queue callback may be admitted.
     return direct(f, KHI_NOTIFY, 2, 2, 0, 1);
-  case 19:
+  case 29:
     return direct(f, KHI_YIELD, 0, 0, 0, 0);
-  case 20:
+  case 30:
     return direct(f, KHI_YIELD, 0, 0, 0, 0);
-  case 21:
+  case 31:
     if (khi_acquire(used + 1) != 1 || disk[400] != 0xff)
       return -134;
     for (unsigned i = 1024; i < 1536; ++i)
       if (disk[i] != 0x55)
         return -136;
-    return console(f, LABEL "block detached catalog=68 next=3 closed used=1 untouched=512\n");
+    return console(f, LABEL "detach pending busy cancel polls=2 forgotten restored=2 catalog=67\n" LABEL
+                   "block detached catalog=68 next=3 closed used=1 untouched=512\n");
 #endif
   default:
     return -100;

@@ -81,12 +81,12 @@ func (l *resetLedger) command(op uint32, id, gen, seq uint64, out []byte) int64 
 // Retire only after publishing every acceptance in this batch. A precommit
 // cancellation can restore the old driver because no data I/O was issued
 // while state 4 was held. A later cancellation cannot alter a final fact.
-func (m *vm) settleResets() bool {
+func (m *vm) settleResets(quiesce bool) bool {
 	l := &m.kh.resets
 	if l.inflight == 0 {
 		return true
 	}
-	var mask uint64 = 64
+	var mask, held uint64
 	for i := range l.records {
 		r := &l.records[i]
 		if r.status != 1 {
@@ -96,6 +96,13 @@ func (m *vm) settleResets() bool {
 		if d.binding != r.binding || d.state != 4 {
 			return false
 		}
+		// Let an accepted detach wait for a retained block read. Its
+		// receipt stays cancellable until Yield, Leave or the read deadline.
+		if !quiesce && !r.cancel && r.action == 3 && r.device == block+1 && m.deferred.generation == r.binding {
+			held++
+			continue
+		}
+		mask |= 64
 		if r.cancel {
 			d.state, d.status = r.state, r.previous
 			r.status = -11
@@ -115,6 +122,8 @@ func (m *vm) settleResets() bool {
 		}
 		l.inflight--
 	}
-	m.publish(mask, true)
-	return l.inflight == 0 && !m.kh.sealed
+	if mask != 0 {
+		m.publish(mask, true)
+	}
+	return l.inflight == held && !m.kh.sealed
 }

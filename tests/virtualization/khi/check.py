@@ -30,6 +30,15 @@ def control_sample(output, hosted, exports, wrap):
     return dict(khb_sha256=blocks[0][2].decode(), selected=selected, seq=seq, index=used)
 
 
+def preflight_sample(data, common, workload):
+    label = b"XNU Mach: " if workload == MACH else b"KHI fixture: "
+    marker = label + b"KHB1 preflight truncated=416 invalid=11 unchanged=1"
+    accept = label + b"KHB1 Accept console online"
+    if (data.count(b"KHB1 preflight ") != int(common) or
+            common and (data.splitlines().count(marker) != 1 or data.find(marker) >= data.find(accept))):
+        raise RuntimeError("missing or inconsistent pre-Accept KHB1 checks")
+
+
 def response_sample(output, common, control):
     rows = re.findall(rb"^KHI responses=([0-9a-f]{16}) fnv64=([0-9a-f]{16})\r?$", output, re.M)
     if len(rows) != int(common) or output.count(b"KHI responses=") != len(rows):
@@ -42,11 +51,13 @@ def response_sample(output, common, control):
 
 
 def idle_sample(output, enabled):
-    matches = re.findall(rb"GLENDA:KHI idle outcome=([a-z]+) registered=1 slept=1 original=(\d+) settled=(\d+)\r?$",
+    matches = re.findall(rb"GLENDA:KHI idle outcome=([a-z]+) registered=([01]) slept=([01]) original=(\d+) settled=(\d+)\r?$",
                          output, re.M)
-    proof = [reason for reason, _, _ in matches]
+    proof = [reason for reason, _, _, _, _ in matches]
     previous = None
-    for reason, original, settled in matches:
+    for reason, registered, slept, original, settled in matches:
+        if (registered, slept) != ((b"0", b"0") if reason == b"before" else (b"1", b"1")):
+            raise RuntimeError("unexpected Idle registration boundary")
         if ((previous is not None and previous != int(original)) or
                 int(settled) - int(original) != int(reason != b"deadline")):
             raise RuntimeError("lost local notification sequence")
@@ -54,7 +65,8 @@ def idle_sample(output, enabled):
     if (output.count(b"GLENDA:KHI idle outcome=") != len(proof) or
             output.count(b"XNU Mach: Idle stale IPI finite masked timer recall no self-wake") != int(enabled) or
             output.count(b"XNU Mach: Idle recall full=32 slow=64 untouched drained=32") != int(enabled) or
-            proof != ([b"deadline", b"event", b"recall"] if enabled else [])):
+            output.count(b"XNU Mach: Idle omitted=8 retries=8 duplicate=8 empty=8 drained=256") != int(enabled) or
+            proof != ([b"before", b"deadline", b"event", b"recall"] if enabled else [])):
         raise RuntimeError("incomplete or duplicate Idle registration / wake")
     return [s.decode() for s in proof]
 
@@ -62,11 +74,12 @@ def idle_sample(output, enabled):
 def deferred_sample(data, enabled):
     expected = [
         b"XNU Mach: deferred sector completed reset retained sentinel",
+        b"XNU Mach: detach pending busy cancel polls=2 forgotten restored=2 catalog=67",
         b"XNU Mach: block detached catalog=68 next=3 closed used=1 untouched=512",
         b"GLENDA:KHI deferred published=1 stale=2",
     ]
     records = [line for line in data.splitlines() if line.startswith((
-        b"XNU Mach: deferred sector ", b"XNU Mach: block detached ", b"GLENDA:KHI deferred "))]
+        b"XNU Mach: deferred sector ", b"XNU Mach: detach pending ", b"XNU Mach: block detached ", b"GLENDA:KHI deferred "))]
     if records != (expected if enabled else []):
         raise RuntimeError("delayed block delivery mismatch")
 
@@ -509,6 +522,7 @@ def main():
                     calls = markers(data, mode, workload, wrap, slow)
                     proof = evidence(data, mode, args.dev_slice)
                     deferred_sample(data, args.late_block)
+                    preflight_sample(data, common, workload)
                     sample=control_sample(data, stem=="hosted", args.channels, wrap)
                     response_sample(data, common, sample)
                     if common and common_proof is not None and sample!=common_proof:

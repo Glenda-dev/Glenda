@@ -8,6 +8,17 @@ import check
 
 
 class Control(unittest.TestCase):
+    def test_preflight(self):
+        probe = b"XNU Mach: KHB1 preflight truncated=416 invalid=11 unchanged=1\r\n"
+        accept = b"XNU Mach: KHB1 Accept console online\n"
+        check.preflight_sample(probe + accept, True, check.MACH)
+        check.preflight_sample(accept, False, check.MACH)
+        for bad in (accept, probe, accept + probe, probe * 2 + accept,
+                    probe.replace(b"416", b"415") + accept,
+                    probe.replace(b"=1\r", b"=10\r") + accept):
+            with self.subTest(bad=bad), self.assertRaises(RuntimeError):
+                check.preflight_sample(bad, True, check.MACH)
+
     def test_mutations(self):
         trace = (b"GLENDA:KHI KHB1 bytes=416 offered=223 copy=1 sha256=" + b"a" * 64 +
                  b"\r\nGLENDA:KHI control accepted=223 absolute=65537 avail=1 used=1\r\n")

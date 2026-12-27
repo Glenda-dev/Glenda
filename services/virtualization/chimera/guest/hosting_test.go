@@ -254,11 +254,37 @@ func TestSharedBootAndControlBetweenCarriers(t *testing.T) {
 		if result != khi.OK || reply.Status != khi.Pending || reply.Seq != seq || reply.R[0] == 0 {
 			t.Fatal(reply, result)
 		}
+		if machine.kh.resets.inflight != 1 || machine.devices[block].state != 4 || machine.deferred.payload == 0 {
+			t.Fatal("detach committed before quiescence")
+		}
+		call(khi.Cancel, reply.R[0], 3, seq)
+		if machine.devices[block].state != 3 || machine.kh.resets.inflight != 0 || machine.deferred.payload == 0 {
+			t.Fatal("cancel failed to restore the running binding")
+		}
+		call(khi.Forget, reply.R[0], 3, seq)
+		seq, status = q.Publish(khi.Request{Op: khi.DeviceState, Target: 2, Gen: 1, P: [4]uint64{3}})
+		if status != khi.OK {
+			t.Fatal(status)
+		}
+		direct(khi.Notify, 0, 3, 0, 3)
+		receipt, result := q.Reap()
+		if result != khi.OK || receipt.Status != khi.Pending || receipt.Seq != seq || receipt.R[0] <= reply.R[0] {
+			t.Fatal(receipt, result)
+		}
+		reply = receipt
+		if mode == khi.Hardware {
+			direct(khi.Yield, 0, 0, 0, 0)
+		} else {
+			machine.tick(machine.deferred.deadline - 1)
+			if machine.kh.resets.inflight != 1 {
+				t.Fatal("early retirement")
+			}
+			machine.tick(machine.deferred.deadline)
+		}
 		if machine.deferred.payload != 0 || machine.deferred.status != 0 || machine.deferred.queue.ready ||
-			machine.deferred.generation != 1 || machine.devices[block].state != 5 {
+			machine.deferred.generation != 0 || machine.devices[block].state != 5 || machine.kh.resets.inflight != 0 {
 			t.Fatal("retained loan")
 		}
-		direct(khi.Yield, 0, 0, 0, 0)
 		direct(khi.Yield, 0, 0, 0, 0)
 		if reads != 2 || disk[258] != 1 || disk[400] != 255 || disk[512] != 1 ||
 			machine.deferred.published != 1 || machine.deferred.dropped != 1 || machine.deferred.generation != 0 ||

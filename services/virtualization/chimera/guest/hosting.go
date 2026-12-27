@@ -161,9 +161,15 @@ func (m *vm) hostingCall(p []uint64, backend uint64) {
 			p[2] = ^uint64(1)
 			return
 		}
-		if k.event == a && k.pending == 0 && b > k.now {
+		// A stale nonzero observation takes the same supervisor path as
+		// an event arriving just before registration. Its recheck must
+		// consume the local signal without ever parking this CPU.
+		if a != 0 && (k.event != a || k.pending == 0) && b > k.now {
 			p[10] = 2
 			p[11] = min(b, k.deadline)
+			if m.deferred.generation != 0 {
+				p[11] = min(p[11], m.deferred.deadline)
+			}
 		}
 	case khLeave:
 		if c|d != 0 || a < 1 || a > 4 {
@@ -282,7 +288,7 @@ func (m *vm) drainControl() bool {
 			return false
 		}
 	}
-	return m.settleResets()
+	return m.settleResets(false)
 }
 
 func (m *vm) finishLookup(index, head uint64) bool {
