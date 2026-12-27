@@ -122,7 +122,26 @@ def audit(output):
                 inputs=manifest["inputs"], shared=manifest["data"], slices=slices)
 
 
+def compare(left, right):
+    """Compare two independent builds, including every slice before packing."""
+    first, second = audit(left), audit(right)
+    require(not left.samefile(right), "same build directory")
+    paths = [Path("images/glenda")/arch/name for arch in ARCH for name in sorted(IMAGES)]
+    paths.extend(Path("images/glenda")/name for name in sorted(first["shared"]))
+    paths.extend(Path("images")/name for name in ("glenda.cpio", "glenda-build.json", "glenda-views.json"))
+    for rel in paths:
+        a, b = left/rel, right/rel
+        require(not a.samefile(b) and a.read_bytes() == b.read_bytes(), str(rel))
+    require(first == second, "independent replay")
+    first["compared"] = dict(builds=2, slices=len(ARCH)*len(IMAGES), shared=len(first["shared"]),
+                             archive=True, manifest=True, views=True)
+    return first
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="Buildroot output directory after GLENDA_XTASK packaging")
-    print(json.dumps(audit(parser.parse_args().output), sort_keys=True, indent=2))
+    parser.add_argument("--compare", type=Path, help="require byte-identical files in another independent build")
+    args = parser.parse_args()
+    result = compare(args.output, args.compare) if args.compare else audit(args.output)
+    print(json.dumps(result, sort_keys=True, indent=2))

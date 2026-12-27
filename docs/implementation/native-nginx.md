@@ -85,6 +85,12 @@ python3 -B tests/native/static.py "$work/br8-static" --glenda "$glenda" --sdk "$
 python3 -B tests/native/static.py "$work/br8-static"
 ```
 
+### 共享根跨目录重建
+
+在 `970231a` 的两份独立源码树上叠加相同的 [BusyBox](../../tools/native/build-busybox.sh) 和 [Nginx](../../tools/native/build-nginx.sh) 构建改动。两份输出目录名长度不同，分别从空目录使用同一组固定版本工具和源码包构建。BusyBox 版本行保留上游版本和归档时间 `2026-05-13 02:21:49 UTC`。Nginx 配置行的编译器为 `./glenda-tools/cc`，四片实际驱动的版本查询均返回 Clang 23.1.7 及相应的 Glenda 目标。
+
+[逐字节复核](./native-rootfs-rebuilt.json)比较四片 BusyBox、Nginx 等共 24 个 ELF、13 个共享文件、构建清单、类型视图及完整的 7,087,196 字节 cpio。两份归档的 SHA-256 均为 `66450df8bac7836861939eff23e5cb32b21ff939e5acf3b535c7ae6306663246`。用相同目录冒充两次构建、比较未修复的 br7 和 br8 均被拒绝。此项仅检查构建，未将前面 br8 的启动结果计作此版启动。复现命令见 [跨目录重建](../../tools/buildroot/README.md#跨目录重建)。
+
 ### 先前单机试次
 
 `br6` 的共享原生系统根共 7070604 字节，SHA256 为 `84cb2bdae22db125e3ef1244ec5678a56404da786c9b21d7efea9dd0f193899e`。清单检查通过后，四片加载器中的一般 Invoke 和 0407 停点均与编译所得两段汇编逐字节相符。旧清单只期待一次陷入，因此该轮首次打包后的检查失败。现有检查仍拒绝任何未识别的陷入。注意验收的单项镜像会调整 argv、权限和入口程序，其单项摘要另存。

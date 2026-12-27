@@ -6,6 +6,9 @@ archive=$(realpath "${1:?busybox-1.38.0.tar.bz2}")
 out=$(realpath "${2:?directory from build-libc.sh}")
 export GLENDA_SYSROOT="$out/sysroot"
 echo "34f9ea6ff8636f2c9241153b9114eefa9e65674a45318ae1ef95bb5f31c53bb2  $archive" | sha256sum -c -
+# Default to the root directory mtime of the locked BusyBox archive.
+# Kconfig uses UTC for AUTOCONF_TIMESTAMP, but local time in .config.
+export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-1778638909} TZ=UTC
 arch=$(cat "$GLENDA_SYSROOT/arch")
 case "$arch" in
  aarch64) arch=arm64 ;;

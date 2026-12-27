@@ -82,3 +82,15 @@ python3 -B tests/native/static.py "$out/static-run"
 ```
 
 静态探针根只含四片 `/init` 和共享启动配置。签名覆盖的根必须同时声明 `etc/glenda/runtime` 为 `musl-static-v1`、`etc/glenda/services` 为 `unix-v1`，两行各带一个 LF。该授权只适用于 `/init`。链接器将 ET_EXEC 定位在 0x400000，禁止 PT_INTERP、PT_DYNAMIC。裁剪时保留普通符号表的全局函数 `__glenda_thread_start` 和 `__glenda_signal_start`，内核核验两者的可执行区间和 TLS 模板。静态运行时只可查询主映像。普通无声明静态程序沿用原有服务权限。默认 BusyBox 与 Nginx 仍使用动态加载。
+
+## 跨目录重建
+
+BusyBox 采用调用者的 `SOURCE_DATE_EPOCH`，未提供时使用固定源码包顶层目录的时间戳 `1778638909`，并将配置过程的时区固定为 UTC。Nginx 将编译器选项写入 `-V` 输出。构建脚本在解压后的源码树放入 Glenda 驱动和目标选项，以相对路径 `./glenda-tools/cc` 配置。驱动仍将 `--version` 交给实际的目标 Clang。构建清单另记工具版本和源码摘要。
+
+要对照两个检出目录，使用相同源码版本、工具版本、源归档与时间戳设置。每个检出目录均从空的输出目录执行本文开头的构建和打包步骤。分别将两次构建根目录设置为 `first`、`second`，执行下列命令。
+
+```sh
+python3 -B tests/native/rootfs.py "$first/output" --compare "$second/output"
+```
+
+该命令先独立复核两个归档，再比较每片 BusyBox、Nginx、入口、shell、加载器和探针库、全部共享文件、最终 cpio、构建清单和类型视图。文件须逐字节相同，重复指定同一目录或指向同一文件不算两次构建。引导密钥、启动盘和仿真日志不在这项比较中。

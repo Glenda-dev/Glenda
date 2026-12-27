@@ -1,0 +1,195 @@
+{
+  "build_sha256": "4dda7d9733b526582764f487ae666c6e28561d27512ff1ab6aec506068c7d3bb",
+  "buildroot": "2026.11",
+  "bytes": 7087196,
+  "compared": {
+    "archive": true,
+    "builds": 2,
+    "manifest": true,
+    "shared": 13,
+    "slices": 24,
+    "views": true
+  },
+  "inputs": {
+    "interfaces/event": "5b32773d1a97df5d3a8e69e09fa26d6983fe200b6510bbf0dc9879ac7c0f2476",
+    "interfaces/runtime": "e57b9f31b155531287fbd4dec27adcfc5e3051cd86c5da455f7951742b638cd3",
+    "interfaces/unix": "70f9a73ddeda202add3e59d3c6be992f21b4bc41ef63bccf5e36bf743a88d78c",
+    "runtime/native": "9d088f2ab8717424c29c80c93463bcd630caa8a708222c60572235e4688f5bec",
+    "tools/buildroot": "eca8419a486d54959b993161b75c99c191f117e26cc39906c240e10fd14231de",
+    "tools/native": "48e7fc1022cfa40b6c373b3964892cd2bfb76b1ea55d4b764958da778acf9d43"
+  },
+  "rejected": [
+    "cpio-mode",
+    "cpio-path",
+    "fatelf-count",
+    "fatelf-machine",
+    "fatelf-offset",
+    "fatelf-gap",
+    "fatelf-content",
+    "shared-config",
+    "cpio-trailer"
+  ],
+  "rootfs": "66450df8bac7836861939eff23e5cb32b21ff939e5acf3b535c7ae6306663246",
+  "shared": {
+    "etc/glenda/argv": "77ac8ec267a3a6c26aace05dc8af61ac4006891f328b0ee6f5c253cc1058a66f",
+    "etc/glenda/env": "cb785daa53d2090949616659d09d8d6ecd393227369d954f7cd15241846331b1",
+    "etc/glenda/listeners": "5717ae55ba1dd8c905033de47b2e6d0af0b0c7107a690ddedb85230d9f59bb18",
+    "etc/glenda/services": "a9dbd66a0859a5fd7298d3ec59f048c85be25f16a0261690900ba4d6569c0873",
+    "etc/init.d/rcS": "997a01970c957f4766fd33d8cca603b9747d57eac91e1a05f6e886a5aa807f34",
+    "etc/issue": "0a18fccedbe8072ba580b7b8bde6be88181115909801f230f9a87579c7b66a65",
+    "usr/local/nginx/conf/nginx.conf": "f3ff1c229de23f7d78e9b7c8e8346c25d6081166b9de2bd243227b96b971f55e",
+    "usr/local/nginx/html/blocks.bin": "7c3802d20e6c52781d832c75edba896a2f3744eeb52bcdd543743c106fc132ac",
+    "usr/local/nginx/html/index.html": "a3996cd9f6a5d2d867eb57028799d7065ee8a0a334f3437a03c66f58ee76012d",
+    "usr/local/nginx/logs/.keep": "bf4cf4217ea79325d39004192cdc67fe9e6195507464fa7b829ed26be2eaae3a",
+    "usr/share/licenses/COPYRIGHT.musl": "b870108ec5e7790e9f9919064f1b9421d62d5f9b0e6c230c6adf7ea2da62e97b",
+    "usr/share/licenses/LICENSE.busybox": "bbfc9843646d483c334664f651c208b9839626891d8f17604db2146962f43548",
+    "usr/share/licenses/LICENSE.nginx": "08845fe39e06b51dad7685c28140ab49577a86e947523e16b536a46caf89ad5c"
+  },
+  "slices": {
+    "bin/busybox": {
+      "aarch64": {
+        "bytes": 109488,
+        "offset": 110592,
+        "sha256": "24e3ff18710f22a6a99bac2dfb952f47730a766340bba9222f056a0f211e6712"
+      },
+      "loongarch64": {
+        "bytes": 122704,
+        "offset": 319488,
+        "sha256": "f041ebae0174487600160dfd9db0f672b97f451374e18a07cd8cc788c8a2fa91"
+      },
+      "riscv64": {
+        "bytes": 94264,
+        "offset": 221184,
+        "sha256": "909f6a41d1536e5187f8dc8cce084ef4e184232a77cb6742ce3114d51d13e105"
+      },
+      "x86_64": {
+        "bytes": 106224,
+        "offset": 4096,
+        "sha256": "14ba787d47ef3b05217e026fdf1fa2eee47db000e60a15c150c3d90a5084075e"
+      }
+    },
+    "bin/sh": {
+      "aarch64": {
+        "bytes": 109488,
+        "offset": 110592,
+        "sha256": "24e3ff18710f22a6a99bac2dfb952f47730a766340bba9222f056a0f211e6712"
+      },
+      "loongarch64": {
+        "bytes": 122704,
+        "offset": 319488,
+        "sha256": "f041ebae0174487600160dfd9db0f672b97f451374e18a07cd8cc788c8a2fa91"
+      },
+      "riscv64": {
+        "bytes": 94264,
+        "offset": 221184,
+        "sha256": "909f6a41d1536e5187f8dc8cce084ef4e184232a77cb6742ce3114d51d13e105"
+      },
+      "x86_64": {
+        "bytes": 106224,
+        "offset": 4096,
+        "sha256": "14ba787d47ef3b05217e026fdf1fa2eee47db000e60a15c150c3d90a5084075e"
+      }
+    },
+    "init": {
+      "aarch64": {
+        "bytes": 109488,
+        "offset": 110592,
+        "sha256": "24e3ff18710f22a6a99bac2dfb952f47730a766340bba9222f056a0f211e6712"
+      },
+      "loongarch64": {
+        "bytes": 122704,
+        "offset": 319488,
+        "sha256": "f041ebae0174487600160dfd9db0f672b97f451374e18a07cd8cc788c8a2fa91"
+      },
+      "riscv64": {
+        "bytes": 94264,
+        "offset": 221184,
+        "sha256": "909f6a41d1536e5187f8dc8cce084ef4e184232a77cb6742ce3114d51d13e105"
+      },
+      "x86_64": {
+        "bytes": 106224,
+        "offset": 4096,
+        "sha256": "14ba787d47ef3b05217e026fdf1fa2eee47db000e60a15c150c3d90a5084075e"
+      }
+    },
+    "lib/ld-glenda.so.1": {
+      "aarch64": {
+        "bytes": 668256,
+        "offset": 675840,
+        "sha256": "a81fba10e087adfa96b414719856a06e10cf79bc4643f38ce1f7a9e944fecc69"
+      },
+      "loongarch64": {
+        "bytes": 714264,
+        "offset": 1953792,
+        "sha256": "b0ddef2137cc2bc73e43a86663472142253b245f3192636df5ecca8544672944"
+      },
+      "riscv64": {
+        "bytes": 605120,
+        "offset": 1347584,
+        "sha256": "7ea73f8f248dd4437381f9248f0a06a309a89455a5c9ad22c2a91467f549700d"
+      },
+      "x86_64": {
+        "bytes": 669776,
+        "offset": 4096,
+        "sha256": "7ab6c353c5844f40154da2ce826b06255b52735b0415a10f69e908814fee2ecf"
+      }
+    },
+    "lib/libprobe.so": {
+      "aarch64": {
+        "bytes": 1944,
+        "offset": 8192,
+        "sha256": "218a6ac088caa151aa4f602435d3a2e4c94c19768e6f2c5f7e165196632b4493"
+      },
+      "loongarch64": {
+        "bytes": 2016,
+        "offset": 16384,
+        "sha256": "72208f4eca81ef6dba599a4c1b59c75285bbed2404ac8cfe9776973a2a1d4960"
+      },
+      "riscv64": {
+        "bytes": 2224,
+        "offset": 12288,
+        "sha256": "46e72ae6f908d657f5891dabcd64bd96bbb4fd68c4df0ca526d6f8aa12047638"
+      },
+      "x86_64": {
+        "bytes": 1960,
+        "offset": 4096,
+        "sha256": "1cac4b7ee1d98a464f95717676089ce2cddc8c5fd856627a5fb84495b8b16cfa"
+      }
+    },
+    "usr/sbin/nginx": {
+      "aarch64": {
+        "bytes": 684288,
+        "offset": 733184,
+        "sha256": "39ed2a20bed294b0d46e844a84a59d9c5a2ab3b42c1aaa80c043de12c5b86d65"
+      },
+      "loongarch64": {
+        "bytes": 762928,
+        "offset": 2019328,
+        "sha256": "840496f79c53e0f6bd84aae76342468f4c055c934609b4b8b29e865d6e1cfa13"
+      },
+      "riscv64": {
+        "bytes": 597288,
+        "offset": 1421312,
+        "sha256": "4d88554b5ec6019f68920aee49e3a6eee7be936c5ff1116b171460d28ed4fe41"
+      },
+      "x86_64": {
+        "bytes": 728776,
+        "offset": 4096,
+        "sha256": "6bdee1a76fc263d219c112eee6d2c4090347eca05e09cf1d928685f1e3f2f2d9"
+      }
+    }
+  },
+  "sources": {
+    "busybox-1.38.0.tar.bz2": "34f9ea6ff8636f2c9241153b9114eefa9e65674a45318ae1ef95bb5f31c53bb2",
+    "musl-1.2.6.tar.gz": "d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a",
+    "release-1.30.9.tar.gz": "094e0ead4fe1ee1b8de0b752179edb991c0d75e93a9b76b31d9f982f2b3c760f"
+  },
+  "tools": {
+    "clang": "clang version 23.1.7",
+    "ld.lld": "LLD 23.1.7 (compatible with GNU linkers)",
+    "llvm-strip": "llvm-strip, compatible with GNU strip",
+    "make": "GNU Make 4.4.1",
+    "python3": "Python 3.14.10",
+    "rustc": "rustc 1.103.0-nightly (9431e4e32 2026-12-23)"
+  }
+}
