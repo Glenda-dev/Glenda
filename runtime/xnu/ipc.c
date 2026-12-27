@@ -100,6 +100,46 @@ static mach_port_name_t private_name(ipc_space_t space) {
   return name;
 }
 
+#include <ipc/ipc_right.h>
+#include <ipc/port.h>
+#include <khi_rights.inc>
+
+// A owns a name while blocked on disk. Before B allocates its own name,
+// the same integer must not resolve in B. Names are never exported.
+bool carrier_private_right(task_t task, unsigned id, unsigned resumes) {
+  static mach_port_name_t names[2];
+  ipc_space_t space = task->itk_space;
+  mach_port_type_t type = 0;
+  mach_port_urefs_t refs = 0;
+  if (id > 1 || resumes > 1 || task != get_threadtask(current_thread()) ||
+      !task->active || !space || space->is_task != task)
+    return false;
+  if (!resumes) {
+    if (names[id] || (id && (!names[0] ||
+        mach_port_type(space, names[0], &type) != KERN_INVALID_NAME)))
+      return false;
+    ipc_space_lock(space);
+    names[id] = private_name(space);
+    ipc_space_unlock(space);
+    if (mach_port_mod_refs(space, names[id], MACH_PORT_RIGHT_DEAD_NAME, 1))
+      return false;
+  }
+  mach_port_name_t name = names[id];
+  if (mach_port_type(space, name, &type) || type != MACH_PORT_TYPE_DEAD_NAME ||
+      mach_port_get_refs(space, name, MACH_PORT_RIGHT_SEND, &refs) || refs ||
+      mach_port_mod_refs(space, name, MACH_PORT_RIGHT_DEAD_NAME, -3) != KERN_INVALID_VALUE ||
+      mach_port_get_refs(space, name, MACH_PORT_RIGHT_DEAD_NAME, &refs) || refs != 2)
+    return false;
+  if (!resumes)
+    return true;
+  if (mach_port_mod_refs(space, name, MACH_PORT_RIGHT_DEAD_NAME, -2) ||
+      mach_port_type(space, name, &type) != KERN_INVALID_NAME ||
+      mach_port_get_refs(space, name, MACH_PORT_RIGHT_DEAD_NAME, &refs) != KERN_INVALID_NAME)
+    return false;
+  names[id] = MACH_PORT_NULL;
+  return true;
+}
+
 void carrier_ipc_check(task_t a, task_t b) {
   ipc_space_t x = a->itk_space, y = b->itk_space;
   if (x == y || x->is_task != a || y->is_task != b)

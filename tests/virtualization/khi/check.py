@@ -156,6 +156,7 @@ def markers(output, mode, workload, wrap=False, slow=0):
                       b"task B wake A",
                       b"A resumed after nested holds mismatched resumes refused",
                       b"timer AST_PREEMPT B requeued", b"task A resumed exited",
+                      b"IPC dead names A B private refs=2 underflow denied stale cleared",
                       b"task B resumed exited",
                       b"task_terminate_internal abort APC reaped A B", b"DualQ drained")]
     else:

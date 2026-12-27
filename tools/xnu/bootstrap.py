@@ -272,3 +272,40 @@ for label in ("ipc_service_port", "ipc_bootstrap_port", "ipc_connection_port", "
 # Pull the platform's exact klist constructor, without the BSD kqueue code.
 orig = Path("bsd/kern/kern_event.c").read_text()
 (work/"inc/klist.inc").write_text("void"+body(orig,"klist_init")+"\n")
+
+# Only dead-name rights exist in the two task namespaces. Retain XNU's
+# lock/lookup path and uref accounting. No external notifications, guard
+# exceptions, port conversions or live send/receive rights are admitted.
+rights = Path("osfmk/ipc/ipc_right.c").read_text()
+ports = Path("osfmk/ipc/mach_port.c").read_text()
+lookup = body(rights, "ipc_right_lookup_write")
+info = body(rights, "ipc_right_info")
+info = span(info, "\tif (bits & MACH_PORT_TYPE_RECEIVE)", "\ttype |= IE_BITS_TYPE(bits);", """
+    is_write_unlock(space);
+    if (IE_BITS_TYPE(bits) != MACH_PORT_TYPE_DEAD_NAME || port != IP_NULL ||
+        request != IE_REQ_NONE) {
+        *typep = MACH_PORT_TYPE_NONE;
+        return KERN_NOT_SUPPORTED;
+    }
+""")
+delta = body(rights, "ipc_right_delta")
+delta = span(delta, "\tipc_port_t port = IP_NULL;", "\t\tassert(IE_BITS_TYPE(bits) == MACH_PORT_TYPE_DEAD_NAME);", """
+    ipc_entry_bits_t bits = entry->ie_bits;
+    mach_port_urefs_t urefs;
+    if (right != MACH_PORT_RIGHT_DEAD_NAME ||
+        IE_BITS_TYPE(bits) != MACH_PORT_TYPE_DEAD_NAME || entry->ie_object ||
+        entry->ie_request != IE_REQ_NONE) {
+        is_write_unlock(space);
+        return KERN_NOT_SUPPORTED;
+    }
+""")
+delta = delta[:delta.index("\t\tif (port_to_release != IP_NULL)")] + """
+    return KERN_SUCCESS;
+invalid_value:
+    is_write_unlock(space);
+    return KERN_INVALID_VALUE;
+}"""
+modify = once(body(ports, "mach_port_mod_refs"),
+              "\t\tmach_port_guard_exception(name, 0, kGUARD_EXC_INVALID_NAME);", "")
+(work/"inc/khi_rights.inc").write_text("\n".join("kern_return_t"+fn for fn in
+    (lookup, info, delta, modify, body(ports, "mach_port_type"), body(ports, "mach_port_get_refs"))))

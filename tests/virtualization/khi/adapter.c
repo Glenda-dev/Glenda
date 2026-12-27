@@ -549,7 +549,8 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
 #endif
                      LABEL "task A resumed exited\n");
     default:
-      return console(frame, LABEL "task B resumed exited\n" LABEL
+      return console(frame, LABEL "IPC dead names A B private refs=2 underflow denied stale cleared\n" LABEL
+                     "task B resumed exited\n" LABEL
                      "task_terminate_internal abort APC reaped A B\n");
     }
   }

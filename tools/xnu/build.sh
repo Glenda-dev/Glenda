@@ -143,7 +143,8 @@ opt -passes='internalize,globaldce' -internalize-public-api-list=kernel_bootstra
 llvm-nm --undefined-only --just-symbol-name bootstrap.bc | LC_ALL=C sort -u > "$out/mach.bootstrap-externs"
 opt -passes='internalize,globaldce' -internalize-public-api-list=glenda_xnu_step,glenda_xnu_boot,glenda_xnu_user_fault \
     selected.ll -S -o reachable.ll
-for name in ipc_task_init ipc_thread_init ipc_kobject_alloc_port ipc_port_alloc_special \
+for name in carrier_private_right mach_port_type mach_port_get_refs mach_port_mod_refs ipc_right_delta \
+        ipc_task_init ipc_thread_init ipc_kobject_alloc_port ipc_port_alloc_special \
         ipc_mqueue_init ipc_kobject_register_startup kernel_bootstrap ipc_init ipc_space_create ipc_space_terminate ipc_entry_claim \
         thread_create_internal compact_id_get compact_id_put ipc_entry_lookup ipc_entry_dealloc task_init task_create_internal machine_thread_init clock_init \
         vm_mem_bootstrap vm_page_init zone_get_early_alloc_size vm_object_bootstrap vm_map_init \

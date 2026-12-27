@@ -25,6 +25,7 @@ XNU Mach: task B wake A
 XNU Mach: A resumed after nested holds mismatched resumes refused
 XNU Mach: timer AST_PREEMPT B requeued
 XNU Mach: task A resumed exited
+XNU Mach: IPC dead names A B private refs=2 underflow denied stale cleared
 XNU Mach: task B resumed exited
 XNU Mach: task_terminate_internal abort APC reaped A B
 XNU Mach: DualQ drained
@@ -94,6 +95,7 @@ GLENDA:CHIMERA retired monitor_calls=105
             ("resumes=12", "resumes=11"), (summary, ""), (summary, summary+"\n"+summary),
             ("handoffs=12 resumes=12", "handoffs=0 resumes=0"),
             ("suspended_scan=1", "suspended_scan=10"),
+            ("refs=2 underflow denied", "refs=1"), ("stale cleared", "stale live"),
             ("task holds=2", "task holds=1"), ("abort APC", "missing"),
             ("thread_create_internal", "thread template")])
 

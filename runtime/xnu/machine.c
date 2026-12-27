@@ -109,6 +109,11 @@ static void resume_task(void *parameter, wait_result_t result) {
     }
   }
 #endif
+  extern bool carrier_private_right(task_t, unsigned, unsigned);
+  if (!carrier_private_right(&t->task, t == &carrier_tasks[1], t->resumes)) {
+    failure = 0x55;
+    return;
+  }
   if (t->context.ss.ss_64.x[19] != t->resumes) {
     failure = 2;
     return;
