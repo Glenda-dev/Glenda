@@ -76,8 +76,10 @@ func (h *trial) submit(p *w.Port, index uint64) (*submission, error) {
 
 func (h *trial) hold(s *submission) (func() error, error) {
 	src, dst := h.g.Source, h.g.Destination
-	held := h.op(70)
-	root := h.ref(490)
+	// Each ticket owns a distinct route decision and migration proof.
+	index := s.r.Wait.ID.Serial
+	held := h.op(700 + index)
+	root := h.ref(700 + index)
 	proof := false
 	authorize := func(p c.Peer, q m.Request) bool { return p == src && q.Object == root && q.Op == held }
 	machine, e := m.NewMachine(m.Options{Family: m.WaitFamily, Root: root, Self: src, Owner: src, Coordinator: src, Generation: 1, Capacity: 1, Hooks: m.Hooks{
@@ -94,7 +96,7 @@ func (h *trial) hold(s *submission) (func() error, error) {
 		}
 	}
 	q.Method = 71
-	q.Body = m.RouteWait{Choice: m.Choice{Decision: c.Commit}, ThreadOp: h.ref(491).ID, RunGen: 2}
+	q.Body = m.RouteWait{Choice: m.Choice{Decision: c.Commit}, ThreadOp: h.ref(800 + index).ID, RunGen: 2}
 	if _, e = machine.Apply(src, q, nil); e != c.ErrAgain {
 		return nil, fmt.Errorf("missing route proof: %v", e)
 	}
@@ -153,17 +155,26 @@ func (h *trial) run(ctx context.Context) error {
 	if e = h.unrelated(); e != nil {
 		return e
 	}
-	release, e := h.hold(items[4])
-	if e != nil {
-		return e
+	var routes [6]func() error
+	for _, i := range []int{4, 2, 3} {
+		if i != 4 && h.abort() {
+			continue
+		}
+		routes[i], e = h.hold(items[i])
+		if e != nil {
+			return e
+		}
 	}
 	if !h.abort() {
 		for i, want := range []m.Outcome{m.Cancelled, m.Pending} {
 			s := items[i+2]
-			if e = s.t.WordStep(h.q, s.r.Wait, 5, h.x, 16, want); e != c.ErrAgain {
+			// The same relative deadline expires at tick 15. Cancellation
+			// reaches waiter 2 first, expiry reaches waiter 3 first.
+			now := uint64(14 + i)
+			if e = s.t.WordStep(h.q, s.r.Wait, 5, h.x, now, want); e != c.ErrAgain {
 				return fmt.Errorf("source intent %d: %v", i, e)
 			}
-			if e = s.t.TransferredWordStep(ctx, h.d, 16, m.Pending); e != c.ErrAgain {
+			if e = s.t.TransferredWordStep(ctx, h.d, now, m.Pending); e != c.ErrAgain {
 				return fmt.Errorf("reserved intent %d: %v", i, e)
 			}
 		}
@@ -174,6 +185,8 @@ func (h *trial) run(ctx context.Context) error {
 	}
 	if h.abort() {
 		h.word.Store(0)
+	} else if e = h.compete(ctx, items[2:5]); e != nil {
+		return e
 	}
 	if e = retry(ctx, call); e != portal.RemoteError(-20) {
 		return fmt.Errorf("73 expected unknown: %v", e)
@@ -240,14 +253,14 @@ func (h *trial) run(ctx context.Context) error {
 			return fmt.Errorf("wait position %d: %v", i, e)
 		}
 	}
-	if e = h.claim(port, sess, items[:], release); e != nil {
+	if e = h.claim(port, sess, items[:], routes); e != nil {
 		return e
 	}
 	h.log("GLENDA:PAIR source case=%d peer=%d boot=%d op=%d:%d first=%s mode=%d cmp=%d phase=%d progress=%d x-wake=%d route=70,71 claims=6 drains=6 stale=denied unrelated=1", h.id, h.g.Destination.Node, h.g.Destination.Boot, h.g.Operation.Epoch, h.g.Operation.Serial, first, h.g.Mode, h.reads.Load(), st.Phase, st.Progress, want)
 	return nil
 }
 
-func (h *trial) claim(p *w.Port, sess w.Session, items []*submission, release func() error) error {
+func (h *trial) claim(p *w.Port, sess w.Session, items []*submission, routes [6]func() error) error {
 	take := h.op(600)
 	batch, events, e := p.Take(sess, take, len(items))
 	if e != nil || len(events) != len(items) {
@@ -291,7 +304,7 @@ func (h *trial) claim(p *w.Port, sess w.Session, items []*submission, release fu
 			count++
 			return nil
 		}
-		if i == 4 {
+		if release := routes[i]; release != nil {
 			old := s.route
 			if s.t.Dispatch(old, deliver) != w.Denied {
 				return fmt.Errorf("dispatched while held")
@@ -307,6 +320,12 @@ func (h *trial) claim(p *w.Port, sess w.Session, items []*submission, release fu
 			if e = s.t.Dispatch(s.route, deliver); e != nil {
 				return e
 			}
+		}
+		if !h.abort() && routes[i] != nil {
+			if s.route.Run != 2 || s.route.Generation != 2 || s.route.At != h.g.Destination || count != i+1 {
+				return fmt.Errorf("wrong held dispatch %d", i)
+			}
+			h.log("GLENDA:C4 source case=%d waiter=%d op=%d:%d route=70,71 generation=%d old=denied outcome=%d result=%d errno=%d dispatch=1", h.id, i, s.r.Operation.Epoch, s.r.Operation.Serial, s.route.Generation, outcome, result, errno)
 		}
 	}
 	if e = p.Ack(sess, take, batch); e != nil || count != len(items) {

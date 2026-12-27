@@ -236,7 +236,7 @@ func (h *trial) provision(src, dst c.Peer, profile uint8) {
 
 func (h *trial) registration(i uint64) m.Registration {
 	deadline := uint64(1000)
-	if i == 3 && !h.abort() {
+	if i >= 2 && i <= 4 && !h.abort() {
 		deadline = 5
 	}
 	return m.Registration{Waiter: m.Waiter{Wait: h.ref(100 + i), Operation: h.op(100 + i), Generation: 5},

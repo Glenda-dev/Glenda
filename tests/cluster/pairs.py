@@ -52,4 +52,46 @@ def verify(logs, online, profile):
         complete = f"GLENDA:NODE completed id={node} workload=pairs".encode()
         require(logs[node].count(complete) == 1 and logs[node].find(complete) > logs[node].find(lines[-1]),
                 f"missing or premature completion on node {node}")
-    return dict(cases=cases, claims=18, unknown=6, queries=6)
+    result = dict(cases=cases, claims=18, unknown=6, queries=6)
+    # Old recordings predate these checkpoints. Never accept a partial
+    # competition transcript as a complete new-format run.
+    if any(b"GLENDA:C4 " in data for data in logs.values()):
+        result["competition"] = verify_competition(logs, source)
+    return result
+
+
+def verify_competition(logs, source):
+    expected = {n: [] for n in (1, 2, 3)}
+    cases = []
+    for case, target in ((1, 2), (2, 3)):
+        base = 0x5700000000000000 + (case << 32)
+        owner = f"{source}:{base+1}"
+        held = (f"GLENDA:C4 held case={case} op={owner} start=10 deadline=15 "
+                "cancel=14 expire=15 x=6 y=6 events=0").encode()
+        expected[1].append(held)
+        outcomes = []
+        for waiter, first, winner, outcome, result, errno in (
+                (2, "cancel", 4, -13, 0, 0), (3, "timeout", 5, 0, -1, 110), (4, "wake", 3, 0, 0, 0)):
+            serial = base + 100 + waiter
+            ident = f"case={case} waiter={waiter} op={source}:{serial}"
+            expected[target].append(
+                f"GLENDA:C4 receiver {ident} first={first} winner={winner} deadline=5".encode())
+            expected[1].append(
+                (f"GLENDA:C4 source {ident} route=70,71 generation=2 old=denied "
+                 f"outcome={outcome} result={result} errno={errno} dispatch=1").encode())
+            outcomes.append(dict(waiter=waiter, op=[source, serial], first=first, outcome=outcome,
+                                 result=result, errno=errno))
+        ack = f"GLENDA:PAIR unknown id={target} case={case} op={owner} method=73 phase=8".encode()
+        done = f"GLENDA:PAIR receiver id={target} case={case} op={owner} ".encode()
+        closed = f"GLENDA:PAIR source case={case} ".encode()
+        require(logs[target].index(ack) < logs[target].index(expected[target][0])
+                < logs[target].index(expected[target][-1]) < logs[target].index(done),
+                "winner outside 73 recovery")
+        require(logs[1].index(held) < logs[1].index(expected[1][-1]) < logs[1].index(closed),
+                "dispatch outside migration fence")
+        cases.append(dict(target=target, requeue=[source, base+1], held=3,
+                          dispatches=3, old_route="denied", winners=outcomes))
+    for node, rows in expected.items():
+        require(re.findall(rb"GLENDA:C4 [^\r\n]*", logs[node]) == rows,
+                f"wrong same-waiter race on node {node}")
+    return cases

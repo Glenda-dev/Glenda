@@ -1,0 +1,1687 @@
+{
+  "workload": "pairs",
+  "status": "simulation_pass",
+  "cases": 8,
+  "trials": [
+    {
+      "arch": "aarch64",
+      "profile": 0,
+      "kernel": "cc76c1b43c3037824a065af4a1669244fdff5fa4f565948b49b83afb96d85dbd",
+      "qemu": "QEMU emulator version 11.2.0",
+      "build": {
+        "revision": null,
+        "launcher": "029caa1249b92043a40b54a8a55b84badcf1488172d54ac2c6703df0a9674186",
+        "init": {
+          "loongarch64": "6192384a831674e3bed36cf6a4de4f3afed4954b1c31ff0195cc47ab4f78db71",
+          "x86_64": "f0ca28f94346942116ba2a13b6a42d3bc07c471610d71e3e7e21010d04a67b51",
+          "aarch64": "bbe0c3dcccd6eab75454aaf57bc3c0dc5e3a09189000d6eec4ceac29d2f8fe52",
+          "riscv64": "36257d8ab8005eb0a272681f143f0a892b1f0d4ca7c3cc0cc3149251e84ae0b9"
+        }
+      },
+      "workload": "pairs",
+      "outcome": {
+        "cases": [
+          {
+            "target": 2,
+            "op": [
+              6,
+              6269010685594697729
+            ],
+            "first": "X",
+            "phase": 8,
+            "mode": 1,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              6,
+              6269010689889665025
+            ],
+            "first": "Y",
+            "phase": 8,
+            "mode": 1,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              6,
+              6269010694184632321
+            ],
+            "first": "Y",
+            "phase": 6,
+            "mode": 1,
+            "bytes": 0,
+            "affected": 0,
+            "wake_after": [
+              5,
+              0
+            ]
+          }
+        ],
+        "claims": 18,
+        "unknown": 6,
+        "queries": 6,
+        "competition": [
+          {
+            "target": 2,
+            "requeue": [
+              6,
+              6269010685594697729
+            ],
+            "held": 3,
+            "dispatches": 3,
+            "old_route": "denied",
+            "winners": [
+              {
+                "waiter": 2,
+                "op": [
+                  6,
+                  6269010685594697830
+                ],
+                "first": "cancel",
+                "outcome": -13,
+                "result": 0,
+                "errno": 0
+              },
+              {
+                "waiter": 3,
+                "op": [
+                  6,
+                  6269010685594697831
+                ],
+                "first": "timeout",
+                "outcome": 0,
+                "result": -1,
+                "errno": 110
+              },
+              {
+                "waiter": 4,
+                "op": [
+                  6,
+                  6269010685594697832
+                ],
+                "first": "wake",
+                "outcome": 0,
+                "result": 0,
+                "errno": 0
+              }
+            ]
+          },
+          {
+            "target": 3,
+            "requeue": [
+              6,
+              6269010689889665025
+            ],
+            "held": 3,
+            "dispatches": 3,
+            "old_route": "denied",
+            "winners": [
+              {
+                "waiter": 2,
+                "op": [
+                  6,
+                  6269010689889665126
+                ],
+                "first": "cancel",
+                "outcome": -13,
+                "result": 0,
+                "errno": 0
+              },
+              {
+                "waiter": 3,
+                "op": [
+                  6,
+                  6269010689889665127
+                ],
+                "first": "timeout",
+                "outcome": 0,
+                "result": -1,
+                "errno": 110
+              },
+              {
+                "waiter": 4,
+                "op": [
+                  6,
+                  6269010689889665128
+                ],
+                "first": "wake",
+                "outcome": 0,
+                "result": 0,
+                "errno": 0
+              }
+            ]
+          }
+        ]
+      },
+      "inputs": "7228d6200abd664122cbcedc80a233c579bcb89a25b8a456ea86906001bd12a8",
+      "boots": {
+        "fresh": [
+          6,
+          5,
+          7
+        ]
+      },
+      "fabric": {},
+      "rejected": [
+        "early-result",
+        "absent-contender",
+        "old-route",
+        "duplicate",
+        "changed-timeout",
+        "lost-cancel",
+        "lost-wake",
+        "reset-deadline",
+        "replayed-wrong-decision",
+        "old-format"
+      ]
+    },
+    {
+      "arch": "loongarch64",
+      "profile": 0,
+      "kernel": "cc76c1b43c3037824a065af4a1669244fdff5fa4f565948b49b83afb96d85dbd",
+      "qemu": "QEMU emulator version 11.2.0",
+      "build": {
+        "revision": null,
+        "launcher": "029caa1249b92043a40b54a8a55b84badcf1488172d54ac2c6703df0a9674186",
+        "init": {
+          "loongarch64": "6192384a831674e3bed36cf6a4de4f3afed4954b1c31ff0195cc47ab4f78db71",
+          "x86_64": "f0ca28f94346942116ba2a13b6a42d3bc07c471610d71e3e7e21010d04a67b51",
+          "aarch64": "bbe0c3dcccd6eab75454aaf57bc3c0dc5e3a09189000d6eec4ceac29d2f8fe52",
+          "riscv64": "36257d8ab8005eb0a272681f143f0a892b1f0d4ca7c3cc0cc3149251e84ae0b9"
+        }
+      },
+      "workload": "pairs",
+      "outcome": {
+        "cases": [
+          {
+            "target": 2,
+            "op": [
+              7,
+              6269010685594697729
+            ],
+            "first": "X",
+            "phase": 8,
+            "mode": 1,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010689889665025
+            ],
+            "first": "Y",
+            "phase": 8,
+            "mode": 1,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010694184632321
+            ],
+            "first": "Y",
+            "phase": 6,
+            "mode": 1,
+            "bytes": 0,
+            "affected": 0,
+            "wake_after": [
+              5,
+              0
+            ]
+          }
+        ],
+        "claims": 18,
+        "unknown": 6,
+        "queries": 6,
+        "competition": [
+          {
+            "target": 2,
+            "requeue": [
+              7,
+              6269010685594697729
+            ],
+            "held": 3,
+            "dispatches": 3,
+            "old_route": "denied",
+            "winners": [
+              {
+                "waiter": 2,
+                "op": [
+                  7,
+                  6269010685594697830
+                ],
+                "first": "cancel",
+                "outcome": -13,
+                "result": 0,
+                "errno": 0
+              },
+              {
+                "waiter": 3,
+                "op": [
+                  7,
+                  6269010685594697831
+                ],
+                "first": "timeout",
+                "outcome": 0,
+                "result": -1,
+                "errno": 110
+              },
+              {
+                "waiter": 4,
+                "op": [
+                  7,
+                  6269010685594697832
+                ],
+                "first": "wake",
+                "outcome": 0,
+                "result": 0,
+                "errno": 0
+              }
+            ]
+          },
+          {
+            "target": 3,
+            "requeue": [
+              7,
+              6269010689889665025
+            ],
+            "held": 3,
+            "dispatches": 3,
+            "old_route": "denied",
+            "winners": [
+              {
+                "waiter": 2,
+                "op": [
+                  7,
+                  6269010689889665126
+                ],
+                "first": "cancel",
+                "outcome": -13,
+                "result": 0,
+                "errno": 0
+              },
+              {
+                "waiter": 3,
+                "op": [
+                  7,
+                  6269010689889665127
+                ],
+                "first": "timeout",
+                "outcome": 0,
+                "result": -1,
+                "errno": 110
+              },
+              {
+                "waiter": 4,
+                "op": [
+                  7,
+                  6269010689889665128
+                ],
+                "first": "wake",
+                "outcome": 0,
+                "result": 0,
+                "errno": 0
+              }
+            ]
+          }
+        ]
+      },
+      "inputs": "132846ec468e13c1d32578c1459177f0f659c3203f009b9b701a354fb8ccbb8b",
+      "boots": {
+        "fresh": [
+          7,
+          6,
+          5
+        ]
+      },
+      "fabric": {},
+      "rejected": [
+        "early-result",
+        "absent-contender",
+        "old-route",
+        "duplicate",
+        "changed-timeout",
+        "lost-cancel",
+        "lost-wake",
+        "reset-deadline",
+        "replayed-wrong-decision",
+        "old-format"
+      ]
+    },
+    {
+      "arch": "riscv64",
+      "profile": 0,
+      "kernel": "cc76c1b43c3037824a065af4a1669244fdff5fa4f565948b49b83afb96d85dbd",
+      "qemu": "QEMU emulator version 11.2.0",
+      "build": {
+        "revision": null,
+        "launcher": "029caa1249b92043a40b54a8a55b84badcf1488172d54ac2c6703df0a9674186",
+        "init": {
+          "loongarch64": "6192384a831674e3bed36cf6a4de4f3afed4954b1c31ff0195cc47ab4f78db71",
+          "x86_64": "f0ca28f94346942116ba2a13b6a42d3bc07c471610d71e3e7e21010d04a67b51",
+          "aarch64": "bbe0c3dcccd6eab75454aaf57bc3c0dc5e3a09189000d6eec4ceac29d2f8fe52",
+          "riscv64": "36257d8ab8005eb0a272681f143f0a892b1f0d4ca7c3cc0cc3149251e84ae0b9"
+        }
+      },
+      "workload": "pairs",
+      "outcome": {
+        "cases": [
+          {
+            "target": 2,
+            "op": [
+              7,
+              6269010685594697729
+            ],
+            "first": "X",
+            "phase": 8,
+            "mode": 1,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010689889665025
+            ],
+            "first": "Y",
+            "phase": 8,
+            "mode": 1,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010694184632321
+            ],
+            "first": "Y",
+            "phase": 6,
+            "mode": 1,
+            "bytes": 0,
+            "affected": 0,
+            "wake_after": [
+              5,
+              0
+            ]
+          }
+        ],
+        "claims": 18,
+        "unknown": 6,
+        "queries": 6,
+        "competition": [
+          {
+            "target": 2,
+            "requeue": [
+              7,
+              6269010685594697729
+            ],
+            "held": 3,
+            "dispatches": 3,
+            "old_route": "denied",
+            "winners": [
+              {
+                "waiter": 2,
+                "op": [
+                  7,
+                  6269010685594697830
+                ],
+                "first": "cancel",
+                "outcome": -13,
+                "result": 0,
+                "errno": 0
+              },
+              {
+                "waiter": 3,
+                "op": [
+                  7,
+                  6269010685594697831
+                ],
+                "first": "timeout",
+                "outcome": 0,
+                "result": -1,
+                "errno": 110
+              },
+              {
+                "waiter": 4,
+                "op": [
+                  7,
+                  6269010685594697832
+                ],
+                "first": "wake",
+                "outcome": 0,
+                "result": 0,
+                "errno": 0
+              }
+            ]
+          },
+          {
+            "target": 3,
+            "requeue": [
+              7,
+              6269010689889665025
+            ],
+            "held": 3,
+            "dispatches": 3,
+            "old_route": "denied",
+            "winners": [
+              {
+                "waiter": 2,
+                "op": [
+                  7,
+                  6269010689889665126
+                ],
+                "first": "cancel",
+                "outcome": -13,
+                "result": 0,
+                "errno": 0
+              },
+              {
+                "waiter": 3,
+                "op": [
+                  7,
+                  6269010689889665127
+                ],
+                "first": "timeout",
+                "outcome": 0,
+                "result": -1,
+                "errno": 110
+              },
+              {
+                "waiter": 4,
+                "op": [
+                  7,
+                  6269010689889665128
+                ],
+                "first": "wake",
+                "outcome": 0,
+                "result": 0,
+                "errno": 0
+              }
+            ]
+          }
+        ]
+      },
+      "inputs": "a82d2508ba701f3fc9216dedecea434c25980724f4490e8914fd035fdbbaab3d",
+      "boots": {
+        "fresh": [
+          7,
+          5,
+          6
+        ]
+      },
+      "fabric": {},
+      "rejected": [
+        "early-result",
+        "absent-contender",
+        "old-route",
+        "duplicate",
+        "changed-timeout",
+        "lost-cancel",
+        "lost-wake",
+        "reset-deadline",
+        "replayed-wrong-decision",
+        "old-format"
+      ]
+    },
+    {
+      "arch": "x86_64",
+      "profile": 0,
+      "kernel": "cc76c1b43c3037824a065af4a1669244fdff5fa4f565948b49b83afb96d85dbd",
+      "qemu": "QEMU emulator version 11.2.0",
+      "build": {
+        "revision": null,
+        "launcher": "029caa1249b92043a40b54a8a55b84badcf1488172d54ac2c6703df0a9674186",
+        "init": {
+          "loongarch64": "6192384a831674e3bed36cf6a4de4f3afed4954b1c31ff0195cc47ab4f78db71",
+          "x86_64": "f0ca28f94346942116ba2a13b6a42d3bc07c471610d71e3e7e21010d04a67b51",
+          "aarch64": "bbe0c3dcccd6eab75454aaf57bc3c0dc5e3a09189000d6eec4ceac29d2f8fe52",
+          "riscv64": "36257d8ab8005eb0a272681f143f0a892b1f0d4ca7c3cc0cc3149251e84ae0b9"
+        }
+      },
+      "workload": "pairs",
+      "outcome": {
+        "cases": [
+          {
+            "target": 2,
+            "op": [
+              5,
+              6269010685594697729
+            ],
+            "first": "X",
+            "phase": 8,
+            "mode": 1,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              5,
+              6269010689889665025
+            ],
+            "first": "Y",
+            "phase": 8,
+            "mode": 1,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              5,
+              6269010694184632321
+            ],
+            "first": "Y",
+            "phase": 6,
+            "mode": 1,
+            "bytes": 0,
+            "affected": 0,
+            "wake_after": [
+              5,
+              0
+            ]
+          }
+        ],
+        "claims": 18,
+        "unknown": 6,
+        "queries": 6,
+        "competition": [
+          {
+            "target": 2,
+            "requeue": [
+              5,
+              6269010685594697729
+            ],
+            "held": 3,
+            "dispatches": 3,
+            "old_route": "denied",
+            "winners": [
+              {
+                "waiter": 2,
+                "op": [
+                  5,
+                  6269010685594697830
+                ],
+                "first": "cancel",
+                "outcome": -13,
+                "result": 0,
+                "errno": 0
+              },
+              {
+                "waiter": 3,
+                "op": [
+                  5,
+                  6269010685594697831
+                ],
+                "first": "timeout",
+                "outcome": 0,
+                "result": -1,
+                "errno": 110
+              },
+              {
+                "waiter": 4,
+                "op": [
+                  5,
+                  6269010685594697832
+                ],
+                "first": "wake",
+                "outcome": 0,
+                "result": 0,
+                "errno": 0
+              }
+            ]
+          },
+          {
+            "target": 3,
+            "requeue": [
+              5,
+              6269010689889665025
+            ],
+            "held": 3,
+            "dispatches": 3,
+            "old_route": "denied",
+            "winners": [
+              {
+                "waiter": 2,
+                "op": [
+                  5,
+                  6269010689889665126
+                ],
+                "first": "cancel",
+                "outcome": -13,
+                "result": 0,
+                "errno": 0
+              },
+              {
+                "waiter": 3,
+                "op": [
+                  5,
+                  6269010689889665127
+                ],
+                "first": "timeout",
+                "outcome": 0,
+                "result": -1,
+                "errno": 110
+              },
+              {
+                "waiter": 4,
+                "op": [
+                  5,
+                  6269010689889665128
+                ],
+                "first": "wake",
+                "outcome": 0,
+                "result": 0,
+                "errno": 0
+              }
+            ]
+          }
+        ]
+      },
+      "inputs": "fcb9c5e867f075d060e31b9ad64428286f47f9c1edfc0b7311f1697511df0b4c",
+      "boots": {
+        "fresh": [
+          5,
+          6,
+          7
+        ]
+      },
+      "fabric": {},
+      "rejected": [
+        "early-result",
+        "absent-contender",
+        "old-route",
+        "duplicate",
+        "changed-timeout",
+        "lost-cancel",
+        "lost-wake",
+        "reset-deadline",
+        "replayed-wrong-decision",
+        "old-format"
+      ]
+    },
+    {
+      "arch": "aarch64",
+      "profile": 1,
+      "kernel": "cc76c1b43c3037824a065af4a1669244fdff5fa4f565948b49b83afb96d85dbd",
+      "qemu": "QEMU emulator version 11.2.0",
+      "build": {
+        "revision": null,
+        "launcher": "029caa1249b92043a40b54a8a55b84badcf1488172d54ac2c6703df0a9674186",
+        "init": {
+          "loongarch64": "6192384a831674e3bed36cf6a4de4f3afed4954b1c31ff0195cc47ab4f78db71",
+          "x86_64": "f0ca28f94346942116ba2a13b6a42d3bc07c471610d71e3e7e21010d04a67b51",
+          "aarch64": "bbe0c3dcccd6eab75454aaf57bc3c0dc5e3a09189000d6eec4ceac29d2f8fe52",
+          "riscv64": "36257d8ab8005eb0a272681f143f0a892b1f0d4ca7c3cc0cc3149251e84ae0b9"
+        }
+      },
+      "workload": "pairs",
+      "outcome": {
+        "cases": [
+          {
+            "target": 2,
+            "op": [
+              7,
+              6269010685594697729
+            ],
+            "first": "X",
+            "phase": 8,
+            "mode": 2,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010689889665025
+            ],
+            "first": "Y",
+            "phase": 8,
+            "mode": 3,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010694184632321
+            ],
+            "first": "Y",
+            "phase": 6,
+            "mode": 2,
+            "bytes": 0,
+            "affected": 0,
+            "wake_after": [
+              5,
+              0
+            ]
+          }
+        ],
+        "claims": 18,
+        "unknown": 6,
+        "queries": 6,
+        "competition": [
+          {
+            "target": 2,
+            "requeue": [
+              7,
+              6269010685594697729
+            ],
+            "held": 3,
+            "dispatches": 3,
+            "old_route": "denied",
+            "winners": [
+              {
+                "waiter": 2,
+                "op": [
+                  7,
+                  6269010685594697830
+                ],
+                "first": "cancel",
+                "outcome": -13,
+                "result": 0,
+                "errno": 0
+              },
+              {
+                "waiter": 3,
+                "op": [
+                  7,
+                  6269010685594697831
+                ],
+                "first": "timeout",
+                "outcome": 0,
+                "result": -1,
+                "errno": 110
+              },
+              {
+                "waiter": 4,
+                "op": [
+                  7,
+                  6269010685594697832
+                ],
+                "first": "wake",
+                "outcome": 0,
+                "result": 0,
+                "errno": 0
+              }
+            ]
+          },
+          {
+            "target": 3,
+            "requeue": [
+              7,
+              6269010689889665025
+            ],
+            "held": 3,
+            "dispatches": 3,
+            "old_route": "denied",
+            "winners": [
+              {
+                "waiter": 2,
+                "op": [
+                  7,
+                  6269010689889665126
+                ],
+                "first": "cancel",
+                "outcome": -13,
+                "result": 0,
+                "errno": 0
+              },
+              {
+                "waiter": 3,
+                "op": [
+                  7,
+                  6269010689889665127
+                ],
+                "first": "timeout",
+                "outcome": 0,
+                "result": -1,
+                "errno": 110
+              },
+              {
+                "waiter": 4,
+                "op": [
+                  7,
+                  6269010689889665128
+                ],
+                "first": "wake",
+                "outcome": 0,
+                "result": 0,
+                "errno": 0
+              }
+            ]
+          }
+        ]
+      },
+      "inputs": "06e3ac9af98429212f4bec0f8b8e10b7fcae4502183e443944d63c997c3b3c2b",
+      "boots": {
+        "fresh": [
+          7,
+          6,
+          5
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "6e49998371a2ae53a785e229e56e57b5",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 919,
+                "rx_packets": 1810,
+                "tx_bytes": 471582,
+                "rx_bytes": 931748
+              },
+              "cq": {
+                "send": 250,
+                "recv": 250,
+                "write": 3,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 792,
+                "rx_packets": 1965,
+                "tx_bytes": 455496,
+                "rx_bytes": 950382
+              },
+              "cq": {
+                "send": 187,
+                "recv": 187,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 1043,
+                "rx_packets": 1718,
+                "tx_bytes": 478558,
+                "rx_bytes": 927604
+              },
+              "cq": {
+                "send": 315,
+                "recv": 315,
+                "write": 2,
+                "read": 3
+              }
+            }
+          }
+        }
+      },
+      "rejected": [
+        "early-result",
+        "absent-contender",
+        "old-route",
+        "duplicate",
+        "changed-timeout",
+        "lost-cancel",
+        "lost-wake",
+        "reset-deadline",
+        "replayed-wrong-decision",
+        "old-format"
+      ]
+    },
+    {
+      "arch": "loongarch64",
+      "profile": 1,
+      "kernel": "cc76c1b43c3037824a065af4a1669244fdff5fa4f565948b49b83afb96d85dbd",
+      "qemu": "QEMU emulator version 11.2.0",
+      "build": {
+        "revision": null,
+        "launcher": "029caa1249b92043a40b54a8a55b84badcf1488172d54ac2c6703df0a9674186",
+        "init": {
+          "loongarch64": "6192384a831674e3bed36cf6a4de4f3afed4954b1c31ff0195cc47ab4f78db71",
+          "x86_64": "f0ca28f94346942116ba2a13b6a42d3bc07c471610d71e3e7e21010d04a67b51",
+          "aarch64": "bbe0c3dcccd6eab75454aaf57bc3c0dc5e3a09189000d6eec4ceac29d2f8fe52",
+          "riscv64": "36257d8ab8005eb0a272681f143f0a892b1f0d4ca7c3cc0cc3149251e84ae0b9"
+        }
+      },
+      "workload": "pairs",
+      "outcome": {
+        "cases": [
+          {
+            "target": 2,
+            "op": [
+              6,
+              6269010685594697729
+            ],
+            "first": "X",
+            "phase": 8,
+            "mode": 2,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              6,
+              6269010689889665025
+            ],
+            "first": "Y",
+            "phase": 8,
+            "mode": 3,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              6,
+              6269010694184632321
+            ],
+            "first": "Y",
+            "phase": 6,
+            "mode": 2,
+            "bytes": 0,
+            "affected": 0,
+            "wake_after": [
+              5,
+              0
+            ]
+          }
+        ],
+        "claims": 18,
+        "unknown": 6,
+        "queries": 6,
+        "competition": [
+          {
+            "target": 2,
+            "requeue": [
+              6,
+              6269010685594697729
+            ],
+            "held": 3,
+            "dispatches": 3,
+            "old_route": "denied",
+            "winners": [
+              {
+                "waiter": 2,
+                "op": [
+                  6,
+                  6269010685594697830
+                ],
+                "first": "cancel",
+                "outcome": -13,
+                "result": 0,
+                "errno": 0
+              },
+              {
+                "waiter": 3,
+                "op": [
+                  6,
+                  6269010685594697831
+                ],
+                "first": "timeout",
+                "outcome": 0,
+                "result": -1,
+                "errno": 110
+              },
+              {
+                "waiter": 4,
+                "op": [
+                  6,
+                  6269010685594697832
+                ],
+                "first": "wake",
+                "outcome": 0,
+                "result": 0,
+                "errno": 0
+              }
+            ]
+          },
+          {
+            "target": 3,
+            "requeue": [
+              6,
+              6269010689889665025
+            ],
+            "held": 3,
+            "dispatches": 3,
+            "old_route": "denied",
+            "winners": [
+              {
+                "waiter": 2,
+                "op": [
+                  6,
+                  6269010689889665126
+                ],
+                "first": "cancel",
+                "outcome": -13,
+                "result": 0,
+                "errno": 0
+              },
+              {
+                "waiter": 3,
+                "op": [
+                  6,
+                  6269010689889665127
+                ],
+                "first": "timeout",
+                "outcome": 0,
+                "result": -1,
+                "errno": 110
+              },
+              {
+                "waiter": 4,
+                "op": [
+                  6,
+                  6269010689889665128
+                ],
+                "first": "wake",
+                "outcome": 0,
+                "result": 0,
+                "errno": 0
+              }
+            ]
+          }
+        ]
+      },
+      "inputs": "4f3d0f012c8a573cddfec9fc2d00779ecf71720a26f96d0025ab5bbb5210f691",
+      "boots": {
+        "fresh": [
+          6,
+          7,
+          5
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "f32f56782879155eac8f39ae9a8e97c4",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 1077,
+                "rx_packets": 1619,
+                "tx_bytes": 486650,
+                "rx_bytes": 913894
+              },
+              "cq": {
+                "send": 326,
+                "recv": 326,
+                "write": 3,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 838,
+                "rx_packets": 1887,
+                "tx_bytes": 459880,
+                "rx_bytes": 943326
+              },
+              "cq": {
+                "send": 210,
+                "recv": 209,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 798,
+                "rx_packets": 1943,
+                "tx_bytes": 455568,
+                "rx_bytes": 949102
+              },
+              "cq": {
+                "send": 192,
+                "recv": 192,
+                "write": 2,
+                "read": 3
+              }
+            }
+          }
+        }
+      },
+      "rejected": [
+        "early-result",
+        "absent-contender",
+        "old-route",
+        "duplicate",
+        "changed-timeout",
+        "lost-cancel",
+        "lost-wake",
+        "reset-deadline",
+        "replayed-wrong-decision",
+        "old-format"
+      ]
+    },
+    {
+      "arch": "riscv64",
+      "profile": 1,
+      "kernel": "cc76c1b43c3037824a065af4a1669244fdff5fa4f565948b49b83afb96d85dbd",
+      "qemu": "QEMU emulator version 11.2.0",
+      "build": {
+        "revision": null,
+        "launcher": "029caa1249b92043a40b54a8a55b84badcf1488172d54ac2c6703df0a9674186",
+        "init": {
+          "loongarch64": "6192384a831674e3bed36cf6a4de4f3afed4954b1c31ff0195cc47ab4f78db71",
+          "x86_64": "f0ca28f94346942116ba2a13b6a42d3bc07c471610d71e3e7e21010d04a67b51",
+          "aarch64": "bbe0c3dcccd6eab75454aaf57bc3c0dc5e3a09189000d6eec4ceac29d2f8fe52",
+          "riscv64": "36257d8ab8005eb0a272681f143f0a892b1f0d4ca7c3cc0cc3149251e84ae0b9"
+        }
+      },
+      "workload": "pairs",
+      "outcome": {
+        "cases": [
+          {
+            "target": 2,
+            "op": [
+              7,
+              6269010685594697729
+            ],
+            "first": "X",
+            "phase": 8,
+            "mode": 2,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010689889665025
+            ],
+            "first": "Y",
+            "phase": 8,
+            "mode": 3,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010694184632321
+            ],
+            "first": "Y",
+            "phase": 6,
+            "mode": 2,
+            "bytes": 0,
+            "affected": 0,
+            "wake_after": [
+              5,
+              0
+            ]
+          }
+        ],
+        "claims": 18,
+        "unknown": 6,
+        "queries": 6,
+        "competition": [
+          {
+            "target": 2,
+            "requeue": [
+              7,
+              6269010685594697729
+            ],
+            "held": 3,
+            "dispatches": 3,
+            "old_route": "denied",
+            "winners": [
+              {
+                "waiter": 2,
+                "op": [
+                  7,
+                  6269010685594697830
+                ],
+                "first": "cancel",
+                "outcome": -13,
+                "result": 0,
+                "errno": 0
+              },
+              {
+                "waiter": 3,
+                "op": [
+                  7,
+                  6269010685594697831
+                ],
+                "first": "timeout",
+                "outcome": 0,
+                "result": -1,
+                "errno": 110
+              },
+              {
+                "waiter": 4,
+                "op": [
+                  7,
+                  6269010685594697832
+                ],
+                "first": "wake",
+                "outcome": 0,
+                "result": 0,
+                "errno": 0
+              }
+            ]
+          },
+          {
+            "target": 3,
+            "requeue": [
+              7,
+              6269010689889665025
+            ],
+            "held": 3,
+            "dispatches": 3,
+            "old_route": "denied",
+            "winners": [
+              {
+                "waiter": 2,
+                "op": [
+                  7,
+                  6269010689889665126
+                ],
+                "first": "cancel",
+                "outcome": -13,
+                "result": 0,
+                "errno": 0
+              },
+              {
+                "waiter": 3,
+                "op": [
+                  7,
+                  6269010689889665127
+                ],
+                "first": "timeout",
+                "outcome": 0,
+                "result": -1,
+                "errno": 110
+              },
+              {
+                "waiter": 4,
+                "op": [
+                  7,
+                  6269010689889665128
+                ],
+                "first": "wake",
+                "outcome": 0,
+                "result": 0,
+                "errno": 0
+              }
+            ]
+          }
+        ]
+      },
+      "inputs": "11ae4bd121219cdca60086efdbed57ae6c837651e6afd8389fc930faf03fb062",
+      "boots": {
+        "fresh": [
+          7,
+          5,
+          6
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "feaa98e7d95cdec58d676534a7a08138",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 796,
+                "rx_packets": 1602,
+                "tx_bytes": 460168,
+                "rx_bytes": 912180
+              },
+              "cq": {
+                "send": 187,
+                "recv": 187,
+                "write": 3,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 747,
+                "rx_packets": 1699,
+                "tx_bytes": 451178,
+                "rx_bytes": 925602
+              },
+              "cq": {
+                "send": 160,
+                "recv": 160,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 927,
+                "rx_packets": 1590,
+                "tx_bytes": 467878,
+                "rx_bytes": 915936
+              },
+              "cq": {
+                "send": 239,
+                "recv": 239,
+                "write": 2,
+                "read": 3
+              }
+            }
+          }
+        }
+      },
+      "rejected": [
+        "early-result",
+        "absent-contender",
+        "old-route",
+        "duplicate",
+        "changed-timeout",
+        "lost-cancel",
+        "lost-wake",
+        "reset-deadline",
+        "replayed-wrong-decision",
+        "old-format"
+      ]
+    },
+    {
+      "arch": "x86_64",
+      "profile": 1,
+      "kernel": "cc76c1b43c3037824a065af4a1669244fdff5fa4f565948b49b83afb96d85dbd",
+      "qemu": "QEMU emulator version 11.2.0",
+      "build": {
+        "revision": null,
+        "launcher": "029caa1249b92043a40b54a8a55b84badcf1488172d54ac2c6703df0a9674186",
+        "init": {
+          "loongarch64": "6192384a831674e3bed36cf6a4de4f3afed4954b1c31ff0195cc47ab4f78db71",
+          "x86_64": "f0ca28f94346942116ba2a13b6a42d3bc07c471610d71e3e7e21010d04a67b51",
+          "aarch64": "bbe0c3dcccd6eab75454aaf57bc3c0dc5e3a09189000d6eec4ceac29d2f8fe52",
+          "riscv64": "36257d8ab8005eb0a272681f143f0a892b1f0d4ca7c3cc0cc3149251e84ae0b9"
+        }
+      },
+      "workload": "pairs",
+      "outcome": {
+        "cases": [
+          {
+            "target": 2,
+            "op": [
+              7,
+              6269010685594697729
+            ],
+            "first": "X",
+            "phase": 8,
+            "mode": 2,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010689889665025
+            ],
+            "first": "Y",
+            "phase": 8,
+            "mode": 3,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010694184632321
+            ],
+            "first": "Y",
+            "phase": 6,
+            "mode": 2,
+            "bytes": 0,
+            "affected": 0,
+            "wake_after": [
+              5,
+              0
+            ]
+          }
+        ],
+        "claims": 18,
+        "unknown": 6,
+        "queries": 6,
+        "competition": [
+          {
+            "target": 2,
+            "requeue": [
+              7,
+              6269010685594697729
+            ],
+            "held": 3,
+            "dispatches": 3,
+            "old_route": "denied",
+            "winners": [
+              {
+                "waiter": 2,
+                "op": [
+                  7,
+                  6269010685594697830
+                ],
+                "first": "cancel",
+                "outcome": -13,
+                "result": 0,
+                "errno": 0
+              },
+              {
+                "waiter": 3,
+                "op": [
+                  7,
+                  6269010685594697831
+                ],
+                "first": "timeout",
+                "outcome": 0,
+                "result": -1,
+                "errno": 110
+              },
+              {
+                "waiter": 4,
+                "op": [
+                  7,
+                  6269010685594697832
+                ],
+                "first": "wake",
+                "outcome": 0,
+                "result": 0,
+                "errno": 0
+              }
+            ]
+          },
+          {
+            "target": 3,
+            "requeue": [
+              7,
+              6269010689889665025
+            ],
+            "held": 3,
+            "dispatches": 3,
+            "old_route": "denied",
+            "winners": [
+              {
+                "waiter": 2,
+                "op": [
+                  7,
+                  6269010689889665126
+                ],
+                "first": "cancel",
+                "outcome": -13,
+                "result": 0,
+                "errno": 0
+              },
+              {
+                "waiter": 3,
+                "op": [
+                  7,
+                  6269010689889665127
+                ],
+                "first": "timeout",
+                "outcome": 0,
+                "result": -1,
+                "errno": 110
+              },
+              {
+                "waiter": 4,
+                "op": [
+                  7,
+                  6269010689889665128
+                ],
+                "first": "wake",
+                "outcome": 0,
+                "result": 0,
+                "errno": 0
+              }
+            ]
+          }
+        ]
+      },
+      "inputs": "8d2b05cde64681c60fd63c8dc34d7a17cd52e9b31e445456beb656cae033653c",
+      "boots": {
+        "fresh": [
+          7,
+          6,
+          5
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "a731150a73a48d90da6b1f956d866aeb",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 849,
+                "rx_packets": 1689,
+                "tx_bytes": 465078,
+                "rx_bytes": 920254
+              },
+              "cq": {
+                "send": 214,
+                "recv": 213,
+                "write": 3,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 760,
+                "rx_packets": 1806,
+                "tx_bytes": 452404,
+                "rx_bytes": 935480
+              },
+              "cq": {
+                "send": 169,
+                "recv": 169,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 964,
+                "rx_packets": 1633,
+                "tx_bytes": 470950,
+                "rx_bytes": 919666
+              },
+              "cq": {
+                "send": 273,
+                "recv": 273,
+                "write": 2,
+                "read": 3
+              }
+            }
+          }
+        }
+      },
+      "rejected": [
+        "early-result",
+        "absent-contender",
+        "old-route",
+        "duplicate",
+        "changed-timeout",
+        "lost-cancel",
+        "lost-wake",
+        "reset-deadline",
+        "replayed-wrong-decision",
+        "old-format"
+      ]
+    }
+  ]
+}

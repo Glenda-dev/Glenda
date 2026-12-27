@@ -70,6 +70,8 @@ func (h *trial) check(st c.State) error {
 			}
 		} else if err != nil || key != y || out != want {
 			return fmt.Errorf("Y winner %d: %v %v", i, out, err)
+		} else {
+			h.log("GLENDA:C4 receiver case=%d waiter=%d op=%d:%d first=%s winner=%d deadline=%d", h.id, i+1, item.Operation.Epoch, item.Operation.Serial, []string{"cancel", "timeout", "wake"}[i-1], out, item.Deadline)
 		}
 	}
 	h.log("GLENDA:PAIR receiver id=%d case=%d op=%d:%d mode=%d bytes=%d phase=%d progress=%d y-wake=%d queries=2 replay=72,73 unrelated=1", h.me.Node, h.id, h.g.Operation.Epoch, h.g.Operation.Serial, h.g.Mode, 48*progress, st.Phase, st.Progress, wake)
