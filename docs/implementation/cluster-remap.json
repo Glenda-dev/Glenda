@@ -1,0 +1,666 @@
+[
+  {
+    "arch": "aarch64",
+    "profile": 1,
+    "boots": [
+      7,
+      6,
+      5
+    ],
+    "qemu": "QEMU emulator version 11.2.0",
+    "kernel": "a535b27b29a3b06e0122811e673146b5bb95ee894ceb5da1665f1a8966f3aea7",
+    "app": "9138af21877d284640c871553b8f5199",
+    "build": "3b4d865e8b13f512242a82be181b9dbde75f8e9e9601eb30cb5b2df7741af01b",
+    "binaries": {
+      "loongarch64": "3588f64d7e41630f5d89431f9bc3eab5d59e04dccb97694a37f2710d25825875",
+      "x86_64": "7f6e28506186c715288a551dc4bbc9c297bcd3b5a80aebfbe3cf46a182f7f7b7",
+      "riscv64": "81f54efef1e160e803e356612745eff41ee0367b9fe0df7bea0c11ec18f70084",
+      "aarch64": "33405a4df92c9dab16b9c869755729cea3152342bfeb1091e920dd9d2cdf2c4d"
+    },
+    "plan": "a55874c985f329880fc49ae0a52156ce3636f0d4dfd48388b6e77aa6678e9d23",
+    "control": {
+      "4": "869a8adbbba7be9f4b787ad0c372eb4c97086e1102cda78e975ff977e372fda3",
+      "5": "3c756eb0d35b7fd30956a97604761f6576b90637aa47db175a8b284b8e3e045e"
+    },
+    "mapping": {
+      "allocations": 4,
+      "removals": 1,
+      "last_sequence": 6,
+      "peak_bytes": 12288,
+      "live_bytes": 12288,
+      "live_extents": 3,
+      "replacements": [
+        {
+          "old": 3,
+          "new": 6,
+          "op": [
+            7,
+            288230376151720962
+          ],
+          "offsets": [
+            38678528,
+            38686720
+          ],
+          "methods": [
+            60,
+            61
+          ]
+        }
+      ],
+      "addresses": [
+        100950016,
+        100954112,
+        100958208,
+        100954112,
+        100954112
+      ]
+    },
+    "source_stopped": true,
+    "fabric": {
+      "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+      "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+      "cq": {
+        "1": {
+          "send": 1712,
+          "recv": 1713,
+          "write": 2,
+          "read": 2
+        },
+        "2": {
+          "send": 2462,
+          "recv": 2462,
+          "write": 2,
+          "read": 2
+        },
+        "3": {
+          "send": 1833,
+          "recv": 1831,
+          "write": 2,
+          "read": 2
+        }
+      }
+    },
+    "inputs": "ba80e0fe5c9ae5a1c79206e58c1180e68096795d6f84d42298f7c40ed027c701"
+  },
+  {
+    "arch": "loongarch64",
+    "profile": 1,
+    "boots": [
+      7,
+      5,
+      6
+    ],
+    "qemu": "QEMU emulator version 11.2.0",
+    "kernel": "a535b27b29a3b06e0122811e673146b5bb95ee894ceb5da1665f1a8966f3aea7",
+    "app": "28630a7023f91cb4cf920d838238c6a1",
+    "build": "3b4d865e8b13f512242a82be181b9dbde75f8e9e9601eb30cb5b2df7741af01b",
+    "binaries": {
+      "loongarch64": "3588f64d7e41630f5d89431f9bc3eab5d59e04dccb97694a37f2710d25825875",
+      "x86_64": "7f6e28506186c715288a551dc4bbc9c297bcd3b5a80aebfbe3cf46a182f7f7b7",
+      "riscv64": "81f54efef1e160e803e356612745eff41ee0367b9fe0df7bea0c11ec18f70084",
+      "aarch64": "33405a4df92c9dab16b9c869755729cea3152342bfeb1091e920dd9d2cdf2c4d"
+    },
+    "plan": "6aba9cca34786df4a185f4ab53cab6636dccec09dec78ba25ffddda4d7a4bf7f",
+    "control": {
+      "4": "94541123a15f66d3918723a0a9bf0d17cafb94b455e32fef05d52c4f540f5c1b",
+      "5": "9f2881197b5adec36ff0f946ed2525309ac3c203a7124c59f6208819a4c6b6cc"
+    },
+    "mapping": {
+      "allocations": 4,
+      "removals": 1,
+      "last_sequence": 6,
+      "peak_bytes": 12288,
+      "live_bytes": 12288,
+      "live_extents": 3,
+      "replacements": [
+        {
+          "old": 3,
+          "new": 6,
+          "op": [
+            7,
+            288230376151720962
+          ],
+          "offsets": [
+            38703104,
+            38711296
+          ],
+          "methods": [
+            60,
+            61
+          ]
+        }
+      ],
+      "addresses": [
+        100950016,
+        100954112,
+        100958208,
+        100954112,
+        100954112
+      ]
+    },
+    "source_stopped": true,
+    "fabric": {
+      "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+      "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+      "cq": {
+        "1": {
+          "send": 1596,
+          "recv": 1597,
+          "write": 2,
+          "read": 2
+        },
+        "2": {
+          "send": 2927,
+          "recv": 2925,
+          "write": 2,
+          "read": 2
+        },
+        "3": {
+          "send": 1553,
+          "recv": 1553,
+          "write": 2,
+          "read": 2
+        }
+      }
+    },
+    "inputs": "8ce3909a95c9effda25e63310012995f2263883bece7ec4f018bb113d6c221f3"
+  },
+  {
+    "arch": "riscv64",
+    "profile": 1,
+    "boots": [
+      7,
+      5,
+      6
+    ],
+    "qemu": "QEMU emulator version 11.2.0",
+    "kernel": "a535b27b29a3b06e0122811e673146b5bb95ee894ceb5da1665f1a8966f3aea7",
+    "app": "ab45ec63ac2f5ee670ce94fdbdd63993",
+    "build": "3b4d865e8b13f512242a82be181b9dbde75f8e9e9601eb30cb5b2df7741af01b",
+    "binaries": {
+      "loongarch64": "3588f64d7e41630f5d89431f9bc3eab5d59e04dccb97694a37f2710d25825875",
+      "x86_64": "7f6e28506186c715288a551dc4bbc9c297bcd3b5a80aebfbe3cf46a182f7f7b7",
+      "riscv64": "81f54efef1e160e803e356612745eff41ee0367b9fe0df7bea0c11ec18f70084",
+      "aarch64": "33405a4df92c9dab16b9c869755729cea3152342bfeb1091e920dd9d2cdf2c4d"
+    },
+    "plan": "6a288cdecf77a129d57ccea0ed6444ee816a3de0eab4d98046f67837346c991d",
+    "control": {
+      "4": "a00963290ff14661984b8bb6ceb8ad181108eefeecdb81cd92927a271590a9ad",
+      "5": "b8a211f79f34fd9c27ebd70ac2fd33594f1ebf3bb4e08076b0bdb517ab05be03"
+    },
+    "mapping": {
+      "allocations": 4,
+      "removals": 1,
+      "last_sequence": 6,
+      "peak_bytes": 12288,
+      "live_bytes": 12288,
+      "live_extents": 3,
+      "replacements": [
+        {
+          "old": 3,
+          "new": 6,
+          "op": [
+            7,
+            288230376151720962
+          ],
+          "offsets": [
+            38670336,
+            38678528
+          ],
+          "methods": [
+            60,
+            61
+          ]
+        }
+      ],
+      "addresses": [
+        100950016,
+        100954112,
+        100958208,
+        100954112,
+        100954112
+      ]
+    },
+    "source_stopped": true,
+    "fabric": {
+      "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+      "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+      "cq": {
+        "1": {
+          "send": 1571,
+          "recv": 1572,
+          "write": 2,
+          "read": 2
+        },
+        "2": {
+          "send": 2885,
+          "recv": 2884,
+          "write": 2,
+          "read": 2
+        },
+        "3": {
+          "send": 1538,
+          "recv": 1538,
+          "write": 2,
+          "read": 2
+        }
+      }
+    },
+    "inputs": "d33a31fd6af64daac5349dd76e0d032c875f8c679289b224df9efd053e8ed544"
+  },
+  {
+    "arch": "x86_64",
+    "profile": 1,
+    "boots": [
+      6,
+      7,
+      5
+    ],
+    "qemu": "QEMU emulator version 11.2.0",
+    "kernel": "a535b27b29a3b06e0122811e673146b5bb95ee894ceb5da1665f1a8966f3aea7",
+    "app": "53a499fcadef45305826238659b1c5f5",
+    "build": "3b4d865e8b13f512242a82be181b9dbde75f8e9e9601eb30cb5b2df7741af01b",
+    "binaries": {
+      "loongarch64": "3588f64d7e41630f5d89431f9bc3eab5d59e04dccb97694a37f2710d25825875",
+      "x86_64": "7f6e28506186c715288a551dc4bbc9c297bcd3b5a80aebfbe3cf46a182f7f7b7",
+      "riscv64": "81f54efef1e160e803e356612745eff41ee0367b9fe0df7bea0c11ec18f70084",
+      "aarch64": "33405a4df92c9dab16b9c869755729cea3152342bfeb1091e920dd9d2cdf2c4d"
+    },
+    "plan": "25abab5ed5ca492bd82d549ec036bef5173dc6a653c7d5eaf9b9bf771d283d9b",
+    "control": {
+      "4": "2a38dba796053bf18ebd36a96e2acd4a8f573c5e71fa53b5633f2de60f1a7a85",
+      "5": "5d7346910d4e1135f22045a67a40fd3dc1a7ca8b87118148d5b0f8d9312e6696"
+    },
+    "mapping": {
+      "allocations": 4,
+      "removals": 1,
+      "last_sequence": 6,
+      "peak_bytes": 12288,
+      "live_bytes": 12288,
+      "live_extents": 3,
+      "replacements": [
+        {
+          "old": 3,
+          "new": 6,
+          "op": [
+            6,
+            288230376151720962
+          ],
+          "offsets": [
+            38670336,
+            38678528
+          ],
+          "methods": [
+            60,
+            61
+          ]
+        }
+      ],
+      "addresses": [
+        100950016,
+        100954112,
+        100958208,
+        100954112,
+        100954112
+      ]
+    },
+    "source_stopped": true,
+    "fabric": {
+      "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+      "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+      "cq": {
+        "1": {
+          "send": 1751,
+          "recv": 1752,
+          "write": 2,
+          "read": 2
+        },
+        "2": {
+          "send": 2400,
+          "recv": 2400,
+          "write": 2,
+          "read": 2
+        },
+        "3": {
+          "send": 1781,
+          "recv": 1779,
+          "write": 2,
+          "read": 2
+        }
+      }
+    },
+    "inputs": "e2a109d6289b832bc94d61fbb76a939cb02fd9efc2c6c1ae1f69dd80270d9c77"
+  },
+  {
+    "arch": "aarch64",
+    "profile": 0,
+    "boots": [
+      7,
+      6,
+      5
+    ],
+    "qemu": "QEMU emulator version 11.2.0",
+    "kernel": "a535b27b29a3b06e0122811e673146b5bb95ee894ceb5da1665f1a8966f3aea7",
+    "app": "b23c065463c1c9596a148f1bd4588ad8",
+    "build": "3b4d865e8b13f512242a82be181b9dbde75f8e9e9601eb30cb5b2df7741af01b",
+    "binaries": {
+      "loongarch64": "3588f64d7e41630f5d89431f9bc3eab5d59e04dccb97694a37f2710d25825875",
+      "x86_64": "7f6e28506186c715288a551dc4bbc9c297bcd3b5a80aebfbe3cf46a182f7f7b7",
+      "riscv64": "81f54efef1e160e803e356612745eff41ee0367b9fe0df7bea0c11ec18f70084",
+      "aarch64": "33405a4df92c9dab16b9c869755729cea3152342bfeb1091e920dd9d2cdf2c4d"
+    },
+    "plan": "a55874c985f329880fc49ae0a52156ce3636f0d4dfd48388b6e77aa6678e9d23",
+    "control": {
+      "4": "869a8adbbba7be9f4b787ad0c372eb4c97086e1102cda78e975ff977e372fda3",
+      "5": "3c756eb0d35b7fd30956a97604761f6576b90637aa47db175a8b284b8e3e045e"
+    },
+    "mapping": {
+      "allocations": 4,
+      "removals": 1,
+      "last_sequence": 6,
+      "peak_bytes": 12288,
+      "live_bytes": 12288,
+      "live_extents": 3,
+      "replacements": [
+        {
+          "old": 3,
+          "new": 6,
+          "op": [
+            7,
+            288230376151720962
+          ],
+          "offsets": [
+            38678528,
+            38686720
+          ],
+          "methods": [
+            60,
+            61
+          ]
+        }
+      ],
+      "addresses": [
+        100950016,
+        100954112,
+        100958208,
+        100954112,
+        100954112
+      ]
+    },
+    "source_stopped": true,
+    "fabric": {
+      "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+      "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+      "cq": {
+        "1": {
+          "send": 0,
+          "recv": 0,
+          "write": 0,
+          "read": 0
+        },
+        "2": {
+          "send": 0,
+          "recv": 0,
+          "write": 0,
+          "read": 0
+        },
+        "3": {
+          "send": 0,
+          "recv": 0,
+          "write": 0,
+          "read": 0
+        }
+      }
+    },
+    "inputs": "3539b0a9bc0ebf2c531ad2c032e0b264549a9d822ffdc9b52c3c1a099be79292"
+  },
+  {
+    "arch": "loongarch64",
+    "profile": 0,
+    "boots": [
+      7,
+      5,
+      6
+    ],
+    "qemu": "QEMU emulator version 11.2.0",
+    "kernel": "a535b27b29a3b06e0122811e673146b5bb95ee894ceb5da1665f1a8966f3aea7",
+    "app": "4674f715d75974753157cfbcca58967b",
+    "build": "3b4d865e8b13f512242a82be181b9dbde75f8e9e9601eb30cb5b2df7741af01b",
+    "binaries": {
+      "loongarch64": "3588f64d7e41630f5d89431f9bc3eab5d59e04dccb97694a37f2710d25825875",
+      "x86_64": "7f6e28506186c715288a551dc4bbc9c297bcd3b5a80aebfbe3cf46a182f7f7b7",
+      "riscv64": "81f54efef1e160e803e356612745eff41ee0367b9fe0df7bea0c11ec18f70084",
+      "aarch64": "33405a4df92c9dab16b9c869755729cea3152342bfeb1091e920dd9d2cdf2c4d"
+    },
+    "plan": "6aba9cca34786df4a185f4ab53cab6636dccec09dec78ba25ffddda4d7a4bf7f",
+    "control": {
+      "4": "94541123a15f66d3918723a0a9bf0d17cafb94b455e32fef05d52c4f540f5c1b",
+      "5": "9f2881197b5adec36ff0f946ed2525309ac3c203a7124c59f6208819a4c6b6cc"
+    },
+    "mapping": {
+      "allocations": 4,
+      "removals": 1,
+      "last_sequence": 6,
+      "peak_bytes": 12288,
+      "live_bytes": 12288,
+      "live_extents": 3,
+      "replacements": [
+        {
+          "old": 3,
+          "new": 6,
+          "op": [
+            7,
+            288230376151720962
+          ],
+          "offsets": [
+            38703104,
+            38711296
+          ],
+          "methods": [
+            60,
+            61
+          ]
+        }
+      ],
+      "addresses": [
+        100950016,
+        100954112,
+        100958208,
+        100954112,
+        100954112
+      ]
+    },
+    "source_stopped": true,
+    "fabric": {
+      "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+      "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+      "cq": {
+        "1": {
+          "send": 0,
+          "recv": 0,
+          "write": 0,
+          "read": 0
+        },
+        "2": {
+          "send": 0,
+          "recv": 0,
+          "write": 0,
+          "read": 0
+        },
+        "3": {
+          "send": 0,
+          "recv": 0,
+          "write": 0,
+          "read": 0
+        }
+      }
+    },
+    "inputs": "1d2a4a357f5aa11a0b8ef11df3b5abe6bee547c07e1ca52ca6b644e80ada2812"
+  },
+  {
+    "arch": "riscv64",
+    "profile": 0,
+    "boots": [
+      7,
+      5,
+      6
+    ],
+    "qemu": "QEMU emulator version 11.2.0",
+    "kernel": "a535b27b29a3b06e0122811e673146b5bb95ee894ceb5da1665f1a8966f3aea7",
+    "app": "982782f15b221a7512e7ced318331360",
+    "build": "3b4d865e8b13f512242a82be181b9dbde75f8e9e9601eb30cb5b2df7741af01b",
+    "binaries": {
+      "loongarch64": "3588f64d7e41630f5d89431f9bc3eab5d59e04dccb97694a37f2710d25825875",
+      "x86_64": "7f6e28506186c715288a551dc4bbc9c297bcd3b5a80aebfbe3cf46a182f7f7b7",
+      "riscv64": "81f54efef1e160e803e356612745eff41ee0367b9fe0df7bea0c11ec18f70084",
+      "aarch64": "33405a4df92c9dab16b9c869755729cea3152342bfeb1091e920dd9d2cdf2c4d"
+    },
+    "plan": "6a288cdecf77a129d57ccea0ed6444ee816a3de0eab4d98046f67837346c991d",
+    "control": {
+      "4": "a00963290ff14661984b8bb6ceb8ad181108eefeecdb81cd92927a271590a9ad",
+      "5": "b8a211f79f34fd9c27ebd70ac2fd33594f1ebf3bb4e08076b0bdb517ab05be03"
+    },
+    "mapping": {
+      "allocations": 4,
+      "removals": 1,
+      "last_sequence": 6,
+      "peak_bytes": 12288,
+      "live_bytes": 12288,
+      "live_extents": 3,
+      "replacements": [
+        {
+          "old": 3,
+          "new": 6,
+          "op": [
+            7,
+            288230376151720962
+          ],
+          "offsets": [
+            38670336,
+            38678528
+          ],
+          "methods": [
+            60,
+            61
+          ]
+        }
+      ],
+      "addresses": [
+        100950016,
+        100954112,
+        100958208,
+        100954112,
+        100954112
+      ]
+    },
+    "source_stopped": true,
+    "fabric": {
+      "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+      "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+      "cq": {
+        "1": {
+          "send": 0,
+          "recv": 0,
+          "write": 0,
+          "read": 0
+        },
+        "2": {
+          "send": 0,
+          "recv": 0,
+          "write": 0,
+          "read": 0
+        },
+        "3": {
+          "send": 0,
+          "recv": 0,
+          "write": 0,
+          "read": 0
+        }
+      }
+    },
+    "inputs": "453b4be21b0b9b5e067063578045be7df4a5ba05352e430f1b4dbcc5d7aa99ac"
+  },
+  {
+    "arch": "x86_64",
+    "profile": 0,
+    "boots": [
+      6,
+      5,
+      7
+    ],
+    "qemu": "QEMU emulator version 11.2.0",
+    "kernel": "a535b27b29a3b06e0122811e673146b5bb95ee894ceb5da1665f1a8966f3aea7",
+    "app": "372bd5248de3c9714185882f72c10463",
+    "build": "3b4d865e8b13f512242a82be181b9dbde75f8e9e9601eb30cb5b2df7741af01b",
+    "binaries": {
+      "loongarch64": "3588f64d7e41630f5d89431f9bc3eab5d59e04dccb97694a37f2710d25825875",
+      "x86_64": "7f6e28506186c715288a551dc4bbc9c297bcd3b5a80aebfbe3cf46a182f7f7b7",
+      "riscv64": "81f54efef1e160e803e356612745eff41ee0367b9fe0df7bea0c11ec18f70084",
+      "aarch64": "33405a4df92c9dab16b9c869755729cea3152342bfeb1091e920dd9d2cdf2c4d"
+    },
+    "plan": "25abab5ed5ca492bd82d549ec036bef5173dc6a653c7d5eaf9b9bf771d283d9b",
+    "control": {
+      "4": "2a38dba796053bf18ebd36a96e2acd4a8f573c5e71fa53b5633f2de60f1a7a85",
+      "5": "5d7346910d4e1135f22045a67a40fd3dc1a7ca8b87118148d5b0f8d9312e6696"
+    },
+    "mapping": {
+      "allocations": 4,
+      "removals": 1,
+      "last_sequence": 6,
+      "peak_bytes": 12288,
+      "live_bytes": 12288,
+      "live_extents": 3,
+      "replacements": [
+        {
+          "old": 3,
+          "new": 6,
+          "op": [
+            6,
+            288230376151720962
+          ],
+          "offsets": [
+            38670336,
+            38678528
+          ],
+          "methods": [
+            60,
+            61
+          ]
+        }
+      ],
+      "addresses": [
+        100950016,
+        100954112,
+        100958208,
+        100954112,
+        100954112
+      ]
+    },
+    "source_stopped": true,
+    "fabric": {
+      "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+      "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+      "cq": {
+        "1": {
+          "send": 0,
+          "recv": 0,
+          "write": 0,
+          "read": 0
+        },
+        "2": {
+          "send": 0,
+          "recv": 0,
+          "write": 0,
+          "read": 0
+        },
+        "3": {
+          "send": 0,
+          "recv": 0,
+          "write": 0,
+          "read": 0
+        }
+      }
+    },
+    "inputs": "cbaa337d5ae322935c816f50c6bd36a0ac4947df44d57c59ed113f59d281ada4"
+  }
+]
