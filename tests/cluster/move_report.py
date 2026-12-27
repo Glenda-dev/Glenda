@@ -76,8 +76,8 @@ def check_port(a, b, boot, variant):
     return int(mode)
 
 
-def replay(folder):
-    info = evidence.replay(folder)
+def replay(folder, private=False):
+    info = evidence.replay(folder, private=private)
     meta = json.loads((folder / "membership.json").read_bytes())
     arch, workload = info["arch"], meta["workload"]
     require(workload in VARIANTS and len(meta["boots"]) == 1, "wrong trial type")
@@ -93,6 +93,8 @@ def replay(folder):
     for n, data in enumerate((a, b), 1):
         marker = f"GLENDA:MOVE prepared node={n} sourceBoot={boot} targetBoot={target} regions=2".encode()
         require(data.count(marker) == 1, "wrong movement participants")
+        if private:
+            continue
         maps = re.findall(rb"GLENDA:APP joined node=(\d+) va=(0x[0-9a-f]+) bytes=(\d+) manager=(\d+)", data)
         require([(int(i), int(addr, 16), int(length), int(owner)) for i, addr, length, owner in maps] ==
                 [(n, addr, length, boot) for addr, length in REGIONS], "different addresses or manager")
@@ -101,9 +103,7 @@ def replay(folder):
     require(info["profile"] == int(mode != 1), "wrong transfer profile")
     # The initial vector exercises one READ and one WRITE on each directed
     # business lane. Require an additional completion for this file operation.
-    lane = meta["rxe"]["fresh"]["phases"]["final"]["2"]["lanes"]["1.1"]
-    require((lane["write"], lane["read"]) == {1: (0, 0), 2: (2, 1), 3: (1, 2)}[mode],
-            "missing or unexpected RDMA file completion")
+    final = meta["rxe"]["fresh"]["phases"]["final"]
     require(a.count(b"GLENDA:APP stopped pid=2 tid=2 pc=0x1f020 outstanding=0") == 1
             and a.count(b"GLENDA:MOVE decided runGen=2 owner=2") == 1
             and a.count(b"GLENDA:APP retired pid=2 exit=false") == 1
@@ -112,8 +112,17 @@ def replay(folder):
             and b.count(b"GLENDA:MOVE activated node=2 runGen=2") == 1
             and b.count(b"GLENDA:PROCESS exit pid=2 ") == b.count(b"GLENDA:PROCESS exit pid=2 status=0 ") == 1
             and b.count(b"GLENDA:APP verified status=0") == 1, "invalid execution or exit count")
-    app = dict(variant=workload, pid=2, tid=2, run_gen=2, mode=mode, mapped=sum(n for _, n in REGIONS),
-               ranges=len(REGIONS), exits=1, reads=1)
+    if private:
+        import private_memory
+        app = private_memory.verify(a, b, workload, mode)
+        require(all(row["op"][0] == boot for row in app["regions"]), "different private source boot")
+        private_memory.check_lanes(final, mode, app["fragments"])
+    else:
+        lane = final["2"]["lanes"]["1.1"]
+        require((lane["write"], lane["read"]) == {1: (0, 0), 2: (2, 1), 3: (1, 2)}[mode],
+                "missing or unexpected RDMA file completion")
+        app = dict(variant=workload, pid=2, tid=2, run_gen=2, mode=mode, mapped=sum(n for _, n in REGIONS),
+                   ranges=len(REGIONS), exits=1, reads=1)
     require(app == meta["application"], "application report changed")
     pause = int(one(a, rb"GLENDA:MOVE source retired without exit elapsed_ns=(\d+)"))
     return dict(**app, arch=arch, kernel=info["kernel"], profile=info["profile"], image=image[3].decode(),
@@ -126,8 +135,9 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("folders", nargs="+", type=Path)
     cli.add_argument("--matrix", action="store_true")
+    cli.add_argument("--private-memory", action="store_true", help="verify exclusive GMG1 backing copies and no application BAR")
     opts = cli.parse_args()
-    rows = [replay(folder) for folder in sorted(opts.folders)]
+    rows = [replay(folder, opts.private_memory) for folder in sorted(opts.folders)]
     if opts.matrix:
         keys = set(product(evidence.ISAS, VARIANTS, (1, 2, 3)))
         require(len(rows) == len(keys) and {(r["arch"], r["variant"], r["mode"]) for r in rows} == keys,

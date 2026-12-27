@@ -85,6 +85,7 @@ def test_identities():
 
 
 def build(opts, members, scratch, fresh, profile=0, fabric=None):
+    private = getattr(opts, "private_memory", False)
     workload = opts.workload if not fresh or opts.cold_only else "membership"
     if opts.workload=="cuts" and not opts.cold_only:
         workload="cuts-hold" if fresh else "cuts-resume"
@@ -107,7 +108,8 @@ def build(opts, members, scratch, fresh, profile=0, fabric=None):
                 dest.parent.mkdir(parents=True,exist_ok=True)
                 shutil.copyfile(apps/arch,dest)
             if i==1 or i==2 and workload in MOVES:
-                (config/"application").write_bytes(b"async-v1\n" if workload=="async" else b"move-v1\n")
+                kind = b"move-private-v1\n" if private else b"move-v1\n"
+                (config/"application").write_bytes(b"async-v1\n" if workload=="async" else kind)
         if workload=="nginx" and i in (1,2):
             import web
             web.install(opts,root,PLATFORMS)
@@ -118,7 +120,9 @@ def build(opts, members, scratch, fresh, profile=0, fabric=None):
         if workload == "nginx" and i in (1, 2) and opts.web_faults:
             spec["WebFaults"] = True
         if fabric and i in (1, 2):
-            spec["App"] = list(fabric.identifier(fabric.app))
+            spec["App"] = list(fabric.space)
+            if private and workload in MOVES:
+                spec["PrivateMemory"] = True
         (config / "node.json").write_text(json.dumps(spec))
         if fabric:
             fabric.install(i, root, opts.glenda)
@@ -338,9 +342,11 @@ class Guests:
 
     def move(self):
         workload=self.opts.workload
+        private = self.opts.private_memory
         wanted={
             1:[b"GLENDA:APP stopped pid=2 tid=2 pc=0x1f020 outstanding=0",
-               b"GLENDA:MOVE stopped node=1 runGen=1",b"GLENDA:MOVE mappings joined",
+               b"GLENDA:MOVE stopped node=1 runGen=1",
+               b"GLENDA:MOVE private copied" if private else b"GLENDA:MOVE mappings joined",
                b"GLENDA:MOVE decided runGen=2 owner=2",b"GLENDA:MOVE source retired without exit",
                b"GLENDA:APP retired pid=2 exit=false",b"AsyncFile discard accepted receipt",
                b"Port consumer drained handle=43 claim=1"],
@@ -359,6 +365,9 @@ class Guests:
         a,b=self.check(1),self.check(2)
         if b"GLENDA:PROCESS exit pid=2 " in a or b.count(b"GLENDA:APP resumed pid=2")!=1 or b.count(b"GLENDA:PROCESS exit pid=2 ")!=1 or b.count(b"AsyncFile one read")!=1:
             raise RuntimeError("duplicate execution, exit or file operation")
+        if private:
+            from private_memory import verify
+            return verify(a, b, workload, self.opts.transfer)
         joined=re.search(rb"mappings joined bytes=(\d+) entries=(\d+)",a)
         ranges=[re.findall(rb"GLENDA:APP joined node=\d va=([0-9a-fx]+) bytes=(\d+) manager=(\d+)",log) for log in (a,b)]
         if not joined or ranges[0]!=ranges[1] or len(ranges[0])!=int(joined[2]) or sum(int(r[1]) for r in ranges[0])!=int(joined[1]) or int(joined[1])<18*MIB:
@@ -572,6 +581,8 @@ def main():
     parser.add_argument("--cold-only",action="store_true")
     parser.add_argument("--workload",choices=("membership","volume","async","handoff","handles","review","partition","cuts","pairs",*SHARED),default="membership")
     parser.add_argument("--transfer",type=int,choices=(1,2,3),default=1)
+    parser.add_argument("--private-memory", action="store_true",
+                        help="move the stopped static process without an application BAR")
     parser.add_argument("--profile",type=int,choices=(0,1),default=0)
     parser.add_argument("--rxe",type=Path,help="isolated RNIC Linux and initrd directory")
     parser.add_argument("--allow-isolated-rc",action="store_true",
@@ -608,6 +619,9 @@ def main():
         parser.error("specify --profile 1 for RC")
     if opts.transfer!=1 and (opts.profile!=1 or opts.workload not in ("async",*MOVES)):
         parser.error("RDMA needs --profile 1 and an async file workload")
+    if opts.private_memory and (opts.workload not in MOVES or not opts.cold_only or
+                                (opts.profile == 0) != (opts.transfer == 1)):
+        parser.error("--private-memory requires a cold move and matching TLS copy or RC WRITE/READ")
     opts.glenda=opts.glenda.resolve()
     opts.report=opts.report.resolve()
     opts.report.mkdir(parents=True, exist_ok=True)

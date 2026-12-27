@@ -73,7 +73,8 @@ func (m *Move) Configure(base portal.Config) portal.Config {
 			n = 536 + m.cfg.Profile[2]
 		}
 		if t != x.transfer(n) {
-			return false
+			return m.cfg.PrivateMode != 0 && x != s.thread && x.seq == 0 &&
+				x.copy.permits(x, t, m.cfg.PrivateMode)
 		}
 		if x.seq != 0 {
 			return s.active()
@@ -217,13 +218,27 @@ func (s *moveSession) send(ctx context.Context, x *moveObject, method uint32, bo
 	return control.ParseStateFor(x.machine.cfg.Family, f.Body)
 }
 func retry(ctx context.Context, work func() error) error {
+	return retryUntil(ctx, nil, work)
+}
+
+// A registered backing fragment belongs to one association. A new
+// connection can reconcile commands, but cannot identify that reservation.
+func retryUntil(ctx context.Context, closed <-chan struct{}, work func() error) error {
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		select {
+		case <-closed:
+			return portal.ErrClosed
+		default:
+		}
 		e := work()
 		if e == nil {
 			return nil
+		}
+		if closed != nil && (errors.Is(e, portal.ErrClosed) || errors.Is(e, portal.ErrUnknown) || e == portal.RemoteError(-20)) {
+			return e
 		}
 		if !errors.Is(e, control.ErrAgain) && !errors.Is(e, portal.ErrClosed) && !errors.Is(e, portal.ErrUnknown) && !errors.Is(e, portal.ErrCredit) && e != portal.RemoteError(-11) && e != portal.RemoteError(-20) {
 			return e
@@ -231,6 +246,8 @@ func retry(ctx context.Context, work func() error) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-closed:
+			return portal.ErrClosed
 		case <-time.After(5 * time.Millisecond):
 		}
 	}

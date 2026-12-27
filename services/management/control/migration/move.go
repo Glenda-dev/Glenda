@@ -34,6 +34,9 @@ func (s *moveSession) planView() Plan {
 // No source pointers, kernel objects or local stop evidence enter the plan.
 type MoveConfig struct {
 	Growth Growth
+	// PrivateMode is an explicit whole-process transfer on an assignment
+	// with no shared application region. Zero selects the coherent profile.
+	PrivateMode uint16
 	// ReplayMaps enables the delayed 60/61 diagnostic in a test cohort.
 	ReplayMaps bool
 	// MapSequence fixes the cut observed by a later member of this cohort.
@@ -81,6 +84,7 @@ type moveObject struct {
 	seq      uint64
 	removal  bool
 	previous *moveObject
+	copy     privateCopy
 	report   sync.Once
 	contents moveBlock
 	machine  *Machine
@@ -109,6 +113,10 @@ func NewMove(c MoveConfig) (*Move, error) {
 		c.PID, c.TID, c.Point = 2, 2, 0x1f020
 	}
 	if c.PID == 0 || c.TID == 0 || c.TID > 64 || c.Point == 0 {
+		return nil, ErrInvalid
+	}
+	if c.PrivateMode != 0 && (c.PrivateMode > 3 || c.PID != 2 || c.TID != 2 || c.Point != 0x1f020 ||
+		c.Joined != nil || c.Growth != nil || c.MapSequence != nil || c.ReplayMaps) {
 		return nil, ErrInvalid
 	}
 	if c.Local != 1 && c.Local != 2 || c.Platform == nil || c.Admit == nil || c.Build == ([32]byte{}) || c.App == ([16]byte{}) || c.Profile[0] == 0 || c.Profile[2] > 65536 {
@@ -191,6 +199,9 @@ func (m *Move) prepare(a *portal.Association) (*moveSession, error) {
 	}{s.source, s.target, s.image, s.space, s.cpu, c.AllocGen, c.JoinGen})
 	plan, _ = binary.Append(plan, le, [3]uint64{c.PID, c.TID, c.Point})
 	plan, _ = binary.Append(plan, le, regs)
+	if c.PrivateMode != 0 {
+		plan = le.AppendUint16(append(plan, "private-v1"...), c.PrivateMode)
+	}
 	if s.mapSeq != 1 {
 		plan = le.AppendUint64(plan, s.mapSeq)
 	}
@@ -207,6 +218,12 @@ func (m *Move) prepare(a *portal.Association) (*moveSession, error) {
 		}
 		ix := uint64(i) + 1
 		x := &moveObject{root: Ref{ID: s.space, Sub: ix}, op: Op{Epoch: s.source.Boot, Serial: c.base() + ix}, region: Mapping{va, n, Ref{ID: s.plan, Sub: ix}, off, uint32(f), uint32(f), 1, 3, 0}}
+		if c.PrivateMode != 0 {
+			if f != 3 {
+				return nil, control.ErrDenied
+			}
+			x.region.Policy = 2
+		}
 		x.machine, err = s.newMachine(x, MapFamily)
 		if err != nil {
 			return nil, err
@@ -232,6 +249,9 @@ func (s *moveSession) mapsReady() bool {
 		return true
 	}
 	for _, r := range s.regions {
+		if s.cfg.PrivateMode != 0 && r.copy.receipt.Load() == nil {
+			return false
+		}
 		st, e := r.machine.Inspect(r.op)
 		if e != nil || s.cfg.Local == 1 && st.Phase != control.Active || s.cfg.Local == 2 && st.Phase != control.Prepared {
 			return false
@@ -271,6 +291,10 @@ func (s *moveSession) newMachine(x *moveObject, f uint32) (*Machine, error) {
 			case DecideThread:
 				return v.Choice.Decision == control.Commit && (c.Local == 1 || s.verified.Load()) && s.mapsReady()
 			case ReportMap:
+				if c.PrivateMode != 0 {
+					record := x.copy.receipt.Load()
+					return v.Step == 1 && record != nil && v.Record == *record
+				}
 				return v.Step == 1 && v.Record == s.plan
 			case PrepareMap:
 				return v.OwnerGen == 1 && v.MapSeq == 1
@@ -333,7 +357,13 @@ func (s *moveSession) newMachine(x *moveObject, f uint32) (*Machine, error) {
 			if e != nil || c.Local == 1 && state.Phase != control.Draining || c.Local == 2 && state.Phase != control.Prepared {
 				return control.ErrAgain
 			}
-			return p.Bind(c.PID, r.Start, r.Length, uint64(r.Current), r.Offset, s.source.Boot, c.AllocGen, c.JoinGen, c.Local)
+			if err := p.Bind(c.PID, r.Start, r.Length, uint64(r.Current), r.Offset, s.source.Boot, c.AllocGen, c.JoinGen, c.Local); err != nil {
+				return err
+			}
+			if c.PrivateMode != 0 {
+				x.copy.bound.Store(true)
+			}
+			return nil
 		},
 	}
 	return NewMachine(Options{Family: f, Self: s.self(), Coordinator: s.source, Owner: s.source, Root: x.root, Generation: 1, Participants: []Peer{s.target}, Target: Target{s.image, s.space, 1, c.Profile[0], c.Profile[1], c.Profile[2], c.Build, s.cpu, s.check}, Hooks: h})

@@ -73,6 +73,11 @@ func (s *moveSession) runSource(ctx context.Context) error {
 		if e = s.rpc(ctx, r, 60, nil, b); e != nil {
 			return e
 		}
+		if s.cfg.PrivateMode != 0 {
+			if _, e = s.copyRegion(ctx, r); e != nil {
+				return e
+			}
+		}
 		shared += r.region.Length
 	}
 	if err := retry(ctx, func() error {
@@ -83,7 +88,11 @@ func (s *moveSession) runSource(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	s.cfg.Log("GLENDA:MOVE mappings joined bytes=%d entries=%d", shared, len(s.regions))
+	if s.cfg.PrivateMode != 0 {
+		s.cfg.Log("GLENDA:MOVE private copied bytes=%d entries=%d mode=%d", shared, len(s.regions), s.cfg.PrivateMode)
+	} else {
+		s.cfg.Log("GLENDA:MOVE mappings joined bytes=%d entries=%d", shared, len(s.regions))
+	}
 	if err := s.apply(ctx, t, 52, ReportThread{1, 0, s.mapSeq, sum}, nil); err != nil {
 		return err
 	}
@@ -141,7 +150,14 @@ func (s *moveSession) runTarget(ctx context.Context) error {
 		}); err != nil {
 			return err
 		}
-		if err := s.rpc(ctx, r, 61, ReportMap{1, 1, 0, s.plan}, nil); err != nil {
+		record := s.plan
+		if s.cfg.PrivateMode != 0 {
+			var err error
+			if record, err = s.copyRegion(ctx, r); err != nil {
+				return err
+			}
+		}
+		if err := s.rpc(ctx, r, 61, ReportMap{1, 1, 0, record}, nil); err != nil {
 			return err
 		}
 	}

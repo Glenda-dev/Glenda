@@ -118,6 +118,13 @@ func TestMoveOverPortal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	connectMoves(t, ctx, a, b)
+	checkCohortGrowth(t, ctx, cancel, a, b, pa, pb)
+}
+
+func connectMoves(t *testing.T, ctx context.Context, a, b *Move) {
+	t.Helper()
+	var err error
 	var certs [3]tls.Certificate
 	roots := x509.NewCertPool()
 	for n := 1; n <= 2; n++ {
@@ -159,11 +166,13 @@ func TestMoveOverPortal(t *testing.T) {
 	if e != nil || err != nil {
 		t.Fatal(e, err)
 	}
-	defer la.Close()
-	defer lb.Close()
+	t.Cleanup(func() { la.Close(); lb.Close() })
 	a.Attach(testNetwork{la})
 	b.Attach(testNetwork{lb})
+}
 
+func checkCohortGrowth(t *testing.T, ctx context.Context, cancel context.CancelFunc, a, b *Move, pa, pb *movePlatform) {
+	t.Helper()
 	ch := make(chan error, 2)
 	go func() { ch <- a.Run(ctx) }()
 	go func() { ch <- b.Run(ctx) }()

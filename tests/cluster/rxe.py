@@ -14,6 +14,7 @@ class IsolatedRC:
     """Own the isolated adapter machines and sample their read-only counters."""
 
     def __init__(self, opts, directory):
+        self.private_memory = getattr(opts, "private_memory", False)
         self.out = directory / "rxe"
         self.out.mkdir()
         self.report = opts.report / ("rxe-" + directory.name)
@@ -31,13 +32,16 @@ class IsolatedRC:
     def __enter__(self):
         try:
             self.nic.start()
-            backing = self.out / "application"
-            with backing.open("xb") as f:
-                f.truncate(APP)
+            backing = None
+            if not self.private_memory:
+                backing = self.out / "application"
+                with backing.open("xb") as f:
+                    f.truncate(APP)
             self.deployment = Deployment(self.out, self.nic.regions, backing)
             self.data["app"] = {
-                "participants": [1, 2], "size": APP,
-                "id": self.deployment.identifier(backing).hex(),
+                "participants": [] if self.private_memory else [1, 2],
+                "size": 0 if self.private_memory else APP,
+                "id": self.deployment.space.hex(),
             }
             for node, reg in self.nic.regions.items():
                 self.data["nodes"][node] = {

@@ -73,10 +73,11 @@ def check_adapter(node, record, samples, serial, profile):
                 cq={op: sum(v[op] for v in prior["lanes"].values()) for op in OPS})
 
 
-def check_fabric(data, serials, profile, evacuated):
+def check_fabric(data, serials, profile, evacuated, private=False):
     """RXE may be present for shared windows in TLS mode. Its QPs must stay idle."""
     app = data["app"]
-    require(app["participants"] == [1, 2] and app["size"] == APP, "application placement")
+    require((app["participants"], app["size"]) == (([], 0) if private else ([1, 2], APP)),
+            "application placement")
     nodes = data["nodes"]
     require(set(nodes) == set(NODES), "missing adapter")
     windows = {app["id"], *(n["id"] for n in nodes.values())}
@@ -106,7 +107,7 @@ def check_build(raw, arch):
     return builds[0][1].decode()
 
 
-def check_member(raw, arch, node, member, profile, fabric, persona):
+def check_member(raw, arch, node, member, profile, fabric, persona, private=False):
     require(isinstance(member["boot"], int) and member["boot"] > 0
             and str(member["leader"]) in NODES and member["term"] > 0
             and 0 < member["applied"] <= member["commit"] and member["version"] > 0
@@ -120,7 +121,7 @@ def check_member(raw, arch, node, member, profile, fabric, persona):
             and f"GLENDA:NATIVE machine={ISAS[arch]} GNA1=".encode() in raw,
             f"unexpected ISA or missing UEFI evidence on node {node}")
     if fabric:
-        expected = f"GLENDA:FABRIC node={node} profile=2 RNIC={NIC} app={str(node != '3').lower()} deferred"
+        expected = f"GLENDA:FABRIC node={node} profile=2 RNIC={NIC} app={str(not private and node != '3').lower()} deferred"
         require(raw.count(expected.encode()) == 1, f"guest {node} window map mismatch")
     for peer in NODES:
         if peer == node:
@@ -134,7 +135,7 @@ def check_member(raw, arch, node, member, profile, fabric, persona):
             f"fatal or unexpected persona activity on node {node}")
 
 
-def replay(folder, phase="fresh", evacuated=False):
+def replay(folder, phase="fresh", evacuated=False, private=False):
     """Recheck boot and traffic for the selected phase without launching any guests."""
     files = {}
 
@@ -162,13 +163,13 @@ def replay(folder, phase="fresh", evacuated=False):
     for n in NODES:
         kernels.add(check_build(read(f"build-{phase}-{n}.log"), arch))
         persona = meta["workload"] in ("persona", "linux-nginx") and n != "3"
-        check_member(read(f"{phase}-{n}.log"), arch, n, members[n], profile, bool(rxe), persona)
+        check_member(read(f"{phase}-{n}.log"), arch, n, members[n], profile, bool(rxe), persona, private)
     require(len(kernels) == 1, "kernel differs between nodes")
     report = dict(arch=arch, profile=profile, kernel=kernels.pop(), qemu=meta["qemu"],
                   receipts=files, boots=[members[n]["boot"] for n in NODES])
     if rxe:
         serials = {n: read(f"rxe-{phase}/node{n}.log") for n in NODES}
-        report["fabric"] = check_fabric(rxe, serials, profile, evacuated)
+        report["fabric"] = check_fabric(rxe, serials, profile, evacuated, private)
     else:
         require(not profile and meta["workload"] not in
                 ("move", "move-claim", "move-queued", "nginx", "persona", "linux-nginx"),

@@ -23,11 +23,13 @@ class Deployment:
         self.directory = Path(directory).resolve()
         self.directory.mkdir(parents=True, exist_ok=True)
         self.nics = {int(k):(Path(v["path"]).resolve(),v["offset"],v["size"]) for k,v in regions.items()}
-        self.app = Path(app_backing).resolve()
+        self.app = Path(app_backing).resolve() if app_backing is not None else None
         self.epoch = secrets.randbits(63) or 1
-        self.files = {p:identity(p) for p in [self.app,*(v[0] for v in self.nics.values())]}
-        if set(self.nics)!={1,2,3} or len(set(self.files.values()))!=4 or self.files[self.app][2]!=APP:
-            raise ValueError("three independent NICs and one distinct 256 MiB backing required")
+        self.files = {p:identity(p) for p in [self.app,*(v[0] for v in self.nics.values())] if p is not None}
+        if (set(self.nics)!={1,2,3} or len(set(self.files.values())) != 3 + int(self.app is not None)
+                or self.app is not None and self.files[self.app][2]!=APP):
+            raise ValueError("expected independent NICs and a distinct backing when present")
+        self.space = self.identifier(self.app) if self.app is not None else secrets.token_bytes(16)
         for p,off,size in self.nics.values():
             if size!=NIC or off<0 or off%NIC or off+size>self.files[p][2]:
                 raise ValueError("invalid RNIC export")
@@ -43,9 +45,9 @@ class Deployment:
     def manifest(self,node):
         self.check()
         path,off,size=self.nics[node]
-        header=struct.pack("<4sIIIQQ",b"GFQ1",1,128,2,node,self.epoch)
+        header=struct.pack("<4sIIIQQ",b"GFQ1",1,128,1 if self.app is None else 2,node,self.epoch)
         nic=struct.pack("<QQQQ16s",8,1<<(node-1),off,size,self.identifier(path))
-        app=struct.pack("<QQQQ16s",9,3,0,APP,self.identifier(self.app)) if node!=3 else bytes(48)
+        app=struct.pack("<QQQQ16s",9,3,0,APP,self.space) if node!=3 and self.app is not None else bytes(48)
         return header+nic+app
 
     def qemu(self,node):
@@ -53,7 +55,7 @@ class Deployment:
         path,off,size=self.nics[node]
         args=[]
         devices=[(8,path,off,size)]
-        if node!=3:
+        if node!=3 and self.app is not None:
             devices.append((9,self.app,0,APP))
         for slot,p,o,n in devices:
             args.extend(["-object",f"memory-backend-file,id=bar{slot},mem-path={p},offset={o},size={n},share=on",
@@ -66,6 +68,9 @@ class Deployment:
         etc.mkdir(parents=True,exist_ok=True)
         (etc/"fabric.bin").write_bytes(self.manifest(node))
         if node==3:
+            return
+        if self.app is None:
+            (etc/"private-space").write_bytes(self.space)
             return
         if self.memory is None:
             self.memory=build_memory(glenda)

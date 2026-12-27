@@ -86,8 +86,25 @@ func (m *Movement) Bind(pid, va, n, flags, off, manager, alloc, join, mode uint6
 	return err
 }
 
-// There is no page-copy fallback. Bind publishes the stopped range into
-// the granted coherent backing and performs the corresponding barriers.
-func (*Movement) Flush(uint64, uint64, uint64) error     { return syscall.ENOTSUP }
-func (*Movement) ReadPage(uint64, uint64, []byte) error  { return syscall.ENOTSUP }
-func (*Movement) WritePage(uint64, uint64, []byte) error { return syscall.ENOTSUP }
+// The private-space profile transfers pages only while stopped. The upper
+// bit in the local VA field distinguishes install from export. A shared
+// assignment never falls back to this path if a BAR grant fails.
+func privatePages(pid, va uint64, data []byte, install bool) error {
+	if va >= 1<<31 || len(data) == 0 || len(data) > 192<<10 || (va|uint64(len(data)))&4095 != 0 {
+		return syscall.EINVAL
+	}
+	if install {
+		va |= 1 << 31
+	}
+	_, err := invoke(0x21e, uintptr(pid), 2, uintptr(unsafe.Pointer(&data[0])), uintptr(va)|uintptr(len(data))<<32)
+	runtime.KeepAlive(data)
+	return err
+}
+
+func (*Movement) Flush(uint64, uint64, uint64) error { return syscall.ENOTSUP }
+func (*Movement) ReadPage(pid, va uint64, dst []byte) error {
+	return privatePages(pid, va, dst, false)
+}
+func (*Movement) WritePage(pid, va uint64, src []byte) error {
+	return privatePages(pid, va, src, true)
+}

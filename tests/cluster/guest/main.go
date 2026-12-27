@@ -33,6 +33,7 @@ type deployment struct {
 	HoldPersona              bool
 	WebLibc                  bool
 	WebFaults                bool
+	PrivateMemory            bool
 }
 
 // The runtime emits println's newline as a second write. A resumed app can
@@ -56,6 +57,11 @@ func run() error {
 	}
 	if spec.Self != id || spec.Cluster == [16]byte{} || spec.Profile > 1 || spec.IsolatedRC != (spec.Profile == 1) {
 		return fmt.Errorf("invalid node grant")
+	}
+	if spec.PrivateMemory && (id == 3 || spec.App == [16]byte{} || spec.Transfer < 1 || spec.Transfer > 3 ||
+		(spec.Profile == 0) != (spec.Transfer == 1) || spec.Web != 0 ||
+		(spec.Workload != "move" && spec.Workload != "move-queued" && spec.Workload != "move-claim")) {
+		return fmt.Errorf("invalid private memory assignment")
 	}
 	if spec.WebFaults && ((id != 1 && id != 2) || spec.WebLibc || spec.Workload != "nginx" || spec.Web != 12 ||
 		spec.Transfer != 1 || spec.App == [16]byte{}) {

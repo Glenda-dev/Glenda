@@ -27,7 +27,8 @@ impl Profile {
     pub fn parse(bytes: &[u8]) -> Result<Self> {
         let mut r = Reader(bytes);
         r.header(b"GFQ1")?;
-        check(bytes.len() == 128 && r.u32()? == 2, "QEMU fabric profile")?;
+        let slots = r.u32()?;
+        check(bytes.len() == 128 && matches!(slots, 1 | 2), "QEMU fabric profile")?;
         let node = r.u64()?;
         let epoch = r.u64()?;
         check((1..=3).contains(&node) && epoch != 0, "fabric membership")?;
@@ -51,8 +52,9 @@ impl Profile {
                 && nic.backing != [0; 2],
             "fabric NIC assignment",
         )?;
-        if node == 3 {
-            check(bytes[80..] == [0; 48], "node C cannot access app backing")?;
+        let shared = slots == 2 && node != 3;
+        if !shared {
+            check(bytes[80..] == [0; 48], "unexpected application backing")?;
         } else {
             check(
                 app.slot == 9
@@ -68,7 +70,7 @@ impl Profile {
             node,
             epoch,
             nic,
-            app: (node != 3).then_some(app),
+            app: shared.then_some(app),
         })
     }
     pub fn read(root: Root<'_>) -> Result<Option<Self>> {
@@ -225,5 +227,15 @@ mod tests {
         c[80..128].fill(0);
         assert!(Profile::parse(&c[..128]).unwrap().app.is_none());
         assert!(FilePermit::decode(c, &c[..128]).is_err());
+        // A NIC-only profile must not carry an application grant or an
+        // implicit second slot. The legacy shared form still requires it.
+        let mut private = input;
+        private[12] = 1;
+        assert!(Profile::parse(&private[..128]).is_err());
+        private[80..128].fill(0);
+        assert!(Profile::parse(&private[..128]).unwrap().app.is_none());
+        assert!(FilePermit::decode(private, &private[..128]).is_err());
+        private[12] = 2;
+        assert!(Profile::parse(&private[..128]).is_err());
     }
 }

@@ -10,6 +10,9 @@ const N: usize = 16;
 const RECORD: usize = 24 + context::BYTES;
 const PROFILE: u64 = 120;
 pub(super) struct Move {
+    pub(super) private: bool,
+    prepared: [bool; N],
+    copied: [u64; N],
     evidence: [u64; 3],
     started: bool,
     regions: [[u64; 4]; N],
@@ -21,6 +24,9 @@ pub(super) struct Move {
 impl Move {
     pub(super) const fn new() -> Self {
         Self {
+            private: false,
+            prepared: [false; N],
+            copied: [0; N],
             evidence: [0; 3],
             started: false,
             regions: [[0; 4]; N],
@@ -33,7 +39,14 @@ impl Move {
         self.evidence = [machine::ticks().max(1), generation, 1];
     }
     fn all_bound(&self) -> bool {
-        self.count != 0 && self.windows[..self.count].iter().all(Option::is_some)
+        self.count != 0
+            && (0..self.count).all(|i| {
+                if self.private {
+                    self.prepared[i] && self.copied[i] == self.regions[i][1]
+                } else {
+                    self.windows[i].is_some()
+                }
+            })
     }
     fn contains(&self, va: u64, len: u64, rights: u8) -> bool {
         self.regions[..self.count].iter().any(|&[at, n, flags, _]| {
@@ -109,10 +122,7 @@ fn profile(app: &Process, ptr: u64) -> Result<u64> {
     // Startup already verified all four ET_REL slices.
     // The immutable assignment is the only object to read after loading.
     let p = Profile::parse(app.root.get(glenda_module::assembly::fabric::PATH)?)?;
-    let a = p.app.ok_or("missing application backing")?;
-    if app.root.get(b"etc/glenda/node")? != [p.node as u8]
-        || app.root.get(b"etc/glenda/application")? != b"move-v1\n"
-    {
+    if app.root.get(b"etc/glenda/node")? != [p.node as u8] || !matches!(p.node, 1 | 2) {
         return Err("unexpected move assignment");
     }
     let mut b = [0u8; PROFILE as usize];
@@ -120,12 +130,21 @@ fn profile(app: &Process, ptr: u64) -> Result<u64> {
         chunk.copy_from_slice(&x.to_le_bytes());
     }
     b[64..96].copy_from_slice(&Sha256::digest(load(app.root, b"bin/work")?));
-    for (chunk, x) in b[96..]
-        .chunks_exact_mut(8)
-        .zip([a.backing[0], a.backing[1], p.epoch])
-    {
-        chunk.copy_from_slice(&x.to_le_bytes());
+    match (app.root.get(b"etc/glenda/application")?, p.app) {
+        (b"move-v1\n", Some(a)) => {
+            b[96..104].copy_from_slice(&a.backing[0].to_le_bytes());
+            b[104..112].copy_from_slice(&a.backing[1].to_le_bytes());
+        }
+        (b"move-private-v1\n", None) => {
+            let identity = app.root.get(b"etc/glenda/private-space")?;
+            if identity.len() != 16 || identity == [0; 16] {
+                return Err("private space assignment");
+            }
+            b[96..112].copy_from_slice(identity);
+        }
+        _ => return Err("migration backing class"),
     }
+    b[112..].copy_from_slice(&p.epoch.to_le_bytes());
     out(ptr, &b)
 }
 
@@ -171,6 +190,14 @@ fn bind(m: &mut Move, node: u64, ptr: u64) -> Result<u64> {
     if !mem.permits(va, n, 3) {
         return Err("migration source permissions");
     }
+    if m.private {
+        // This path only stages the sole static task in local ordinary RAM.
+        // Its immutable identity and every writable extent were enumerated
+        // under the stopped/never-run gate. No application BAR is granted.
+        m.prepared[i] = true;
+        m.manager = manager;
+        return Ok(0);
+    }
     let w = fabric::shared(
         node,
         Permit {
@@ -206,6 +233,44 @@ fn bind(m: &mut Move, node: u64, ptr: u64) -> Result<u64> {
     log(format_args!(
         "GLENDA:APP joined node={node} va={va:#x} bytes={n} manager={manager}"
     ));
+    Ok(0)
+}
+
+// Only export a stopped source or fill an unreleased destination. The
+// supervisor derives the user address from its local range cursor. A peer
+// cannot select an address or reuse a prefix through a late completion.
+fn private_chunk(m: &mut Move, node: u64, ptr: u64, range: u64) -> Result<u64> {
+    let va = range & 0x7fff_ffff;
+    let install = range & (1 << 31) != 0;
+    let n = range >> 32;
+    if !m.private
+        || install != (node == 2)
+        || n == 0
+        || n > 192 * 1024
+        || (va | n) & (PAGE - 1) != 0
+    {
+        return Err("private migration chunk");
+    }
+    let i = (0..m.count)
+        .find(|&i| {
+            let [start, bytes, f, _] = m.regions[i];
+            m.prepared[i] && f == 3 && start + m.copied[i] == va && n <= bytes - m.copied[i]
+        })
+        .ok_or("private migration cursor")?;
+    let task = process::task(PID);
+    let mem = &task.as_ref().ok_or("private migration task")?.address;
+    if !mem.permits(va, n, 3) || !copy_user(1, node == 1, ptr, mem.alias(va), n) {
+        return Err("private migration copy");
+    }
+    m.copied[i] += n;
+    if m.copied[i] == m.regions[i][1] {
+        fence(Ordering::SeqCst);
+        log(format_args!(
+            "GLENDA:APP private node={node} region={} bytes={}",
+            i + 1,
+            m.copied[i]
+        ));
+    }
     Ok(0)
 }
 
@@ -303,6 +368,13 @@ fn apply(app: &Process, op: u64, a: u64, b: u64, c: u64, d: u64) -> Result<u64> 
         }
         0x21d if matches!(s.phase, Phase::Stopped | Phase::Target) && d == 64 => {
             bind(&mut s.movement, node, c)
+        }
+        0x21e
+            if matches!((node, s.phase), (1, Phase::Stopped) | (2, Phase::Target))
+                && s.loan == 0
+                && s.ticket[0] == 0 =>
+        {
+            private_chunk(&mut s.movement, node, c, d)
         }
         _ => Err("invalid migration transition"),
     }

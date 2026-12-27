@@ -52,7 +52,7 @@ pub(super) fn owns(app: &Process, pid: u64) -> bool {
         && app.providers
         && matches!(
             app.root.get(b"etc/glenda/application"),
-            Ok(b"move-v1\n" | b"async-v1\n")
+            Ok(b"move-v1\n" | b"move-private-v1\n" | b"async-v1\n")
         )
 }
 
@@ -88,9 +88,10 @@ pub(super) fn exited(status: u64) {
 }
 
 fn begin(app: &Process) -> u64 {
-    let mobile = match app.root.get(b"etc/glenda/application") {
-        Ok(b"async-v1\n") => false,
-        Ok(b"move-v1\n") => true,
+    let (mobile, private) = match app.root.get(b"etc/glenda/application") {
+        Ok(b"async-v1\n") => (false, false),
+        Ok(b"move-v1\n") => (true, false),
+        Ok(b"move-private-v1\n") => (true, true),
         _ => return errno(13),
     };
     let node = match app.root.get(b"etc/glenda/node") {
@@ -113,6 +114,7 @@ fn begin(app: &Process) -> u64 {
     }
     let mut s = APP.lock();
     s.mobile = mobile;
+    s.movement.private = private;
     s.node = node;
     s.phase = if target {
         Phase::Target

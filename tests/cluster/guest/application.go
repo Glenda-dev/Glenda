@@ -61,6 +61,9 @@ func configureProgram(cfg *node.Config, spec deployment, volume *remote.Exercise
 		admit := func() bool { return p.node != nil && p.node.Status().Valid }
 		c := migration.MoveConfig{Local: spec.Self, Platform: local, Profile: local.Profile, Build: local.Build, App: spec.App,
 			Faults: true, Admit: admit, Log: logf}
+		if spec.PrivateMemory {
+			c.PrivateMode = spec.Transfer
+		}
 		if spec.Workload != "move" {
 			h, err := files.NewHandoff(asyncfile.HandoffConfig{Disk: platform.PortStore(disk), Cluster: spec.Cluster, Admit: admit, Faults: true})
 			if err != nil {

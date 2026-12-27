@@ -41,7 +41,7 @@ private. Share only reviewed summaries. Guest images contain ephemeral per-node 
 ## One application trial
 
 Reuse the four native init programs and launcher produced above. For application workloads
-the isolated PCI fabric is needed even on profile 0. Only A and B map the application window.
+the isolated PCI fabric is needed even on profile 0. By default only A and B map the application window.
 With `--profile 1 --allow-isolated-rc`, movement supports `--transfer 1` (inline),
 `2` (WRITE) and `3` (READ). Keep every run in a separate directory.
 
@@ -51,6 +51,27 @@ python3 -B tests/cluster/run.py aarch64 --workload move-claim --cold-only \
   --timeout 350 --report "$work/claim"
 python3 -B tests/cluster/move_report.py "$work/claim"
 ```
+
+## Private backing transfers
+
+Add `--private-memory` to a cold `move`, `move-claim` or `move-queued` trial to assign
+only a NIC to each guest. The stopped source exports writable pages in ordered GMG1
+fragments. The target stages its own RAM, checks the complete stream and waits for a run
+decision. There is no application BAR or shared memory driver in these images. A or B
+losing its association while a fragment is outstanding stops the copy.
+
+```sh
+python3 -B tests/cluster/run.py riscv64 --workload move-queued --cold-only \
+  --private-memory --glenda "$work/dual/glenda" --root "$work/dual/root" \
+  --rxe "$rxe" --timeout 350 --report "$work/private-tls-riscv64-queued"
+python3 -B tests/cluster/move_report.py --private-memory "$work/private-tls-riscv64-queued"
+```
+
+For a complete matrix run each workload on the four ISAs with TLS copy (default),
+then in the approved isolated lab use `--profile 1 --allow-isolated-rc --transfer 2`
+and `--profile 1 --allow-isolated-rc --transfer 3`. Pass all 36 distinct directories
+to `move_report.py --private-memory --matrix`. The verifier checks per-lane completion
+counts, both regions and their digests, retained Port state, retirement and the single exit.
 
 For the web matrix see [Native Nginx](../../docs/implementation/native-nginx.md)
 and [Linux Persona](../../docs/implementation/linux-persona.md). Use
