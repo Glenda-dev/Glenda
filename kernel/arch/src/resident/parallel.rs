@@ -18,6 +18,7 @@ use core::sync::atomic::{
 use glenda_core::boot::MAX_CPUS;
 use heapless::spsc::{Consumer, Producer, Queue};
 
+mod cycle;
 mod dispatch;
 mod execution;
 mod mailbox;
@@ -168,6 +169,7 @@ impl Lane {
     ) -> Check {
         // The service holder has reserved a completion slot. There is
         // only one logical producer, even as policy moves between CPUs.
+        if !cycle::enabled(to) { return Err("closed CPU lane"); }
         let depth = self.occupied.fetch_add(1, AcqRel) + 1;
         if depth > domain().depth || tx.enqueue(work).is_err() {
             return Err("processor inbox occupied");
@@ -175,7 +177,7 @@ impl Lane {
         self.stats.admitted.fetch_add(1, Relaxed);
         self.stats.high.fetch_max(depth as u64, Relaxed);
         if self.ready.fetch_add(1, SeqCst) == 0 && from != to && self.sleeping.load(SeqCst) {
-            smp::kick(to)?;
+            cycle::kick(to)?;
         }
         Ok(())
     }
@@ -216,7 +218,7 @@ pub(super) fn reselect(slot: u64) -> Reply {
     let lane = &LANES[cpu];
     RESELECT[slot].store(decision, SeqCst);
     if lane.executing.load(SeqCst) == decision {
-        smp::kick(cpu).unwrap_or_else(|e| fail(e));
+        cycle::kick(cpu).unwrap_or_else(|e| fail(e));
         let start = machine::ticks();
         while lane.executing.load(SeqCst) == decision {
             if machine::ticks().wrapping_sub(start) > domain().hz.saturating_mul(5) {
@@ -247,7 +249,7 @@ pub(crate) fn quiesce_root(root: u64) {
     let start = machine::ticks();
     for &cpu in d.cpus() {
         if blocked(LANES[cpu].reading.load(SeqCst), target) {
-            smp::kick(cpu).unwrap_or_else(|e| fail(e));
+            cycle::kick(cpu).unwrap_or_else(|e| fail(e));
         }
     }
     for &cpu in d.cpus() {
@@ -274,7 +276,7 @@ fn finish(cpu: usize, d: &Domain) -> Check {
     CLOSING.store(true, SeqCst);
     for &other in d.cpus() {
         if cpu != other {
-            smp::kick(other)?;
+            cycle::kick(other)?;
         }
     }
     NOTIFIED.store(true, Release);
@@ -421,6 +423,7 @@ pub(super) fn session(host: &Host) -> Check {
     if domain.count == 0 {
         return Err("cannot offline last CPU");
     }
+    cycle::configure(&domain)?;
     domain.values &= domain.local;
     domain.poll_ticks = host.scale.ticks_ceil(poll_us * 1000);
     status(
@@ -464,6 +467,7 @@ pub(super) fn session(host: &Host) -> Check {
         }
         core::hint::spin_loop();
     }
+    cycle::report();
     stats::report(host, d);
     Ok(())
 }

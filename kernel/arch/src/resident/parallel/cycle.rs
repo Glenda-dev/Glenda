@@ -1,0 +1,228 @@
+//! Optional, one-shot logical CPU evacuation. Policy is the sole publisher
+//! of admission and topology. Hardware state is only written by the target.
+//! The static set of SPSC queue owners survives until global retirement.
+use super::*;
+const OPEN: usize = 0;
+const STOP: usize = 1;
+const START: usize = 2;
+const DONE: usize = 3;
+static TARGET: AtomicUsize = AtomicUsize::new(MAX_CPUS);
+static COMMAND: AtomicUsize = AtomicUsize::new(OPEN);
+static ACK: AtomicUsize = AtomicUsize::new(OPEN);
+static SENDERS: AtomicUsize = AtomicUsize::new(0);
+static WARMUP: AtomicUsize = AtomicUsize::new(0);
+static TURNS: AtomicUsize = AtomicUsize::new(0);
+static BEFORE: AtomicU64 = AtomicU64::new(0);
+static INTERVAL: AtomicU64 = AtomicU64::new(0);
+static LENGTH: AtomicUsize = AtomicUsize::new(128);
+
+pub(super) fn configure(d: &Domain) -> Check {
+    let mut id = None;
+    let mut length = None;
+    for arg in options().text.split_ascii_whitespace() {
+        if let Some(n) = arg.strip_prefix("glenda.cpu.cycle=") {
+            let i = n.parse::<usize>().map_err(|_| "invalid CPU cycle")?;
+            if id.replace(i).is_some() || !d.cpus().contains(&i) {
+                return Err("unknown or repeated CPU cycle");
+            }
+        }
+        if let Some(n) = arg.strip_prefix("glenda.cpu.cycle_turns=") {
+            let v = n
+                .parse::<usize>()
+                .map_err(|_| "invalid CPU cycle duration")?;
+            if v == 0 || v > 1_000_000 || length.replace(v).is_some() {
+                return Err("invalid CPU cycle duration");
+            }
+        }
+    }
+    if let Some(i) = id {
+        if d.count < 2 {
+            detail(format_args!("GLENDA:CYCLE_BUSY cpu={i} reason=last"));
+            return Ok(());
+        }
+        LENGTH.store(length.unwrap_or(128), Release);
+        TARGET.store(i, Release);
+    } else if length.is_some() {
+        return Err("CPU cycle duration without target");
+    }
+    Ok(())
+}
+pub(super) fn enabled(i: usize) -> bool {
+    TARGET.load(Relaxed) != i || !matches!(COMMAND.load(Acquire), STOP | START)
+}
+
+// Handoff runs outside POLICY. Join senders already committed to an IPI
+// before the target deactivates the old endpoint.
+pub(super) fn kick(i: usize) -> Check {
+    if TARGET.load(Relaxed) != i {
+        return smp::kick(i);
+    }
+    SENDERS.fetch_add(1, SeqCst);
+    let result = if matches!(COMMAND.load(SeqCst), STOP | START) {
+        Ok(())
+    } else {
+        smp::kick(i)
+    };
+    SENDERS.fetch_sub(1, SeqCst);
+    result
+}
+fn empty(i: usize) -> bool {
+    let l = &LANES[i];
+    l.ready.load(Acquire) == 0
+        && l.pending.load(Acquire) == 0
+        && l.occupied.load(Acquire) == 0
+        && l.reading.load(SeqCst) == 0
+        && l.executing.load(SeqCst) == 0
+        && !LIVE.iter().any(|v| {
+            let g = v.load(Acquire);
+            g != 0 && (g & 255) as usize == i
+        })
+}
+
+// ENV snapshots every active affinity including blocked threads before
+// syscall handling. A narrowing setaffinity may veto the same proposal.
+pub(super) fn offer(page: &mut Record, remote: bool) {
+    let i = TARGET.load(Relaxed);
+    let ask = i < MAX_CPUS
+        && COMMAND.load(Acquire) == OPEN
+        && !remote
+        && WARMUP.fetch_add(1, Relaxed) >= 64;
+    page[480..484].copy_from_slice(&[
+        if ask { i as u64 + 1 } else { 0 },
+        0,
+        u64::from(i < MAX_CPUS && !enabled(i)),
+        0,
+    ]);
+}
+
+// Called only after the current service has committed its publications.
+// A busy lane continues normal processing until every receipt settles.
+pub(super) fn advance(page: &Record, host: &Host, d: &Domain) -> Check {
+    let i = TARGET.load(Relaxed);
+    if i >= MAX_CPUS {
+        return Ok(());
+    }
+    match COMMAND.load(Acquire) {
+        OPEN if page[480] == i as u64 + 1 => {
+            if page[481] != 1 {
+                COMMAND.store(DONE, Release);
+                detail(format_args!("GLENDA:CYCLE_BUSY cpu={i} reason=affinity"));
+            } else if host.remote.lock().is_none()
+                && empty(i)
+                && LANES[i].stats.entries.load(Acquire) > 0
+            {
+                let n = LANES[i].stats.entries.load(Acquire);
+                BEFORE.store(n, Release);
+                detail(format_args!(
+                    "GLENDA:CYCLE_CLOSE cpu={i} entries={n} remaining={}",
+                    d.count - 1
+                ));
+                SENDERS.fetch_add(1, SeqCst);
+                COMMAND.store(STOP, SeqCst);
+                // Even an idle target must notice the command. Its local
+                // timer is a bounded fallback if the wake coalesces.
+                let wake = if LANES[i].sleeping.load(SeqCst) {
+                    smp::kick(i)
+                } else {
+                    Ok(())
+                };
+                SENDERS.fetch_sub(1, SeqCst);
+                wake?;
+            }
+        }
+        STOP if ACK.load(Acquire) == STOP => {
+            if !empty(i) {
+                return Err("CPU acquired work while offline");
+            }
+            if TURNS.fetch_add(1, Relaxed) + 1 >= LENGTH.load(Relaxed) {
+                COMMAND.store(START, Release)
+            }
+        }
+        START if ACK.load(Acquire) == START => {
+            if !empty(i) || LANES[i].stats.entries.load(Acquire) != BEFORE.load(Acquire) {
+                return Err("CPU admission during retirement");
+            }
+            COMMAND.store(DONE, Release);
+            detail(format_args!(
+                "GLENDA:CYCLE_OPEN cpu={i} turns={} timer_ticks={}",
+                TURNS.load(Relaxed),
+                INTERVAL.load(Acquire)
+            ));
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+pub(super) fn checkpoint(i: usize, d: &Domain) -> Check {
+    if TARGET.load(Relaxed) != i || COMMAND.load(Acquire) != STOP {
+        return Ok(());
+    }
+    while SENDERS.load(SeqCst) != 0 {
+        core::hint::spin_loop()
+    }
+    if !empty(i) {
+        return Err("CPU barrier with live permit");
+    }
+    let before = smp::kick_counts(i).0;
+    smp::kick(i)?;
+    let start = machine::ticks();
+    while smp::kick_counts(i).0 == before {
+        if machine::ticks().wrapping_sub(start) > d.hz {
+            return Err("CPU retirement IPI timeout");
+        }
+        smp::idle(i, machine::ticks() + d.hz / 100)?;
+    }
+    smp::offline(i)?;
+    machine::stop_timer()?;
+    #[cfg(target_arch = "x86_64")]
+    machine::retire_boot_irq()?;
+    machine::activate(d.root, d.low);
+    if machine::root() != d.root {
+        return Err("CPU retirement root");
+    }
+    ACK.store(STOP, Release);
+    while COMMAND.load(Acquire) == STOP && !CLOSING.load(Acquire) {
+        core::hint::spin_loop()
+    }
+    machine::activate(d.root, d.low);
+    if machine::root() != d.root || !empty(i) {
+        return Err("CPU restart state");
+    }
+    let begin = machine::ticks();
+    let expiry = begin + d.hz / 500;
+    machine::arm_timer(expiry)?;
+    machine::wait_until_timer(expiry)?;
+    machine::stop_timer()?;
+    #[cfg(target_arch = "x86_64")]
+    machine::retire_boot_irq()?;
+    let end = machine::ticks();
+    if end < expiry {
+        return Err("CPU restart timer");
+    }
+    INTERVAL.store(end - begin, Release);
+    smp::online(i)?;
+    ACK.store(START, Release);
+    while COMMAND.load(Acquire) != DONE && !CLOSING.load(Acquire) {
+        core::hint::spin_loop()
+    }
+    Ok(())
+}
+
+pub(super) fn report() {
+    let i = TARGET.load(Relaxed);
+    if i == MAX_CPUS {
+        return;
+    }
+    if ACK.load(Acquire) == START {
+        detail(format_args!(
+            "GLENDA:CYCLE_END cpu={i} entries={} turns={} closing={} timer_ticks={}",
+            LANES[i].stats.entries.load(Relaxed),
+            TURNS.load(Relaxed),
+            u8::from(COMMAND.load(Acquire) != DONE),
+            INTERVAL.load(Acquire)
+        ));
+    } else if COMMAND.load(Acquire) != DONE {
+        detail(format_args!("GLENDA:CYCLE_BUSY cpu={i} reason=queue"));
+    }
+}

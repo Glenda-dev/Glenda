@@ -123,12 +123,12 @@ impl Witness {
 }
 
 pub(in crate::resident) fn cpu_count() -> u64 {
-    DOMAIN.get().map_or(1, |d| d.count as u64)
+    DOMAIN.get().map_or(1, |d| d.cpus().iter().filter(|&&i| cycle::enabled(i)).count() as u64)
 }
 
 pub(in crate::resident) fn cpu_info(host: &Host, index: u64) -> Reply {
     let ids = DOMAIN.get().map_or(&[0usize][..], Domain::cpus);
-    let id = *ids.get(index as usize).ok_or(-22_i64)?;
+    let id = *ids.iter().filter(|&&i|cycle::enabled(i)).nth(index as usize).ok_or(-22_i64)?;
     let stats = &LANES[id].stats;
     let hundredths = |value| host.scale.nanos(value) / 10_000_000;
     let (user, system, idle, dispatch) = if published() {
@@ -153,7 +153,7 @@ pub(in crate::resident) fn cpu_info(host: &Host, index: u64) -> Reply {
         hundredths(system),
         hundredths(idle),
         dispatch,
-        ids.len() as u64,
+        cpu_count(),
         *ids.last().ok_or(-22_i64)? as u64 + 1,
     ];
     let caller = host.owner.load(Relaxed);

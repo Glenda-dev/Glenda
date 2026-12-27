@@ -29,6 +29,7 @@ func (p *page) timedEntry(op uint64) uint64 {
 		t.usage.thread.system += local
 		leader.usage.group.system += local
 	}
+	p.checkCycle()
 	rc := p.enter(op)
 	// A completed syscall retains its result even if the old CPU has
 	// become ineligible or the grant ran out of credit at the trap.

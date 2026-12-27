@@ -185,7 +185,7 @@ func (p *page) setAffinity(caller *task, pid int32, length, src uint64) int64 {
 	if mask.empty() {
 		return -22
 	}
-	if all {
+	if all && p[482] == 0 {
 		mask = cpuSet{}
 	}
 	// Withdraw a sibling's old decision before publishing a narrower
@@ -196,5 +196,36 @@ func (p *page) setAffinity(caller *task, pid int32, length, src uint64) int64 {
 		}
 	}
 	target.affinity = mask
+	p.vetoPinned(&mask)
 	return 0
+}
+
+// One proposal per serialized ENV turn. Active masks are subsets of the
+// current domain. Blocked tasks still need a permitted CPU for their wake.
+func (p *page) checkCycle() {
+	if p[320] == 0 || p[480] == 0 || p[480] > 256 {
+		return
+	}
+	p[481] = 1
+	for i := 1; i < len(tasks); i++ {
+		if tasks[i].active {
+			p.vetoPinned(&tasks[i].affinity)
+		}
+	}
+}
+
+func (p *page) vetoPinned(mask *cpuSet) {
+	if p[480] == 0 || p[480] > 256 || mask.empty() {
+		return
+	}
+	id := p[480] - 1
+	for i, word := range mask {
+		if uint64(i) == id/64 {
+			word &^= 1 << (id % 64)
+		}
+		if word != 0 {
+			return
+		}
+	}
+	p[481] = 2
 }

@@ -131,3 +131,34 @@ func TestRedirectedAffinity(t *testing.T) {
 		t.Fatal("all CPUs")
 	}
 }
+
+func TestCycleAffinity(t *testing.T) {
+	var p page
+	save := tasks[1]
+	defer func() { tasks[1] = save }()
+	tasks[1] = task{active: true, affinity: cpuSet{0, 0, 0, 1 << 63}}
+	p[320], p[480] = 2, 256
+	p.checkCycle()
+	if p[481] != 2 {
+		t.Fatal("can't evacuate pinned task")
+	}
+	tasks[1].affinity[0] = 1
+	p.checkCycle()
+	if p[481] != 1 {
+		t.Fatal("two choices")
+	}
+	p.vetoPinned(&cpuSet{0, 0, 0, 1 << 63})
+	if p[481] != 2 {
+		t.Fatal("same-turn affinity change")
+	}
+	tasks[1].active = false
+	p.checkCycle()
+	if p[481] != 1 {
+		t.Fatal("inactive slot")
+	}
+	p[480], p[481] = 0, 0
+	p.checkCycle()
+	if p[481] != 0 {
+		t.Fatal("spurious proposal")
+	}
+}

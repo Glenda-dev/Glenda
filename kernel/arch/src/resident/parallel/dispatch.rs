@@ -71,7 +71,7 @@ impl Policy {
             for _ in 0..d.count {
                 let cpu = d.ids[self.cursor];
                 self.cursor = (self.cursor + 1) % d.count;
-                if LANES[cpu].occupied.load(Acquire) == occupancy {
+                if cycle::enabled(cpu) && LANES[cpu].occupied.load(Acquire) == occupancy {
                     return Ok(cpu);
                 }
             }
@@ -167,7 +167,7 @@ impl Policy {
         // rotate among eligible idle CPUs, independently of startup order.
         let target = if p[396] != 0 {
             let id = (p[396] - 1) as usize;
-            if !d.cpus().contains(&id) || LANES[id].occupied.load(Acquire) >= d.depth {
+            if !d.cpus().contains(&id) || !cycle::enabled(id) || LANES[id].occupied.load(Acquire) >= d.depth {
                 return Err("unavailable policy CPU");
             }
             id
@@ -292,6 +292,7 @@ impl Policy {
             let mut available = 0;
             let mut eligible = [0u64; 4];
             for &i in d.cpus() {
+                if !cycle::enabled(i) { continue; }
                 let free = if remote {
                     usize::from(i == cpu)
                 } else {
@@ -307,6 +308,7 @@ impl Policy {
             // stacks. This short borrow ends before entering trusted code.
             unsafe {
                 let page = &mut *(control(ENV) as *mut Record);
+                cycle::offer(page, remote);
                 page[455] = 0;
                 page[392..396].copy_from_slice(&eligible);
                 page[396] = 0;
@@ -377,6 +379,7 @@ impl Policy {
                     return Err("environment dispatch");
                 }
             }
+            cycle::advance(p, host, d)?;
             return Ok(false);
         }
     }

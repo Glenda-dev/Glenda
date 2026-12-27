@@ -88,6 +88,9 @@ impl Policy {
                 break;
             }
             SEALED.store(0, SeqCst);
+            if !cycle::enabled(cpu) {
+                break;
+            }
         }
         if count > 0 {
             stats.drained.fetch_add(count as u64, Relaxed);
@@ -114,7 +117,7 @@ fn handoff(cpu: usize, d: &Domain, next: usize) -> Check {
         let id = d.ids[(next + i) % d.count];
         let lane = &LANES[id];
         if id != cpu && lane.pending.load(SeqCst) != 0 && lane.sleeping.load(SeqCst) {
-            if let Err(error) = smp::kick(id)
+            if let Err(error) = cycle::kick(id)
                 && !CLOSING.load(Acquire)
             {
                 return Err(error);
@@ -245,6 +248,7 @@ impl Channels {
         d: &Domain,
     ) -> Check<Option<Work>> {
         loop {
+            cycle::checkpoint(cpu, d)?;
             if CLOSING.load(SeqCst) {
                 return Ok(None);
             }
@@ -272,6 +276,7 @@ impl Channels {
                     .map(Some)
                     .ok_or("empty CPU grant queue");
             }
+            if !cycle::enabled(cpu) { continue; }
             Self::poll(lane, d.poll_ticks);
             // A CPU with no executable grant can park while a peer owns
             // the nested service stack. There is no ticket to spin on.
@@ -280,6 +285,7 @@ impl Channels {
             let pending = lane.pending.load(SeqCst) != 0;
             if lane.ready.load(SeqCst) == 0
                 && !CLOSING.load(SeqCst)
+                && cycle::enabled(cpu)
                 && (!pending || POLICY.is_locked())
             {
                 let begin = machine::ticks();
