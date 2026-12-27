@@ -10,6 +10,9 @@ use glenda_core::boot::MAX_CPUS;
 use spin::Mutex;
 
 static PLANS: [Once<Plan>; MAX_CPUS] = [const { Once::new() }; MAX_CPUS];
+static REMOTE: AtomicBool = AtomicBool::new(false);
+static ORIGIN: AtomicUsize = AtomicUsize::new(MAX_CPUS);
+static LEASE: Mutex<()> = Mutex::new(());
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
 static TICKET: AtomicU64 = AtomicU64::new(0);
@@ -38,7 +41,7 @@ pub(crate) fn prepare(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Cleanu
     let Some(mode) = modes.next() else {
         return Ok(Cleanup);
     };
-    if !matches!(mode, "local" | "auto") || modes.next().is_some() {
+    if !matches!(mode, "local" | "auto" | "worker") || modes.next().is_some() {
         return Err("invalid runtime IRQ selection");
     }
     // No lane has been activated and no request can have been submitted.
@@ -56,6 +59,7 @@ pub(crate) fn prepare(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Cleanu
         return Ok(Cleanup);
     }
     let guard = Cleanup;
+    REMOTE.store(mode == "worker", Release);
     ACTIVE.store(true, Release);
     for c in boot.cpus().filter(|c| c.flags & 2 != 0) {
         let index = c.index as usize;
@@ -75,6 +79,12 @@ pub(crate) fn enabled() -> bool {
 pub(crate) fn close() {
     if !ACTIVE.swap(false, AcqRel) {
         return;
+    }
+    let _lease = LEASE
+        .try_lock()
+        .unwrap_or_else(|| fail("live storage lease"));
+    if !crate::resident::parallel::io::empty() {
+        fail("live IO mailbox")
     }
     let _exclusive = STACK.try_lock().unwrap_or_else(|| fail("live runtime IRQ"));
     let mut bytes = 0;
@@ -102,11 +112,17 @@ pub(crate) fn close() {
 }
 
 pub(crate) struct Scope(usize);
-pub(crate) fn scope(index: usize) -> Option<Scope> {
-    enabled().then(|| Scope(CURRENT.swap(index, Relaxed)))
+pub(crate) fn scope(index: usize, origin: usize) -> Option<Scope> {
+    enabled().then(|| {
+        if ORIGIN.swap(origin, Relaxed) != MAX_CPUS {
+            fail("nested service scope")
+        }
+        Scope(CURRENT.swap(index, Relaxed))
+    })
 }
 impl Drop for Scope {
     fn drop(&mut self) {
+        ORIGIN.store(MAX_CPUS, Relaxed);
         CURRENT.store(self.0, Relaxed)
     }
 }
@@ -124,7 +140,7 @@ pub(crate) fn request(op: u64, offset: u64, length: u64) -> i64 {
     {
         return -22;
     }
-    let Some(mut stack) = STACK.try_lock() else {
+    let Some(_lease) = LEASE.try_lock() else {
         return -16;
     };
     if !enabled() || FAILED.load(Relaxed) {
@@ -135,6 +151,30 @@ pub(crate) fn request(op: u64, offset: u64, length: u64) -> i64 {
         return -19;
     };
     if machine::root() != plan.resident {
+        return -13;
+    }
+    let args = [op, offset, length];
+    let result = if REMOTE.load(Relaxed) && ORIGIN.load(Relaxed) != MAX_CPUS {
+        crate::resident::parallel::io::submit(index, args)
+    } else {
+        execute(index, args)
+    };
+    if result < 0 {
+        FAILED.store(true, Release)
+    }
+    result
+}
+
+/// Exclusive local call or one acquired reservation. The driver ticket is
+/// issued here, never in the preliminary worker selection protocol.
+pub(crate) fn execute(index: usize, [op, offset, length]: [u64; 3]) -> i64 {
+    let Some(mut stack) = STACK.try_lock() else {
+        return -16;
+    };
+    let Some(plan) = PLANS.get(index).and_then(Once::get) else {
+        return -19;
+    };
+    if !enabled() || FAILED.load(Relaxed) || machine::root() != plan.resident {
         return -13;
     }
     let ticket = TICKET.load(Relaxed) + 1;
@@ -159,9 +199,6 @@ pub(crate) fn request(op: u64, offset: u64, length: u64) -> i64 {
     stack.0.fill(0);
     if machine::root() != plan.resident {
         fail("runtime IRQ restore")
-    }
-    if result < 0 {
-        FAILED.store(true, Release);
     }
     result
 }
@@ -205,6 +242,12 @@ extern "C" fn trampoline(index: usize, args: *const [u64; 3]) -> i64 {
         SLEEPS.fetch_add(sleeps, Relaxed);
         // Keep audit volume bounded, even for large dirty journals.
         if key >> 16 <= 64 {
+            detail(format_args!(
+                "GLENDA:IO_OWNER ticket={} origin={} executor={} target={index}",
+                key >> 16,
+                ORIGIN.load(Relaxed),
+                CURRENT.load(Relaxed)
+            ));
             detail(format_args!(
                 "GLENDA:IO_RECEIPT ticket={} cpu={index} op={op} offset={offset} bytes={status} vectors={vectors} waits={sleeps}",
                 key >> 16

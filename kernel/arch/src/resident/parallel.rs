@@ -25,6 +25,8 @@ mod dispatch;
 mod execution;
 mod idle;
 mod interest;
+#[cfg(target_arch = "riscv64")]
+pub(crate) mod io;
 mod mailbox;
 mod seal;
 mod stats;
