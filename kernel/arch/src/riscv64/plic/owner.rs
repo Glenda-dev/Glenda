@@ -312,7 +312,12 @@ impl crate::resident::block_irq::Route for Plan {
             .controller(cpu.index as usize, cpu.hwid)
             .is_some()
     }
-    fn bind(boot: &BootInfo<'_>, tables: &mut Tables, cpu: glenda_core::boot::Cpu) -> Result<Self> {
+    fn bind(
+        boot: &BootInfo<'_>,
+        tables: &mut Tables,
+        cpu: glenda_core::boot::Cpu,
+        _forward: bool,
+    ) -> Result<Self> {
         create(boot, tables, Some(cpu.index as usize), true)
     }
     fn hardware_id(&self) -> u64 {

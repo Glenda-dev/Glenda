@@ -44,29 +44,25 @@ impl crate::resident::block_irq::Route for Plan {
             })
             && io::supported()
     }
-    fn bind(boot: &BootInfo<'_>, tables: &mut Tables, cpu: Cpu) -> Result<Self> {
+    fn bind(
+        boot: &BootInfo<'_>,
+        tables: &mut Tables,
+        cpu: Cpu,
+        forward: bool,
+    ) -> Result<Self> {
         if cpu.hwid >= 4 && cpu.flags == 2 {
-            let mut remote = false;
-            for option in crate::platform::options().text.split_ascii_whitespace() {
-                if option.starts_with("glenda.cpu.cycle=") {
-                    return Err("CPU cycle with restricted EXTIOI");
-                }
-                remote |= matches!(
-                    option,
-                    "glenda.blk.runtime=worker" | "glenda.blk.runtime=async"
-                );
+            if !forward {
+                return Err("restricted EXTIOI requires worker or async without CPU cycle");
             }
-            if remote {
-                detail(format_args!(
-                    "GLENDA:EXTIOI_FORWARD cpu={} cpuid={}",
-                    cpu.index, cpu.hwid
-                ));
-                return Ok(Self {
-                    resident: tables.root,
-                    id: cpu.hwid,
-                    lane: None,
-                });
-            }
+            detail(format_args!(
+                "GLENDA:EXTIOI_FORWARD cpu={} cpuid={}",
+                cpu.index, cpu.hwid
+            ));
+            return Ok(Self {
+                resident: tables.root,
+                id: cpu.hwid,
+                lane: None,
+            });
         }
         if !Self::available(boot, cpu) {
             return Err("no authorized EXTIOI block MSI-X");

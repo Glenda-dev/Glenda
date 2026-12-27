@@ -17,6 +17,14 @@ def sample(i, name="ctrl", **change):
 
 
 class Series(unittest.TestCase):
+    def test_repeated_binding(self):
+        for pair in ("--arch x86_64", "--image img", "--roots base", "--replay report"):
+            argv = ["report", "--series", "wb", "trial"] + pair.split()*2
+            with self.subTest(pair=pair), patch("sys.argv", argv), patch("sys.stderr"), \
+                    patch.object(jr, "aggregate") as aggregate, self.assertRaises(SystemExit):
+                jr.main()
+            aggregate.assert_not_called()
+
     def test_strict_selection(self):
         for name in jr.PROFILES:
             jr.bind(inputs(name), name, "aarch64")

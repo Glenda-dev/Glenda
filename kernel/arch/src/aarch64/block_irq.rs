@@ -196,7 +196,12 @@ impl crate::resident::block_irq::Route for Plan {
     fn available(boot: &BootInfo<'_>, _: glenda_core::boot::Cpu) -> bool {
         available(boot)
     }
-    fn bind(boot: &BootInfo<'_>, tables: &mut Tables, cpu: glenda_core::boot::Cpu) -> Result<Self> {
+    fn bind(
+        boot: &BootInfo<'_>,
+        tables: &mut Tables,
+        cpu: glenda_core::boot::Cpu,
+        _forward: bool,
+    ) -> Result<Self> {
         create(boot, tables, cpu.index as usize, cpu.hwid)
     }
     fn hardware_id(&self) -> u64 {

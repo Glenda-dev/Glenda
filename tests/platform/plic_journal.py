@@ -316,43 +316,56 @@ def replay(out):
     return json.dumps(dict(inputs=meta, results=results), indent=2)+"\n"
 
 
+class Once(argparse.Action):
+    """Every journal option has at most one source, including identical repeats."""
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            raise argparse.ArgumentError(self, "specified more than once")
+        setattr(namespace, self.dest, self.const if self.nargs == 0 else values)
+
+
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--arch", choices=tuple(LABEL), default=ARCH)
-    p.add_argument("--writeback", action="store_true", help="detach ordinary home ranges after durable commit")
-    p.add_argument("--refill", action="store_true", help="allow supplemental user grants during --commit all")
-    p.add_argument("--write-iops", type=int, help="limit NORMAL root writes per second for a separate --load run")
-    p.add_argument("--load", action="store_true", help="measure a third thread doing fixed user work")
-    p.add_argument("--trace", action="store_true", help="measure guest-time overlap for NORMAL")
-    p.add_argument("--commit", nargs="?", const="commit", choices=("off", "commit", "all"),
+    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    p.add_argument("--arch", action=Once, choices=tuple(LABEL))
+    p.add_argument("--writeback", action=Once, nargs=0, const=True, help="detach ordinary home ranges after durable commit")
+    p.add_argument("--refill", action=Once, nargs=0, const=True, help="allow supplemental user grants during --commit all")
+    p.add_argument("--write-iops", action=Once, type=int, help="limit NORMAL root writes per second for a separate --load run")
+    p.add_argument("--load", action=Once, nargs=0, const=True, help="measure a third thread doing fixed user work")
+    p.add_argument("--trace", action=Once, nargs=0, const=True, help="measure guest-time overlap for NORMAL")
+    p.add_argument("--commit", action=Once, nargs="?", const="commit", choices=("off", "commit", "all"),
                    help="detach JBD2 commit only (default when specified), or publish, commit and retire")
-    p.add_argument("--image", type=Path)
-    p.add_argument("--root", type=Path)
-    p.add_argument("--sysroot", type=Path)
-    p.add_argument("--min-free", type=int, default=0, help="minimum available host RAM in MiB")
+    p.add_argument("--image", action=Once, type=Path)
+    p.add_argument("--root", action=Once, type=Path)
+    p.add_argument("--sysroot", action=Once, type=Path)
+    p.add_argument("--min-free", action=Once, type=int, help="minimum available host RAM in MiB")
     mode = p.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--report", type=Path)
-    mode.add_argument("--replay", type=Path)
+    mode.add_argument("--report", action=Once, type=Path)
+    mode.add_argument("--replay", action=Once, type=Path)
     args = p.parse_args()
     if args.replay:
         actual = replay(args.replay)
+        inputs = json.loads(actual)["inputs"]
+        if args.arch is not None:
+            check(inputs["arch"] == args.arch, "wrong replay architecture")
         if args.writeback:
-            check(json.loads(actual)["inputs"].get("writeback") is True, "missing writeback")
+            check(inputs.get("writeback") is True, "missing writeback")
         if args.refill:
-            check(json.loads(actual)["inputs"].get("refill") is True, "missing supplemental selection")
+            check(inputs.get("refill") is True, "missing supplemental selection")
         if args.write_iops is not None:
-            check(json.loads(actual)["inputs"].get("normal_write_iops") == args.write_iops, "wrong write rate")
+            check(inputs.get("normal_write_iops") == args.write_iops, "wrong write rate")
         if args.load:
-            check("load_rounds" in json.loads(actual)["inputs"], "missing compute load")
+            check("load_rounds" in inputs, "missing compute load")
         if args.trace:
-            check(json.loads(actual)["inputs"].get("trace") is True, "missing timing")
+            check(inputs.get("trace") is True, "missing timing")
         if args.commit:
-            observed = json.loads(actual)["inputs"].get("commit_write", False)
+            observed = inputs.get("commit_write", False)
             check(observed == {"off": False, "commit": True, "all": "all"}[args.commit],
                   "wrong journal write selection")
         check(actual == (args.replay / "summary.json").read_text(), "changed evidence")
         print(actual, end="")
     elif args.image:
+        args.arch = args.arch or ARCH
+        args.min_free = args.min_free or 0
         if args.refill and args.commit != "all":
             p.error("--refill requires --commit all")
         if args.write_iops is not None and (not args.load or not 0 < args.write_iops < 1 << 63):

@@ -5,8 +5,40 @@ import unittest
 from unittest.mock import patch
 
 import runtime_platform
+import plic_journal
 
 from plic_journal import intersection, root_devices, timing
+
+
+class JournalOptions(unittest.TestCase):
+    def test_repeated_options(self):
+        for pair in ("--arch x86_64", "--commit all", "--load", "--trace", "--writeback", "--refill",
+                     "--write-iops 30", "--image img", "--min-free 0", "--sysroot s", "--root r"):
+            argv = ["journal", "--replay", "raw"] + pair.split()*2
+            with self.subTest(pair=pair), patch("sys.argv", argv), patch("sys.stderr"), self.assertRaises(SystemExit):
+                plic_journal.main()
+
+    def test_replay_arch(self):
+        summary = '{"inputs":{"arch":"aarch64","commit_write":true}}'
+        for argv in ([], ["--arch", "aarch64"], ["--arch", "riscv64"]):
+            with patch("sys.argv", ["journal", "--replay", "raw", "--commit", *argv]), \
+                    patch.object(plic_journal, "replay", return_value=summary), \
+                    patch.object(Path, "read_text", return_value=summary), patch("sys.stdout"):
+                if "riscv64" in argv:
+                    with self.assertRaisesRegex(RuntimeError, "architecture"):
+                        plic_journal.main()
+                else:
+                    plic_journal.main()
+
+    def test_incompatible_options(self):
+        for words in ("--trace", "--refill --commit", "--writeback --refill", "--load",
+                      "--write-iops 30", "--commit all --trace --load --write-iops 0"):
+            argv = ["journal", "--report", "out", "--image", "img", *words.split()]
+            with self.subTest(words=words), patch("sys.argv", argv), patch("sys.stderr"), \
+                    patch.object(Path, "mkdir"), patch.object(plic_journal, "launch") as launch, \
+                    self.assertRaises(SystemExit):
+                plic_journal.main()
+            launch.assert_not_called()
 
 
 class Timing(unittest.TestCase):

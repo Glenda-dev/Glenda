@@ -1,12 +1,14 @@
 //! Runtime storage loans are serialized by the signed service graph.
 //! The IRQ root never contains the suspended storage or driver stacks.
 //! Only the actual worker entering ENV can lend the current CPU identity.
+mod selection;
 use crate::{
     paging::Tables,
     platform::{detail, fail, options},
 };
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::*};
 use glenda_core::boot::{BootInfo, Cpu, MAX_CPUS};
+use selection::{Mode, Selection};
 use spin::{Mutex, Once};
 
 #[cfg(any(
@@ -25,7 +27,7 @@ type Result<T> = core::result::Result<T, &'static str>;
 pub(crate) trait Route: Sized {
     const ID_NAME: &'static str;
     fn available(boot: &BootInfo<'_>, cpu: Cpu) -> bool;
-    fn bind(boot: &BootInfo<'_>, tables: &mut Tables, cpu: Cpu) -> Result<Self>;
+    fn bind(boot: &BootInfo<'_>, tables: &mut Tables, cpu: Cpu, forward: bool) -> Result<Self>;
     fn hardware_id(&self) -> u64;
     fn owns_cpu(&self) -> bool;
     /// A service CPU may originate a request without being an interrupt
@@ -38,25 +40,25 @@ pub(crate) trait Route: Sized {
 }
 
 static PLANS: [Once<Plan>; MAX_CPUS] = [const { Once::new() }; MAX_CPUS];
-static ASYNC: AtomicBool = AtomicBool::new(false);
-static REFILL: AtomicBool = AtomicBool::new(false);
+static CONFIG: Once<Selection> = Once::new();
 pub(crate) fn refill() -> bool {
-    REFILL.load(Relaxed)
+    CONFIG.get().is_some_and(|s| s.refill)
 }
-static COMMIT: AtomicU64 = AtomicU64::new(0);
-static WRITEBACK: AtomicBool = AtomicBool::new(false);
 pub(crate) fn writeback() -> bool {
-    WRITEBACK.load(Acquire)
+    CONFIG.get().is_some_and(|s| s.writeback)
+}
+pub(super) fn tracing() -> bool {
+    CONFIG.get().is_some_and(|s| s.trace)
 }
 pub(crate) fn track_writes() -> bool {
-    COMMIT.load(Acquire) != 0 || writeback()
+    CONFIG.get().is_some_and(Selection::track_writes)
 }
 pub(crate) fn may_write(phase: u64) -> bool {
-    phase < 64 && COMMIT.load(Acquire) & (1 << phase) != 0
+    CONFIG.get().is_some_and(|s| s.may_write(phase))
 }
 static TRACE: AtomicU64 = AtomicU64::new(0);
 pub(crate) fn asynchronous() -> bool {
-    ASYNC.load(Acquire)
+    CONFIG.get().is_some_and(|s| s.mode == Mode::Async)
 }
 pub(crate) fn current() -> Option<usize> {
     (enabled() && asynchronous() && ORIGIN.load(Relaxed) < MAX_CPUS).then(|| CURRENT.load(Relaxed))
@@ -67,10 +69,9 @@ pub(crate) fn snapshot() {
         Release,
     );
 }
-static REMOTE: AtomicBool = AtomicBool::new(false);
 static ORIGIN: AtomicUsize = AtomicUsize::new(MAX_CPUS);
 static LEASE: Mutex<()> = Mutex::new(());
-static ACTIVE: AtomicBool = AtomicBool::new(false);
+static CLOSED: AtomicBool = AtomicBool::new(false);
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
 static TICKET: AtomicU64 = AtomicU64::new(0);
 static FAILED: AtomicBool = AtomicBool::new(false);
@@ -91,57 +92,15 @@ impl Drop for Cleanup {
 }
 
 pub(crate) fn prepare(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Cleanup> {
-    let mut modes = options()
-        .text
-        .split_ascii_whitespace()
-        .filter_map(|v| v.strip_prefix("glenda.blk.runtime="));
-    let mut writes = options()
-        .text
-        .split_ascii_whitespace()
-        .filter_map(|v| v.strip_prefix("glenda.blk.commit="));
-    let mode = modes.next();
-    if let Some(value) = writes.next() {
-        let mask = match value {
-            "off" => 0,
-            "1" | "commit" => 1 << 3,
-            "all" => (1 << 2) | (1 << 3) | (1 << 5),
-            _ => return Err("invalid journal write selection"),
-        };
-        if (mask != 0 && mode != Some("async")) || writes.next().is_some() {
-            return Err("requires async journal commit");
-        }
-        COMMIT.store(mask, Release);
-    }
-    let mut homes = options()
-        .text
-        .split_ascii_whitespace()
-        .filter_map(|v| v.strip_prefix("glenda.blk.writeback="));
-    if let Some(value) = homes.next() {
-        if mode != Some("async") || value != "1" || homes.next().is_some() {
-            return Err("requires async writeback");
-        }
-        WRITEBACK.store(true, Release);
-    }
-    let mut refill = options()
-        .text
-        .split_ascii_whitespace()
-        .filter_map(|v| v.strip_prefix("glenda.blk.refill="));
-    if let Some(value) = refill.next() {
-        if !may_write(2) || value != "1" || refill.next().is_some() {
-            return Err("requires all journal writes for async refill");
-        }
-        REFILL.store(true, Release);
-    }
-    super::io_trace::configure(track_writes())?;
-    let Some(mode) = mode else {
+    let opts = options();
+    let Some(config) =
+        Selection::parse(opts.text, opts.level == glenda_boot_options::Level::Audit)?
+    else {
         return Ok(Cleanup);
     };
-    if !matches!(mode, "local" | "auto" | "worker" | "async") || modes.next().is_some() {
-        return Err("invalid runtime IRQ selection");
-    }
     // No lane has been activated and no request can have been submitted.
     // Auto is the only explicit authorization for a polling fallback.
-    if mode == "auto"
+    if config.mode == Mode::Auto
         && boot
             .cpus()
             .filter(|c| c.flags & 2 != 0)
@@ -152,27 +111,20 @@ pub(crate) fn prepare(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Cleanu
         ));
         return Ok(Cleanup);
     }
-    let guard = Cleanup;
-    if mode == "async"
-        && options()
-            .text
-            .split_ascii_whitespace()
-            .any(|v| v.starts_with("glenda.cpu.cycle="))
-    {
-        return Err("async volume unavailable during CPU cycle");
-    }
-    ASYNC.store(mode == "async", Release);
-    REMOTE.store(matches!(mode, "worker" | "async"), Release);
-    ACTIVE.store(true, Release);
+    // One release publication after all required lanes have bound.
+    // A failed bind still retires the earlier lanes without activating IO.
+    let mut current = 0;
     for c in boot.cpus().filter(|c| c.flags & 2 != 0) {
         let index = c.index as usize;
-        let plan = Plan::bind(boot, tables, c)?;
+        let plan = Plan::bind(boot, tables, c, config.forward()).inspect_err(|_| retire())?;
         PLANS[index].call_once(|| plan);
         if c.flags == 3 {
-            CURRENT.store(index, Relaxed)
+            current = index;
         }
     }
-    Ok(guard)
+    CURRENT.store(current, Relaxed);
+    CONFIG.call_once(|| config);
+    Ok(Cleanup)
 }
 
 pub(crate) fn receives(index: usize) -> bool {
@@ -182,13 +134,16 @@ pub(crate) fn receives(index: usize) -> bool {
         .is_some_and(Route::receives)
 }
 pub(crate) fn enabled() -> bool {
-    ACTIVE.load(Acquire)
+    CONFIG.get().is_some() && !CLOSED.load(Acquire)
 }
 
 pub(crate) fn close() {
-    if !ACTIVE.swap(false, AcqRel) {
-        return;
+    if CONFIG.get().is_some() && !CLOSED.swap(true, AcqRel) {
+        retire();
     }
+}
+
+fn retire() {
     let _lease = LEASE
         .try_lock()
         .unwrap_or_else(|| fail("live storage lease"));
@@ -264,7 +219,8 @@ pub(crate) fn request(op: u64, offset: u64, length: u64) -> i64 {
     }
     snapshot();
     let args = [op, offset, length];
-    let result = if REMOTE.load(Relaxed) && ORIGIN.load(Relaxed) != MAX_CPUS {
+    let result = if CONFIG.get().is_some_and(Selection::remote) && ORIGIN.load(Relaxed) != MAX_CPUS
+    {
         crate::resident::parallel::io::submit(index, args)
     } else {
         execute(index, args)

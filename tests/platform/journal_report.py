@@ -10,7 +10,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 import runtime_report as runtime
 from plic_runtime import check
-from plic_journal import CASES, PAYLOAD
+from plic_journal import CASES, PAYLOAD, Once
 
 LOAD = dict(commit_write="all", trace=True, load_rounds=1 << 25)
 PROFILES = dict(ctrl=LOAD, load=dict(LOAD, refill=True), slow=dict(LOAD, refill=True, normal_write_iops=30),
@@ -189,13 +189,13 @@ def aggregate(series, arches=ARCHES, image=None, roots=None):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
+    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     p.add_argument("--series", nargs="+", action="append", required=True, metavar="PROFILE_OR_PREFIX",
                    help="ctrl|load|slow|base|wb|only followed by ordered prefixes or single-ISA case directories")
-    p.add_argument("--arch", choices=ARCHES, help="default is all four architectures")
-    p.add_argument("--image", type=Path, help="also hash the original boot image")
-    p.add_argument("--roots", type=Path, help="also hash ARCH/base.ext4 below this directory")
-    p.add_argument("--replay", type=Path, help="compare with an existing aggregate")
+    p.add_argument("--arch", action=Once, choices=ARCHES, help="default is all four architectures")
+    p.add_argument("--image", action=Once, type=Path, help="also hash the original boot image")
+    p.add_argument("--roots", action=Once, type=Path, help="also hash ARCH/base.ext4 below this directory")
+    p.add_argument("--replay", action=Once, type=Path, help="compare with an existing aggregate")
     args = p.parse_args()
     try:
         data = aggregate([(name, paths) for name, *paths in args.series],

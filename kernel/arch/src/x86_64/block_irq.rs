@@ -40,7 +40,12 @@ impl crate::resident::block_irq::Route for Plan {
                         .is_some_and(|d| d.id == 2 && d.transport == PCI && d.bdf == x.bdf)
             })
     }
-    fn bind(boot: &BootInfo<'_>, tables: &mut Tables, cpu: Cpu) -> Result<Self> {
+    fn bind(
+        boot: &BootInfo<'_>,
+        tables: &mut Tables,
+        cpu: Cpu,
+        _forward: bool,
+    ) -> Result<Self> {
         if !Self::available(boot, cpu) {
             return Err("no authorized Q35 block MSI-X");
         }

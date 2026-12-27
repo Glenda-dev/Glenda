@@ -3,7 +3,7 @@
 use super::*;
 use core::sync::atomic::{AtomicBool, AtomicUsize};
 
-static ON: AtomicBool = AtomicBool::new(false);
+static REPORTED: AtomicBool = AtomicBool::new(false);
 static USERS: [Once<[u64; 4]>; 512] = [const { Once::new() }; 512];
 static WRITES: [Once<[u64; 4]>; 64] = [const { Once::new() }; 64];
 static USER_COUNT: AtomicUsize = AtomicUsize::new(0);
@@ -11,27 +11,9 @@ static WRITE_COUNT: AtomicUsize = AtomicUsize::new(0);
 // Exactly one worker owns the outstanding device command.
 static START: AtomicU64 = AtomicU64::new(0);
 
-pub(super) fn configure(writes: bool) -> Result<(), &'static str> {
-    let mut args = options()
-        .text
-        .split_ascii_whitespace()
-        .filter_map(|v| v.strip_prefix("glenda.blk.trace="));
-    if let Some(v) = args.next() {
-        if v != "1"
-            || args.next().is_some()
-            || !writes
-            || options().level != glenda_boot_options::Level::Audit
-        {
-            return Err("requires audit and async journal writes");
-        }
-        ON.store(true, Relaxed);
-    }
-    Ok(())
-}
-
 #[inline]
 pub(super) fn enabled() -> bool {
-    ON.load(Relaxed)
+    block_irq::tracing() && !REPORTED.load(Relaxed)
 }
 
 #[inline]
@@ -57,7 +39,7 @@ pub(super) fn write(tag: u64, offset: u64, entry: u64, status: i64) {
 }
 
 pub(super) fn report(hz: u64) {
-    if !ON.swap(false, Relaxed) {
+    if !block_irq::tracing() || REPORTED.swap(true, Relaxed) {
         return;
     }
     let users = USER_COUNT.load(Relaxed);
