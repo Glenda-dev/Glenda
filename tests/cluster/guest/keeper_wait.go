@@ -203,7 +203,14 @@ func (p *personaProgram) decide(r waitRequest) (waitReply, error) {
 			return result, control.ErrDenied
 		}
 		reg := o.rows[i].Registration
-		if reg.Generation != 0 {
+		if reg.Generation == 0 {
+			// The child's ready store precedes WAIT. Its parent may
+			// legitimately wake an empty source queue before admission.
+			if p.id != 1 || i != 0 {
+				return result, control.ErrDenied
+			}
+			logf("GLENDA:WAIT empty owner=1 key=0 op=%d count=0", r.Serial)
+		} else {
 			if _, e = o.state(i); e != nil {
 				return result, e
 			}

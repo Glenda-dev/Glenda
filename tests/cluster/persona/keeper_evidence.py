@@ -5,6 +5,44 @@ import hashlib
 import json
 from pathlib import Path
 import re
+from types import SimpleNamespace
+
+
+def syscalls(arch):
+    """Decode raw Linux syscall traces using the deployed ISA, never the host."""
+    machines = {"x86_64": 62, "aarch64": 183, "riscv64": 243, "loongarch64": 258}
+    if arch not in machines:
+        raise ValueError("unsupported Linux ABI")
+    amd64 = arch == "x86_64"
+    return SimpleNamespace(
+        machine=machines[arch],
+        read=0 if amd64 else 63,
+        write=1 if amd64 else 64,
+        close=3 if amd64 else 57,
+        seek=8 if amd64 else 62,
+        mmap=9 if amd64 else 222,
+        pread=17 if amd64 else 67,
+        writev=20 if amd64 else 66,
+        dup=32 if amd64 else 23,
+        replace_fd=33 if amd64 else 24,
+        sendfile=40 if amd64 else 71,
+        connect=42 if amd64 else 203,
+        bind=49 if amd64 else 200,
+        listen=50 if amd64 else 201,
+        clone=56 if amd64 else 220,
+        sync=74 if amd64 else 82,
+        futex=202 if amd64 else 98,
+        openat=257 if amd64 else 56,
+        renameat=264 if amd64 else 38,
+        accept4=288 if amd64 else 242,
+        eventfd=290 if amd64 else 19,
+        epoll=(232, 281) if amd64 else (22,),
+        opens=(2, 257) if amd64 else (56,),
+        # Alternate open, dup, fcntl and close_range syscalls.
+        aliases=(2, 33, 72, 85, 292, 436, 437) if amd64 else (24, 25, 436, 437),
+        # read, close, readv, preadv and preadv2.
+        cold_access="0|3|19|295|327" if amd64 else "63|57|65|69|286",
+    )
 
 
 def ordered(data, *patterns):
@@ -15,7 +53,9 @@ def ordered(data, *patterns):
         position += len(pattern)
 
 
-def verify_http(log, sendfile, remote=False, blocked=False, cold=False, wire=False, direct=False):
+def verify_http(
+    log, sendfile, abi, remote=False, blocked=False, cold=False, wire=False, direct=False
+):
     """Match Nginx's own worker and aio thread against all three range responses."""
     [(master, worker)] = re.findall(rb"(\d+)#\d+: start worker process (\d+)", log)
     ordered(
@@ -49,63 +89,71 @@ def verify_http(log, sendfile, remote=False, blocked=False, cold=False, wire=Fal
     details = {}
     if not remote:
         [returned] = map(int, re.findall(rb"KEEP CPU returned tid=(\d+)", log))
-        read = rb"TRACE t=%d a=0 b=0x([a-f0-9]+) c=0x([a-f0-9]+) d=0x8\r?\n" % returned
+        read = rb"TRACE t=%d a=%d b=0x([a-f0-9]+) c=0x([a-f0-9]+) d=0x8\r?\n" % (returned, abi.read)
         [(file_fd, buf)] = re.findall(read, first)
-        if re.findall(read, after) != [(file_fd, buf)] or len(calls(returned, 0)) != 2:
+        if re.findall(read, after) != [(file_fd, buf)] or len(calls(returned, abi.read)) != 2:
             raise ValueError("returned thread lost the original descriptor or read buffer")
         waits.append((0x200000C, 0x2000010, 128, returned))
         details["returned_fd"] = int(file_fd, 16)
     for source, target, flags, waiter in waits:
-        moved = f"TRACE t=1 a=202 b={source:#x} c={flags | 4:#x} d=0x1".encode()
-        wake = f"TRACE t=1 a=202 b={target:#x} c={flags | 1:#x} d=".encode()
-        waited = f"TRACE t={waiter} a=202 b={source:#x} c={flags:#x} d=0x0".encode()
+        moved = f"TRACE t=1 a={abi.futex} b={source:#x} c={flags | 4:#x} d=0x1".encode()
+        wake = f"TRACE t=1 a={abi.futex} b={target:#x} c={flags | 1:#x} d=".encode()
+        waited = f"TRACE t={waiter} a={abi.futex} b={source:#x} c={flags:#x} d=0x0".encode()
         ordered(first, moved, b"KEEP B open")
         ordered(after, wake + b"0x1", wake + b"0x0", b"KEEP wake ")
         ordered(after, waited, b"KEEP wake ")
     worker = int(worker)
-    [(flags, _, thread)] = calls(worker, 56)
-    if not flags & 0x10000 or thread == worker or not calls(worker, 232, 281):
+    [(flags, _, thread)] = calls(worker, abi.clone)
+    if not flags & 0x10000 or thread == worker or not calls(worker, *abi.epoll):
         raise ValueError("missing Nginx thread or epoll")
-    sockets = [fd for _, _, fd in calls(worker, 288) if fd < 1 << 31]
+    sockets = [fd for _, _, fd in calls(worker, abi.accept4) if fd < 1 << 31]
     if direct and len(sockets) == 2:
-        [(listener, _, status)] = calls(int(master), 49)
-        if status or calls(1, 42) or any(fd != listener for fd, _, _ in calls(worker, 288)):
+        [(listener, _, status)] = calls(int(master), abi.bind)
+        if (
+            status
+            or calls(1, abi.connect)
+            or any(fd != listener for fd, _, _ in calls(worker, abi.accept4))
+        ):
             raise ValueError("wrong listener or PID 1 loopback")
-        if not calls(int(master), 50) or any(
-            fd != listener or rc for fd, _, rc in calls(int(master), 50)
+        if not calls(int(master), abi.listen) or any(
+            fd != listener or rc for fd, _, rc in calls(int(master), abi.listen)
         ):
             raise ValueError("missing listen")
         _, old_stream, new_stream = log.split(b"PROXY offer")
         for i, (stream, fd) in enumerate(zip((old_stream, new_stream), sockets)):
-            _, lifetime = stream.split(f"TRACE t={worker} a=288 b={listener:#x} ".encode())
+            _, lifetime = stream.split(
+                f"TRACE t={worker} a={abi.accept4} b={listener:#x} ".encode()
+            )
             if not re.match(rb"c=0x[0-9a-f]+ d=0x%x\r?\n" % fd, lifetime):
                 raise ValueError("mismatched accepted fd")
             markers = [b"WIRE message step=0", b"HANDOFF B A-disconnected"] if not i else []
             ordered(
                 lifetime,
                 *markers,
-                f"TRACE t={worker} a=3 b={fd:#x} c=0x0 d=0x0".encode(),
+                f"TRACE t={worker} a={abi.close} b={fd:#x} c=0x0 d=0x0".encode(),
                 b"PROXY state=70",
             )
         details["listener_fd"] = listener
     if (not direct and len(set(sockets)) != 2) or len(sockets) != 2:
         raise ValueError("expected exactly two accepts by the same worker")
     expected = [sockets[0], sockets[0], sockets[1]]
-    reads = calls(thread, 40 if sendfile else 17)
-    if [n for _, _, n in reads] != [8, 8, 8] or calls(thread, 17 if sendfile else 40):
+    reads = calls(thread, abi.sendfile if sendfile else abi.pread)
+    if [n for _, _, n in reads] != [8, 8, 8] or calls(
+        thread, abi.pread if sendfile else abi.sendfile
+    ):
         raise ValueError("wrong aio path or byte count")
     files = [c if sendfile else b for b, c, _ in reads]
-    opened = [fd for _, _, fd in calls(worker, 2, 257)]
+    opened = [fd for _, _, fd in calls(worker, *abi.opens)]
     if opened[-3:] != files:
         raise ValueError("aio file descriptor mismatch")
-    writes = reads if sendfile else calls(worker, 20)
+    writes = reads if sendfile else calls(worker, abi.writev)
     if [fd for fd, _, _ in writes] != expected:
         raise ValueError("original and fresh Nginx TCP sockets")
-    events = {fd for _, _, fd in calls(worker, 290)}
-    if [n for fd, _, n in calls(thread, 1) if fd in events] != [8, 8, 8]:
+    events = {fd for _, _, fd in calls(worker, abi.eventfd)}
+    if [n for fd, _, n in calls(thread, abi.write) if fd in events] != [8, 8, 8]:
         raise ValueError("aio eventfd notifications")
     if remote:
-        parked = f"TRACE t={thread} a=1013 b=0xca ".encode()
+        parked = f"TRACE t={thread} a=1013 b={abi.futex:#x} ".encode()
         before, returned = first.split(b"KEEP aio returned")
         if blocked:
             [seq] = re.findall(rb" tid=%d seq=(\d+) dispatch=blocked pc=" % thread, returned)
@@ -115,25 +163,25 @@ def verify_http(log, sendfile, remote=False, blocked=False, cold=False, wire=Fal
             details["restart_pc"] = pc.decode()
         else:
             ordered(returned, parked, b"KEEP B open")
-        [addr] = set(b for b, c, d in calls(thread, 202) if c == 128 and d == 0)
-        wake = f"TRACE t={worker} a=202 b={addr:#x} c=0x81 d=0x1".encode()
-        resumed = f"TRACE t={thread} a=202 b={addr:#x} c=0x80 d=0x0".encode()
+        [addr] = set(b for b, c, d in calls(thread, abi.futex) if c == 128 and d == 0)
+        wake = f"TRACE t={worker} a={abi.futex} b={addr:#x} c=0x81 d=0x1".encode()
+        resumed = f"TRACE t={thread} a={abi.futex} b={addr:#x} c=0x80 d=0x0".encode()
         ordered(after.split(b"KEEP HTTP reused 206")[0], wake, resumed)
         details["private_futex"] = hex(addr)
         if blocked:
-            _, pending = before.split(f"TRACE t={thread} a=1 ".encode())
+            _, pending = before.split(f"TRACE t={thread} a={abi.write} ".encode())
             seal = f"KEEP B sealed blocked tid={thread} seq={int(seq)} pc={pc.decode()} key={addr:#x}".encode()
             ordered(pending, parked, seal)
             if resumed in returned or parked in returned:
                 raise ValueError("early resumption")
-        seeks = calls(1, 8)
+        seeks = calls(1, abi.seek)
         old_fd = seeks[0][0] if seeks else -1
         expected_seeks = [
             (old_fd, n, pos) for n, pos in [(0, 8), (0, 8), (0, 16), (0, 24), (16, 16)]
         ]
         expected_reads = [8, 8, 8]
         if wire:
-            [(source, _, alias)] = calls(1, 32)
+            [(source, _, alias)] = calls(1, abi.dup)
             if source != old_fd or alias == old_fd or alias >= 1 << 31:
                 raise ValueError("missing original descriptor duplicate")
             expected_seeks.insert(2, (alias, 0, 8))
@@ -141,41 +189,42 @@ def verify_http(log, sendfile, remote=False, blocked=False, cold=False, wire=Fal
             expected_reads = [8, 8]
             alias_lifetime, _ = log.split(b"KEEP alias cursor=24 closed=1")
             if re.findall(
-                f"TRACE t=1 a=0 b={alias:#x} c=0x[0-9a-f]+ d=0x([0-9a-f]+)".encode(), alias_lifetime
+                f"TRACE t=1 a={abi.read} b={alias:#x} c=0x[0-9a-f]+ d=0x([0-9a-f]+)".encode(),
+                alias_lifetime,
             ) != [b"8"]:
                 raise ValueError("missing read through alias")
             ordered(
                 alias_lifetime,
-                f"TRACE t=1 a=32 b={old_fd:#x} ".encode(),
+                f"TRACE t=1 a={abi.dup} b={old_fd:#x} ".encode(),
                 b"KEEP B open",
                 b"HANDOFF B A-disconnected",
                 b"KEEP replacement first-read=8",
-                f"TRACE t=1 a=0 b={alias:#x} ".encode(),
-                f"TRACE t=1 a=3 b={alias:#x} ".encode(),
+                f"TRACE t=1 a={abi.read} b={alias:#x} ".encode(),
+                f"TRACE t=1 a={abi.close} b={alias:#x} ".encode(),
             )
             ordered(after, b"KEEP alias cursor=24 closed=1", b"KEEP HTTP reused")
             details["alias_fd"] = alias
         if seeks != expected_seeks:
             raise ValueError("lost Linux file cursor")
-        if [n for fd, _, n in calls(1, 0) if fd == old_fd] != expected_reads:
+        if [n for fd, _, n in calls(1, abi.read) if fd == old_fd] != expected_reads:
             raise ValueError("missing retained Linux descriptor reads")
-        opens = calls(1, 257)
+        opens = calls(1, abi.openat)
         if blocked:
-            # This x86_64 probe only uses openat. Reject alternate open,
+            # This probe only uses openat. Reject alternate open,
             # dup, fcntl or close_range calls that could recycle an FD.
-            if calls(1, 2, 33, 72, 85, 292, 436, 437) or (not wire and calls(1, 32)):
+            if calls(1, *abi.aliases) or (not wire and calls(1, abi.dup)):
                 raise ValueError("unexpected descriptor manipulation")
             if cold:
                 [(_, name, cold_fd)] = opens[1:2]
                 if cold_fd != 5 or name == opens[0][1]:
                     raise ValueError("expected second Linux file")
                 opens = opens[:1] + opens[2:]
-                [(fd, _, n)] = calls(1, 17)
+                [(fd, _, n)] = calls(1, abi.pread)
                 if fd != cold_fd or n != 4096:
                     raise ValueError("cold read returned wrong page")
                 [inode] = re.findall(rb"COLD B metadata inode=(\d+) volume=40", log)
                 digest = hashlib.sha256(bytes(i % 251 for i in range(16384, 20480))).hexdigest()
-                probe = f"TRACE t=1 a=257 b=0xffffffffffffff9c c={name:#x} d=0x5".encode()
+                probe = f"TRACE t=1 a={abi.openat} b=0xffffffffffffff9c c={name:#x} d=0x5".encode()
                 fetched = f"COLD B fetched inode={int(inode)} volume=42 offset=16384 bytes=4096 A-link=none sha256={digest}".encode()
                 ordered(
                     log,
@@ -186,12 +235,12 @@ def verify_http(log, sendfile, remote=False, blocked=False, cold=False, wire=Fal
                     b"KEEP B flushed",
                     b"COLD B trap tid=1 fd=5 offset=16384 bytes=4096",
                     fetched,
-                    b"TRACE t=1 a=17 b=0x5 ",
+                    f"TRACE t=1 a={abi.pread} b=0x5 ".encode(),
                     b"KEEP cold pread verified=4096",
                     b"KEEP HTTP fresh 206",
                 )
-                held = log.split(probe)[1].split(b"TRACE t=1 a=17 b=0x5 ")[0]
-                if re.search(rb"TRACE t=1 a=(?:0|3|19|295|327) b=0x5 ", held):
+                held = log.split(probe)[1].split(f"TRACE t=1 a={abi.pread} b=0x5 ".encode())[0]
+                if re.search(f"TRACE t=1 a=(?:{abi.cold_access}) b=0x5 ".encode(), held):
                     raise ValueError("cold FD accessed or closed early")
                 details["cold_page"] = dict(
                     inode=int(inode), fd=cold_fd, offset=16384, bytes=n, sha256=digest
@@ -204,10 +253,10 @@ def verify_http(log, sendfile, remote=False, blocked=False, cold=False, wire=Fal
                 and old_fd not in (create, fresh)
             ):
                 raise ValueError("wrong replacement descriptors or pathname")
-            if calls(1, 264) != [(base, path, 0)]:
+            if calls(1, abi.renameat) != [(base, path, 0)]:
                 raise ValueError("failed rename")
             if (
-                f"TRACE t=1 a=3 b={old_fd:#x} ".encode()
+                f"TRACE t=1 a={abi.close} b={old_fd:#x} ".encode()
                 in log.split(b"KEEP PASS new-connection")[0]
             ):
                 raise ValueError("retained file closed")
@@ -215,23 +264,23 @@ def verify_http(log, sendfile, remote=False, blocked=False, cold=False, wire=Fal
             ops = [
                 (int(n), int(x, 16), int(result, 16))
                 for n, x, result in re.findall(
-                    rb"TRACE t=1 a=(257|264|1|74|3|0) b=0x([a-f0-9]+) c=0x[a-f0-9]+ d=0x([a-f0-9]+)",
+                    f"TRACE t=1 a=({abi.openat}|{abi.renameat}|{abi.write}|{abi.sync}|{abi.close}|{abi.read}) b=0x([a-f0-9]+) c=0x[a-f0-9]+ d=0x([a-f0-9]+)".encode(),
                     changed,
                 )
             ]
-            if ops[ops.index((264, base, 0)) :] != [
-                (264, base, 0),
-                (257, base, create),
-                (1, create, 8),
-                (3, create, 0),
-                (257, base, fresh),
-                (0, fresh, 8),
-                (3, fresh, 0),
+            if ops[ops.index((abi.renameat, base, 0)) :] != [
+                (abi.renameat, base, 0),
+                (abi.openat, base, create),
+                (abi.write, create, 8),
+                (abi.close, create, 0),
+                (abi.openat, base, fresh),
+                (abi.read, fresh, 8),
+                (abi.close, fresh, 0),
             ]:
                 raise ValueError("unexpected replacement access")
             details["first_open_fd"] = fresh
         if (not blocked and [d for _, _, d in opens] != [old_fd]) or [
-            n for fd, _, n in calls(1, 1) if fd == old_fd
+            n for fd, _, n in calls(1, abi.write) if fd == old_fd
         ] != [8]:
             raise ValueError("expected one open and one write on the retained file")
         details["retained_fd"] = old_fd
@@ -274,7 +323,7 @@ def verify_wait_owner(a, b):
     ]:
         raise ValueError("source registrations")
     waits = [op for _, op, _, _ in registrations]
-    if sorted(set(waits)) != waits or waits[0] == 0:
+    if sorted(set(waits)) != waits or not 1 <= waits[0] <= 1024:
         raise ValueError("wait identity")
     before, after = b.split(b"HANDOFF B A-disconnected")
     delivery = rb"GLENDA:WAIT delivered op=(\d+) tid=(\d+) result=(-?\d+)"
@@ -295,6 +344,17 @@ def verify_wait_owner(a, b):
             raise ValueError("wrong owner, wait or remaining budget")
     wake = rb"GLENDA:WAIT wake owner=(\d+) key=(\d+) wait=(\d+) op=(\d+) count=(\d+) state=(\d+)"
     expected = {op: (i, 1) for i, op in enumerate(waits)}
+    # A ready store is not a WAIT registration. Every earlier WAKE
+    # must return zero and retain its own replayable serial on B.
+    prior, _, later = a.partition(b"GLENDA:WAIT admitted")
+    empty = extract(rb"GLENDA:WAIT empty owner=1 key=0 op=(\d+) count=(\d+)", prior)
+    if (
+        empty != [(i, 0) for i in range(1, waits[0])]
+        or prior.count(b"WAIT empty") != len(empty)
+        or b"WAIT empty" in later + b
+    ):
+        raise ValueError("wrong pre-registration wake")
+    expected.update({op: (0, 0) for (op, _) in empty})
     for owner, log in [(1, a), (2, after)]:
         got = extract(wake, log)
         first = (owner - 1) * 2
@@ -309,7 +369,10 @@ def verify_wait_owner(a, b):
                 raise ValueError("reused operation")
             expected[op] = (i, state)
     receipts = extract(rb"GLENDA:WAIT receipt key=(\d+) op=(\d+) replay=match state=(\d+)", b)
-    if [(i, op, state) for op, (i, state) in sorted(expected.items())] != receipts:
+    if (
+        sorted(expected) != list(range(1, len(expected) + 1))
+        or [(i, op, state) for op, (i, state) in sorted(expected.items())] != receipts
+    ):
         raise ValueError("missing or changed wait receipt")
     ordered(
         a,
@@ -337,6 +400,7 @@ def verify_wait_owner(a, b):
         active_ns=[s[2] for s in active],
         outcomes=[0, -110, 0, -110],
         replays=len(receipts),
+        **({"empty_wakes": len(empty)} if empty else {}),
     )
 
 
@@ -411,6 +475,14 @@ def verify_wire(log, records, tcp, waits):
 
 
 def verify_serial(logs, record, *, details=None):
+    abi = syscalls(record["arch"])
+    # All three guests use the same ISA. Bind it before interpreting raw
+    # trace numbers, including the three ISAs sharing asm-generic.
+    if any(
+        re.findall(rb"GLENDA:NATIVE machine=(\d+) ", log) != [str(abi.machine).encode()]
+        for log in logs
+    ):
+        raise ValueError("wrong guest architecture")
     a, b, c = logs
     if any(
         marker in log
@@ -476,12 +548,12 @@ def verify_serial(logs, record, *, details=None):
             raise ValueError("same-name replacement identity")
         ordered(
             b,
-            b"TRACE t=1 a=9 b=0x3100000 c=0x1000 d=0x3100000",
-            b"TRACE t=1 a=56 b=0x11 c=0x0 d=0x2",
+            f"TRACE t=1 a={abi.mmap} b=0x3100000 c=0x1000 d=0x3100000".encode(),
+            f"TRACE t=1 a={abi.clone} b=0x11 c=0x0 d=0x2".encode(),
             b"HANDOFF B A-disconnected",
             b"KEEP B renamed",
             b"KEEP replacement first-read=8",
-            b"TRACE t=2 a=202 b=0x3000000 c=0x0 d=0x0",
+            f"TRACE t=2 a={abi.futex} b=0x3000000 c=0x0 d=0x0".encode(),
             b"KEEP B copied tid=2 address=0x3100000",
             b"KEEP private parent=17 child=23",
             b"KEEP wake shared=1",
@@ -544,6 +616,7 @@ def verify_serial(logs, record, *, details=None):
         http = verify_http(
             b,
             record["sendfile"],
+            abi,
             record.get("remote_aio", False),
             blocked,
             record.get("wait_owner", False),
@@ -591,8 +664,8 @@ def verify_serial(logs, record, *, details=None):
             for (roots, promoted), count in zip(layouts, imports)
         ]
         http["remote_syscalls"] = [int(n) for _, _, n in traps]
-        io = 40 if record["sendfile"] else 17
-        tail = [io, 1, 202] if blocked else [io, 1]
+        io = abi.sendfile if record["sendfile"] else abi.pread
+        tail = [io, abi.write, abi.futex] if blocked else [io, abi.write]
         if http["remote_syscalls"][-len(tail) :] != tail:
             raise ValueError("missing remote file and notification traps")
         ordered(
@@ -600,7 +673,7 @@ def verify_serial(logs, record, *, details=None):
             b"LINUX executor epoch=",
             *(
                 [
-                    f"REMOTE syscall tid={task} seq={len(traps)} nr=202".encode(),
+                    f"REMOTE syscall tid={task} seq={len(traps)} nr={abi.futex}".encode(),
                     f"KEEP A yielded blocked tid={task} seq={len(traps)} pc={http['restart_pc']}".encode(),
                 ]
                 if blocked
@@ -621,7 +694,7 @@ def verify_serial(logs, record, *, details=None):
         [(owner, epoch)] = re.findall(rb"REMOTE clone pid=1 tid=(\d+) epoch=(\d+)", b)
         if re.findall(rb"LINUX executor epoch=(\d+)", a) != [epoch] or int(epoch) == 0:
             raise ValueError("CPU epoch changed")
-        nr = 0 if record["arch"] == "x86_64" else 63
+        nr = abi.read
         [(tid, syscall)] = re.findall(rb"REMOTE syscall tid=(\d+) seq=1 nr=(\d+)", a)
         if owner != tid or int(tid) <= 1 or int(syscall) != nr or a.count(b"REMOTE syscall") != 1:
             raise ValueError("expected clone child at read")

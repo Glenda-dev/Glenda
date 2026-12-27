@@ -47,7 +47,7 @@ impl Relay {
     }
     pub fn fault(&mut self, tid: u64, f: &Frame, p: &mut Packet) -> Check<bool> {
         let arg = |i: usize| f.regs[machine::INPUTS[i]];
-        if self.cold.is_none() || tid != 1 || f.regs[machine::NUMBER] != 17 {
+        if self.cold.is_none() || tid != 1 || f.regs[machine::NUMBER] != SYS_PREAD {
             return Ok(false);
         }
         if self.generation != 42

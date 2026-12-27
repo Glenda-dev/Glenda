@@ -392,8 +392,8 @@ def main():
     )
     p.add_argument("--sendfile", action="store_true")
     opts = p.parse_args()
-    if opts.nginx and (not opts.worker or opts.arch != "x86_64"):
-        p.error("--nginx requires --worker on x86_64")
+    if opts.nginx and not opts.worker:
+        p.error("--nginx requires --worker")
     if opts.direct_sockets and not opts.http_wire:
         p.error("--direct-sockets requires --http-wire")
     if opts.http_wire and not opts.wait_owner:

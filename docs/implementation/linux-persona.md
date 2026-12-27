@@ -151,7 +151,7 @@ C 持有外部 TCP 和 ext4 卷。B 的 PID 1 把三条八字节命令分别转�
 
 ### 同一次 Nginx 跨机执行与停机后服务
 
-上述命令增加 `--remote-aio`，报告目录从 `http-$mode-$path` 改为 `aio-$mode-$path`。此选项只对 x86_64 的 `--worker --nginx` 组合开放，使用签名部署里的 `Web=1`。B 在整个试次持有 Linux 调度、打开文件和回环 TCP，C 持有外部 TCP 与持久卷，A 是初始挂载写方和临时的 Linux 执行节点。PID 1 只保留跨进程共享等待和客户操作。被送往 A 的线程由 Alpine Nginx 的 worker 自行 clone。
+上述命令增加 `--remote-aio`，报告目录从 `http-$mode-$path` 改为 `aio-$mode-$path`。本节使用 x86_64 的 `--worker --nginx` 组合，使用签名部署里的 `Web=1`。B 在整个试次持有 Linux 调度、打开文件和回环 TCP，C 持有外部 TCP 与持久卷，A 是初始挂载写方和临时的 Linux 执行节点。PID 1 只保留跨进程共享等待和客户操作。被送往 A 的线程由 Alpine Nginx 的 worker 自行 clone。
 
 1. A 获准初始化 126 MiB 共享窗口，在启动阶段取得保留项，随后才接受绑定。B 暂停 Linux 执行，在 4 个地址空间根中检查别名，提升共享的可写页并发送有序清单。A 使用校验过的私有代码页，数据页仍在同一窗口。B 可以在 A 持有该线程的运行权时调度原 worker，遇到本地系统调用先停住，直到 A 交回现场。回放把本地执行记录的 TID 与 clone 发起者交叉核对，把远端 TID 与 clone 返回值、执行代次和连续的陷入序号核对。记录说明同进程两条线程的调度重叠，不测量物理同时执行的时长。
 2. A 在首个文件调用和事件通知处分别陷入。B 在原槽位分派系统调用，第一次 eventfd write 前先要求 A 退役执行权并清除副本。只有收到退出回执，B 才能在原现场继续运行该线程。开启 sendfile 时文件内容可能先到达套接字，B 仍扣留首个外部答复，直到原线程再次提交 FUTEX_WAIT_PRIVATE。回放还需找到进入阻塞的 1013 记录，且它必须早于开放交接。
@@ -207,7 +207,7 @@ PID 1 在启动 Nginx 前建立私有匿名页和共享等待页。子进程睡�
 
 ### 共享 futex 等待责任交接和停机后首次读取
 
-在上一节的四组命令中再加 `--wait-owner`，使用独立的 `wait-$mode-$path` 报告目录。此组合要求 `--worker --nginx "$cache" --remote-aio --blocked`，签名部署使用 `Web=3`，限 x86_64。增加的代码只在本地 Linux PID 1 执行，链接时该探针上限为 8 KiB，远程线程的单代码页上限仍为 4 KiB。
+在上一节的四组命令中再加 `--wait-owner`，使用独立的 `wait-$mode-$path` 报告目录。此组合要求 `--worker --nginx "$cache" --remote-aio --blocked`，签名部署使用 `Web=3`，本节记录 x86_64。增加的代码只在本地 Linux PID 1 执行，链接时该探针上限为 8 KiB，远程线程的单代码页上限仍为 4 KiB。
 
 ```sh
 set -- "$work/wait-tls-off" "$work/wait-tls-on" "$work/wait-rc-off" "$work/wait-rc-on"
@@ -281,6 +281,50 @@ go test -race -count=3 -tags glendaguest ./services/network/network/guest
 [四组 x86_64 仿真回放](linux-persona-keeper-direct.json)使用隔离构建缓存，重编网络服务、内核、控制器与本地 PID 1。控制通路均为双向 TLS。TLS 数据通路的 pread64、sendfile 两组停 A 后 RC 完成计数增量均为 0。隔离合成数据明文 RC 的两组中，B、C 各自的发送与接收完成计数分别增加 391 和 390。原连接的 TCP_NODELAY 在前者停 A 后转交，后者在停 A 前转交。
 
 四组均为 master 5、worker 6、aio 线程 7。worker 在监听 FD 4 上两次 accept4 都得到 FD 3。C 的连接号依次为 1、2，B 的监听与两个流的网络服务句柄分别为 12、13、16。三份 HTTP 响应依次为 354、355、348 字节。每组回放都拒绝 50 项证据扰动，包括错配客户地址、遗漏旧流关闭、复用流句柄、删除 NODELAY 和添加 PID 1 回环连接。反例仅覆盖回放判据。
+
+### 同一套接字试验的四种 Linux ABI
+
+每次用相同 ISA 的三台来宾。控制器从原始寄存器帧取系统调用号，重试距离与 Persona 的阻塞路径保持一致。回放先检查每台机器启动时报告的 ELF 机器号，再按部署选择原始 syscall 号和参数。RV64 可以在半字边界执行 ECALL，重试仍回退四字节。表中寄存器槽从零开始，调用号依次为 pread64、sendfile、write、futex、accept4。
+
+| ISA | ELF 机器号 | 调用号寄存器槽 | 回退字节 | 原始调用号 |
+| --- | ---: | ---: | ---: | --- |
+| x86_64 | 62 | 0 | 2 | 17、40、1、202、288 |
+| riscv64 | 243 | 17 | 4 | 67、71、64、98、242 |
+| aarch64 | 183 | 8 | 4 | 67、71、64、98、242 |
+| loongarch64 | 258 | 11 | 4 | 67、71、64、98、242 |
+
+子进程写出就绪字后才执行 WAIT，父进程可能在首次登记前尝试唤醒空队列。仅在此窗口允许源端的第一个键返回零次唤醒。A 记录每个空队列操作的唯一序号，B 以原号重复提交并核对返回。回放检查这些操作均在首次登记之前、从 1 连续编号、未混入其他键或已迁往 B 的队列。已登记的四次等待仍须各自只交付一次。
+
+沿用前文四种架构的控制器根目录、包缓存和隔离网卡代理。每个试次使用新目录。以下命令只在隔离仿真中传递合成数据，控制通路始终为双向 TLS。
+
+```sh
+for a in riscv64 aarch64 loongarch64 x86_64; do
+    for mode in tls rc; do
+        for op in read send; do
+            set --
+            if [ "$mode" = rc ]; then set -- --allow-isolated-rc; fi
+            if [ "$op" = send ]; then set -- "$@" --sendfile; fi
+            dir="$work/direct-$a-$mode-$op"
+            python3 -B tests/cluster/persona/service.py "$a" --glenda "$(command -v glenda)" \
+                --root "$root" --report "$dir" --dev-slice --rxe "$RXE" --timeout 260 \
+                --worker --nginx "$cache" --remote-aio --blocked --wait-owner \
+                --http-wire --direct-sockets "$@"
+            python3 -B tests/cluster/persona/keeper_evidence.py "$dir"
+            python3 -B tests/cluster/persona/aio_negative.py "$dir"
+        done
+    done
+done
+```
+
+[新增三架构的十二次回放](linux-persona-keeper-abi.json)按每种架构的 TLS 读取、TLS sendfile、隔离 RC 读取、隔离 RC sendfile 排列。每次原 master、worker、线程的 ID 为 5、6、7，客户三次响应使用的连接编号为 1、1、2，响应字节数为 354、355、348。每次首次登记前观察到一次空唤醒，回放分别拒绝 54 项改写。下表的次数按上述四种组合排列。
+
+| ISA | 等待重试 PC | 远端陷阱次数 | 等待期间本地调用次数 |
+| --- | --- | --- | --- |
+| riscv64 | `0x40052b9e` | 7、7、5、6 | 11、7、14、15 |
+| aarch64 | `0x40060cf8` | 7、7、6、7 | 7、8、15、10 |
+| loongarch64 | `0x40078458` | 7、7、5、6 | 7、9、14、16 |
+
+三架构的控制器在 `745d453` 的独立快照上同步本次 keeper 和 Persona 改动，采用单 ISA 开发镜像与原 EFI 路径。AMD64 沿用[此前四次回放](linux-persona-keeper-direct.json)，本轮重新校验原始记录，每次拒绝 52 项改写。以上结果仅覆盖同 ISA 的三机仿真，未检验随后变更的 PCI 发现和多核调度，也不提供物理网络隔离证明。
 
 ## 范围和差距
 

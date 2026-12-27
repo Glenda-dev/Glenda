@@ -12,6 +12,14 @@ type Check<T> = Result<T, &'static str>;
 mod relay;
 mod wait;
 
+// Keep the syscall numbers and restart width in sync with Linux Persona.
+// arm64, rv64 and loong64 use asm-generic. Even with RVC, ECALL is 4 bytes.
+const AMD64: bool = machine::MACHINE == 62;
+const SYS_WRITE: u64 = if AMD64 { 1 } else { 64 };
+const SYS_PREAD: u64 = if AMD64 { 17 } else { 67 };
+const SYS_FUTEX: u64 = if AMD64 { 202 } else { 98 };
+const TRAP_BYTES: u64 = if AMD64 { 2 } else { 4 };
+
 struct State {
     relay: Option<relay::Relay>,
     reverse: bool,
@@ -97,9 +105,6 @@ pub(crate) fn reserve(
         _ => relay,
     };
     let r = if aio.is_some() {
-        if machine::MACHINE != 62 {
-            return Err("keeper aio ABI");
-        }
         Remote::controller(&[0; 4096], &file, true)?
     } else if let Some(data) = worker {
         Remote::controller(if file.node == 2 { &data[4..] } else { data }, &file, false)?
@@ -298,7 +303,7 @@ extern "C" fn run(s: &mut State, op: u64, input: bool) {
     machine::activate(s.native, s.empty);
 }
 
-// Bind a blocked x86_64 continuation to the session, thread, trap
+// Bind a blocked Linux continuation to the session, thread, trap
 // sequence and all register state, including the rewound syscall PC.
 fn park_request(frame: &Packet) -> [u64; 8] {
     use sha2::{Digest, Sha256};
@@ -495,8 +500,8 @@ impl State {
                 return Err("unexpected blocked handoff");
             }
             // A retained the stopped frame. Linux restarts an interrupted
-            // wait by retrying the two-byte x86_64 syscall instruction.
-            f.pc = f.pc.checked_sub(2).ok_or("blocked PC")?;
+            // wait by retrying the syscall instruction in the original ISA.
+            f.pc = f.pc.checked_sub(TRAP_BYTES).ok_or("blocked PC")?;
             let stopped = r.packet(f);
             if park_request(&stopped) != p[..8] {
                 return Err("blocked frame changed");
@@ -554,9 +559,9 @@ impl State {
                 r.restore(p)?;
                 r.pending = false;
                 if self.park {
-                    self.notified |= f.regs[machine::NUMBER] == 1;
+                    self.notified |= f.regs[machine::NUMBER] == SYS_WRITE;
                     self.aio_wait = self.notified
-                        && f.regs[machine::NUMBER] == 202
+                        && f.regs[machine::NUMBER] == SYS_FUTEX
                         && f.regs[machine::INPUTS[1]] == 128;
                 }
                 log(format_args!(
@@ -594,7 +599,7 @@ impl State {
                 let users = CONTEXTS.lock();
                 let u = &users[current];
                 u.identity[0] == r.tid
-                    && u.frame.regs[machine::NUMBER] == 202
+                    && u.frame.regs[machine::NUMBER] == SYS_FUTEX
                     && u.frame.regs[machine::INPUTS[1]] == 128
             };
             let trap_pc = if self.park && wait {
@@ -610,8 +615,8 @@ impl State {
                 let u = &mut users[current];
                 if !matches!(res, 0 | 2)
                     || u.identity[0] != r.tid
-                    || u.frame.pc.checked_add(2) != Some(pc)
-                    || u.frame.regs[machine::NUMBER] != 202
+                    || u.frame.pc.checked_add(TRAP_BYTES) != Some(pc)
+                    || u.frame.regs[machine::NUMBER] != SYS_FUTEX
                     || u.frame.regs[machine::INPUTS[1]] != 128
                 {
                     return Err("private futex did not block");
@@ -674,9 +679,9 @@ impl State {
                     users[slot].frame = r.restore(&q)?;
                     // The controller retires A before returning the first
                     // eventfd write. Subsequent dispatch stays local.
-                    if self.park && users[slot].frame.regs[machine::NUMBER] == 1 {
+                    if self.park && users[slot].frame.regs[machine::NUMBER] == SYS_WRITE {
                         self.notified = true;
-                    } else if self.reverse && users[slot].frame.regs[machine::NUMBER] == 1 {
+                    } else if self.reverse && users[slot].frame.regs[machine::NUMBER] == SYS_WRITE {
                         self.returned = true;
                         log(format_args!(
                             "GLENDA:KEEP aio returned tid={} seq={} dispatch=write",

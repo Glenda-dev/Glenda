@@ -360,17 +360,24 @@ func (p *personaProgram) run(ctx context.Context, id uint64) error {
 	return ctx.Err()
 }
 
-func linuxExit(frame *platform.LinuxContext) bool {
-	nr, exit := 8, uint64(93)
+func linuxNumber(frame *platform.LinuxContext) uint64 {
+	nr := 8
 	switch runtime.GOARCH {
 	case "amd64":
-		nr, exit = 0, 60
+		nr = 0
 	case "riscv64":
 		nr = 17
 	case "loong64":
 		nr = 11
 	}
-	return binary.LittleEndian.Uint64(frame[64+8*nr:]) == exit
+	return binary.LittleEndian.Uint64(frame[64+8*nr:])
+}
+
+func linuxExit(frame *platform.LinuxContext) bool {
+	if runtime.GOARCH == "amd64" {
+		return linuxNumber(frame) == 60
+	}
+	return linuxNumber(frame) == 93
 }
 
 func (p *personaProgram) copyReply(ctx context.Context, a *portal.Association, f portal.Frame, pkt *platform.LinuxContext) ([]byte, error) {

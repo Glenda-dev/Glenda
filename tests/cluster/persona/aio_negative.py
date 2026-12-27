@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import re
 
-from keeper_evidence import replay, verify_serial
+from keeper_evidence import replay, verify_serial, syscalls
 
 
 def negative(folder):
@@ -16,7 +16,8 @@ def negative(folder):
     logs = [(folder / f"fresh-{i}.log").read_bytes() for i in (1, 2, 3)]
     info = report["nginx"]
     worker, thread = info["worker"], info["thread"]
-    source = 40 if record["sendfile"] else 17
+    abi = syscalls(record["arch"])
+    source = abi.sendfile if record["sendfile"] else abi.pread
     first, after = logs[1].split(b"HANDOFF B A-disconnected")
     rejected = []
 
@@ -47,13 +48,21 @@ def negative(folder):
     check("lost manifest", 0, a.replace(b"cohort validated", b"cohort rejected"))
     check("no local execution", 1, b.replace(b"LINUX local", b"Linux skipped"))
     check("worker restart", 1, b + f"3#3: start worker process {worker + 1}".encode())
-    check("missing eventfd", 1, b.replace(f"TRACE t={thread} a=1 ".encode(), b"missing ", 1))
-    check("lost accept", 1, b.replace(f"TRACE t={worker} a=288 ".encode(), b"missing ", 1))
-    check("lost retained descriptor", 1, b.replace(b"TRACE t=1 a=257 ", b"missing ", 1))
+    check(
+        "missing eventfd", 1, b.replace(f"TRACE t={thread} a={abi.write} ".encode(), b"missing ", 1)
+    )
+    check(
+        "lost accept", 1, b.replace(f"TRACE t={worker} a={abi.accept4} ".encode(), b"missing ", 1)
+    )
+    check(
+        "lost retained descriptor",
+        1,
+        b.replace(f"TRACE t=1 a={abi.openat} ".encode(), b"missing ", 1),
+    )
     check(
         "no private wait",
         1,
-        first.replace(f"TRACE t={thread} a=1013 b=0xca".encode(), b"missing")
+        first.replace(f"TRACE t={thread} a=1013 b={abi.futex:#x}".encode(), b"missing")
         + b"HANDOFF B A-disconnected"
         + after,
     )
@@ -67,12 +76,12 @@ def negative(folder):
 
     post(
         "private wake lost",
-        f"TRACE t={worker} a=202 b={info['private_futex']} c=0x81 d=0x1".encode(),
+        f"TRACE t={worker} a={abi.futex} b={info['private_futex']} c=0x81 d=0x1".encode(),
     )
     post(
         "shared duplicate wake",
-        b"TRACE t=1 a=202 b=0x3000004 c=0x1 d=0x0",
-        b"TRACE t=1 a=202 b=0x3000004 c=0x1 d=0x1",
+        f"TRACE t=1 a={abi.futex} b=0x3000004 c=0x1 d=0x0".encode(),
+        f"TRACE t=1 a={abi.futex} b=0x3000004 c=0x1 d=0x1".encode(),
     )
     post("missing original socket", b"KEEP HTTP reused 206")
     post("missing second accept response", b"KEEP HTTP fresh 206")
@@ -90,28 +99,42 @@ def negative(folder):
             1,
             b.replace(
                 b"KEEP wake shared",
-                f"GLENDA:TRACE t=1 a=3 b={info['retained_fd']:#x} c=0x0 d=0x0\nKEEP wake shared".encode(),
+                f"GLENDA:TRACE t=1 a={abi.close} b={info['retained_fd']:#x} c=0x0 d=0x0\nKEEP wake shared".encode(),
             ),
         )
         check(
-            "descriptor replaced by dup2",
+            "descriptor replaced by dup2"
+            if record["arch"] == "x86_64"
+            else "descriptor replaced by dup3",
             1,
             b
-            + f"GLENDA:TRACE t=1 a=33 b=0x7 c={info['retained_fd']:#x} d={info['retained_fd']:#x}".encode(),
+            + f"GLENDA:TRACE t=1 a={abi.replace_fd} b=0x7 c={info['retained_fd']:#x} d={info['retained_fd']:#x}".encode(),
         )
-        post("rename failed", rb"(TRACE t=1 a=264 .*? d=)0x0", rb"\g<1>0xffff")
+        post("rename failed", f"(TRACE t=1 a={abi.renameat} .*? d=)0x0".encode(), rb"\g<1>0xffff")
         post(
             "same inode",
             rb"KEEP B renamed old=([0-9]+) new=[0-9]+",
             rb"KEEP B renamed old=\1 new=\1",
         )
-        post("wrong first open", rb"(TRACE t=1 a=257 .*? c=)0x[0-9a-f]+", rb"\g<1>0x1")
+        post(
+            "wrong first open",
+            f"(TRACE t=1 a={abi.openat} .*? c=)0x[0-9a-f]+".encode(),
+            rb"\g<1>0x1",
+        )
         post("no private fault", b"KEEP B copied tid=2")
         post("old OFD not flushed", b"KEEP B synced old=")
     if record.get("wait_owner"):
         post("source still linked", b"A-link=none", b"A-link=present")
         post("cold file digest", rb"sha256=[0-9a-f]{64}", b"sha256=0")
-        post("early close cold FD", b"COLD B trap", b"TRACE t=1 a=3 b=0x5 c=0x0 d=0x0\nCOLD B trap")
+        post(
+            "early close cold FD",
+            b"COLD B trap",
+            f"TRACE t=1 a={abi.close} b=0x5 c=0x0 d=0x0\nCOLD B trap".encode(),
+        )
+        check("late empty wake", 0, a + b"GLENDA:WAIT empty owner=1 key=0 op=1 count=0\n")
+        if b"WAIT empty" in a:
+            check("unconfirmed early wake", 0, a.replace(b"WAIT empty", b"missing", 1))
+            check("invented early wake winner", 0, a.replace(b"op=1 count=0", b"op=1 count=1", 1))
         check("missing source admission", 0, a.replace(b"WAIT admitted key=3", b"missing"))
         check("missing source fence", 0, a.replace(b"old-expiry=denied", b"old-expiry=accepted", 1))
         check(
@@ -125,8 +148,10 @@ def negative(folder):
         post("duplicate delivery", rb"(GLENDA:WAIT delivered .*?\r?\n)", rb"\1\1")
     if "http_wire" in record:
         check("missing peek", 1, b.replace(b"WIRE peek tcp=", b"missing"))
-        check("missing dup", 1, b.replace(b"TRACE t=1 a=32 ", b"lost dup "))
-        post("alias offset", f"TRACE t=1 a=8 b={info['alias_fd']:#x} c=0x0 d=0x18".encode())
+        check("missing dup", 1, b.replace(f"TRACE t=1 a={abi.dup} ".encode(), b"lost dup "))
+        post(
+            "alias offset", f"TRACE t=1 a={abi.seek} b={info['alias_fd']:#x} c=0x0 d=0x18".encode()
+        )
         post("no half-close", b"eof=1", b"eof=0")
         post("wrong old Op", rb"(WIRE check epoch=\d+ op=)\d+", rb"\g<1>1")
         post("missing old wait", b"WIRE wait op=")
@@ -140,14 +165,23 @@ def negative(folder):
         else:
             raise AssertionError("duplicate client nonce accepted")
     if record.get("direct_sockets"):
-        check("PID1 loopback", 1, b + b"GLENDA:TRACE t=1 a=42 b=0x3 c=0x1 d=0x0\n")
+        check(
+            "wrong guest ISA",
+            2,
+            c.replace(f"NATIVE machine={abi.machine} ".encode(), b"NATIVE machine=0 ", 1),
+        )
+        check(
+            "PID1 loopback", 1, b + f"GLENDA:TRACE t=1 a={abi.connect} b=0x3 c=0x1 d=0x0\n".encode()
+        )
         check("wrong client peer", 1, b.replace(b"PROXY offer tcp=", b"PROXY offer missing=", 1))
         check(
-            "wrong listener", 1, b.replace(f"TRACE t={info['master']} a=49 ".encode(), b"missing ")
+            "wrong listener",
+            1,
+            b.replace(f"TRACE t={info['master']} a={abi.bind} ".encode(), b"missing "),
         )
         post(
             "old stream not closed",
-            f"TRACE t={worker} a=3 b={info['sockets'][0]:#x} c=0x0 d=0x0".encode(),
+            f"TRACE t={worker} a={abi.close} b={info['sockets'][0]:#x} c=0x0 d=0x0".encode(),
         )
         post("lost NODELAY", b"nodelay=1", b"nodelay=0")
         post(

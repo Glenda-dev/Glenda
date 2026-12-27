@@ -46,7 +46,7 @@ type keeperProgram struct {
 }
 
 func configureKeeper(cfg *node.Config, spec deployment, x *remote.Exercise, s *stream.Exercise) (*keeperProgram, error) {
-	if spec.Transfer != 1 || spec.Web != 0 && (spec.Web > 5 || spec.Workload != "linux-keeper-worker" || runtime.GOARCH != "amd64") || !spec.Fresh {
+	if spec.Transfer != 1 || spec.Web != 0 && (spec.Web > 5 || spec.Workload != "linux-keeper-worker") || !spec.Fresh {
 		return nil, control.ErrDenied
 	}
 	s.ProviderOnly()
@@ -262,10 +262,14 @@ func cachePage(op, gen uint64, data []byte) error {
 	return nil
 }
 
-// The x86_64 aio thread's first write notifies the worker via eventfd.
+// The Linux aio thread's first write notifies the worker via eventfd.
 // Manifest chunks (sequence zero) do not transfer CPU ownership.
 func (p *personaProgram) keeperReturn(packet *platform.LinuxContext) bool {
-	return !p.blocked && binary.LittleEndian.Uint64(packet[:]) != 0 && (!p.web || binary.LittleEndian.Uint64(packet[64:]) == 1)
+	write := uint64(64)
+	if runtime.GOARCH == "amd64" {
+		write = 1
+	}
+	return !p.blocked && binary.LittleEndian.Uint64(packet[:]) != 0 && (!p.web || linuxNumber(packet) == write)
 }
 
 // While A owns the aio continuation B can run a different Linux slot.

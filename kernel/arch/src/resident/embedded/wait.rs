@@ -1,4 +1,4 @@
-//! The signed x86_64 wait trial delegates exactly four words on one
+//! The signed Linux wait trial delegates exactly four words on one
 //! anonymous shared page. Linux slots are held here, never enqueued twice.
 use super::*;
 const FIRST: u64 = 0x3000008;
@@ -42,7 +42,7 @@ impl Words {
     ) -> Check<bool> {
         let arg = |i: usize| f.regs[machine::INPUTS[i]];
         let address = arg(0);
-        if f.regs[machine::NUMBER] != 202 || !(FIRST..FIRST + 16).contains(&address) {
+        if f.regs[machine::NUMBER] != SYS_FUTEX || !(FIRST..FIRST + 16).contains(&address) {
             return Ok(false);
         }
         let op = arg(1);
@@ -106,7 +106,7 @@ impl Words {
             }
             let mut users = CONTEXTS.lock();
             let u = &mut users[slot];
-            if u.identity[0] != req[2] || u.frame.regs[machine::NUMBER] != 202 {
+            if u.identity[0] != req[2] || u.frame.regs[machine::NUMBER] != SYS_FUTEX {
                 return Err("wait slot");
             }
             if req[1] == 0 && p[8] == 0 {
@@ -138,7 +138,7 @@ impl Words {
         let held = x.take().ok_or("wait gone")?;
         let mut users = CONTEXTS.lock();
         let u = &mut users[held.slot];
-        if u.identity[0] != held.tid || u.frame.regs[machine::NUMBER] != 202 {
+        if u.identity[0] != held.tid || u.frame.regs[machine::NUMBER] != SYS_FUTEX {
             return Err("wait wrong slot");
         }
         u.frame.regs[machine::OUTPUTS[0]] = p[3];
