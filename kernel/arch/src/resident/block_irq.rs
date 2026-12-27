@@ -39,6 +39,10 @@ pub(crate) trait Route: Sized {
 
 static PLANS: [Once<Plan>; MAX_CPUS] = [const { Once::new() }; MAX_CPUS];
 static ASYNC: AtomicBool = AtomicBool::new(false);
+static REFILL: AtomicBool = AtomicBool::new(false);
+pub(crate) fn refill() -> bool {
+    REFILL.load(Relaxed)
+}
 static COMMIT: AtomicU64 = AtomicU64::new(0);
 pub(crate) fn commit_enabled() -> bool {
     COMMIT.load(Acquire) != 0
@@ -103,6 +107,16 @@ pub(crate) fn prepare(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Cleanu
             return Err("requires async journal commit");
         }
         COMMIT.store(mask, Release);
+    }
+    let mut refill = options()
+        .text
+        .split_ascii_whitespace()
+        .filter_map(|v| v.strip_prefix("glenda.blk.refill="));
+    if let Some(value) = refill.next() {
+        if !may_write(2) || value != "1" || refill.next().is_some() {
+            return Err("requires all journal writes for async refill");
+        }
+        REFILL.store(true, Release);
     }
     super::io_trace::configure(commit_enabled())?;
     let Some(mode) = mode else {

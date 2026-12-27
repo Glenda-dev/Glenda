@@ -88,6 +88,10 @@ impl Policy {
     }
 
     fn issue(&mut self, to: usize, slot: usize, d: &Domain, p: Option<&Record>) -> Check {
+        // Recheck every grant path, including bare peer offers and retries.
+        if block_irq::refill() && barrier::reserved(slot) {
+            return Err("execution grant for suspended storage caller");
+        }
         let ctx = {
             #[cfg(debug_assertions)]
             let _scope = audit::context(self.last)?;
@@ -398,7 +402,13 @@ impl Policy {
                 {
                     page[493] = u64::from(block_irq::asynchronous() && !remote);
                     if page[493] != 0 {
-                        page[398] = 0;
+                        if !block_irq::refill() {
+                            page[398] = 0;
+                        } else if selections > 1 {
+                            // This is a fresh selection, never a continuation
+                            // poll. Only the primary turn can advance storage.
+                            page[493] = 2;
+                        }
                     }
                 }
                 if d.negative && d.local {

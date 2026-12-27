@@ -257,6 +257,9 @@ selectTask:
 			mask &^= uint64(1) << (tasks[i].parent - 1)
 		}
 	}
+	if p[493] == 2 {
+		mask = p.refillCandidates(mask)
+	}
 	var hint uint64
 	if mask&waiting != 0 {
 		if exact && mask == waiting {
@@ -301,6 +304,9 @@ selectTask:
 	}
 	t := &tasks[next]
 	if t.flushTicket != 0 {
+		if p[493] != 1 {
+			return ^uint64(4)
+		}
 		var nonblocking uint64
 		if candidates&^(uint64(1)<<(next-1)) != 0 {
 			nonblocking = 1

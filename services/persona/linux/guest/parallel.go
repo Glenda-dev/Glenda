@@ -2,6 +2,8 @@
 
 package guest
 
+import "math/bits"
+
 // A round only tracks runnable, unleased slots that have not yet been
 // served. A dependency chain can transfer a wake immediately, but cannot
 // repeatedly jump in front of the same still-eligible thread. The bitmap
@@ -86,7 +88,7 @@ func (p *page) offerPeers(ready uint64) {
 		// Every offer has previously run on its own and completed all
 		// first-entry work. Do not bypass signal delivery, priority
 		// selection, TLS initialization, rseq fixup or a blocked syscall.
-		if ready&bit == 0 || !t.active || !t.affinity.empty() || !t.peerReady || t.rseq.addr != 0 ||
+		if ready&bit == 0 || !t.active || !t.affinity.empty() || t.flushTicket != 0 || !t.peerReady || t.rseq.addr != 0 ||
 			t.exiting || t.blocked || t.parent != 0 || t.setTid != 0 || t.waitnr != 0 || t.alarm != 0 {
 			continue
 		}
@@ -101,7 +103,7 @@ func (p *page) offerPeers(ready uint64) {
 // effect must run. A descriptor cannot authorize an operation on another address space.
 func (p *page) authorizeLocal(i uint64) {
 	t := &tasks[i]
-	if traceAll || !t.active || !t.started || t.filter != 0 || t.exiting ||
+	if traceAll || t.flushTicket != 0 || !t.active || !t.started || t.filter != 0 || t.exiting ||
 		t.rseq.addr != 0 || t.blocked || t.alarm != 0 || t.waitnr != 0 {
 		return
 	}
@@ -112,7 +114,7 @@ func (p *page) authorizeLocal(i uint64) {
 	p[460], p[461], p[462] = 173, 113, 168
 	p[463], p[464] = p[457], p[457]+1
 	p[465] = 1<<1 | 1<<4 | 1<<6 | 1<<7 // clocks using the monotonic counter
-	p[495] = 1<<0 | 1<<5 // CLOCK_REALTIME and CLOCK_REALTIME_COARSE, same UTC source as clock()
+	p[495] = 1<<0 | 1<<5               // CLOCK_REALTIME and CLOCK_REALTIME_COARSE, same UTC source as clock()
 	switch p[1] {
 	case 62:
 		p[456], p[458], p[459] = xAX-32, 186, 39
@@ -181,6 +183,22 @@ func (p *page) getCPU(cpu, node uint64) int64 {
 	return 0
 }
 
+// Word 493 is 1 on a primary async turn and 2 on its supplemental
+// selections. Only the former may collect a suspended syscall, including
+// one whose result is already parked in its private receipt slot.
+func (p *page) refillCandidates(mask uint64) uint64 {
+	if p[493] == 0 {
+		return mask
+	}
+	for left := mask; left != 0; left &= left - 1 {
+		slot := bits.TrailingZeros64(left) + 1
+		if tasks[slot].flushTicket != 0 {
+			mask &^= uint64(1) << (slot - 1)
+		}
+	}
+	return mask
+}
+
 // Offers skip all first-entry and wait work. A distinct hint may ask
 // the kernel to run the regular selector again for those candidates.
 // Nothing here issues a grant, chooses a destination or consumes a wait.
@@ -189,7 +207,7 @@ func (p *page) suggestRefill(candidates, selected uint64) {
 		return
 	}
 	used := p[322] | uint64(1)<<(selected-1)
-	if candidates&^(used|p[321]) != 0 {
+	if p.refillCandidates(candidates&^(used|p[321])) != 0 {
 		p[398] = 2
 	}
 }

@@ -171,3 +171,47 @@ func TestRefillHint(t *testing.T) {
 		t.Fatal("lost regular candidate")
 	}
 }
+
+func TestAsyncRefill(t *testing.T) {
+	saved := tasks
+	defer func() { tasks = saved }()
+	tasks = [65]task{}
+	var p page
+	p[21], p[320], p[321], p[398] = 1, 4, 2, 1
+	for i := 1; i <= 64; i++ {
+		tasks[i] = task{active: true, started: true, peerReady: true, flushTicket: uint64(i)}
+	}
+	// Pending and parked receipts have identical ownership. Neither may
+	// receive a bare offer, immediate syscall authorization or extra turn.
+	p[493] = 1
+	p.offerPeers(^uint64(0))
+	p.authorizeLocal(64)
+	p.suggestRefill(^uint64(0), 1)
+	if p[322] != 0 || p[325] != 0 || p[398] != 1 {
+		t.Fatal("suspended peer offered")
+	}
+	for i := uint64(3); i <= 64; i++ {
+		bit := uint64(1) << (i - 1)
+		tasks[i].flushTicket = 0
+		tasks[i].affinity[0] = 8
+		p[398], p[493] = 1, 1
+		p.suggestRefill(^uint64(0), 1)
+		if p[398] != 2 {
+			t.Fatal("lost independent selection", i)
+		}
+		p[493] = 2
+		p.offerPeers(^uint64(0))
+		if p.refillCandidates(^uint64(0)) != bit || p[322] != 0 {
+			t.Fatal("wrong supplemental mask", i)
+		}
+		p[392] = 4
+		if p.chooseCPU(&tasks[i].affinity) != 0 {
+			t.Fatal("ignored affinity", i)
+		}
+		p[392] = 8
+		if p.chooseCPU(&tasks[i].affinity) != 4 {
+			t.Fatal("lost eligible lane", i)
+		}
+		tasks[i].flushTicket = i
+	}
+}

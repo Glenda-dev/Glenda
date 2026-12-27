@@ -387,11 +387,17 @@ fn collect(host: &Host, slot: usize, cancel: bool) -> Reply {
     r
 }
 
+// POLICY is held across selection and grant publication. A parked result
+// still owns the trap frame until the persona accepts the terminal status.
+pub(super) fn reserved(slot: usize) -> bool {
+    COMPLETED.lock()[slot].is_some()
+        || PENDING.lock().as_ref().is_some_and(|p| p.slot == slot as u64)
+}
+
 pub(super) fn cancel(host: &Host, slot: u64) -> Reply {
     if runtime::asynchronous()
         && (1..SLOTS as u64).contains(&slot)
-        && (COMPLETED.lock()[slot as usize].is_some()
-            || PENDING.lock().as_ref().is_some_and(|p| p.slot == slot))
+        && reserved(slot as usize)
     {
         retire(host, slot as usize);
     }

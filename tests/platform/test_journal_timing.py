@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import runtime_platform
 
-from plic_journal import intersection, timing
+from plic_journal import intersection, root_devices, timing
 
 
 class Timing(unittest.TestCase):
@@ -40,6 +40,16 @@ class Timing(unittest.TestCase):
         rows["IO_USER"][-1] = (55, 3, 4, 120, 310)
         with self.assertRaises(RuntimeError):
             timing(lambda k, _: rows[k], transfers, 49, 56, True)
+
+    def test_write_rate(self):
+        for arch in runtime_platform.LABEL:
+            raw = root_devices(arch, Path("disk"), None)
+            limited = root_devices(arch, Path("disk"), 30)
+            changed, = [(a, b) for a, b in zip(raw, limited, strict=True) if a != b]
+            self.assertIn(",id=root,", changed[0])
+            self.assertEqual(changed[1], changed[0] + ",iops_wr=30")
+            with self.assertRaises(RuntimeError):
+                root_devices(arch, Path("disk"), 0)
 
     def test_timing(self):
         rows = dict(IO_TIMING=[(50, 1000000, 2, 2)], ROOT_READ=[(10, 1000000)],

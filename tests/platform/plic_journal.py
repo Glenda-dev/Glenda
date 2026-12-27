@@ -38,6 +38,8 @@ def launch(args, out):
         data["trace"] = True
     if args.load:
         data["load_rounds"] = 1 << 25
+    if args.refill:
+        data["refill"] = True
     if args.write_iops is not None:
         data["normal_write_iops"] = args.write_iops
     for kind in CASES:
@@ -62,7 +64,7 @@ def launch(args, out):
             check(sp.check_output(["debugfs", "-R", "cat /ioprobe", layer]) == app.read_bytes(),
                   "probe installation")
             dev = root_devices(args.arch, layer, args.write_iops if trace else None)
-            cmd = command(args.arch, args.image, Path(td), dev, commit=args.commit, trace=trace)
+            cmd = command(args.arch, args.image, Path(td), dev, commit=args.commit, trace=trace, refill=args.refill)
             with (here / "console.log").open("xb") as f:
                 sp.run(cmd, stdin=sp.DEVNULL, stdout=f, stderr=sp.STDOUT,
                        timeout=150, check=True)
@@ -131,7 +133,7 @@ def timing(records, transfers, retired, reaped, load=False):
                 total_ns=sum(r["ticks"] for r in rows) * 10**9 // hz)
 
 
-def verify(lines, kind, arch, enabled=False, trace=False, load=False):
+def verify(lines, kind, arch, enabled=False, trace=False, load=False, refill=False):
     def records(prefix, pattern):
         result = []
         for i, line in enumerate(lines):
@@ -220,6 +222,12 @@ def verify(lines, kind, arch, enabled=False, trace=False, load=False):
     row = dict(case=kind, tickets=n, barriers=6, phases=len(phases), peers=sum(x[4] for x in ends),
                 overlap=sum(x[5] for x in ends), vectors=totals[3], zeroed=totals[5])
 
+    if refill:
+        permit, = records("CPU_REFILL", r"limit=(\d+) attempts=(\d+) accepted=(\d+) peak=(\d+)")
+        _, limit, attempts, accepted, peak = permit
+        check(limit > 1 and accepted <= attempts and peak <= limit and
+              (not load or accepted > 0 and peak > 1), "missing supplemental permits")
+        row["refill"] = dict(limit=limit, attempts=attempts, accepted=accepted, peak=peak)
     if trace:
         row["timing"] = timing(records, transfers, totals[0], lines.index("GLENDA:ENVIRONMENT_REAPED"), load)
     else:
@@ -240,6 +248,8 @@ def replay(out):
     if "normal_write_iops" in meta:
         rate = meta["normal_write_iops"]
         check(load and type(rate) is int and 0 < rate < 1 << 63, "invalid recorded write rate")
+    refill = meta.get("refill", False)
+    check(type(refill) is bool and (not refill or enabled == "all"), "invalid supplemental selection")
     results = []
     for kind in CASES:
         here = out / kind
@@ -247,7 +257,7 @@ def replay(out):
         check(digest(here / "probe") == meta[kind] and b"Pass 5:" in fsck.read_bytes()
               and (here / "readback").read_bytes() == PAYLOAD, "offline verification")
         text = log.read_text(errors="replace")
-        row = verify(text.splitlines(), kind, meta["arch"], enabled, trace and kind == "NORMAL", load and kind == "NORMAL")
+        row = verify(text.splitlines(), kind, meta["arch"], enabled, trace and kind == "NORMAL", load and kind == "NORMAL", refill)
         bad = [("phase=1", "phase=0"), ("live=0", "live=1"), ("IO_RESUME", "DUPLICATE"),
                ("IO_PENDING", "MISSING"), ("barriers=6", "barriers=7"), ("TEST_JOURNAL_PEER", "EARLY")]
         if load and kind == "NORMAL":
@@ -264,9 +274,11 @@ def replay(out):
         if trace and kind == "NORMAL":
             bad.extend([("IO_WINDOW", "MISSING_WINDOW"), ("IO_USER", "MISSING_USER"),
                         ("IO_TIMING hz=", "IO_TIMING hz=9")])
+        if refill:
+            bad.append(("CPU_REFILL", "MISSING_REFILL"))
         for before, after in bad:
             try:
-                verify(text.replace(before, after).splitlines(), kind, meta["arch"], enabled, trace and kind == "NORMAL", load and kind == "NORMAL")
+                verify(text.replace(before, after).splitlines(), kind, meta["arch"], enabled, trace and kind == "NORMAL", load and kind == "NORMAL", refill)
             except (RuntimeError, ValueError, IndexError):
                 continue
             raise RuntimeError("accepted " + after)
@@ -277,6 +289,7 @@ def replay(out):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--arch", choices=tuple(LABEL), default=ARCH)
+    p.add_argument("--refill", action="store_true", help="allow supplemental user grants during --commit all")
     p.add_argument("--write-iops", type=int, help="limit NORMAL root writes per second for a separate --load run")
     p.add_argument("--load", action="store_true", help="measure a third thread doing fixed user work")
     p.add_argument("--trace", action="store_true", help="measure guest-time overlap for NORMAL")
@@ -292,6 +305,8 @@ def main():
     args = p.parse_args()
     if args.replay:
         actual = replay(args.replay)
+        if args.refill:
+            check(json.loads(actual)["inputs"].get("refill") is True, "missing supplemental selection")
         if args.write_iops is not None:
             check(json.loads(actual)["inputs"].get("normal_write_iops") == args.write_iops, "wrong write rate")
         if args.load:
@@ -305,6 +320,8 @@ def main():
         check(actual == (args.replay / "summary.json").read_text(), "changed evidence")
         print(actual, end="")
     elif args.image:
+        if args.refill and args.commit != "all":
+            p.error("--refill requires --commit all")
         if args.write_iops is not None and (not args.load or not 0 < args.write_iops < 1 << 63):
             p.error("--write-iops requires --load and a positive write rate")
         if args.load and not args.trace:
