@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RV64 TCG storage lending, concurrent policy helpers and CPU retirement."""
+"""RV64 and ARM64 TCG storage lending, concurrent policy helpers and CPU retirement."""
 
 import argparse
 from collections import Counter
@@ -35,12 +35,12 @@ ASYNC_CASES = (
 
 
 def launch(args, out):
-    meta = dict(image=digest(args.image), disk=digest(args.root), size=args.root.stat().st_size)
+    meta = dict(arch=args.arch, image=digest(args.image), disk=digest(args.root), size=args.root.stat().st_size)
     if args.async_flush:
         meta["async_flush"] = True
     for source in ("plic_runtime", "plic_worker"):
         app = out / source
-        build(args.sysroot, app, ARCH, Path(__file__).with_name(source + ".c"))
+        build(args.sysroot, app, args.arch, Path(__file__).with_name(source + ".c"))
         meta[source] = digest(app)
     (out / "inputs.json").write_text(json.dumps(meta, indent=2)+"\n")
     for name, count, mode, concurrent, omit in (ASYNC_CASES if args.async_flush else CASES):
@@ -59,8 +59,8 @@ def launch(args, out):
             if omit is not None:
                 options += f" glenda.cpu.offline={omit}"
             with (out / (name + ".log")).open("xb") as f:
-                cmd = firmware(ARCH, args.image.resolve(), Path(td), count)
-                cmd += devices(ARCH, layer) + kernel_args(options, verbose=True)
+                cmd = firmware(args.arch, args.image.resolve(), Path(td), count)
+                cmd += devices(args.arch, layer) + kernel_args(options, verbose=True)
                 sp.run(cmd + ["-accel", "tcg"], stdin=sp.DEVNULL, stdout=f,
                        stderr=sp.STDOUT, timeout=150, check=True)
             if not concurrent:
@@ -72,7 +72,7 @@ def launch(args, out):
     check(digest(args.root) == meta["disk"] and digest(args.image) == meta["image"], "changed source")
 
 
-def verify(out, size, name, count, mode, concurrent, omit):
+def verify(out, size, name, count, mode, concurrent, omit, *, arch=ARCH):
     log = out / (name + ".log")
     fsck = out / (name + ".fsck")
     lines = log.read_text(errors="replace").splitlines()
@@ -97,7 +97,8 @@ def verify(out, size, name, count, mode, concurrent, omit):
     events = records("GLENDA:IO_RECEIPT ", r"ticket=(\d+) cpu=(\d+) op=(\d+) offset=(\d+) bytes=(\d+) vectors=(\d+) waits=(\d+)")
     totals, = records("GLENDA:IO_RETIRED ", r"tickets=(\d+) reads=(\d+) writes=(\d+) flushes=(\d+) vectors=(\d+) waits=(\d+) failed=0 zeroed=(\d+)")
     drain = records("GLENDA:IO_DRAIN ", r"reservations=(\d+) withdrawn=(\d+) completed=(\d+) local=(\d+) live=0")
-    cpus = records("GLENDA:IO_CPU ", r"cpu=(\d+) hart=(\d+) serviced=(\d+)")
+    ident = "mpidr" if arch == "aarch64" else "hart"
+    cpus = records("GLENDA:IO_CPU ", rf"cpu=(\d+) {ident}=(\d+) serviced=(\d+)")
     end, n, reads, writes, flushes, vectors, waits, pages = totals
     check(len(owner) == len(events) == n == reads+writes+flushes and pages > 0 and pages % 4096 == 0
           and sum(r[6] for r in events) == vectors and sum(r[7] for r in events) == waits,
@@ -143,7 +144,7 @@ def verify(out, size, name, count, mode, concurrent, omit):
         check((count == 1 or sum(helped.values()) > 0) and {r[1] for r in counters} == on and
               all(helped[cpu] <= total for _, cpu, total in counters), "no remote policy help")
     else:
-        row["data"] = parse(out, name, count, mode, size)["data"]
+        row["data"] = parse(out, name, count, mode, size, arch, preload_cpu=0)["data"]
     pending = records("GLENDA:IO_PENDING ", r"id=(\d+) slot=(\d+) tid=(\d+) generation=(\d+)")
     resume = records("GLENDA:IO_RESUME ", r"id=(\d+) slot=(\d+) tid=(\d+) turns=(\d+) leases=(\d+) peers=(\d+) overlap=(\d+) cancel=0 status=0")
     if name == "clean":
@@ -166,17 +167,20 @@ def replay(out):
     for app in ("plic_runtime", "plic_worker"):
         check(digest(out / app) == meta[app], "probe changed")
     cases = ASYNC_CASES if meta.get("async_flush") else CASES
-    rows = [verify(out, meta["size"], *case) for case in cases]
+    arch = meta.get("arch", ARCH)
+    check(arch in (ARCH, "aarch64"), "unexpected ISA")
+    rows = [verify(out, meta["size"], *case, arch=arch) for case in cases]
     check(sum(row["distinct"] for row in rows), "no three-way service transfer")
     return json.dumps(dict(inputs=meta, results=rows), indent=2)+"\n"
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--arch", choices=(ARCH, "aarch64"), default=ARCH)
     p.add_argument("--image", type=Path)
     p.add_argument("--async-flush", action="store_true")
-    p.add_argument("--root", type=Path, default=BASE / ARCH / "base.ext4")
-    p.add_argument("--sysroot", type=Path, default=BASE / ARCH / "probe-sysroot")
+    p.add_argument("--root", type=Path)
+    p.add_argument("--sysroot", type=Path)
     p.add_argument("--min-free", type=int, default=0, help="minimum available host RAM in MiB")
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--report", type=Path)
@@ -187,6 +191,8 @@ def main():
         check(actual == (args.replay / "summary.json").read_text(), "changed evidence")
         print(actual, end="")
     elif args.image:
+        args.root = args.root or BASE / args.arch / "base.ext4"
+        args.sysroot = args.sysroot or BASE / args.arch / "probe-sysroot"
         args.report.mkdir(parents=True)
         launch(args, args.report)
         (args.report / "summary.json").write_text(replay(args.report))

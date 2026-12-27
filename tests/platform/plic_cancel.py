@@ -19,8 +19,8 @@ from plic_runtime import (  # noqa: E402
 
 def launch(args, out):
     app = out / "probe"
-    build(args.sysroot, app, ARCH, Path(__file__).with_suffix(".c"))
-    data = dict(image=digest(args.image), disk=digest(args.root), probe=digest(app))
+    build(args.sysroot, app, args.arch, Path(__file__).with_suffix(".c"))
+    data = dict(arch=args.arch, image=digest(args.image), disk=digest(args.root), probe=digest(app))
     (out / "inputs.json").write_text(json.dumps(data, indent=2) + "\n")
     while args.min_free and int(Path("/proc/meminfo").read_text().split(
             "MemAvailable:")[1].split()[0]) < args.min_free * 1024:
@@ -31,7 +31,7 @@ def launch(args, out):
         sp.run(["debugfs", "-w", "-R", f"write {app.resolve()} /ioprobe", root], check=True)
         check(sp.check_output(["debugfs", "-R", "cat /ioprobe", root]) == app.read_bytes(),
               "probe installation")
-        cmd = firmware(ARCH, args.image.resolve(), Path(td), 4) + devices(ARCH, root)
+        cmd = firmware(args.arch, args.image.resolve(), Path(td), 4) + devices(args.arch, root)
         cmd += kernel_args("init=/ioprobe glenda.log=audit glenda.blk.batch=8 glenda.blk.irq=1 "
                            "glenda.blk.runtime=async glenda.smp.batch=1 glenda.smp.depth=1",
                            verbose=True)
@@ -80,6 +80,12 @@ def replay(out):
     log, fs = out / "console.log", out / "check.log"
     check(digest(out / "probe") == inputs["probe"] and b"Pass 5:" in fs.read_bytes(), "probe or fsck")
     text = log.read_text(errors="replace")
+    arch = inputs.get("arch", ARCH)
+    check(arch in (ARCH, "aarch64"), "wrong test architecture")
+    label = "mpidr" if arch == "aarch64" else "hart"
+    cpus = re.findall(rf"^GLENDA:IO_CPU cpu=(\d+) {label}=(\d+) serviced=\d+$", text, re.M)
+    check([int(c) for c, _ in cpus] == list(range(4)) and
+          sorted(int(hw) for _, hw in cpus) == list(range(4)), "CPU identity")
     row = verify(text.splitlines())
     bad = [("cancel=1", "cancel=0"), ("ticket=2 cpu=", "ticket=1 cpu="),
            ("IO_RESUME id=1", "IO_RESUME id=2"), ("completed=1 local=0 live=0", "completed=1 local=0 live=1"),
@@ -96,9 +102,10 @@ def replay(out):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--arch", choices=(ARCH, "aarch64"), default=ARCH)
     p.add_argument("--image", type=Path)
-    p.add_argument("--root", type=Path, default=BASE / ARCH / "base.ext4")
-    p.add_argument("--sysroot", type=Path, default=BASE / ARCH / "probe-sysroot")
+    p.add_argument("--root", type=Path)
+    p.add_argument("--sysroot", type=Path)
     p.add_argument("--min-free", type=int, default=0, help="minimum available host RAM in MiB")
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--report", type=Path)
@@ -109,6 +116,8 @@ def main():
         check(actual == (args.replay / "summary.json").read_text(), "changed evidence")
         print(actual, end="")
     elif args.image:
+        args.root = args.root or BASE / args.arch / "base.ext4"
+        args.sysroot = args.sysroot or BASE / args.arch / "probe-sysroot"
         args.report.mkdir(parents=True)
         launch(args, args.report)
         (args.report / "summary.json").write_text(replay(args.report))

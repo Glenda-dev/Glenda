@@ -2,7 +2,7 @@
 //! revocable before the claimant owns the operation, never after ticket
 //! issuance. No worker touches the sender's ENV stack or mutable receipt.
 use super::*;
-use machine::plic::owner::runtime;
+use crate::resident::block_irq as runtime;
 
 const OFFER: u64 = 1;
 const OWNED: u64 = 2;
@@ -117,7 +117,7 @@ fn issue(cpu: usize, args: [u64; 3], detach: bool) -> i64 {
         }
         if phase == token | RETURNING {
             // The sender may already have interrupted us. Join its single
-            // SBI call before allowing the endpoint to be sealed.
+            // IPI send before allowing the endpoint to be sealed.
             core::hint::spin_loop();
         } else {
             let until = if phase == token | OFFER { admit } else { end };

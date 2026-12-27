@@ -64,7 +64,7 @@ impl Policy {
     }
 
     fn serve(&mut self, host: &Host, cpu: usize, d: &Domain) -> Check {
-        #[cfg(target_arch = "riscv64")]
+        #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
         barrier::lease();
         let stats = &LANES[cpu].stats;
         let start = machine::ticks();
@@ -228,7 +228,7 @@ impl Channels {
                     return Err("unbalanced CPU queue at shutdown");
                 }
             }
-            #[cfg(target_arch = "riscv64")]
+            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
             io::retired()?;
             drop(p);
             DRAINED.store(true, Release);
@@ -257,7 +257,7 @@ impl Channels {
             if CLOSING.load(SeqCst) {
                 return Ok(None);
             }
-            #[cfg(target_arch = "riscv64")]
+            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
             if io::serve(cpu, d)? { continue; }
             if lane.pending.load(Acquire) != 0 {
                 // The other permit already owns a receipt slot. At
@@ -300,7 +300,7 @@ impl Channels {
             lane.signalled.store(false, SeqCst);
             lane.sleeping.store(true, SeqCst);
             fence(SeqCst);
-            #[cfg(target_arch = "riscv64")]
+            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
             if io::offered(cpu) {
                 lane.sleeping.store(false, SeqCst);
                 continue;

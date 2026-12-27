@@ -4,7 +4,7 @@
 //! receives just the device generation and a non-reentrant BLK stack.
 use super::*;
 use core::sync::atomic::Ordering::{AcqRel, Acquire, Release};
-use machine::plic::owner::runtime;
+use crate::resident::block_irq as runtime;
 
 pub(super) const CLEAN: u64 = 0x31464c47;
 static DEVICE_GENERATION: AtomicU64 = AtomicU64::new(0);

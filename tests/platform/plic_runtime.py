@@ -98,7 +98,7 @@ def launch(args, out):
     check(digest(disk) == meta["disk"] and digest(image) == meta["image"], "changed source")
 
 
-def parse(out, name, count, mode, size, arch=ARCH):
+def parse(out, name, count, mode, size, arch=ARCH, *, preload_cpu=None):
     arm = arch == "aarch64"
     log = out / (name + ".log")
     lines = log.read_text(errors="replace").splitlines()
@@ -137,7 +137,7 @@ def parse(out, name, count, mode, size, arch=ARCH):
         reads = records("GLENDA:ROOT_READ ", r"bytes=(\d+) ticks=(\d+) hz=(\d+) chains=(\d+) kicks=(\d+) batch=(\d+)")
         check(len(reads) == 1 and reads[0][1] == size == reads[0][4] * (4 << 20)
               and reads[0][4] == reads[0][5] * 8 and reads[0][6] == 8, "incomplete preload")
-        preload = ARM_PRELOAD.get(name)
+        preload = ARM_PRELOAD.get(name) if preload_cpu is None else preload_cpu
         check(len(roots) == len(contexts) == int(preload is not None), "preload mode")
         if preload is not None:
             check(lanes and lanes[0][1:4] == (preload, preload, 48)

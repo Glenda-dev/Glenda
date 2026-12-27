@@ -14,9 +14,6 @@ use core::{
 use glenda_core::boot::{BOOTSTRAP, BootInfo, IMAGE, MMIO};
 use spin::Once;
 
-#[path = "runtime.rs"]
-pub(crate) mod runtime;
-
 const IDLE: usize = 0;
 const READY: usize = 1;
 const RUNNING: usize = 2;
@@ -27,7 +24,7 @@ static WIDTH: AtomicUsize = AtomicUsize::new(0);
 static PLAN: Once<Result<Plan>> = Once::new();
 static OUTCOME: Once<Result<()>> = Once::new();
 
-struct Plan {
+pub(crate) struct Plan {
     index: usize,
     hart: u64,
     origin: u64,
@@ -305,4 +302,44 @@ pub(crate) fn serve(index: usize, boot: &BootInfo<'_>, root: u64) {
         fail("root IRQ IPI");
     }
     STATE.store(DONE, Release);
+}
+
+impl crate::resident::block_irq::Route for Plan {
+    const ID_NAME: &'static str = "hart";
+
+    fn available(_: &BootInfo<'_>, cpu: glenda_core::boot::Cpu) -> bool {
+        crate::hardware::inventory()
+            .controller(cpu.index as usize, cpu.hwid)
+            .is_some()
+    }
+    fn bind(boot: &BootInfo<'_>, tables: &mut Tables, cpu: glenda_core::boot::Cpu) -> Result<Self> {
+        create(boot, tables, Some(cpu.index as usize), true)
+    }
+    fn hardware_id(&self) -> u64 {
+        self.hart
+    }
+    fn owns_cpu(&self) -> bool {
+        machine::root() == self.resident
+    }
+    fn transfer(&self, op: u64, offset: u64, key: u64) -> Result<(i64, u64, u64)> {
+        let mut outcome = None;
+        volume::with_route(
+            self.controller,
+            self.index,
+            self.hart,
+            self.hz,
+            false,
+            |reader| {
+                let status =
+                    reader.transfer(key, |tag| crate::resident::irq_transfer(op, offset, tag))?;
+                outcome = Some((status, reader.vectors, reader.sleeps));
+                Ok(())
+            },
+        )?;
+        outcome.ok_or("missing block IRQ result")
+    }
+    fn erase(&self) -> u64 {
+        erase(self.va, self.bytes);
+        self.bytes
+    }
 }

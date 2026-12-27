@@ -1,13 +1,32 @@
 //! Runtime storage loans are serialized by the signed service graph.
 //! The IRQ root never contains the suspended storage or driver stacks.
 //! Only the actual worker entering ENV can lend the current CPU identity.
-use super::{
-    AtomicUsize, BootInfo, Once, Plan, Result, Tables, create, detail, erase, fail, machine,
-    options, volume,
+use crate::{
+    paging::Tables,
+    platform::{detail, fail, options},
 };
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering::*};
-use glenda_core::boot::MAX_CPUS;
-use spin::Mutex;
+use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::*};
+use glenda_core::boot::{BootInfo, Cpu, MAX_CPUS};
+use spin::{Mutex, Once};
+
+#[cfg(target_arch = "aarch64")]
+use crate::machine::block_irq::Plan;
+#[cfg(target_arch = "riscv64")]
+use crate::machine::plic::owner::Plan;
+type Result<T> = core::result::Result<T, &'static str>;
+
+/// Per-CPU interrupt route supplied by the platform. The common path
+/// owns admission, tickets, the service stack and all terminal receipts.
+/// The controller owns the interrupted root, vector and interrupt lines.
+pub(crate) trait Route: Sized {
+    const ID_NAME: &'static str;
+    fn available(boot: &BootInfo<'_>, cpu: Cpu) -> bool;
+    fn bind(boot: &BootInfo<'_>, tables: &mut Tables, cpu: Cpu) -> Result<Self>;
+    fn hardware_id(&self) -> u64;
+    fn owns_cpu(&self) -> bool;
+    fn transfer(&self, op: u64, offset: u64, key: u64) -> Result<(i64, u64, u64)>;
+    fn erase(&self) -> u64;
+}
 
 static PLANS: [Once<Plan>; MAX_CPUS] = [const { Once::new() }; MAX_CPUS];
 static ASYNC: AtomicBool = AtomicBool::new(false);
@@ -61,11 +80,10 @@ pub(crate) fn prepare(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Cleanu
     // No lane has been activated and no request can have been submitted.
     // Auto is the only explicit authorization for a polling fallback.
     if mode == "auto"
-        && boot.cpus().filter(|c| c.flags & 2 != 0).any(|c| {
-            crate::hardware::inventory()
-                .controller(c.index as usize, c.hwid)
-                .is_none()
-        })
+        && boot
+            .cpus()
+            .filter(|c| c.flags & 2 != 0)
+            .any(|c| !Plan::available(boot, c))
     {
         detail(format_args!(
             "GLENDA:IO_FALLBACK reason=context tickets=0 mode=poll"
@@ -86,7 +104,7 @@ pub(crate) fn prepare(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Cleanu
     ACTIVE.store(true, Release);
     for c in boot.cpus().filter(|c| c.flags & 2 != 0) {
         let index = c.index as usize;
-        let plan = create(boot, tables, Some(index), true)?;
+        let plan = Plan::bind(boot, tables, c)?;
         PLANS[index].call_once(|| plan);
         if c.flags == 3 {
             CURRENT.store(index, Relaxed)
@@ -113,11 +131,11 @@ pub(crate) fn close() {
     let mut bytes = 0;
     for (index, slot) in PLANS.iter().enumerate() {
         if let Some(plan) = slot.get() {
-            erase(plan.va, plan.bytes);
-            bytes += plan.bytes;
+            bytes += plan.erase();
             detail(format_args!(
-                "GLENDA:IO_CPU cpu={index} hart={} serviced={}",
-                plan.hart,
+                "GLENDA:IO_CPU cpu={index} {}={} serviced={}",
+                Plan::ID_NAME,
+                plan.hardware_id(),
                 SERVED[index].load(Relaxed)
             ));
         }
@@ -173,7 +191,7 @@ pub(crate) fn request(op: u64, offset: u64, length: u64) -> i64 {
     let Some(plan) = PLANS.get(index).and_then(Once::get) else {
         return -19;
     };
-    if machine::root() != plan.resident {
+    if !plan.owns_cpu() {
         return -13;
     }
     snapshot();
@@ -201,7 +219,7 @@ pub(crate) fn execute(index: usize, [op, offset, length]: [u64; 3]) -> i64 {
     let Some(plan) = PLANS.get(index).and_then(Once::get) else {
         return -19;
     };
-    if !enabled() || FAILED.load(Relaxed) || machine::root() != plan.resident {
+    if !enabled() || FAILED.load(Relaxed) || !plan.owns_cpu() {
         return -13;
     }
     let ticket = TICKET.load(Relaxed) + 1;
@@ -224,7 +242,7 @@ pub(crate) fn execute(index: usize, [op, offset, length]: [u64; 3]) -> i64 {
         )
     } as i64;
     stack.0.fill(0);
-    if machine::root() != plan.resident {
+    if !plan.owns_cpu() {
         fail("runtime IRQ restore")
     }
     result
@@ -236,29 +254,16 @@ extern "C" fn trampoline(index: usize, args: *const [u64; 3]) -> i64 {
     };
     // SAFETY: request owns the array until this entry returns.
     let [op, offset, key] = unsafe { args.read() };
-    let mut status = -5;
-    let mut vectors = 0;
-    let mut sleeps = 0;
-    let result = volume::with_route(
-        plan.controller,
-        index,
-        plan.hart,
-        plan.hz,
-        false,
-        |reader| {
-            status = reader.transfer(key, |tag| crate::resident::irq_transfer(op, offset, tag))?;
-            vectors = reader.vectors;
-            sleeps = reader.sleeps;
-            Ok(())
-        },
-    );
-    if let Err(e) = result {
-        crate::platform::log(format_args!(
-            "GLENDA:IO_ERROR cpu={index} ticket={} error={e}",
-            key >> 16
-        ));
-        return -5;
-    }
+    let (status, vectors, sleeps) = match plan.transfer(op, offset, key) {
+        Ok(outcome) => outcome,
+        Err(e) => {
+            crate::platform::log(format_args!(
+                "GLENDA:IO_ERROR cpu={index} ticket={} error={e}",
+                key >> 16
+            ));
+            return -5;
+        }
+    };
     if status >= 0 {
         if status as u64 != (key & 65535) * 512 || vectors == 0 {
             return -5;

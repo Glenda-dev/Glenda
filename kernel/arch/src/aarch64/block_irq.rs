@@ -16,12 +16,10 @@ type Result<T> = core::result::Result<T, &'static str>;
 mod line;
 #[path = "block_irq/preload.rs"]
 pub(crate) mod preload;
-#[path = "block_irq/runtime.rs"]
-pub(crate) mod runtime;
 #[path = "block_irq/vector.rs"]
 mod vector;
 
-struct Plan {
+pub(crate) struct Plan {
     resident: u64,
     controller: u64,
     low: u64,
@@ -190,4 +188,28 @@ fn split(plan: &Plan, mut call: impl FnMut(bool) -> i64) -> Result<(i64, u64, u6
     route.drain().unwrap_or_else(|e| fail(e));
     machine::activate(plan.resident, low);
     Ok((status, vectors, waits))
+}
+
+impl crate::resident::block_irq::Route for Plan {
+    const ID_NAME: &'static str = "mpidr";
+
+    fn available(boot: &BootInfo<'_>, _: glenda_core::boot::Cpu) -> bool {
+        available(boot)
+    }
+    fn bind(boot: &BootInfo<'_>, tables: &mut Tables, cpu: glenda_core::boot::Cpu) -> Result<Self> {
+        create(boot, tables, cpu.index as usize, cpu.hwid)
+    }
+    fn hardware_id(&self) -> u64 {
+        self.mpidr
+    }
+    fn owns_cpu(&self) -> bool {
+        owner(self)
+    }
+    fn transfer(&self, op: u64, offset: u64, key: u64) -> Result<(i64, u64, u64)> {
+        transfer(self, op, offset, key)
+    }
+    fn erase(&self) -> u64 {
+        erase(self.va, self.bytes);
+        self.bytes
+    }
 }
