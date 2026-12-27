@@ -36,6 +36,11 @@ static void *worker(void *argument) {
     __asm__ volatile("mrs %0, tpidr_el0; mrs %1, fpcr" : "=r"(old), "=r"(old_control));
     unsigned long control = (old_control & ~(3ul<<22)) | ((i & 3)<<22);
     __asm__ volatile("msr fpcr, %0; isb" : : "r"(control));
+#elif defined(__loongarch64)
+    unsigned long old_control;
+    __asm__ volatile("move %0,$tp; movfcsr2gr %1,$fcsr0" : "=r"(old), "=r"(old_control));
+    unsigned long control = (old_control & ~(3ul<<8)) | ((i & 3)<<8);
+    __asm__ volatile("movgr2fcsr $fcsr0,%0" : : "r"(control));
 #elif defined(__riscv) && __riscv_xlen == 64
     unsigned long old_round, round = i % 5;
     __asm__ volatile("mv %0,tp; fsrm %1,%2" : "=&r"(old), "=r"(old_round) : "r"(round));
@@ -62,6 +67,12 @@ static void *worker(void *argument) {
         unsigned long observed;
         __asm__ volatile("mrs %0, tpidr_el0; mrs %1, fpcr" : "=r"(current), "=r"(observed));
         if (current != old || observed != control || local != cookie)
+#elif defined(__loongarch64)
+    __asm__ volatile("1: fadd.d %0,%0,%2; addi.d %1,%1,-1; bnez %1,1b"
+                         : "+&f"(sum), "+r"(count) : "f"(step));
+    unsigned long observed;
+    __asm__ volatile("move %0,$tp; movfcsr2gr %1,$fcsr0" : "=r"(current), "=r"(observed));
+    if (current != old || observed != control || local != cookie)
 #elif defined(__riscv) && __riscv_xlen == 64
         __asm__ volatile("1: fadd.d %0,%0,%2; addi %1,%1,-1; bnez %1,1b"
                          : "+&f"(sum), "+r"(count) : "f"(step));
@@ -85,6 +96,8 @@ static void *worker(void *argument) {
         _exit(8);
 #elif defined(__aarch64__)
     __asm__ volatile("msr fpcr, %0; isb" : : "r"(old_control));
+#elif defined(__loongarch64)
+    __asm__ volatile("movgr2fcsr $fcsr0,%0" : : "r"(old_control));
 #elif defined(__riscv) && __riscv_xlen == 64
     __asm__ volatile("fsrm %0" : : "r"(old_round));
 #endif

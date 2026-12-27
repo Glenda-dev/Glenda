@@ -25,10 +25,14 @@ pub(crate) fn has_lasx() -> bool {
     features & (1 << 7) != 0
 }
 
-global_asm!(include_str!("loongarch64/entry.S"));
+global_asm!(
+    include_str!("loongarch64/entry.S"),
+    pwcl=const 12|(9<<5)|(21<<10)|(9<<15)|(30<<20)|(9<<25),
+    pwch=const 39|(9<<6)
+);
 global_asm!(include_str!("loongarch64/user.S"),rounds=const crate::user::ROUNDS,timer_page=const crate::user::TIMER_PAGE,rx_page=const crate::user::RX,kernel=const crate::platform::BASE as i64);
 
-fn csr<const ID: u32>() -> u64 {
+pub(crate) fn csr<const ID: u32>() -> u64 {
     let n;
     // SAFETY: Each call names a defined read-only or read/write PLV0 CSR.
     unsafe {
@@ -48,9 +52,12 @@ pub fn ticks() -> u64 {
     n
 }
 pub fn verify(boot: &BootInfo<'_>) -> bool {
+    csr::<0x20>() & 2047 == boot.boot_cpu() && verify_local(boot)
+}
+fn verify_local(boot: &BootInfo<'_>) -> bool {
     csr::<0>() & 31 == 16
-        && csr::<0x20>() & 2047 == boot.boot_cpu()
-        && boot.cpu_count() == 1
+        && boot.cpus().any(|c| c.hwid == csr::<0x20>() & 2047)
+        && boot.cpu_count() >= 1
         && boot.pa_bits() <= 48
         && ticks() != 0
         && [
@@ -154,7 +161,8 @@ pub fn shutdown() -> ! {
 }
 pub fn park() -> ! {
     loop {
-        core::hint::spin_loop()
+        // SAFETY: No active user, budget or work remains on this CPU.
+        unsafe { asm!("idle 0", options(nostack)) }
     }
 }
 pub fn control() -> u64 {
@@ -163,8 +171,107 @@ pub fn control() -> u64 {
 pub fn translation() -> u64 {
     csr::<0x88>()
 }
-pub fn start_cpu(_: u64, _: u64, _: u64) -> i64 {
-    -95
+// Firmware owns all IOCSR mailboxes at handoff. Only mailbox zero is
+// defined to transfer the entry. The BSP starts one CPU at a time.
+#[unsafe(no_mangle)]
+static GLENDA_LA_MAIL: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+pub fn start_cpu(id: u64, entry: u64, context: u64) -> i64 {
+    if id >= 2048
+        || id == csr::<0x20>() & 2047
+        || entry == 0
+        || entry & 4095 != 0
+        || context & 7 != 0
+        || context == 0
+    {
+        return -22;
+    }
+    let to = (1u64 << 31) | (id << 16);
+    if GLENDA_LA_MAIL
+        .compare_exchange(
+            0,
+            context,
+            core::sync::atomic::Ordering::Release,
+            core::sync::atomic::Ordering::Relaxed,
+        )
+        .is_err()
+    {
+        return -16;
+    }
+    // SAFETY: Publish the physical entry to this parked hart, high half
+    // first, then wake it with the firmware boot IPI (action zero).
+    unsafe {
+        asm!("dbar 0", options(nostack));
+        for half in [1u64, 0] {
+            let encoded = to | (half << 2) | ((entry >> (half * 32)) << 32);
+            asm!("iocsrwr.d {}, {}",in(reg)encoded,in(reg)0x1048u64,options(nostack));
+        }
+        asm!("dbar 0","iocsrwr.w {}, {}","dbar 0",in(reg)to,in(reg)0x1040u64,options(nostack));
+    }
+    0
+}
+
+// Validate secondary ownership before opening a single local timer
+// window. No service permit, queue or BSP replenishment is involved.
+pub(crate) fn secondary_check(
+    boot: &BootInfo<'_>,
+    index: usize,
+    low: u64,
+) -> Result<(), &'static str> {
+    unsafe extern "C" {
+        fn glenda_refill();
+        fn glenda_fault_vector();
+    }
+    let cpu = boot.cpus().nth(index).ok_or("unknown AP")?;
+    let stack: u64;
+    // SAFETY: Inspect the current PLV0 stack without modifying it.
+    unsafe { asm!("move {}, $sp", out(reg)stack,options(nostack,nomem)) }
+    let refill = boot.image_pa() + (glenda_refill as *const () as u64 - boot.image_va());
+    if !verify_local(boot)
+        || csr::<0xc>() != glenda_fault_vector as *const () as u64
+        || csr::<0x88>() != refill
+        || csr::<0x19>() != low
+        || (csr::<0x21>() & 15) < 5
+        || stack < cpu.stack_top - cpu.stack_bytes
+        || stack >= cpu.stack_top
+    {
+        return Err("secondary stack or translation");
+    }
+    let local = boot
+        .memory()
+        .find(|m| m.va != 0 && m.va <= cpu.local && cpu.local - m.va < m.bytes)
+        .ok_or("AP local mapping")?;
+    if GLENDA_LA_MAIL.swap(0, core::sync::atomic::Ordering::AcqRel)
+        != local.pa + (cpu.local - local.va)
+    {
+        return Err("AP mailbox changed");
+    }
+    setup_timer(boot)?;
+    let before = ticks();
+    let deadline = before
+        .checked_add(boot.clock_hz().div_ceil(1000))
+        .ok_or("AP timer overflow")?;
+    arm_timer(deadline)?;
+    // SAFETY: The AP owns its vector, scratch CSRs and timer. ECFG
+    // admits only the one-shot timer. ERTN restores interrupts masked.
+    unsafe {
+        asm!("csrwr $zero, 0x34","la.local $t0, glenda_ap_timer_vector",
+             "csrwr $t0, 0xc","li.w $t0, 4","li.w $t1, 4","csrxchg $t0, $t1, 0",
+             out("$r12")_, out("$r13")_,options(nostack));
+    }
+    while csr::<0x34>() == 0 && ticks().wrapping_sub(before) < boot.clock_hz() / 2 {
+        core::hint::spin_loop();
+    }
+    disable_preemption();
+    let ok = csr::<0x34>() == 1 && ticks() >= deadline && csr::<5>() & (1 << 11) == 0;
+    stop_timer()?;
+    // SAFETY: The timer has stopped and the AP is leaving diagnostic mode.
+    unsafe {
+        asm!("csrwr $zero, 4","csrwr $zero, 0x34","csrwr {},0xc",inout(reg)glenda_fault_vector as *const () as u64=>_,options(nostack))
+    }
+    if !ok {
+        return Err("AP local timer");
+    }
+    Ok(())
 }
 
 pub fn setup_timer(_: &BootInfo<'_>) -> Result<(), &'static str> {

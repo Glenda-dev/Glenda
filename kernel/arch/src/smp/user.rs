@@ -65,6 +65,8 @@ fn execute(
     machine::arm_timer(grant.deadline)?;
     #[cfg(target_arch = "riscv64")]
     super::rv::enter(grant.root);
+    #[cfg(target_arch = "loongarch64")]
+    machine::publish_user(grant.root);
     let start = machine::ticks();
     // SAFETY: Coordinator owns this thread exclusively until receipt, holds
     // the common root stable and never runs its copy. Only this CPU uses
@@ -73,6 +75,8 @@ fn execute(
     let end = machine::ticks();
     #[cfg(target_arch = "riscv64")]
     super::rv::leave(layout.root);
+    #[cfg(target_arch = "loongarch64")]
+    machine::retire_user(layout.root, layout.low);
     if machine::root() != layout.root {
         fail("AP returned under user root")
     }
@@ -83,6 +87,8 @@ fn execute(
     super::arm::retire(layout);
     #[cfg(target_arch = "riscv64")]
     super::rv::retired()?;
+    #[cfg(target_arch = "loongarch64")]
+    super::la::retired(layout)?;
     Ok(Sample { trap, start, end })
 }
 
@@ -114,11 +120,20 @@ pub(super) fn serve(index: usize, layout: &Layout) {
     let mut cursor = Cursor::default();
     #[cfg(target_arch = "riscv64")]
     super::rv::initialize(index, layout).unwrap_or_else(|e| fail(e));
+    #[cfg(target_arch = "loongarch64")]
+    super::la::initialize(layout).unwrap_or_else(|e| fail(e));
     #[cfg(target_arch = "x86_64")]
     machine::init_user_cpu(index, &layout.boot).unwrap_or_else(|e| fail(e));
     loop {
         match lane.state.load(Acquire) {
-            STOP => return,
+            STOP => {
+                #[cfg(target_arch = "loongarch64")]
+                {
+                    super::la::stop(layout).unwrap_or_else(|e| fail(e));
+                    lane.state.store(IDLE, Release);
+                }
+                return;
+            }
             RUN => {
                 let mut job = lane
                     .job
@@ -131,6 +146,8 @@ pub(super) fn serve(index: usize, layout: &Layout) {
             }
             #[cfg(target_arch = "aarch64")]
             _ => super::arm::idle(),
+            #[cfg(target_arch = "loongarch64")]
+            _ => super::la::idle(layout).unwrap_or_else(|e| fail(e)),
             #[cfg(target_arch = "riscv64")]
             _ => {
                 let wake = machine::ticks() + layout.boot.clock_hz() / 1000;
@@ -177,6 +194,19 @@ pub(crate) fn stop() {
     }
     #[cfg(target_arch = "aarch64")]
     super::arm::notify();
+    #[cfg(target_arch = "loongarch64")]
+    if let Some(layout) = LAYOUT.get() {
+        let start = machine::ticks();
+        for lane in &LANES[..peers()] {
+            while lane.state.load(Acquire) != IDLE {
+                if machine::ticks().wrapping_sub(start) > layout.boot.clock_hz().saturating_mul(5) {
+                    fail("AP retirement timeout")
+                }
+                core::hint::spin_loop();
+            }
+        }
+        super::log(format_args!("GLENDA:AP_PARK peers={}", peers()));
+    }
 }
 
 pub(crate) struct Ticket {

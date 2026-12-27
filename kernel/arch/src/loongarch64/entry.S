@@ -15,9 +15,60 @@ glenda_first:
 .globl glenda_secondary
 .globl glenda_secondary_high
 glenda_secondary:
+    # Firmware jumps to a physical address. Switch to DA before changing
+    # DMWs and do not touch the firmware stack or any shared globals.
+    li.w $t0, 8
+    csrwr $t0, 0
+    csrwr $zero, 4
+    csrwr $zero, 0x41
+    csrwr $zero, 0x180
+    csrwr $zero, 0x181
+    csrwr $zero, 0x182
+    csrwr $zero, 0x183
+    la.local $t0, GLENDA_LA_MAIL
+    ld.d $t1, $t0, 0
+    li.w $t0, 0x1020
+    iocsrwr.d $zero, $t0
+    li.w $t0, 0x100c
+    li.w $t2, 1
+    iocsrwr.w $t2, $t0
+    dbar 0
+    ld.d $t0, $t1, 0
+    csrwr $t0, 0x19
+    ld.d $t0, $t1, 8
+    csrwr $t0, 0x1a
+    ld.d $t2, $t1, 16
+    ld.d $sp, $t1, 24
+    ld.d $a0, $t1, 32
+    ld.d $t3, $t1, 40
+    csrrd $a1, 0x20
+    andi $a1, $a1, 2047
+    li.w $t0, {pwcl}
+    csrwr $t0, 0x1c
+    li.w $t0, {pwch}
+    csrwr $t0, 0x1d
+    li.w $t0, 12
+    csrwr $t0, 0x1e
+    li.w $t0, 12
+    csrwr $t0, 0x8e
+    la.local $t0, glenda_refill
+    csrwr $t0, 0x88
+    csrwr $zero, 0x18
+    invtlb 0, $zero, $zero
+    dbar 0
+    li.w $t0, 0xb0
+    csrwr $t0, 0
+    ibar 0
+    jr $t2
 glenda_secondary_high:
-    idle 0
-    b glenda_secondary
+    csrwr $t3, 0x19
+    invtlb 0, $zero, $zero
+    ibar 0
+    la.local $t0, glenda_fault_vector
+    csrwr $t0, 0xc
+    move $ra, $zero
+    move $tp, $zero
+    b glenda_secondary_main
 
 .text
 .balign 4096
@@ -104,6 +155,31 @@ glenda_leaf_call:
     ld.d $ra, $sp, 0
     addi.d $sp, $sp, 32
     jr $ra
+
+.balign 4096
+# Secondary test interrupts never touch the global BSP budget. The
+# interrupted code is PLV0. KS2/KS3 save the scratch registers while
+# KS4 records the single confirmed timer delivery on this CPU.
+.globl glenda_ap_timer_vector
+.hidden glenda_ap_timer_vector
+glenda_ap_timer_vector:
+    csrwr $t0, 0x32
+    csrwr $t1, 0x33
+    csrrd $t0, 5
+    srli.d $t1, $t0, 16
+    bnez $t1, glenda_fault_vector
+    andi $t1, $t0, 2048
+    beqz $t1, glenda_fault_vector
+    csrwr $zero, 0x41
+    li.w $t0, 1
+    csrwr $t0, 0x44
+    li.w $t0, 4
+    csrxchg $zero, $t0, 1
+    li.w $t0, 1
+    csrwr $t0, 0x34
+    csrrd $t1, 0x33
+    csrrd $t0, 0x32
+    ertn
 
 .balign 4096
 .globl glenda_budget_vector

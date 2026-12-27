@@ -103,3 +103,32 @@ python3 -B tests/smp/negative.py "$work/live"
 python3 -B tests/smp/remap.py --arch riscv64 --image "$work/image/glenda.img" --report "$work/remap" > "$work/remap.json"
 python3 -B tests/smp/remap.py --replay "$work/remap" | cmp - "$work/remap.json"
 ```
+
+## LoongArch64 Linux Persona
+
+在 QEMU 11.2.0 TCG 的 `virt,acpi=on`、`la464` 和固定 UEFI 固件上测试。加载器从 MADT 的 Core PIC 记录选择启用的 CPU。仅在识别到 QEMU 和对应 PCI 配置窗口时才尝试多核启动，其他固件保留单核。主核用 IOCSR 邮箱和 IPI 逐核唤醒。每个辅助核检查 CPUID、私有栈、页表和异常入口，实际接收一次本地定时中断，再完成两种远程 Call。主核收到确认后清除启动参数和临时页表根。
+
+Linux 线程由共用调度器发放单次执行许可。PGDH 保留内核映射，PGDL 在每次用户执行前后切换并刷新本核 TLB。辅助核返回时核验内核页表、异常向量、KS0、浮点扩展使能和定时器状态，然后发布执行结果。末次停止会等待各辅助核确认已屏蔽定时器，再继续刷新磁盘和回收环境。用户态测试跨抢占检查 TP、TLS、FCSR 舍入模式和浮点累加值。该路径只覆盖共享用户页表的并行窗口，空闲核靠本地定时器定期检查许可。本组未验证物理机、多节点或热插拔。
+
+[三轮原始计数与摘要](loongarch64.json)采用本页相同的 pthread 工作量。下表倍数以同组单核中位数为基准，辅助核计时抢占次数按轮列出。
+
+| vCPU | 中位毫秒 | 倍数 | 三轮辅助核计时抢占 |
+| ---: | ---: | ---: | ---: |
+| 1 | 1390.29 | 1.000 | 0、0、0 |
+| 2 | 1113.96 | 1.248 | 71、67、70 |
+| 4 | 916.56 | 1.517 | 152、155、152 |
+| 8 | 808.21 | 1.720 | 227、236、212 |
+
+[四核重映射](loongarch64-remap.json)中，八个线程分别在八代映射的同一地址读取数据并执行返回对应代号的两条指令，每代检查 120000 次。发布者等待全部线程完成当前代才回收旧映射。回放负例共 18 项，包含辅助核根地址、CPUID、定时中断、私有栈、启动回收和退出确认的篡改。
+
+准备 `target/alpine/loongarch64/` 的基础卷与 musl sysroot、仓库固定的固件、clang、LLD、debugfs 和 QEMU 后运行以下命令。
+
+```sh
+work=$(mktemp -d)
+glenda --offline --config loongarch64-linux image --release --dev-slice --image-dir "$work/image"
+python3 -B tests/smp/run.py --arch loongarch64 --image "$work/image/glenda.img" --report "$work/live" --rounds 3 --min-memory-gib 7
+python3 -B tests/smp/run.py --replay "$work/live" | cmp - "$work/live/summary.json"
+python3 -B tests/smp/negative.py "$work/live"
+python3 -B tests/smp/remap.py --arch loongarch64 --image "$work/image/glenda.img" --report "$work/remap" > "$work/remap.json"
+python3 -B tests/smp/remap.py --replay "$work/remap" | cmp - "$work/remap.json"
+```

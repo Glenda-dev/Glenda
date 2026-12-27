@@ -1,0 +1,46 @@
+{
+  "inputs": {
+    "arch": "loongarch64",
+    "machine": "virt,acpi=on",
+    "cpu": "la464",
+    "accel": "tcg",
+    "image": "87e22434c5767b54f91b3cc8d58e5a54090af0a956f66d6576c1fb933e13283d",
+    "root": "db0b99a32aecd2a2cecc9af4b7b882e99cff38f3a638eb57bacfc301fdb05e4b",
+    "app": "ee33764ebd33dc875634e4cc5b12c175e00485744d6df61e658a7264f917b52f",
+    "source": "0090bbb96794ce1972ad36233d63ad15e4fee281bb926c746d89ad6d60745f4d"
+  },
+  "run": {
+    "workers": 8,
+    "generations": 8,
+    "samples": 120000,
+    "batches": 97,
+    "completed": 276,
+    "timers": 254,
+    "peak": 4,
+    "overlap_ns": 644920150,
+    "peer_ns": 2317400350,
+    "join_ns": 84323140,
+    "cpus": 4,
+    "log_sha256": "10780f30bceeb6e008b4a28239f82ed8e81ae150696ebd4d5392e89256beced9",
+    "evidence": [
+      "GLENDA:AP index=1 cpuid=1 root=0xa3a1000 stack=private timer=irq",
+      "GLENDA:AP index=2 cpuid=2 root=0xa3a1000 stack=private timer=irq",
+      "GLENDA:AP index=3 cpuid=3 root=0xa3a1000 stack=private timer=irq",
+      "GLENDA:AP_RETIRED peers=3",
+      "GLENDA:USER_PEER batch=2 cpu=1 slot=1 tid=1 start=639604716 end=639609419",
+      "GLENDA:USER_GROUP batch=2 width=2 slot=2 tid=2 root=0x9506e000 start=639556411 end=640471706",
+      "GLENDA:USER_PEER batch=4 cpu=1 slot=1 tid=1 start=641699167 end=641701988",
+      "GLENDA:USER_PEER batch=4 cpu=2 slot=3 tid=3 start=641692701 end=642607695",
+      "GLENDA:USER_GROUP batch=4 width=3 slot=2 tid=2 root=0x9506e000 start=641689891 end=642607001",
+      "GLENDA:USER_PEER batch=11 cpu=1 slot=3 tid=3 start=648891349 end=649806608",
+      "GLENDA:USER_PEER batch=11 cpu=2 slot=4 tid=4 start=648886958 end=649804968",
+      "GLENDA:USER_PEER batch=11 cpu=3 slot=5 tid=5 start=648890597 end=649806779",
+      "GLENDA:USER_GROUP batch=11 width=4 slot=2 tid=2 root=0x9506e000 start=648875105 end=649804872",
+      "SMP_REMAP workers=8 generations=8 samples=120000",
+      "GLENDA:AP_PARK peers=3",
+      "GLENDA:USER_SMP batches=97 completed=276 timers=254 peak=4 overlap_ns=644920150 peer_ns=2317400350 join_ns=84323140",
+      "GLENDA:FLUSH status=0",
+      "GLENDA:ENVIRONMENT_REAPED"
+    ]
+  }
+}

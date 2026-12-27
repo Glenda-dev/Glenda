@@ -141,12 +141,30 @@ def check_amd64_aps(lines, cpus, log):
         ids.add(int(entry[1]))
 
 
+def check_loongarch_aps(lines, cpus):
+    root = next((line.split()[0] for line in lines if line.startswith("root=")), "")
+    check(re.fullmatch(r"root=0x[0-9a-f]+", root) and int(root[5:], 16) > 0
+          and not int(root[5:], 16) % 4096, "invalid LoongArch kernel root")
+    ap = [line for line in lines if line.startswith("GLENDA:AP ")]
+    check(ap == [f"GLENDA:AP index={i} cpuid={i} {root} stack=private timer=irq"
+                 for i in range(1, cpus)], "AP identity, root, stack or local timer")
+    retired = [line for line in lines if line.startswith("GLENDA:AP_RETIRED ")]
+    expected = [f"GLENDA:AP_RETIRED peers={cpus - 1}"] if cpus > 1 else []
+    check(retired == expected, "incorrect AP bootstrap retirement")
+    if retired:
+        online = f"online={cpus} boot_hwid=0"
+        check(online in lines and lines.index(ap[-1]) < lines.index(retired[0]) < lines.index(online),
+              "incorrect AP bootstrap retirement order")
+
+
 def check_rootless(arch, cpus, log, sparse=False):
     lines = log.read_text(errors="replace").splitlines()
     roots = [line for line in lines if line.startswith("root=")]
     check(len(roots) == 1 and roots[0].endswith(f" cpus={cpus}"), f"CPU count, see {log}")
     check(lines.count("GLENDA:SMP") == int(cpus > 1), f"SMP state, see {log}")
     check_remote_calls(lines, cpus, log)
+    if arch == "loongarch64":
+        check_loongarch_aps(lines, cpus)
     if arch == "x86_64":
         check_amd64_aps(lines, cpus, log)
         if sparse:
@@ -166,7 +184,7 @@ def topology(disk, arches):
     """Boot the unmodified universal disk with no root data device."""
     with tempfile.TemporaryDirectory(dir=TARGET) as directory:
         for arch in arches:
-            for cpus in {"x86_64": (1, 4, 8), "loongarch64": (1,)}.get(arch, (1, 8)):
+            for cpus in {"x86_64": (1, 4, 8)}.get(arch, (1, 8)):
                 log = log_path(arch, f"cpus-{cpus}")
                 cmd = firmware(arch, disk, Path(directory), cpus)
                 if arch == "x86_64" and cpus == 4:

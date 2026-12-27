@@ -2,17 +2,17 @@
 //! acknowledges its hardware identity and final translation root only after
 //! retiring that mapping. No initial execution budget is granted to a sibling.
 
-mod rendezvous;
 #[cfg(target_arch = "aarch64")]
 mod arm;
-#[cfg(target_arch = "riscv64")]
-mod rv;
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "riscv64"))]
-mod permit;
-#[cfg(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "riscv64"))]
-pub(crate) mod user;
 #[cfg(target_arch = "aarch64")]
 pub(crate) mod hosted;
+#[cfg(target_arch = "loongarch64")]
+mod la;
+mod permit;
+mod rendezvous;
+#[cfg(target_arch = "riscv64")]
+mod rv;
+pub(crate) mod user;
 
 use crate::{
     machine,
@@ -31,8 +31,10 @@ static LAYOUT: Once<Layout> = Once::new();
 struct Layout {
     boot: BootInfo<'static>,
     root: u64,
-    #[cfg(target_arch = "aarch64")]
+    #[cfg(any(target_arch = "aarch64", target_arch = "loongarch64"))]
     low: u64,
+    #[cfg(target_arch = "loongarch64")]
+    temporary_va: u64,
     entry: u64,
 }
 
@@ -75,10 +77,14 @@ pub fn prepare(boot: BootInfo<'static>, tables: &mut Tables) -> Result<(), &'sta
             (cpu.local as *mut [u64; 8]).write(context);
         }
     }
+    #[cfg(target_arch = "loongarch64")]
+    let temporary_va = tables.page_va(temp)?;
     LAYOUT.call_once(|| Layout {
+        #[cfg(target_arch = "loongarch64")]
+        temporary_va,
         boot,
         root: tables.root,
-        #[cfg(target_arch = "aarch64")]
+        #[cfg(any(target_arch = "aarch64", target_arch = "loongarch64"))]
         low: tables.low,
         entry,
     });
@@ -124,6 +130,11 @@ pub fn start() {
             }
         };
         await_state(ONLINE);
+        #[cfg(target_arch = "loongarch64")]
+        log(format_args!(
+            "GLENDA:AP index={} cpuid={} root={:#x} stack=private timer=irq",
+            cpu.index, cpu.hwid, layout.root
+        ));
         #[cfg(target_arch = "x86_64")]
         log(format_args!(
             "GLENDA:AP index={} apic={} root={:#x}",
@@ -132,6 +143,12 @@ pub fn start() {
         rendezvous::send(cpu.index as usize, layout.boot)
             .unwrap_or_else(|_| fail("cross-CPU Call send"));
         await_state(QUIESCENT);
+        #[cfg(target_arch = "loongarch64")]
+        {
+            // SAFETY: The AP acknowledged the permanent low root and
+            // no longer reads the bootstrap words in its private area.
+            unsafe { (cpu.local as *mut [u64; 8]).write_volatile([0; 8]) };
+        }
         count += 1;
     }
     #[cfg(target_arch = "x86_64")]
@@ -140,6 +157,20 @@ pub fn start() {
     }
     #[cfg(target_arch = "x86_64")]
     log(format_args!("GLENDA:SIPI_RETIRED"));
+    #[cfg(target_arch = "loongarch64")]
+    {
+        // SAFETY: Every selected core has retired its temporary low root
+        // and flushed its own TLB. The dedicated table is never reused.
+        unsafe {
+            core::ptr::write_bytes(
+                layout.temporary_va as *mut u8,
+                0,
+                crate::paging::PAGE as usize,
+            );
+            core::arch::asm!("dbar 0", options(nostack));
+        }
+        log(format_args!("GLENDA:AP_RETIRED peers={}", count - 1));
+    }
     if count != layout.boot.cpus().filter(|c| c.flags & 2 != 0).count() {
         fail("offline boot CPU");
     }
@@ -167,8 +198,10 @@ pub(crate) extern "C" fn glenda_secondary_main(index: usize, hwid: u64) -> ! {
     }
     #[cfg(target_arch = "aarch64")]
     if hosted::selected(index) {
-        hosted::serve(index,hwid,layout.boot);
+        hosted::serve(index, hwid, layout.boot);
     }
+    #[cfg(target_arch = "loongarch64")]
+    machine::secondary_check(&layout.boot, index, layout.low).unwrap_or_else(|e| fail(e));
     ACK[index].store(ONLINE, Ordering::Release);
     rendezvous::serve(index, layout.boot).unwrap_or_else(|_| fail("cross-CPU Call service"));
     // No execution permit is installed by the startup exchange.
@@ -177,7 +210,6 @@ pub(crate) extern "C" fn glenda_secondary_main(index: usize, hwid: u64) -> ! {
         arm::initialize(layout, hwid);
     }
     ACK[index].store(QUIESCENT, Ordering::Release);
-    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "riscv64"))]
     user::serve(index, layout);
     machine::park()
 }

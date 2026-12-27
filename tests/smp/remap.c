@@ -56,6 +56,9 @@ int main(void) {
 #if defined(__riscv) && __riscv_xlen == 64
         code[0] = 0x00000513u | (g << 20); // addi a0, zero, g
         code[1] = 0x00008067u;              // jalr zero, ra, 0
+#elif defined(__loongarch64)
+        code[0] = 0x02800004u | (g << 10); // addi.w a0, zero, g
+        code[1] = 0x4c000020u;             // jirl zero, ra, 0
 #elif defined(__aarch64__)
         code[0] = 0x52800000u | (g << 5); // mov w0, #g
         code[1] = 0xd65f03c0u;            // ret

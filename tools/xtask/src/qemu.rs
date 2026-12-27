@@ -488,6 +488,27 @@ pub fn launch(plan: &Plan, media: &Media, action: Action, cli: &crate::Cli) -> R
             "incorrect remote Call records, see {}",
             log.display()
         );
+        if isa == Isa::Loongarch64 {
+            let peers = output
+                .lines()
+                .filter(|s| s.starts_with("GLENDA:AP "))
+                .collect::<Vec<_>>();
+            ensure!(
+                peers.len() == count as usize,
+                "incorrect LoongArch peer count"
+            );
+            for (i, row) in peers.iter().enumerate() {
+                let id = i + 1;
+                ensure!(
+                    row.starts_with(&format!("GLENDA:AP index={id} cpuid={id} root=0x"))
+                        && row.trim_end().ends_with(" stack=private timer=irq"),
+                    "missing LoongArch secondary timer or identity"
+                );
+            }
+            if count != 0 {
+                required.push(format!("GLENDA:AP_RETIRED peers={count}"));
+            }
+        }
         if cpus > 1 {
             required.push(remote);
             required.push("GLENDA:SMP".into());

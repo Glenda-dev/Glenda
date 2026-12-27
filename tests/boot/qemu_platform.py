@@ -110,7 +110,7 @@ def firmware(arch, disk, tmp, cpus, *, vhe=False):
         args += ["-accel", accel]
         model, cpu = "q35", "host" if accel == "kvm" else "max"
     elif arch == "loongarch64":
-        check(cpus == 1, "LoongArch currently requires one CPU")
+        check(cpus in (1, 2, 4, 8), "unsupported LoongArch diagnostic CPU count")
         model, cpu = "virt,acpi=on", "la464"
     elif vhe:
         model = "virt,acpi=off,gic-version=3,secure=off,virtualization=on"

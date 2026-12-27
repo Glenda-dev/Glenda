@@ -17,7 +17,7 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "boot"))
 from qemu_platform import check, devices, firmware, kernel_args, qemu_command  # noqa: E402
-from media import check_amd64_aps, check_remote_calls  # noqa: E402
+from media import check_amd64_aps, check_loongarch_aps, check_remote_calls  # noqa: E402
 
 COUNTS = (1, 2, 4, 8)
 BASE = HERE.parents[1] / "target/alpine"
@@ -25,6 +25,7 @@ MACHINES = {
     "x86_64": ("q35", "max"),
     "aarch64": ("virt,acpi=off,gic-version=3", "cortex-a72"),
     "riscv64": ("virt,acpi=off", "rv64"),
+    "loongarch64": ("virt,acpi=on", "la464"),
 }
 
 
@@ -128,6 +129,18 @@ def parse(log, cpus, arch="x86_64", remap=False):
             check(
                 boot and int(boot[1]) < (cpus if arch == "riscv64" else 1), "unexpected online set"
             )
+    if arch == "loongarch64":
+        check_loongarch_aps(lines, cpus)
+        parked = [line for line in lines if line.startswith("GLENDA:AP_PARK ")]
+        expected = [f"GLENDA:AP_PARK peers={cpus - 1}"] if cpus > 1 else []
+        check(parked == expected, "AP retirement mismatch")
+        if parked:
+            check(
+                "GLENDA:FLUSH status=0" in lines
+                and lines.index(f"online={cpus} boot_hwid=0") < lines.index(parked[0])
+                < lines.index("GLENDA:FLUSH status=0"),
+                "unexpected AP retirement order",
+            )
     check_remote_calls(lines, cpus, log)
     check(
         lines.count("GLENDA:ENVIRONMENT_REAPED") == 1
@@ -202,6 +215,8 @@ def parse(log, cpus, arch="x86_64", remap=False):
         )
     markers = (
         "GLENDA:AP ",
+        "GLENDA:AP_RETIRED ",
+        "GLENDA:AP_PARK ",
         "GLENDA:USER_PEER ",
         "GLENDA:USER_GROUP ",
         "GLENDA:USER_SMP ",

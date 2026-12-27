@@ -141,6 +141,18 @@ pub fn platform<'a>(
     let console = tables.console;
     let mut cpus = arrayvec::ArrayVec::new();
     cpus.push(id);
+    // Only the tested QEMU virt firmware parks secondaries in the IOCSR
+    // mailbox loop. Other firmware retains the existing BSP-only handoff.
+    if tables.qemu && tables.ecam.iter().any(|w| w.segment == 0 && w.first == 0) {
+        for &hwid in &tables.cpus {
+            if hwid >= 2048 {
+                return Err("invalid LoongArch CPUID");
+            }
+            if hwid != id {
+                cpus.try_push(hwid).map_err(|_| "LoongArch CPU limit")?;
+            }
+        }
+    }
     Ok((
         Platform {
             isa: ISA,

@@ -34,6 +34,15 @@ def negative(directory):
         "no-preemption": re.sub(r"timers=\d+", "timers=0", source),
         "no-overlap": re.sub(r"overlap_ns=\d+", "overlap_ns=0", source),
     }
+    if arch == "loongarch64":
+        changes.update({
+            "wrong-ap-root": re.sub(r"(GLENDA:AP index=1 cpuid=1 root=)0x[0-9a-f]+", r"\g<1>0x1000", source),
+            "wrong-cpuid": source.replace("cpuid=7 ", "cpuid=6 "),
+            "missing-irq": source.replace("timer=irq", "timer=none"),
+            "wrong-stack": source.replace("stack=private", "stack=shared"),
+            "missing-retire": source.replace("AP_RETIRED", "AP_MISSING"),
+            "missing-park": source.replace("AP_PARK", "AP_BUSY"),
+        })
     with tempfile.TemporaryDirectory() as d:
         log = Path(d) / "altered.log"
         for name, data in changes.items():
