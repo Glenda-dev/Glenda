@@ -409,7 +409,7 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
     command_outstanding = 0;
   }
 #ifdef KHI_IDLE_TEST
-  if (phase == 13 && idle_phase < 10)
+  if (phase == 13 && idle_phase < 12)
     return idle_probe(frame);
 #endif
   if (phase == 7 && filling < 70)

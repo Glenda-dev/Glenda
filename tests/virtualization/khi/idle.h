@@ -48,14 +48,28 @@ static int idle_probe(uint64_t *frame) {
       return -118;
     return command(frame, KHI_EVENT_ACK, 0, 1, e.seq, 4, 0, 0);
   case 8:
-    if (e.pending || e.deadline != UINT64_MAX)
+    // Hold the last slow receipt as well as every control descriptor.
+    // Do not ring the control doorbell until the monitor recalls this CPU.
+    if (e.pending || e.deadline != UINT64_MAX || filling != 70 || releasing ||
+        !records[63].id || reserve_commands(32))
       return -119;
     idle_observed = e.seq;
     return direct(frame, KHI_IDLE, e.seq, UINT64_MAX, 0, 0);
   case 9:
-    if (e.pending || e.seq != idle_observed)
+    if (e.pending || e.seq != idle_observed ||
+        ctx.published - ctx.reaped != 32 || khi_reap(&ctx, previous) != -7 ||
+        khi_submit(&ctx, KHI_IPI, 0, 1, 1, 0, 0, 0) != -7)
       return -120;
-    return console(frame, LABEL "Idle stale IPI finite masked timer recall no self-wake\n");
+    return direct(frame, KHI_NOTIFY, 0, ctx.generation, 0, ctx.generation);
+  case 10:
+    if (!(e.pending & 1) || drain_commands())
+      return -128;
+    return command(frame, KHI_EVENT_ACK, 0, 1, e.seq, 1, ctx.reaped, 0);
+  case 11:
+    if (e.pending)
+      return -129;
+    return console(frame, LABEL "Idle stale IPI finite masked timer recall no self-wake\n"
+                   LABEL "Idle recall full=32 slow=64 untouched drained=32\n");
   default:
     return -121;
   }

@@ -42,6 +42,7 @@ def idle_sample(output, enabled):
         previous = int(settled)
     if (output.count(b"GLENDA:KHI idle outcome=") != len(proof) or
             output.count(b"XNU Mach: Idle stale IPI finite masked timer recall no self-wake") != int(enabled) or
+            output.count(b"XNU Mach: Idle recall full=32 slow=64 untouched drained=32") != int(enabled) or
             proof != ([b"deadline", b"event", b"recall"] if enabled else [])):
         raise RuntimeError("incomplete or duplicate Idle registration / wake")
     return [s.decode() for s in proof]
