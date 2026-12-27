@@ -1,0 +1,775 @@
+{
+  "workload": "pairs",
+  "status": "simulation_pass",
+  "cases": 8,
+  "trials": [
+    {
+      "arch": "aarch64",
+      "profile": 1,
+      "kernel": "1b96a33317efb9ccb8f852ca7ed78d7ad8672bb5dc6fa94e519bb9492c284e31",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "pairs",
+      "outcome": {
+        "cases": [
+          {
+            "target": 2,
+            "op": [
+              7,
+              6269010685594697729
+            ],
+            "first": "X",
+            "phase": 8,
+            "mode": 2,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010689889665025
+            ],
+            "first": "Y",
+            "phase": 8,
+            "mode": 3,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010694184632321
+            ],
+            "first": "Y",
+            "phase": 6,
+            "mode": 2,
+            "bytes": 0,
+            "affected": 0,
+            "wake_after": [
+              5,
+              0
+            ]
+          }
+        ],
+        "claims": 18,
+        "unknown": 6,
+        "queries": 6
+      },
+      "inputs": "f5cb27c7002d998ed2d92cb5834023aee2506522ce27de945aac26b5d8750298",
+      "boots": {
+        "fresh": [
+          7,
+          5,
+          6
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "a6a10e8ad99a1487ea07cc8a904942b3",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 752,
+                "rx_packets": 1530,
+                "tx_bytes": 455260,
+                "rx_bytes": 905508
+              },
+              "cq": {
+                "send": 164,
+                "recv": 164,
+                "write": 3,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 832,
+                "rx_packets": 1464,
+                "tx_bytes": 459168,
+                "rx_bytes": 902794
+              },
+              "cq": {
+                "send": 205,
+                "recv": 205,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 719,
+                "rx_packets": 1622,
+                "tx_bytes": 448274,
+                "rx_bytes": 917944
+              },
+              "cq": {
+                "send": 151,
+                "recv": 150,
+                "write": 2,
+                "read": 3
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "riscv64",
+      "profile": 1,
+      "kernel": "1b96a33317efb9ccb8f852ca7ed78d7ad8672bb5dc6fa94e519bb9492c284e31",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "pairs",
+      "outcome": {
+        "cases": [
+          {
+            "target": 2,
+            "op": [
+              7,
+              6269010685594697729
+            ],
+            "first": "X",
+            "phase": 8,
+            "mode": 2,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010689889665025
+            ],
+            "first": "Y",
+            "phase": 8,
+            "mode": 3,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010694184632321
+            ],
+            "first": "Y",
+            "phase": 6,
+            "mode": 2,
+            "bytes": 0,
+            "affected": 0,
+            "wake_after": [
+              5,
+              0
+            ]
+          }
+        ],
+        "claims": 18,
+        "unknown": 6,
+        "queries": 6
+      },
+      "inputs": "03803121dc3866090f747680c8ae2d4d214db31fb9046fff7e8b2e7646aa2a5f",
+      "boots": {
+        "fresh": [
+          7,
+          6,
+          5
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "aa37b907c3ed764f973a72455b6f374c",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 756,
+                "rx_packets": 1684,
+                "tx_bytes": 455700,
+                "rx_bytes": 919952
+              },
+              "cq": {
+                "send": 167,
+                "recv": 167,
+                "write": 3,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 780,
+                "rx_packets": 1673,
+                "tx_bytes": 454268,
+                "rx_bytes": 922586
+              },
+              "cq": {
+                "send": 181,
+                "recv": 181,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 929,
+                "rx_packets": 1556,
+                "tx_bytes": 467994,
+                "rx_bytes": 911788
+              },
+              "cq": {
+                "send": 254,
+                "recv": 254,
+                "write": 2,
+                "read": 3
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "x86_64",
+      "profile": 1,
+      "kernel": "1b96a33317efb9ccb8f852ca7ed78d7ad8672bb5dc6fa94e519bb9492c284e31",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "pairs",
+      "outcome": {
+        "cases": [
+          {
+            "target": 2,
+            "op": [
+              7,
+              6269010685594697729
+            ],
+            "first": "X",
+            "phase": 8,
+            "mode": 2,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010689889665025
+            ],
+            "first": "Y",
+            "phase": 8,
+            "mode": 3,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010694184632321
+            ],
+            "first": "Y",
+            "phase": 6,
+            "mode": 2,
+            "bytes": 0,
+            "affected": 0,
+            "wake_after": [
+              5,
+              0
+            ]
+          }
+        ],
+        "claims": 18,
+        "unknown": 6,
+        "queries": 6
+      },
+      "inputs": "b99dbf6a0ae2f010c63df968a59a02183afd72165f59525fcc858bf7f6ccbd70",
+      "boots": {
+        "fresh": [
+          7,
+          5,
+          6
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "f7375311de3e8cfb807bebb13aa9218a",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 762,
+                "rx_packets": 1745,
+                "tx_bytes": 456236,
+                "rx_bytes": 925594
+              },
+              "cq": {
+                "send": 168,
+                "recv": 168,
+                "write": 3,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 817,
+                "rx_packets": 1720,
+                "tx_bytes": 457734,
+                "rx_bytes": 926868
+              },
+              "cq": {
+                "send": 197,
+                "recv": 197,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 976,
+                "rx_packets": 1610,
+                "tx_bytes": 472488,
+                "rx_bytes": 916754
+              },
+              "cq": {
+                "send": 273,
+                "recv": 273,
+                "write": 2,
+                "read": 3
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "arch": "aarch64",
+      "profile": 0,
+      "kernel": "1b96a33317efb9ccb8f852ca7ed78d7ad8672bb5dc6fa94e519bb9492c284e31",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "pairs",
+      "outcome": {
+        "cases": [
+          {
+            "target": 2,
+            "op": [
+              7,
+              6269010685594697729
+            ],
+            "first": "X",
+            "phase": 8,
+            "mode": 1,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010689889665025
+            ],
+            "first": "Y",
+            "phase": 8,
+            "mode": 1,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010694184632321
+            ],
+            "first": "Y",
+            "phase": 6,
+            "mode": 1,
+            "bytes": 0,
+            "affected": 0,
+            "wake_after": [
+              5,
+              0
+            ]
+          }
+        ],
+        "claims": 18,
+        "unknown": 6,
+        "queries": 6
+      },
+      "inputs": "8278ac1ae3fddff672d6a3a720311131a95b3cd0e78588bd89f2ba09ec0ea14d",
+      "boots": {
+        "fresh": [
+          7,
+          5,
+          6
+        ]
+      },
+      "fabric": {}
+    },
+    {
+      "arch": "loongarch64",
+      "profile": 0,
+      "kernel": "1b96a33317efb9ccb8f852ca7ed78d7ad8672bb5dc6fa94e519bb9492c284e31",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "pairs",
+      "outcome": {
+        "cases": [
+          {
+            "target": 2,
+            "op": [
+              7,
+              6269010685594697729
+            ],
+            "first": "X",
+            "phase": 8,
+            "mode": 1,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010689889665025
+            ],
+            "first": "Y",
+            "phase": 8,
+            "mode": 1,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010694184632321
+            ],
+            "first": "Y",
+            "phase": 6,
+            "mode": 1,
+            "bytes": 0,
+            "affected": 0,
+            "wake_after": [
+              5,
+              0
+            ]
+          }
+        ],
+        "claims": 18,
+        "unknown": 6,
+        "queries": 6
+      },
+      "inputs": "7b5a33721636e579c1b6c6e136ad9702f4768db5ae4ec62236266a68bbbc623a",
+      "boots": {
+        "fresh": [
+          7,
+          5,
+          6
+        ]
+      },
+      "fabric": {}
+    },
+    {
+      "arch": "riscv64",
+      "profile": 0,
+      "kernel": "1b96a33317efb9ccb8f852ca7ed78d7ad8672bb5dc6fa94e519bb9492c284e31",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "pairs",
+      "outcome": {
+        "cases": [
+          {
+            "target": 2,
+            "op": [
+              7,
+              6269010685594697729
+            ],
+            "first": "X",
+            "phase": 8,
+            "mode": 1,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010689889665025
+            ],
+            "first": "Y",
+            "phase": 8,
+            "mode": 1,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010694184632321
+            ],
+            "first": "Y",
+            "phase": 6,
+            "mode": 1,
+            "bytes": 0,
+            "affected": 0,
+            "wake_after": [
+              5,
+              0
+            ]
+          }
+        ],
+        "claims": 18,
+        "unknown": 6,
+        "queries": 6
+      },
+      "inputs": "5574aed54b345feabb5aded76bd604a458ba1660e0e9be611a819ea4debabdbe",
+      "boots": {
+        "fresh": [
+          7,
+          6,
+          5
+        ]
+      },
+      "fabric": {}
+    },
+    {
+      "arch": "x86_64",
+      "profile": 0,
+      "kernel": "1b96a33317efb9ccb8f852ca7ed78d7ad8672bb5dc6fa94e519bb9492c284e31",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "pairs",
+      "outcome": {
+        "cases": [
+          {
+            "target": 2,
+            "op": [
+              7,
+              6269010685594697729
+            ],
+            "first": "X",
+            "phase": 8,
+            "mode": 1,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010689889665025
+            ],
+            "first": "Y",
+            "phase": 8,
+            "mode": 1,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010694184632321
+            ],
+            "first": "Y",
+            "phase": 6,
+            "mode": 1,
+            "bytes": 0,
+            "affected": 0,
+            "wake_after": [
+              5,
+              0
+            ]
+          }
+        ],
+        "claims": 18,
+        "unknown": 6,
+        "queries": 6
+      },
+      "inputs": "fdaaf292d3a48259479cfcbe6d715752aab10e2b89df6e31c4d1e6a95d61a14a",
+      "boots": {
+        "fresh": [
+          7,
+          6,
+          5
+        ]
+      },
+      "fabric": {}
+    },
+    {
+      "arch": "loongarch64",
+      "profile": 1,
+      "kernel": "1b96a33317efb9ccb8f852ca7ed78d7ad8672bb5dc6fa94e519bb9492c284e31",
+      "qemu": "QEMU emulator version 11.2.0",
+      "workload": "pairs",
+      "outcome": {
+        "cases": [
+          {
+            "target": 2,
+            "op": [
+              7,
+              6269010685594697729
+            ],
+            "first": "X",
+            "phase": 8,
+            "mode": 2,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010689889665025
+            ],
+            "first": "Y",
+            "phase": 8,
+            "mode": 3,
+            "bytes": 192,
+            "affected": 4,
+            "wake_after": [
+              1,
+              1
+            ]
+          },
+          {
+            "target": 3,
+            "op": [
+              7,
+              6269010694184632321
+            ],
+            "first": "Y",
+            "phase": 6,
+            "mode": 2,
+            "bytes": 0,
+            "affected": 0,
+            "wake_after": [
+              5,
+              0
+            ]
+          }
+        ],
+        "claims": 18,
+        "unknown": 6,
+        "queries": 6
+      },
+      "inputs": "17e6111b8e7338bf3ebead1ba7c80f16b3d64bd29b781940bf88fdff1729a92b",
+      "boots": {
+        "fresh": [
+          7,
+          6,
+          5
+        ]
+      },
+      "fabric": {
+        "fresh": {
+          "app": "c32052f3b1f6427dfb69269f5410a70e",
+          "linux": "c2f546e24a118cbd12738ffd8f96404147400c62631f3692c704b928343377da",
+          "initrd": "d2c03bc247bbc47ea439ad6fbdb1e383d8842a1a5e57319c7a68460a0a876794",
+          "totals": {
+            "1": {
+              "ethernet": {
+                "tx_packets": 733,
+                "rx_packets": 1567,
+                "tx_bytes": 453522,
+                "rx_bytes": 908938
+              },
+              "cq": {
+                "send": 152,
+                "recv": 152,
+                "write": 3,
+                "read": 2
+              }
+            },
+            "2": {
+              "ethernet": {
+                "tx_packets": 739,
+                "rx_packets": 1596,
+                "tx_bytes": 450434,
+                "rx_bytes": 915264
+              },
+              "cq": {
+                "send": 157,
+                "recv": 157,
+                "write": 2,
+                "read": 2
+              }
+            },
+            "3": {
+              "ethernet": {
+                "tx_packets": 865,
+                "rx_packets": 1487,
+                "tx_bytes": 462112,
+                "rx_bytes": 905470
+              },
+              "cq": {
+                "send": 220,
+                "recv": 220,
+                "write": 2,
+                "read": 3
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

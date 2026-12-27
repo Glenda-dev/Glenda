@@ -1,0 +1,210 @@
+{
+  "status": "pass",
+  "boot_count": 40,
+  "image": "884e455fe440174bbb161bb813e3faaeaa6451c27b4c27e63fe47671020fe072",
+  "manifest": "c1b2efb4c83e66b23f7f026039dfbc119fa822ab3cd1d8af8ca49c1cffce75de",
+  "public_sha256": "1eecc23e52226e4dbbce757724bf3afe30ded0e4f5a105feff2268e306dd2613",
+  "evidence_sha256": "658bfcd3cff42ab0d37a36ae4da646e5cd97bb29c1cde4cf56b946139bd3ca84",
+  "results": {
+    "aarch64": {
+      "context": {
+        "serial_sha256": "0ef7c30911bc00d94a1cba67e8e9efa3f52f9714fde4a4c175a6793a6378612d",
+        "returncode": 0
+      },
+      "translation": {
+        "serial_sha256": "9109cc56baf8ec46f98a9f3fa9b95549cb30fd0b7d6351c2ee1595419b293014",
+        "returncode": 0
+      },
+      "vector": {
+        "serial_sha256": "359510d425c8d4aa14b1c1d5079944e8cfcf79307658241bb04c0d0fe93478cf",
+        "returncode": 0
+      },
+      "catalog": {
+        "serial_sha256": "f2a3c2a46ee2e3180803263cac7a185af9f34d51b7a1ee50b3901eadf852d1ad",
+        "returncode": 0,
+        "expected_rejection": "unapproved module catalog"
+      },
+      "vfs": {
+        "serial_sha256": "f2a3c2a46ee2e3180803263cac7a185af9f34d51b7a1ee50b3901eadf852d1ad",
+        "returncode": 0,
+        "expected_rejection": "unapproved module catalog"
+      },
+      "device": {
+        "serial_sha256": "3ec46166147bb158a6f1b093e87c519fc0a5b8b6b633ff24bca2adab8a3948a1",
+        "returncode": 0,
+        "expected_rejection": "invalid privileged method set"
+      },
+      "capacity": {
+        "serial_sha256": "b73b5387d973ee0b8159e088709bdf0ddba305e247f5d5eff1a8071cb71f8ada",
+        "returncode": 0,
+        "expected_rejection": "root device capacity"
+      },
+      "checksum": {
+        "serial_sha256": "0d958a0b393bc7847d6ea609764a438a4c8d26d51f7f9201794a2e1bc12b9a13",
+        "returncode": 0,
+        "expected_rejection": "volume replay"
+      },
+      "mounted_A": {
+        "serial_sha256": "206c63714d8f0bb3f68c4d7911d402a658c102528861586bf4052379ff674647",
+        "returncode": -9
+      },
+      "mounted_B": {
+        "serial_sha256": "394ea60be748be6ab31ed6c9030c93ec96a0df772fec02589b261f321c864489",
+        "returncode": 0,
+        "checkpoint_recovered": true,
+        "fsck": 0,
+        "interrupted_sha256": "46a6d8d09fc8934a942edeccbc466537bdb81d13d1e42c0cc5683dc5d9880b86"
+      }
+    },
+    "loongarch64": {
+      "context": {
+        "serial_sha256": "b37d5ddff09abcf7e47136cde16dcbc0b4ba35bdfe626a6d585dc35376cf4753",
+        "returncode": 0
+      },
+      "translation": {
+        "serial_sha256": "1ad2814da00b4484774c8fae7e66fc2727477e12cd5ca100b3d4a5a8ef633e28",
+        "returncode": 0
+      },
+      "vector": {
+        "serial_sha256": "e70076511eb831299392973b1669401e11571a369431256810e76c249240dd1f",
+        "returncode": 0
+      },
+      "catalog": {
+        "serial_sha256": "a87aae491dc138492f6a6e02184a71136e3845f25718f66293e46dba0f7538ff",
+        "returncode": 0,
+        "expected_rejection": "unapproved module catalog"
+      },
+      "vfs": {
+        "serial_sha256": "a87aae491dc138492f6a6e02184a71136e3845f25718f66293e46dba0f7538ff",
+        "returncode": 0,
+        "expected_rejection": "unapproved module catalog"
+      },
+      "device": {
+        "serial_sha256": "600aabb6f893d55b47a28a2e5b92a6164459af16fe912aef664974dc1c12a5e1",
+        "returncode": 0,
+        "expected_rejection": "invalid privileged method set"
+      },
+      "capacity": {
+        "serial_sha256": "4800742037d667cff1d75b4e773f67f9977c1e520c162fcc07f2509a5faa7194",
+        "returncode": 0,
+        "expected_rejection": "root device capacity"
+      },
+      "checksum": {
+        "serial_sha256": "bfce3e2f0dfff3989ae060c9d73d306c8eafdc99a5156e05e44d94378029226f",
+        "returncode": 0,
+        "expected_rejection": "volume replay"
+      },
+      "mounted_A": {
+        "serial_sha256": "0ebabad109daa74a633a16c3c1192e6ca9efa77f8d954128224462c1fcc34ce4",
+        "returncode": -9
+      },
+      "mounted_B": {
+        "serial_sha256": "396c08673cb7ebf0f1a972b4a1c070f11799f30039d2e2c94aa4b2b9c2e2d514",
+        "returncode": 0,
+        "checkpoint_recovered": true,
+        "fsck": 0,
+        "interrupted_sha256": "b0deb724ad96a78401f9088abe28471d56959db077672052b30e7563e04c3c15"
+      }
+    },
+    "riscv64": {
+      "context": {
+        "serial_sha256": "16a82eae65142925454f3a1a73f406b23dc8e8a4a07d1ddc6a51e4cd70991409",
+        "returncode": 0
+      },
+      "translation": {
+        "serial_sha256": "b7131c727b872c6f1e36cf900e09675a38d4b741f1706cc754a12432862ad11c",
+        "returncode": 0
+      },
+      "vector": {
+        "serial_sha256": "56de32191c0135b2bb264521abf0337a934e462c45f80c305e80110f1db5894a",
+        "returncode": 0
+      },
+      "catalog": {
+        "serial_sha256": "7da595ca7d0472644b1a36f746ce368468aa0059992e5c5fe0260336bd82bc89",
+        "returncode": 0,
+        "expected_rejection": "unapproved module catalog"
+      },
+      "vfs": {
+        "serial_sha256": "7da595ca7d0472644b1a36f746ce368468aa0059992e5c5fe0260336bd82bc89",
+        "returncode": 0,
+        "expected_rejection": "unapproved module catalog"
+      },
+      "device": {
+        "serial_sha256": "270166947904aa890e9983b65ed30f7656ed5ce576bc7a42d15479100763d4c4",
+        "returncode": 0,
+        "expected_rejection": "invalid privileged method set"
+      },
+      "capacity": {
+        "serial_sha256": "d707d25e65ac80194dde0d5549413173487e0a63e87f9e6613d9365bc95e1ee6",
+        "returncode": 0,
+        "expected_rejection": "root device capacity"
+      },
+      "checksum": {
+        "serial_sha256": "1f6cec793c67ddd34a7b55601597851f9761e1238f07534d5bfad64bbc670cda",
+        "returncode": 0,
+        "expected_rejection": "volume replay"
+      },
+      "mounted_A": {
+        "serial_sha256": "75a3856e2570a9aba133f5199fa85e4ff458834fbbd06aaa3436474a89cb2a72",
+        "returncode": -9
+      },
+      "mounted_B": {
+        "serial_sha256": "8c56537f911bb885a8b8921c58ac4d32ef73fa9b5cdf2b1dcbae9bfe057bd5bd",
+        "returncode": 0,
+        "checkpoint_recovered": true,
+        "fsck": 0,
+        "interrupted_sha256": "8b7ede0493f2534d457fa8c4b34b78bb135e215fa4ad98eb062e1c2716173b7c"
+      }
+    },
+    "x86_64": {
+      "context": {
+        "serial_sha256": "ec5a2ae79c174d7c0358eeb3922c76a40c9d1c72cd37fdf0c69e7ebe38bd0d0e",
+        "returncode": 0
+      },
+      "translation": {
+        "serial_sha256": "4c905489732b1dfb4904f4491e7da9a9325bc19c0c1593e76bb1132498f1a71a",
+        "returncode": 0
+      },
+      "vector": {
+        "serial_sha256": "e0278aa9f8e79d7b1d4ad0cb012f43f4bd5ddb76afbb5e491115faa6c1812d56",
+        "returncode": 0
+      },
+      "catalog": {
+        "serial_sha256": "1313bc8a8cd8c18fc653e0328ff448960005bd209c36b0cc1bb7d1e32ac6d7c7",
+        "returncode": 0,
+        "expected_rejection": "unapproved module catalog"
+      },
+      "vfs": {
+        "serial_sha256": "1313bc8a8cd8c18fc653e0328ff448960005bd209c36b0cc1bb7d1e32ac6d7c7",
+        "returncode": 0,
+        "expected_rejection": "unapproved module catalog"
+      },
+      "device": {
+        "serial_sha256": "b77b943fc11355623dcb76da0c3aebc4ee0a8d70244ac7579f7352755b26c8d6",
+        "returncode": 0,
+        "expected_rejection": "invalid privileged method set"
+      },
+      "capacity": {
+        "serial_sha256": "8882d9d5a7a0e831abcd393b1d54009a9bc8bb4292a64223d11f90c6f544360f",
+        "returncode": 0,
+        "expected_rejection": "root device capacity"
+      },
+      "checksum": {
+        "serial_sha256": "b4e15a5b991703ae87ce4633c0a3f685e3c83071eaaf5233d7ba0c9c799996ff",
+        "returncode": 0,
+        "expected_rejection": "volume replay"
+      },
+      "mounted_A": {
+        "serial_sha256": "4ec7877f6adf15c5ba7c87663a907f74830ab0a2db1f87f5e33aa81b744357a4",
+        "returncode": -9
+      },
+      "mounted_B": {
+        "serial_sha256": "02095680e59c6c8de181f8e4d296aad7cfdfb8e5e9657ba5858ccad3f668c7ec",
+        "returncode": 0,
+        "checkpoint_recovered": true,
+        "fsck": 0,
+        "interrupted_sha256": "8db0b80e61fb70325fcbca36070970645f941b3ead210f0c0c697981a38590fd"
+      }
+    }
+  }
+}
