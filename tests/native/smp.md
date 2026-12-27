@@ -130,3 +130,35 @@ and delayed service, without assuming parallel Go service execution.
 Image changes, thread lifetime operations, process creation and termination
 and managed handoff require a quiescent single-record submission. The
 Native service gate remains shared across service calls.
+
+## Two endpoint objects on one submission ring
+
+```sh
+python3 -B tests/native/smp.py --arch x86_64 --sdk "$SDK" --route --glenda "$GLENDA" --report /tmp/native-route
+python3 -B tests/native/smp.py --arch x86_64 --sdk "$SDK" --unbound --glenda "$GLENDA" --report /tmp/native-unbound
+python3 -B tests/native/smp.py --replay /tmp/native-route
+python3 -B tests/native/smp.py --replay /tmp/native-unbound
+```
+
+The static route image opts in with the exact line
+`bind unix.process.identity` in its approved `etc/glenda/grants`. This
+requires the Unix provider and process authority. The launcher installs
+the extra SEND at 0x4a and the protected receiver's RECV at 0x4b for each
+authorized Pair. The extra endpoint accepts only Process.identity with
+which=0. Entering a handle in an SQE cannot create a grant. The unbound
+probe tries that slot without the launch grant and requires BAD_HANDLE
+with unchanged cursors in all four thread generations.
+
+Each authorized submission uses 16 slots. The first request blocks on a
+relative sleep, the second is another primary request, and records 2 to 4
+use the independent endpoint. The test checks exact publication order
+2, 3, 4, 0, 1, 5 through 15. Record 2 returns the PID, while 3 and 4 must
+deny a different method and a different identity selector. Each result
+is compared byte for byte, preserving the submitted cookie while assigning
+completionSeq in actual completion order. Reusing the same thread slot
+across four epochs checks retirement and rejection of stale submissions.
+
+The two FIFO heads and occupancy counters are independent. A single thread
+owns its SQ, cookie namespace, completion budget and CQ. Both endpoints
+run through the same authorized service instance. This experiment covers
+progress during a parked operation, not parallel Go service invocation.

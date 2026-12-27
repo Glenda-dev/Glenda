@@ -6,7 +6,7 @@ use crate::{
     paging::BIG,
     startup::{Ram, Service},
 };
-use glenda_core::ipc::native::SEND_HANDLE;
+use glenda_core::ipc::native::{DATA_RECEIVE_HANDLE, SEND_HANDLE};
 use glenda_module::{Approval, product::Root, program::Program};
 
 mod access;
@@ -149,6 +149,9 @@ pub(crate) fn launch(
         return Err("cluster provider authority");
     }
     let policy = policy::Policy::load(root)?;
+    if policy.identity_endpoint && (!providers || go_runtime) {
+        return Err("identity provider unavailable");
+    }
     if providers {
         resident::setup(boot, approval, root, &mut ram, &mut tables)?;
     }
@@ -204,6 +207,8 @@ fn dispatch(app: &Process, frame: &mut Frame) -> bool {
         && pair.is_self(UserRole::Sender, req.handle)
         && req.args[1..] == [0, 0, 0]
     {
+        pair.retire_application()
+            .unwrap_or_else(|_| fail("native endpoint retirement"));
         threads::stop(req.args[0]);
         return true;
     }
@@ -251,9 +256,13 @@ fn finish(status: u64) -> ! {
 fn service_queue(app: &Process, pair: &mut Pair<'_>, batch: bool) {
     let mut inbox = Inbox([0; 1024]);
     for _ in 0..CAPACITY {
+        let Some(receiver) = pair.next_receiver(threads::waiting(threads::current())) else {
+            break;
+        };
+        let identity = receiver == DATA_RECEIVE_HANDLE;
         let request = Request {
             number: INVOKE,
-            handle: RECEIVE_HANDLE,
+            handle: receiver,
             method: 0x601,
             args: [1, 0, 0, 0],
         };
@@ -265,7 +274,8 @@ fn service_queue(app: &Process, pair: &mut Pair<'_>, batch: bool) {
             &mut inbox,
         );
         if received.0 == glenda_core::cspace::AGAIN {
-            break;
+            // Take may expire one queue while the other still has work.
+            continue;
         }
         if received.0 != 0 {
             fail("native receive");
@@ -293,7 +303,16 @@ fn service_queue(app: &Process, pair: &mut Pair<'_>, batch: bool) {
         let count = OPERATIONS.fetch_add(1, Ordering::Relaxed);
         // B2 is the untagged binding. A valid short-call grant is
         // neither a B2 grant nor a reason to abort the service loop.
-        if read(data, 8) != 0 {
+        if read(data, 8) != 0
+            || identity
+                && !(app.policy.identity_endpoint
+                    && image.unix
+                    && app.policy.allows(3)
+                    && p[6] == 3
+                    && p[4] == 1
+                    && p[5] == 12
+                    && p[7] == 0)
+        {
             p[14] = 13;
         } else if batch && (app.go_runtime || matches!((p[6], p[4]), (1 | 2, _) | (3, 2..=5))) {
             // Image, thread and process lifetime operations need the
@@ -328,7 +347,7 @@ fn service_queue(app: &Process, pair: &mut Pair<'_>, batch: bool) {
         if EXIT.load(Ordering::Acquire) != u64::MAX {
             break;
         }
-        let blocked = resident::blocked(threads::current());
+        let blocked = !identity && resident::blocked(threads::current());
         if crate::platform::show_details()
             && (count < 48
                 || count < 3000 && (p[14] != 0 || threads::pid() > 1)
@@ -350,7 +369,7 @@ fn service_queue(app: &Process, pair: &mut Pair<'_>, batch: bool) {
         }
         if blocked {
             threads::park(id);
-            break;
+            continue;
         }
         if p[16] > 64 {
             fail("native reply length");
@@ -358,7 +377,7 @@ fn service_queue(app: &Process, pair: &mut Pair<'_>, batch: bool) {
         reply_payload(&mut inbox, p[16] as usize, &p[17..25]);
         let reply = Request {
             number: INVOKE,
-            handle: RECEIVE_HANDLE,
+            handle: receiver,
             method: 0x602,
             args: [id, p[14], p[15], p[16]],
         };

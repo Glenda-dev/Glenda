@@ -138,7 +138,7 @@ impl<const N: usize, const C: usize> Channel<'_, N, C> {
         if self.closed {
             return Err(CLOSED);
         }
-        if self.first.is_some() || deadline == 0 {
+        if self.queues[0].first.is_some() || deadline == 0 {
             return Err(AGAIN);
         }
         if expired(deadline, now) {
@@ -220,7 +220,7 @@ impl<const N: usize, const C: usize> Channel<'_, N, C> {
         if self.closed {
             return Err(CLOSED);
         }
-        if self.first.is_some() {
+        if self.queues[0].first.is_some() {
             return Err(AGAIN);
         }
         let (index, target) = self

@@ -43,7 +43,21 @@ def parse(arch, n, log, dynamic=False, probe="smp"):
     prepared = rows(
         r"GLENDA:THREAD prepared tid=(\d+) stack=(0x[0-9a-f]+) size=\d+ rx=(0x[0-9a-f]+)"
     )
-    if probe == "batch":
+    if probe in ("route", "unbound"):
+        ids = [2, 66, 130, 194]
+        check(
+            [int(x[0]) for x in prepared] == ids and len({x[2] for x in prepared}) == 1,
+            "route epoch reuse",
+        )
+        for tid in ids:
+            one(f"GLENDA:THREAD started tid={tid}")
+            one(f"GLENDA:THREAD exit tid={tid} status=0")
+        if probe == "route":
+            one("native route epochs=4 verified=64 bypass=4 denied=8")
+        else:
+            one("native route unbound=4 unchanged=4")
+        tids = {1, *ids}
+    elif probe == "batch":
         check(
             sorted(x[0] for x in prepared) == ["2", "3"]
             and len({x[2] for x in prepared}) == 2
@@ -124,7 +138,7 @@ def parse(arch, n, log, dynamic=False, probe="smp"):
 
 
 def workload(probe):
-    return ROOT / "tests/native" / f"{probe}.c"
+    return ROOT / "tests/native" / ("route.c" if probe == "unbound" else f"{probe}.c")
 
 
 def build(sdk, glenda, arch, tmp, dynamic, probe="smp"):
@@ -133,12 +147,17 @@ def build(sdk, glenda, arch, tmp, dynamic, probe="smp"):
         [ROOT / "tools/native/make-root.sh", sdk, stage, "pthread" if dynamic else "static"],
         check=True,
     )
+    if probe == "route":
+        (stage / "etc/glenda/grants").write_bytes(b"bind unix.process.identity\n")
+    if probe == "unbound":
+        check(not (stage / "etc/glenda/grants").exists(), "unexpected grants in unbound root")
     for isa in PLATFORMS:
         env = dict(os.environ, GLENDA_SYSROOT=str(sdk / f"fat-{isa}/sysroot"))
         sp.run(
             [
                 ROOT / "tools/native/cc",
                 *([] if dynamic else ["-static"]),
+                *(["-DNO_GRANT"] if probe == "unbound" else []),
                 "-O2",
                 workload(probe),
                 "-o",
@@ -192,6 +211,8 @@ def summary(arch, image, out, dynamic=False, probe="smp"):
         owner=probe == "owner",
         window=probe == "window",
         batch=probe == "batch",
+        route=probe == "route",
+        unbound=probe == "unbound",
         image_sha256=sha(image),
         source_sha256=sha(workload(probe)),
         runs=[
@@ -202,7 +223,11 @@ def summary(arch, image, out, dynamic=False, probe="smp"):
 
 def replay(out):
     record = json.loads((out / "report.json").read_text())
-    modes = [name for name in ("owner", "window", "batch", "dynamic") if record.get(name, False)]
+    modes = [
+        name
+        for name in ("owner", "window", "batch", "route", "unbound", "dynamic")
+        if record.get(name, False)
+    ]
     check(len(modes) <= 1, "conflicting modes")
     probe = modes[0] if modes and modes[0] != "dynamic" else "smp"
     check(record["source_sha256"] == sha(workload(probe)), "workload changed")
@@ -214,18 +239,20 @@ def replay(out):
     # Reparse independently of the digest check. Reject a log claiming
     # serial execution, absence of timer preemption, or failed user checks.
     sample = (out / "4.log").read_bytes()
+    markers = {
+        "smp": b"arithmetic=ok",
+        "owner": b"replay=once",
+        "batch": b"verified=418",
+        "window": b"ack=ok",
+        "route": b"bypass=4",
+        "unbound": b"unchanged=4",
+    }
     for changed in (
         re.sub(rb"overlap=\d+", b"overlap=0", sample),
         sample.replace(b"status=0", b"status=1")
         if probe != "smp"
         else re.sub(rb"timers=\d+", b"timers=0", sample),
-        sample.replace(b"replay=once", b"replay=twice")
-        if probe == "owner"
-        else sample.replace(b"verified=418", b"verified=417")
-        if probe == "batch"
-        else sample.replace(b"ack=ok", b"ack=bad")
-        if probe == "window"
-        else sample.replace(b"arithmetic=ok", b"arithmetic=bad"),
+        sample.replace(markers[probe], b"failed"),
     ):
         try:
             parse(record["arch"], 4, changed, record["dynamic"], probe)
@@ -240,9 +267,8 @@ def main():
     p.add_argument("--arch", choices=PLATFORMS, default="x86_64")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--dynamic", action="store_true")
-    mode.add_argument("--owner", dest="probe", action="store_const", const="owner")
-    mode.add_argument("--window", dest="probe", action="store_const", const="window")
-    mode.add_argument("--batch", dest="probe", action="store_const", const="batch")
+    for name in ("owner", "window", "batch", "route", "unbound"):
+        mode.add_argument("--" + name, dest="probe", action="store_const", const=name)
     p.set_defaults(probe="smp")
     p.add_argument("--glenda", default="glenda")
     p.add_argument("--report", type=Path)

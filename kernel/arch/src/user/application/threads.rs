@@ -72,6 +72,24 @@ pub(super) fn endpoint(tid: u64) -> MutexGuard<'static, Option<Endpoint>> {
     CHANNELS[(tid - 1) as usize].lock()
 }
 
+fn retire_endpoint(slot: u64) {
+    if let Some(ep) = endpoint(slot).as_mut() {
+        ep.pair
+            .retire_application()
+            .unwrap_or_else(|_| fail("native endpoint retirement"));
+    }
+}
+
+pub(super) fn authorize(mut pair: Pair<'static>) -> Result<Pair<'static>> {
+    if PROCESS
+        .get()
+        .is_some_and(|app| app.policy.identity_endpoint)
+    {
+        pair.bind_data().map_err(|_| "native identity endpoint")?;
+    }
+    Ok(pair)
+}
+
 #[inline(never)]
 pub(super) fn install(tid: u64, mapping: Mapping, seq: u64, epoch: u64) -> Result<()> {
     static STORAGE: [Mutex<(Space<16>, u64)>; LIMIT] =
@@ -85,7 +103,10 @@ pub(super) fn install(tid: u64, mapping: Mapping, seq: u64, epoch: u64) -> Resul
         .space()
         .map_err(|_| "native caller space")?;
     let pair = Pair::application(space, replies, tid, seq, epoch).map_err(|_| "native endpoint")?;
-    *endpoint(tid) = Some(Endpoint { mapping, pair });
+    *endpoint(tid) = Some(Endpoint {
+        mapping,
+        pair: authorize(pair)?,
+    });
     Ok(())
 }
 
@@ -95,7 +116,10 @@ fn renew(slot: u64, epoch: u64, mapping: Mapping) -> Result<()> {
     let mut guard = endpoint(slot);
     let Endpoint { pair, .. } = guard.take().ok_or("missing stopped endpoint")?;
     let pair = pair.reopen(epoch).map_err(|_| "thread endpoint renewal")?;
-    *guard = Some(Endpoint { mapping, pair });
+    *guard = Some(Endpoint {
+        mapping,
+        pair: authorize(pair)?,
+    });
     Ok(())
 }
 
@@ -338,6 +362,7 @@ pub(super) fn request(
                 parallel::created(slot);
                 log(format_args!("GLENDA:THREAD started tid={a}"));
             } else {
+                retire_endpoint(slot);
                 t.state = REAPED;
             }
             0
@@ -490,6 +515,7 @@ pub(super) fn stop(status: u64) {
     for id in 1..=LAST.load(Ordering::Relaxed) {
         let mut t = thread(id);
         if t.task == pid() && t.state == PREPARED && t.creator == owner {
+            retire_endpoint(id);
             t.state = REAPED;
         }
     }
@@ -683,6 +709,7 @@ fn reap(app: &Process, status: u64) -> Option<u64> {
             if matches!(t.state, STARTED | EXITING) {
                 retire_receipts(t.info[0]);
             }
+            retire_endpoint(id);
             parallel::withdraw(id);
             completion::reset(id);
             t.state = REAPED;
@@ -715,6 +742,7 @@ pub(super) fn reset(tid: u64) {
                 if matches!(old.state, STARTED | EXITING) {
                     fail("Native exec with live sibling")
                 }
+                retire_endpoint(slot);
                 old.state = REAPED;
             }
             completion::reset(slot);

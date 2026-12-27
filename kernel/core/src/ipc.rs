@@ -284,6 +284,7 @@ enum State {
 
 #[derive(Clone, Copy)]
 struct Request {
+    route: usize,
     cookie: u64,
     lease: u64,
     receive: Record,
@@ -291,11 +292,23 @@ struct Request {
 }
 
 const EMPTY: Request = Request {
+    route: 0,
     cookie: 0,
     lease: 0,
     receive: [0; 128],
     state: State::Free,
 };
+
+// Request storage, completion credit and cookie uniqueness belong to
+// the sender. Each authorized endpoint has independent FIFO links and
+// occupancy. Do not put the two sets of write-hot cursors in one line.
+#[repr(align(128))]
+#[derive(Clone, Copy, Default)]
+struct Fifo {
+    first: Option<usize>,
+    last: Option<usize>,
+    queued: usize,
+}
 
 /// Keep the reply namespace across every epoch and endpoint incarnation.
 /// A channel borrows this counter exclusively for its lifetime.
@@ -307,9 +320,8 @@ pub struct Channel<'a, const N: usize, const C: usize> {
     epoch: u64,
     replies: &'a mut u64,
     capacity: usize,
-    first: Option<usize>,
-    last: Option<usize>,
-    queued: usize,
+    ordinary: Option<u64>,
+    queues: [Fifo; 2],
     requests: [Request; N],
     // Sorted by cookie, including published entries until cumulative Ack.
     index: [usize; N],
@@ -350,9 +362,8 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
             epoch,
             replies,
             capacity,
-            first: None,
-            last: None,
-            queued: 0,
+            ordinary: None,
+            queues: [Fifo::default(); 2],
             requests: [EMPTY; N],
             index: [0; N],
             cq: [[0; 128]; N],
@@ -451,6 +462,16 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
         Reply(0, count, self.head)
     }
 
+    fn route(&self, oid: u64) -> Result<usize, i64> {
+        if oid == self.oid {
+            Ok(0)
+        } else if self.ordinary == Some(oid) {
+            Ok(1)
+        } else {
+            Err(DENIED)
+        }
+    }
+
     fn enqueue(&mut self, s: Record, now: u64) -> Result<(), i64> {
         let h = word(&s, 0);
         if self
@@ -459,7 +480,14 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
         {
             return Err(DENIED);
         }
-        let v = access(self.sender, h, 6, self.oid, SEND)?;
+        let v = self.sender.lookup(h)?;
+        if v.ty != 6 {
+            return Err(WRONG_TYPE);
+        }
+        if v.rights & SEND == 0 {
+            return Err(DENIED);
+        }
+        let route = self.route(v.oid)?;
         validate(&s)?;
         let cookie = word(&s, 8);
         let Err(pos) = self.find(cookie) else {
@@ -472,7 +500,7 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
             return Err(TIMEOUT);
         }
         let used = self.used();
-        if used == N || self.queued == self.capacity {
+        if used == N || self.queues[route].queued == self.capacity {
             return Err(AGAIN);
         }
         let reserved = self.head - self.tail;
@@ -501,23 +529,24 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
         let lease = self.sender.admit(h, SEND)?;
         *self.replies = id;
         self.requests[i] = Request {
+            route,
             cookie,
             lease,
             receive,
             state: State::Queued {
-                prev: self.last,
+                prev: self.queues[route].last,
                 next: None,
             },
         };
-        if let Some(last) = self.last {
+        if let Some(last) = self.queues[route].last {
             if let State::Queued { next, .. } = &mut self.requests[last].state {
                 *next = Some(i)
             }
         } else {
-            self.first = Some(i)
+            self.queues[route].first = Some(i)
         }
-        self.last = Some(i);
-        self.queued += 1;
+        self.queues[route].last = Some(i);
+        self.queues[route].queued += 1;
         self.index.copy_within(pos..used, pos + 1);
         self.index[pos] = i;
         self.head += 1;
@@ -528,21 +557,22 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
         let State::Queued { prev, next } = self.requests[i].state else {
             return;
         };
+        let route = self.requests[i].route;
         if let Some(p) = prev {
             if let State::Queued { next: n, .. } = &mut self.requests[p].state {
                 *n = next
             }
         } else {
-            self.first = next
+            self.queues[route].first = next
         }
         if let Some(n) = next {
             if let State::Queued { prev: p, .. } = &mut self.requests[n].state {
                 *p = prev
             }
         } else {
-            self.last = prev
+            self.queues[route].last = prev
         }
-        self.queued -= 1;
+        self.queues[route].queued -= 1;
     }
 
     fn publish(&mut self, i: usize, Reply(status, business, value): Reply, data: &[u8]) {
@@ -613,7 +643,23 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
     }
 
     fn authorize<const D: usize>(&self, r: Receiver<D>, rights: u64) -> Result<(), i64> {
-        access(r.space, r.h, 6, self.oid, rights)?;
+        if self.receiver_route(r, rights)? != 0 {
+            return Err(DENIED);
+        }
+        Ok(())
+    }
+
+    // Ordinary endpoints share only the protected receiver instance.
+    // Short and Call continue to authorize the original endpoint alone.
+    fn receiver_route<const D: usize>(&self, r: Receiver<D>, rights: u64) -> Result<usize, i64> {
+        let v = r.space.lookup(r.h)?;
+        if v.ty != 6 {
+            return Err(WRONG_TYPE);
+        }
+        if v.rights & rights != rights {
+            return Err(DENIED);
+        }
+        let route = self.route(v.oid)?;
         if r.principal == 0
             || r.instance == 0
             || r.space.partition() != self.imported.map_or(self.sender.partition(), |v| v.0)
@@ -623,7 +669,7 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
         if rights & RECV != 0 {
             self.calls.authorize(r)?;
         }
-        Ok(())
+        Ok(route)
     }
 
     /// Nonblocking Take. A scheduler can retry after an empty result.
@@ -634,7 +680,7 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
         now: u64,
         out: &mut Control,
     ) -> Result<Reply, i64> {
-        self.authorize(r, RECV)?;
+        let route = self.receiver_route(r, RECV)?;
         if !(1..=7).contains(&max) {
             return Err(RANGE);
         }
@@ -642,17 +688,17 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
             return Err(CLOSED);
         }
         self.expire(now);
-        if self.first.is_none() {
+        if self.queues[route].first.is_none() {
             return Err(AGAIN);
         }
-        let n = self.queued.min(max as usize);
+        let n = self.queues[route].queued.min(max as usize);
         out.fill(0);
         out[..8].copy_from_slice(b"GIC1\x01\0\0\0");
         out[8..12].copy_from_slice(&0x601u32.to_le_bytes());
         out[12..14].copy_from_slice(&((32 + n * 128) as u16).to_le_bytes());
         out[14] = n as u8;
         for dest in out[32..].as_chunks_mut::<128>().0.iter_mut().take(n) {
-            let i = self.first.unwrap();
+            let i = self.queues[route].first.unwrap();
             self.unlink(i);
             let req = &mut self.requests[i];
             req.state = State::Delivered {
@@ -662,11 +708,15 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
             };
             dest.copy_from_slice(&req.receive);
         }
-        Ok(Reply(0, n as u64, self.first.is_some() as u64))
+        Ok(Reply(
+            0,
+            n as u64,
+            self.queues[route].first.is_some() as u64,
+        ))
     }
 
     fn delivered<const D: usize>(&self, r: Receiver<D>, id: u64) -> Result<usize, i64> {
-        self.authorize(r, RECV)?;
+        let receiving = self.receiver_route(r, RECV)?;
         for (i, req) in self.requests.iter().enumerate() {
             if let State::Delivered {
                 principal,
@@ -675,7 +725,7 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
             } = req.state
                 && word(&req.receive, 0) == id
             {
-                if principal != r.principal {
+                if principal != r.principal || req.route != receiving {
                     return Err(DENIED);
                 }
                 if instance != r.instance {
@@ -688,8 +738,10 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
     }
 
     pub fn check<const D: usize>(&self, r: Receiver<D>, id: u64, now: u64) -> Result<Reply, i64> {
-        self.authorize(r, RECV)?;
-        if let Some(f) = self.direct_by_id(r, id)? {
+        let route = self.receiver_route(r, RECV)?;
+        if route == 0
+            && let Some(f) = self.direct_by_id(r, id)?
+        {
             return Ok(Reply(0, f.cancel as u64, u64::MAX));
         }
         let req = &self.requests[self.delivered(r, id)?];
@@ -712,8 +764,8 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
         length: u64,
         input: Option<&Control>,
     ) -> Result<(), i64> {
-        self.authorize(r, RECV)?;
-        if self.direct_by_id(r, id)?.is_some() {
+        let route = self.receiver_route(r, RECV)?;
+        if route == 0 && self.direct_by_id(r, id)?.is_some() {
             if length != 0 {
                 return Err(INVALID);
             }
@@ -732,14 +784,14 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
         id: u64,
         outcome: u64,
     ) -> Result<(), i64> {
-        self.authorize(r, RECV)?;
+        let route = self.receiver_route(r, RECV)?;
         let status = match outcome {
             1 => CANCELLED,
             2 => UNKNOWN,
             3 => CLOSED,
             _ => return Err(INVALID),
         };
-        if self.direct_by_id(r, id)?.is_some() {
+        if route == 0 && self.direct_by_id(r, id)?.is_some() {
             self.finish_direct(Reply::error(status));
             return Ok(());
         }
@@ -755,11 +807,16 @@ impl<'a, const N: usize, const C: usize> Channel<'a, N, C> {
         if self.closed {
             return Err(CLOSED);
         }
-        self.closed = true;
-        while let Some(i) = self.first {
-            self.publish(i, Reply::error(CLOSED), &[])
-        }
+        self.close_queues();
         Ok(())
+    }
+    fn close_queues(&mut self) {
+        self.closed = true;
+        for route in 0..self.queues.len() {
+            while let Some(i) = self.queues[route].first {
+                self.publish(i, Reply::error(CLOSED), &[])
+            }
+        }
     }
     pub fn drained(&self) -> bool {
         self.closed

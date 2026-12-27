@@ -8,6 +8,7 @@ pub(super) struct Policy {
     denied: u64,
     listener: Option<u64>,
     pub(super) eventfd: bool,
+    pub(super) identity_endpoint: bool,
     pub(super) thread_limit: Option<usize>,
 }
 
@@ -26,12 +27,17 @@ impl Policy {
             denied: 0,
             listener: None,
             eventfd: true,
+            identity_endpoint: false,
             thread_limit: None,
         };
         if let Some(data) = grants {
             let mut seen_clock = false;
             for item in lines(data)?.split(|b| *b == b'\n') {
                 let mask = match item {
+                    b"bind unix.process.identity" if !p.identity_endpoint => {
+                        p.identity_endpoint = true;
+                        continue;
+                    }
                     b"deny rt.images" => 1 << 1,
                     b"deny rt.threads" => 1 << 2,
                     b"deny unix.process" => 1 << 3,
@@ -101,6 +107,9 @@ impl Policy {
                 return Err("invalid native listen port");
             }
             p.listener = Some((addr << 16) | port);
+        }
+        if p.identity_endpoint && !p.allows(3) {
+            return Err("identity endpoint requires unix.process");
         }
         Ok(p)
     }

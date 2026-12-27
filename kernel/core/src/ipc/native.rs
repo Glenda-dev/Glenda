@@ -18,6 +18,8 @@ pub const SEND_HANDLE: u64 = 0x46;
 pub const RECEIVE_HANDLE: u64 = 0x47;
 pub const TAGGED_SEND_HANDLE: u64 = 0x49;
 const ENDPOINT: u64 = 0x3001;
+pub const DATA_SEND_HANDLE: u64 = 0x4a;
+pub const DATA_RECEIVE_HANDLE: u64 = 0x4b;
 pub const CAPACITY: usize = 16;
 
 /// Input always comes from a bounded copy, after the adapter has performed
@@ -68,6 +70,61 @@ impl<'a> Pair<'a> {
             receiver,
             calls,
         })
+    }
+
+    /// Trusted construction only. Install a second ordinary queue in the
+    /// same protected receiver instance. No SEND, RECV or management right
+    /// can be minted from an SQE. A failed construction must be discarded.
+    pub fn bind_data(&mut self) -> Result<(), i64> {
+        let c = &mut self.channel;
+        if !(ENDPOINT + 1..=ENDPOINT + 64).contains(&c.oid)
+            || c.ordinary.is_some()
+            || c.head != c.ack
+            || c.closed
+            || self.calls.retired.iter().any(|&b| b)
+        {
+            return Err(DENIED);
+        }
+        let oid = c.oid + 0x100;
+        self.receiver
+            .install(DATA_RECEIVE_HANDLE, oid, 6, RECV, false)?;
+        c.sender.install(DATA_SEND_HANDLE, oid, 6, SEND, false)?;
+        c.ordinary = Some(oid);
+        Ok(())
+    }
+
+    /// Prefer the older accepted record while both services are available.
+    /// A blocked primary still leaves the independent data queue runnable.
+    pub fn next_receiver(&self, primary_blocked: bool) -> Option<u64> {
+        let ch = &self.channel;
+        let first = if primary_blocked {
+            None
+        } else {
+            ch.queues[0].first
+        };
+        match (first, ch.queues[1].first) {
+            (None, None) => None,
+            (None, Some(_)) => Some(DATA_RECEIVE_HANDLE),
+            (Some(a), Some(b))
+                if super::word(&ch.requests[b].receive, 0)
+                    < super::word(&ch.requests[a].receive, 0) =>
+            {
+                Some(DATA_RECEIVE_HANDLE)
+            }
+            _ => Some(RECEIVE_HANDLE),
+        }
+    }
+
+    /// Both subjects are stopped and the service has withdrawn its wait.
+    /// Stop both grants and settle any accepted suffix before slot reuse.
+    pub fn retire_application(&mut self) -> Result<(), i64> {
+        if self.calls.retired[UserRole::Sender as usize] {
+            return Ok(());
+        }
+        self.retire(UserRole::Receiver)?;
+        self.retire(UserRole::Sender)?;
+        self.channel.close_queues();
+        Ok(())
     }
 
     /// Construct a clean per-thread endpoint at the parent's acknowledged
@@ -260,6 +317,148 @@ mod tests {
     use super::*;
     use crate::cspace::STALE;
 
+    fn send(h: u64, cookie: u64) -> Record {
+        let mut r = [0; 128];
+        r[..8].copy_from_slice(&h.to_le_bytes());
+        r[8..16].copy_from_slice(&cookie.to_le_bytes());
+        r
+    }
+
+    #[test]
+    fn ordinary_routes_check_each_sqe_and_use_one_completion_order() {
+        let mut sender = UserRole::Sender.space().unwrap();
+        let mut replies = 10;
+        let mut pair = Pair::application(&mut sender, &mut replies, 1, 0, 1).unwrap();
+        let req = |h: u64, cookie| send(h, cookie);
+        assert_eq!(
+            pair.channel
+                .submit(1, 0, 1, 0, |_| req(DATA_SEND_HANDLE, 1)),
+            Reply(crate::invoke::BAD_HANDLE, 0, 0)
+        );
+        pair.bind_data().unwrap();
+        assert_eq!(pair.bind_data(), Err(DENIED));
+        let primary = Receiver {
+            space: &pair.receiver,
+            h: RECEIVE_HANDLE,
+            principal: 3,
+            instance: pair.calls.generation,
+        };
+        let secondary = Receiver {
+            h: DATA_RECEIVE_HANDLE,
+            ..primary
+        };
+        let c = &mut pair.channel;
+        assert_ne!(c.oid, c.ordinary.unwrap());
+        assert_eq!(
+            c.submit(1, 0, 2, 0, |i| req(
+                if i == 0 {
+                    SEND_HANDLE
+                } else {
+                    DATA_SEND_HANDLE
+                },
+                1
+            )),
+            Reply(crate::cspace::BUSY, 1, 1)
+        );
+        assert_eq!(
+            c.submit(1, 1, 3, 0, |i| req(
+                if i % 2 == 0 {
+                    SEND_HANDLE
+                } else {
+                    DATA_SEND_HANDLE
+                },
+                1 + i as u64
+            )),
+            Reply(0, 3, 4)
+        );
+        let mut data = [0; 1024];
+        assert_eq!(c.take(primary, 1, 0, &mut data), Ok(Reply(0, 1, 1)));
+        assert_eq!(super::super::word(&data, 32), 11);
+        assert_eq!(c.take(secondary, 7, 0, &mut data), Ok(Reply(0, 2, 0)));
+        assert_eq!(super::super::word(&data, 32), 12);
+        assert_eq!(super::super::word(&data, 160), 14);
+        assert_eq!(c.check(primary, 12, 0), Err(DENIED));
+        assert_eq!(c.reply(primary, 12, 0, 0, 0, None), Err(DENIED));
+        assert_eq!(c.abort(secondary, 11, 1), Err(DENIED));
+        let stale = Receiver {
+            instance: secondary.instance + 1,
+            ..secondary
+        };
+        assert_eq!(c.reply(stale, 12, 0, 0, 0, None), Err(STALE));
+        c.reply(secondary, 14, 0, 4, 0, None).unwrap();
+        assert_eq!(c.reply(secondary, 14, 0, 4, 0, None), Err(STALE));
+        c.cancel(1, 3).unwrap();
+        assert_eq!(c.take(primary, 1, 0, &mut data), Err(AGAIN));
+        c.reply(primary, 11, 0, 1, 0, None).unwrap();
+        c.reply(secondary, 12, 0, 2, 0, None).unwrap();
+        for (i, cookie) in [4, 3, 1, 2].into_iter().enumerate() {
+            let record = c.completion(i as u64).unwrap();
+            assert_eq!(super::super::word(record, 0), cookie);
+            assert_eq!(super::super::word(record, 32), i as u64 + 1);
+        }
+        assert_eq!(c.ack(1, 4), Ok(Reply(0, 4, 4)));
+    }
+
+    #[test]
+    fn retiring_stops_both_queues_and_reopen_requires_fresh_authorization() {
+        let mut sender = UserRole::Sender.space().unwrap();
+        let mut replies = 0;
+        let mut pair = Pair::application(&mut sender, &mut replies, 1, 0, 1).unwrap();
+        pair.bind_data().unwrap();
+        assert_eq!(
+            pair.channel.submit(1, 0, 4, 0, |i| send(
+                if i % 2 == 0 {
+                    SEND_HANDLE
+                } else {
+                    DATA_SEND_HANDLE
+                },
+                1 + i as u64
+            )),
+            Reply(0, 4, 4)
+        );
+        assert_eq!(pair.next_receiver(false), Some(RECEIVE_HANDLE));
+        assert_eq!(pair.next_receiver(true), Some(DATA_RECEIVE_HANDLE));
+        let r = Receiver {
+            space: &pair.receiver,
+            h: DATA_RECEIVE_HANDLE,
+            principal: 3,
+            instance: pair.calls.generation,
+        };
+        pair.channel.take(r, 1, 0, &mut [0; 1024]).unwrap();
+        pair.retire_application().unwrap();
+        assert!(pair.channel.drained());
+        assert_eq!(pair.cursors().2, 4);
+        assert_eq!(pair.runnable(UserRole::Sender), Err(STALE));
+        assert_eq!(pair.runnable(UserRole::Receiver), Err(STALE));
+        assert_eq!(pair.bind_data(), Err(DENIED));
+        let mut next = pair.reopen(2).unwrap();
+        assert_eq!(next.next_receiver(false), None);
+        assert_eq!(
+            next.channel
+                .submit(2, 0, 1, 0, |_| send(DATA_SEND_HANDLE, 1)),
+            Reply(crate::invoke::BAD_HANDLE, 0, 0)
+        );
+        next.bind_data().unwrap();
+        assert_eq!(
+            next.channel
+                .submit(1, 0, 1, 0, |_| send(DATA_SEND_HANDLE, 1)),
+            Reply::error(STALE)
+        );
+        assert_eq!(
+            next.channel
+                .submit(2, 0, 1, 0, |_| send(DATA_SEND_HANDLE, 1)),
+            Reply(0, 1, 1)
+        );
+        let r = Receiver {
+            space: &next.receiver,
+            h: DATA_RECEIVE_HANDLE,
+            principal: 3,
+            instance: next.calls.generation,
+        };
+        next.channel.take(r, 1, 0, &mut [0; 1024]).unwrap();
+        assert_eq!(next.channel.reply(r, 2, 0, 0, 0, None), Err(STALE));
+        next.channel.reply(r, 5, 0, 0, 0, None).unwrap();
+    }
     #[test]
     fn application_endpoints_are_private_and_rebinding_keeps_authority() {
         let mut a = UserRole::Sender.space().unwrap();

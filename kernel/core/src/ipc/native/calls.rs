@@ -70,7 +70,7 @@ pub(super) struct State {
     caller: Caller,
     accept: Option<(Listener, u64)>,
     waiting: Option<Waiting>,
-    retired: [bool; 2],
+    pub(super) retired: [bool; 2],
 }
 
 impl State {

@@ -97,3 +97,23 @@ fn wait_pipe_requires_port_wait_and_file_authority() {
         }
     }
 }
+
+#[test]
+fn identity_endpoint_is_an_explicit_restriction_of_process_authority() {
+    let mut root = Root {
+        grants: None,
+        listener: None,
+    };
+    assert!(!Policy::load(root).unwrap().identity_endpoint);
+    root.grants = Some(b"bind unix.process.identity\n");
+    assert!(Policy::load(root).unwrap().identity_endpoint);
+    for denied in [
+        &b"deny unix.process\nbind unix.process.identity\n"[..],
+        b"bind unix.process.identity\ndeny unix.process\n",
+        b"bind unix.process.identity\nbind unix.process.identity\n",
+        b"bind unix.process\n",
+    ] {
+        root.grants = Some(denied);
+        assert!(Policy::load(root).is_err());
+    }
+}

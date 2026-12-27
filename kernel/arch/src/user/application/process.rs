@@ -288,10 +288,14 @@ pub(super) fn commit(frame: &mut Frame) -> Result<bool> {
     };
     let tid = threads::current();
     let mut guard = threads::endpoint(tid);
-    let endpoint = guard.take().ok_or("exec endpoint")?;
+    let mut endpoint = guard.take().ok_or("exec endpoint")?;
+    endpoint
+        .pair
+        .retire_application()
+        .map_err(|_| "exec endpoint retirement")?;
     *guard = Some(Endpoint {
         mapping: next.mapping,
-        pair: endpoint.pair.restart().map_err(|_| "exec channel")?,
+        pair: threads::authorize(endpoint.pair.restart().map_err(|_| "exec channel")?)?,
     });
     memory::detach();
     threads::retire_receipts(threads::logical(tid));

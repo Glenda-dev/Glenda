@@ -32,7 +32,7 @@ impl<const C: usize> Channel<'_, 8, C> {
             || r.space.identity() == 0
             || self.used() != 1
             || self.tail != self.ack
-            || self.queued != 0
+            || self.queues[0].queued != 0
             || self.completion.last != 0
             || self.last_wait != 0
             || self.direct.is_some()
