@@ -367,7 +367,32 @@ s = span(pri, "\tbool is_current_thread", "\tint16_t old_priority", """	if (thre
 """)
 s = span(s, "\tif (is_current_thread)", "\tthread->sched_pri = new_priority;", "")
 s = s[:s.index("\tif (removed_from_runq)")] + "}"
-(work/"khi_sched_prim.c").write_text(once(orig, pri, s))
+orig = once(orig, pri, s)
+# A newly created thread has no waitq. For the only completion FIFO
+# wait.c already removes the chosen thread before taking its lock.
+wait = body(orig, "clear_wait_internal")
+s = span(wait, "\t/* may drop and retake the thread lock */", "\tthread_go(thread", """	if (!waitq_is_null(waitq))
+		return KERN_NOT_SUPPORTED;
+
+""")
+orig = once(orig, wait, s)
+# This CPU owns the sole DualQ. There is no processor placement, remote
+# IPI, or handoff. Keep dispatch after the standard wait transition.
+run = body(orig, "thread_setrun")
+s = span(run, "\tprocessor_t", "\tassert((thread->state", """	processor_t processor = current_processor();
+	if (!processor || thread == current_thread() ||
+	    thread->state != TH_RUN || thread_get_runq(thread) != PROCESSOR_NULL ||
+	    thread->bound_processor != PROCESSOR_NULL || thread->sched_mode != TH_MODE_TIMESHARE ||
+	    options != (SCHED_PREEMPT | SCHED_TAILQ))
+		__builtin_trap();
+
+""")
+s = s[:s.index("\tif (SCHED(can_update_priority)")] + """	if (SCHED(can_update_priority)(thread))
+		__builtin_trap();
+	thread->chosen_processor = processor;
+	SCHED(processor_enqueue)(processor, thread, options);
+}"""
+(work/"khi_sched_prim.c").write_text(once(orig, run, s))
 
 orig = Path("osfmk/kern/priority.c").read_text()
 base = body(orig, "sched_set_thread_base_priority")

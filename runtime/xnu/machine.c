@@ -222,11 +222,18 @@ static void run(void *parameter, wait_result_t result) {
     }
     thread_t waiting = carrier_wake(disk_completion);
     if (waiting != carrier_tasks[0].thread || !(waiting->state & TH_WAIT) ||
-        !thread_unblock(waiting, THREAD_AWAKENED)) {
+        !(waiting->state & TH_WAKING)) {
       failure = 5;
       return;
     }
-    SCHED(processor_enqueue)(&cpu, waiting, SCHED_TAILQ);
+    spl_t level = splsched();
+    thread_lock(waiting);
+    thread_go(waiting, THREAD_AWAKENED, false);
+    if (waiting->state != TH_RUN || waiting->chosen_processor != &cpu ||
+        thread_get_runq(waiting) != &cpu)
+      failure = 5;
+    thread_unlock(waiting);
+    splx(level);
   }
 }
 
@@ -276,7 +283,6 @@ static int start_task(unsigned i) {
   if (!carrier_ledger_live(th->t_threadledger, thread_ledgers.cpu_time) ||
       (i && carrier_tasks[0].thread->t_threadledger == th->t_threadledger))
     return -1;
-  th->started = TRUE;
   if (th->machine.upcb != &t->context.ss ||
       th->machine.uNeon != &t->context.ns ||
       th->machine.upcb->ash.flavor != ARM_SAVED_STATE64 ||
@@ -286,9 +292,20 @@ static int start_task(unsigned i) {
   t->context.ss.ss_64.sp = stack_top - 16;
   t->context.ss.ss_64.pc = (uintptr_t)run;
   t->saved_tls = task->task_uniqueid;
-  if (!thread_unblock(th, THREAD_AWAKENED))
+  carrier_tasks_lock();
+  carrier_control_lock(th);
+  thread_start(th);
+  bool started = clear_wait(th, THREAD_AWAKENED) == KERN_NOT_WAITING;
+  spl_t level = splsched();
+  thread_lock(th);
+  started = started && th->started && th->state == TH_RUN &&
+            th->chosen_processor == &cpu && thread_get_runq(th) == &cpu;
+  thread_unlock(th);
+  splx(level);
+  carrier_control_unlock(th);
+  carrier_tasks_unlock();
+  if (!started)
     return -1;
-  SCHED(processor_enqueue)(&cpu, th, SCHED_TAILQ);
   return 0;
 }
 
@@ -507,6 +524,10 @@ static int dispatch(uint64_t now, uint64_t expiry) {
 static unsigned char owned;
 #include "locks.h"
 void lck_spin_assert(const lck_spin_t *lock, unsigned type) {
+  // thread_setrun requires the available-cores lock to be free.
+  if (owned && type == LCK_ASSERT_NOTOWNED && lock == &sched_available_cores_lock &&
+      !__atomic_load_n((const unsigned char *)lock, __ATOMIC_ACQUIRE))
+    return;
   if (!owned || type != LCK_ASSERT_OWNED ||
       (lock != &sched_available_cores_lock &&
        (!carrier_tasks[0].thread || lock != &carrier_tasks[0].thread->sched_lock) &&
