@@ -270,6 +270,9 @@ static int start_task(unsigned i) {
   thread_t th = t->thread;
   if (!th || created != th || !th->ctid || ctid_get_thread_unsafe(th->ctid) != th)
     return -1;
+  if (th->req_base_pri != BASEPRI_DEFAULT || th->base_pri != BASEPRI_DEFAULT ||
+      th->sched_pri != BASEPRI_DEFAULT || th->sched_mode != TH_MODE_TIMESHARE)
+    return -1;
   if (!carrier_ledger_live(th->t_threadledger, thread_ledgers.cpu_time) ||
       (i && carrier_tasks[0].thread->t_threadledger == th->t_threadledger))
     return -1;

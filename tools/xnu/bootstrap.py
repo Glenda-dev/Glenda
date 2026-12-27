@@ -228,11 +228,8 @@ s = span(s, "\tmachine_thread_inherit_taskwide(", "\t/* Instantiate a thread led
 	task_reference_grp(parent_task, TASK_GRP_INTERNAL);
 """)
 s = once(s, "\trecount_thread_init(&new_thread->th_recount);", "")
-s = span(s, "\tnew_thread->depress_timer =", "\tnew_thread->max_priority", """	new_thread->sched_mode = TH_MODE_FIXED;
-""")
+s = span(s, "\tnew_thread->depress_timer =", "\tnew_thread->sched_mode = SCHED(initial_thread_sched_mode)", "")
 s = once(s, "\tthread_group_init_thread(new_thread, parent_task);", "")
-s = once(s, "\tsched_set_thread_base_priority(new_thread, new_priority);", """	new_thread->req_base_pri = new_thread->base_pri = new_thread->sched_pri = new_priority;
-	SCHED(update_thread_bucket)(new_thread);""")
 s = span(s, "\tif (parent_task->max_priority <= MAXPRI_THROTTLE)", "\tqueue_enter(&parent_task", "")
 s = span(s, "\tif (task_is_a_corpse_fork(parent_task))", "\t*out_thread = new_thread;", "")
 s = s[:s.index("\tif (kdebug_enable)")] + "\treturn KERN_SUCCESS;\n}"
@@ -357,3 +354,29 @@ f = body(section, "task_reference_grp")
 g = once(f, "task_require(task);", """extern void carrier_task_require(task_t);
 	carrier_task_require(task);""")
 (work/"khi_task_ref.c").write_text(orig[:release] + once(section, f, g))
+
+# The boot carrier only creates timeshare threads before enqueue.
+# Reject changes to live/current threads before touching their state.
+orig = Path("osfmk/kern/sched_prim.c").read_text()
+pri = body(orig, "set_sched_pri")
+s = span(pri, "\tbool is_current_thread", "\tint16_t old_priority", """	if (thread == current_thread() || (thread->state & TH_RUN) ||
+	    thread_get_runq(thread) != PROCESSOR_NULL ||
+	    thread->sched_mode != TH_MODE_TIMESHARE || options != SETPRI_DEFAULT)
+		__builtin_trap();
+
+""")
+s = span(s, "\tif (is_current_thread)", "\tthread->sched_pri = new_priority;", "")
+s = s[:s.index("\tif (removed_from_runq)")] + "}"
+(work/"khi_sched_prim.c").write_text(once(orig, pri, s))
+
+orig = Path("osfmk/kern/priority.c").read_text()
+base = body(orig, "sched_set_thread_base_priority")
+s = once(base, "\tassert(priority >= MINPRI);", """	if (thread == current_thread() || thread->sched_mode != TH_MODE_TIMESHARE ||
+	    (thread->state & TH_RUN) || thread_get_runq(thread) != PROCESSOR_NULL ||
+	    priority < MINPRI || priority >= BASEPRI_RTQUEUES)
+		__builtin_trap();
+	assert(priority >= MINPRI);""")
+# The perfcontrol callback only applies to the current thread.
+s = span(s, "\t/*\n\t * Currently the perfcontrol_attr", "#if !CONFIG_SCHED_CLUTCH", "")
+s = once(s, "\tuint64_t ctime = 0;", "\tuint64_t ctime __unused = 0;")
+(work/"khi_priority.c").write_text(once(orig, base, s))
