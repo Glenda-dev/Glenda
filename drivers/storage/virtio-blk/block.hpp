@@ -137,7 +137,9 @@ template <class IO> class Resident {
     unsigned count, completed, pending;
     int64_t error;
     bool preload, interrupt;
+    uint8_t reason;
   } batch{};
+  uint32_t lastTicket{};
 
   Resident(IO registers, uint64_t base, uint64_t size)
       : io(registers), device(io), dma(base), granted(size) {}
@@ -167,9 +169,21 @@ template <class IO> class Resident {
   }
 
   int64_t transfer(Control &control, uint64_t reason, uint64_t offset) {
-    const bool interrupt = reason == 4 && (control.length & ~15ull) == irqTag;
+    const bool runtime = (control.length & phaseMask) == submitIo;
+    const auto ticket = uint32_t(control.length >> 16);
+    const auto ioBytes = uint64_t(uint16_t(control.length)) * 512;
+    if (runtime) {
+      if (!ticket || ticket <= lastTicket || (offset & 511) != 1 ||
+          (reason == 6) != (ioBytes == 0))
+        return invalid;
+      offset -= 1;
+    } else if ((control.length & phaseMask) == collectIo) {
+      return invalid;
+    }
+    const bool irqRead = reason == 4 && (control.length & ~15ull) == irqTag;
+    const bool interrupt = runtime || irqRead;
     const bool preload =
-        interrupt || (reason == 4 && (control.length & ~15ull) == preloadTag);
+        irqRead || (reason == 4 && (control.length & ~15ull) == preloadTag);
     unsigned count = 1;
     if (preload) {
       count = control.length & 15;
@@ -185,7 +199,7 @@ template <class IO> class Resident {
       if (offset)
         return invalid;
     } else {
-      const auto length = preload ? chunkBytes : control.length;
+      const auto length = preload ? chunkBytes : runtime ? ioBytes : control.length;
       if (!length || length > chunkBytes || (offset | length) % 512)
         return invalid;
       bytes = length * count;
@@ -215,8 +229,10 @@ template <class IO> class Resident {
       ++request.cookie;
     }
 
+    if (runtime)
+      lastTicket = ticket;
     batch = {offset, control.length, bytes, published, 0,
-             (1u << count) - 1, 0, preload, interrupt};
+             (1u << count) - 1, 0, preload, interrupt, uint8_t(reason)};
     if (!device.notify())
       return ioFailure;
     if (interrupt) {
@@ -228,7 +244,7 @@ template <class IO> class Resident {
 
   int64_t collect(Control &control) {
     auto &[offset, tag, bytes, count, completed, pending, error, preload,
-           interrupt] = batch;
+           interrupt, reason] = batch;
     control.state = Control::State::quarantine;
     // A flush can include host writeback for the complete private layer.
     // Use elapsed platform time, not the speed of this CPU's polling loop.
@@ -310,6 +326,13 @@ public:
   static constexpr uint64_t preloadTag = 0x3142524700000000ull;
   static constexpr uint64_t irqTag = 0x3149524700000000ull;
   static constexpr uint64_t collectTag = 0x3143524700000000ull;
+  // Runtime extension of the same private control word: phase (16),
+  // strictly increasing ticket scoped to this attachment (32), sectors
+  // (16). The odd offset is mandatory: a driver predating these tags
+  // rejects even a FLUSH, whose legacy ABI otherwise ignores length.
+  static constexpr uint64_t phaseMask = 0xffff000000000000ull;
+  static constexpr uint64_t submitIo = 0x5342000000000000ull;
+  static constexpr uint64_t collectIo = 0x4342000000000000ull;
   static constexpr uint64_t chunkBytes = 4u << 20;
   static_assert(preloadCount <= slots);
   static constexpr uint64_t windowBytes = 256u << 20;
@@ -335,6 +358,14 @@ public:
     }
     if (state == State::submitted) {
       const auto &batch = current()->batch;
+      if ((batch.tag & phaseMask) == submitIo) {
+        if ((control.length & phaseMask) != collectIo)
+          return busy;
+        if (arg != batch.offset + 1 || reason != batch.reason ||
+            (control.length ^ batch.tag) != (submitIo ^ collectIo))
+          return invalid;
+        return current()->collect(control);
+      }
       if (reason != 4 || (control.length & ~15ull) != collectTag)
         return busy;
       if (arg != batch.offset || (control.length & 15) != (batch.tag & 15))

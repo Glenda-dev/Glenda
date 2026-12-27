@@ -374,7 +374,107 @@ static void asynchronous() {
   assert(run(7, 0) == 0 && regs.notifications == 3);
 }
 
+// Runtime IRQ transfers must match the attachment, operation, byte range
+// and submission ticket before inspecting any used descriptor.
+static void runtimeIo() {
+  struct Io {
+    Registers &regs;
+    uint32_t features;
+    uint32_t read32(unsigned offset) {
+      if (offset == 0x10 && !regs.io.read32(0x14))
+        return features;
+      return regs.read32(offset);
+    }
+    void write32(unsigned offset, uint32_t value) {
+      regs.write32(offset, value);
+    }
+  };
+  using Driver = Resident<Io>;
+  Memory mem{};
+  Control ctrl{};
+  Registers regs;
+  ctrl.bytes = Driver::windowBytes;
+  ctrl.dma = 0x20000;
+  Grant grant{{Grant::magic, 1, 2, Grant::mmio, 0, 0,
+               grant_tests::va(regs.words), sizeof(regs.words), 0, 0, 0, 0, 0,
+               0, 0, 42}};
+  uint32_t features = flush;
+  auto run = [&](uint64_t op, uint64_t arg, uint64_t length) {
+    ctrl.length = length;
+    return dispatch(Io{regs, features}, grant, mem, ctrl, op, arg);
+  };
+  constexpr uint64_t submit = Driver::submitIo, collect = Driver::collectIo;
+  constexpr uint64_t first = 1ull << 16;
+  assert(run(3, 0x10000, 0) > 0);
+  assert(run(4, 1, submit | 1) == -22);
+  assert(run(4, 1, submit | first) == -22);
+  assert(run(4, 513, submit | first | 8193) == -22);
+  assert(run(5, 3, submit | first | 1) == -22);
+  assert(run(5, ctrl.bytes + 1, submit | first | 1) == -22);
+  assert(run(6, 0, submit | first) == -22);
+  assert(run(6, 513, submit | first) == -22);
+  assert(run(6, 1, submit | first | 1) == -22);
+  assert(run(6, 1, collect | first) == -22 && !regs.notifications);
+
+  // Cycle through several wraps of the ring, always exactly one operation
+  // in flight. The barrier cannot pass a write or be reported twice.
+  for (unsigned j = 0; j < 3 * depth; j++) {
+    const uint64_t op = 4 + j % 3;
+    const uint64_t arg = op == 6 ? 1 : 513;
+    const uint32_t sectors = op == 6 ? 0 : 8;
+    const uint64_t key = (j + 1) * first | sectors;
+    assert(run(op, arg, submit | key) == -115);
+    assert(run(6, 1, submit | (j + 2) * first) == -16);
+    assert(run(4, 0, 512) == -16);
+    assert(run(op, arg, collect | key) == -115);
+    assert(mem.headers[0].sector == arg / 512);
+    assert(mem.headers[0].type == (op == 4   ? Op::read
+                                   : op == 5 ? Op::write
+                                             : Op::flush_disk));
+    if (op != 6)
+      assert(mem.ring.desc[1].address == ctrl.dma + 512);
+    const uint8_t status = j == 5 ? 1 : j == 6 ? 2 : 0;
+    mem.status[0] = status;
+    mem.ring.used.entries[j % depth] = {0, op == 4 ? sectors * 512 + 1 : 1};
+    __atomic_store_n(&mem.ring.used.index, uint16_t(j + 1), __ATOMIC_RELEASE);
+    ++grant.words[1];
+    assert(run(op, arg, collect | key) == -116);
+    --grant.words[1];
+    assert(run(op, arg + 512, collect | key) == -22);
+    assert(run(op == 5 ? 4 : 5, arg, collect | key) == -22);
+    assert(run(op, arg, collect | (key ^ 1)) == -22);
+    assert(run(op, arg, collect | (key - first)) == -22);
+    const int64_t expected = status == 1   ? -5
+                             : status == 2 ? -95
+                                           : int64_t(sectors) * 512;
+    assert(run(op, arg, collect | key) == expected);
+    assert(run(op, arg, collect | key) == -22);
+    assert(run(op, arg, submit | key) == -22);
+    assert(ctrl.state == Control::State::running &&
+           regs.notifications == j + 1);
+  }
+  assert(run(6, 1, submit | 0xffffffff0000ull) == -115);
+  mem.status[0] = 0;
+  mem.ring.used.entries[0] = {0, 2};
+  __atomic_store_n(&mem.ring.used.index, uint16_t(3 * depth + 1),
+                   __ATOMIC_RELEASE);
+  assert(run(6, 1, collect | 0xffffffff0000ull) == -5);
+  assert(ctrl.state == Control::State::quarantine);
+  regs.stuck = true;
+  assert(run(7, 0, 0) == -110 && run(6, 1, submit | first) == -19);
+  regs.stuck = false;
+  assert(run(7, 0, 0) == 0 && run(3, 0x10000, 0) == -116);
+  ++grant.words[1];
+  features = read_only;
+  assert(run(3, 0x10000, 0) > 0);
+  assert(run(5, 1, submit | first | 1) == -95);
+  assert(run(6, 1, submit | first) == -95);
+  assert(run(4, 1, submit | first | 1) == -115);
+  assert(run(7, 0, 0) == 0);
+}
+
 int main() {
+  runtimeIo();
   asynchronous();
   preload();
   grant_tests::pci();
