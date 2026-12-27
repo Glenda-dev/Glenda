@@ -68,6 +68,23 @@ python3 -B tests/native/report.py --http "$work/suite7"
 - 保留服务声明并移除静态运行时声明后，同一 ELF 退出 126，服务请求数为零。将信号入口改名、TLS 长度改为 1 MiB 加一字节，分别在用户入口前拒绝。启动索引的批准签名改动和缺失另作独立校验。
 - 动态 musl 和动态 pthread 分别启动，要求解释器实际运行、用户标志出现且退出 0。将同一动态 ELF 声明为静态的试次必须在用户入口前拒绝。Nginx 动态验收仍单列在 br7。
 
+### 新克隆复验 br8
+
+从 GitHub 另行克隆并检出 `970231a95a7e213259766d71aad1dfb92f1b1076`，构建前后工作树均干净。使用同一提交构建的 CLI、经过固定摘要核验的离线源码与 Buildroot 自定义目标。该轮不含下文的迁移测试停点。四片各自建立静态库、共享库和探针，默认系统根保留动态 BusyBox 和 Nginx。
+
+[br8 归档核验](./native-rootfs8.json)从 7,087,164 字节的最终归档重新读取 24 个 ELF 切片、13 个共享文件，逐项比对通过，九个修改副本均拒绝。SHA-256 为 `6ddb78e275cdf9db04bf7fe8b6b9ca83d2e24e5e47ac7e2da8af1c3c0d18f8d4`。与 br7 逐字节相同的部分包括四片类型视图、动态加载器、libprobe 和共享文件。两个构建目录下的 BusyBox 含不同的编译时刻，Nginx 的 `-V` 记录不同的绝对编译器路径。因此本轮的证据仅覆盖此归档，不能据此推断跨目录可重现。
+
+首轮缺少 LoongArch64 的本地 UEFI 变量文件，其来宾没有启动。将本机固件与 br7 的缓存逐字节核对后补入新的本地缓存，从第一项重新测试，保留首次运行错误日志。[br8 的九组四架构记录](./native-static8.json)经独立复核逐字节一致。七组暂存树中的每个应用 ELF 均与前述独立 SDK 对应切片相同，另两组仅改变启动索引。结果如下。
+
+- 静态 musl 每片 38 次请求，退出 0。保留同一程序但撤去静态声明时退出 126，零请求。签名损坏、缺少签名、信号入口改名、TLS 超限和动态误标均在用户入口前拒绝。
+- 动态 musl 每片 16 次请求，动态 pthread 每片 280 至 283 次请求。八次均实际运行解释器并退出 0。br8 此轮未复测 HTTP 吞吐和延迟。
+
+```sh
+python3 -B tests/native/rootfs.py "$work/br8/output"
+python3 -B tests/native/static.py "$work/br8-static" --glenda "$glenda" --sdk "$work/br8/output/glenda"
+python3 -B tests/native/static.py "$work/br8-static"
+```
+
 ### 先前单机试次
 
 `br6` 的共享原生系统根共 7070604 字节，SHA256 为 `84cb2bdae22db125e3ef1244ec5678a56404da786c9b21d7efea9dd0f193899e`。清单检查通过后，四片加载器中的一般 Invoke 和 0407 停点均与编译所得两段汇编逐字节相符。旧清单只期待一次陷入，因此该轮首次打包后的检查失败。现有检查仍拒绝任何未识别的陷入。注意验收的单项镜像会调整 argv、权限和入口程序，其单项摘要另存。
