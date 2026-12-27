@@ -1,4 +1,5 @@
 """Offline checker negative cases. Not boot results."""
+import struct
 import sys
 import unittest
 from pathlib import Path
@@ -13,7 +14,14 @@ class TaskSample(unittest.TestCase):
         mark = b"XNU Mach: B noncooperative stack TLS task restored\n"
         irq = b"GLENDA:KHI sample count=2 pc_offset=12 stack_depth=1024 invalid=0\n"
         self.assertEqual(check.task_sample(mark + irq, code, True, True)["interrupts"], 2)
-        self.assertIsNone(check.task_sample(mark, code, True, False))
+        hw = b"GLENDA:KHI EL1 sample count=3 min_pc=8 max_pc=20 sp_offset=68608 invalid=0\n"
+        khp = bytes(144) + struct.pack("<4Q", 0x40001000, 0, 0, 65536)
+        self.assertEqual(check.task_sample(mark + hw, code, True, False, khp)["stack_depth"], 1024)
+        for bad in (b"", hw * 2, hw + irq, hw.replace(b"max_pc=20", b"max_pc=24"),
+                    hw.replace(b"68608", b"69648"),
+                    hw.replace(b"68608", b"2048"), hw.replace(b"invalid=0", b"invalid=1")):
+            with self.assertRaises(RuntimeError):
+                check.task_sample(mark + bad, code, True, False, khp)
         for bad in (b"", irq + irq, irq.replace(b"count=2", b"count=0"),
                     irq.replace(b"offset=12", b"offset=24"), irq.replace(b"offset=12", b"offset=9"),
                     irq.replace(b"1024", b"17"), irq.replace(b"1024", b"65536"),

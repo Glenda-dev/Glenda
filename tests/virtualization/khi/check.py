@@ -47,25 +47,43 @@ def idle_sample(output, enabled):
     return [s.decode() for s in proof]
 
 
-def task_sample(output, flat, enabled, hosted):
+def task_sample(output, flat, enabled, hosted, khp=None):
     # Locate the unique arithmetic interval in the already digest-checked RX.
     signature = struct.pack("<6I", 0xd2884a0f, 0xf2a9690f, 0x91000e94,
                             0xf1000673, 0x54ffffc1, 0xaa1f03ef)
     if (flat.count(signature) != int(enabled) or
             output.count(b"XNU Mach: B noncooperative stack TLS task restored") != int(enabled) or
-            output.count(b"GLENDA:KHI sample ") != int(enabled and hosted)):
+            output.count(b"GLENDA:KHI sample ") != int(enabled and hosted) or
+            output.count(b"GLENDA:KHI EL1 sample ") != int(enabled and not hosted)):
         raise RuntimeError("unexpected task preemption evidence")
-    if not enabled or not hosted:
+    if not enabled:
         return None
-    match = re.search(rb"GLENDA:KHI sample count=(\d+) pc_offset=(\d+) stack_depth=(\d+) invalid=0\r?$", output, re.M)
+    if hosted:
+        match = re.search(rb"GLENDA:KHI sample count=(\d+) pc_offset=(\d+) stack_depth=(\d+) invalid=0\r?$", output, re.M)
+    else:
+        match = re.search(rb"GLENDA:KHI EL1 sample count=(\d+) min_pc=(\d+) max_pc=(\d+) sp_offset=(\d+) invalid=0\r?$", output, re.M)
     if not match:
         raise RuntimeError("missing or invalid IRQ sample")
-    count, pc, depth = map(int, match.groups())
+    if hosted:
+        count, pc, depth = map(int, match.groups())
+        last_pc = pc
+    else:
+        count, pc, last_pc, depth = map(int, match.groups())
+        # The already verified KHP1 RW segment ends at __stack_top.
+        if khp is None or len(khp) < 176:
+            raise RuntimeError("hardware stack bounds missing")
+        rw, _, initialized, memory = struct.unpack_from("<4Q", khp, 144)
+        if memory < initialized + 65536:
+            raise RuntimeError("hardware stack overlaps initialized data")
+        depth = rw + memory - 0x40000000 - depth
     start = flat.index(signature) + 8
-    if not (count > 0 and pc in range(start, start + 16, 4)
+    interval = range(start, start + 16, 4)
+    if not (count > 0 and pc <= last_pc and pc in interval and last_pc in interval
             and 32 <= depth <= 65520 and depth % 16 == 0):
         raise RuntimeError("IRQ outside B arithmetic loop or stack")
-    return dict(interrupts=count, pc_offset=pc, stack_depth=depth)
+    if hosted:
+        return dict(interrupts=count, pc_offset=pc, stack_depth=depth)
+    return dict(interrupts=count, min_pc=pc, max_pc=last_pc, stack_depth=depth)
 
 
 def verify(root, stem):
@@ -477,7 +495,7 @@ def main():
                     proof["idle"] = idle_sample(data, images[stem].get("idle_test", False))
                     proof["task_sample"] = task_sample(
                         data, (root / f"{stem}.bin").read_bytes()[:images[stem]["rx_bytes"]],
-                        images[stem].get("preempt", False), stem == "hosted")
+                        images[stem].get("preempt", False), stem == "hosted", (root / f"{stem}.khp").read_bytes())
                     channel = b"GLENDA:KHR1 transport frames=5 tunnel=1 blocked=1 file=19 agent=20 closed=2"
                     if args.native_exports:
                         channel = b"GLENDA:KHR1 clients=3 frames=5 tunnel=1 closed=2"

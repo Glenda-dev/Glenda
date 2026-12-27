@@ -69,6 +69,7 @@ pub struct Report {
     pub retired_links: u64,
     pub stale_links: u64,
     pub budget_exits: u64,
+    pub sample: hardware::IrqSample,
     pub wfi: u64,
     pub wake: u64,
     pub wait_0703: u64,

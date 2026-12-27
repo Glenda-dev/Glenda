@@ -387,6 +387,9 @@ pub(super) fn boot(
         let spent = core_result(owner.settle(run, ticks()))?;
         if f.vector == 1 {
             report.budget_exits += 1;
+            if cfg.arg1 != 0 {
+                report.sample.observe(f, cfg);
+            }
             acknowledge_timer()?
         } else {
             // SAFETY: The transition restored E2H and TGE. Disable only

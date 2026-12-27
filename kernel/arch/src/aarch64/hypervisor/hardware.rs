@@ -51,6 +51,45 @@ const _: () = assert!(
     core::mem::offset_of!(Frame, simd) == 352 && core::mem::offset_of!(Frame, vector) == 288
 );
 
+/// Optional telemetry for the isolated KHI task loop. This never selects
+/// the running thread or grants access to guest addresses.
+#[derive(Default)]
+pub struct IrqSample {
+    pub count: u64,
+    pub min_pc: u64,
+    pub max_pc: u64,
+    pub sp_offset: u64,
+    pub invalid: u64,
+}
+
+impl IrqSample {
+    pub(super) fn observe(&mut self, f: &Frame, cfg: Config) {
+        if f.x[15] != 0x4b48_4250 {
+            return;
+        }
+        let pc = f.pc.wrapping_sub(cfg.entry);
+        let sp = f.system[11].wrapping_sub(cfg.entry); // SP_EL1
+        if self.count == 0 {
+            self.min_pc = pc;
+            self.sp_offset = sp;
+        }
+        self.min_pc = self.min_pc.min(pc);
+        self.max_pc = self.max_pc.max(pc);
+        let sum = f.x[19].wrapping_mul(3).wrapping_add(f.x[20]);
+        if f.pstate & 15 != 5
+            || pc >= cfg.rx_bytes
+            || pc & 3 != 0
+            || sp != self.sp_offset
+            || sp & 15 != 0
+            || sp >= cfg.ram_bytes
+            || !matches!(sum, 0xc03141 | 0xc03144)
+        {
+            self.invalid += 1;
+        }
+        self.count += 1;
+    }
+}
+
 impl Frame {
     pub fn new(entry: u64, arg: u64) -> Self {
         let mut f = Self {
