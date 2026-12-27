@@ -166,6 +166,9 @@ func (x *moveObject) request(method uint32, body any) Request {
 	return Request{method, x.op, x.root, x.expected(), body}
 }
 func (s *moveSession) send(ctx context.Context, x *moveObject, method uint32, body any, data []byte) (State, error) {
+	if method != 7 && (method < 50 || method > 53) && (method < 60 || method > 63) {
+		return State{}, ErrInvalid
+	}
 	a := s.link()
 	if !s.live(a) {
 		return State{}, control.ErrAgain
@@ -187,6 +190,9 @@ func (s *moveSession) send(ctx context.Context, x *moveObject, method uint32, bo
 				}
 				part.sender = a
 				part.sent = Block{Token(token), uint64(len(data)), sha256.Sum256(data)}
+				if s.counts != nil {
+					s.counts.transferred.Add(uint64(len(data)))
+				}
 			}
 			b := part.sent
 			if !b.Matches(data) {
@@ -207,6 +213,10 @@ func (s *moveSession) send(ctx context.Context, x *moveObject, method uint32, bo
 	}
 	if e != nil {
 		return State{}, e
+	}
+	if s.counts != nil {
+		s.counts.methods[method].Add(1)
+		s.counts.controlBytes.Add(uint64(portal.HeaderSize + 4 + len(f.Body)))
 	}
 	f, e = a.Command(ctx, f)
 	if e != nil {

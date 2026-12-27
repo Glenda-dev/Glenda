@@ -19,7 +19,11 @@ if [[ $# == 4 && $3 == --allow-isolated-rc ]]; then
 elif [[ $# != 2 ]]; then
     usage
 fi
-git diff --exit-code HEAD --quiet || { echo "Use a clean source tree" >&2; exit 1; }
+clean_inputs() {
+    git diff --exit-code HEAD --quiet &&
+        [[ -z $(git ls-files --others --exclude-standard -- '*.go' '*.rs' '*.c' '*.h' '*.cpp' '*.S' '*.py' '*.sh' '*.toml' '*.ld') ]]
+}
+clean_inputs || { echo "Use a clean source tree with no untracked build inputs" >&2; exit 1; }
 export GLENDA_REVISION
 GLENDA_REVISION=$(git rev-parse HEAD)
 mkdir -m 700 "$2"
@@ -52,7 +56,7 @@ if [[ -n ${rxe-} ]]; then
     checks+=(--matrix "$work")
 fi
 test "$(git rev-parse HEAD)" = "$GLENDA_REVISION"
-git diff --exit-code HEAD --quiet
+clean_inputs
 python3 -B tests/cluster/control_report.py "${checks[@]}" "${trials[@]}" > "$out/summary.tmp"
 mv "$out/summary.tmp" "$out/summary.json"
 echo "Verified ${#trials[@]} trials in $out/summary.json"

@@ -35,6 +35,7 @@ type deployment struct {
 	WebFaults                bool
 	PrivateMemory            bool
 	PrivateHolds             bool
+	FSHandles                uint64
 }
 
 // The runtime emits println's newline as a second write. A resumed app can
@@ -66,6 +67,10 @@ func run() error {
 	}
 	if spec.PrivateHolds && (!spec.PrivateMemory || spec.Profile != 1 || !spec.Fresh) {
 		return fmt.Errorf("invalid private admission grant")
+	}
+	if spec.FSHandles != 0 && (id == 3 || !spec.Fresh || spec.App == [16]byte{} ||
+		(spec.Workload != "move" && spec.Workload != "move-queued" && spec.Workload != "move-claim")) {
+		return fmt.Errorf("invalid handle table assignment")
 	}
 	if spec.WebFaults && ((id != 1 && id != 2) || spec.WebLibc || spec.Workload != "nginx" || spec.Web != 12 ||
 		spec.Transfer != 1 || spec.App == [16]byte{}) {

@@ -34,6 +34,12 @@ func (s *moveSession) planView() Plan {
 // No source pointers, kernel objects or local stop evidence enter the plan.
 type MoveConfig struct {
 	Growth Growth
+	// HandleCut returns the checked process-wide handle relation. It may
+	// not import an application handle or reopen the referenced objects.
+	HandleCut func(source, target Peer) (Digest, error)
+	// Observe records this run's thread and map commands. It excludes the
+	// independent membership, Port and transport setup protocols.
+	Observe func(MoveCounts)
 	// PrivateMode is an explicit whole-process transfer on an assignment
 	// with no shared application region. Zero selects the coherent profile.
 	PrivateMode uint16
@@ -67,6 +73,7 @@ type Move struct {
 	session atomic.Pointer[moveSession]
 }
 type moveSession struct {
+	counts *moveCounters
 	growth growthState
 	mapSeq uint64
 	*Move
@@ -79,6 +86,13 @@ type moveSession struct {
 	discarded          [80]atomic.Uint64
 	releaseLost        atomic.Bool
 	witness            [3]uint64
+}
+
+// Allocate counters only for an explicitly measured move. Command replies
+// can arrive concurrently with preparation and acknowledgement work.
+type moveCounters struct {
+	methods                   [64]atomic.Uint64
+	controlBytes, transferred atomic.Uint64
 }
 type moveObject struct {
 	seq      uint64
@@ -199,6 +213,16 @@ func (m *Move) prepare(a *portal.Association) (*moveSession, error) {
 	}{s.source, s.target, s.image, s.space, s.cpu, c.AllocGen, c.JoinGen})
 	plan, _ = binary.Append(plan, le, [3]uint64{c.PID, c.TID, c.Point})
 	plan, _ = binary.Append(plan, le, regs)
+	if c.HandleCut != nil {
+		seal, err := c.HandleCut(s.source, s.target)
+		if err != nil {
+			return nil, err
+		}
+		if seal == (Digest{}) {
+			return nil, control.ErrDenied
+		}
+		plan = append(append(plan, "handle-cut-v1"...), seal[:]...)
+	}
 	if c.PrivateMode != 0 {
 		plan = le.AppendUint16(append(plan, "private-v1"...), c.PrivateMode)
 	}

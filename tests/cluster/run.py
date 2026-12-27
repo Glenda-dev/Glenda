@@ -121,6 +121,9 @@ def build(opts, members, scratch, fresh, profile=0, fabric=None):
             spec["WebFaults"] = True
         if fabric and i in (1, 2):
             spec["App"] = list(fabric.space)
+            if workload in MOVES and opts.fs_handles:
+                spec["FSHandles"] = opts.fs_handles
+                (config/"fs-handles").write_bytes(opts.fs_handles.to_bytes(8, "little"))
             if private and workload in MOVES:
                 spec["PrivateMemory"] = True
                 if opts.private_holds:
@@ -195,6 +198,7 @@ class Guests:
     def __init__(self, opts, root, phase):
         self.opts, self.root, self.phase = opts, root, phase
         self.live, self.logs = {}, {}
+        self.clocks, self.recordings = {}, {}
 
     def start(self, i, more=()):
         variables = self.root / self.phase / f"vars-{i}"
@@ -209,6 +213,13 @@ class Guests:
         cmd += [s.replace("52:54:00:12:34:56", f"52:54:00:41:00:0{i}") for s in args]
         cmd.extend(more)
         self.logs[i] = self.opts.report / f"{self.phase}-{i}.log"
+        if getattr(self.opts, "fs_handles", None) and i in (1, 2):
+            from serial_clock import SerialClock
+            self.logs[i].touch()
+            self.live[i] = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                            stdin=subprocess.DEVNULL)
+            self.clocks[i] = SerialClock(self.live[i].stdout, self.logs[i])
+            return
         with self.logs[i].open("wb") as log:
             self.live[i] = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT,
                                              stdin=subprocess.DEVNULL)
@@ -222,6 +233,9 @@ class Guests:
                 proc.kill()
                 proc.wait()
                 raise
+            finally:
+                if clock := self.clocks.pop(i, None):
+                    self.recordings[str(i)] = clock.finish(self.logs[i])
 
     def check(self, i):
         data = self.logs[i].read_bytes()
@@ -518,6 +532,9 @@ def run_phase(opts,scratch,result,phase,rc):
             if not opts.profile and any(any(lane.values()) for obj in sampled.values() for lane in obj["lanes"].values()):
                 raise RuntimeError("unexpected RC transfer in TLS-only scenario")
             result["rxe"][phase] = rc.data
+    if opts.fs_handles:
+        result["serial_clock"] = guests.recordings
+        result["fs_handles"] = opts.fs_handles
     if with_actors and opts.workload=="nginx" and opts.web==12:
         result["libc_move" if opts.web_libc else "nginx"]["volume_sha256"] = verify_volume(opts,scratch)
     if with_actors and opts.workload in ("volume","handoff","handles","review"):
@@ -544,7 +561,7 @@ def exercise(opts, scratch):
     bridge()
     result = {"arch": opts.arch, "boots": [], "workload":opts.workload, "esp": {}, "rxe":{},
               "qemu": subprocess.check_output(["qemu-system-"+opts.arch,"--version"],text=True).splitlines()[0]}
-    if opts.workload in ("handles", "review", "partition", "cuts", "pairs") or opts.private_memory:
+    if opts.workload in ("handles", "review", "partition", "cuts", "pairs", *MOVES):
         result["build"] = control_inputs(opts)
     if opts.rxe:
         from rxe import IsolatedRC
@@ -585,6 +602,7 @@ def main():
     parser.add_argument("--cold-only",action="store_true")
     parser.add_argument("--workload",choices=("membership","volume","async","handoff","handles","review","partition","cuts","pairs",*SHARED),default="membership")
     parser.add_argument("--transfer",type=int,choices=(1,2,3),default=1)
+    parser.add_argument("--fs-handles", type=int, help="signed AsyncFileSystem handle population for a cold move")
     parser.add_argument("--private-holds", action="store_true",
                         help="require a live RC reservation, shared alias and read-only page to block migration")
     parser.add_argument("--private-memory", action="store_true",
@@ -630,6 +648,9 @@ def main():
         parser.error("--private-memory requires a cold move and matching TLS copy or RC WRITE/READ")
     if opts.private_holds and (not opts.private_memory or opts.profile != 1):
         parser.error("--private-holds requires --private-memory and isolated RC")
+    if opts.fs_handles is not None and (opts.workload not in MOVES or not opts.cold_only or
+                                         not 1 <= opts.fs_handles <= 100000):
+        parser.error("--fs-handles requires a cold move and a count from 1 to 100000")
     opts.glenda=opts.glenda.resolve()
     opts.report=opts.report.resolve()
     opts.report.mkdir(parents=True, exist_ok=True)

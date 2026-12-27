@@ -3,9 +3,18 @@ package migration
 import (
 	"context"
 	"crypto/sha256"
-	"glenda/services/management/control"
 	"time"
+
+	"glenda/services/management/control"
 )
+
+// MoveCounts counts outgoing CONTROL requests including repeated commands
+// and the successfully staged GMG1 records. Transport framing for BULK,
+// journal writes and other services are outside these counters.
+type MoveCounts struct {
+	Commands, CommandBytes, RecordBytes uint64
+	Methods                             [64]uint64
+}
 
 // Run is called once per prepared application, on A when notified of the
 // registered point and on B with a fresh, never-released stopped thread.
@@ -28,8 +37,21 @@ func (m *Move) Run(ctx context.Context) error {
 		return err
 	}
 	s.growth.ctx = ctx
+	if m.cfg.Observe != nil {
+		s.counts = new(moveCounters)
+	}
 	if !m.session.CompareAndSwap(nil, s) {
 		return control.ErrDenied
+	}
+	if report := m.cfg.Observe; report != nil {
+		defer func() {
+			data := MoveCounts{CommandBytes: s.counts.controlBytes.Load(), RecordBytes: s.counts.transferred.Load()}
+			for i := range data.Methods {
+				data.Methods[i] = s.counts.methods[i].Load()
+				data.Commands += data.Methods[i]
+			}
+			report(data)
+		}()
 	}
 	m.cfg.Log("GLENDA:MOVE prepared node=%d sourceBoot=%d targetBoot=%d regions=%d", m.cfg.Local, s.source.Boot, s.target.Boot, len(s.regions))
 	if m.cfg.Local == 1 {

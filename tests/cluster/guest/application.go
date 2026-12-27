@@ -46,7 +46,7 @@ func configureProgram(cfg *node.Config, spec deployment, volume *remote.Exercise
 			return bytes.NewReader(data), nil
 		},
 		Revoke:       func(_ context.Context, port, claim uint64) error { return p.current.Revoke(port, claim) },
-		TransferMode: spec.Transfer, Log: logf, Faults: true,
+		TransferMode: spec.Transfer, FSHandles: spec.FSHandles, Log: logf, Faults: true,
 	})
 	if err != nil {
 		return nil, err
@@ -60,7 +60,18 @@ func configureProgram(cfg *node.Config, spec deployment, volume *remote.Exercise
 		}
 		admit := func() bool { return p.node != nil && p.node.Status().Valid }
 		c := migration.MoveConfig{Local: spec.Self, Platform: local, Profile: local.Profile, Build: local.Build, App: spec.App,
-			Faults: true, Admit: admit, Log: logf}
+			HandleCut: files.HandleCut, Faults: true, Admit: admit, Log: logf}
+		if spec.FSHandles != 0 {
+			c.Observe = func(r migration.MoveCounts) {
+				logf("GLENDA:MOVE traffic node=%d commands=%d command_bytes=%d record_bytes=%d",
+					spec.Self, r.Commands, r.CommandBytes, r.RecordBytes)
+				for method, count := range r.Methods {
+					if count != 0 {
+						logf("GLENDA:MOVE sent node=%d method=%d count=%d", spec.Self, method, count)
+					}
+				}
+			}
+		}
 		if spec.PrivateMemory {
 			c.PrivateMode = spec.Transfer
 			if spec.PrivateHolds {
@@ -101,6 +112,9 @@ func (p *program) attach(n *node.Node) {
 func (p *program) run(ctx context.Context, id uint64) error {
 	if id != 1 && p.move == nil {
 		return nil
+	}
+	if err := p.files.ReadyHandles(); err != nil {
+		return fmt.Errorf("initial handle table: %w", err)
 	}
 	app, err := platform.Launch()
 	if err != nil {

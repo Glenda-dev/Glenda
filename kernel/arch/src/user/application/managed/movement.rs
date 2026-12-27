@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 
 mod admission;
 
-const POINT: u64 = 0x1f020;
+pub(super) const POINT: u64 = 0x1f020;
 const N: usize = 16;
 const RECORD: usize = 24 + context::BYTES;
 const PROFILE: u64 = 120;

@@ -29,6 +29,16 @@ const REMOTE: &[(&str, &str, u64)] = &[
     ("results", "glenda.event.Port@1.0.0", 43),
     ("backup", "glenda.event.Port@1.0.0", 44),
 ];
+
+// Only the signed node root may provision filesystem aliases. The app
+// gets one named initial handle even when the process holds many aliases.
+pub(super) fn fs_handles(root: Root<'_>) -> Result<u64> {
+    match root.get(b"etc/glenda/fs-handles") {
+        Err(_) => Ok(1),
+        Ok(b) if b.len() == 8 && (1..=100_000).contains(&read(b, 0)) => Ok(read(b, 0)),
+        _ => Err("filesystem handle assignment"),
+    }
+}
 fn word(out: &mut [u8], at: usize, v: u64) {
     out[at..at + 8].copy_from_slice(&v.to_le_bytes());
 }
@@ -132,7 +142,12 @@ pub(super) fn block(
     {
         string(page, at, &mut tail, name.as_bytes())?;
         string(page, at + 8, &mut tail, protocol.as_bytes())?;
-        word(page, at + 16, h);
+        let number = if managed && h == 42 {
+            ((fs_handles(root)? - 1) << 32) | h
+        } else {
+            h
+        };
+        word(page, at + 16, number);
         at += 24;
     }
     Ok(tail as u64)

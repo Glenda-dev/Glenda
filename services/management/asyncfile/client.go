@@ -54,7 +54,7 @@ func (e *Endpoint) Handle(ctx context.Context, req Request, heap Heap) (Reply, e
 		return Reply{Status: -11}, nil
 	}
 	switch {
-	case h == 42 && req.Method == 1 && serial == 1 && len(b) == 44:
+	case req.Method == 1 && serial == 1 && len(b) == 44 && e.canOpen(h):
 		return e.openFile(ctx, a, b, heap), nil
 	case h == 45 && req.Method == 1 && len(b) == 64:
 		return e.submit(ctx, a, b, heap), nil

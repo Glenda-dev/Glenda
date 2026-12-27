@@ -465,6 +465,8 @@ fn schedule(app: &Process, frame: &mut Frame) -> Result<()> {
             let t = thread(next);
             if !managed::owns(app, t.task) {
                 resident::bind(t.task, next, t.parent)?;
+            } else {
+                managed::dispatching(t.frame.pc);
             }
             CURRENT.store(next, Ordering::Relaxed);
             if PID.swap(t.task, Ordering::Relaxed) != t.task {

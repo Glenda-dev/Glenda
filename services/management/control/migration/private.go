@@ -149,6 +149,9 @@ func (s *moveSession) copyRegion(ctx context.Context, x *moveObject) (ID, error)
 			if err != nil {
 				return ID{}, err
 			}
+			if s.counts != nil {
+				s.counts.transferred.Add(t.Bytes)
+			}
 		} else {
 			token, raw, err := takePart(ctx, a, f, t)
 			if err != nil {

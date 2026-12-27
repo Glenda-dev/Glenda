@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 var le = binary.LittleEndian
@@ -40,11 +41,17 @@ type Config struct {
 	Faults                      bool
 	// TransferMode selects staged copy, WRITE or READ.
 	TransferMode uint16
+	// FSHandles is the locally provisioned number of filesystem aliases.
+	// A zero value selects the original single initial handle.
+	FSHandles uint64
 }
 type Network interface {
 	Association(uint64) *portal.Association
 }
 type Endpoint struct {
+	catalog   atomic.Pointer[bindings]
+	issue     sync.Mutex
+	trace     bool
 	cfg       Config
 	network   Network
 	serial    atomic.Uint64
@@ -70,6 +77,13 @@ var protocols = [5]string{"", "glenda.io.AsyncFileSystem@1.0.0", "glenda.io.Asyn
 var methods = [5][]uint32{nil, {1}, {1, 5}, {3}, {10}}
 
 func New(c Config) (*Endpoint, error) {
+	trace := c.FSHandles != 0
+	if c.FSHandles > 100000 {
+		return nil, portal.ErrDenied
+	}
+	if c.FSHandles == 0 {
+		c.FSHandles = 1
+	}
 	if c.Local != 1 && c.Local != c.Provider || c.Provider <= 1 || c.PID <= 1 || c.Epoch == 0 || c.TransferMode > 3 || c.Local == c.Provider && c.Open == nil {
 		return nil, portal.ErrDenied
 	}
@@ -79,7 +93,7 @@ func New(c Config) (*Endpoint, error) {
 	if c.Log == nil {
 		c.Log = func(string, ...any) {}
 	}
-	return &Endpoint{cfg: c}, nil
+	return &Endpoint{cfg: c, trace: trace}, nil
 }
 func (e *Endpoint) Attach(n Network) { e.mu.Lock(); e.network = n; e.mu.Unlock() }
 func (e *Endpoint) link() *portal.Association {
@@ -94,7 +108,7 @@ func (e *Endpoint) link() *portal.Association {
 		return nil
 	}
 	a := n.Association(to)
-	if a == nil || a.Self().Node != e.cfg.Local || a.Peer().Node != to {
+	if a == nil || a.RecoveryOnly() || a.Self().Node != e.cfg.Local || a.Peer().Node != to || !e.provision(a) {
 		return nil
 	}
 	return a
@@ -103,11 +117,7 @@ func (e *Endpoint) operation(serial uint64) portal.Op {
 	return portal.Op{Epoch: e.cfg.Epoch, Serial: serial}
 }
 func (e *Endpoint) internal() portal.Op { return e.operation(namespace + e.serial.Add(1)) }
-func (e *Endpoint) binding(a *portal.Association, k int) portal.Binding {
-	client, provider := a.Self(), a.Peer()
-	if client.Node != 1 {
-		client, provider = provider, client
-	}
+func (e *Endpoint) ceiling(client, provider portal.Peer, k int) portal.Binding {
 	issuer := provider.Boot
 	if k == event || k == memory {
 		issuer = client.Boot
@@ -141,12 +151,19 @@ func (e *Endpoint) bind(ctx context.Context, a *portal.Association, k int) error
 	if err != nil {
 		return err
 	}
+	var start time.Time
+	if e.trace {
+		start = time.Now()
+	}
 	f, err := rpc(ctx, a, portal.ControlLane, portal.Frame{Kind: portal.Bind, Internal: true, Op: e.internal(), Body: b})
 	if err != nil {
 		return err
 	}
 	if len(f.Body) != 8 || !ours(le.Uint64(f.Body)) {
 		return portal.ErrProtocol
+	}
+	if e.trace {
+		e.cfg.Log("GLENDA:HANDLES bind node=%d protocol=%d elapsed_ns=%d", e.cfg.Local, k, time.Since(start).Nanoseconds())
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
