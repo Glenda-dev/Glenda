@@ -1,0 +1,63 @@
+{
+  "missing_binding": {
+    "arch": "x86_64",
+    "source_sha256": "c48bc3593950c61f9f295bfaa8f55bb289916230fa8a7f65335646c77c9114ab",
+    "image_sha256": "724dea325c7043cb4a08408fadfee3dced1ab1e950e5147c881f3f8c493b147f",
+    "kernel_fatelf_sha256": "37bf5fa9e858ac1845ae97e597b30af35f83fbbb4662efede56498976f6a329b",
+    "log_sha256": "030f74b02e59c698644aaa937dc7830ad2adc01a56ebf450eeb03efebde8b0b4",
+    "status": 128
+  },
+  "direct_rpc": {
+    "arch": "x86_64",
+    "source_sha256": "ef0757dd745ba088779f02201d0c2f8dc49f5f6f5bc2f551fc32b9b66e75cbc3",
+    "image_sha256": "ac25d16f4daab321873f66975b3887315f054d831fbb67de33a0f4ef558d4ce5",
+    "kernel_fatelf_sha256": "37bf5fa9e858ac1845ae97e597b30af35f83fbbb4662efede56498976f6a329b",
+    "runs": [
+      {
+        "cpus": 2,
+        "policy": "checked",
+        "log_sha256": "60e6a1f8007a3501e20e55db3a9d2dae3ffd5fe67bc775b9b64b75148a2f445d"
+      },
+      {
+        "cpus": 2,
+        "policy": "gate",
+        "log_sha256": "d8505b63487e697c91f1d1b5c73ef436fa2bdb7696d592ee7637c41f122a4dbe"
+      },
+      {
+        "cpus": 2,
+        "policy": "local",
+        "log_sha256": "97d512c6a896894415544d06fbaa9434377ed76be4ac0a698a7086a8205d829f"
+      },
+      {
+        "cpus": 4,
+        "policy": "checked",
+        "log_sha256": "d75af8302eddd2913c7550c1dc6079c138866a793ba60f8265892d5afe05e64f"
+      },
+      {
+        "cpus": 4,
+        "policy": "gate",
+        "log_sha256": "170acdd3cf289e067f0aab789a7ed47c086d2a6361f30304199750a0990a16c9"
+      },
+      {
+        "cpus": 4,
+        "policy": "local",
+        "log_sha256": "b94f84963589c0ab7e34c7ae83a3d518c49bb4c850e05ea50858296e550c4738"
+      },
+      {
+        "cpus": 8,
+        "policy": "checked",
+        "log_sha256": "202d692d1c6fd3f0686abbddf7a57ff385d3256572ca6c45b33604d863fa525d"
+      },
+      {
+        "cpus": 8,
+        "policy": "gate",
+        "log_sha256": "7379db8190f863e3b8a992e4d0ec3121e4dc03019e6ee5093c96c79ecc9a813c"
+      },
+      {
+        "cpus": 8,
+        "policy": "local",
+        "log_sha256": "ed42fe82729641a0f19a02bac2e625e27f82d54ad9d930be3652821d156c031a"
+      }
+    ]
+  }
+}

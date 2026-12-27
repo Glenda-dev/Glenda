@@ -351,12 +351,18 @@ rustc --edition 2024 --test tests/native/quiet.rs -o /tmp/native-quiet
 /tmp/native-quiet
 python3 -B tests/native/ack.py --arch x86_64 --sdk "$SDK" --glenda "$GLENDA" --report /tmp/signal-ack
 python3 -B tests/native/ack.py --replay /tmp/signal-ack
+python3 -B tests/native/ack.py --probe static --sdk "$SDK" --glenda "$GLENDA" --report /tmp/pending
+python3 -B tests/native/ack.py --replay /tmp/pending
 python3 -B tests/native/ack.py --probe contention --rounds 3 --sdk "$SDK" --glenda "$GLENDA" --report /tmp/ordinary-ack
 ```
 
 Build the SDK with the Native musl `rt_sigpending` binding. The command
-accepts the other three ISA names and an existing `--image FILE`. A sweep
-boots one static Rootfs at 4, 2 and 8 CPUs. At each core count the launch
+accepts the other three ISA names and an existing `--image FILE`. The static
+probe runs once on one CPU with default settings and once on four CPUs
+with checked ACKs. Replay requires both SIGUSR1 deliveries to the main
+thread, one before worker start and one after worker exit. The short TLS
+worker may finish without overlapping the parent. An ACK or contention
+sweep boots one static Rootfs at 4, 2 and 8 CPUs. At each core count the launch
 order rotates through `checked`, `local` and `gate`. Three sweeps rotate the
 starting policy through all three possibilities. The default stays `gate`.
 

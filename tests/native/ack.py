@@ -11,7 +11,12 @@ import smp
 from qemu_platform import check, devices, firmware, kernel_args
 
 
-def schedule(rounds):
+def schedule(rounds, probe="ack"):
+    if probe == "static":
+        check(rounds == 1, "static has a fixed default/checked pair")
+        yield 0, 1, "default"
+        yield 0, 4, "checked"
+        return
     modes = ("checked", "local", "gate")
     for i in range(rounds):
         for n in (4, 2, 8):
@@ -22,8 +27,12 @@ def schedule(rounds):
 
 def rows(arch, probe, out, rounds):
     runs = []
-    for i, n, mode in schedule(rounds):
+    for i, n, mode in schedule(rounds, probe):
         r = smp.parse(arch, n, (out / f"{i}-{n}-{mode}.log").read_bytes(), False, probe)
+        if mode == "default":
+            check("queue" not in r, "unexpected single CPU sender")
+            runs.append(r)
+            continue
         q = r["queue"]
         check(q["policy"] == mode, "unexpected ACK policy")
         if mode == "checked":
@@ -39,7 +48,7 @@ def replay(out):
     record = json.loads((out / "report.json").read_text())
     arch, probe, rounds = record["arch"], record["probe"], record["rounds"]
     check(
-        arch in smp.PLATFORMS and probe in ("ack", "contention") and rounds in (1, 3),
+        arch in smp.PLATFORMS and probe in ("ack", "contention", "static") and rounds in (1, 3),
         "unknown experiment",
     )
     check(
@@ -54,6 +63,8 @@ def replay(out):
         raw.replace(b"NATIVE_ACK cpu=0", b"NATIVE_ACK cpu=1"),
         re.sub(rb"direct=\d+", b"direct=999999999", raw, count=1),
     ]
+    if probe == "static":
+        variants.append(raw.replace(b"SIGNAL pid=1 tid=1", b"SIGNAL pid=1 tid=2", 1))
     if probe == "ack":
         variants.extend(
             (
@@ -69,13 +80,13 @@ def replay(out):
         except RuntimeError:
             continue
         raise RuntimeError("accepted invalid slot generation, completion or ACK counts")
-    print(f"{arch} {probe} {9 * rounds} boots verified")
+    print(f"{arch} {probe} {len(record['runs'])} boots verified")
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--arch", choices=smp.PLATFORMS, default="x86_64")
-    p.add_argument("--probe", choices=("ack", "contention"), default="ack")
+    p.add_argument("--probe", choices=("ack", "contention", "static"), default="ack")
     p.add_argument("--rounds", choices=(1, 3), type=int, default=1)
     p.add_argument("--glenda", default="glenda")
     p.add_argument("--report", type=Path)
@@ -95,12 +106,12 @@ def main():
             else smp.build(a.sdk.resolve(), a.glenda, a.arch, Path(t), False, a.probe)
         )
         digest = smp.sha(image)
-        for i, n, mode in schedule(a.rounds):
+        for i, n, mode in schedule(a.rounds, a.probe):
             with tempfile.TemporaryDirectory() as private:
                 cmd = (
                     firmware(a.arch, image, Path(private), n)
                     + devices(a.arch, None)
-                    + kernel_args("glenda.native.queue=" + mode)
+                    + ([] if mode == "default" else kernel_args("glenda.native.queue=" + mode))
                 )
                 with (a.report / f"{i}-{n}-{mode}.log").open("xb") as f:
                     sp.run(

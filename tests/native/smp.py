@@ -43,7 +43,21 @@ def parse(arch, n, log, dynamic=False, probe="smp"):
     prepared = rows(
         r"GLENDA:THREAD prepared tid=(\d+) stack=(0x[0-9a-f]+) size=\d+ rx=(0x[0-9a-f]+)"
     )
-    if probe == "ack":
+    if probe == "static":
+        tids = {1, 2}
+        check([tid for tid, _, _ in prepared] == ["2"], "unexpected static worker")
+        signal = "GLENDA:SIGNAL pid=1 tid=1 sig=10 sender=1"
+        started = "GLENDA:THREAD started tid=2"
+        exited = "GLENDA:THREAD exit tid=2 status=0"
+        done = "GLENDA:STATIC TLS signal pthread ok"
+        events = [
+            line
+            for line in lines
+            if line.startswith(("GLENDA:SIGNAL ", "GLENDA:THREAD started ", "GLENDA:THREAD exit "))
+            or line == done
+        ]
+        check(events == [signal, started, exited, signal, done], "static signal delivery order")
+    elif probe == "ack":
         ids = [2 + 64 * g for g in range(8)]
         tids = {1, *ids}
         check(
@@ -273,6 +287,10 @@ def parse(arch, n, log, dynamic=False, probe="smp"):
         return report
     one(rf"online={n} boot_hwid=\d+")
     check(sorted(r[0] for r in cpus) == list(range(n)), "CPU evidence incomplete")
+    if probe == "static":
+        # The tiny TLS worker can finish before the parent resumes.
+        check("gate" in report and "queue" in report, "missing static SMP counters")
+        return report
     for i, name in enumerate(("calls", "timers", "idle", "ipi"), 1):
         check(
             (probe != "smp" and i != 1) or sum(r[i] > 0 for r in cpus) >= (2 if i in (1, 2) else 1),
