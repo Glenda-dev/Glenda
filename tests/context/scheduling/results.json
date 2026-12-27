@@ -3,72 +3,96 @@
     "arch": "loongarch64",
     "cpus": 2,
     "executions": 14,
-    "overlap_ns": 100886090,
+    "overlap_ns": 100580870,
     "timer": 10,
     "ipi": 4,
     "moves": 3,
     "charged_ns": [
-      121465770,
-      121296260
+      122295890,
+      120966310
     ],
-    "migrated_counter": 6369461,
-    "serial_sha256": "016c8ad14584a3db39c973bb5963cd634bf18d7bbc04e5036047109b62d68886",
+    "migrated_counter": 6277240,
+    "serial_sha256": "16bae7c22f0f944017bfaf7b0e6187405437d916a4fce5d8a4c325eff736d0de",
     "bootstrap": 0,
     "reference_ns": 1000000,
-    "available_ns": 9000000
+    "available_ns": 9000000,
+    "cycle_cpu": 1,
+    "control_tickets": [
+      57,
+      59
+    ],
+    "timer_ticks": 213272
   },
   {
     "arch": "x86_64",
     "cpus": 2,
     "executions": 14,
-    "overlap_ns": 97693696,
+    "overlap_ns": 97429165,
     "timer": 10,
     "ipi": 4,
     "moves": 3,
     "charged_ns": [
-      117995056,
-      120424447
+      117746517,
+      120299994
     ],
-    "migrated_counter": 3604323,
-    "serial_sha256": "a937b52a0aee93160cf082745b833591ef9966a9217ec1956ecced6dfd3f6f9a",
+    "migrated_counter": 3623870,
+    "serial_sha256": "4a039d36cbaa66d7c11f45f8bd2810f5b472d0792064cef1cea50770a7689deb",
     "bootstrap": 0,
     "reference_ns": 1000000,
-    "available_ns": 9000000
+    "available_ns": 9000000,
+    "cycle_cpu": 1,
+    "control_tickets": [
+      44,
+      46
+    ],
+    "timer_ticks": 5323002
   },
   {
     "arch": "aarch64",
     "cpus": 2,
     "executions": 14,
-    "overlap_ns": 101536624,
+    "overlap_ns": 101416784,
     "timer": 10,
     "ipi": 4,
     "moves": 3,
     "charged_ns": [
-      122303120,
-      122159872
+      122101536,
+      121970976
     ],
-    "migrated_counter": 6602693,
-    "serial_sha256": "cb180e65b4dea451df570361058aab61edf49b2379affbec73a85d9277e088dd",
+    "migrated_counter": 6643029,
+    "serial_sha256": "344bcc80e797b2c43c370ccb18394d32f71870ce013613db4901d2ec04495b01",
     "bootstrap": 0,
     "reference_ns": 1000000,
-    "available_ns": 9000000
+    "available_ns": 9000000,
+    "cycle_cpu": 1,
+    "control_tickets": [
+      39,
+      41
+    ],
+    "timer_ticks": 136481
   },
   {
     "arch": "riscv64",
     "cpus": 2,
     "executions": 14,
-    "overlap_ns": 100783400,
+    "overlap_ns": 100106500,
     "timer": 10,
     "ipi": 4,
     "moves": 3,
     "charged_ns": [
-      122254700,
-      121851300
+      122173800,
+      121715900
     ],
-    "migrated_counter": 6986609,
-    "serial_sha256": "805e42ad6081de614d01e91f23fbeb7e5a25c02252ce7ddf89c7798ef37102b1",
+    "migrated_counter": 5706137,
+    "serial_sha256": "9d2cfbd50a983559d5f8a5965892c1edc6371cde967b91aecb5420da256852d7",
     "bootstrap": 0,
     "reference_ns": 1000000,
-    "available_ns": 9000000
+    "available_ns": 9000000,
+    "cycle_cpu": 1,
+    "control_tickets": [
+      38,
+      40
+    ],
+    "timer_ticks": 21368
   }
 ]

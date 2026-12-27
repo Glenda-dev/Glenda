@@ -1,6 +1,7 @@
 //! The registration gateway runs only in the verified initial subject.
 //! Hardware presence is distinct from an acknowledged online transition.
 //! No ordinary scheduling permission is created by observing that state.
+pub(super) mod control;
 pub(crate) mod window;
 use super::{ACK, BootInfo, MAX_CPUS, ONLINE, QUIESCENT, fail, log, machine};
 use core::sync::atomic::{
@@ -51,6 +52,9 @@ pub(crate) fn invoke(boot: &BootInfo<'_>, space: &mut Space<256>, r: Request, sl
     if r.method <= 0x415 {
         return window::invoke(boot, space, r, cpu.index).unwrap_or_else(Reply::error);
     }
+    if let Some(reply) = control::invoke(index, space, r) {
+        return reply;
+    }
     if r.method != 0x417 {
         return Reply::error(UNSUPPORTED);
     }
@@ -74,7 +78,7 @@ pub(crate) fn verify(boot: &BootInfo<'_>, entry: u64, handles: &[u64; MAX_CPUS],
         let expected = if c.flags & 1 != 0 {
             Reply(0, 1, 1)
         } else if started && c.flags == 2 {
-            Reply(0, 2, 1)
+            Reply(0, control::epoch(c.index as usize).unwrap_or(2), 1)
         } else {
             Reply(0, 1, 0)
         };

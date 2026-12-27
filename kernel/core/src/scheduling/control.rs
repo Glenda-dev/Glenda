@@ -186,3 +186,29 @@ impl<'a, const N: usize, const T: usize, const B: usize> Cpu<'a, N, T, B> {
         )
     }
 }
+
+impl<const N: usize, const T: usize, const B: usize> Cpu<'_, N, T, B> {
+    /// Only transfer a scheduler to a different management context after
+    /// the previous policy, execution and all its loans have retired.
+    pub fn detached(&self) -> Result<(u32, u64, bool)> {
+        if self.isolated {
+            return Err(-21);
+        }
+        if self.binding.is_some()
+            || self.ring.is_some()
+            || self.change.is_some()
+            || self.first.is_some()
+            || self.active.is_some()
+            || self.outgoing != 0
+            || self.accounts.iter().any(Option::is_some)
+            || self.threads.iter().flatten().any(|t| {
+                t.permit.is_some()
+                    || t.last.is_some()
+                    || !matches!(t.state, State::Stopped | State::Exited)
+            })
+        {
+            return Err(BUSY);
+        }
+        Ok((self.id, self.cpu_epoch, self.online))
+    }
+}

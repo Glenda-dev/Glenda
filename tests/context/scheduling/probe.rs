@@ -137,6 +137,11 @@ fn grants(l: &Layout) {
         assert_eq!(word(40), g.id);
         let cpu = l.boot.cpus().nth(g.id as usize).unwrap();
         assert_eq!(word(80), cpu.hwid);
+        assert_eq!(
+            first(l, h, 0x416, [2, 2, 0, 0]),
+            Reply::error(invoke::UNSUPPORTED)
+        );
+        ROOT_HANDLES[g.id as usize].store(h, Release);
         let Reply(0, delegated, 0) = first(l, h, 3, [SCHED | 8, 0, 0, 0]) else {
             fail("scheduler derivation")
         };
@@ -420,14 +425,38 @@ fn execute(
     );
     let value = interval(i, l, f, slot, token, turn, ipi);
     let end = now(l);
-    let spent = p.finish(c, token, Return::Preempt, end).unwrap();
+    let stop = if slot == 0 {
+        ipi && turn + 1 == ROUNDS
+    } else {
+        turn < ROUNDS && turn + 2 >= ROUNDS
+    };
+    let spent = p
+        .finish(
+            c,
+            token,
+            if stop { Return::Stop } else { Return::Preempt },
+            end,
+        )
+        .unwrap();
     assert_eq!(spent, end - token.started);
     assert!(spent > 0);
     assert_eq!(p.finish(c, token, Return::Preempt, end), Err(STALE));
     let tail = ev[16].load(Acquire);
     let event: Record =
         core::array::from_fn(|j| ev[32 + 8 * ((tail as usize - 1) & 15) + j].load(Acquire));
-    assert_eq!(event, [tail, 3, oid, token.seq + 1, id, spent, end, 0]);
+    assert_eq!(
+        event,
+        [
+            tail,
+            if stop { 5 } else { 3 },
+            oid,
+            token.seq + 1,
+            id,
+            spent,
+            end,
+            0
+        ]
+    );
     assert_eq!(c.notification.peek(c.space, 6).unwrap().1, 8);
     assert_eq!(call(p, c, l, 0x413, [1, tail, 0, 0]), Reply(0, tail, tail));
     assert_eq!(ev[24].load(Acquire), tail);
@@ -653,7 +682,9 @@ pub(super) fn run(i: usize, l: &Layout) {
     p.retire_window(c, now(l), &mut Drain).unwrap();
     assert_eq!(words(PRIVATE[i].get().unwrap()[3])[2].load(Acquire), 0);
     c.space.finish(1, revoke).unwrap();
-    offline(i).unwrap();
+    if primary {
+        offline(i).unwrap();
+    }
     DONE.fetch_add(1, AcqRel);
     while DONE.load(Acquire) < 4 {
         core::hint::spin_loop()
@@ -680,5 +711,204 @@ pub(super) fn run(i: usize, l: &Layout) {
         log(format_args!(
             "GLENDA:GSC1 root=ok tls=ok fp=ok replay=denied"
         ));
+
+        manage(1 - i, l);
+    } else {
+        peer(i, l, p);
     }
+}
+
+// The retired scheduler itself moves into the control endpoint. The
+// launch controller owns the only sender and there are no IRQ routes,
+// resident jobs, persistent page-table readers, or live user roots here.
+use super::scheduler::control::Controller;
+use glenda_core::scheduling::{CpuBarrier, Online};
+static CONTROL: Once<Controller<16, 4, 4>> = Once::new();
+static CENSUS: Online = Online::new(2);
+static ROOT_HANDLES: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+static STAGE: AtomicU64 = AtomicU64::new(0);
+static RELEASE_JOB: AtomicU64 = AtomicU64::new(0);
+static INVALIDATE: AtomicU64 = AtomicU64::new(0);
+static DRAINED: AtomicU64 = AtomicU64::new(0);
+static TIMER: AtomicU64 = AtomicU64::new(0);
+fn until(l: &Layout, mut done: impl FnMut() -> bool) {
+    let start = machine::ticks();
+    while !done() {
+        if machine::ticks().wrapping_sub(start) > l.boot.clock_hz() * 5 {
+            fail("CPU control timeout")
+        }
+        core::hint::spin_loop()
+    }
+}
+fn receive(i: usize, l: &Layout, expected: u64) {
+    until(l, || {
+        let seen = kick_counts(i).0;
+        if seen == expected {
+            return true;
+        }
+        assert!(seen < expected);
+        idle(i, machine::ticks() + l.boot.clock_hz() / 100).unwrap();
+        false
+    });
+}
+struct Barrier<'a> {
+    l: &'a Layout,
+    i: usize,
+    kicks: u64,
+}
+impl CpuBarrier for Barrier<'_> {
+    fn change(&mut self, cpu: u32, epoch: u64, on: bool) -> Result<(), i64> {
+        let (l, i) = (self.l, self.i);
+        assert_eq!(cpu as usize, i);
+        assert_eq!(machine::root(), l.root);
+        assert_eq!(epoch, if on { 3 } else { 2 });
+        STAGE.store(epoch, Release);
+        if RELEASE_JOB.load(Acquire) != epoch {
+            return Err(AGAIN);
+        }
+        if !on {
+            // One real, pre-closure kick protects two pending invalidations.
+            receive(i, l, self.kicks + 1);
+            let mask = INVALIDATE.swap(0, AcqRel);
+            assert_eq!(mask, 3);
+            for j in 0..2 {
+                if mask & (1 << j) != 0 {
+                    machine::invalidate_alias(policy(i) + j * PAGE);
+                    DRAINED.fetch_add(1, Release);
+                }
+            }
+            assert_eq!(INVALIDATE.load(Acquire), 0);
+            offline(i).unwrap();
+            machine::stop_timer().unwrap();
+            #[cfg(target_arch = "x86_64")]
+            {
+                machine::retire_boot_irq().unwrap();
+                machine::retire_user(l.root, 0);
+            }
+            #[cfg(target_arch = "loongarch64")]
+            {
+                super::la::stop(l).unwrap();
+                machine::invalidate_alias(policy(i));
+            }
+            #[cfg(target_arch = "riscv64")]
+            {
+                super::rv::retired().unwrap();
+                super::rv::leave(l.root);
+            }
+            #[cfg(target_arch = "aarch64")]
+            {
+                super::arm::retire(l);
+                assert!(!machine::local_irq_pending());
+                // SAFETY: On this PE, EL1, the permanent kernel root is
+                // installed, interrupts are masked and no user ASID is live.
+                unsafe {
+                    core::arch::asm!(
+                        "dsb ishst",
+                        "tlbi vmalle1",
+                        "dsb ish",
+                        "isb",
+                        options(nostack)
+                    )
+                }
+            }
+        } else {
+            #[cfg(target_arch = "x86_64")]
+            machine::init_user_cpu(i, &l.boot).unwrap();
+            #[cfg(target_arch = "loongarch64")]
+            super::la::initialize(l).unwrap();
+            #[cfg(target_arch = "riscv64")]
+            super::rv::initialize(i, l).unwrap();
+            #[cfg(target_arch = "aarch64")]
+            super::arm::initialize(l, l.boot.cpus().nth(i).unwrap().hwid);
+            let start = machine::ticks();
+            let deadline = start + l.boot.clock_hz() / 500;
+            machine::arm_timer(deadline).unwrap();
+            machine::wait_until_timer(deadline).unwrap();
+            machine::stop_timer().unwrap();
+            #[cfg(target_arch = "x86_64")]
+            machine::retire_boot_irq().unwrap();
+            let end = machine::ticks();
+            assert!(end >= deadline);
+            TIMER.store(end - start, Release);
+            online(i).unwrap();
+        }
+        assert_eq!(machine::root(), l.root);
+        Ok(())
+    }
+}
+fn peer(i: usize, l: &Layout, p: Local) {
+    assert_eq!(p.detached(), Ok((i as u32, 2, true)));
+    let ctl = CONTROL.call_once(|| Controller::new(p, &CENSUS).unwrap());
+    assert!(matches!(ctl.register(1 - i), Err(DENIED)));
+    let mut w = ctl.register(i).unwrap();
+    assert!(matches!(ctl.register(i), Err(BUSY)));
+    let mut hal = Barrier {
+        l,
+        i,
+        kicks: kick_counts(i).0,
+    };
+    STAGE.store(1, Release);
+    for _ in 0..2 {
+        until(l, || w.progress(&l.boot, &mut hal).unwrap());
+    }
+    receive(i, l, hal.kicks + 2);
+    offline(i).unwrap();
+    drop(w);
+    STAGE.store(4, Release);
+}
+fn manage(i: usize, l: &Layout) {
+    until(l, || STAGE.load(Acquire) == 1);
+    let h = ROOT_HANDLES[i].load(Acquire);
+    let info = || first(l, h, 0x417, [0; 4]);
+    let request = |e, a| first(l, h, 0x416, [e, a, 0, 0]);
+    assert_eq!(info(), Reply(0, 2, 1));
+    let kicks = kick_counts(i).0;
+    INVALIDATE.store(3, Release);
+    kick(i).unwrap();
+    let mut tickets = [0; 2];
+    for (k, (e, action)) in [(2, 2), (3, 1)].into_iter().enumerate() {
+        let Reply(-16, ticket, 0) = request(e, action) else {
+            fail("CPU ticket")
+        };
+        tickets[k] = ticket;
+        let finish = || first(l, invoke::SELF, 0x502, [ticket, 0, 0, 0]);
+        until(l, || STAGE.load(Acquire) == e);
+        assert_eq!(info(), Reply(0, e, 2));
+        assert_eq!(request(e, action), Reply::error(BUSY));
+        assert_eq!(finish(), Reply::error(AGAIN));
+        assert_eq!(CENSUS.count(), 1);
+        RELEASE_JOB.store(e, Release);
+        until(l, || {
+            let r = finish();
+            if r == Reply::error(AGAIN) {
+                return false;
+            }
+            assert_eq!(r, Reply(0, e + 1, 2 - action));
+            true
+        });
+        assert_eq!(finish(), Reply::error(STALE));
+        assert_eq!(info(), Reply(0, e + 1, 2 - action));
+        assert_eq!(request(e, 3 - action), Reply::error(STALE));
+        assert_eq!(CENSUS.count(), 3 - action);
+        if action == 2 {
+            assert!(kick(i).is_err());
+            assert_eq!(kick_counts(i).0, kicks + 1);
+            assert_eq!(DRAINED.load(Acquire), 2);
+        }
+    }
+    assert_ne!(tickets[0], tickets[1]);
+    assert_eq!(request(2, 2), Reply::error(STALE));
+    kick(i).unwrap();
+    until(l, || STAGE.load(Acquire) == 4);
+    assert_eq!(request(4, 2), Reply::error(invoke::UNSUPPORTED));
+    let ipis = kick_counts(i).0 - kicks;
+    assert_eq!(ipis, 2);
+    log(format_args!(
+        "GLENDA:CPU_CYCLE cpu={i} off={} on={} epoch={} drained={} timer_ticks={} ipis={ipis} offline_kick=denied stale=denied",
+        tickets[0],
+        tickets[1],
+        info().1,
+        DRAINED.load(Acquire),
+        TIMER.load(Acquire)
+    ));
 }

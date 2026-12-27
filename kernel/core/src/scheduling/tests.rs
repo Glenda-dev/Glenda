@@ -722,3 +722,34 @@ fn unused_old_credits_cannot_pay_for_time_after_the_boundary() {
     let e = p.rescue(&mut c, 107, 205, 300).unwrap();
     assert_eq!(e.deadline, 210);
 }
+
+#[test]
+fn controller_transfer_requires_full_retirement_and_keeps_pending_authority() {
+    let memory = Memory::new();
+    let mut s = setup();
+    let mut n = Notification::new(106);
+    let mut c = context(&mut s, &mut n);
+    let census = Online::new(2);
+    let bound = local(&memory, &mut c);
+    assert_eq!(bound.detached(), Err(BUSY));
+    let mut target = Local::new(1, 2, 102);
+    c.target = 2;
+    assert_eq!(target.detached(), Ok((1, 2, true)));
+    let ticket = target.cpu_control(&mut c, 2, 2, &census).unwrap();
+    assert_eq!(target.detached(), Err(BUSY));
+    let revoke = c.space.revoke(1, 2).unwrap();
+    let mut barrier = Hal(AGAIN, 0);
+    assert_eq!(target.complete_control(&mut c, 1, &mut barrier), Err(AGAIN));
+    assert_eq!(barrier.1, 2);
+    assert_eq!(c.space.finish_reply(1, revoke), Err(AGAIN));
+    assert_eq!(c.space.finish_reply(1, ticket), Err(AGAIN));
+    assert_eq!(target.dispatch(&mut c, 2, u64::MAX), Err(BUSY));
+    barrier.0 = 0;
+    target.complete_control(&mut c, 3, &mut barrier).unwrap();
+    assert_eq!(target.detached(), Ok((1, 3, false)));
+    assert_eq!(target.complete_control(&mut c, 4, &mut barrier), Err(STALE));
+    assert_eq!(c.space.finish_reply(1, ticket), Ok(Reply(0, 3, 0)));
+    assert_eq!(c.space.finish_reply(1, revoke), Ok(Reply(0, 0, 0)));
+    assert!(target.cpu_control(&mut c, 3, 1, &census).is_err());
+    assert_eq!(census.count(), 1);
+}

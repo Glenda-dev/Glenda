@@ -19,8 +19,8 @@ probe in a disposable copy, boot a read-only release development slice with
 two CPUs, and check the original rootless boot markers. Each report keeps
 serial logs and a JSON summary. Replay validates both the ordered records
 and the SHA-256 of each log. The negative tests deliberately bypass digest
-checking and reject 21 altered traces per architecture. Older reports
-without the bootstrap fields replay the original 16 checks only.
+checking and reject 31 altered traces per architecture. Older reports
+retain their original 16 or 21 checks and print a coverage warning.
 
 ## What the probe exercises
 
@@ -62,7 +62,35 @@ without the bootstrap fields replay the original 16 checks only.
   original leases are returned. The private CorePool storage remains
   reserved until shutdown.
 
+## Logical CPU retirement
+
+The final return of each private worker and of the mobile frame stops
+that thread. The target transfers the same detached GSC1 scheduler to a
+registered control endpoint after the receipts, settlements, revocations,
+and page invalidations above. The first subject keeps its original CPU
+handle. A SCHED-only branch cannot perform CpuControl. Calls before
+registration or after the unique worker exits return UNSUPPORTED.
+
+The only sender queues two further local invalidations and rings once.
+The target has no routed device IRQ, active address space, or remaining
+service loan. The independent 0416 stop command closes admission, checks
+the census and stays pending while the processor is recording its barrier.
+The caller checks 0417 transitioning, a blocked second request and Finish
+returning AGAIN. The target consumes the hardware kick, processes both
+invalidations, disables IPI delivery to that endpoint, stops its timer and
+retires local translations before acknowledging epoch 3 offline. It remains
+in a protected control loop. A directed kick must fail during this interval.
+
+A second ticket requests epoch 3 online. The target initializes its local
+context, arms and waits for a new timer, and enables directed interrupts.
+Finish returns epoch 4 online. An actual second IPI must arrive. Old epochs
+and completed tickets must fail on replay. The diagnostic releases its IPI
+endpoint before the standard secondary park. The CPU_CYCLE record includes
+both tickets, the timer interval in architecture ticks and the two counts.
+
 This is a two-CPU supervisor diagnostic with an isolated policy and three
 user frames. It covers the kernel state machine and real machine entry in
-QEMU. Production policy invocation, general user mapping admission, hardware
-hotplug, physical machine timing and scalability require separate evidence.
+QEMU. Normal boot registers no controller and performs no retirement cycle.
+Production policy invocation, device handoff, resident workload evacuation,
+physical power management, machine timing and scalability require separate
+evidence.

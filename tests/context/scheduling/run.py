@@ -29,7 +29,7 @@ def parse(pattern, line):
     return tuple(map(int, found.groups()))
 
 
-def observe(arch, log, *, archive=False):
+def observe(arch, log, *, archive=False, cycle=True):
     ipi.check_rootless(arch, 2, log)
     lines = log.read_text(errors="replace").splitlines()
     records = [line for line in lines if line.startswith("GLENDA:GSC")]
@@ -47,6 +47,16 @@ def observe(arch, log, *, archive=False):
         )
         check(primary in (0, 1) and quantum > 0 and available > 0, "invalid first allowance")
         milestones = [before, binding[0], records[0], MARKER, "GLENDA:SMP", after, "GLENDA:PASS"]
+        if cycle:
+            rows = [s for s in lines if s.startswith("GLENDA:CPU_CYCLE ")]
+            check(len(rows) == 1, "CPU cycle count")
+            cpu_cycle, off, on, epoch, drained, ticks, ipis = parse(
+                r"GLENDA:CPU_CYCLE cpu=(\d+) off=(\d+) on=(\d+) epoch=(\d+) drained=(\d+) "
+                r"timer_ticks=(\d+) ipis=(\d+) offline_kick=denied stale=denied", rows[0])
+            check(cpu_cycle == 1-primary and epoch == 4, "CPU cycle identity")
+            check(min(off, on, ticks) > 0 and off != on, "control ticket or timer")
+            check((drained, ipis) == (2, 2), "hardware drain or reactivation")
+            milestones.insert(4, rows[0])
         offsets = [lines.index(marker) for marker in milestones]
         check(offsets == sorted(offsets), "bootstrap order")
     trace = iter(records)
@@ -106,6 +116,8 @@ def observe(arch, log, *, archive=False):
     )
     if not archive:
         row.update(bootstrap=primary, reference_ns=quantum, available_ns=available)
+        if cycle:
+            row.update(cycle_cpu=cpu_cycle, control_tickets=[off, on], timer_ticks=ticks)
     return row
 
 
@@ -140,7 +152,11 @@ def main():
     else:
         saved = json.loads((args.replay / "results.json").read_text())
         archive = all("bootstrap" not in row for row in saved)
-        rows = [observe(arch, args.replay / f"{arch}.log", archive=archive) for arch in arches]
+        cycle = any("cycle_cpu" in row for row in saved)
+        rows = [observe(arch, args.replay / f"{arch}.log", archive=archive, cycle=cycle)
+                for arch in arches]
+        if not cycle:
+            print("Historical report without CPU retirement and restart checks")
         check(saved == rows, "changed logs or report")
         if archive:
             print("Historical report without first-subject gateway checks")

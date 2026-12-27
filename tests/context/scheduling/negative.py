@@ -8,8 +8,8 @@ from pathlib import Path
 from run import ipi, observe
 
 
-def reject(arch, source, target, archive):
-    observe(arch, source, archive=archive)
+def reject(arch, source, target, archive, cycle):
+    observe(arch, source, archive=archive, cycle=cycle)
     clean = source.read_text(errors="replace")
     mutations = [
         (r"GSC_PAIR cpu=0", "GSC_PAIR cpu=1"),
@@ -37,13 +37,26 @@ def reject(arch, source, target, archive):
             (r"reference=\d+", "reference=0"),
             (r"cleared=2", "cleared=1"),
         ])
+    if cycle:
+        mutations.extend([
+            (r"CPU_CYCLE cpu=\d+", "CPU_CYCLE cpu=2"),
+            (r"off=\d+ on=", "off=0 on="),
+            (r"on=\d+ epoch=4", "on=0 epoch=4"),
+            (r"epoch=4 drained=", "epoch=2 drained="),
+            (r"drained=2", "drained=1"),
+            (r"timer_ticks=\d+", "timer_ticks=0"),
+            (r"ipis=2", "ipis=1"),
+            (r"offline_kick=denied", "offline_kick=accepted"),
+            (r"stale=denied", "stale=accepted"),
+            (r"GLENDA:CPU_CYCLE .*", ""),
+        ])
     for pattern, replacement in mutations:
         changed, count = re.subn(pattern, replacement, clean, count=1)
         if count != 1 or changed == clean:
             raise AssertionError("trace has no matching field " + pattern)
         target.write_text(changed)
         try:
-            observe(arch, target, archive=archive)
+            observe(arch, target, archive=archive, cycle=cycle)
         except RuntimeError:
             continue
         raise AssertionError("accepted " + pattern)
@@ -57,10 +70,11 @@ def main():
     args = parser.parse_args()
     saved = json.loads((args.report / "results.json").read_text())
     archive = all("bootstrap" not in row for row in saved)
+    cycle = any("cycle_cpu" in row for row in saved)
     with tempfile.TemporaryDirectory() as tmp:
         arches = [args.arch] if args.arch else list(ipi.PLATFORMS)
         for arch in arches:
-            count = reject(arch, args.report / f"{arch}.log", Path(tmp) / "mutated.log", archive)
+            count = reject(arch, args.report / f"{arch}.log", Path(tmp) / "mutated.log", archive, cycle)
             print(arch, "rejected", count, "mutations")
 
 
