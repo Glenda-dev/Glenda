@@ -60,7 +60,7 @@ pub struct Plic {
 }
 
 #[derive(Debug, Default, Copy, Clone, PartialEq, Eq)]
-pub struct RngMsix {
+pub struct Msix {
     pub config: Region,
     pub table: Region,
     pub pending: Region,
@@ -71,10 +71,14 @@ pub struct RngMsix {
     pub pending_word: u32,
 }
 
+/// Source compatibility with the original RNG-only inventory.
+pub type RngMsix = Msix;
+
 #[derive(Debug, Default, Copy, Clone, PartialEq, Eq)]
 pub struct Inventory {
     pub pm1a_port: u16,
     pub sleep: Region,
+    pub block_msix: Option<Msix>,
     pub rng_msix: Option<RngMsix>,
     pub cmos: bool,
     pub epoch_ns: u64,
@@ -195,6 +199,41 @@ impl Console {
     }
 }
 
+// Private GHW1 tail, mutually exclusive with PLIC contexts. The original
+// RNG record and zero tail remain byte-compatible without a block grant.
+const BLOCK_MSIX: u64 = 0x1_584d4247; // GBMX, layout 1
+fn encode_msix(x: Msix, mut put: impl FnMut(u64)) {
+    put(u64::from(x.bdf) | u64::from(x.offset) << 32 | u64::from(x.control) << 48);
+    put(u64::from(x.table_word) | u64::from(x.pending_word) << 32);
+    for r in [x.config, x.table, x.pending] {
+        for v in [r.pa, r.va, r.bytes] {
+            put(v)
+        }
+    }
+}
+fn decode_msix(mut get: impl FnMut() -> u64) -> Result<Msix> {
+    let info = get();
+    if (info >> 40) & 255 != 0 {
+        return Err("reserved MSI-X bits");
+    }
+    let offsets = get();
+    let mut view = || Region {
+        pa: get(),
+        va: get(),
+        bytes: get(),
+    };
+    let x = Msix {
+        bdf: info as u32,
+        offset: (info >> 32) as u8,
+        control: (info >> 48) as u16,
+        table_word: offsets as u32,
+        pending_word: (offsets >> 32) as u32,
+        config: view(),
+        table: view(),
+        pending: view(),
+    };
+    Ok(x)
+}
 impl Inventory {
     pub fn regions(&self) -> impl Iterator<Item = Region> + '_ {
         core::iter::once(self.rtc)
@@ -207,6 +246,7 @@ impl Inventory {
             .chain(
                 self.rng_msix
                     .iter()
+                    .chain(self.block_msix.iter())
                     .flat_map(|x| [x.config, x.table, x.pending]),
             )
             .chain(self.devices.iter().flatten().flat_map(|d| d.regions))
@@ -250,10 +290,11 @@ impl Inventory {
             p.enable.check(128, 128)?;
             p.context.check(8, 4096)?;
         }
-        if let Some(x) = self.rng_msix {
+        for (slot, grant) in [(0, self.block_msix), (2, self.rng_msix)] {
+            let Some(x) = grant else { continue };
             let n = u64::from(x.control & 0x7ff) + 1;
             if self.plic.is_some()
-                || self.devices[2].is_none_or(|d| d.bdf != x.bdf || d.transport != PCI)
+                || self.devices[slot].is_none_or(|d| d.bdf != x.bdf || d.transport != PCI)
                 || !(64..=244).contains(&x.offset)
                 || x.offset % 4 != 0
                 || x.control & 0xb800 != 0
@@ -263,7 +304,7 @@ impl Inventory {
                 || x.table.bytes != 16 * n
                 || x.pending.bytes != 8 * n.div_ceil(64)
             {
-                return Err("invalid RNG MSI-X metadata");
+                return Err("invalid MSI-X metadata");
             }
             x.config.check(4096, 4096)?;
             x.table.check(16, 8)?;
@@ -271,6 +312,16 @@ impl Inventory {
             // Controller pages must never be covered by a driver grant.
             for r in [x.config, x.table, x.pending] {
                 let (base, len) = r.pages()?;
+                if slot == 0
+                    && let Some(y) = self.rng_msix
+                {
+                    for other in [y.config, y.table, y.pending] {
+                        let (pa, bytes) = other.pages()?;
+                        if base < pa + bytes && pa < base + len {
+                            return Err("shared MSI-X controller page");
+                        }
+                    }
+                }
                 for view in self
                     .devices
                     .iter()
@@ -359,18 +410,15 @@ impl Inventory {
         }
         put(self.cmos as u64);
         let x = self.rng_msix.unwrap_or_default();
-        put(u64::from(x.bdf) | u64::from(x.offset) << 32 | u64::from(x.control) << 48);
-        put(u64::from(x.table_word) | u64::from(x.pending_word) << 32);
-        for r in [x.config, x.table, x.pending] {
-            for v in [r.pa, r.va, r.bytes] {
-                put(v)
-            }
-        }
+        encode_msix(x, &mut put);
         put(u64::from(self.pm1a_port));
         for v in [self.sleep.pa, self.sleep.va, self.sleep.bytes] {
             put(v);
         }
-        if self.contexts.0[0] != 0 {
+        if let Some(x) = self.block_msix {
+            put(BLOCK_MSIX);
+            encode_msix(x, &mut put);
+        } else if self.contexts.0[0] != 0 {
             put(contexts::VERSION);
             for group in self.contexts.0.chunks_exact(4) {
                 put(group.iter().rev().fold(0, |v, &x| v << 16 | u64::from(x)));
@@ -455,26 +503,7 @@ impl Inventory {
             1 => true,
             _ => return Err("invalid CMOS flag"),
         };
-        let info = get();
-        if (info >> 40) & 255 != 0 {
-            return Err("reserved MSI-X bits");
-        }
-        let offsets = get();
-        let mut view = || Region {
-            pa: get(),
-            va: get(),
-            bytes: get(),
-        };
-        let x = RngMsix {
-            bdf: info as u32,
-            offset: (info >> 32) as u8,
-            control: (info >> 48) as u16,
-            table_word: offsets as u32,
-            pending_word: (offsets >> 32) as u32,
-            config: view(),
-            table: view(),
-            pending: view(),
-        };
+        let x = decode_msix(&mut get)?;
         if x != RngMsix::default() {
             inv.rng_msix = Some(x)
         }
@@ -487,6 +516,7 @@ impl Inventory {
         match get() {
             // Old loader. Only the verified bootstrap view is available.
             0 => (),
+            BLOCK_MSIX => inv.block_msix = Some(decode_msix(&mut get)?),
             contexts::VERSION => {
                 for group in inv.contexts.0.chunks_exact_mut(4) {
                     let v = get();
@@ -573,7 +603,7 @@ mod tests {
         ];
         inv.devices[2] = Some(dev);
         inv.cmos = true;
-        let x = RngMsix {
+        let x = Msix {
             bdf: dev.bdf,
             config: r(0x4000, 4096),
             table: r(0x5000, 32),
@@ -608,6 +638,73 @@ mod tests {
         }
     }
 
+    #[test]
+    fn simultaneous_msix_is_bound_to_each_function() {
+        let mut inv = fixture();
+        let r = |offset, bytes| Region {
+            pa: 0x90000000 + offset,
+            va: APERTURE + offset,
+            bytes,
+        };
+        for (slot, bdf, base) in [(0, 0x20, 0x1000), (2, 0x30, 0x9000)] {
+            let dev = Device {
+                id: IDS[slot],
+                transport: PCI,
+                bdf,
+                multiplier: 4,
+                regions: [
+                    r(base, 64),
+                    r(base + 4096, 16),
+                    r(base + 8192, 1),
+                    if slot == 0 {
+                        r(base + 12288, 8)
+                    } else {
+                        Region::default()
+                    },
+                ],
+                ..Default::default()
+            };
+            inv.devices[slot] = Some(dev);
+            let x = Msix {
+                bdf,
+                config: r(base + 16384, 4096),
+                table: r(base + 20480, 32),
+                pending: r(base + 22528, 8),
+                offset: 0x80,
+                control: 1,
+                table_word: 1,
+                pending_word: 0x801,
+            };
+            if slot == 0 {
+                inv.block_msix = Some(x)
+            } else {
+                inv.rng_msix = Some(x)
+            }
+        }
+        let mut page = [0; PAGE];
+        inv.encode(7, &mut page).unwrap();
+        assert_eq!(Inventory::decode(7, &page), Ok(inv));
+        assert!(Inventory::decode(8, &page).is_err());
+        let x = inv.block_msix.unwrap();
+        for bad in [
+            Msix { bdf: 0x30, ..x },
+            Msix {
+                table: r(0xe400, 32),
+                ..x
+            },
+            Msix {
+                pending: r(0x1080, 8),
+                ..x
+            },
+        ] {
+            inv.block_msix = Some(bad);
+            assert!(inv.check().is_err());
+        }
+        inv.block_msix = Some(x);
+        inv.rng_msix = None;
+        inv.encode(7, &mut page).unwrap();
+        assert_eq!(Inventory::decode(7, &page), Ok(inv));
+    }
     #[test]
     fn reject_alias_or_unusable_view() {
         let mut inv = fixture();

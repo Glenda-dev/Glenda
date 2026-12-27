@@ -17,7 +17,7 @@ pub(crate) fn map(
     if !(32..=56).contains(&bits) {
         return Err("invalid resource address width");
     }
-    let mut spans = ArrayVec::<(u64, u64, u32), 16>::new();
+    let mut spans = ArrayVec::<(u64, u64, u32), 19>::new();
     for view in inventory.regions() {
         let (lo, bytes) = view.pages()?;
         if lo + bytes > 1 << bits {
@@ -33,7 +33,7 @@ pub(crate) fn map(
             .map_err(|_| "too many device views")?;
     }
     spans.sort_unstable();
-    let mut pages = ArrayVec::<Region, 16>::new();
+    let mut pages = ArrayVec::<Region, 19>::new();
     let mut next = APERTURE;
     for &(start, end, flags) in &spans {
         if let Some(prev) = pages.last_mut()
@@ -72,7 +72,11 @@ pub(crate) fn map(
         translate(&mut p.enable)?;
         translate(&mut p.context)?;
     }
-    if let Some(x) = &mut inventory.rng_msix {
+    for x in inventory
+        .rng_msix
+        .iter_mut()
+        .chain(inventory.block_msix.iter_mut())
+    {
         translate(&mut x.config)?;
         translate(&mut x.table)?;
         translate(&mut x.pending)?;
@@ -86,7 +90,11 @@ pub(crate) fn map(
     // Dedicated, non-delegable pages. Contexts are sparse; mapping an
     // enclosing range would also expose machine-mode claim registers.
     for view in inventory.extra_context_pages() {
-        if view.pa + PAGE > 1 << bits || pages.iter().any(|p| p.pa <= view.pa && view.pa < p.pa + p.bytes) {
+        if view.pa + PAGE > 1 << bits
+            || pages
+                .iter()
+                .any(|p| p.pa <= view.pa && view.pa < p.pa + p.bytes)
+        {
             return Err("overlapping PLIC page");
         }
         add(Region::new(view.pa, view.va, PAGE, MMIO, READ | WRITE))?;

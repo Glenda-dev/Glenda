@@ -1,7 +1,7 @@
 //! EFI PCI I/O discovery is read-only. Re-enumerate and verify the complete
 //! authorized set before enabling memory decoding or bus mastering.
 use core::{ptr, slice};
-use glenda_boot_options::hardware::{Device, IDS, Inventory, PCI, Region, RngMsix};
+use glenda_boot_options::hardware::{Device, IDS, Inventory, Msix, PCI, Region};
 #[cfg(target_arch = "loongarch64")]
 use glenda_loader::la_efi as r_efi;
 use glenda_loader::{
@@ -36,8 +36,8 @@ fn location([seg, bus, dev, fun]: [usize; 4], ecam: &[Ecam]) -> Result<u32> {
 /// Keeping it generic lets host tests check policy and write ordering.
 pub(crate) struct Plan<T: Copy> {
     devices: Devices,
-    msix: Option<RngMsix>,
-    probe: bool,
+    msix: [Option<Msix>; 3],
+    probe: [bool; 3],
     targets: [Option<(T, u16)>; 3],
     allowed: u8,
 }
@@ -49,8 +49,8 @@ impl<T: Copy> Plan<T> {
         }
         Ok(Self {
             devices: [None; 3],
-            msix: None,
-            probe: false,
+            msix: [None; 3],
+            probe: [false; 3],
             targets: [None; 3],
             allowed,
         })
@@ -74,7 +74,7 @@ impl<T: Copy> Plan<T> {
             return Err("ambiguous VirtIO PCI function");
         }
         let bdf = location(pos, ecam)?;
-        let (d, mut irq) = virtio_with_irq(config, bdf, descriptor, self.probe)?;
+        let (d, mut irq) = virtio_with_irq(config, bdf, descriptor, self.probe[slot])?;
         if let Some(x) = &mut irq {
             if !ecam.is_empty() {
                 let e = ecam
@@ -94,7 +94,7 @@ impl<T: Copy> Plan<T> {
                     bytes: 4096,
                 };
             }
-            self.msix = irq;
+            self.msix[slot] = irq;
         }
         for other in self.devices.iter().flatten() {
             if other.bdf == bdf
@@ -272,7 +272,8 @@ fn scan(
     image: efi::Handle,
 ) -> Result<Plan<Function>> {
     let mut plan = Plan::new(allowed)?;
-    plan.probe = cfg!(target_arch = "x86_64") && option_env!("GLENDA_RNG_MSIX") == Some("1");
+    plan.probe[0] = cfg!(target_arch = "x86_64") && option_env!("GLENDA_BLK_MSIX") == Some("1");
+    plan.probe[2] = cfg!(target_arch = "x86_64") && option_env!("GLENDA_RNG_MSIX") == Some("1");
     if allowed == 0 {
         return Ok(plan);
     }
@@ -366,9 +367,12 @@ pub fn discover_pc(
     ecam: &[Ecam],
     required: u8,
     image: efi::Handle,
-) -> Result<(Devices, Option<RngMsix>)> {
+) -> Result<(Devices, [Option<Msix>; 3])> {
     let plan = scan(services, ecam, required, image)?;
-    if plan.probe && plan.devices[2].is_some() && (ecam.is_empty() || plan.msix.is_none()) {
+    if plan.probe[0] && (ecam.is_empty() || plan.msix[0].is_none()) {
+        return Err("requested block MSI-X unavailable");
+    }
+    if plan.probe[2] && plan.devices[2].is_some() && (ecam.is_empty() || plan.msix[2].is_none()) {
         return Err("requested RNG MSI-X unavailable");
     }
     Ok((plan.devices(), plan.msix))
@@ -388,14 +392,14 @@ pub fn activate(
     }
     // Exact BDF equality binds activation to the already validated ECAM.
     let plan = scan(services, &[], mask, image)?;
-    let mut expected = hardware.rng_msix;
-    if let Some(x) = &mut expected {
+    let mut expected = [hardware.block_msix, None, hardware.rng_msix];
+    for x in expected.iter_mut().flatten() {
         x.config = Region::default();
         x.table.va = 0;
         x.pending.va = 0;
     }
     if plan.msix != expected {
-        return Err("RNG MSI-X changed before activation");
+        return Err("MSI-X changed before activation");
     }
     plan.enable(&selected, Function::command)
 }

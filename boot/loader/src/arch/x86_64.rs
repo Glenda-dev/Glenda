@@ -86,8 +86,15 @@ pub fn platform<'a>(
         return Err("boot CPU missing from MADT");
     }
     let console = tables.console;
-    let (devices, rng_msix) =
+    let (devices, [block_msix, _, rng_msix]) =
         crate::uefi::pci::discover_pc(services, &tables.ecam, allowed, image)?;
+    if block_msix.is_some()
+        && (!tables.qemu
+            || tables.pm1a_port != glenda_boot_options::hardware::Q35_PM1A
+            || devices[0].is_none_or(|d| d.bdf > 255))
+    {
+        return Err("unsupported block MSI-X topology");
+    }
     let local_apic = local_apic(pa_bits)?;
     if local_apic.is_some() && local_apic != tables.local_apic {
         return Err("MADT local APIC disagrees with MSR");
@@ -105,6 +112,7 @@ pub fn platform<'a>(
                 console,
                 pm1a_port: tables.pm1a_port,
                 devices,
+                block_msix,
                 rng_msix,
                 cmos: tables.qemu,
                 ..Default::default()

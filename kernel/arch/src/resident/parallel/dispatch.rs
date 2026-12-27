@@ -393,7 +393,7 @@ impl Policy {
                 page[455] = 0;
                 page[473] = d.wake;
                 page[488..492].fill(0);
-                #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+                #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
                 {
                     page[493] = u64::from(block_irq::asynchronous() && !remote);
                     if page[493] != 0 {
@@ -418,14 +418,14 @@ impl Policy {
                 ]);
             }
             stats.services.fetch_add(1, Relaxed);
-            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
             let _io_scope = block_irq::scope(self.last, cpu);
-            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
             barrier::enter(host);
             let result = host.call(ENV, op, args);
-            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
             barrier::turn(host, result);
-            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
             drop(_io_scope);
             host.transfer(true);
             self.retired();

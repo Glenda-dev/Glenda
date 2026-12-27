@@ -27,7 +27,7 @@ pub fn initialize(boot: &BootInfo<'_>, base: u64, bytes: u64) -> Result<()> {
         core::slice::from_raw_parts((base as *const u8).add(OFFSET), glenda_boot_options::PAGE)
     };
     let inv = Inventory::decode(boot.nonce(), raw)?;
-    if (inv.rng_msix.is_some() || inv.cmos) && boot.machine() != 62 {
+    if (inv.block_msix.is_some() || inv.rng_msix.is_some() || inv.cmos) && boot.machine() != 62 {
         return Err("wrong architecture for PC resources");
     }
     if inv.pm1a_port != 0 && boot.machine() != 62 || inv.sleep.bytes != 0 && boot.machine() != 258 {

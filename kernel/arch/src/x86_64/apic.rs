@@ -259,3 +259,32 @@ pub(crate) fn send_kick(id: u64, hz: u64) -> Result<(), &'static str> {
     }
     Ok(())
 }
+
+pub(crate) fn block_destination() -> u64 {
+    if X2.load(Ordering::Acquire) {
+        read(0x802)
+    } else {
+        // SAFETY: setup_timer verified the uncached APIC page.
+        u64::from(unsafe { ((APIC + 0x20) as *const u32).read_volatile() } >> 24)
+    }
+}
+fn vector_bit(base: u32, vector: u8) -> bool {
+    let reg = base + 16 * (u32::from(vector) / 32);
+    let v = if X2.load(Ordering::Acquire) {
+        read(0x800 + (reg >> 4)) as u32
+    } else {
+        // SAFETY: read one aligned ISR or IRR word from the validated APIC.
+        unsafe { ((APIC + u64::from(reg)) as *const u32).read_volatile() }
+    };
+    v & (1 << (vector % 32)) != 0
+}
+pub(crate) fn block_quiet(vector: u8) -> bool {
+    !vector_bit(0x100, vector) && !vector_bit(0x200, vector)
+}
+pub(crate) fn block_eoi(vector: u8) -> Result<(), &'static str> {
+    if !vector_bit(0x100, vector) {
+        return Err("unexpected block interrupt owner");
+    }
+    set(0xb0, 0);
+    Ok(())
+}

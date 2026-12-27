@@ -10,6 +10,8 @@ use glenda_core::{
 };
 #[path = "x86_64/interrupts.rs"]
 mod interrupts;
+#[path="x86_64/block_irq.rs"]
+pub(crate) mod block_irq;
 pub use interrupts::*;
 
 pub const MACHINE: u16 = 62;

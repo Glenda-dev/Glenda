@@ -107,6 +107,11 @@ pub(super) fn init(cpu: usize, bsp: bool) -> bool {
                 let e = glenda_rng_vector as *const () as u128;
                 IDT[VECTOR as usize] = (e & 65535) | 0x8e0000080000 | ((e & !65535) << 32);
             }
+            if crate::hardware::inventory().block_msix.is_some() {
+                use super::block_irq::{VECTOR, glenda_block_vector};
+                let e = glenda_block_vector as *const () as u128;
+                IDT[VECTOR as usize] = (e & 65535) | 0x8e0000080000 | ((e & !65535) << 32);
+            }
             let e = glenda_spurious as *const () as u128;
             IDT[255] = (e & 65535) | 0x8e0000080000 | ((e & !65535) << 32);
         }

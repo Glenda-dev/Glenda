@@ -293,9 +293,14 @@ fn exclude_only_the_boot_block_controller() {
 }
 
 #[test]
-fn rng_msix_uses_private_translated_bar_and_rejects_overlap() {
+fn msix_uses_private_translated_bar_and_rejects_overlap() {
+    for id in [2, 4] {
+        check_msix(id);
+    }
+}
+fn check_msix(id: u16) {
     use glenda_loader::amd64::virtio_with_irq;
-    let mut c = header(4);
+    let mut c = header(id);
     c[20..24].copy_from_slice(&0x50000000u32.to_le_bytes());
     c[125] = 144;
     c[144..156].copy_from_slice(&[0x11, 0, 1, 0, 1, 0, 0, 0, 1, 8, 0, 0]);

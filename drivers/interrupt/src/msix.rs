@@ -108,7 +108,7 @@ pub struct Message {
 impl Message {
     /// Physical destination, fixed delivery, edge triggered. The IDT owner
     /// reserves the vector first. Extended destinations require remapping.
-    pub fn boot_cpu(madt: &[u64], apic: u64, vector: u8) -> Result<Self> {
+    pub fn physical_cpu(madt: &[u64], apic: u64, vector: u8) -> Result<Self> {
         if madt.iter().filter(|&&v| v == apic).count() != 1
             || apic >= 255
             || !(33..=254).contains(&vector)
@@ -264,16 +264,17 @@ mod tests {
     #[test]
     fn madt_destination() {
         assert_eq!(
-            Message::boot_cpu(&[7, 1], 7, 57),
+            Message::physical_cpu(&[7, 1], 7, 57),
             Ok(Message {
                 address: 0xfee07000,
                 data: 57
             })
         );
+        assert_eq!(Message::physical_cpu(&[7, 1], 1, 226).unwrap().address, 0xfee01000);
         for (cpu, vector) in [(7, 32), (7, 255), (255, 33), (501, 33), (2, 33)] {
-            assert!(Message::boot_cpu(&[7, 255, 501], cpu, vector).is_err())
+            assert!(Message::physical_cpu(&[7, 255, 501], cpu, vector).is_err())
         }
-        assert!(Message::boot_cpu(&[1, 1], 1, 42).is_err())
+        assert!(Message::physical_cpu(&[1, 1], 1, 42).is_err())
     }
 
     use core::cell::Cell;
@@ -315,7 +316,7 @@ mod tests {
             pending: Cell::new(false),
         };
         let cap = parse(2, 1, 4).unwrap();
-        let message = Message::boot_cpu(&[7], 7, 61).unwrap();
+        let message = Message::physical_cpu(&[7], 7, 61).unwrap();
         let mut route = Route::prepare(&regs, &cap, 0, message).unwrap();
         assert_eq!((&regs).control(), ENABLE | MASK | 1);
         assert!(route.unmask(1).is_err());

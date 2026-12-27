@@ -2,7 +2,7 @@
 //! authorizing mappings or enabling the devices' DMA engines.
 
 use crate::Result;
-use glenda_boot_options::hardware::{Device, IDS, PCI, Region, RngMsix};
+use glenda_boot_options::hardware::{Device, IDS, Msix, PCI, Region};
 
 /// Only xAPIC requires a mapped register page. x2APIC uses MSRs instead.
 pub fn apic_window(base: u64, pa_bits: u8) -> Result<Option<u64>> {
@@ -108,7 +108,7 @@ pub fn virtio_with_irq(
     bdf: u32,
     mut descriptor: impl FnMut(u8) -> Result<[u8; 46]>,
     requested: bool,
-) -> Result<(Device, Option<RngMsix>)> {
+) -> Result<(Device, Option<Msix>)> {
     let mut msix = None;
     let mut msi_active = false;
     let slot = virtio_slot(data[..4].try_into().unwrap()).ok_or("unknown PCI identity")?;
@@ -148,7 +148,7 @@ pub fn virtio_with_irq(
             return Err("cyclic or overlapping PCI capabilities");
         }
         occupied |= mask;
-        if requested && slot == 2 && data[cap] == 0x11 {
+        if requested && matches!(slot, 0 | 2) && data[cap] == 0x11 {
             if msix.is_some() {
                 return Err("duplicate MSI-X capability");
             }
@@ -162,9 +162,9 @@ pub fn virtio_with_irq(
                 Ok((r.pa, r.bytes))
             })?;
             if c.control & 0x8000 != 0 {
-                return Err("PCI RNG MSI-X owned");
+                return Err("PCI MSI-X owned");
             }
-            msix = Some(RngMsix {
+            msix = Some(Msix {
                 bdf,
                 offset: c.offset,
                 control: c.control,
@@ -242,7 +242,7 @@ pub fn virtio_with_irq(
         return Err("missing VirtIO PCI capability");
     }
     if msix.is_some() && msi_active {
-        return Err("PCI RNG MSI owned");
+        return Err("PCI MSI owned");
     }
     Ok((result, msix))
 }

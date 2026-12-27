@@ -26,7 +26,7 @@ mod dispatch;
 mod execution;
 mod idle;
 mod interest;
-#[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+#[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
 pub(crate) mod io;
 mod mailbox;
 mod seal;

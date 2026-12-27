@@ -52,9 +52,9 @@ type Record = [u64; 512];
 
 mod remote;
 pub(crate) mod parallel;
-#[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+#[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
 mod barrier;
-#[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+#[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
 pub(crate) mod block_irq;
 
 struct Host {
@@ -424,7 +424,7 @@ pub fn run(
     let _irq_cleanup = machine::plic::owner::prepare(boot, &mut tables);
     #[cfg(target_arch = "aarch64")]
     let _preload = machine::block_irq::preload::prepare(boot, &mut tables)?;
-    #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+    #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
     let _runtime = block_irq::prepare(boot, &mut tables)?;
     let host = publish(
         tables,
@@ -505,7 +505,7 @@ pub fn run(
     })();
     #[cfg(target_arch = "riscv64")]
     machine::plic::owner::discard();
-    #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+    #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
     block_irq::close();
     // Attempt independent shutdown steps even if another device is stuck.
     // A rejected drain keeps the arena pinned and management charged.
@@ -561,7 +561,7 @@ impl Host {
         if size > LIMIT {
             return -22;
         }
-        #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+        #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
         if (4..=6).contains(&op) && block_irq::enabled() {
             return block_irq::request(op, off, size);
         }
@@ -612,16 +612,16 @@ impl Host {
         self.checkpoint_mode(unmount, 0)
     }
     fn checkpoint_mode(&self, unmount: bool, mode: u64) -> Reply {
-        #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+        #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
         barrier::drain(self)?;
         self.sync_stats.lock().active = true;
         let start = machine::ticks();
         let status = self.call(5, if unmount { 2 } else { 4 }, [mode, 0, 0, 0]);
-        #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+        #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
         if mode != 0 && status > 0 {
             return barrier::publish(self, start, status as u64);
         }
-        #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+        #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
         if status < 0 && block_irq::asynchronous() {
             barrier::freeze();
         }
@@ -738,7 +738,7 @@ impl Host {
     }
 
     fn session(&self, epoch: u64, persona: &mut bool) -> Result<(), &'static str> {
-        #[cfg(not(any(target_arch = "riscv64", target_arch = "aarch64")))]
+        #[cfg(not(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64")))]
         if options().text.split_ascii_whitespace().any(|w| w.starts_with("glenda.blk.runtime=")) {
             return Err("runtime IRQ unavailable");
         }
@@ -1132,7 +1132,7 @@ impl Host {
                 _ => Err(-22),
             },
             13..=18 => self.context(op, a, b, c, d),
-            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
             19 if a != 0 && block_irq::asynchronous() => {
                 barrier::control(self, a, b, c, d)
             }
@@ -1329,7 +1329,7 @@ impl Host {
                 if a > self.layout.volume || b > LIMIT {
                     return Err(-22);
                 }
-                #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+                #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
                 barrier::volume(self, op)?;
                 let n = b.min(self.layout.volume - a);
                 // SAFETY: Synchronous read-only copy between distinct
@@ -1355,7 +1355,7 @@ impl Host {
         self.transfer(true);
         // Resuming a journal cursor calls storage, which borrows the
         // context identity. Never hold CONTEXTS or VM across that call.
-        #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+        #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
         if op == 16 {
             let target = CONTEXTS.lock()[a as usize];
             if n == a as usize || target.saved != 0 || target.root == 0 {
@@ -1497,7 +1497,7 @@ extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
     }
     if caller == 5 && h == BLK && (4..=6).contains(&op) {
         let start = machine::ticks();
-        #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+        #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
         let status = if op == 6
             && a | b == 0
             && ((c == barrier::CLEAN && d == 0) || (c == barrier::JOURNAL && (1..=5).contains(&d)))
@@ -1506,7 +1506,7 @@ extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
         } else {
             host.block(op, a, b)
         };
-        #[cfg(not(any(target_arch = "riscv64", target_arch = "aarch64")))]
+        #[cfg(not(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64")))]
         let status = host.block(op, a, b);
         if op == 6 && status > 0 {
             return status as u64;
@@ -1522,7 +1522,7 @@ extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
     }
     // Even ext4 reads must not observe the old superblock or an active
     // journal. Services without a volume grant can continue independently.
-    #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+    #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
     if h == 3 {
         if let Err(e) = barrier::volume(host, op) {
             return e as u64;
@@ -1559,7 +1559,7 @@ pub(crate) fn irq_preload(
     })
 }
 
-#[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+#[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
 pub(crate) fn irq_transfer(op: u64, off: u64, tag: u64) -> i64 {
     let Some(host) = HOST.get() else { return -19 };
     if let Some(result) = barrier::driver(host, op, off, tag) {

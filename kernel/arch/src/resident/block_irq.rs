@@ -9,7 +9,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::*};
 use glenda_core::boot::{BootInfo, Cpu, MAX_CPUS};
 use spin::{Mutex, Once};
 
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch="x86_64"))]
 use crate::machine::block_irq::Plan;
 #[cfg(target_arch = "riscv64")]
 use crate::machine::plic::owner::Plan;

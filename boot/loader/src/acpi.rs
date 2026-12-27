@@ -362,6 +362,11 @@ pub fn parse<'a>(
             b"SPCR" => 2,
             b"DBG2" => 3,
             b"FACP" => 4,
+            b"DMAR" | b"IVRS"
+                if cfg!(target_arch = "x86_64") && option_env!("GLENDA_BLK_MSIX") == Some("1") =>
+            {
+                return Err("block MSI-X remapping unsupported");
+            }
             _ => continue,
         };
         if slots[i].replace(b).is_some() {

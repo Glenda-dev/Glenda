@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RV64 and ARM64 TCG storage lending, concurrent policy helpers and CPU retirement."""
+"""RV64, ARM64 and AMD64 TCG storage lending, concurrent policy helpers and CPU retirement."""
 
 import argparse
 from collections import Counter
@@ -55,7 +55,9 @@ def launch(args, out):
             sp.run(["debugfs", "-w", "-R", f"write {app.resolve()} /ioprobe", layer], check=True)
             check(sp.check_output(["debugfs", "-R", "cat /ioprobe", layer]) == app.read_bytes(),
                   "probe installation")
-            options = "init=/ioprobe glenda.log=audit glenda.blk.batch=8 glenda.blk.irq=1"
+            options = "init=/ioprobe glenda.log=audit glenda.blk.batch=8"
+            if args.arch != "x86_64":
+                options += " glenda.blk.irq=1"
             # Use the same helper load in both worker comparisons. A
             # budget of one isolates lease handovers in the async cases.
             options += f" glenda.blk.runtime={mode} glenda.smp.batch={1 if mode == 'async' else 16}"
@@ -64,7 +66,9 @@ def launch(args, out):
             with (out / (name + ".log")).open("xb") as f:
                 cmd = firmware(args.arch, args.image.resolve(), Path(td), count)
                 cmd += devices(args.arch, layer) + kernel_args(options, verbose=True)
-                sp.run(cmd + ["-accel", "tcg"], stdin=sp.DEVNULL, stdout=f,
+                if args.arch != "x86_64":
+                    cmd += ["-accel", "tcg"]
+                sp.run(cmd, stdin=sp.DEVNULL, stdout=f,
                        stderr=sp.STDOUT, timeout=150, check=True)
             if not concurrent:
                 data = sp.check_output(["debugfs", "-R", "cat /io-proof", layer])
@@ -100,12 +104,18 @@ def verify(out, size, name, count, mode, concurrent, omit, *, arch=ARCH, staged=
     events = records("GLENDA:IO_RECEIPT ", r"ticket=(\d+) cpu=(\d+) op=(\d+) offset=(\d+) bytes=(\d+) vectors=(\d+) waits=(\d+)")
     totals, = records("GLENDA:IO_RETIRED ", r"tickets=(\d+) reads=(\d+) writes=(\d+) flushes=(\d+) vectors=(\d+) waits=(\d+) failed=0 zeroed=(\d+)")
     drain = records("GLENDA:IO_DRAIN ", r"reservations=(\d+) withdrawn=(\d+) completed=(\d+) local=(\d+) live=0")
-    ident = "mpidr" if arch == "aarch64" else "hart"
+    ident = {"aarch64": "mpidr", "x86_64": "apic"}.get(arch, "hart")
     cpus = records("GLENDA:IO_CPU ", rf"cpu=(\d+) {ident}=(\d+) serviced=(\d+)")
     end, n, reads, writes, flushes, vectors, waits, pages = totals
     check(len(owner) == len(events) == n == reads+writes+flushes and pages > 0 and pages % 4096 == 0
           and sum(r[6] for r in events) == vectors and sum(r[7] for r in events) == waits,
           "incomplete queue retirement")
+    if arch == "x86_64":
+        lanes = records("GLENDA:MSIX_LANE ", r"cpu=(\d+) apic=(\d+) bdf=0x20 vector=226 private=(\d+)")
+        check([r[1:3] for r in lanes] == [(i, i) for i in range(count)]
+              and all(r[3] and r[3] % 4096 == 0 for r in lanes)
+              and sum(r[3] for r in lanes) == pages and waits >= vectors == n,
+              "wrong block MSI-X authority or retirement")
     served, helped = Counter(), Counter()
     remote = distinct = 0
     active = 48 if concurrent else n-2
@@ -205,7 +215,7 @@ def replay(out):
         check(digest(out / app) == meta[app], "probe changed")
     cases = ASYNC_CASES if meta.get("async_flush") else CASES
     arch = meta.get("arch", ARCH)
-    check(arch in (ARCH, "aarch64"), "unexpected ISA")
+    check(arch in (ARCH, "aarch64", "x86_64"), "unexpected ISA")
     check(meta.get("continuations", 1) in (1, 2), "invalid journal format")
     rows = [verify(out, meta["size"], *case, arch=arch, staged=meta.get("continuations") == 2)
             for case in cases]
@@ -215,7 +225,7 @@ def replay(out):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--arch", choices=(ARCH, "aarch64"), default=ARCH)
+    p.add_argument("--arch", choices=(ARCH, "aarch64", "x86_64"), default=ARCH)
     p.add_argument("--image", type=Path)
     p.add_argument("--async-flush", action="store_true")
     p.add_argument("--root", type=Path)
