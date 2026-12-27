@@ -1,0 +1,6086 @@
+{
+  "aarch64": {
+    "inputs": {
+      "arch": "aarch64",
+      "rounds": 5,
+      "cpus": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "modes": [
+        "on2",
+        "off2"
+      ],
+      "smoke": false,
+      "legacy": false,
+      "checked": false,
+      "source": "96e72b75a859906671854a581c8bc10ca1511fbde1641101aacc11feb9bc7347",
+      "app": "4524fd95e1899c675743a7c5211af7d0ae4e9289b16ee790c63d7a243bbce534",
+      "image": "34ae6d92013325e552f8b09ef01c7d2133d080d1cedc49a5a587fa68a37ad98f",
+      "root": "0286292c25518048ae0fcbd512011900ababa6ac4db34105da71341acbab73ee",
+      "firmware": [
+        "f9899456b44a3ccd7987959f201c3934abe3ec910bbf0a3b49b8fbf3e9332767",
+        "b3b855c5a80310168051164986855692d1bdb06e67619856177965cd87c6774f"
+      ],
+      "compiler": "clang version 23.1.7",
+      "flags": "-O2 -static",
+      "launcher": "4df4308854eb2f60bb808adb162068b85942b491b33618c2fa13db63ecbc6952",
+      "qemu": "QEMU emulator version 11.2.0",
+      "machine": [
+        "virt,acpi=off,gic-version=3",
+        "cortex-a72"
+      ],
+      "accelerator": "tcg",
+      "ram_mib": 2048,
+      "allowed_host_cpus": [
+        0,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        11,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        54,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "report_sha256": "8008af81ef2ad3c3becbe084a7cab9a9e742dacffc40ea780fb9780c2ee4298d",
+    "boots": 40,
+    "completions_per_boot": 22528,
+    "unmeasured": [
+      "physical CPU cycles and instructions",
+      "maximum IRQ-off interval",
+      "physical cache and NUMA topology",
+      "physical CPU frequency policy",
+      "interrupt coalescing",
+      "checked build",
+      "in-guest fault injection"
+    ],
+    "groups": {
+      "off2-1": {
+        "logs": [
+          "826268392b6d4d2a7a2b82b7eb5eb02db2f3144ddc5f3c66158f579b8e2cd9d2",
+          "873ef0cdb27282b5c9fee6b0cf35b6bb0264ee85450862b9aa6d6da1f8a1897d",
+          "e4fe66ce17ec1822cc382857783b9ee8d49babf8ea02175328c00e86e58795ba",
+          "5437bbe50308349ddae9658bd2681f00d22e65c3745a47cbdd2aafe62dd0979e",
+          "dab89d440e448d79403ea1530a4bec5d16030bfa688b1f088f4b192352b04f67"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 126067648,
+            "median_per_s": 8122.623180849698,
+            "rates_per_s": {
+              "p50": 8122.623180849698,
+              "p99": 8475.584093553498,
+              "p999": 8475.584093553498
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 469120,
+              "p99": 839136,
+              "p999": 175010272
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 933783872,
+            "median_per_s": 8772.907998993584,
+            "rates_per_s": {
+              "p50": 8772.907998993584,
+              "p99": 8937.623765141592,
+              "p999": 8937.623765141592
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 2070192,
+              "p99": 203161936,
+              "p999": 271774176
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 128442352,
+            "median_per_s": 7972.448215523179,
+            "rates_per_s": {
+              "p50": 7972.448215523179,
+              "p99": 8336.079463677488,
+              "p999": 8336.079463677488
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 467360,
+              "p99": 923808,
+              "p999": 208951600
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 396802784,
+            "median_per_s": 2580.6270552779188,
+            "rates_per_s": {
+              "p50": 2580.6270552779188,
+              "p99": 2727.5206062050925,
+              "p999": 2727.5206062050925
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 3021408,
+              "p99": 14934032,
+              "p999": 68021344
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 4180483840,
+            "policy_wait_ns": 0,
+            "ipi": 0,
+            "local": 0,
+            "services": 35797,
+            "deferred": 0,
+            "cpu_ns_per_completion": 185568.35227272726,
+            "policy_wait_ns_per_completion": 0.0,
+            "ipi_per_completion": 0.0
+          },
+          "counts": {
+            "issued": 179424,
+            "posted": 179424,
+            "received": 179424,
+            "discarded": 0,
+            "turns": 179424,
+            "drained": 179424,
+            "remote": 0,
+            "dwell_ns": 2191716384,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 0,
+            "direct": 9447,
+            "notified": 142,
+            "changed": 0,
+            "parks": 0,
+            "sent": 0,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 1,
+            "work_high": 2,
+            "high": 1,
+            "turn_ns": 9356800,
+            "local_ns": 871280
+          },
+          "by_cpu": [
+            {
+              "entries": 179424,
+              "calls": 0,
+              "dispatch": 179424,
+              "services": 178949
+            }
+          ]
+        }
+      },
+      "off2-2": {
+        "logs": [
+          "18c229bde0ea4eb9773128d9a4a572adb7a89da72afb632395e2128f037ce8aa",
+          "8ed94545a6796ce0d085b0f0bdf3218a110ed0f250fa975b7b51d3910b55e4b5",
+          "95e3ae2b48a0e805503940b14ab4b9da61cf9ecb632c2030761ba495cb9ce3f7",
+          "d21f6696357ded937714dafa2189fa200f7426c2aac652515b3b0d4695767c9b",
+          "184166282037f521644ba6d76c2781e6e99747a688b655ba1a66c8cb1a1b220e"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 85195648,
+            "median_per_s": 12019.39329107515,
+            "rates_per_s": {
+              "p50": 12019.39329107515,
+              "p99": 12259.608707770198,
+              "p999": 12259.608707770198
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 544672,
+              "p99": 1205536,
+              "p999": 62734928
+            },
+            "zero_samples": 0,
+            "speedup": 1.4797428150320542,
+            "efficiency": 0.7398714075160271
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 594367904,
+            "median_per_s": 13782.709235928056,
+            "rates_per_s": {
+              "p50": 13782.709235928056,
+              "p99": 15535.17777158798,
+              "p999": 15535.17777158798
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 2430928,
+              "p99": 81092976,
+              "p999": 131853376
+            },
+            "zero_samples": 0,
+            "speedup": 1.5710536617401198,
+            "efficiency": 0.7855268308700599
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 86041264,
+            "median_per_s": 11901.266350526883,
+            "rates_per_s": {
+              "p50": 11901.266350526883,
+              "p99": 13498.629678171577,
+              "p999": 13498.629678171577
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 552448,
+              "p99": 1438288,
+              "p999": 57581616
+            },
+            "zero_samples": 0,
+            "speedup": 1.4927994549220012,
+            "efficiency": 0.7463997274610006
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 123,
+            "retry_fraction": 0.02345985123021171,
+            "median_ns": 91006416,
+            "median_per_s": 11251.953928171393,
+            "rates_per_s": {
+              "p50": 11251.953928171393,
+              "p99": 12564.466510788754,
+              "p999": 12564.466510788754
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 598080,
+              "p99": 17189200,
+              "p999": 37608800
+            },
+            "zero_samples": 0,
+            "speedup": 4.360162738416157,
+            "efficiency": 2.1800813692080787
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 3884695616,
+            "policy_wait_ns": 1021896240,
+            "ipi": 11932,
+            "local": 0,
+            "services": 34260,
+            "deferred": 10029,
+            "cpu_ns_per_completion": 172438.54829545456,
+            "policy_wait_ns_per_completion": 45361.16122159091,
+            "ipi_per_completion": 0.5296519886363636
+          },
+          "counts": {
+            "issued": 172379,
+            "posted": 172379,
+            "received": 172379,
+            "discarded": 0,
+            "turns": 65260,
+            "drained": 172379,
+            "remote": 106145,
+            "dwell_ns": 9254586864,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 0,
+            "direct": 1820,
+            "notified": 386,
+            "changed": 53,
+            "parks": 59913,
+            "sent": 59864,
+            "merged": 1640
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 14898272,
+            "local_ns": 6114048
+          },
+          "by_cpu": [
+            {
+              "entries": 86159,
+              "calls": 0,
+              "dispatch": 86159,
+              "services": 87290
+            },
+            {
+              "entries": 86220,
+              "calls": 0,
+              "dispatch": 86220,
+              "services": 84457
+            }
+          ]
+        }
+      },
+      "off2-4": {
+        "logs": [
+          "8b8c1a66d23e909cbd3fd4cfed237f0ce4ecbffe51d3115db6ab838f3a7dfe5a",
+          "90da5d7b2fbf76f3b26b2753cda62530756876c0f418d106d30646b31cfaeea3",
+          "0e8d7aafa63322bb4438583ff747ed312dc82e8942dd837f46e1298fe36d2ea6",
+          "f896f34c18beb903c4b49cadebef04bc36ea0aa0af6ad120f6903bcc7780685b",
+          "85b4565310b908ff722f8e7e0f7e0ccd8dc31494b302285d8438043597ac6927"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 79955424,
+            "median_per_s": 12807.136136255122,
+            "rates_per_s": {
+              "p50": 12807.136136255122,
+              "p99": 13613.542581991283,
+              "p999": 13613.542581991283
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1103712,
+              "p99": 1905472,
+              "p999": 2300800
+            },
+            "zero_samples": 0,
+            "speedup": 1.5767241506967682,
+            "efficiency": 0.39418103767419205
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 599751888,
+            "median_per_s": 13658.981595402664,
+            "rates_per_s": {
+              "p50": 13658.981595402664,
+              "p99": 14711.782954307615,
+              "p999": 14711.782954307615
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 5324448,
+              "p99": 7576832,
+              "p999": 10726320
+            },
+            "zero_samples": 0,
+            "speedup": 1.556950283414531,
+            "efficiency": 0.38923757085363275
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 83207040,
+            "median_per_s": 12306.650975686673,
+            "rates_per_s": {
+              "p50": 12306.650975686673,
+              "p99": 12789.962437479066,
+              "p999": 12789.962437479066
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1097728,
+              "p99": 1942832,
+              "p999": 2329776
+            },
+            "zero_samples": 0,
+            "speedup": 1.5436476528909093,
+            "efficiency": 0.38591191322272733
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 515,
+            "retry_fraction": 0.09139307897071872,
+            "median_ns": 94296208,
+            "median_per_s": 10859.397442577967,
+            "rates_per_s": {
+              "p50": 10859.397442577967,
+              "p99": 12002.72837019265,
+              "p999": 12002.72837019265
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1212320,
+              "p99": 2553312,
+              "p999": 4783056
+            },
+            "zero_samples": 0,
+            "speedup": 4.208046032985759,
+            "efficiency": 1.0520115082464399
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 4420516176,
+            "policy_wait_ns": 5361568048,
+            "ipi": 30767,
+            "local": 0,
+            "services": 34388,
+            "deferred": 17439,
+            "cpu_ns_per_completion": 196223.19673295456,
+            "policy_wait_ns_per_completion": 237995.74076704544,
+            "ipi_per_completion": 1.36572265625
+          },
+          "counts": {
+            "issued": 172526,
+            "posted": 172526,
+            "received": 172526,
+            "discarded": 0,
+            "turns": 50454,
+            "drained": 172526,
+            "remote": 121614,
+            "dwell_ns": 54906723024,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 0,
+            "direct": 1256,
+            "notified": 809,
+            "changed": 25,
+            "parks": 153640,
+            "sent": 153447,
+            "merged": 2236
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 9130720,
+            "local_ns": 639952
+          },
+          "by_cpu": [
+            {
+              "entries": 42989,
+              "calls": 0,
+              "dispatch": 42989,
+              "services": 43397
+            },
+            {
+              "entries": 42790,
+              "calls": 0,
+              "dispatch": 42790,
+              "services": 42441
+            },
+            {
+              "entries": 42657,
+              "calls": 0,
+              "dispatch": 42657,
+              "services": 42024
+            },
+            {
+              "entries": 44090,
+              "calls": 0,
+              "dispatch": 44090,
+              "services": 44039
+            }
+          ]
+        }
+      },
+      "off2-8": {
+        "logs": [
+          "2148a81a7a8cd08a6de660f07aadcc398ae8dbfa261aeb0c6ae2a53ef9c768da",
+          "9869489bd2be7f6d69c362249262dc25485b655787352a82b7bbeb1843c103b9",
+          "7a3089f875543d2faf54610575c2aac9edee043e3c1cfdaaf8c2cced5d1831ba",
+          "8c245daaf8a1c6c92dc6e2d1bf52ad715a3cb24192ef22e48c4ba7bd513f4dc7",
+          "afdd963f13f334417d2a46b8ef9f57f89644e830079a2a453dd3a24979683a78"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 86508064,
+            "median_per_s": 11837.046775200055,
+            "rates_per_s": {
+              "p50": 11837.046775200055,
+              "p99": 12130.804187022883,
+              "p999": 12130.804187022883
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1020192,
+              "p99": 1692224,
+              "p999": 2554816
+            },
+            "zero_samples": 0,
+            "speedup": 1.457293599819781,
+            "efficiency": 0.1821616999774726
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 598913808,
+            "median_per_s": 13678.095062386674,
+            "rates_per_s": {
+              "p50": 13678.095062386674,
+              "p99": 14383.17110549025,
+              "p999": 14383.17110549025
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 5040464,
+              "p99": 6734288,
+              "p999": 11591552
+            },
+            "zero_samples": 0,
+            "speedup": 1.5591289757006237,
+            "efficiency": 0.19489112196257796
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 84539616,
+            "median_per_s": 12112.664434151204,
+            "rates_per_s": {
+              "p50": 12112.664434151204,
+              "p99": 12316.567341890397,
+              "p999": 12316.567341890397
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1034800,
+              "p99": 1737616,
+              "p999": 2254960
+            },
+            "zero_samples": 0,
+            "speedup": 1.519315536044072,
+            "efficiency": 0.189914442005509
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 720,
+            "retry_fraction": 0.1232876712328767,
+            "median_ns": 93778272,
+            "median_per_s": 10919.373732968763,
+            "rates_per_s": {
+              "p50": 10919.373732968763,
+              "p99": 11449.923491253421,
+              "p999": 11449.923491253421
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1127392,
+              "p99": 1737296,
+              "p999": 6585264
+            },
+            "zero_samples": 0,
+            "speedup": 4.231287008572732,
+            "efficiency": 0.5289108760715915
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 4521389344,
+            "policy_wait_ns": 14474116784,
+            "ipi": 34037,
+            "local": 0,
+            "services": 34418,
+            "deferred": 4,
+            "cpu_ns_per_completion": 200700.87642045456,
+            "policy_wait_ns_per_completion": 642494.5305397727,
+            "ipi_per_completion": 1.5108753551136365
+          },
+          "counts": {
+            "issued": 172669,
+            "posted": 172669,
+            "received": 172669,
+            "discarded": 0,
+            "turns": 49995,
+            "drained": 172669,
+            "remote": 132634,
+            "dwell_ns": 53309362768,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 0,
+            "direct": 1218,
+            "notified": 799,
+            "changed": 15,
+            "parks": 169621,
+            "sent": 169413,
+            "merged": 1023
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 118048032,
+            "local_ns": 6136048
+          },
+          "by_cpu": [
+            {
+              "entries": 21819,
+              "calls": 0,
+              "dispatch": 21821,
+              "services": 23404
+            },
+            {
+              "entries": 21345,
+              "calls": 0,
+              "dispatch": 21345,
+              "services": 19734
+            },
+            {
+              "entries": 22061,
+              "calls": 0,
+              "dispatch": 22061,
+              "services": 23876
+            },
+            {
+              "entries": 21760,
+              "calls": 0,
+              "dispatch": 21760,
+              "services": 22258
+            },
+            {
+              "entries": 21467,
+              "calls": 0,
+              "dispatch": 21467,
+              "services": 20007
+            },
+            {
+              "entries": 21445,
+              "calls": 0,
+              "dispatch": 21445,
+              "services": 17885
+            },
+            {
+              "entries": 21452,
+              "calls": 0,
+              "dispatch": 21452,
+              "services": 22610
+            },
+            {
+              "entries": 21318,
+              "calls": 0,
+              "dispatch": 21318,
+              "services": 22241
+            }
+          ]
+        }
+      },
+      "on2-1": {
+        "logs": [
+          "a26579b388cb830cd422d5166bf9e05595f5f2d8368faf251a435c7cc4d19c50",
+          "8b6b1e561d5c0de1ae3b7ca3d38cf509b4a01d3069b0ddb9ebd0076a09f2b871",
+          "54e784457f577198a6a16d2db08ec6a16c130bd9a05ff75e15159fd0eb6247bf",
+          "e60dd187c2527da85b55948271b2f4845d38c698e3bee8a64eaeb3b851cb601b",
+          "958c400e4b6ff30581e29b84c421cc13e97f3d16d259ef6e0bcdde9aebfe9310"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 24010816,
+            "median_per_s": 42647.44688393764,
+            "rates_per_s": {
+              "p50": 42647.44688393764,
+              "p99": 47771.603961460256,
+              "p999": 47771.603961460256
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 286176,
+              "p99": 983008,
+              "p999": 135257008
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 143657040,
+            "median_per_s": 57024.70272253974,
+            "rates_per_s": {
+              "p50": 57024.70272253974,
+              "p99": 60921.44156312996,
+              "p999": 60921.44156312996
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 482832,
+              "p99": 72834832,
+              "p999": 157773328
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 23308432,
+            "median_per_s": 43932.59915553307,
+            "rates_per_s": {
+              "p50": 43932.59915553307,
+              "p99": 45974.79862679023,
+              "p999": 45974.79862679023
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 285232,
+              "p99": 713392,
+              "p999": 141132064
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 403189408,
+            "median_per_s": 2539.7492584924253,
+            "rates_per_s": {
+              "p50": 2539.7492584924253,
+              "p99": 2703.8437293237807,
+              "p999": 2703.8437293237807
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 533024,
+              "p99": 40750464,
+              "p999": 62841056
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2332828144,
+            "policy_wait_ns": 0,
+            "ipi": 0,
+            "local": 21800,
+            "services": 13757,
+            "deferred": 0,
+            "cpu_ns_per_completion": 103552.38565340909,
+            "policy_wait_ns_per_completion": 0.0,
+            "ipi_per_completion": 0.0
+          },
+          "counts": {
+            "issued": 69332,
+            "posted": 69332,
+            "received": 69332,
+            "discarded": 0,
+            "turns": 69332,
+            "drained": 69332,
+            "remote": 0,
+            "dwell_ns": 843707888,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 10841,
+            "direct": 8454,
+            "notified": 131,
+            "changed": 0,
+            "parks": 0,
+            "sent": 0,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 1,
+            "work_high": 2,
+            "high": 1,
+            "turn_ns": 7068400,
+            "local_ns": 7070016
+          },
+          "by_cpu": [
+            {
+              "entries": 178322,
+              "calls": 108990,
+              "dispatch": 69332,
+              "services": 68857
+            }
+          ]
+        }
+      },
+      "on2-2": {
+        "logs": [
+          "41d955a9eaa33b41a2ac20635f8bae9239df990d098d9b8f4fd8a5b18ba15926",
+          "3227a38289ae57f8bc08910d3bdb1385be5b267e04059c844d9e4e2390cfccc9",
+          "0b3bb70621ecb3cdddde15bf2f2c1b7fdc319d3f8ec3632db0e9ff35233e53e9",
+          "94b4cd38428c01df44c300551d1cd63682286cee583549d3a8cad4d9f607e13c",
+          "87161c59cb7851704c3300e93f5d50ae7b3f34eca228f8f0f7cbaf94551eb6d1"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 16435008,
+            "median_per_s": 62306.02382426586,
+            "rates_per_s": {
+              "p50": 62306.02382426586,
+              "p99": 69161.37510104045,
+              "p999": 69161.37510104045
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 328080,
+              "p99": 1105168,
+              "p999": 59130144
+            },
+            "zero_samples": 0,
+            "speedup": 1.460955540757875,
+            "efficiency": 0.7304777703789375
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 89179504,
+            "median_per_s": 91859.67215067713,
+            "rates_per_s": {
+              "p50": 91859.67215067713,
+              "p99": 103475.35730323817,
+              "p999": 103475.35730323817
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 495808,
+              "p99": 23503088,
+              "p999": 58532672
+            },
+            "zero_samples": 0,
+            "speedup": 1.6108750728194228,
+            "efficiency": 0.8054375364097114
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 18795728,
+            "median_per_s": 54480.46492266753,
+            "rates_per_s": {
+              "p50": 54480.46492266753,
+              "p99": 63533.85212694461,
+              "p999": 63533.85212694461
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 328160,
+              "p99": 1277648,
+              "p999": 46400704
+            },
+            "zero_samples": 0,
+            "speedup": 1.2400920038851382,
+            "efficiency": 0.6200460019425691
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 110,
+            "retry_fraction": 0.021032504780114723,
+            "median_ns": 102470768,
+            "median_per_s": 9993.093835307256,
+            "rates_per_s": {
+              "p50": 9993.093835307256,
+              "p99": 10573.044123130368,
+              "p999": 10573.044123130368
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 671552,
+              "p99": 19054464,
+              "p999": 56808352
+            },
+            "zero_samples": 0,
+            "speedup": 3.934677331587873,
+            "efficiency": 1.9673386657939365
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2245801776,
+            "policy_wait_ns": 437072112,
+            "ipi": 3895,
+            "local": 21718,
+            "services": 12535,
+            "deferred": 3282,
+            "cpu_ns_per_completion": 99689.35440340909,
+            "policy_wait_ns_per_completion": 19401.28338068182,
+            "ipi_per_completion": 0.17289595170454544
+          },
+          "counts": {
+            "issued": 63986,
+            "posted": 63986,
+            "received": 63986,
+            "discarded": 0,
+            "turns": 29380,
+            "drained": 63986,
+            "remote": 34336,
+            "dwell_ns": 3543134336,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 10693,
+            "direct": 2067,
+            "notified": 371,
+            "changed": 51,
+            "parks": 19643,
+            "sent": 19503,
+            "merged": 482
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 64904560,
+            "local_ns": 3032544
+          },
+          "by_cpu": [
+            {
+              "entries": 86636,
+              "calls": 54163,
+              "dispatch": 32474,
+              "services": 32468
+            },
+            {
+              "entries": 85942,
+              "calls": 54431,
+              "dispatch": 31512,
+              "services": 30842
+            }
+          ]
+        }
+      },
+      "on2-4": {
+        "logs": [
+          "6a09b2bede392a24fd93ef60ac8ce14d2c5d1125012348656a1d6dce6389eca2",
+          "5d8f87bc4f83f9da39103f106b2af060bec8716eccd3c8b951b391d3d1b5db39",
+          "78732e509f6515deb8e74436f2313f3bc1005a7a7ce7456b99ab3f51eacf288d",
+          "47f283742a49c8c1643b92125bd55f8d4a9c75eaf3f5ea4e7e76afbe3a2ac969",
+          "ea6852d465cd708e5fc86e7dffd2058f61fc3c67cdaf360f3465b03d107a955f"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 14995200,
+            "median_per_s": 68288.51899274434,
+            "rates_per_s": {
+              "p50": 68288.51899274434,
+              "p99": 86844.77988240674,
+              "p999": 86844.77988240674
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 607600,
+              "p99": 1299408,
+              "p999": 3513600
+            },
+            "zero_samples": 0,
+            "speedup": 1.6012334613743064,
+            "efficiency": 0.4003083653435766
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 70757520,
+            "median_per_s": 115775.68009732393,
+            "rates_per_s": {
+              "p50": 115775.68009732393,
+              "p99": 136957.60974731587,
+              "p999": 136957.60974731587
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 663408,
+              "p99": 1720672,
+              "p999": 2288768
+            },
+            "zero_samples": 0,
+            "speedup": 2.0302724007285726,
+            "efficiency": 0.5075681001821432
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 15519968,
+            "median_per_s": 65979.5174835412,
+            "rates_per_s": {
+              "p50": 65979.5174835412,
+              "p99": 69427.64500343341,
+              "p999": 69427.64500343341
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 558272,
+              "p99": 1003312,
+              "p999": 1639280
+            },
+            "zero_samples": 0,
+            "speedup": 1.501835055330011,
+            "efficiency": 0.37545876383250276
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 816,
+            "retry_fraction": 0.13746630727762804,
+            "median_ns": 111759632,
+            "median_per_s": 9162.52122233187,
+            "rates_per_s": {
+              "p50": 9162.52122233187,
+              "p99": 10324.089294338817,
+              "p999": 10324.089294338817
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1249056,
+              "p99": 2084784,
+              "p999": 5268800
+            },
+            "zero_samples": 0,
+            "speedup": 3.6076479564642803,
+            "efficiency": 0.9019119891160701
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2555210000,
+            "policy_wait_ns": 2184393920,
+            "ipi": 10172,
+            "local": 21684,
+            "services": 12679,
+            "deferred": 5891,
+            "cpu_ns_per_completion": 113423.73934659091,
+            "policy_wait_ns_per_completion": 96963.50852272728,
+            "ipi_per_completion": 0.45152698863636365
+          },
+          "counts": {
+            "issued": 64176,
+            "posted": 64176,
+            "received": 64176,
+            "discarded": 0,
+            "turns": 21155,
+            "drained": 64176,
+            "remote": 42541,
+            "dwell_ns": 18206721200,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 10709,
+            "direct": 1147,
+            "notified": 694,
+            "changed": 32,
+            "parks": 50405,
+            "sent": 50022,
+            "merged": 1133
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 16427840,
+            "local_ns": 551664
+          },
+          "by_cpu": [
+            {
+              "entries": 43111,
+              "calls": 27424,
+              "dispatch": 15687,
+              "services": 14776
+            },
+            {
+              "entries": 42337,
+              "calls": 26124,
+              "dispatch": 16213,
+              "services": 15010
+            },
+            {
+              "entries": 42996,
+              "calls": 26835,
+              "dispatch": 16161,
+              "services": 17363
+            },
+            {
+              "entries": 44164,
+              "calls": 28049,
+              "dispatch": 16115,
+              "services": 16325
+            }
+          ]
+        }
+      },
+      "on2-8": {
+        "logs": [
+          "352fa92ac692c68ed4f5087a03187e4907deff8715866f06626a72b738d7512d",
+          "c3327b68e3b6b9035e7bd9141c9f70909a44262ae539dcad4dae2fbae5bfa4dd",
+          "0c8705b8fc88257a1b3d45aa4f327625e0b85d94c579a6cd941c282f48f57b12",
+          "c46cadb037c4791f3d7d99c822cb23cbceb5303b4ee802cf7b677ddfe6083aaf",
+          "66553561561bc640442e53404e5aa4ff2c1028791343e367ea03ccca0b012788"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 17050640,
+            "median_per_s": 60056.396710035515,
+            "rates_per_s": {
+              "p50": 60056.396710035515,
+              "p99": 80250.88432712769,
+              "p999": 80250.88432712769
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 565264,
+              "p99": 1184112,
+              "p999": 1976432
+            },
+            "zero_samples": 0,
+            "speedup": 1.4082061435817073,
+            "efficiency": 0.1760257679477134
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 62798768,
+            "median_per_s": 130448.41898809225,
+            "rates_per_s": {
+              "p50": 130448.41898809225,
+              "p99": 140786.78364068572,
+              "p999": 140786.78364068572
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 755616,
+              "p99": 1839216,
+              "p999": 2561200
+            },
+            "zero_samples": 0,
+            "speedup": 2.2875773613902743,
+            "efficiency": 0.2859471701737843
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 17367120,
+            "median_per_s": 58961.99254683563,
+            "rates_per_s": {
+              "p50": 58961.99254683563,
+              "p99": 75776.41222368249,
+              "p999": 75776.41222368249
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 555424,
+              "p99": 1127008,
+              "p999": 1798400
+            },
+            "zero_samples": 0,
+            "speedup": 1.3421011658812745,
+            "efficiency": 0.1677626457351593
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 776,
+            "retry_fraction": 0.13161465400271372,
+            "median_ns": 106497744,
+            "median_per_s": 9615.227154483197,
+            "rates_per_s": {
+              "p50": 9615.227154483197,
+              "p99": 10821.555591852857,
+              "p999": 10821.555591852857
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1326464,
+              "p99": 2114608,
+              "p999": 3032192
+            },
+            "zero_samples": 0,
+            "speedup": 3.78589623457188,
+            "efficiency": 0.473237029321485
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2842594800,
+            "policy_wait_ns": 6250928912,
+            "ipi": 12078,
+            "local": 21645,
+            "services": 12731,
+            "deferred": 4,
+            "cpu_ns_per_completion": 126180.52201704546,
+            "policy_wait_ns_per_completion": 277473.76207386365,
+            "ipi_per_completion": 0.5361328125
+          },
+          "counts": {
+            "issued": 64334,
+            "posted": 64334,
+            "received": 64334,
+            "discarded": 0,
+            "turns": 20994,
+            "drained": 64334,
+            "remote": 46160,
+            "dwell_ns": 20817331296,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 10697,
+            "direct": 1125,
+            "notified": 705,
+            "changed": 3,
+            "parks": 60496,
+            "sent": 59848,
+            "merged": 176
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 37657680,
+            "local_ns": 475824
+          },
+          "by_cpu": [
+            {
+              "entries": 22156,
+              "calls": 14192,
+              "dispatch": 7965,
+              "services": 8254
+            },
+            {
+              "entries": 21270,
+              "calls": 13368,
+              "dispatch": 7902,
+              "services": 8307
+            },
+            {
+              "entries": 20100,
+              "calls": 12451,
+              "dispatch": 7649,
+              "services": 6148
+            },
+            {
+              "entries": 21449,
+              "calls": 13268,
+              "dispatch": 8181,
+              "services": 8329
+            },
+            {
+              "entries": 23257,
+              "calls": 14651,
+              "dispatch": 8606,
+              "services": 8904
+            },
+            {
+              "entries": 20673,
+              "calls": 12754,
+              "dispatch": 7919,
+              "services": 7720
+            },
+            {
+              "entries": 21506,
+              "calls": 13547,
+              "dispatch": 7959,
+              "services": 7305
+            },
+            {
+              "entries": 22142,
+              "calls": 13989,
+              "dispatch": 8153,
+              "services": 8699
+            }
+          ]
+        }
+      }
+    }
+  },
+  "loongarch64": {
+    "inputs": {
+      "arch": "loongarch64",
+      "rounds": 5,
+      "cpus": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "modes": [
+        "on2",
+        "off2"
+      ],
+      "smoke": false,
+      "legacy": false,
+      "checked": false,
+      "source": "96e72b75a859906671854a581c8bc10ca1511fbde1641101aacc11feb9bc7347",
+      "app": "f44c1909316373d6056408fff186c497488aefa6a7a85ee66c40340eaea955da",
+      "image": "34ae6d92013325e552f8b09ef01c7d2133d080d1cedc49a5a587fa68a37ad98f",
+      "root": "db0b99a32aecd2a2cecc9af4b7b882e99cff38f3a638eb57bacfc301fdb05e4b",
+      "firmware": [
+        "72ea2fc5ab35ced697fae2cd6013c9a97b97defc756ee4397bb6c266ce7a15a1",
+        "adbfcb31d6470ef090220baeb53559e26323b6cfb5e7614f879e89608a3ed748"
+      ],
+      "compiler": "clang version 23.1.7",
+      "flags": "-O2 -static",
+      "launcher": "4df4308854eb2f60bb808adb162068b85942b491b33618c2fa13db63ecbc6952",
+      "qemu": "QEMU emulator version 11.2.0",
+      "machine": [
+        "virt,acpi=on",
+        "la464"
+      ],
+      "accelerator": "tcg",
+      "ram_mib": 2048,
+      "allowed_host_cpus": [
+        0,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        11,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        54,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "report_sha256": "414ac10964449719f849275741f5908db66f83bfd34ed37a52b0443580569f68",
+    "boots": 40,
+    "completions_per_boot": 22528,
+    "unmeasured": [
+      "physical CPU cycles and instructions",
+      "maximum IRQ-off interval",
+      "physical cache and NUMA topology",
+      "physical CPU frequency policy",
+      "interrupt coalescing",
+      "checked build",
+      "in-guest fault injection"
+    ],
+    "groups": {
+      "off2-1": {
+        "logs": [
+          "86d177aabeb9e31fbcaa1611f31286c6d68445b5af7da6e7d52982a161bb2704",
+          "5a434966fe2545c1f4f7ac357225b4e4dfc9da1addee12cc5482b3cd9e2ab02b",
+          "8a5625d41147a3326f6ec4ac35de66ca7dc70bd91988ea9cbecc6dd7a52d6ff6",
+          "93f9efc868c5a4665673b9f8d558cee5afcd16160f398d6b9bca4d3e08b82a04",
+          "00e78a05b493766bc40df86187cad08732983e80e30b936e39c1aa1cc90b8970"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 180449370,
+            "median_per_s": 5674.721945551819,
+            "rates_per_s": {
+              "p50": 5674.721945551819,
+              "p99": 5842.503229637649,
+              "p999": 5842.503229637649
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 690840,
+              "p99": 38528740,
+              "p999": 211370260
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 1437885200,
+            "median_per_s": 5697.255942268548,
+            "rates_per_s": {
+              "p50": 5697.255942268548,
+              "p99": 6210.233035810711,
+              "p999": 6210.233035810711
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 2986330,
+              "p99": 237066810,
+              "p999": 266970840
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 183807030,
+            "median_per_s": 5571.060040521845,
+            "rates_per_s": {
+              "p50": 5571.060040521845,
+              "p99": 5836.706729426463,
+              "p999": 5836.706729426463
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 693820,
+              "p99": 12957460,
+              "p999": 241137140
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 604069390,
+            "median_per_s": 1695.1694903792427,
+            "rates_per_s": {
+              "p50": 1695.1694903792427,
+              "p99": 1780.9936152944217,
+              "p999": 1780.9936152944217
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 3268040,
+              "p99": 28970630,
+              "p999": 114418710
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 5923855980,
+            "policy_wait_ns": 0,
+            "ipi": 0,
+            "local": 0,
+            "services": 35852,
+            "deferred": 0,
+            "cpu_ns_per_completion": 262955.2547940341,
+            "policy_wait_ns_per_completion": 0.0,
+            "ipi_per_completion": 0.0
+          },
+          "counts": {
+            "issued": 179438,
+            "posted": 179438,
+            "received": 179438,
+            "discarded": 0,
+            "turns": 179438,
+            "drained": 179438,
+            "remote": 0,
+            "dwell_ns": 3739682370,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 0,
+            "direct": 9102,
+            "notified": 157,
+            "changed": 0,
+            "parks": 0,
+            "sent": 0,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 1,
+            "work_high": 2,
+            "high": 1,
+            "turn_ns": 7494710,
+            "local_ns": 29217560
+          },
+          "by_cpu": [
+            {
+              "entries": 179438,
+              "calls": 0,
+              "dispatch": 179438,
+              "services": 178964
+            }
+          ]
+        }
+      },
+      "off2-2": {
+        "logs": [
+          "7490103f46ce8311ea3e541b39447ee378820a13b7a6dd75de2786a39b8d180d",
+          "cca482b1dbcbcf52d790ed092517f73d32fcad47159ee51ae0b3e3d39a0fd207",
+          "85bf45c9e2099a6fadb7fa117a01cc78178bdb1ba4ca0c129e3cab527652cb2c",
+          "c28e0c5011df3a1beb4859bf41ed9917a73b71ad43b73cad8438a26092660ea2",
+          "6df5d3f74948e207d4961323142fb73ac5c99f822f4a2ea1e08d4125bcb4cb68"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 128841430,
+            "median_per_s": 7947.754072583641,
+            "rates_per_s": {
+              "p50": 7947.754072583641,
+              "p99": 9057.59685149442,
+              "p999": 9057.59685149442
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 816620,
+              "p99": 8406500,
+              "p999": 107574950
+            },
+            "zero_samples": 0,
+            "speedup": 1.4005539212037619,
+            "efficiency": 0.7002769606018809
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 839204380,
+            "median_per_s": 9761.626839936178,
+            "rates_per_s": {
+              "p50": 9761.626839936178,
+              "p99": 10785.60336293849,
+              "p999": 10785.60336293849
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 3551650,
+              "p99": 99333860,
+              "p999": 170424400
+            },
+            "zero_samples": 0,
+            "speedup": 1.7133909620443115,
+            "efficiency": 0.8566954810221558
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 115506020,
+            "median_per_s": 8865.338793597079,
+            "rates_per_s": {
+              "p50": 8865.338793597079,
+              "p99": 9596.505372590413,
+              "p999": 9596.505372590413
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 826460,
+              "p99": 6076060,
+              "p999": 115479780
+            },
+            "zero_samples": 0,
+            "speedup": 1.5913199156199824,
+            "efficiency": 0.7956599578099912
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 186,
+            "retry_fraction": 0.03505465510742556,
+            "median_ns": 155285930,
+            "median_per_s": 6594.287067733696,
+            "rates_per_s": {
+              "p50": 6594.287067733696,
+              "p99": 7461.5266851956385,
+              "p999": 7461.5266851956385
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 973020,
+              "p99": 25115860,
+              "p999": 53085920
+            },
+            "zero_samples": 0,
+            "speedup": 3.8900458657136547,
+            "efficiency": 1.9450229328568274
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 5470294000,
+            "policy_wait_ns": 1354572680,
+            "ipi": 11420,
+            "local": 0,
+            "services": 34640,
+            "deferred": 10775,
+            "cpu_ns_per_completion": 242821.99928977274,
+            "policy_wait_ns_per_completion": 60128.403764204544,
+            "ipi_per_completion": 0.5069247159090909
+          },
+          "counts": {
+            "issued": 173734,
+            "posted": 173734,
+            "received": 173734,
+            "discarded": 0,
+            "turns": 65706,
+            "drained": 173734,
+            "remote": 107972,
+            "dwell_ns": 16006173490,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 0,
+            "direct": 2673,
+            "notified": 375,
+            "changed": 38,
+            "parks": 57455,
+            "sent": 57282,
+            "merged": 412
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 50716860,
+            "local_ns": 3323520
+          },
+          "by_cpu": [
+            {
+              "entries": 86442,
+              "calls": 0,
+              "dispatch": 86442,
+              "services": 85206
+            },
+            {
+              "entries": 87292,
+              "calls": 0,
+              "dispatch": 87292,
+              "services": 87873
+            }
+          ]
+        }
+      },
+      "off2-4": {
+        "logs": [
+          "2ed14b973203ae6321d6fc6819e380f193b70fc9d5c1967f2ce8fff419a0a401",
+          "83961f33cec9b05de5de159a17d1d4eb32ed8faa67bd8739fcde366b6922a60e",
+          "1771f4cf6048b64e9de6ce6cf02ab5c092d3f673f46914718c67171cf90ae6c7",
+          "05b0b2d9e30de2b450e524b93d7f059dbb45812590380774943e324668e08d56",
+          "ee178bce4d86e8a885b734c68ff08dfdd7bfafd6a06573df7acdc2b0d188ee21"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 111752640,
+            "median_per_s": 9163.094491548478,
+            "rates_per_s": {
+              "p50": 9163.094491548478,
+              "p99": 10167.939810562544,
+              "p999": 10167.939810562544
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1516080,
+              "p99": 2407200,
+              "p999": 3073930
+            },
+            "zero_samples": 0,
+            "speedup": 1.6147213166507743,
+            "efficiency": 0.4036803291626936
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 746576210,
+            "median_per_s": 10972.75789165583,
+            "rates_per_s": {
+              "p50": 10972.75789165583,
+              "p99": 12576.019713402151,
+              "p999": 12576.019713402151
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 6250900,
+              "p99": 10030190,
+              "p999": 12281550
+            },
+            "zero_samples": 0,
+            "speedup": 1.9259724335443262,
+            "efficiency": 0.48149310838608156
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 100211510,
+            "median_per_s": 10218.387089467069,
+            "rates_per_s": {
+              "p50": 10218.387089467069,
+              "p99": 10350.994751823277,
+              "p999": 10350.994751823277
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1310820,
+              "p99": 2298280,
+              "p999": 3476650
+            },
+            "zero_samples": 0,
+            "speedup": 1.834190803032506,
+            "efficiency": 0.4585477007581265
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 629,
+            "retry_fraction": 0.10941033223169247,
+            "median_ns": 130001870,
+            "median_per_s": 7876.809772044048,
+            "rates_per_s": {
+              "p50": 7876.809772044048,
+              "p99": 9083.600437609548,
+              "p999": 9083.600437609548
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1371250,
+              "p99": 2478400,
+              "p999": 3684550
+            },
+            "zero_samples": 0,
+            "speedup": 4.646620775531921,
+            "efficiency": 1.1616551938829802
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 5939379390,
+            "policy_wait_ns": 6086432970,
+            "ipi": 28179,
+            "local": 0,
+            "services": 34439,
+            "deferred": 19192,
+            "cpu_ns_per_completion": 263644.32661576703,
+            "policy_wait_ns_per_completion": 270171.9180575284,
+            "ipi_per_completion": 1.2508433948863635
+          },
+          "counts": {
+            "issued": 172985,
+            "posted": 172985,
+            "received": 172985,
+            "discarded": 0,
+            "turns": 49294,
+            "drained": 172985,
+            "remote": 123426,
+            "dwell_ns": 66109862860,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 0,
+            "direct": 1200,
+            "notified": 756,
+            "changed": 54,
+            "parks": 140586,
+            "sent": 140340,
+            "merged": 9560
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 7537450,
+            "local_ns": 6928200
+          },
+          "by_cpu": [
+            {
+              "entries": 43548,
+              "calls": 0,
+              "dispatch": 43548,
+              "services": 48473
+            },
+            {
+              "entries": 43054,
+              "calls": 0,
+              "dispatch": 43054,
+              "services": 48792
+            },
+            {
+              "entries": 44108,
+              "calls": 0,
+              "dispatch": 44108,
+              "services": 39825
+            },
+            {
+              "entries": 42275,
+              "calls": 0,
+              "dispatch": 42275,
+              "services": 35192
+            }
+          ]
+        }
+      },
+      "off2-8": {
+        "logs": [
+          "5129ce62c46e8afb57c216dd3d2bf9fb5d42d5c13f97560f73525755837e8f81",
+          "97332894c447642250c502ed70bb9bce910449c44f6269961ee5553aae1f798f",
+          "009ab0a5c0d1386bcd98d2ff8fba178d03736159effe530968b573e37f8e4646",
+          "7cabdd8ff79804ece50cb192bc7c40e7fe123ab48cbc2ed22fdeb7e951404649",
+          "de13e4484348506b84046476d91e64e89cfaa00ac2d4ca66d1abfd47c892ec83"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 106292640,
+            "median_per_s": 9633.7808525595,
+            "rates_per_s": {
+              "p50": 9633.7808525595,
+              "p99": 9991.773374870749,
+              "p999": 9991.773374870749
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1340320,
+              "p99": 2374310,
+              "p999": 3737750
+            },
+            "zero_samples": 0,
+            "speedup": 1.6976657085570552,
+            "efficiency": 0.2122082135696319
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 754062990,
+            "median_per_s": 10863.813910294151,
+            "rates_per_s": {
+              "p50": 10863.813910294151,
+              "p99": 11946.202482036473,
+              "p999": 11946.202482036473
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 5994370,
+              "p99": 9580250,
+              "p999": 14540620
+            },
+            "zero_samples": 0,
+            "speedup": 1.906850248677501,
+            "efficiency": 0.23835628108468762
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 117294030,
+            "median_per_s": 8730.197095282683,
+            "rates_per_s": {
+              "p50": 8730.197095282683,
+              "p99": 9891.442385777265,
+              "p999": 9891.442385777265
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1299010,
+              "p99": 2226660,
+              "p999": 3470300
+            },
+            "zero_samples": 0,
+            "speedup": 1.567062108787634,
+            "efficiency": 0.19588276359845425
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 774,
+            "retry_fraction": 0.13131998642687479,
+            "median_ns": 130297320,
+            "median_per_s": 7858.949055897696,
+            "rates_per_s": {
+              "p50": 7858.949055897696,
+              "p99": 8946.635069201873,
+              "p999": 8946.635069201873
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1415870,
+              "p99": 2917460,
+              "p999": 3963350
+            },
+            "zero_samples": 0,
+            "speedup": 4.6360845334347625,
+            "efficiency": 0.5795105666793453
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 6385059880,
+            "policy_wait_ns": 18111573000,
+            "ipi": 33103,
+            "local": 0,
+            "services": 34527,
+            "deferred": 5,
+            "cpu_ns_per_completion": 283427.72904829547,
+            "policy_wait_ns_per_completion": 803958.3185369318,
+            "ipi_per_completion": 1.4694158380681819
+          },
+          "counts": {
+            "issued": 173312,
+            "posted": 173312,
+            "received": 173312,
+            "discarded": 0,
+            "turns": 48798,
+            "drained": 173312,
+            "remote": 127652,
+            "dwell_ns": 69045681930,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 0,
+            "direct": 1187,
+            "notified": 769,
+            "changed": 11,
+            "parks": 165468,
+            "sent": 165224,
+            "merged": 196
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 9710040,
+            "local_ns": 10098460
+          },
+          "by_cpu": [
+            {
+              "entries": 21455,
+              "calls": 0,
+              "dispatch": 21455,
+              "services": 20080
+            },
+            {
+              "entries": 21926,
+              "calls": 0,
+              "dispatch": 21926,
+              "services": 18572
+            },
+            {
+              "entries": 21064,
+              "calls": 0,
+              "dispatch": 21064,
+              "services": 23608
+            },
+            {
+              "entries": 22069,
+              "calls": 0,
+              "dispatch": 22069,
+              "services": 23391
+            },
+            {
+              "entries": 21619,
+              "calls": 0,
+              "dispatch": 21619,
+              "services": 19673
+            },
+            {
+              "entries": 21826,
+              "calls": 0,
+              "dispatch": 21826,
+              "services": 17696
+            },
+            {
+              "entries": 21430,
+              "calls": 0,
+              "dispatch": 21430,
+              "services": 26565
+            },
+            {
+              "entries": 21923,
+              "calls": 0,
+              "dispatch": 21923,
+              "services": 23050
+            }
+          ]
+        }
+      },
+      "on2-1": {
+        "logs": [
+          "8d4694a12c8c6c2ed39dc1025dba69fcafbbedf85f36a53cd1d2c403c9d93620",
+          "2d676595620e683239d4c553176019c12eb92f3dde574f0f209dcba5400f204b",
+          "be0cff4fb9f8f448f7868eca0d6faec3ad5922c4727eeae20e64b9a22b5b0b4e",
+          "0d1ebdd1734858e2879217a2bb74d2c87a7ff5c1dcfc8a89d843ea9642ba1d53",
+          "65604d141bf3e87fc15617acd55f2c6f74d830a2c625459bacad83639f5700b8"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 10021160,
+            "median_per_s": 102183.77912337494,
+            "rates_per_s": {
+              "p50": 102183.77912337494,
+              "p99": 104790.48043979255,
+              "p999": 104790.48043979255
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 396420,
+              "p99": 1030490,
+              "p999": 166474980
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 20082830,
+            "median_per_s": 407910.63809234055,
+            "rates_per_s": {
+              "p50": 407910.63809234055,
+              "p99": 411420.7424959157,
+              "p999": 411420.7424959157
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 415000,
+              "p99": 41008060,
+              "p999": 185429290
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 10032120,
+            "median_per_s": 102072.14427259642,
+            "rates_per_s": {
+              "p50": 102072.14427259642,
+              "p99": 112213.3983235932,
+              "p999": 112213.3983235932
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 400640,
+              "p99": 3858160,
+              "p999": 177489430
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 558643860,
+            "median_per_s": 1833.0103905554427,
+            "rates_per_s": {
+              "p50": 1833.0103905554427,
+              "p99": 2273.7138473392106,
+              "p999": 2273.7138473392106
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 801660,
+              "p99": 65204720,
+              "p999": 123883190
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2911901580,
+            "policy_wait_ns": 0,
+            "ipi": 0,
+            "local": 21830,
+            "services": 13662,
+            "deferred": 0,
+            "cpu_ns_per_completion": 129256.99485085228,
+            "policy_wait_ns_per_completion": 0.0,
+            "ipi_per_completion": 0.0
+          },
+          "counts": {
+            "issued": 68340,
+            "posted": 68340,
+            "received": 68340,
+            "discarded": 0,
+            "turns": 68340,
+            "drained": 68340,
+            "remote": 0,
+            "dwell_ns": 1505442000,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 10852,
+            "direct": 7488,
+            "notified": 145,
+            "changed": 0,
+            "parks": 0,
+            "sent": 0,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 1,
+            "work_high": 2,
+            "high": 1,
+            "turn_ns": 9970820,
+            "local_ns": 5296460
+          },
+          "by_cpu": [
+            {
+              "entries": 177490,
+              "calls": 109150,
+              "dispatch": 68340,
+              "services": 67869
+            }
+          ]
+        }
+      },
+      "on2-2": {
+        "logs": [
+          "643db69a59a590cc96407c0d9d4a10520964daff23606990f967d52a243a6040",
+          "ffb5bb5f993fdddc50ba9e6020587815b80fa03596099b969e098e0824d833dc",
+          "1316bdcddca48c0f8fe94804389b6b13b89a9b4b4f7459ae8f9288bd0639c0fc",
+          "d0638eeab9ffeab07508a7d8b29a57917580670714d9a0ff15eb9a1c51ca5d68",
+          "0d64e7416752d555b14414ed5c775c739ca394606c59f43f543d09c54b9e557a"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 9064930,
+            "median_per_s": 112962.81383309083,
+            "rates_per_s": {
+              "p50": 112962.81383309083,
+              "p99": 139516.94981068478,
+              "p999": 139516.94981068478
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 466430,
+              "p99": 2086990,
+              "p999": 77661780
+            },
+            "zero_samples": 0,
+            "speedup": 1.1054867494840004,
+            "efficiency": 0.5527433747420002
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 14257580,
+            "median_per_s": 574571.5612326916,
+            "rates_per_s": {
+              "p50": 574571.5612326916,
+              "p99": 594713.4964826821,
+              "p999": 594713.4964826821
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 467620,
+              "p99": 2409110,
+              "p999": 73215560
+            },
+            "zero_samples": 0,
+            "speedup": 1.4085721419764083,
+            "efficiency": 0.7042860709882042
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 8137110,
+            "median_per_s": 125843.20477417659,
+            "rates_per_s": {
+              "p50": 125843.20477417659,
+              "p99": 132734.81683502643,
+              "p999": 132734.81683502643
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 473060,
+              "p99": 1919970,
+              "p999": 75717320
+            },
+            "zero_samples": 0,
+            "speedup": 1.2328848940225707,
+            "efficiency": 0.6164424470112854
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 104,
+            "retry_fraction": 0.019908116385911178,
+            "median_ns": 139986210,
+            "median_per_s": 7315.006242400591,
+            "rates_per_s": {
+              "p50": 7315.006242400591,
+              "p99": 7695.882184461127,
+              "p999": 7695.882184461127
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1049870,
+              "p99": 26131850,
+              "p999": 44402610
+            },
+            "zero_samples": 0,
+            "speedup": 3.9907063702917593,
+            "efficiency": 1.9953531851458797
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2450127200,
+            "policy_wait_ns": 644127410,
+            "ipi": 4236,
+            "local": 21788,
+            "services": 12656,
+            "deferred": 3568,
+            "cpu_ns_per_completion": 108759.19744318182,
+            "policy_wait_ns_per_completion": 28592.303355823864,
+            "ipi_per_completion": 0.18803267045454544
+          },
+          "counts": {
+            "issued": 64086,
+            "posted": 64086,
+            "received": 64086,
+            "discarded": 0,
+            "turns": 26161,
+            "drained": 64086,
+            "remote": 37903,
+            "dwell_ns": 6498820220,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 10793,
+            "direct": 2431,
+            "notified": 397,
+            "changed": 43,
+            "parks": 21513,
+            "sent": 21349,
+            "merged": 234
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 69378200,
+            "local_ns": 9559710
+          },
+          "by_cpu": [
+            {
+              "entries": 85420,
+              "calls": 54234,
+              "dispatch": 31186,
+              "services": 30198
+            },
+            {
+              "entries": 87613,
+              "calls": 54715,
+              "dispatch": 32900,
+              "services": 33270
+            }
+          ]
+        }
+      },
+      "on2-4": {
+        "logs": [
+          "d7fa0572e064ee7efca8a8afa4ffe1cd8395342057b3bee50c517dec40c7d787",
+          "d1d188360205b7889453693a9ebd3a435def364273f491d005cfe6b68fd75df0",
+          "8a692324e577b52ef0295401ac0949d6f96f5fd345a7d93e2d46ad20f5c3f5e4",
+          "965305648783ba43ac489bcaba46e893c9a49a18dca44e942828351fe6319802",
+          "235ed89e4019a4935bc0136ae675ef65c6b87e3a9179a79daf5895c93961cc64"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 10221080,
+            "median_per_s": 100185.10764028851,
+            "rates_per_s": {
+              "p50": 100185.10764028851,
+              "p99": 112889.71204303921,
+              "p999": 112889.71204303921
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 667560,
+              "p99": 1345110,
+              "p999": 3458090
+            },
+            "zero_samples": 0,
+            "speedup": 0.9804404231255406,
+            "efficiency": 0.24511010578138515
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 15037530,
+            "median_per_s": 544770.3179977031,
+            "rates_per_s": {
+              "p50": 544770.3179977031,
+              "p99": 623613.1040966478,
+              "p999": 623613.1040966478
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 703770,
+              "p99": 1528730,
+              "p999": 2765950
+            },
+            "zero_samples": 0,
+            "speedup": 1.3355138776115492,
+            "efficiency": 0.3338784694028873
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 11774510,
+            "median_per_s": 86967.5256125308,
+            "rates_per_s": {
+              "p50": 86967.5256125308,
+              "p99": 142599.1196175447,
+              "p999": 142599.1196175447
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 689730,
+              "p99": 1443610,
+              "p999": 2638500
+            },
+            "zero_samples": 0,
+            "speedup": 0.8520201689921704,
+            "efficiency": 0.2130050422480426
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 455,
+            "retry_fraction": 0.08161434977578476,
+            "median_ns": 117464090,
+            "median_per_s": 8717.557851084532,
+            "rates_per_s": {
+              "p50": 8717.557851084532,
+              "p99": 10097.285969831006,
+              "p999": 10097.285969831006
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1428970,
+              "p99": 2936450,
+              "p999": 3671390
+            },
+            "zero_samples": 0,
+            "speedup": 4.755869304397625,
+            "efficiency": 1.1889673260994063
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2622096330,
+            "policy_wait_ns": 2387637670,
+            "ipi": 9756,
+            "local": 21785,
+            "services": 12528,
+            "deferred": 5738,
+            "cpu_ns_per_completion": 116392.77033025568,
+            "policy_wait_ns_per_completion": 105985.3369140625,
+            "ipi_per_completion": 0.43306107954545453
+          },
+          "counts": {
+            "issued": 63443,
+            "posted": 63443,
+            "received": 63443,
+            "discarded": 0,
+            "turns": 20560,
+            "drained": 63443,
+            "remote": 42698,
+            "dwell_ns": 21756940560,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 10792,
+            "direct": 1150,
+            "notified": 707,
+            "changed": 40,
+            "parks": 48706,
+            "sent": 48441,
+            "merged": 3015
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 9887060,
+            "local_ns": 1034130
+          },
+          "by_cpu": [
+            {
+              "entries": 43467,
+              "calls": 27281,
+              "dispatch": 16186,
+              "services": 15573
+            },
+            {
+              "entries": 42154,
+              "calls": 26421,
+              "dispatch": 15733,
+              "services": 15939
+            },
+            {
+              "entries": 43472,
+              "calls": 27676,
+              "dispatch": 15796,
+              "services": 15228
+            },
+            {
+              "entries": 43291,
+              "calls": 27563,
+              "dispatch": 15728,
+              "services": 16045
+            }
+          ]
+        }
+      },
+      "on2-8": {
+        "logs": [
+          "732ea73ecb267377b15384f35927a277372c4eb68ef44987482c5e35278a036e",
+          "113acba8c4e5ebaa7bd1c834b80e2bc324ed83f4b462d1d4099f3ebdb7c8ace4",
+          "3dfb9390da3c73f93db24d9ed9f687aa7f9f08fd9647c923c551ba4befd81733",
+          "911c1bb2483f0079ffb75744454e4fda0cea6d138724be7206a28ec5b565e3b2",
+          "0d49876a04125a8302aeb40f1ae51ef16c9be5d1fdc7bdb48dbb0b3da4ce5429"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 13301720,
+            "median_per_s": 76982.52556812202,
+            "rates_per_s": {
+              "p50": 76982.52556812202,
+              "p99": 87777.2720298237,
+              "p999": 87777.2720298237
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 726840,
+              "p99": 1651640,
+              "p999": 2578310
+            },
+            "zero_samples": 0,
+            "speedup": 0.7533732479709391,
+            "efficiency": 0.09417165599636738
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 16464390,
+            "median_per_s": 497558.67056113225,
+            "rates_per_s": {
+              "p50": 497558.67056113225,
+              "p99": 523139.6039414278,
+              "p999": 523139.6039414278
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 769200,
+              "p99": 1715820,
+              "p999": 2800710
+            },
+            "zero_samples": 0,
+            "speedup": 1.2197737055548368,
+            "efficiency": 0.1524717131943546
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 10413750,
+            "median_per_s": 98331.53282919218,
+            "rates_per_s": {
+              "p50": 98331.53282919218,
+              "p99": 153429.15663408794,
+              "p999": 153429.15663408794
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 768230,
+              "p99": 1776680,
+              "p999": 3143190
+            },
+            "zero_samples": 0,
+            "speedup": 0.9633532589124955,
+            "efficiency": 0.12041915736406193
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 1003,
+            "retry_fraction": 0.1638085905601829,
+            "median_ns": 145163520,
+            "median_per_s": 7054.113871033163,
+            "rates_per_s": {
+              "p50": 7054.113871033163,
+              "p99": 7358.122781919396,
+              "p999": 7358.122781919396
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1597650,
+              "p99": 2930790,
+              "p999": 5187220
+            },
+            "zero_samples": 0,
+            "speedup": 3.848376368938973,
+            "efficiency": 0.48104704611737165
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 3172151120,
+            "policy_wait_ns": 7913357510,
+            "ipi": 11656,
+            "local": 21788,
+            "services": 12691,
+            "deferred": 4,
+            "cpu_ns_per_completion": 140809.26491477274,
+            "policy_wait_ns_per_completion": 351267.64515269885,
+            "ipi_per_completion": 0.5174005681818182
+          },
+          "counts": {
+            "issued": 64081,
+            "posted": 64081,
+            "received": 64081,
+            "discarded": 0,
+            "turns": 20326,
+            "drained": 64081,
+            "remote": 44515,
+            "dwell_ns": 26382080160,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 10815,
+            "direct": 1111,
+            "notified": 691,
+            "changed": 14,
+            "parks": 58051,
+            "sent": 57730,
+            "merged": 29
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 7932430,
+            "local_ns": 2237530
+          },
+          "by_cpu": [
+            {
+              "entries": 22013,
+              "calls": 14378,
+              "dispatch": 7635,
+              "services": 9285
+            },
+            {
+              "entries": 19501,
+              "calls": 11570,
+              "dispatch": 7931,
+              "services": 6111
+            },
+            {
+              "entries": 20436,
+              "calls": 12683,
+              "dispatch": 7753,
+              "services": 8931
+            },
+            {
+              "entries": 23217,
+              "calls": 14848,
+              "dispatch": 8369,
+              "services": 7649
+            },
+            {
+              "entries": 19698,
+              "calls": 11674,
+              "dispatch": 8024,
+              "services": 9684
+            },
+            {
+              "entries": 25181,
+              "calls": 17064,
+              "dispatch": 8117,
+              "services": 5970
+            },
+            {
+              "entries": 20001,
+              "calls": 11800,
+              "dispatch": 8201,
+              "services": 9157
+            },
+            {
+              "entries": 22965,
+              "calls": 14914,
+              "dispatch": 8051,
+              "services": 6624
+            }
+          ]
+        }
+      }
+    }
+  },
+  "riscv64": {
+    "inputs": {
+      "arch": "riscv64",
+      "rounds": 5,
+      "cpus": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "modes": [
+        "on2",
+        "off2"
+      ],
+      "smoke": false,
+      "legacy": false,
+      "checked": false,
+      "source": "96e72b75a859906671854a581c8bc10ca1511fbde1641101aacc11feb9bc7347",
+      "app": "27cd125765420e2958dc9942749dc0967e2b5a000aa72a989e275180325edeeb",
+      "image": "34ae6d92013325e552f8b09ef01c7d2133d080d1cedc49a5a587fa68a37ad98f",
+      "root": "2b31000fd6befc7cfaa8ac25503210be40b283c1180c2fbae230b6c07b63c00a",
+      "firmware": [
+        "2fba7aea3c0f49a75b9885d36131904084b8b5b13c7cbc4f589a1a29b8655695",
+        "ea8094e953b1215444bd001ee1cf22818f1f7f8abcb158e62180cbaa6c1f70af"
+      ],
+      "compiler": "clang version 23.1.7",
+      "flags": "-O2 -static",
+      "launcher": "4df4308854eb2f60bb808adb162068b85942b491b33618c2fa13db63ecbc6952",
+      "qemu": "QEMU emulator version 11.2.0",
+      "machine": [
+        "virt,acpi=off",
+        "rv64"
+      ],
+      "accelerator": "tcg",
+      "ram_mib": 2048,
+      "allowed_host_cpus": [
+        0,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        11,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        54,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "report_sha256": "846160029de937cf2d0b4552baa3fe049be45852c2a9b3f915e3b849a15821d0",
+    "boots": 40,
+    "completions_per_boot": 22528,
+    "unmeasured": [
+      "physical CPU cycles and instructions",
+      "maximum IRQ-off interval",
+      "physical cache and NUMA topology",
+      "physical CPU frequency policy",
+      "interrupt coalescing",
+      "checked build",
+      "in-guest fault injection"
+    ],
+    "groups": {
+      "off2-1": {
+        "logs": [
+          "b9ebbe02c22f78ac351569fca0e444697c9ed702e5425805d266038eef612b3f",
+          "cfdfacd5c7d7caa171327ee1913a5fd0daad51197b5c5da6614e19254b0c14dd",
+          "01a70cc1a7ed432671d9e24cd1ad9f7acb7e4155af1fe76d5cb257cd6bc911a7",
+          "ebaa0ff1d63b75ce1f9dfaa6c52e61de16e8f52556aee6f5d226e736fd198515",
+          "1c9592865f99aa86d24926aab1466cdfa49792359f9c53fcdec739dbf0d99469"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 143994800,
+            "median_per_s": 7111.367910507879,
+            "rates_per_s": {
+              "p50": 7111.367910507879,
+              "p99": 7389.38828998442,
+              "p999": 7389.38828998442
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 530200,
+              "p99": 44234600,
+              "p999": 172259100
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 1076613100,
+            "median_per_s": 7609.0472984213175,
+            "rates_per_s": {
+              "p50": 7609.0472984213175,
+              "p99": 7817.281727313899,
+              "p999": 7817.281727313899
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 2272400,
+              "p99": 177007000,
+              "p999": 217975400
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 141199000,
+            "median_per_s": 7252.17600691223,
+            "rates_per_s": {
+              "p50": 7252.17600691223,
+              "p99": 7626.242615801218,
+              "p999": 7626.242615801218
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 525500,
+              "p99": 14773800,
+              "p999": 211107100
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 436417000,
+            "median_per_s": 2346.379723979588,
+            "rates_per_s": {
+              "p50": 2346.379723979588,
+              "p99": 2477.4573158782273,
+              "p999": 2477.4573158782273
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 2864900,
+              "p99": 31735700,
+              "p999": 73341100
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 4887347900,
+            "policy_wait_ns": 0,
+            "ipi": 0,
+            "local": 0,
+            "services": 35866,
+            "deferred": 0,
+            "cpu_ns_per_completion": 216945.48561789774,
+            "policy_wait_ns_per_completion": 0.0,
+            "ipi_per_completion": 0.0
+          },
+          "counts": {
+            "issued": 179358,
+            "posted": 179358,
+            "received": 179358,
+            "discarded": 0,
+            "turns": 179358,
+            "drained": 179358,
+            "remote": 0,
+            "dwell_ns": 2088696200,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 0,
+            "direct": 9176,
+            "notified": 154,
+            "changed": 0,
+            "parks": 0,
+            "sent": 0,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 1,
+            "work_high": 2,
+            "high": 1,
+            "turn_ns": 28395200,
+            "local_ns": 4721400
+          },
+          "by_cpu": [
+            {
+              "entries": 179358,
+              "calls": 0,
+              "dispatch": 179358,
+              "services": 178884
+            }
+          ]
+        }
+      },
+      "off2-2": {
+        "logs": [
+          "3342da30efb4875afeed387302e212ede3c02622dc39a2d32d6a3f089c06ac41",
+          "531417ba8cf998d7414b38ce8618a48695dc2c24b65dd804df01252c5f833b8f",
+          "3b7ee8b8bb9cd6a982a85e728bb4ac722c6e5b75c16e22ba83e75c2658295ab6",
+          "3cd733665ee47ba2b221f1be4fd151e501b4a6f3aa3039b0f4195126a6b4d694",
+          "84845e91fe0e1eec15558e47f582d34695b407c8f6e3b202cdf34ce0ae7a2b90"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 97332500,
+            "median_per_s": 10520.638019161122,
+            "rates_per_s": {
+              "p50": 10520.638019161122,
+              "p99": 11882.589801163891,
+              "p999": 11882.589801163891
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 676400,
+              "p99": 24496800,
+              "p999": 86464400
+            },
+            "zero_samples": 0,
+            "speedup": 1.4794112963295918,
+            "efficiency": 0.7397056481647959
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 647790700,
+            "median_per_s": 12646.05990793014,
+            "rates_per_s": {
+              "p50": 12646.05990793014,
+              "p99": 13948.651865862053,
+              "p999": 13948.651865862053
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 2822400,
+              "p99": 88192000,
+              "p999": 109423100
+            },
+            "zero_samples": 0,
+            "speedup": 1.661976777375779,
+            "efficiency": 0.8309883886878895
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 92566000,
+            "median_per_s": 11062.377114707344,
+            "rates_per_s": {
+              "p50": 11062.377114707344,
+              "p99": 11843.928483028714,
+              "p999": 11843.928483028714
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 702400,
+              "p99": 14919900,
+              "p999": 75743700
+            },
+            "zero_samples": 0,
+            "speedup": 1.5253872912300412,
+            "efficiency": 0.7626936456150206
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 221,
+            "retry_fraction": 0.04137801909754728,
+            "median_ns": 131410700,
+            "median_per_s": 7792.3639399227,
+            "rates_per_s": {
+              "p50": 7792.3639399227,
+              "p99": 11830.477574659672,
+              "p999": 11830.477574659672
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 849500,
+              "p99": 20954000,
+              "p999": 33510300
+            },
+            "zero_samples": 0,
+            "speedup": 3.3210157163762157,
+            "efficiency": 1.6605078581881079
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 4859327300,
+            "policy_wait_ns": 1170712500,
+            "ipi": 9685,
+            "local": 0,
+            "services": 34525,
+            "deferred": 11164,
+            "cpu_ns_per_completion": 215701.67347301135,
+            "policy_wait_ns_per_completion": 51966.996626420456,
+            "ipi_per_completion": 0.4299094460227273
+          },
+          "counts": {
+            "issued": 173328,
+            "posted": 173328,
+            "received": 173328,
+            "discarded": 0,
+            "turns": 72349,
+            "drained": 173328,
+            "remote": 100960,
+            "dwell_ns": 9823409900,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 0,
+            "direct": 2485,
+            "notified": 452,
+            "changed": 75,
+            "parks": 46519,
+            "sent": 46211,
+            "merged": 783
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 100063100,
+            "local_ns": 3170200
+          },
+          "by_cpu": [
+            {
+              "entries": 87576,
+              "calls": 0,
+              "dispatch": 87576,
+              "services": 86716
+            },
+            {
+              "entries": 85751,
+              "calls": 0,
+              "dispatch": 85752,
+              "services": 86039
+            }
+          ]
+        }
+      },
+      "off2-4": {
+        "logs": [
+          "cd5f2e065697ec919d1fa4e3694c162047f04d3f33c97e2740d095481c546ba2",
+          "0ce54ad2a9d06738c261b08b60a57213842b559116bc179552b3d7dc15c6a858",
+          "12d813886ffa3a43505ad7983846961a7f8606a3ea871ace25d9bf426d261239",
+          "844a73e6a6d205178a1575ed624ccddeca00154bba46a336b0c609dffcf4ea07",
+          "73184c52691962ca27bcb632ef5ff8770fcdf76d229a4d8b001a23a6e3752466"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 116657700,
+            "median_per_s": 8777.817495116053,
+            "rates_per_s": {
+              "p50": 8777.817495116053,
+              "p99": 11525.690809837357,
+              "p999": 11525.690809837357
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1276200,
+              "p99": 2045800,
+              "p999": 2568100
+            },
+            "zero_samples": 0,
+            "speedup": 1.2343360103962275,
+            "efficiency": 0.3085840025990569
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 621638400,
+            "median_per_s": 13178.079089065282,
+            "rates_per_s": {
+              "p50": 13178.079089065282,
+              "p99": 13731.428544609375,
+              "p999": 13731.428544609375
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 5249700,
+              "p99": 7254200,
+              "p999": 15760800
+            },
+            "zero_samples": 0,
+            "speedup": 1.7318960669096375,
+            "efficiency": 0.43297401672740937
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 105245700,
+            "median_per_s": 9729.613656424917,
+            "rates_per_s": {
+              "p50": 9729.613656424917,
+              "p99": 11618.948417088477,
+              "p999": 11618.948417088477
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1157100,
+              "p99": 2042500,
+              "p999": 2658400
+            },
+            "zero_samples": 0,
+            "speedup": 1.3416130065171308,
+            "efficiency": 0.3354032516292827
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 585,
+            "retry_fraction": 0.10254163014899212,
+            "median_ns": 108064200,
+            "median_per_s": 9475.848615915354,
+            "rates_per_s": {
+              "p50": 9475.848615915354,
+              "p99": 10752.101069750055,
+              "p999": 10752.101069750055
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1212000,
+              "p99": 2184400,
+              "p999": 3113300
+            },
+            "zero_samples": 0,
+            "speedup": 4.0384974857538385,
+            "efficiency": 1.0096243714384596
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 5008471200,
+            "policy_wait_ns": 5501236600,
+            "ipi": 29979,
+            "local": 0,
+            "services": 34409,
+            "deferred": 19067,
+            "cpu_ns_per_completion": 222322.05255681818,
+            "policy_wait_ns_per_completion": 244195.5166903409,
+            "ipi_per_completion": 1.3307439630681819
+          },
+          "counts": {
+            "issued": 172585,
+            "posted": 172585,
+            "received": 172585,
+            "discarded": 0,
+            "turns": 50057,
+            "drained": 172585,
+            "remote": 122206,
+            "dwell_ns": 55152985800,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 0,
+            "direct": 1255,
+            "notified": 812,
+            "changed": 43,
+            "parks": 149931,
+            "sent": 149490,
+            "merged": 4331
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 9769900,
+            "local_ns": 977200
+          },
+          "by_cpu": [
+            {
+              "entries": 42831,
+              "calls": 0,
+              "dispatch": 42831,
+              "services": 43613
+            },
+            {
+              "entries": 43305,
+              "calls": 0,
+              "dispatch": 43305,
+              "services": 42767
+            },
+            {
+              "entries": 43684,
+              "calls": 0,
+              "dispatch": 43684,
+              "services": 44188
+            },
+            {
+              "entries": 42765,
+              "calls": 0,
+              "dispatch": 42765,
+              "services": 41429
+            }
+          ]
+        }
+      },
+      "off2-8": {
+        "logs": [
+          "25e89cc4795c75568a260d6005ccd33b367006c0b21de7ca6867772cf5ca446c",
+          "4d8664f78e853e6bd0c2f0d6da5f5c00062110efeb0b2f1775bec0110771fb2a",
+          "d5e617be0a460f523a3ce6b86626b12f4d7649145bfa91e27e0e841e3f2c995a",
+          "1a2d3d8b6e0672145c8d03a8277cca5bd6b56cb586b6979d0e73962d15a9f466",
+          "3a85fcd745afbc3c2d4f1ae84d62848b989fecd5747910088b85860b36b67ade"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 93171900,
+            "median_per_s": 10990.438104192359,
+            "rates_per_s": {
+              "p50": 10990.438104192359,
+              "p99": 11306.58398727126,
+              "p999": 11306.58398727126
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1051400,
+              "p99": 1842800,
+              "p999": 2724100
+            },
+            "zero_samples": 0,
+            "speedup": 1.5454745475835525,
+            "efficiency": 0.19318431844794406
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 629947900,
+            "median_per_s": 13004.250034010749,
+            "rates_per_s": {
+              "p50": 13004.250034010749,
+              "p99": 13895.39811621689,
+              "p999": 13895.39811621689
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 5299700,
+              "p99": 7469300,
+              "p999": 8218100
+            },
+            "zero_samples": 0,
+            "speedup": 1.7090510183461203,
+            "efficiency": 0.21363137729326503
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 93210100,
+            "median_per_s": 10985.933927761047,
+            "rates_per_s": {
+              "p50": 10985.933927761047,
+              "p99": 12410.947813418852,
+              "p999": 12410.947813418852
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1105800,
+              "p99": 2052400,
+              "p999": 3531600
+            },
+            "zero_samples": 0,
+            "speedup": 1.5148465670565743,
+            "efficiency": 0.18935582088207178
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 580,
+            "retry_fraction": 0.10175438596491228,
+            "median_ns": 103208700,
+            "median_per_s": 9921.64420247518,
+            "rates_per_s": {
+              "p50": 9921.64420247518,
+              "p99": 11695.385462316075,
+              "p999": 11695.385462316075
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1230600,
+              "p99": 2113400,
+              "p999": 3248900
+            },
+            "zero_samples": 0,
+            "speedup": 4.228490427648056,
+            "efficiency": 0.528561303456007
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 5081044700,
+            "policy_wait_ns": 14917948400,
+            "ipi": 34569,
+            "local": 0,
+            "services": 34399,
+            "deferred": 3,
+            "cpu_ns_per_completion": 225543.53249289774,
+            "policy_wait_ns_per_completion": 662195.8629261364,
+            "ipi_per_completion": 1.5344904119318181
+          },
+          "counts": {
+            "issued": 172561,
+            "posted": 172561,
+            "received": 172561,
+            "discarded": 0,
+            "turns": 49492,
+            "drained": 172561,
+            "remote": 137223,
+            "dwell_ns": 58280436100,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 0,
+            "direct": 1215,
+            "notified": 795,
+            "changed": 8,
+            "parks": 172758,
+            "sent": 172263,
+            "merged": 3471
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 8136900,
+            "local_ns": 1068300
+          },
+          "by_cpu": [
+            {
+              "entries": 21682,
+              "calls": 0,
+              "dispatch": 21682,
+              "services": 24490
+            },
+            {
+              "entries": 21647,
+              "calls": 0,
+              "dispatch": 21647,
+              "services": 23238
+            },
+            {
+              "entries": 21865,
+              "calls": 0,
+              "dispatch": 21865,
+              "services": 20081
+            },
+            {
+              "entries": 21795,
+              "calls": 0,
+              "dispatch": 21795,
+              "services": 22949
+            },
+            {
+              "entries": 21452,
+              "calls": 0,
+              "dispatch": 21452,
+              "services": 23548
+            },
+            {
+              "entries": 21330,
+              "calls": 0,
+              "dispatch": 21330,
+              "services": 18670
+            },
+            {
+              "entries": 21350,
+              "calls": 0,
+              "dispatch": 21350,
+              "services": 16998
+            },
+            {
+              "entries": 21440,
+              "calls": 0,
+              "dispatch": 21440,
+              "services": 21975
+            }
+          ]
+        }
+      },
+      "on2-1": {
+        "logs": [
+          "d27033f82af2e14c94d6939e09e85be52e4b590c703611836b72c6306662b672",
+          "40957b021868170045be39d5af326af2e238c887835d2656a357e75f0de3afcd",
+          "26e6e19bfebd185808ce16a40052fabe66acf5ee1053c46100c89b38b89a8b38",
+          "c819fbd9a4d9eac1c66ccc30bd88168cb24b7e0ba9bdbb2016582e78e3ed6fd7",
+          "2273650721059053a468239822b80707f0fcd81a25004016e094ba4f82fd113f"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 9542700,
+            "median_per_s": 107307.15625556708,
+            "rates_per_s": {
+              "p50": 107307.15625556708,
+              "p99": 111349.12954122854,
+              "p999": 111349.12954122854
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 292300,
+              "p99": 903500,
+              "p999": 142508100
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 30698300,
+            "median_per_s": 266855.16787574557,
+            "rates_per_s": {
+              "p50": 266855.16787574557,
+              "p99": 278162.60560128215,
+              "p999": 278162.60560128215
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 333500,
+              "p99": 55396600,
+              "p999": 152074500
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 9873200,
+            "median_per_s": 103715.10756391038,
+            "rates_per_s": {
+              "p50": 103715.10756391038,
+              "p99": 111204.02245799985,
+              "p999": 111204.02245799985
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 290000,
+              "p99": 806800,
+              "p999": 134408900
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 471755100,
+            "median_per_s": 2170.617763326777,
+            "rates_per_s": {
+              "p50": 2170.617763326777,
+              "p99": 2387.2630192675906,
+              "p999": 2387.2630192675906
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 693100,
+              "p99": 42876900,
+              "p999": 57047300
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2371319700,
+            "policy_wait_ns": 0,
+            "ipi": 0,
+            "local": 21828,
+            "services": 13945,
+            "deferred": 0,
+            "cpu_ns_per_completion": 105260.99520596591,
+            "policy_wait_ns_per_completion": 0.0,
+            "ipi_per_completion": 0.0
+          },
+          "counts": {
+            "issued": 69496,
+            "posted": 69496,
+            "received": 69496,
+            "discarded": 0,
+            "turns": 69496,
+            "drained": 69496,
+            "remote": 0,
+            "dwell_ns": 847373400,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 10849,
+            "direct": 8680,
+            "notified": 135,
+            "changed": 0,
+            "parks": 0,
+            "sent": 0,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 1,
+            "work_high": 2,
+            "high": 1,
+            "turn_ns": 6067300,
+            "local_ns": 2439200
+          },
+          "by_cpu": [
+            {
+              "entries": 178622,
+              "calls": 109126,
+              "dispatch": 69496,
+              "services": 69023
+            }
+          ]
+        }
+      },
+      "on2-2": {
+        "logs": [
+          "6322869126624ca16521d75e835712708989e6a39dac14677aa079b856d7328d",
+          "328dc2510fd293f374cabc082ee8c9eef6796b7ed25416ea8550f92b1ebf2512",
+          "3779a630ca4d5d69f055704f2602549a0da0073e8f291163370b0d150f8e2387",
+          "efa6b8ed75c21a3cf15783e54f484710f792eb52cacbf54fcb53a7fbe6515d2a",
+          "9ef6cc524db078cc227f323bc88cbfa6284ab340b7f7b442435ebbd6380e3eec"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 9133100,
+            "median_per_s": 112119.65269185709,
+            "rates_per_s": {
+              "p50": 112119.65269185709,
+              "p99": 124326.16191539993,
+              "p999": 124326.16191539993
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 354800,
+              "p99": 1163100,
+              "p999": 52797400
+            },
+            "zero_samples": 0,
+            "speedup": 1.0448478610767429,
+            "efficiency": 0.5224239305383714
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 20886000,
+            "median_per_s": 392224.4565737815,
+            "rates_per_s": {
+              "p50": 392224.4565737815,
+              "p99": 442330.2249987851,
+              "p999": 442330.2249987851
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 345700,
+              "p99": 1873800,
+              "p999": 49618900
+            },
+            "zero_samples": 0,
+            "speedup": 1.4698027386766255,
+            "efficiency": 0.7349013693383127
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 10027000,
+            "median_per_s": 102124.2644858881,
+            "rates_per_s": {
+              "p50": 102124.2644858881,
+              "p99": 137853.04649847877,
+              "p999": 137853.04649847877
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 335400,
+              "p99": 1056600,
+              "p999": 49121300
+            },
+            "zero_samples": 0,
+            "speedup": 0.9846614141817094,
+            "efficiency": 0.4923307070908547
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 117,
+            "retry_fraction": 0.02234103494367004,
+            "median_ns": 104565100,
+            "median_per_s": 9792.942387087087,
+            "rates_per_s": {
+              "p50": 9792.942387087087,
+              "p99": 10354.458180729787,
+              "p999": 10354.458180729787
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 742600,
+              "p99": 22977800,
+              "p999": 44930900
+            },
+            "zero_samples": 0,
+            "speedup": 4.5115922999165115,
+            "efficiency": 2.2557961499582557
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2089007200,
+            "policy_wait_ns": 486337200,
+            "ipi": 3374,
+            "local": 21771,
+            "services": 12573,
+            "deferred": 3639,
+            "cpu_ns_per_completion": 92729.36789772728,
+            "policy_wait_ns_per_completion": 21588.121448863636,
+            "ipi_per_completion": 0.14976917613636365
+          },
+          "counts": {
+            "issued": 63753,
+            "posted": 63753,
+            "received": 63753,
+            "discarded": 0,
+            "turns": 29257,
+            "drained": 63753,
+            "remote": 34494,
+            "dwell_ns": 3313916100,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 10762,
+            "direct": 2181,
+            "notified": 485,
+            "changed": 20,
+            "parks": 17070,
+            "sent": 16809,
+            "merged": 222
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 22877500,
+            "local_ns": 936200
+          },
+          "by_cpu": [
+            {
+              "entries": 84755,
+              "calls": 53073,
+              "dispatch": 31682,
+              "services": 31542
+            },
+            {
+              "entries": 87859,
+              "calls": 55788,
+              "dispatch": 32071,
+              "services": 31636
+            }
+          ]
+        }
+      },
+      "on2-4": {
+        "logs": [
+          "cf4c24e59a06ea50c6382e54791b4480e76d5333c04aa383363942a03243ef2b",
+          "0d2e6005264c00c573e911b8cbf0b4b72a62f10dec5bb4025669890a6f3dca62",
+          "506e5f6599e66a43c35c8585f4ae02db1a4e0a7ec0c76d94228f8c55f32b02f3",
+          "6709601cfe60883a509a24b65d6aea25d4d7f0769e3e0f7b4810fd6af4c0a0bd",
+          "4aeb705fd4df041d8c6466031f6885d3b7484b5c10698ecb12d5448fc1bb0dea"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 11311100,
+            "median_per_s": 90530.54079620904,
+            "rates_per_s": {
+              "p50": 90530.54079620904,
+              "p99": 110845.30368798779,
+              "p999": 110845.30368798779
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 628100,
+              "p99": 1445600,
+              "p999": 4172500
+            },
+            "zero_samples": 0,
+            "speedup": 0.8436579996640469,
+            "efficiency": 0.21091449991601172
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 20607300,
+            "median_per_s": 397529.03097446053,
+            "rates_per_s": {
+              "p50": 397529.03097446053,
+              "p99": 538249.768392281,
+              "p999": 538249.768392281
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 649000,
+              "p99": 1523500,
+              "p999": 2623100
+            },
+            "zero_samples": 0,
+            "speedup": 1.4896808412552833,
+            "efficiency": 0.37242021031382083
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 10893000,
+            "median_per_s": 94005.32452033416,
+            "rates_per_s": {
+              "p50": 94005.32452033416,
+              "p99": 112892.20117743038,
+              "p999": 112892.20117743038
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 627800,
+              "p99": 1425200,
+              "p999": 3603200
+            },
+            "zero_samples": 0,
+            "speedup": 0.9063802441935188,
+            "efficiency": 0.2265950610483797
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 724,
+            "retry_fraction": 0.12388774811772758,
+            "median_ns": 125357400,
+            "median_per_s": 8168.644212467712,
+            "rates_per_s": {
+              "p50": 8168.644212467712,
+              "p99": 9858.220687437604,
+              "p999": 9858.220687437604
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1352400,
+              "p99": 2632100,
+              "p999": 3599800
+            },
+            "zero_samples": 0,
+            "speedup": 3.7632808274581317,
+            "efficiency": 0.9408202068645329
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2660688100,
+            "policy_wait_ns": 2788336700,
+            "ipi": 10138,
+            "local": 21758,
+            "services": 12604,
+            "deferred": 5289,
+            "cpu_ns_per_completion": 118105.82830255682,
+            "policy_wait_ns_per_completion": 123772.04811789772,
+            "ipi_per_completion": 0.4500177556818182
+          },
+          "counts": {
+            "issued": 63649,
+            "posted": 63649,
+            "received": 63649,
+            "discarded": 0,
+            "turns": 21232,
+            "drained": 63649,
+            "remote": 42244,
+            "dwell_ns": 20494611900,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 10765,
+            "direct": 1163,
+            "notified": 719,
+            "changed": 24,
+            "parks": 51418,
+            "sent": 50899,
+            "merged": 1551
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 26325000,
+            "local_ns": 729200
+          },
+          "by_cpu": [
+            {
+              "entries": 44800,
+              "calls": 29058,
+              "dispatch": 15742,
+              "services": 16517
+            },
+            {
+              "entries": 44209,
+              "calls": 27943,
+              "dispatch": 16266,
+              "services": 14953
+            },
+            {
+              "entries": 40926,
+              "calls": 25025,
+              "dispatch": 15901,
+              "services": 15816
+            },
+            {
+              "entries": 42511,
+              "calls": 26771,
+              "dispatch": 15740,
+              "services": 15746
+            }
+          ]
+        }
+      },
+      "on2-8": {
+        "logs": [
+          "5125fbc61749b39a43e657e53d09a902ca06b165e0c5db54f2eaa686f4a73d76",
+          "821ad80dade133b861f16691cef60f6b3050b44f95108581128ec2727e51c6af",
+          "8dcdeee25ad0202183a04beecb7281d5ced1e12c892d08690b2a2a00e7b8e10f",
+          "8a7a461024ba6d28ed4da419014b9deb7a142465fb3afc34f05d19426fb611b8",
+          "785e0112397f08e62c29f53f5b27f945d27ce72f7c7d6052b1a4e06156fb8564"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 11969400,
+            "median_per_s": 85551.48963189467,
+            "rates_per_s": {
+              "p50": 85551.48963189467,
+              "p99": 98147.27842580967,
+              "p999": 98147.27842580967
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 588200,
+              "p99": 1308600,
+              "p999": 2025300
+            },
+            "zero_samples": 0,
+            "speedup": 0.7972580079201965,
+            "efficiency": 0.09965725099002457
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 18698300,
+            "median_per_s": 438114.69491878944,
+            "rates_per_s": {
+              "p50": 438114.69491878944,
+              "p99": 489314.1717139137,
+              "p999": 489314.1717139137
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 644000,
+              "p99": 1463100,
+              "p999": 2462200
+            },
+            "zero_samples": 0,
+            "speedup": 1.6417695726349455,
+            "efficiency": 0.2052211965793682
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 11077800,
+            "median_per_s": 92437.12650526277,
+            "rates_per_s": {
+              "p50": 92437.12650526277,
+              "p99": 108947.76040004256,
+              "p999": 108947.76040004256
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 663100,
+              "p99": 1370600,
+              "p999": 2039600
+            },
+            "zero_samples": 0,
+            "speedup": 0.8912599974724223,
+            "efficiency": 0.1114074996840528
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 623,
+            "retry_fraction": 0.10847988855998607,
+            "median_ns": 118851500,
+            "median_per_s": 8615.793658472969,
+            "rates_per_s": {
+              "p50": 8615.793658472969,
+              "p99": 9148.68125869415,
+              "p999": 9148.68125869415
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1345200,
+              "p99": 2324700,
+              "p999": 4766900
+            },
+            "zero_samples": 0,
+            "speedup": 3.969281834894806,
+            "efficiency": 0.4961602293618507
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2519708100,
+            "policy_wait_ns": 6820556200,
+            "ipi": 12034,
+            "local": 21755,
+            "services": 12581,
+            "deferred": 4,
+            "cpu_ns_per_completion": 111847.83824573863,
+            "policy_wait_ns_per_completion": 302759.0642755682,
+            "ipi_per_completion": 0.5341796875
+          },
+          "counts": {
+            "issued": 63512,
+            "posted": 63512,
+            "received": 63512,
+            "discarded": 0,
+            "turns": 20748,
+            "drained": 63512,
+            "remote": 46334,
+            "dwell_ns": 21567893900,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 10776,
+            "direct": 1165,
+            "notified": 745,
+            "changed": 17,
+            "parks": 59785,
+            "sent": 59167,
+            "merged": 735
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 8080000,
+            "local_ns": 928200
+          },
+          "by_cpu": [
+            {
+              "entries": 20403,
+              "calls": 12470,
+              "dispatch": 7933,
+              "services": 8131
+            },
+            {
+              "entries": 19673,
+              "calls": 11813,
+              "dispatch": 7860,
+              "services": 7521
+            },
+            {
+              "entries": 21521,
+              "calls": 13822,
+              "dispatch": 7699,
+              "services": 7659
+            },
+            {
+              "entries": 22324,
+              "calls": 14249,
+              "dispatch": 8075,
+              "services": 8241
+            },
+            {
+              "entries": 20568,
+              "calls": 12887,
+              "dispatch": 7681,
+              "services": 6850
+            },
+            {
+              "entries": 21982,
+              "calls": 14158,
+              "dispatch": 7824,
+              "services": 6792
+            },
+            {
+              "entries": 23126,
+              "calls": 14926,
+              "dispatch": 8200,
+              "services": 9165
+            },
+            {
+              "entries": 22689,
+              "calls": 14449,
+              "dispatch": 8240,
+              "services": 8560
+            }
+          ]
+        }
+      }
+    }
+  },
+  "x86_64": {
+    "inputs": {
+      "arch": "x86_64",
+      "rounds": 5,
+      "cpus": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "modes": [
+        "on2",
+        "off2"
+      ],
+      "smoke": false,
+      "legacy": false,
+      "checked": false,
+      "source": "96e72b75a859906671854a581c8bc10ca1511fbde1641101aacc11feb9bc7347",
+      "app": "c9918a3d87749005c5006b72192a87fbae75c6aa9b5d371341ea3e09da60c6a9",
+      "image": "34ae6d92013325e552f8b09ef01c7d2133d080d1cedc49a5a587fa68a37ad98f",
+      "root": "b7266b065f968f93a540ba9f6152c1b92a6721ee4dc5fb209eef3637d960329b",
+      "firmware": [
+        "cbabb20bb33d960f9106e0d76cd0668000ffc5bbcc2de3717eb4db7806532801",
+        "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
+      ],
+      "compiler": "gcc (GCC) 16.2.1 20260810",
+      "flags": "-O2 -static",
+      "launcher": "4df4308854eb2f60bb808adb162068b85942b491b33618c2fa13db63ecbc6952",
+      "qemu": "QEMU emulator version 11.2.0",
+      "machine": [
+        "q35",
+        "max"
+      ],
+      "accelerator": "tcg",
+      "ram_mib": 2048,
+      "allowed_host_cpus": [
+        0,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        11,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        54,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "report_sha256": "e2192ef85e433c2050c60013d3a59d885bc1bdef2ff1f32424d94dec329873e5",
+    "boots": 40,
+    "completions_per_boot": 22528,
+    "unmeasured": [
+      "physical CPU cycles and instructions",
+      "maximum IRQ-off interval",
+      "physical cache and NUMA topology",
+      "physical CPU frequency policy",
+      "interrupt coalescing",
+      "checked build",
+      "in-guest fault injection"
+    ],
+    "groups": {
+      "off2-1": {
+        "logs": [
+          "8d17babf9c07eb95c4efa903fb73bba4d98659c4d8654dac2449f9c66509c54c",
+          "1cb9449f33a6dc7c73c5ff5a85463d72adc9f04e9c8d260258fb6daebd3ecfb1",
+          "d030da7637aac952efa75f40f24231d3583f3f61b60d3043c6a198735c053a08",
+          "4c11df48f197aba7a536ecb1812b8f4ac47d25cb10b9b7174735667bdfea8ef4",
+          "8f216fc8fd132a4db5c0b10ce556d0d77820e2a0c910aa0b6a6788de4174c87b"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 107446109,
+            "median_per_s": 9530.35907517135,
+            "rates_per_s": {
+              "p50": 9530.35907517135,
+              "p99": 9626.489210360149,
+              "p999": 9626.489210360149
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 414727,
+              "p99": 793435,
+              "p999": 164607941
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 800735013,
+            "median_per_s": 10230.600469571324,
+            "rates_per_s": {
+              "p50": 10230.600469571324,
+              "p99": 10434.187068785359,
+              "p999": 10434.187068785359
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1776111,
+              "p99": 191680405,
+              "p999": 224577595
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 109208336,
+            "median_per_s": 9376.573597824987,
+            "rates_per_s": {
+              "p50": 9376.573597824987,
+              "p99": 9784.662884919942,
+              "p999": 9784.662884919942
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 422717,
+              "p99": 866513,
+              "p999": 168221161
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 330477268,
+            "median_per_s": 3098.5489749328235,
+            "rates_per_s": {
+              "p50": 3098.5489749328235,
+              "p99": 3659.5827532441986,
+              "p999": 3659.5827532441986
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 2151778,
+              "p99": 18890041,
+              "p999": 68676462
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 3533820505,
+            "policy_wait_ns": 0,
+            "ipi": 0,
+            "local": 0,
+            "services": 35536,
+            "deferred": 0,
+            "cpu_ns_per_completion": 156863.48122336649,
+            "policy_wait_ns_per_completion": 0.0,
+            "ipi_per_completion": 0.0
+          },
+          "counts": {
+            "issued": 178643,
+            "posted": 178643,
+            "received": 178643,
+            "discarded": 0,
+            "turns": 178643,
+            "drained": 178643,
+            "remote": 0,
+            "dwell_ns": 2106183130,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 0,
+            "direct": 8605,
+            "notified": 149,
+            "changed": 0,
+            "parks": 0,
+            "sent": 0,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 1,
+            "work_high": 2,
+            "high": 1,
+            "turn_ns": 6974783,
+            "local_ns": 785062
+          },
+          "by_cpu": [
+            {
+              "entries": 178643,
+              "calls": 0,
+              "dispatch": 178643,
+              "services": 178169
+            }
+          ]
+        }
+      },
+      "off2-2": {
+        "logs": [
+          "b285c97abbacac3ab65076e8fdad4660d0225680c9b4d0df0352c3b1d03fd701",
+          "e9713a6937c0b282a0e511db3f750674544639ac49d18e18a16c4e5c13548147",
+          "7b4d8d677968e5edfc5c0636d9e7c5f564c1fd6274adb1b65b2102c343bab1c6",
+          "90d7eea6e154660d9d5223d3e5346b5c81e5b6c552da081dabb5eed019b96337",
+          "145c962f27e4116a7be6cb3b6c071b664dc6c4e1330fcbe310653a11046fd248"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 79702138,
+            "median_per_s": 12847.836026682246,
+            "rates_per_s": {
+              "p50": 12847.836026682246,
+              "p99": 15144.971019935263,
+              "p999": 15144.971019935263
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 483828,
+              "p99": 1780782,
+              "p999": 61023118
+            },
+            "zero_samples": 0,
+            "speedup": 1.348095693493191,
+            "efficiency": 0.6740478467465955
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 520265602,
+            "median_per_s": 15745.803621281884,
+            "rates_per_s": {
+              "p50": 15745.803621281884,
+              "p99": 16083.101637459215,
+              "p999": 16083.101637459215
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 2141496,
+              "p99": 75393564,
+              "p999": 133954401
+            },
+            "zero_samples": 0,
+            "speedup": 1.5390888998269772,
+            "efficiency": 0.7695444499134886
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 78535779,
+            "median_per_s": 13038.643189621893,
+            "rates_per_s": {
+              "p50": 13038.643189621893,
+              "p99": 13945.399647576327,
+              "p999": 13945.399647576327
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 506582,
+              "p99": 1692393,
+              "p999": 60976818
+            },
+            "zero_samples": 0,
+            "speedup": 1.3905552015979876,
+            "efficiency": 0.6952776007989938
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 51,
+            "retry_fraction": 0.009862695803519629,
+            "median_ns": 85279496,
+            "median_per_s": 12007.575654527789,
+            "rates_per_s": {
+              "p50": 12007.575654527789,
+              "p99": 13259.289867654677,
+              "p999": 13259.289867654677
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 480162,
+              "p99": 15601392,
+              "p999": 51086046
+            },
+            "zero_samples": 0,
+            "speedup": 3.8752253882926326,
+            "efficiency": 1.9376126941463163
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 3458923168,
+            "policy_wait_ns": 1034287056,
+            "ipi": 12103,
+            "local": 0,
+            "services": 34232,
+            "deferred": 9243,
+            "cpu_ns_per_completion": 153538.84801136365,
+            "policy_wait_ns_per_completion": 45911.1796875,
+            "ipi_per_completion": 0.5372425426136364
+          },
+          "counts": {
+            "issued": 171839,
+            "posted": 171839,
+            "received": 171839,
+            "discarded": 0,
+            "turns": 67924,
+            "drained": 171839,
+            "remote": 103294,
+            "dwell_ns": 8842864415,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 0,
+            "direct": 1392,
+            "notified": 354,
+            "changed": 38,
+            "parks": 59474,
+            "sent": 59309,
+            "merged": 1434
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 79228954,
+            "local_ns": 6276624
+          },
+          "by_cpu": [
+            {
+              "entries": 85449,
+              "calls": 0,
+              "dispatch": 85449,
+              "services": 86939
+            },
+            {
+              "entries": 86389,
+              "calls": 0,
+              "dispatch": 86390,
+              "services": 84303
+            }
+          ]
+        }
+      },
+      "off2-4": {
+        "logs": [
+          "197fffcb6ecf7bf41f597ee10499aad81e1679eb2234d88d6d953f2502d93d9b",
+          "d7ed01e111d34e5b1068b7bf864e062704e1b120eb4c87a1fd40be68aa7e0005",
+          "186a9f01eb07094842a3ea0476e02ead3da9023effd0662c0209ec47267daddf",
+          "0b0c3e5f60bc3e660eebaf5e7f9f727eef6a37cf9b049d44123787a4825e45e8",
+          "316757d32a7e297a7958886fcb97a88fad4be37365c605fc28d516957fa1d986"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 71645879,
+            "median_per_s": 14292.517787380346,
+            "rates_per_s": {
+              "p50": 14292.517787380346,
+              "p99": 16269.89079550789,
+              "p999": 16269.89079550789
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 955343,
+              "p99": 2219073,
+              "p999": 4512999
+            },
+            "zero_samples": 0,
+            "speedup": 1.4996830313157299,
+            "efficiency": 0.37492075782893247
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 493871421,
+            "median_per_s": 16587.313320160716,
+            "rates_per_s": {
+              "p50": 16587.313320160716,
+              "p99": 17963.26285136217,
+              "p999": 17963.26285136217
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 4518982,
+              "p99": 20270070,
+              "p999": 27911808
+            },
+            "zero_samples": 0,
+            "speedup": 1.6213430843571732,
+            "efficiency": 0.4053357710892933
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 77638604,
+            "median_per_s": 13189.314944405749,
+            "rates_per_s": {
+              "p50": 13189.314944405749,
+              "p99": 15736.957735019016,
+              "p999": 15736.957735019016
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 956255,
+              "p99": 3356238,
+              "p999": 6211960
+            },
+            "zero_samples": 0,
+            "speedup": 1.4066241582602388,
+            "efficiency": 0.3516560395650597
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 780,
+            "retry_fraction": 0.13220338983050847,
+            "median_ns": 84515002,
+            "median_per_s": 12116.192105160218,
+            "rates_per_s": {
+              "p50": 12116.192105160218,
+              "p99": 13178.691173472489,
+              "p999": 13178.691173472489
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1064178,
+              "p99": 2433785,
+              "p999": 6268096
+            },
+            "zero_samples": 0,
+            "speedup": 3.9102793608169115,
+            "efficiency": 0.9775698402042279
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 3681650116,
+            "policy_wait_ns": 4738603982,
+            "ipi": 30773,
+            "local": 0,
+            "services": 34351,
+            "deferred": 16036,
+            "cpu_ns_per_completion": 163425.52006392044,
+            "policy_wait_ns_per_completion": 210342.8614169034,
+            "ipi_per_completion": 1.3659889914772727
+          },
+          "counts": {
+            "issued": 172497,
+            "posted": 172497,
+            "received": 172497,
+            "discarded": 0,
+            "turns": 53001,
+            "drained": 172497,
+            "remote": 118759,
+            "dwell_ns": 47833592265,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 0,
+            "direct": 1095,
+            "notified": 661,
+            "changed": 29,
+            "parks": 147886,
+            "sent": 147591,
+            "merged": 3290
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 51171927,
+            "local_ns": 12544059
+          },
+          "by_cpu": [
+            {
+              "entries": 43696,
+              "calls": 0,
+              "dispatch": 43696,
+              "services": 45606
+            },
+            {
+              "entries": 43029,
+              "calls": 0,
+              "dispatch": 43029,
+              "services": 43100
+            },
+            {
+              "entries": 43470,
+              "calls": 0,
+              "dispatch": 43470,
+              "services": 41604
+            },
+            {
+              "entries": 42302,
+              "calls": 0,
+              "dispatch": 42302,
+              "services": 41587
+            }
+          ]
+        }
+      },
+      "off2-8": {
+        "logs": [
+          "266f745183c9ad56ff92b4f701c5eed61e972450ba117e68f6affaa2b2e0cebe",
+          "e1452daf43e5da48187797d991d9dee5f4179c9c3b9f243ccf00c7542ab6f25b",
+          "1348f01546d3453dbda6ee7520153b49bc03cfa0d130f15ac4e60d87d7d4d15c",
+          "eb1ff75fd80bae19b3988e9483c98a478a24dc01842d0b7abe1f7ec7b51b5825",
+          "78e78c49758cf597d38adc183ff47cbf06cf616418693b0ac0d81b621a3996f0"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 74386460,
+            "median_per_s": 13765.946114386947,
+            "rates_per_s": {
+              "p50": 13765.946114386947,
+              "p99": 15631.325181770255,
+              "p999": 15631.325181770255
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 712188,
+              "p99": 1697098,
+              "p999": 2964746
+            },
+            "zero_samples": 0,
+            "speedup": 1.444431002631393,
+            "efficiency": 0.1805538753289241
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 492482582,
+            "median_per_s": 16634.090827602104,
+            "rates_per_s": {
+              "p50": 16634.090827602104,
+              "p99": 17043.37437458467,
+              "p999": 17043.37437458467
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 4285985,
+              "p99": 6888360,
+              "p999": 7498556
+            },
+            "zero_samples": 0,
+            "speedup": 1.6259153973490172,
+            "efficiency": 0.20323942466862716
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 75294109,
+            "median_per_s": 13600.001561875179,
+            "rates_per_s": {
+              "p50": 13600.001561875179,
+              "p99": 13969.377650856524,
+              "p999": 13969.377650856524
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 680823,
+              "p99": 1823574,
+              "p999": 2299056
+            },
+            "zero_samples": 0,
+            "speedup": 1.45042337907206,
+            "efficiency": 0.1813029223840075
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 580,
+            "retry_fraction": 0.10175438596491228,
+            "median_ns": 76084052,
+            "median_per_s": 13458.799486651946,
+            "rates_per_s": {
+              "p50": 13458.799486651946,
+              "p99": 13538.6148730384,
+              "p999": 13538.6148730384
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 952977,
+              "p99": 1815263,
+              "p999": 2858299
+            },
+            "zero_samples": 0,
+            "speedup": 4.343581332918494,
+            "efficiency": 0.5429476666148118
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 3567318982,
+            "policy_wait_ns": 11919206853,
+            "ipi": 33902,
+            "local": 0,
+            "services": 34341,
+            "deferred": 4,
+            "cpu_ns_per_completion": 158350.45197088068,
+            "policy_wait_ns_per_completion": 529084.1110174005,
+            "ipi_per_completion": 1.5048828125
+          },
+          "counts": {
+            "issued": 172350,
+            "posted": 172350,
+            "received": 172350,
+            "discarded": 0,
+            "turns": 50481,
+            "drained": 172350,
+            "remote": 133445,
+            "dwell_ns": 45545011604,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 0,
+            "direct": 1103,
+            "notified": 683,
+            "changed": 5,
+            "parks": 169554,
+            "sent": 169255,
+            "merged": 861
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 40457960,
+            "local_ns": 4187601
+          },
+          "by_cpu": [
+            {
+              "entries": 22495,
+              "calls": 0,
+              "dispatch": 22495,
+              "services": 20316
+            },
+            {
+              "entries": 20644,
+              "calls": 0,
+              "dispatch": 20644,
+              "services": 20832
+            },
+            {
+              "entries": 21579,
+              "calls": 0,
+              "dispatch": 21579,
+              "services": 23336
+            },
+            {
+              "entries": 21290,
+              "calls": 0,
+              "dispatch": 21290,
+              "services": 19754
+            },
+            {
+              "entries": 21226,
+              "calls": 0,
+              "dispatch": 21226,
+              "services": 21008
+            },
+            {
+              "entries": 21049,
+              "calls": 0,
+              "dispatch": 21049,
+              "services": 22991
+            },
+            {
+              "entries": 21384,
+              "calls": 0,
+              "dispatch": 21384,
+              "services": 22231
+            },
+            {
+              "entries": 22683,
+              "calls": 0,
+              "dispatch": 22683,
+              "services": 21258
+            }
+          ]
+        }
+      },
+      "on2-1": {
+        "logs": [
+          "405b417917da8739f1e9dcd2227caee787d8b0c47a4dd18a1cb87d850d57120e",
+          "a739ee0d0d08818f154027e55a70e5c17d1f8298e4025c5bb997ef7f221fa7b2",
+          "6fd671d2cf2d9c5ec4bc09b2546a2b31b152380778d3a57e1704e5eebd54886e",
+          "ab09e9824d67c601ee991c7a5affb62ff2a694d923245655b9c5ce6229578924",
+          "d800aeb454fd346f94e96dbccb52ce667eac517f8285a20efa21ed74ae9a0b53"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 26003264,
+            "median_per_s": 39379.67172121161,
+            "rates_per_s": {
+              "p50": 39379.67172121161,
+              "p99": 41269.112253839216,
+              "p999": 41269.112253839216
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 250291,
+              "p99": 474634,
+              "p999": 114755690
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 161481960,
+            "median_per_s": 50730.12490063906,
+            "rates_per_s": {
+              "p50": 50730.12490063906,
+              "p99": 51803.6986108116,
+              "p999": 51803.6986108116
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 482257,
+              "p99": 94552324,
+              "p999": 104394093
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 27575644,
+            "median_per_s": 37134.21887807951,
+            "rates_per_s": {
+              "p50": 37134.21887807951,
+              "p99": 37538.771887550996,
+              "p999": 37538.771887550996
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 254983,
+              "p99": 465878,
+              "p999": 122728550
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 336508271,
+            "median_per_s": 3043.0158431380723,
+            "rates_per_s": {
+              "p50": 3043.0158431380723,
+              "p99": 3143.9939528223813,
+              "p999": 3143.9939528223813
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 474231,
+              "p99": 32796776,
+              "p999": 86096495
+            },
+            "zero_samples": 0,
+            "speedup": 1.0,
+            "efficiency": 1.0
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2090081197,
+            "policy_wait_ns": 0,
+            "ipi": 0,
+            "local": 21823,
+            "services": 13875,
+            "deferred": 0,
+            "cpu_ns_per_completion": 92777.04177024147,
+            "policy_wait_ns_per_completion": 0.0,
+            "ipi_per_completion": 0.0
+          },
+          "counts": {
+            "issued": 68995,
+            "posted": 68995,
+            "received": 68995,
+            "discarded": 0,
+            "turns": 68995,
+            "drained": 68995,
+            "remote": 0,
+            "dwell_ns": 847936685,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 10838,
+            "direct": 8083,
+            "notified": 133,
+            "changed": 0,
+            "parks": 0,
+            "sent": 0,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 1,
+            "work_high": 2,
+            "high": 1,
+            "turn_ns": 6937323,
+            "local_ns": 490530
+          },
+          "by_cpu": [
+            {
+              "entries": 178105,
+              "calls": 109110,
+              "dispatch": 68995,
+              "services": 68520
+            }
+          ]
+        }
+      },
+      "on2-2": {
+        "logs": [
+          "25ea6da41de03bcd413e0fad6ed8ce8dca37205b603e494f04ef5c9819a3e000",
+          "f61e0356ed778eebe351defc7960067201e42745ea8bc020a9433db09e95ab5a",
+          "f69f3922dcf76e4c8d4329b259b76c43d3349cfc661ec4f0adae2b31f11584e3",
+          "ac8069b74215bf1a798569893724d2e0324ec66e251db207f8d71f866dfc22f6",
+          "c570be3efba9383b7c1ce0ff2eadf606d46f693aa88502779ddb52e62a7d74cc"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 14724875,
+            "median_per_s": 69542.1862664369,
+            "rates_per_s": {
+              "p50": 69542.1862664369,
+              "p99": 72809.45225961007,
+              "p999": 72809.45225961007
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 297348,
+              "p99": 904921,
+              "p999": 35680070
+            },
+            "zero_samples": 0,
+            "speedup": 1.7659412388899736,
+            "efficiency": 0.8829706194449868
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 88996275,
+            "median_per_s": 92048.79642434472,
+            "rates_per_s": {
+              "p50": 92048.79642434472,
+              "p99": 96167.24686320097,
+              "p999": 96167.24686320097
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 439557,
+              "p99": 15279926,
+              "p999": 56323869
+            },
+            "zero_samples": 0,
+            "speedup": 1.8144799880669162,
+            "efficiency": 0.9072399940334581
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 16482518,
+            "median_per_s": 62126.429954452346,
+            "rates_per_s": {
+              "p50": 62126.429954452346,
+              "p99": 65489.107703233036,
+              "p999": 65489.107703233036
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 311740,
+              "p99": 1103605,
+              "p999": 46288533
+            },
+            "zero_samples": 0,
+            "speedup": 1.673023745522377,
+            "efficiency": 0.8365118727611885
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 352,
+            "retry_fraction": 0.06432748538011696,
+            "median_ns": 92687825,
+            "median_per_s": 11047.83718897277,
+            "rates_per_s": {
+              "p50": 11047.83718897277,
+              "p99": 12775.068655077825,
+              "p999": 12775.068655077825
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 594045,
+              "p99": 15349336,
+              "p999": 48931229
+            },
+            "zero_samples": 0,
+            "speedup": 3.630555264405007,
+            "efficiency": 1.8152776322025035
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 1984391224,
+            "policy_wait_ns": 472014547,
+            "ipi": 3850,
+            "local": 21743,
+            "services": 12687,
+            "deferred": 3142,
+            "cpu_ns_per_completion": 88085.54794034091,
+            "policy_wait_ns_per_completion": 20952.35027521307,
+            "ipi_per_completion": 0.1708984375
+          },
+          "counts": {
+            "issued": 64244,
+            "posted": 64244,
+            "received": 64244,
+            "discarded": 0,
+            "turns": 30320,
+            "drained": 64244,
+            "remote": 33734,
+            "dwell_ns": 3256108879,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 10722,
+            "direct": 2125,
+            "notified": 380,
+            "changed": 38,
+            "parks": 19254,
+            "sent": 19068,
+            "merged": 565
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 16432027,
+            "local_ns": 11508007
+          },
+          "by_cpu": [
+            {
+              "entries": 85549,
+              "calls": 53801,
+              "dispatch": 31748,
+              "services": 31380
+            },
+            {
+              "entries": 87405,
+              "calls": 54909,
+              "dispatch": 32496,
+              "services": 32193
+            }
+          ]
+        }
+      },
+      "on2-4": {
+        "logs": [
+          "48c461a8d3fa5d4e744d2b8172b00375495a97e046ba38edb62cb9d25a351b54",
+          "ead193c30b0e31586b54a5d35d6b2c06afb6ff15a23c73b0e883a935aafde591",
+          "95479839540f126ab4d0e408861f12ca36b3038e1613ceaec6bfdf5a77f46441",
+          "80ba1fc8d6e2faf6cd157a62a4db1851c8b9dd4dc8b5805d8996f06bc69ff6f1",
+          "c5f6d4ccc9a7d6ca13a50e8673714ffd678028b4a2cf50fcbaffa92871b49ee1"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 16134578,
+            "median_per_s": 63466.17804320634,
+            "rates_per_s": {
+              "p50": 63466.17804320634,
+              "p99": 84583.15825418048,
+              "p999": 84583.15825418048
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 476199,
+              "p99": 989834,
+              "p999": 1470014
+            },
+            "zero_samples": 0,
+            "speedup": 1.6116482253207987,
+            "efficiency": 0.40291205633019966
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 56438244,
+            "median_per_s": 145149.80303072504,
+            "rates_per_s": {
+              "p50": 145149.80303072504,
+              "p99": 153161.49481131783,
+              "p999": 153161.49481131783
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 484911,
+              "p99": 1269918,
+              "p999": 1976572
+            },
+            "zero_samples": 0,
+            "speedup": 2.861215171754812,
+            "efficiency": 0.715303792938703
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 13186214,
+            "median_per_s": 77656.8619317114,
+            "rates_per_s": {
+              "p50": 77656.8619317114,
+              "p99": 102738.62651298681,
+              "p999": 102738.62651298681
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 349756,
+              "p99": 925158,
+              "p999": 1349239
+            },
+            "zero_samples": 0,
+            "speedup": 2.0912480261582287,
+            "efficiency": 0.5228120065395572
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 832,
+            "retry_fraction": 0.13978494623655913,
+            "median_ns": 86674409,
+            "median_per_s": 11814.329186830682,
+            "rates_per_s": {
+              "p50": 11814.329186830682,
+              "p99": 13272.795387713972,
+              "p999": 13272.795387713972
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 996513,
+              "p99": 1721966,
+              "p999": 2796824
+            },
+            "zero_samples": 0,
+            "speedup": 3.8824409059426066,
+            "efficiency": 0.9706102264856517
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 1930988154,
+            "policy_wait_ns": 1781666704,
+            "ipi": 10109,
+            "local": 21708,
+            "services": 12672,
+            "deferred": 4613,
+            "cpu_ns_per_completion": 85715.02814275568,
+            "policy_wait_ns_per_completion": 79086.76775568182,
+            "ipi_per_completion": 0.44873046875
+          },
+          "counts": {
+            "issued": 64078,
+            "posted": 64078,
+            "received": 64078,
+            "discarded": 0,
+            "turns": 21878,
+            "drained": 64078,
+            "remote": 41777,
+            "dwell_ns": 13488635855,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 10714,
+            "direct": 1169,
+            "notified": 735,
+            "changed": 51,
+            "parks": 50492,
+            "sent": 50035,
+            "merged": 641
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 11875861,
+            "local_ns": 59076334
+          },
+          "by_cpu": [
+            {
+              "entries": 41787,
+              "calls": 25937,
+              "dispatch": 15850,
+              "services": 17294
+            },
+            {
+              "entries": 40913,
+              "calls": 24480,
+              "dispatch": 16433,
+              "services": 16422
+            },
+            {
+              "entries": 44501,
+              "calls": 28606,
+              "dispatch": 15895,
+              "services": 15556
+            },
+            {
+              "entries": 45431,
+              "calls": 29531,
+              "dispatch": 15900,
+              "services": 14143
+            }
+          ]
+        }
+      },
+      "on2-8": {
+        "logs": [
+          "25083868908cac3eebfca339edbb0af972a404fb39f5ba072867d9e9be183d2c",
+          "210b2a495ece282e62861c92f5d9178f517122c0a170818b53b1db23eef26608",
+          "6917a43fbe43a9580cd416bcd3a99b8ccf285ebf2d87fcec16ca68c9a1d02a77",
+          "72f512afaf8b205f3e4b25190e7371a2c708345bf42da651425226dcb8e4a050",
+          "7d0a5587e9e5aa5193e15d24b014a280340ed9f2a16d290cfdddd8ceb35b2309"
+        ],
+        "work": {
+          "gettid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 16655856,
+            "median_per_s": 61479.87830826587,
+            "rates_per_s": {
+              "p50": 61479.87830826587,
+              "p99": 76725.63751212326,
+              "p999": 76725.63751212326
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 453142,
+              "p99": 946107,
+              "p999": 1488317
+            },
+            "zero_samples": 0,
+            "speedup": 1.5612085022829207,
+            "efficiency": 0.1951510627853651
+          },
+          "gettid_x8": {
+            "batch": 8,
+            "runs": 5,
+            "successes": 40960,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 38016508,
+            "median_per_s": 215485.33600192843,
+            "rates_per_s": {
+              "p50": 215485.33600192843,
+              "p99": 247072.29732931193,
+              "p999": 247072.29732931193
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 548207,
+              "p99": 1421683,
+              "p999": 2159018
+            },
+            "zero_samples": 0,
+            "speedup": 4.2476799815490685,
+            "efficiency": 0.5309599976936336
+          },
+          "getuid": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 0,
+            "retry_fraction": 0.0,
+            "median_ns": 11624170,
+            "median_per_s": 88092.31110694355,
+            "rates_per_s": {
+              "p50": 88092.31110694355,
+              "p99": 111544.50800157557,
+              "p999": 111544.50800157557
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 387727,
+              "p99": 953541,
+              "p999": 1680180
+            },
+            "zero_samples": 0,
+            "speedup": 2.3722677834202357,
+            "efficiency": 0.29653347292752946
+          },
+          "handoff": {
+            "batch": 1,
+            "runs": 5,
+            "successes": 5120,
+            "failures": 0,
+            "failure_rate": 0,
+            "retries": 942,
+            "retry_fraction": 0.15539425932035633,
+            "median_ns": 89825188,
+            "median_per_s": 11399.920476648487,
+            "rates_per_s": {
+              "p50": 11399.920476648487,
+              "p99": 13037.574097569104,
+              "p999": 13037.574097569104
+            },
+            "latency_samples": 5120,
+            "latency_ns": {
+              "p50": 1063943,
+              "p99": 2034677,
+              "p999": 2981705
+            },
+            "zero_samples": 0,
+            "speedup": 3.7462573526703893,
+            "efficiency": 0.46828216908379866
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2088881737,
+            "policy_wait_ns": 5083404882,
+            "ipi": 11900,
+            "local": 21689,
+            "services": 12676,
+            "deferred": 2,
+            "cpu_ns_per_completion": 92723.79869495738,
+            "policy_wait_ns_per_completion": 225648.29909446024,
+            "ipi_per_completion": 0.5282315340909091
+          },
+          "counts": {
+            "issued": 64113,
+            "posted": 64113,
+            "received": 64113,
+            "discarded": 0,
+            "turns": 21384,
+            "drained": 64113,
+            "remote": 45683,
+            "dwell_ns": 16446686734,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 10712,
+            "direct": 1058,
+            "notified": 638,
+            "changed": 6,
+            "parks": 59651,
+            "sent": 59019,
+            "merged": 139
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2,
+            "turn_ns": 64696399,
+            "local_ns": 2935631
+          },
+          "by_cpu": [
+            {
+              "entries": 21569,
+              "calls": 13771,
+              "dispatch": 7798,
+              "services": 6942
+            },
+            {
+              "entries": 22118,
+              "calls": 13745,
+              "dispatch": 8373,
+              "services": 8532
+            },
+            {
+              "entries": 22410,
+              "calls": 14479,
+              "dispatch": 7931,
+              "services": 7960
+            },
+            {
+              "entries": 23608,
+              "calls": 14997,
+              "dispatch": 8611,
+              "services": 9737
+            },
+            {
+              "entries": 21030,
+              "calls": 13061,
+              "dispatch": 7969,
+              "services": 6920
+            },
+            {
+              "entries": 19903,
+              "calls": 12218,
+              "dispatch": 7685,
+              "services": 7590
+            },
+            {
+              "entries": 21405,
+              "calls": 13227,
+              "dispatch": 8178,
+              "services": 8066
+            },
+            {
+              "entries": 20529,
+              "calls": 12961,
+              "dispatch": 7568,
+              "services": 7742
+            }
+          ]
+        }
+      }
+    }
+  }
+}

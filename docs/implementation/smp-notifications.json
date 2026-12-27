@@ -1,0 +1,3864 @@
+{
+  "aarch64": {
+    "inputs": {
+      "arch": "aarch64",
+      "rounds": 1,
+      "cpus": [
+        4,
+        8
+      ],
+      "modes": [
+        "on2",
+        "tick2",
+        "each2"
+      ],
+      "smoke": true,
+      "legacy": false,
+      "source": "96e72b75a859906671854a581c8bc10ca1511fbde1641101aacc11feb9bc7347",
+      "app": "4524fd95e1899c675743a7c5211af7d0ae4e9289b16ee790c63d7a243bbce534",
+      "image": "ff7e92830923f491a68870e5d800e7ca6872553b407c3d69e8a7aa1961bffabb",
+      "root": "0286292c25518048ae0fcbd512011900ababa6ac4db34105da71341acbab73ee",
+      "firmware": [
+        "f9899456b44a3ccd7987959f201c3934abe3ec910bbf0a3b49b8fbf3e9332767",
+        "b3b855c5a80310168051164986855692d1bdb06e67619856177965cd87c6774f"
+      ],
+      "compiler": "clang version 23.1.7",
+      "flags": "-O2 -static",
+      "launcher": "4df4308854eb2f60bb808adb162068b85942b491b33618c2fa13db63ecbc6952",
+      "qemu": "QEMU emulator version 11.2.0",
+      "machine": [
+        "virt,acpi=off,gic-version=3",
+        "cortex-a72"
+      ],
+      "accelerator": "tcg",
+      "ram_mib": 2048,
+      "allowed_host_cpus": [
+        0,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        11,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        54,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "report_sha256": "2f440aa862d4a8c65f62c8053599016a5d0ea46b318a321eab10fb7af2ec5d77",
+    "boots": 6,
+    "completions_per_boot": 22528,
+    "unmeasured": [
+      "physical CPU cycles and instructions",
+      "maximum IRQ-off interval",
+      "physical cache and NUMA topology",
+      "physical CPU frequency policy",
+      "checked build and fault injection"
+    ],
+    "groups": {
+      "each2-4": {
+        "logs": [
+          "09f757522edcc4f5219145117982807a2c511e64d9712f33f4fec93533121b33"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 56865.536108726905,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 479696,
+              "p99": 1158704,
+              "p999": 1444416
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 129540.33169915169,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 664432,
+              "p99": 1838640,
+              "p999": 3380688
+            }
+          },
+          "getuid": {
+            "median_per_s": 70183.74983002373,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 442064,
+              "p99": 961184,
+              "p999": 1519408
+            }
+          },
+          "handoff": {
+            "median_per_s": 9721.494375963604,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 1265568,
+              "p99": 2233344,
+              "p999": 2924656
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2661922880,
+            "policy_wait_ns": 2133656560,
+            "ipi": 10051,
+            "local": 21687,
+            "services": 12643,
+            "deferred": 5245,
+            "cpu_ns_per_completion": 118160.63920454546,
+            "policy_wait_ns_per_completion": 94711.31747159091,
+            "ipi_per_completion": 0.44615589488636365
+          },
+          "counts": {
+            "issued": 12834,
+            "posted": 12834,
+            "received": 12834,
+            "discarded": 0,
+            "turns": 4315,
+            "drained": 12834,
+            "remote": 8434,
+            "dwell_ns": 3448304112,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2131,
+            "direct": 229,
+            "notified": 141,
+            "changed": 1,
+            "parks": 9954,
+            "sent": 10122,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 8013,
+              "calls": 4979,
+              "dispatch": 3034,
+              "services": 3192
+            },
+            {
+              "entries": 8366,
+              "calls": 5100,
+              "dispatch": 3266,
+              "services": 3237
+            },
+            {
+              "entries": 9371,
+              "calls": 5948,
+              "dispatch": 3423,
+              "services": 3399
+            },
+            {
+              "entries": 8771,
+              "calls": 5660,
+              "dispatch": 3111,
+              "services": 2815
+            }
+          ]
+        }
+      },
+      "each2-8": {
+        "logs": [
+          "c2e71ee62ab7310945f870f8b37fcae3ca3994b21501a5a33e820ac4e1ca4907"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 76726.64932324698,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 466128,
+              "p99": 1056336,
+              "p999": 1420016
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 149733.12702136065,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 594288,
+              "p99": 1363120,
+              "p999": 1730688
+            }
+          },
+          "getuid": {
+            "median_per_s": 79572.10102672876,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 492640,
+              "p99": 835328,
+              "p999": 1703056
+            }
+          },
+          "handoff": {
+            "median_per_s": 10448.559943551654,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 1085952,
+              "p99": 1747952,
+              "p999": 2532528
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2453439168,
+            "policy_wait_ns": 5350904976,
+            "ipi": 11890,
+            "local": 21643,
+            "services": 12714,
+            "deferred": 2,
+            "cpu_ns_per_completion": 108906.21306818182,
+            "policy_wait_ns_per_completion": 237522.41548295456,
+            "ipi_per_completion": 0.5277876420454546
+          },
+          "counts": {
+            "issued": 12857,
+            "posted": 12857,
+            "received": 12857,
+            "discarded": 0,
+            "turns": 4348,
+            "drained": 12857,
+            "remote": 9066,
+            "dwell_ns": 3174281936,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2131,
+            "direct": 228,
+            "notified": 144,
+            "changed": 1,
+            "parks": 11840,
+            "sent": 11734,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 4359,
+              "calls": 2883,
+              "dispatch": 1476,
+              "services": 1510
+            },
+            {
+              "entries": 4695,
+              "calls": 2741,
+              "dispatch": 1954,
+              "services": 1641
+            },
+            {
+              "entries": 4031,
+              "calls": 2628,
+              "dispatch": 1403,
+              "services": 1498
+            },
+            {
+              "entries": 4471,
+              "calls": 2780,
+              "dispatch": 1691,
+              "services": 1762
+            },
+            {
+              "entries": 3941,
+              "calls": 2515,
+              "dispatch": 1426,
+              "services": 1678
+            },
+            {
+              "entries": 4065,
+              "calls": 2554,
+              "dispatch": 1511,
+              "services": 1242
+            },
+            {
+              "entries": 4869,
+              "calls": 3164,
+              "dispatch": 1705,
+              "services": 1723
+            },
+            {
+              "entries": 4069,
+              "calls": 2378,
+              "dispatch": 1691,
+              "services": 1660
+            }
+          ]
+        }
+      },
+      "on2-4": {
+        "logs": [
+          "9538663911cac2682e83f33c201a87b6c4c7c8f9ef64beecd99edcd2d6fca4f4"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 50921.72296832271,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 589904,
+              "p99": 879792,
+              "p999": 1628416
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 84404.71268437979,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 763904,
+              "p99": 1935376,
+              "p999": 3022336
+            }
+          },
+          "getuid": {
+            "median_per_s": 64491.814577971614,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 634304,
+              "p99": 969168,
+              "p999": 1617072
+            }
+          },
+          "handoff": {
+            "median_per_s": 11965.989665872175,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 1202016,
+              "p99": 2231312,
+              "p999": 2864528
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2719633744,
+            "policy_wait_ns": 2002347552,
+            "ipi": 9864,
+            "local": 21669,
+            "services": 12630,
+            "deferred": 5439,
+            "cpu_ns_per_completion": 120722.37855113637,
+            "policy_wait_ns_per_completion": 88882.61505681818,
+            "ipi_per_completion": 0.43785511363636365
+          },
+          "counts": {
+            "issued": 12774,
+            "posted": 12774,
+            "received": 12774,
+            "discarded": 0,
+            "turns": 4327,
+            "drained": 12774,
+            "remote": 8321,
+            "dwell_ns": 3349587920,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2141,
+            "direct": 265,
+            "notified": 176,
+            "changed": 13,
+            "parks": 9815,
+            "sent": 9746,
+            "merged": 157
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 8859,
+              "calls": 5765,
+              "dispatch": 3094,
+              "services": 3312
+            },
+            {
+              "entries": 9695,
+              "calls": 6220,
+              "dispatch": 3475,
+              "services": 3832
+            },
+            {
+              "entries": 8055,
+              "calls": 4854,
+              "dispatch": 3201,
+              "services": 2539
+            },
+            {
+              "entries": 7834,
+              "calls": 4830,
+              "dispatch": 3004,
+              "services": 2947
+            }
+          ]
+        }
+      },
+      "on2-8": {
+        "logs": [
+          "58e93a8582a0fffde10d61a800983f413d72b55d85907189f2e453937ad72592"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 81581.14455796404,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 432016,
+              "p99": 1018896,
+              "p999": 1638656
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 141092.07470384444,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 641120,
+              "p99": 1711888,
+              "p999": 2147712
+            }
+          },
+          "getuid": {
+            "median_per_s": 66934.05426887619,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 436160,
+              "p99": 1069808,
+              "p999": 1637968
+            }
+          },
+          "handoff": {
+            "median_per_s": 11736.813689819488,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 1224112,
+              "p99": 1612304,
+              "p999": 2549680
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2540487024,
+            "policy_wait_ns": 5529554704,
+            "ipi": 12010,
+            "local": 21659,
+            "services": 12707,
+            "deferred": 5,
+            "cpu_ns_per_completion": 112770.19815340909,
+            "policy_wait_ns_per_completion": 245452.53480113635,
+            "ipi_per_completion": 0.5331143465909091
+          },
+          "counts": {
+            "issued": 12858,
+            "posted": 12858,
+            "received": 12858,
+            "discarded": 0,
+            "turns": 4225,
+            "drained": 12858,
+            "remote": 9164,
+            "dwell_ns": 3508935552,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2134,
+            "direct": 235,
+            "notified": 151,
+            "changed": 0,
+            "parks": 11952,
+            "sent": 11847,
+            "merged": 29
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 4344,
+              "calls": 2547,
+              "dispatch": 1797,
+              "services": 1631
+            },
+            {
+              "entries": 3681,
+              "calls": 2286,
+              "dispatch": 1395,
+              "services": 1332
+            },
+            {
+              "entries": 4772,
+              "calls": 3092,
+              "dispatch": 1680,
+              "services": 1375
+            },
+            {
+              "entries": 4802,
+              "calls": 3100,
+              "dispatch": 1702,
+              "services": 2027
+            },
+            {
+              "entries": 4108,
+              "calls": 2595,
+              "dispatch": 1513,
+              "services": 1278
+            },
+            {
+              "entries": 4108,
+              "calls": 2740,
+              "dispatch": 1368,
+              "services": 1403
+            },
+            {
+              "entries": 4365,
+              "calls": 2582,
+              "dispatch": 1783,
+              "services": 1590
+            },
+            {
+              "entries": 4337,
+              "calls": 2717,
+              "dispatch": 1620,
+              "services": 2071
+            }
+          ]
+        }
+      },
+      "tick2-4": {
+        "logs": [
+          "a35c3183a57d92965241a8479b94c29254c461241c17468470d89f4fc73f4e27"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 69312.9784220034,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 547408,
+              "p99": 1103312,
+              "p999": 1574208
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 134430.23504023848,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 624464,
+              "p99": 1539264,
+              "p999": 3000544
+            }
+          },
+          "getuid": {
+            "median_per_s": 57381.81140033138,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 589440,
+              "p99": 900000,
+              "p999": 1573152
+            }
+          },
+          "handoff": {
+            "median_per_s": 11130.065070881994,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 1287152,
+              "p99": 2071744,
+              "p999": 2185536
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2431480064,
+            "policy_wait_ns": 2070392016,
+            "ipi": 10087,
+            "local": 21656,
+            "services": 12699,
+            "deferred": 5358,
+            "cpu_ns_per_completion": 107931.46590909091,
+            "policy_wait_ns_per_completion": 91903.0546875,
+            "ipi_per_completion": 0.44775390625
+          },
+          "counts": {
+            "issued": 12846,
+            "posted": 12846,
+            "received": 12846,
+            "discarded": 0,
+            "turns": 4365,
+            "drained": 12846,
+            "remote": 8382,
+            "dwell_ns": 3297659632,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2135,
+            "direct": 227,
+            "notified": 135,
+            "changed": 5,
+            "parks": 10035,
+            "sent": 9932,
+            "merged": 154
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 8944,
+              "calls": 5470,
+              "dispatch": 3475,
+              "services": 4066
+            },
+            {
+              "entries": 8645,
+              "calls": 5474,
+              "dispatch": 3171,
+              "services": 3454
+            },
+            {
+              "entries": 8840,
+              "calls": 5637,
+              "dispatch": 3203,
+              "services": 2671
+            },
+            {
+              "entries": 8072,
+              "calls": 5075,
+              "dispatch": 2997,
+              "services": 2508
+            }
+          ]
+        }
+      },
+      "tick2-8": {
+        "logs": [
+          "19cbf664ab02e5e68dfbf177d9b26d4c7ab6576797ef11a0803fb35599687851"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 79642.4055988611,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 476352,
+              "p99": 975504,
+              "p999": 1346304
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 147080.9177734362,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 665376,
+              "p99": 1632944,
+              "p999": 1917280
+            }
+          },
+          "getuid": {
+            "median_per_s": 64053.035913736574,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 519248,
+              "p99": 1368528,
+              "p999": 3706400
+            }
+          },
+          "handoff": {
+            "median_per_s": 11113.795015428204,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 1029536,
+              "p99": 1630592,
+              "p999": 2423248
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2572876480,
+            "policy_wait_ns": 5585693952,
+            "ipi": 11855,
+            "local": 21679,
+            "services": 12609,
+            "deferred": 2,
+            "cpu_ns_per_completion": 114207.94034090909,
+            "policy_wait_ns_per_completion": 247944.51136363635,
+            "ipi_per_completion": 0.5262340198863636
+          },
+          "counts": {
+            "issued": 12743,
+            "posted": 12743,
+            "received": 12743,
+            "discarded": 0,
+            "turns": 4228,
+            "drained": 12743,
+            "remote": 9047,
+            "dwell_ns": 3456238464,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2153,
+            "direct": 220,
+            "notified": 136,
+            "changed": 1,
+            "parks": 11816,
+            "sent": 11690,
+            "merged": 16
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 4470,
+              "calls": 2821,
+              "dispatch": 1649,
+              "services": 1515
+            },
+            {
+              "entries": 4162,
+              "calls": 2761,
+              "dispatch": 1401,
+              "services": 1600
+            },
+            {
+              "entries": 4289,
+              "calls": 2573,
+              "dispatch": 1716,
+              "services": 1526
+            },
+            {
+              "entries": 4329,
+              "calls": 2798,
+              "dispatch": 1531,
+              "services": 1652
+            },
+            {
+              "entries": 4168,
+              "calls": 2639,
+              "dispatch": 1529,
+              "services": 1159
+            },
+            {
+              "entries": 4343,
+              "calls": 2658,
+              "dispatch": 1685,
+              "services": 1688
+            },
+            {
+              "entries": 4462,
+              "calls": 2890,
+              "dispatch": 1572,
+              "services": 1334
+            },
+            {
+              "entries": 4199,
+              "calls": 2539,
+              "dispatch": 1660,
+              "services": 2135
+            }
+          ]
+        }
+      }
+    }
+  },
+  "loongarch64": {
+    "inputs": {
+      "arch": "loongarch64",
+      "rounds": 1,
+      "cpus": [
+        4,
+        8
+      ],
+      "modes": [
+        "on2",
+        "tick2",
+        "each2"
+      ],
+      "smoke": true,
+      "legacy": false,
+      "source": "96e72b75a859906671854a581c8bc10ca1511fbde1641101aacc11feb9bc7347",
+      "app": "f44c1909316373d6056408fff186c497488aefa6a7a85ee66c40340eaea955da",
+      "image": "ff7e92830923f491a68870e5d800e7ca6872553b407c3d69e8a7aa1961bffabb",
+      "root": "db0b99a32aecd2a2cecc9af4b7b882e99cff38f3a638eb57bacfc301fdb05e4b",
+      "firmware": [
+        "72ea2fc5ab35ced697fae2cd6013c9a97b97defc756ee4397bb6c266ce7a15a1",
+        "adbfcb31d6470ef090220baeb53559e26323b6cfb5e7614f879e89608a3ed748"
+      ],
+      "compiler": "clang version 23.1.7",
+      "flags": "-O2 -static",
+      "launcher": "4df4308854eb2f60bb808adb162068b85942b491b33618c2fa13db63ecbc6952",
+      "qemu": "QEMU emulator version 11.2.0",
+      "machine": [
+        "virt,acpi=on",
+        "la464"
+      ],
+      "accelerator": "tcg",
+      "ram_mib": 2048,
+      "allowed_host_cpus": [
+        0,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        11,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        54,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "report_sha256": "4cdc67131f054274d52dbc6a22764f27a8f83ed69d576a2a3d62a53eb8faa952",
+    "boots": 6,
+    "completions_per_boot": 22528,
+    "unmeasured": [
+      "physical CPU cycles and instructions",
+      "maximum IRQ-off interval",
+      "physical cache and NUMA topology",
+      "physical CPU frequency policy",
+      "checked build and fault injection"
+    ],
+    "groups": {
+      "each2-4": {
+        "logs": [
+          "af392e63a0ffda0b37a340b45d6003e93d52e80822cafc8faa9dff970762027c"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 104456.54036674039,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 631600,
+              "p99": 1349360,
+              "p999": 2707170
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 639916.0110235532,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 410450,
+              "p99": 2278820,
+              "p999": 2909080
+            }
+          },
+          "getuid": {
+            "median_per_s": 117177.75545093983,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 683610,
+              "p99": 2113530,
+              "p999": 3526130
+            }
+          },
+          "handoff": {
+            "median_per_s": 10102.852763450877,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 1268250,
+              "p99": 2862630,
+              "p999": 3492860
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2360451320,
+            "policy_wait_ns": 2117445590,
+            "ipi": 10204,
+            "local": 21775,
+            "services": 12589,
+            "deferred": 5731,
+            "cpu_ns_per_completion": 104778.55646306818,
+            "policy_wait_ns_per_completion": 93991.72540838068,
+            "ipi_per_completion": 0.4529474431818182
+          },
+          "counts": {
+            "issued": 12876,
+            "posted": 12876,
+            "received": 12876,
+            "discarded": 0,
+            "turns": 4132,
+            "drained": 12876,
+            "remote": 8719,
+            "dwell_ns": 3972112490,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2149,
+            "direct": 237,
+            "notified": 150,
+            "changed": 6,
+            "parks": 10009,
+            "sent": 10641,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 9004,
+              "calls": 5769,
+              "dispatch": 3235,
+              "services": 3628
+            },
+            {
+              "entries": 8460,
+              "calls": 5234,
+              "dispatch": 3226,
+              "services": 3919
+            },
+            {
+              "entries": 8613,
+              "calls": 5489,
+              "dispatch": 3124,
+              "services": 2500
+            },
+            {
+              "entries": 8574,
+              "calls": 5283,
+              "dispatch": 3291,
+              "services": 2542
+            }
+          ]
+        }
+      },
+      "each2-8": {
+        "logs": [
+          "1767fc98c1f0d126ccb5b167528f6c4b5a2e0633c822622e6770a78131413b77"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 104784.68997443827,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 638370,
+              "p99": 1386090,
+              "p999": 1872260
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 538057.8031189225,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 695270,
+              "p99": 1518120,
+              "p999": 2328070
+            }
+          },
+          "getuid": {
+            "median_per_s": 117156.70739311453,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 647380,
+              "p99": 1193750,
+              "p999": 1736970
+            }
+          },
+          "handoff": {
+            "median_per_s": 11458.417024164057,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 1442280,
+              "p99": 2528150,
+              "p999": 7480020
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2560593510,
+            "policy_wait_ns": 6737958040,
+            "ipi": 11550,
+            "local": 21793,
+            "services": 12515,
+            "deferred": 3,
+            "cpu_ns_per_completion": 113662.70907315341,
+            "policy_wait_ns_per_completion": 299092.59765625,
+            "ipi_per_completion": 0.5126953125
+          },
+          "counts": {
+            "issued": 12657,
+            "posted": 12657,
+            "received": 12657,
+            "discarded": 0,
+            "turns": 4070,
+            "drained": 12657,
+            "remote": 8740,
+            "dwell_ns": 4457889300,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2165,
+            "direct": 225,
+            "notified": 141,
+            "changed": 0,
+            "parks": 11502,
+            "sent": 11442,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 3708,
+              "calls": 2355,
+              "dispatch": 1353,
+              "services": 1322
+            },
+            {
+              "entries": 4755,
+              "calls": 3041,
+              "dispatch": 1714,
+              "services": 1453
+            },
+            {
+              "entries": 4177,
+              "calls": 2739,
+              "dispatch": 1438,
+              "services": 2135
+            },
+            {
+              "entries": 4832,
+              "calls": 3326,
+              "dispatch": 1506,
+              "services": 784
+            },
+            {
+              "entries": 3540,
+              "calls": 1818,
+              "dispatch": 1722,
+              "services": 1707
+            },
+            {
+              "entries": 4209,
+              "calls": 2615,
+              "dispatch": 1594,
+              "services": 1324
+            },
+            {
+              "entries": 4646,
+              "calls": 2988,
+              "dispatch": 1658,
+              "services": 2479
+            },
+            {
+              "entries": 4583,
+              "calls": 2911,
+              "dispatch": 1672,
+              "services": 1311
+            }
+          ]
+        }
+      },
+      "on2-4": {
+        "logs": [
+          "7c3a460b9cb1b9c301ecb8e6962d48b00ffbf8610122b4ff14612fc1761cafb2"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 172490.1753032475,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 659640,
+              "p99": 1616980,
+              "p999": 2834700
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 492070.2329344673,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 713640,
+              "p99": 1686610,
+              "p999": 2129580
+            }
+          },
+          "getuid": {
+            "median_per_s": 128514.86266856594,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 752200,
+              "p99": 1410470,
+              "p999": 2345380
+            }
+          },
+          "handoff": {
+            "median_per_s": 9425.317064352457,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 1379070,
+              "p99": 2874930,
+              "p999": 3381800
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2623967320,
+            "policy_wait_ns": 2379733590,
+            "ipi": 9673,
+            "local": 21793,
+            "services": 12496,
+            "deferred": 5771,
+            "cpu_ns_per_completion": 116475.82208806818,
+            "policy_wait_ns_per_completion": 105634.48109019887,
+            "ipi_per_completion": 0.4293767755681818
+          },
+          "counts": {
+            "issued": 12633,
+            "posted": 12633,
+            "received": 12633,
+            "discarded": 0,
+            "turns": 4037,
+            "drained": 12633,
+            "remote": 8562,
+            "dwell_ns": 4509016910,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2161,
+            "direct": 223,
+            "notified": 136,
+            "changed": 6,
+            "parks": 9631,
+            "sent": 9570,
+            "merged": 620
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 8600,
+              "calls": 5350,
+              "dispatch": 3250,
+              "services": 3065
+            },
+            {
+              "entries": 7838,
+              "calls": 4644,
+              "dispatch": 3194,
+              "services": 2828
+            },
+            {
+              "entries": 9226,
+              "calls": 6247,
+              "dispatch": 2979,
+              "services": 3332
+            },
+            {
+              "entries": 8762,
+              "calls": 5552,
+              "dispatch": 3210,
+              "services": 3271
+            }
+          ]
+        }
+      },
+      "on2-8": {
+        "logs": [
+          "5c512c2064515c6dabd4fff93761870d9fc2f0175292ea27688bd501adfdfc57"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 98751.33565038942,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 569930,
+              "p99": 1200140,
+              "p999": 1494940
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 556569.3802594516,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 676980,
+              "p99": 1499930,
+              "p999": 3456550
+            }
+          },
+          "getuid": {
+            "median_per_s": 121557.02199541075,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 546330,
+              "p99": 1298470,
+              "p999": 1906510
+            }
+          },
+          "handoff": {
+            "median_per_s": 8313.529839523706,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 1286060,
+              "p99": 2267080,
+              "p999": 2845910
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2583503070,
+            "policy_wait_ns": 6539005120,
+            "ipi": 11491,
+            "local": 21797,
+            "services": 12734,
+            "deferred": 3,
+            "cpu_ns_per_completion": 114679.64621803978,
+            "policy_wait_ns_per_completion": 290261.23579545453,
+            "ipi_per_completion": 0.5100763494318182
+          },
+          "counts": {
+            "issued": 12871,
+            "posted": 12871,
+            "received": 12871,
+            "discarded": 0,
+            "turns": 4127,
+            "drained": 12871,
+            "remote": 8887,
+            "dwell_ns": 4111459540,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2166,
+            "direct": 215,
+            "notified": 131,
+            "changed": 1,
+            "parks": 11447,
+            "sent": 11379,
+            "merged": 1
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 4058,
+              "calls": 2710,
+              "dispatch": 1348,
+              "services": 1590
+            },
+            {
+              "entries": 4581,
+              "calls": 2886,
+              "dispatch": 1695,
+              "services": 1827
+            },
+            {
+              "entries": 2979,
+              "calls": 1358,
+              "dispatch": 1621,
+              "services": 1879
+            },
+            {
+              "entries": 5283,
+              "calls": 3635,
+              "dispatch": 1648,
+              "services": 1015
+            },
+            {
+              "entries": 5972,
+              "calls": 4243,
+              "dispatch": 1729,
+              "services": 1858
+            },
+            {
+              "entries": 3456,
+              "calls": 1778,
+              "dispatch": 1678,
+              "services": 1525
+            },
+            {
+              "entries": 4312,
+              "calls": 2799,
+              "dispatch": 1513,
+              "services": 1840
+            },
+            {
+              "entries": 4027,
+              "calls": 2388,
+              "dispatch": 1639,
+              "services": 1200
+            }
+          ]
+        }
+      },
+      "tick2-4": {
+        "logs": [
+          "e9cb561542a350051a78c41df0eb96fc371abeb78b4a11eb9d385030dae1c512"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 108654.59299092989,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 689240,
+              "p99": 1530900,
+              "p999": 2092820
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 527136.7312374844,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 678320,
+              "p99": 1380130,
+              "p999": 1984450
+            }
+          },
+          "getuid": {
+            "median_per_s": 75373.9808134943,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 669750,
+              "p99": 1686970,
+              "p999": 3836650
+            }
+          },
+          "handoff": {
+            "median_per_s": 8646.993742582712,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 1398630,
+              "p99": 2244770,
+              "p999": 3467980
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2612359010,
+            "policy_wait_ns": 2376595170,
+            "ipi": 9724,
+            "local": 21792,
+            "services": 12537,
+            "deferred": 5936,
+            "cpu_ns_per_completion": 115960.53844105113,
+            "policy_wait_ns_per_completion": 105495.16912286932,
+            "ipi_per_completion": 0.431640625
+          },
+          "counts": {
+            "issued": 12668,
+            "posted": 12668,
+            "received": 12668,
+            "discarded": 0,
+            "turns": 4120,
+            "drained": 12668,
+            "remote": 8511,
+            "dwell_ns": 4275293090,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2159,
+            "direct": 237,
+            "notified": 148,
+            "changed": 6,
+            "parks": 9690,
+            "sent": 9635,
+            "merged": 756
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 7760,
+              "calls": 4704,
+              "dispatch": 3056,
+              "services": 4170
+            },
+            {
+              "entries": 7857,
+              "calls": 4846,
+              "dispatch": 3011,
+              "services": 3599
+            },
+            {
+              "entries": 8981,
+              "calls": 5714,
+              "dispatch": 3267,
+              "services": 2373
+            },
+            {
+              "entries": 9862,
+              "calls": 6528,
+              "dispatch": 3334,
+              "services": 2395
+            }
+          ]
+        }
+      },
+      "tick2-8": {
+        "logs": [
+          "6bae83e9c3157f3a487e39a70c01d0c6bdd5d30524a54822bfc43132093f7bfd"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 94326.93494573438,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 579950,
+              "p99": 1031970,
+              "p999": 1757590
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 540400.0490793013,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 641900,
+              "p99": 1232010,
+              "p999": 1847350
+            }
+          },
+          "getuid": {
+            "median_per_s": 107070.74720533848,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 672480,
+              "p99": 1056510,
+              "p999": 1645200
+            }
+          },
+          "handoff": {
+            "median_per_s": 7271.454251794697,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 1364500,
+              "p99": 2383920,
+              "p999": 3595720
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2585619170,
+            "policy_wait_ns": 6743811780,
+            "ipi": 11566,
+            "local": 21803,
+            "services": 12747,
+            "deferred": 2,
+            "cpu_ns_per_completion": 114773.57821377841,
+            "policy_wait_ns_per_completion": 299352.4405184659,
+            "ipi_per_completion": 0.5134055397727273
+          },
+          "counts": {
+            "issued": 12890,
+            "posted": 12890,
+            "received": 12890,
+            "discarded": 0,
+            "turns": 4154,
+            "drained": 12890,
+            "remote": 8891,
+            "dwell_ns": 4259560360,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2161,
+            "direct": 226,
+            "notified": 142,
+            "changed": 1,
+            "parks": 11525,
+            "sent": 11459,
+            "merged": 1
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 4323,
+              "calls": 2687,
+              "dispatch": 1636,
+              "services": 1159
+            },
+            {
+              "entries": 3407,
+              "calls": 1744,
+              "dispatch": 1663,
+              "services": 1437
+            },
+            {
+              "entries": 5431,
+              "calls": 3728,
+              "dispatch": 1703,
+              "services": 1815
+            },
+            {
+              "entries": 4566,
+              "calls": 2898,
+              "dispatch": 1668,
+              "services": 2110
+            },
+            {
+              "entries": 3955,
+              "calls": 2491,
+              "dispatch": 1464,
+              "services": 1220
+            },
+            {
+              "entries": 5618,
+              "calls": 4036,
+              "dispatch": 1582,
+              "services": 1358
+            },
+            {
+              "entries": 3229,
+              "calls": 1538,
+              "dispatch": 1691,
+              "services": 1881
+            },
+            {
+              "entries": 4164,
+              "calls": 2681,
+              "dispatch": 1483,
+              "services": 1767
+            }
+          ]
+        }
+      }
+    }
+  },
+  "riscv64": {
+    "inputs": {
+      "arch": "riscv64",
+      "rounds": 1,
+      "cpus": [
+        4,
+        8
+      ],
+      "modes": [
+        "on2",
+        "tick2",
+        "each2"
+      ],
+      "smoke": true,
+      "legacy": false,
+      "source": "96e72b75a859906671854a581c8bc10ca1511fbde1641101aacc11feb9bc7347",
+      "app": "27cd125765420e2958dc9942749dc0967e2b5a000aa72a989e275180325edeeb",
+      "image": "ff7e92830923f491a68870e5d800e7ca6872553b407c3d69e8a7aa1961bffabb",
+      "root": "2b31000fd6befc7cfaa8ac25503210be40b283c1180c2fbae230b6c07b63c00a",
+      "firmware": [
+        "2fba7aea3c0f49a75b9885d36131904084b8b5b13c7cbc4f589a1a29b8655695",
+        "ea8094e953b1215444bd001ee1cf22818f1f7f8abcb158e62180cbaa6c1f70af"
+      ],
+      "compiler": "clang version 23.1.7",
+      "flags": "-O2 -static",
+      "launcher": "4df4308854eb2f60bb808adb162068b85942b491b33618c2fa13db63ecbc6952",
+      "qemu": "QEMU emulator version 11.2.0",
+      "machine": [
+        "virt,acpi=off",
+        "rv64"
+      ],
+      "accelerator": "tcg",
+      "ram_mib": 2048,
+      "allowed_host_cpus": [
+        0,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        11,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        54,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "report_sha256": "4525e7ec90be0d610c57e421f57df277883bc3fa041742b2cc64e4bd757ddff7",
+    "boots": 6,
+    "completions_per_boot": 22528,
+    "unmeasured": [
+      "physical CPU cycles and instructions",
+      "maximum IRQ-off interval",
+      "physical cache and NUMA topology",
+      "physical CPU frequency policy",
+      "checked build and fault injection"
+    ],
+    "groups": {
+      "each2-4": {
+        "logs": [
+          "6d93b196e60363ded1be4c2c9f059e6f1d08834bea5af8680e0d6b8b97e9c855"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 79996.87512206554,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 363300,
+              "p99": 1053600,
+              "p999": 1701500
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 365952.80852698634,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 614200,
+              "p99": 1138100,
+              "p999": 2352700
+            }
+          },
+          "getuid": {
+            "median_per_s": 93415.31500301046,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 677200,
+              "p99": 979600,
+              "p999": 1592400
+            }
+          },
+          "handoff": {
+            "median_per_s": 7486.7483092670445,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 1377900,
+              "p99": 2316300,
+              "p999": 3279800
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2321421400,
+            "policy_wait_ns": 2433603900,
+            "ipi": 10720,
+            "local": 21756,
+            "services": 12673,
+            "deferred": 5161,
+            "cpu_ns_per_completion": 103046.04936079546,
+            "policy_wait_ns_per_completion": 108025.74129971591,
+            "ipi_per_completion": 0.4758522727272727
+          },
+          "counts": {
+            "issued": 12835,
+            "posted": 12835,
+            "received": 12835,
+            "discarded": 0,
+            "turns": 4265,
+            "drained": 12835,
+            "remote": 8533,
+            "dwell_ns": 3614277500,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2159,
+            "direct": 252,
+            "notified": 165,
+            "changed": 29,
+            "parks": 10653,
+            "sent": 10699,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 9034,
+              "calls": 5626,
+              "dispatch": 3408,
+              "services": 2789
+            },
+            {
+              "entries": 8338,
+              "calls": 5408,
+              "dispatch": 2930,
+              "services": 3383
+            },
+            {
+              "entries": 9362,
+              "calls": 5881,
+              "dispatch": 3481,
+              "services": 3763
+            },
+            {
+              "entries": 7857,
+              "calls": 4841,
+              "dispatch": 3016,
+              "services": 2738
+            }
+          ]
+        }
+      },
+      "each2-8": {
+        "logs": [
+          "702360724bfc337b58ecc99a48efae54b8d9918b912181bd61e217030a47345d"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 116636.67220994602,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 406800,
+              "p99": 790100,
+              "p999": 1225000
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 518832.3738227787,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 469400,
+              "p99": 1060800,
+              "p999": 2062700
+            }
+          },
+          "getuid": {
+            "median_per_s": 119276.4207755297,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 461900,
+              "p99": 963100,
+              "p999": 2452000
+            }
+          },
+          "handoff": {
+            "median_per_s": 10288.07617998909,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 1318800,
+              "p99": 2317600,
+              "p999": 3013900
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2146929300,
+            "policy_wait_ns": 5895735200,
+            "ipi": 11802,
+            "local": 21774,
+            "services": 12567,
+            "deferred": 3,
+            "cpu_ns_per_completion": 95300.48384232954,
+            "policy_wait_ns_per_completion": 261706.99573863635,
+            "ipi_per_completion": 0.5238813920454546
+          },
+          "counts": {
+            "issued": 12735,
+            "posted": 12735,
+            "received": 12735,
+            "discarded": 0,
+            "turns": 4206,
+            "drained": 12735,
+            "remote": 9076,
+            "dwell_ns": 3283383500,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2159,
+            "direct": 250,
+            "notified": 166,
+            "changed": 0,
+            "parks": 11728,
+            "sent": 11695,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 3648,
+              "calls": 2140,
+              "dispatch": 1508,
+              "services": 1621
+            },
+            {
+              "entries": 5037,
+              "calls": 3461,
+              "dispatch": 1576,
+              "services": 1116
+            },
+            {
+              "entries": 3429,
+              "calls": 1957,
+              "dispatch": 1472,
+              "services": 1622
+            },
+            {
+              "entries": 4406,
+              "calls": 2972,
+              "dispatch": 1434,
+              "services": 1416
+            },
+            {
+              "entries": 4832,
+              "calls": 3137,
+              "dispatch": 1695,
+              "services": 1826
+            },
+            {
+              "entries": 4632,
+              "calls": 2874,
+              "dispatch": 1758,
+              "services": 1428
+            },
+            {
+              "entries": 5459,
+              "calls": 3798,
+              "dispatch": 1661,
+              "services": 2029
+            },
+            {
+              "entries": 3066,
+              "calls": 1435,
+              "dispatch": 1631,
+              "services": 1509
+            }
+          ]
+        }
+      },
+      "on2-4": {
+        "logs": [
+          "8139ba3361c9b18f3398c46426b262362d94ae40c1af6247956d6b34aa3b3eea"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 127066.06442646548,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 639600,
+              "p99": 980600,
+              "p999": 1557200
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 525064.254994584,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 633500,
+              "p99": 859700,
+              "p999": 1406400
+            }
+          },
+          "getuid": {
+            "median_per_s": 173209.96633907882,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 624400,
+              "p99": 890700,
+              "p999": 1461500
+            }
+          },
+          "handoff": {
+            "median_per_s": 10766.888453353296,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 1218200,
+              "p99": 1940000,
+              "p999": 3440800
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2050178600,
+            "policy_wait_ns": 2283785800,
+            "ipi": 11071,
+            "local": 21783,
+            "services": 12538,
+            "deferred": 6011,
+            "cpu_ns_per_completion": 91005.79723011363,
+            "policy_wait_ns_per_completion": 101375.43501420454,
+            "ipi_per_completion": 0.4914328835227273
+          },
+          "counts": {
+            "issued": 12656,
+            "posted": 12656,
+            "received": 12656,
+            "discarded": 0,
+            "turns": 4111,
+            "drained": 12656,
+            "remote": 8535,
+            "dwell_ns": 3797514700,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2164,
+            "direct": 226,
+            "notified": 137,
+            "changed": 17,
+            "parks": 11048,
+            "sent": 10948,
+            "merged": 70
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 7965,
+              "calls": 4806,
+              "dispatch": 3159,
+              "services": 3201
+            },
+            {
+              "entries": 8488,
+              "calls": 5255,
+              "dispatch": 3233,
+              "services": 3522
+            },
+            {
+              "entries": 8952,
+              "calls": 5530,
+              "dispatch": 3422,
+              "services": 2725
+            },
+            {
+              "entries": 9034,
+              "calls": 6192,
+              "dispatch": 2842,
+              "services": 3090
+            }
+          ]
+        }
+      },
+      "on2-8": {
+        "logs": [
+          "289ce8a234efa95ed495885521803102d5bb3c6293e19f07fe99afdc07762fc5"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 123704.36589431975,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 482600,
+              "p99": 1036900,
+              "p999": 1515600
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 519648.5775000793,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 479400,
+              "p99": 1029200,
+              "p999": 2061000
+            }
+          },
+          "getuid": {
+            "median_per_s": 112006.82541592378,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 523200,
+              "p99": 1076100,
+              "p999": 1249700
+            }
+          },
+          "handoff": {
+            "median_per_s": 9053.19014440015,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 1183200,
+              "p99": 1938700,
+              "p999": 3149900
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2201367600,
+            "policy_wait_ns": 5677981700,
+            "ipi": 11839,
+            "local": 21778,
+            "services": 12570,
+            "deferred": 5,
+            "cpu_ns_per_completion": 97716.95667613637,
+            "policy_wait_ns_per_completion": 252041.09108664774,
+            "ipi_per_completion": 0.5255237926136364
+          },
+          "counts": {
+            "issued": 12684,
+            "posted": 12684,
+            "received": 12684,
+            "discarded": 0,
+            "turns": 4238,
+            "drained": 12684,
+            "remote": 9155,
+            "dwell_ns": 3446732600,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2161,
+            "direct": 217,
+            "notified": 133,
+            "changed": 1,
+            "parks": 11820,
+            "sent": 11712,
+            "merged": 47
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 4996,
+              "calls": 3465,
+              "dispatch": 1531,
+              "services": 1471
+            },
+            {
+              "entries": 4147,
+              "calls": 2542,
+              "dispatch": 1605,
+              "services": 1777
+            },
+            {
+              "entries": 4142,
+              "calls": 2488,
+              "dispatch": 1654,
+              "services": 1565
+            },
+            {
+              "entries": 4188,
+              "calls": 2622,
+              "dispatch": 1566,
+              "services": 1471
+            },
+            {
+              "entries": 2912,
+              "calls": 1472,
+              "dispatch": 1440,
+              "services": 1609
+            },
+            {
+              "entries": 4095,
+              "calls": 2411,
+              "dispatch": 1684,
+              "services": 1695
+            },
+            {
+              "entries": 4920,
+              "calls": 3439,
+              "dispatch": 1481,
+              "services": 1351
+            },
+            {
+              "entries": 5062,
+              "calls": 3339,
+              "dispatch": 1723,
+              "services": 1631
+            }
+          ]
+        }
+      },
+      "tick2-4": {
+        "logs": [
+          "ea11b1be223156bcf9463a70beec3d26c07736cd9d786c368314b2c1554efb0b"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 117911.22114111348,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 376600,
+              "p99": 951000,
+              "p999": 1519200
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 440328.31119687384,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 664000,
+              "p99": 1154500,
+              "p999": 2014100
+            }
+          },
+          "getuid": {
+            "median_per_s": 117733.6276674025,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 439200,
+              "p99": 892800,
+              "p999": 1109000
+            }
+          },
+          "handoff": {
+            "median_per_s": 10851.595947607138,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 1314900,
+              "p99": 1977200,
+              "p999": 3080800
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2088645200,
+            "policy_wait_ns": 2361356000,
+            "ipi": 10679,
+            "local": 21764,
+            "services": 12540,
+            "deferred": 5553,
+            "cpu_ns_per_completion": 92713.29900568182,
+            "policy_wait_ns_per_completion": 104818.71448863637,
+            "ipi_per_completion": 0.4740323153409091
+          },
+          "counts": {
+            "issued": 12657,
+            "posted": 12657,
+            "received": 12657,
+            "discarded": 0,
+            "turns": 4199,
+            "drained": 12657,
+            "remote": 8423,
+            "dwell_ns": 3641623900,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2156,
+            "direct": 213,
+            "notified": 126,
+            "changed": 3,
+            "parks": 10658,
+            "sent": 10570,
+            "merged": 167
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 9183,
+              "calls": 6140,
+              "dispatch": 3043,
+              "services": 2962
+            },
+            {
+              "entries": 8903,
+              "calls": 5646,
+              "dispatch": 3257,
+              "services": 3063
+            },
+            {
+              "entries": 8935,
+              "calls": 5575,
+              "dispatch": 3360,
+              "services": 3344
+            },
+            {
+              "entries": 7400,
+              "calls": 4403,
+              "dispatch": 2997,
+              "services": 3171
+            }
+          ]
+        }
+      },
+      "tick2-8": {
+        "logs": [
+          "4fc6497e5e072a047c1925d7756f409ce560e6564407328cf4b3766e6d68dda1"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 86797.31470807621,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 421000,
+              "p99": 876200,
+              "p999": 1500400
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 508182.2806168658,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 457800,
+              "p99": 931300,
+              "p999": 1846500
+            }
+          },
+          "getuid": {
+            "median_per_s": 121237.95316236888,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 400500,
+              "p99": 830500,
+              "p999": 1106300
+            }
+          },
+          "handoff": {
+            "median_per_s": 10811.450001266967,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 1131500,
+              "p99": 1562600,
+              "p999": 2578700
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2085353400,
+            "policy_wait_ns": 5341146400,
+            "ipi": 11610,
+            "local": 21768,
+            "services": 12472,
+            "deferred": 2,
+            "cpu_ns_per_completion": 92567.17862215909,
+            "policy_wait_ns_per_completion": 237089.24005681818,
+            "ipi_per_completion": 0.5153586647727273
+          },
+          "counts": {
+            "issued": 12601,
+            "posted": 12601,
+            "received": 12601,
+            "discarded": 0,
+            "turns": 4188,
+            "drained": 12601,
+            "remote": 8908,
+            "dwell_ns": 2932710900,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2164,
+            "direct": 228,
+            "notified": 144,
+            "changed": 1,
+            "parks": 11583,
+            "sent": 11482,
+            "merged": 51
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 3781,
+              "calls": 2261,
+              "dispatch": 1520,
+              "services": 1474
+            },
+            {
+              "entries": 4299,
+              "calls": 2538,
+              "dispatch": 1761,
+              "services": 1636
+            },
+            {
+              "entries": 4589,
+              "calls": 2840,
+              "dispatch": 1749,
+              "services": 1469
+            },
+            {
+              "entries": 4304,
+              "calls": 3003,
+              "dispatch": 1301,
+              "services": 1220
+            },
+            {
+              "entries": 3868,
+              "calls": 2558,
+              "dispatch": 1310,
+              "services": 1366
+            },
+            {
+              "entries": 4296,
+              "calls": 2791,
+              "dispatch": 1505,
+              "services": 1710
+            },
+            {
+              "entries": 4122,
+              "calls": 2572,
+              "dispatch": 1550,
+              "services": 1802
+            },
+            {
+              "entries": 5110,
+              "calls": 3205,
+              "dispatch": 1905,
+              "services": 1795
+            }
+          ]
+        }
+      }
+    }
+  },
+  "x86_64": {
+    "inputs": {
+      "arch": "x86_64",
+      "rounds": 1,
+      "cpus": [
+        4,
+        8,
+        2,
+        1
+      ],
+      "modes": [
+        "on2",
+        "each2",
+        "tick2"
+      ],
+      "smoke": true,
+      "legacy": false,
+      "source": "96e72b75a859906671854a581c8bc10ca1511fbde1641101aacc11feb9bc7347",
+      "app": "c9918a3d87749005c5006b72192a87fbae75c6aa9b5d371341ea3e09da60c6a9",
+      "image": "ff7e92830923f491a68870e5d800e7ca6872553b407c3d69e8a7aa1961bffabb",
+      "root": "b7266b065f968f93a540ba9f6152c1b92a6721ee4dc5fb209eef3637d960329b",
+      "firmware": [
+        "cbabb20bb33d960f9106e0d76cd0668000ffc5bbcc2de3717eb4db7806532801",
+        "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
+      ],
+      "compiler": "gcc (GCC) 16.2.1 20260810",
+      "flags": "-O2 -static",
+      "launcher": "4df4308854eb2f60bb808adb162068b85942b491b33618c2fa13db63ecbc6952",
+      "qemu": "QEMU emulator version 11.2.0",
+      "machine": [
+        "q35",
+        "max"
+      ],
+      "accelerator": "tcg",
+      "ram_mib": 2048,
+      "allowed_host_cpus": [
+        0,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        11,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        54,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "report_sha256": "459db469b5726246c2ac8f7a6aa3b27640e497d485878602972613ff9e9e3002",
+    "boots": 12,
+    "completions_per_boot": 22528,
+    "unmeasured": [
+      "physical CPU cycles and instructions",
+      "maximum IRQ-off interval",
+      "physical cache and NUMA topology",
+      "physical CPU frequency policy",
+      "checked build and fault injection"
+    ],
+    "groups": {
+      "each2-1": {
+        "logs": [
+          "aac7201ff40dfa7cd39f6dc3ce132eea28d0e3fa32c1c3ec6be803dad5f5202b"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 44928.61067529237,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 251755,
+              "p99": 565871,
+              "p999": 102969807
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 50848.70504728827,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 398910,
+              "p99": 79735835,
+              "p999": 104126752
+            }
+          },
+          "getuid": {
+            "median_per_s": 41791.40830679334,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 253156,
+              "p99": 565894,
+              "p999": 105225314
+            }
+          },
+          "handoff": {
+            "median_per_s": 3017.3613520911726,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 438485,
+              "p99": 31426055,
+              "p999": 66782706
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 1998366252,
+            "policy_wait_ns": 0,
+            "ipi": 0,
+            "local": 21815,
+            "services": 13502,
+            "deferred": 0,
+            "cpu_ns_per_completion": 88705.88831676137,
+            "policy_wait_ns_per_completion": 0.0,
+            "ipi_per_completion": 0.0
+          },
+          "counts": {
+            "issued": 13597,
+            "posted": 13597,
+            "received": 13597,
+            "discarded": 0,
+            "turns": 13597,
+            "drained": 13597,
+            "remote": 0,
+            "dwell_ns": 177466676,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2168,
+            "direct": 1409,
+            "notified": 27,
+            "changed": 0,
+            "parks": 0,
+            "sent": 0,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 1,
+            "work_high": 2,
+            "high": 1
+          },
+          "by_cpu": [
+            {
+              "entries": 35412,
+              "calls": 21815,
+              "dispatch": 13597,
+              "services": 13502
+            }
+          ]
+        }
+      },
+      "each2-2": {
+        "logs": [
+          "53b7e0529903d9cc92064842ef991682c970b4a961bd2574936ea41bc7bb4063"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 60849.002842908194,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 292304,
+              "p99": 782992,
+              "p999": 27711379
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 98503.34200123463,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 421932,
+              "p99": 22686083,
+              "p999": 54595881
+            }
+          },
+          "getuid": {
+            "median_per_s": 68511.94857750059,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 277339,
+              "p99": 709935,
+              "p999": 29402021
+            }
+          },
+          "handoff": {
+            "median_per_s": 10832.267437512257,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 455218,
+              "p99": 28220293,
+              "p999": 35691144
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 1766953792,
+            "policy_wait_ns": 395896790,
+            "ipi": 3884,
+            "local": 21748,
+            "services": 12642,
+            "deferred": 3198,
+            "cpu_ns_per_completion": 78433.67329545454,
+            "policy_wait_ns_per_completion": 17573.543590198864,
+            "ipi_per_completion": 0.17240767045454544
+          },
+          "counts": {
+            "issued": 12803,
+            "posted": 12803,
+            "received": 12803,
+            "discarded": 0,
+            "turns": 5966,
+            "drained": 12803,
+            "remote": 6817,
+            "dwell_ns": 561582615,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2152,
+            "direct": 437,
+            "notified": 74,
+            "changed": 7,
+            "parks": 3813,
+            "sent": 3809,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 16772,
+              "calls": 10203,
+              "dispatch": 6569,
+              "services": 6518
+            },
+            {
+              "entries": 17779,
+              "calls": 11545,
+              "dispatch": 6234,
+              "services": 6124
+            }
+          ]
+        }
+      },
+      "each2-4": {
+        "logs": [
+          "86f02984b42a071d831aece1d7b16ed5a14c530cea9f6580a75eafe1da0a54e5"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 77236.72346733754,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 405047,
+              "p99": 966035,
+              "p999": 1415019
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 160658.3036750234,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 467579,
+              "p99": 1495726,
+              "p999": 2099222
+            }
+          },
+          "getuid": {
+            "median_per_s": 86822.10083708714,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 332945,
+              "p99": 975791,
+              "p999": 1615940
+            }
+          },
+          "handoff": {
+            "median_per_s": 13381.83201984902,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 915917,
+              "p99": 1402325,
+              "p999": 2355314
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 1870436878,
+            "policy_wait_ns": 1655435779,
+            "ipi": 10337,
+            "local": 21690,
+            "services": 12671,
+            "deferred": 4473,
+            "cpu_ns_per_completion": 83027.20516690341,
+            "policy_wait_ns_per_completion": 73483.47740589488,
+            "ipi_per_completion": 0.45885120738636365
+          },
+          "counts": {
+            "issued": 12867,
+            "posted": 12867,
+            "received": 12867,
+            "discarded": 0,
+            "turns": 4352,
+            "drained": 12867,
+            "remote": 8386,
+            "dwell_ns": 2292589685,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2138,
+            "direct": 212,
+            "notified": 125,
+            "changed": 4,
+            "parks": 10225,
+            "sent": 10284,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 8001,
+              "calls": 4946,
+              "dispatch": 3055,
+              "services": 2914
+            },
+            {
+              "entries": 8563,
+              "calls": 5255,
+              "dispatch": 3308,
+              "services": 3252
+            },
+            {
+              "entries": 8306,
+              "calls": 5155,
+              "dispatch": 3151,
+              "services": 3301
+            },
+            {
+              "entries": 9687,
+              "calls": 6334,
+              "dispatch": 3353,
+              "services": 3204
+            }
+          ]
+        }
+      },
+      "each2-8": {
+        "logs": [
+          "140f505c9705787a1ffaffebfd9618cf07e26fe5faf8b6ff1832e7bdcd6a2a2c"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 77281.48490335626,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 416156,
+              "p99": 716696,
+              "p999": 1189192
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 216369.8189141505,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 443001,
+              "p99": 1068831,
+              "p999": 2366934
+            }
+          },
+          "getuid": {
+            "median_per_s": 99331.37567747102,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 306606,
+              "p99": 680149,
+              "p999": 1170439
+            }
+          },
+          "handoff": {
+            "median_per_s": 12135.39651507439,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 924717,
+              "p99": 1244620,
+              "p999": 2047782
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 1939280881,
+            "policy_wait_ns": 4826146865,
+            "ipi": 11805,
+            "local": 21684,
+            "services": 12762,
+            "deferred": 3,
+            "cpu_ns_per_completion": 86083.1356977983,
+            "policy_wait_ns_per_completion": 214228.8203568892,
+            "ipi_per_completion": 0.5240145596590909
+          },
+          "counts": {
+            "issued": 12890,
+            "posted": 12890,
+            "received": 12890,
+            "discarded": 0,
+            "turns": 4302,
+            "drained": 12890,
+            "remote": 8999,
+            "dwell_ns": 2451929227,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2137,
+            "direct": 214,
+            "notified": 130,
+            "changed": 2,
+            "parks": 11772,
+            "sent": 11659,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 4194,
+              "calls": 2283,
+              "dispatch": 1911,
+              "services": 2171
+            },
+            {
+              "entries": 4975,
+              "calls": 3362,
+              "dispatch": 1613,
+              "services": 1630
+            },
+            {
+              "entries": 4451,
+              "calls": 2518,
+              "dispatch": 1933,
+              "services": 1603
+            },
+            {
+              "entries": 4732,
+              "calls": 3134,
+              "dispatch": 1598,
+              "services": 1427
+            },
+            {
+              "entries": 4600,
+              "calls": 2973,
+              "dispatch": 1627,
+              "services": 1686
+            },
+            {
+              "entries": 4632,
+              "calls": 3039,
+              "dispatch": 1593,
+              "services": 1773
+            },
+            {
+              "entries": 3758,
+              "calls": 2494,
+              "dispatch": 1264,
+              "services": 1003
+            },
+            {
+              "entries": 3232,
+              "calls": 1881,
+              "dispatch": 1351,
+              "services": 1469
+            }
+          ]
+        }
+      },
+      "on2-1": {
+        "logs": [
+          "66af58f65e28cd70f1d6f10d2ce1edf60d0b10931cb75068a399e138e6a34516"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 42198.759785043476,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 242650,
+              "p99": 383397,
+              "p999": 51218279
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 51570.13562366512,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 480325,
+              "p99": 98554577,
+              "p999": 120679173
+            }
+          },
+          "getuid": {
+            "median_per_s": 39764.45154336554,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 245073,
+              "p99": 559715,
+              "p999": 85642648
+            }
+          },
+          "handoff": {
+            "median_per_s": 2761.5969799693225,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 648873,
+              "p99": 22771618,
+              "p999": 49747575
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 2106958435,
+            "policy_wait_ns": 0,
+            "ipi": 0,
+            "local": 21815,
+            "services": 13860,
+            "deferred": 0,
+            "cpu_ns_per_completion": 93526.2089399858,
+            "policy_wait_ns_per_completion": 0.0,
+            "ipi_per_completion": 0.0
+          },
+          "counts": {
+            "issued": 13955,
+            "posted": 13955,
+            "received": 13955,
+            "discarded": 0,
+            "turns": 13955,
+            "drained": 13955,
+            "remote": 0,
+            "dwell_ns": 185383355,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2168,
+            "direct": 1769,
+            "notified": 27,
+            "changed": 0,
+            "parks": 0,
+            "sent": 0,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 1,
+            "work_high": 2,
+            "high": 1
+          },
+          "by_cpu": [
+            {
+              "entries": 35770,
+              "calls": 21815,
+              "dispatch": 13955,
+              "services": 13860
+            }
+          ]
+        }
+      },
+      "on2-2": {
+        "logs": [
+          "48e44038cd1b879c527d60bd52227050d25f1ff8aac5e07e5f3ce0b8cbf23ef9"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 61647.255607462066,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 296409,
+              "p99": 777560,
+              "p999": 17101936
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 91954.69803309665,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 436295,
+              "p99": 12889926,
+              "p999": 44967556
+            }
+          },
+          "getuid": {
+            "median_per_s": 53817.398408098175,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 294866,
+              "p99": 792855,
+              "p999": 15495906
+            }
+          },
+          "handoff": {
+            "median_per_s": 14944.890933601644,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 488130,
+              "p99": 29044099,
+              "p999": 68291695
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 1788287513,
+            "policy_wait_ns": 399856248,
+            "ipi": 3769,
+            "local": 21740,
+            "services": 12468,
+            "deferred": 3201,
+            "cpu_ns_per_completion": 79380.6602006392,
+            "policy_wait_ns_per_completion": 17749.30078125,
+            "ipi_per_completion": 0.16730291193181818
+          },
+          "counts": {
+            "issued": 12603,
+            "posted": 12603,
+            "received": 12603,
+            "discarded": 0,
+            "turns": 5833,
+            "drained": 12603,
+            "remote": 6753,
+            "dwell_ns": 580353438,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2151,
+            "direct": 256,
+            "notified": 77,
+            "changed": 4,
+            "parks": 3728,
+            "sent": 3692,
+            "merged": 26
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 16659,
+              "calls": 10342,
+              "dispatch": 6317,
+              "services": 6092
+            },
+            {
+              "entries": 17684,
+              "calls": 11398,
+              "dispatch": 6286,
+              "services": 6376
+            }
+          ]
+        }
+      },
+      "on2-4": {
+        "logs": [
+          "03c14bada700fe65728d8a424237b19eb7508bb4e56f98670cd9d1888da8420c"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 80582.06059188626,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 251240,
+              "p99": 654774,
+              "p999": 951293
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 145452.41222136904,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 465718,
+              "p99": 1051893,
+              "p999": 1732746
+            }
+          },
+          "getuid": {
+            "median_per_s": 83332.49241299974,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 459080,
+              "p99": 711217,
+              "p999": 1139787
+            }
+          },
+          "handoff": {
+            "median_per_s": 16337.03168738005,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 900134,
+              "p99": 1706814,
+              "p999": 2026633
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 1772770079,
+            "policy_wait_ns": 1733764648,
+            "ipi": 9939,
+            "local": 21734,
+            "services": 12524,
+            "deferred": 4850,
+            "cpu_ns_per_completion": 78691.85364879262,
+            "policy_wait_ns_per_completion": 76960.43359375,
+            "ipi_per_completion": 0.4411843039772727
+          },
+          "counts": {
+            "issued": 12644,
+            "posted": 12644,
+            "received": 12644,
+            "discarded": 0,
+            "turns": 4419,
+            "drained": 12644,
+            "remote": 8152,
+            "dwell_ns": 2369962693,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2146,
+            "direct": 226,
+            "notified": 138,
+            "changed": 6,
+            "parks": 9912,
+            "sent": 9822,
+            "merged": 95
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 8460,
+              "calls": 5290,
+              "dispatch": 3170,
+              "services": 3055
+            },
+            {
+              "entries": 8855,
+              "calls": 5635,
+              "dispatch": 3220,
+              "services": 3241
+            },
+            {
+              "entries": 8308,
+              "calls": 5200,
+              "dispatch": 3108,
+              "services": 3086
+            },
+            {
+              "entries": 8755,
+              "calls": 5609,
+              "dispatch": 3146,
+              "services": 3142
+            }
+          ]
+        }
+      },
+      "on2-8": {
+        "logs": [
+          "bbd6085f79f42bcf88b257329a366a5c02db291518e5dac6a62fe8e44ad30a2e"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 78361.0780525313,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 376843,
+              "p99": 752932,
+              "p999": 1139961
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 231929.04149095042,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 465971,
+              "p99": 1171963,
+              "p999": 1534618
+            }
+          },
+          "getuid": {
+            "median_per_s": 76809.17293547782,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 314313,
+              "p99": 777328,
+              "p999": 1003048
+            }
+          },
+          "handoff": {
+            "median_per_s": 11576.280635089226,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 943132,
+              "p99": 1402056,
+              "p999": 2261866
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 1932702756,
+            "policy_wait_ns": 4806873014,
+            "ipi": 11990,
+            "local": 21702,
+            "services": 12802,
+            "deferred": 3,
+            "cpu_ns_per_completion": 85791.13796164772,
+            "policy_wait_ns_per_completion": 213373.2694424716,
+            "ipi_per_completion": 0.5322265625
+          },
+          "counts": {
+            "issued": 12925,
+            "posted": 12925,
+            "received": 12925,
+            "discarded": 0,
+            "turns": 4244,
+            "drained": 12925,
+            "remote": 9163,
+            "dwell_ns": 2542131957,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2149,
+            "direct": 223,
+            "notified": 139,
+            "changed": 2,
+            "parks": 11962,
+            "sent": 11852,
+            "merged": 5
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 4259,
+              "calls": 2711,
+              "dispatch": 1548,
+              "services": 1363
+            },
+            {
+              "entries": 4403,
+              "calls": 2727,
+              "dispatch": 1676,
+              "services": 1745
+            },
+            {
+              "entries": 4433,
+              "calls": 2816,
+              "dispatch": 1617,
+              "services": 1537
+            },
+            {
+              "entries": 4145,
+              "calls": 2453,
+              "dispatch": 1692,
+              "services": 2141
+            },
+            {
+              "entries": 4596,
+              "calls": 2869,
+              "dispatch": 1727,
+              "services": 1429
+            },
+            {
+              "entries": 4554,
+              "calls": 2952,
+              "dispatch": 1602,
+              "services": 1611
+            },
+            {
+              "entries": 3996,
+              "calls": 2485,
+              "dispatch": 1511,
+              "services": 1297
+            },
+            {
+              "entries": 4241,
+              "calls": 2689,
+              "dispatch": 1552,
+              "services": 1679
+            }
+          ]
+        }
+      },
+      "tick2-1": {
+        "logs": [
+          "7c4cbaa54e2766a3db6903857af99bb54ab6b1896df04cccfa2a14b00c2e78bc"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 43236.73217116037,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 249991,
+              "p99": 20185049,
+              "p999": 154258981
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 51335.65511032472,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 436429,
+              "p99": 98053820,
+              "p999": 110625995
+            }
+          },
+          "getuid": {
+            "median_per_s": 41730.59890867148,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 251500,
+              "p99": 597705,
+              "p999": 158925582
+            }
+          },
+          "handoff": {
+            "median_per_s": 3145.649526462706,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 433173,
+              "p99": 13256759,
+              "p999": 109821193
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 1991452381,
+            "policy_wait_ns": 0,
+            "ipi": 0,
+            "local": 21813,
+            "services": 13572,
+            "deferred": 0,
+            "cpu_ns_per_completion": 88398.98708274147,
+            "policy_wait_ns_per_completion": 0.0,
+            "ipi_per_completion": 0.0
+          },
+          "counts": {
+            "issued": 13667,
+            "posted": 13667,
+            "received": 13667,
+            "discarded": 0,
+            "turns": 13667,
+            "drained": 13667,
+            "remote": 0,
+            "dwell_ns": 179508764,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2169,
+            "direct": 1493,
+            "notified": 29,
+            "changed": 0,
+            "parks": 0,
+            "sent": 0,
+            "merged": 0
+          },
+          "maximum": {
+            "batch": 1,
+            "work_high": 2,
+            "high": 1
+          },
+          "by_cpu": [
+            {
+              "entries": 35480,
+              "calls": 21813,
+              "dispatch": 13667,
+              "services": 13572
+            }
+          ]
+        }
+      },
+      "tick2-2": {
+        "logs": [
+          "c5f22d8da75b0951dd4cc9ea4d467317eb1ccf670d9316dc19ea628bceb4ce41"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 71683.53901632123,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 304433,
+              "p99": 729342,
+              "p999": 24179745
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 101994.34045954875,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 434669,
+              "p99": 24419607,
+              "p999": 59052623
+            }
+          },
+          "getuid": {
+            "median_per_s": 53477.83489971861,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 309935,
+              "p99": 976049,
+              "p999": 45848752
+            }
+          },
+          "handoff": {
+            "median_per_s": 13966.764093484517,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 529209,
+              "p99": 11197760,
+              "p999": 47534919
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 1821868701,
+            "policy_wait_ns": 428771691,
+            "ipi": 3756,
+            "local": 21722,
+            "services": 12545,
+            "deferred": 3211,
+            "cpu_ns_per_completion": 80871.30242365057,
+            "policy_wait_ns_per_completion": 19032.83429509943,
+            "ipi_per_completion": 0.16672585227272727
+          },
+          "counts": {
+            "issued": 12684,
+            "posted": 12684,
+            "received": 12684,
+            "discarded": 0,
+            "turns": 5898,
+            "drained": 12684,
+            "remote": 6775,
+            "dwell_ns": 583704200,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2140,
+            "direct": 336,
+            "notified": 69,
+            "changed": 8,
+            "parks": 3711,
+            "sent": 3673,
+            "merged": 27
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 17260,
+              "calls": 10666,
+              "dispatch": 6594,
+              "services": 6474
+            },
+            {
+              "entries": 17146,
+              "calls": 11056,
+              "dispatch": 6090,
+              "services": 6071
+            }
+          ]
+        }
+      },
+      "tick2-4": {
+        "logs": [
+          "0ede5ceaa0e4fe48a1028cdf11c310f9d270dbbee27d99afd1c0606ce1a11c92"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 75983.1225457136,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 466833,
+              "p99": 841621,
+              "p999": 1352815
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 168445.54372708139,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 467772,
+              "p99": 988056,
+              "p999": 1164550
+            }
+          },
+          "getuid": {
+            "median_per_s": 85611.20590489917,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 285966,
+              "p99": 928290,
+              "p999": 1408216
+            }
+          },
+          "handoff": {
+            "median_per_s": 13564.86167768805,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 980607,
+              "p99": 1856793,
+              "p999": 3023188
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 1876836165,
+            "policy_wait_ns": 1838640694,
+            "ipi": 10033,
+            "local": 21728,
+            "services": 12574,
+            "deferred": 4582,
+            "cpu_ns_per_completion": 83311.26442649147,
+            "policy_wait_ns_per_completion": 81615.7978515625,
+            "ipi_per_completion": 0.44535688920454547
+          },
+          "counts": {
+            "issued": 12702,
+            "posted": 12702,
+            "received": 12702,
+            "discarded": 0,
+            "turns": 4418,
+            "drained": 12702,
+            "remote": 8217,
+            "dwell_ns": 2554302257,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2127,
+            "direct": 251,
+            "notified": 164,
+            "changed": 5,
+            "parks": 10000,
+            "sent": 9910,
+            "merged": 127
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 9173,
+              "calls": 5901,
+              "dispatch": 3272,
+              "services": 3077
+            },
+            {
+              "entries": 8093,
+              "calls": 4953,
+              "dispatch": 3140,
+              "services": 2553
+            },
+            {
+              "entries": 8611,
+              "calls": 5455,
+              "dispatch": 3156,
+              "services": 3630
+            },
+            {
+              "entries": 8553,
+              "calls": 5419,
+              "dispatch": 3134,
+              "services": 3314
+            }
+          ]
+        }
+      },
+      "tick2-8": {
+        "logs": [
+          "48bec3fa30726a3d241d9c9b31cfbb737b761aa959a0cb86e08d1378e8545abd"
+        ],
+        "work": {
+          "gettid": {
+            "median_per_s": 81201.10389094437,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 335199,
+              "p99": 708706,
+              "p999": 1025965
+            }
+          },
+          "gettid_x8": {
+            "median_per_s": 205136.3980507535,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 530422,
+              "p99": 1208453,
+              "p999": 2152378
+            }
+          },
+          "getuid": {
+            "median_per_s": 70293.32153723532,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 386625,
+              "p99": 669335,
+              "p999": 957347
+            }
+          },
+          "handoff": {
+            "median_per_s": 12377.642052419991,
+            "latency_samples": 1024,
+            "latency_ns": {
+              "p50": 932156,
+              "p99": 1305177,
+              "p999": 2565951
+            }
+          }
+        },
+        "window": {
+          "median": {
+            "cpu_ns": 1981189831,
+            "policy_wait_ns": 4995469544,
+            "ipi": 11990,
+            "local": 21712,
+            "services": 12682,
+            "deferred": 1,
+            "cpu_ns_per_completion": 87943.44065163353,
+            "policy_wait_ns_per_completion": 221744.91938920456,
+            "ipi_per_completion": 0.5322265625
+          },
+          "counts": {
+            "issued": 12806,
+            "posted": 12806,
+            "received": 12806,
+            "discarded": 0,
+            "turns": 4228,
+            "drained": 12806,
+            "remote": 9213,
+            "dwell_ns": 2753978038,
+            "polls": 0,
+            "hits": 0,
+            "spin_ns": 0,
+            "values": 2135,
+            "direct": 212,
+            "notified": 128,
+            "changed": 2,
+            "parks": 11961,
+            "sent": 11849,
+            "merged": 68
+          },
+          "maximum": {
+            "batch": 4,
+            "work_high": 2,
+            "high": 2
+          },
+          "by_cpu": [
+            {
+              "entries": 4501,
+              "calls": 2816,
+              "dispatch": 1685,
+              "services": 1407
+            },
+            {
+              "entries": 3490,
+              "calls": 1840,
+              "dispatch": 1650,
+              "services": 1641
+            },
+            {
+              "entries": 4253,
+              "calls": 2776,
+              "dispatch": 1477,
+              "services": 1103
+            },
+            {
+              "entries": 4261,
+              "calls": 2451,
+              "dispatch": 1810,
+              "services": 1814
+            },
+            {
+              "entries": 4316,
+              "calls": 2619,
+              "dispatch": 1697,
+              "services": 1598
+            },
+            {
+              "entries": 4625,
+              "calls": 3083,
+              "dispatch": 1542,
+              "services": 2068
+            },
+            {
+              "entries": 4463,
+              "calls": 2896,
+              "dispatch": 1567,
+              "services": 1363
+            },
+            {
+              "entries": 4609,
+              "calls": 3231,
+              "dispatch": 1378,
+              "services": 1688
+            }
+          ]
+        }
+      }
+    }
+  }
+}
