@@ -58,3 +58,26 @@ python3 -B tests/gonative/overlay_paths.py
 python3 -B tests/gonative/park.py --race
 cargo test --offline -p glenda-build rootfs::tests
 ```
+
+## 提交和确认的成本
+
+[144 次启动的结果](go-queue.json)来自同一镜像。每种时钟策略分别跑四架构、2/4/8 核、三种队列模式和两轮固定工作量。下表只取本地时钟模式，将 `checked` 的应用吞吐除以 `gate` 的应用吞吐。比值越大越好。
+
+|平台|2 核 JSON|4 核 JSON|8 核 JSON|8 核计算|
+|---|---:|---:|---:|---:|
+|AMD64|0.97|1.33|1.57|1.15|
+|ARM64|1.00|1.21|1.45|1.02|
+|RV64|1.12|1.05|1.33|0.94|
+|LoongArch64|1.18|1.47|1.38|1.40|
+
+确认的本地返回比例以实际确认数为分母。提交与确认的差额可能包括退出时尚未返回的等待、未收取的响应及进程退出本身。已停住的系统调用还要在每个执行核上逐笔检查提交状态。见[队列核账说明](../../tests/gonative/bench_queue.md)。
+
+[原核续跑](go-resume.json)使用另一张镜像比较 `glenda.native.resume=off` 与 `local`，其他条件相同，48 次启动。四核 JSON 的吞吐比分别为 1.04、1.14、0.63、0.93，顺序同上。收益不一致，保留显式选项。每次续跑都签发新许可，沿用原截止时间，存在竞争者时重新排队。
+
+[服务等待](go-service.json)首轮在每个平台执行三次四核启动。单次样本覆盖自旋、按序自旋和有序中断唤醒，并校验每个 CPU 的请求、持有、等待和唤醒记录。它用于验证交接协议，选择默认值还需检查更多核数、轮次和 CPU 成本。
+
+```sh
+python3 -B tests/gonative/compare.py --queues "$GATE" "$LOCAL"
+python3 -B tests/gonative/compare.py --resume "$RESUME"
+python3 -B tests/gonative/compare.py --service "$SERVICE"
+```

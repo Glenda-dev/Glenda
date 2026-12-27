@@ -1,0 +1,1333 @@
+{
+  "disks": {
+    "aarch64": "0286292c25518048ae0fcbd512011900ababa6ac4db34105da71341acbab73ee",
+    "loongarch64": "db0b99a32aecd2a2cecc9af4b7b882e99cff38f3a638eb57bacfc301fdb05e4b",
+    "riscv64": "2b31000fd6befc7cfaa8ac25503210be40b283c1180c2fbae230b6c07b63c00a",
+    "x86_64": "b7266b065f968f93a540ba9f6152c1b92a6721ee4dc5fb209eef3637d960329b"
+  },
+  "groups": [
+    {
+      "options": {
+        "commit_write": "all",
+        "load_rounds": 33554432,
+        "refill": true,
+        "trace": true
+      },
+      "profile": "load",
+      "rounds": [
+        {
+          "aarch64": {
+            "cases": {
+              "CANCEL": {
+                "cancel": true,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "440a3ee101005ef7685a5a3e83a1585df219246141d740a5d6d20056fb82bfef",
+                "live": 0,
+                "log": "e0d463d1e9841ef10d481dc0837859a747bb1bdd19108900c8fa8e14216bef94",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 1,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  532,
+                  65536,
+                  10420,
+                  65536
+                ]
+              },
+              "DEPENDENT": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "986f7b57910b3b7fd6828361234a29cb78bc0ee6f1e0ac1660e703c4f79f8502",
+                "live": 0,
+                "log": "13fb9fa1ffcee44891fd083c078e3fb670b9ebb2338620ec2c75d5ac4eba9143",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 2,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  532,
+                  65536,
+                  10425,
+                  65536
+                ]
+              },
+              "NORMAL": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "9bc77e34a1c93ef5ea9cf60d5227b0db0f050730109a99ff4c6f968950bca8d3",
+                "live": 0,
+                "log": "a63673d550356f17803ccc8eb4cf622e27e2ba9d8d38a6ffbd127f1f494c509d",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 2,
+                  "attempts": 6,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  532,
+                  65536,
+                  10430,
+                  65536
+                ]
+              }
+            },
+            "hz": 62500000,
+            "inputs_sha256": "13f7050ab68bb3f60a38c83329e69b4c7227718bdb8368b55376bf2b88271da5",
+            "ranges": 0,
+            "shared_ns": 610944,
+            "summary_sha256": "7b6bda9d7a78891b08c3dc297233fc874ae4dcbb6cf2b6dd3405b3860724281b",
+            "total_ns": 610944,
+            "windows": [
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 2,
+                "shared_ticks": 6624,
+                "ticket": 5,
+                "ticks": 6624
+              },
+              {
+                "cpu": 2,
+                "executor": 1,
+                "origin": 1,
+                "phase": 3,
+                "shared_ticks": 16029,
+                "ticket": 7,
+                "ticks": 16029
+              },
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 5,
+                "shared_ticks": 15531,
+                "ticket": 17,
+                "ticks": 15531
+              }
+            ]
+          },
+          "loongarch64": {
+            "cases": {
+              "CANCEL": {
+                "cancel": true,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "3fcd93af350d5884ac5a08304f99db2b1b499d1300fd5b1b3d80471ac47aea78",
+                "live": 0,
+                "log": "1b1241802808d786874ee0201e4d0afd021d539ae8f0ca2486786409a7cd6e31",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 1,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  531,
+                  65536,
+                  10276,
+                  65536
+                ]
+              },
+              "DEPENDENT": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "dff8942900e8c92152b034a3c1dd9eccb4bbda7b5445c229f3858dd7fdb020d1",
+                "live": 0,
+                "log": "f5d40b6298a524c8be99d5a0463fe5b8b5a66943646231cd611544be55cf5bc1",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 2,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  531,
+                  65536,
+                  10286,
+                  65536
+                ]
+              },
+              "NORMAL": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "3fbe54a844425e0b978c7544864c9e1d7642463ed6291f3ff6bc63f4a327ffe7",
+                "live": 0,
+                "log": "fc6a5206b9101762609f0325047b88bbcabbbce993cd2411fa2b97f6912ed730",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 2,
+                  "attempts": 6,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  531,
+                  65536,
+                  10298,
+                  65536
+                ]
+              }
+            },
+            "hz": 100000000,
+            "inputs_sha256": "a13fd616bab8e7784d0f62f916e80d02ac648f0b55a0312ce19006ab5a41c88e",
+            "ranges": 0,
+            "shared_ns": 273810,
+            "summary_sha256": "9a5c3c0c3e89f24fe26697a99115ef783d54fe9b862e87455e8fffb96d31568b",
+            "total_ns": 273810,
+            "windows": [
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 2,
+                "shared_ticks": 9163,
+                "ticket": 5,
+                "ticks": 9163
+              },
+              {
+                "cpu": 2,
+                "executor": 1,
+                "origin": 1,
+                "phase": 3,
+                "shared_ticks": 11344,
+                "ticket": 7,
+                "ticks": 11344
+              },
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 5,
+                "shared_ticks": 6874,
+                "ticket": 17,
+                "ticks": 6874
+              }
+            ]
+          },
+          "riscv64": {
+            "cases": {
+              "CANCEL": {
+                "cancel": true,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "e6671dcddfbb7fd23f131f24783a717e705c134fbd30b515ffe9cab16e54ec51",
+                "live": 0,
+                "log": "8e5b0c2826220886df2bbf1030374da74beabd43f175f9e351b84b0e670b7974",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 1,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  532,
+                  65536,
+                  10200,
+                  65536
+                ]
+              },
+              "DEPENDENT": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "6052e2d9e3e6555e639538b2a9fe7a83acc50233fdd6b3bc0d37647a4a01f067",
+                "live": 0,
+                "log": "8457578584bcb55ad1bed887165318d5a5521b5a37cc087d57f46bd27168604d",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 2,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  532,
+                  65536,
+                  10207,
+                  65536
+                ]
+              },
+              "NORMAL": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "c28567488596d12aba0cfc065c3a35320a6d3c5a970d8b3c96adaf2962dc0c82",
+                "live": 0,
+                "log": "35420d333de67f795330c68fae827b4cc5b8a6d038443e8b089305a5f0acfba6",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 2,
+                  "attempts": 6,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  532,
+                  65536,
+                  10211,
+                  65536
+                ]
+              }
+            },
+            "hz": 10000000,
+            "inputs_sha256": "c7c50582ddcbad0405b6054f970fdf41490d29e646eb8a35ab11fa2271ed4ed6",
+            "ranges": 0,
+            "shared_ns": 908200,
+            "summary_sha256": "2aafe6076932173c742953f74f9b97e70c3a92f25a845b90300dff1596e1d3c7",
+            "total_ns": 908200,
+            "windows": [
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 2,
+                "shared_ticks": 3658,
+                "ticket": 5,
+                "ticks": 3658
+              },
+              {
+                "cpu": 2,
+                "executor": 1,
+                "origin": 1,
+                "phase": 3,
+                "shared_ticks": 2554,
+                "ticket": 7,
+                "ticks": 2554
+              },
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 5,
+                "shared_ticks": 2870,
+                "ticket": 17,
+                "ticks": 2870
+              }
+            ]
+          },
+          "x86_64": {
+            "cases": {
+              "CANCEL": {
+                "cancel": true,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "9282cb9836e9772e09ac02eb59536a2cdb090da651628e1ba417b84ba0812c40",
+                "live": 0,
+                "log": "742b8d45969c7544198be8a2fbf508f4304783d2a26928faa6e416e8509da8e1",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 1,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  533,
+                  65536,
+                  10519,
+                  65536
+                ]
+              },
+              "DEPENDENT": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "b96da0fc073ed80a8972daecc044871916c026fb61c4a9a6403aa7370f150eeb",
+                "live": 0,
+                "log": "7fa503031796c96ffd8a1e729c2076a427a4dc9c85942560263a74c493960140",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 2,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  533,
+                  65536,
+                  10525,
+                  65536
+                ]
+              },
+              "NORMAL": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "8b285c6fc6d45d6584c0a8ef8155f22fb0f4f41ae91033a5d6a049deb1f8eb9d",
+                "live": 0,
+                "log": "06d8f539630c2c3993456c72ccd729fcd68367762b6a59e5d5e6b33a10c7af4a",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 2,
+                  "attempts": 6,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  533,
+                  65536,
+                  10527,
+                  65536
+                ]
+              }
+            },
+            "hz": 2305257500,
+            "inputs_sha256": "aaa17aaa84030f67c079c2375680018d3eb03fb6cbcb3f07fd89f359cadd7426",
+            "ranges": 0,
+            "shared_ns": 377387,
+            "summary_sha256": "2f56c4052d003eca63a633e048bab94a944e0e33c7fcfba54519c5511f0115f2",
+            "total_ns": 377387,
+            "windows": [
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 2,
+                "shared_ticks": 250536,
+                "ticket": 5,
+                "ticks": 250536
+              },
+              {
+                "cpu": 2,
+                "executor": 1,
+                "origin": 1,
+                "phase": 3,
+                "shared_ticks": 326315,
+                "ticket": 7,
+                "ticks": 326315
+              },
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 5,
+                "shared_ticks": 293124,
+                "ticket": 17,
+                "ticks": 293124
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "options": {
+        "commit_write": "all",
+        "load_rounds": 33554432,
+        "trace": true
+      },
+      "profile": "ctrl",
+      "rounds": [
+        {
+          "aarch64": {
+            "cases": {
+              "CANCEL": {
+                "cancel": true,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "440a3ee101005ef7685a5a3e83a1585df219246141d740a5d6d20056fb82bfef",
+                "live": 0,
+                "log": "6890f6a4ad5e8a7f60fd60f161553774dbb66503ec438ce83a69157b810c8f31",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 0,
+                  "peak": 0
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  532,
+                  65536,
+                  10420,
+                  65536
+                ]
+              },
+              "DEPENDENT": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "986f7b57910b3b7fd6828361234a29cb78bc0ee6f1e0ac1660e703c4f79f8502",
+                "live": 0,
+                "log": "b3dcd10a9e80cd936126c500ea4ec93f9b0fd4664dda162822a40e15f727d0f8",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 0,
+                  "peak": 0
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  532,
+                  65536,
+                  10425,
+                  65536
+                ]
+              },
+              "NORMAL": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "9bc77e34a1c93ef5ea9cf60d5227b0db0f050730109a99ff4c6f968950bca8d3",
+                "live": 0,
+                "log": "07eb1c7662482d4cdc31919bc1daa47643fe722482d665280e67a288e78f3c72",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 0,
+                  "peak": 0
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  532,
+                  65536,
+                  10430,
+                  65536
+                ]
+              }
+            },
+            "hz": 62500000,
+            "inputs_sha256": "ab20a344c35c2306437e5c0537a9ac107d242956e1171c2b5de54675c85a8925",
+            "ranges": 0,
+            "shared_ns": 0,
+            "summary_sha256": "cdcd89dc3dca1d586db286f3390c905d9a99f4e5fcc2f2fea472aab7df9cc208",
+            "total_ns": 587600,
+            "windows": [
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 2,
+                "shared_ticks": 0,
+                "ticket": 5,
+                "ticks": 7039
+              },
+              {
+                "cpu": 2,
+                "executor": 1,
+                "origin": 1,
+                "phase": 3,
+                "shared_ticks": 0,
+                "ticket": 7,
+                "ticks": 15576
+              },
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 5,
+                "shared_ticks": 0,
+                "ticket": 17,
+                "ticks": 14110
+              }
+            ]
+          },
+          "loongarch64": {
+            "cases": {
+              "CANCEL": {
+                "cancel": true,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "3fcd93af350d5884ac5a08304f99db2b1b499d1300fd5b1b3d80471ac47aea78",
+                "live": 0,
+                "log": "1fc28a09d22cfab14bf288b058dee328375c55153a7159c4b80a78e6d476689c",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 0,
+                  "peak": 0
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  531,
+                  65536,
+                  10276,
+                  65536
+                ]
+              },
+              "DEPENDENT": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "dff8942900e8c92152b034a3c1dd9eccb4bbda7b5445c229f3858dd7fdb020d1",
+                "live": 0,
+                "log": "314208729fb89885344b1d79c050590de80156887cb508431d3b2de639b8cf01",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 0,
+                  "peak": 0
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  531,
+                  65536,
+                  10286,
+                  65536
+                ]
+              },
+              "NORMAL": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "3fbe54a844425e0b978c7544864c9e1d7642463ed6291f3ff6bc63f4a327ffe7",
+                "live": 0,
+                "log": "2b2cb3132d08d73ef6bd4a4acf7b36c4a21935fa155be4cb85f6cf4ce2f376f7",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 0,
+                  "peak": 0
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  531,
+                  65536,
+                  10298,
+                  65536
+                ]
+              }
+            },
+            "hz": 100000000,
+            "inputs_sha256": "608da736b74ec818e26bab438ac935cac1a103bc6307c2f0319e0437474b8f9e",
+            "ranges": 0,
+            "shared_ns": 50800,
+            "summary_sha256": "5c4cbe32f0ac2568e85887b1d4ff01c0185878fee6d6ff155d47eca28fed391c",
+            "total_ns": 418680,
+            "windows": [
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 2,
+                "shared_ticks": 0,
+                "ticket": 5,
+                "ticks": 9934
+              },
+              {
+                "cpu": 2,
+                "executor": 1,
+                "origin": 1,
+                "phase": 3,
+                "shared_ticks": 5080,
+                "ticket": 7,
+                "ticks": 9646
+              },
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 5,
+                "shared_ticks": 0,
+                "ticket": 17,
+                "ticks": 22288
+              }
+            ]
+          },
+          "riscv64": {
+            "cases": {
+              "CANCEL": {
+                "cancel": true,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "e6671dcddfbb7fd23f131f24783a717e705c134fbd30b515ffe9cab16e54ec51",
+                "live": 0,
+                "log": "c2cc4cd2017025c5a233390bf10f890ab0cb5588168823b5c77d5c74cfb3f748",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 0,
+                  "peak": 0
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  532,
+                  65536,
+                  10200,
+                  65536
+                ]
+              },
+              "DEPENDENT": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "6052e2d9e3e6555e639538b2a9fe7a83acc50233fdd6b3bc0d37647a4a01f067",
+                "live": 0,
+                "log": "df61f9b4badd2b4950dc200b31eb9ca836bbf67b37b0733632155ef59bf6534d",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 0,
+                  "peak": 0
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  532,
+                  65536,
+                  10207,
+                  65536
+                ]
+              },
+              "NORMAL": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "c28567488596d12aba0cfc065c3a35320a6d3c5a970d8b3c96adaf2962dc0c82",
+                "live": 0,
+                "log": "de8469cc74c942d0acecea3081187367fe345c6ea04606b9f57670da158afe9a",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 0,
+                  "peak": 0
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  532,
+                  65536,
+                  10211,
+                  65536
+                ]
+              }
+            },
+            "hz": 10000000,
+            "inputs_sha256": "33ea95696c833efe7bf6526e5eaece8597e0e165ace70d0056c1e2676d0ea76a",
+            "ranges": 0,
+            "shared_ns": 277000,
+            "summary_sha256": "fb90fad1e618c5f76433110d6e6494c6f4e2f062c5f3e0752c89dc23af483f7f",
+            "total_ns": 974500,
+            "windows": [
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 2,
+                "shared_ticks": 2770,
+                "ticket": 5,
+                "ticks": 2770
+              },
+              {
+                "cpu": 2,
+                "executor": 1,
+                "origin": 1,
+                "phase": 3,
+                "shared_ticks": 0,
+                "ticket": 7,
+                "ticks": 2871
+              },
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 5,
+                "shared_ticks": 0,
+                "ticket": 17,
+                "ticks": 4104
+              }
+            ]
+          },
+          "x86_64": {
+            "cases": {
+              "CANCEL": {
+                "cancel": true,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "9282cb9836e9772e09ac02eb59536a2cdb090da651628e1ba417b84ba0812c40",
+                "live": 0,
+                "log": "900d419ba25a17e4ce55fb32c25b366f404be41982863b28507c9c92ccbccdb5",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 0,
+                  "peak": 0
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  533,
+                  65536,
+                  10519,
+                  65536
+                ]
+              },
+              "DEPENDENT": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "b96da0fc073ed80a8972daecc044871916c026fb61c4a9a6403aa7370f150eeb",
+                "live": 0,
+                "log": "4972085c8d49ab7454487248aef34d13653b880dc7e2a7851b810cda1249fc53",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 0,
+                  "peak": 0
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  533,
+                  65536,
+                  10525,
+                  65536
+                ]
+              },
+              "NORMAL": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "8b285c6fc6d45d6584c0a8ef8155f22fb0f4f41ae91033a5d6a049deb1f8eb9d",
+                "live": 0,
+                "log": "dc97cd3858719858956660f76bce5999797b5245358194a0b825e7b0f2d1b9c4",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 0,
+                  "peak": 0
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  533,
+                  65536,
+                  10527,
+                  65536
+                ]
+              }
+            },
+            "hz": 2308633600,
+            "inputs_sha256": "5af6d61e91ce0db822fe4fb2b25a17abb22aa9077a38a5a5a9fe2ffea4457988",
+            "ranges": 0,
+            "shared_ns": 0,
+            "summary_sha256": "ad141e789ea310451d71b1f789a7bfc484742332678b7064122939adcd606881",
+            "total_ns": 336884,
+            "windows": [
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 2,
+                "shared_ticks": 0,
+                "ticket": 5,
+                "ticks": 251275
+              },
+              {
+                "cpu": 2,
+                "executor": 1,
+                "origin": 1,
+                "phase": 3,
+                "shared_ticks": 0,
+                "ticket": 7,
+                "ticks": 215194
+              },
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 5,
+                "shared_ticks": 0,
+                "ticket": 17,
+                "ticks": 311273
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "options": {
+        "commit_write": "all",
+        "load_rounds": 33554432,
+        "normal_write_iops": 30,
+        "refill": true,
+        "trace": true
+      },
+      "profile": "slow",
+      "rounds": [
+        {
+          "aarch64": {
+            "cases": {
+              "CANCEL": {
+                "cancel": true,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "440a3ee101005ef7685a5a3e83a1585df219246141d740a5d6d20056fb82bfef",
+                "live": 0,
+                "log": "9b449784cfb04cf689787474b108949b08fa86804825b709f071bcc373eb7e99",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 1,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  532,
+                  65536,
+                  10420,
+                  65536
+                ]
+              },
+              "DEPENDENT": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "986f7b57910b3b7fd6828361234a29cb78bc0ee6f1e0ac1660e703c4f79f8502",
+                "live": 0,
+                "log": "cca2542f75d40f36bf68f5a202785239b1b88d135c40beb3edaa5002f4182f50",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 2,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  532,
+                  65536,
+                  10425,
+                  65536
+                ]
+              },
+              "NORMAL": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "9bc77e34a1c93ef5ea9cf60d5227b0db0f050730109a99ff4c6f968950bca8d3",
+                "live": 0,
+                "log": "9de0696b4c0f25c7248593cb4854441cfbb33559a974db771704968f7070403b",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 2,
+                  "attempts": 6,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  532,
+                  65536,
+                  10430,
+                  65536
+                ]
+              }
+            },
+            "hz": 62500000,
+            "inputs_sha256": "45ac2bcda537d5064d5448d6295e263c2fa789241380a437c57f094c79811185",
+            "ranges": 0,
+            "shared_ns": 29016720,
+            "summary_sha256": "3ee2098402b11d5ebc66ba34a7931d2428ca62238a42971d3ccc8c6fba59615c",
+            "total_ns": 29684528,
+            "windows": [
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 2,
+                "shared_ticks": 12485,
+                "ticket": 5,
+                "ticks": 12485
+              },
+              {
+                "cpu": 2,
+                "executor": 1,
+                "origin": 1,
+                "phase": 3,
+                "shared_ticks": 19874,
+                "ticket": 7,
+                "ticks": 19874
+              },
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 5,
+                "shared_ticks": 1781186,
+                "ticket": 17,
+                "ticks": 1822924
+              }
+            ]
+          },
+          "loongarch64": {
+            "cases": {
+              "CANCEL": {
+                "cancel": true,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "3fcd93af350d5884ac5a08304f99db2b1b499d1300fd5b1b3d80471ac47aea78",
+                "live": 0,
+                "log": "5cac25e677e323ac3008253f92110bf866a988fddca5534312000e0f96636eac",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 1,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  531,
+                  65536,
+                  10276,
+                  65536
+                ]
+              },
+              "DEPENDENT": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "dff8942900e8c92152b034a3c1dd9eccb4bbda7b5445c229f3858dd7fdb020d1",
+                "live": 0,
+                "log": "ad04aae2d7d53428c149fc2b039d669dfa4d786c9481a42dbac3e6fd6b52b013",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 2,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  531,
+                  65536,
+                  10286,
+                  65536
+                ]
+              },
+              "NORMAL": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "3fbe54a844425e0b978c7544864c9e1d7642463ed6291f3ff6bc63f4a327ffe7",
+                "live": 0,
+                "log": "65ae24c473e49eb7473aed4863aa0f82f762e368a49b28138a0926a8d7c16021",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 2,
+                  "attempts": 6,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  531,
+                  65536,
+                  10298,
+                  65536
+                ]
+              }
+            },
+            "hz": 100000000,
+            "inputs_sha256": "be7637bf5cd1ac50cda15fc7d0b547692523b23139347c147865dee342d98038",
+            "ranges": 0,
+            "shared_ns": 28452590,
+            "summary_sha256": "50ef145fb13ff35362bcba9cee0db26ecf079285d2bae12944196d1e414175b3",
+            "total_ns": 29589110,
+            "windows": [
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 2,
+                "shared_ticks": 13805,
+                "ticket": 5,
+                "ticks": 13805
+              },
+              {
+                "cpu": 2,
+                "executor": 1,
+                "origin": 1,
+                "phase": 3,
+                "shared_ticks": 16193,
+                "ticket": 7,
+                "ticks": 16193
+              },
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 5,
+                "shared_ticks": 2815261,
+                "ticket": 17,
+                "ticks": 2928913
+              }
+            ]
+          },
+          "riscv64": {
+            "cases": {
+              "CANCEL": {
+                "cancel": true,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "e6671dcddfbb7fd23f131f24783a717e705c134fbd30b515ffe9cab16e54ec51",
+                "live": 0,
+                "log": "d5419499dc007b9c0c4b867fcedd4dcd761bb41aaf7b7cbfd03bf5dcd5413fb9",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 1,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  532,
+                  65536,
+                  10200,
+                  65536
+                ]
+              },
+              "DEPENDENT": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "6052e2d9e3e6555e639538b2a9fe7a83acc50233fdd6b3bc0d37647a4a01f067",
+                "live": 0,
+                "log": "431359ac9c30caf78de5e4907868cca16dee6c0ef8334a535495938869126fcd",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 2,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  532,
+                  65536,
+                  10207,
+                  65536
+                ]
+              },
+              "NORMAL": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "c28567488596d12aba0cfc065c3a35320a6d3c5a970d8b3c96adaf2962dc0c82",
+                "live": 0,
+                "log": "a296eebc388d47bc41426aebdf16ff0381869458b306f88d7748f809752a5834",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 2,
+                  "attempts": 6,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  532,
+                  65536,
+                  10211,
+                  65536
+                ]
+              }
+            },
+            "hz": 10000000,
+            "inputs_sha256": "a49d1b190f58a3bcc7b59fbd03f332637edddda9fa2228f51ad452d2bf114eda",
+            "ranges": 0,
+            "shared_ns": 29447600,
+            "summary_sha256": "304e5093042758258d8412d5315f467de3181146d7701429a67090f04e91f32c",
+            "total_ns": 30447900,
+            "windows": [
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 2,
+                "shared_ticks": 1726,
+                "ticket": 5,
+                "ticks": 1726
+              },
+              {
+                "cpu": 2,
+                "executor": 1,
+                "origin": 1,
+                "phase": 3,
+                "shared_ticks": 2123,
+                "ticket": 7,
+                "ticks": 2123
+              },
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 5,
+                "shared_ticks": 290627,
+                "ticket": 17,
+                "ticks": 300630
+              }
+            ]
+          },
+          "x86_64": {
+            "cases": {
+              "CANCEL": {
+                "cancel": true,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "9282cb9836e9772e09ac02eb59536a2cdb090da651628e1ba417b84ba0812c40",
+                "live": 0,
+                "log": "7c1e1e81c6767113857f9da42973f599ac631ae836bc1f936562009ae303d350",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 1,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  533,
+                  65536,
+                  10519,
+                  65536
+                ]
+              },
+              "DEPENDENT": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "b96da0fc073ed80a8972daecc044871916c026fb61c4a9a6403aa7370f150eeb",
+                "live": 0,
+                "log": "83797caec43d01ca5382dee95b042d18ff115e6546cdf0b1db16b4cb442e8d85",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 0,
+                  "attempts": 2,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  533,
+                  65536,
+                  10525,
+                  65536
+                ]
+              },
+              "NORMAL": {
+                "cancel": false,
+                "epoch": 1,
+                "failed": 0,
+                "fsck": "8b285c6fc6d45d6584c0a8ef8155f22fb0f4f41ae91033a5d6a049deb1f8eb9d",
+                "live": 0,
+                "log": "d471e50bfe3530a57cee9e0e111304a755c4bd8199e701f3409b69d9deff75f6",
+                "readback": "e7d29d1b5097614e6aa2b437acfaff905011c1d7aa6525f2fcc7516fd1b67e5c",
+                "refill": {
+                  "accepted": 2,
+                  "attempts": 6,
+                  "peak": 2
+                },
+                "status": 0,
+                "tickets": 20,
+                "volume": [
+                  533,
+                  65536,
+                  10527,
+                  65536
+                ]
+              }
+            },
+            "hz": 2312591300,
+            "inputs_sha256": "31b3c9f1a827e9161e468d70e8dd2a6f310ebef8600d355de8f5470cc01faed7",
+            "ranges": 0,
+            "shared_ns": 29102640,
+            "summary_sha256": "1c12ed26146c7a0e2861fe8f199df0eb21e4e81e9b579ef0d29442200280c921",
+            "total_ns": 29891400,
+            "windows": [
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 2,
+                "shared_ticks": 319879,
+                "ticket": 5,
+                "ticks": 319879
+              },
+              {
+                "cpu": 2,
+                "executor": 1,
+                "origin": 1,
+                "phase": 3,
+                "shared_ticks": 288265,
+                "ticket": 7,
+                "ticks": 288265
+              },
+              {
+                "cpu": 0,
+                "executor": 1,
+                "origin": 1,
+                "phase": 5,
+                "shared_ticks": 66694370,
+                "ticket": 17,
+                "ticks": 68518449
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "image": "37895a06c3fcc8292030c3cfc3fbfd34eab62f95c6c6e5a2abb725adfef84f11",
+  "probes": {
+    "aarch64": {
+      "CANCEL": "bf5dc2b10fc357c73f171fee371fd144a8dc2f6fd985b688e14efd0d53827a0c",
+      "DEPENDENT": "d76070652d11bd7d0163a4db78c525cb071bc6471592bb6d03e9c4f34dd0e992",
+      "FIXED_WORK": "8ba22cb302af9f86dee43c18838d4707312f7decb45474a3c54eb911c1085a19"
+    },
+    "loongarch64": {
+      "CANCEL": "419dec1181869ab2f366fe81205709a147a4856a0ad1dcc10bdb8bebac3eeef5",
+      "DEPENDENT": "43fb3c865b84f00bfa88fb468be786a9e69b4b10482b73a9d068f213b9da3d74",
+      "FIXED_WORK": "1df623192a12ce5d57787dc1476a83f4b508ac37082e2d95cdafada0869919c6"
+    },
+    "riscv64": {
+      "CANCEL": "08cc63e6187dfd09850475ba9cbce049d405862ea61c6c8fbbe0434a71febdac",
+      "DEPENDENT": "2016dd9d8abfc0445a99d4244df832b4234353fb97d8132ece983ac1a14fafc9",
+      "FIXED_WORK": "ef584f72d9252057a1389e8f152296c3060b54298370cd9fd9ec7f849674b159"
+    },
+    "x86_64": {
+      "CANCEL": "3fcd01da357943dea02ca4a02c4a8cdb1b0e6047bf6589a6c388e8dd05162456",
+      "DEPENDENT": "9e341be8b29203f4fc0f398eda7b8f5a585fa97d2e3c25b1eac94e95c74426dc",
+      "FIXED_WORK": "47314b5c2b6a9d7b4314ac1b78d612291747cbdb0580a066da0eb56a4768e25e"
+    }
+  },
+  "version": 1
+}

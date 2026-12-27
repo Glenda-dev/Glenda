@@ -1,0 +1,519 @@
+{
+  "boots": 12,
+  "digest": "52dec5112ace6189cbc0ceac05415a2d7c02c641bef169da62b7496eec1d2331",
+  "inputs": {
+    "arches": [
+      "x86_64",
+      "aarch64",
+      "riscv64",
+      "loongarch64"
+    ],
+    "clock": "local",
+    "cpus": [
+      4
+    ],
+    "firmware": {
+      "aarch64": [
+        "f9899456b44a3ccd7987959f201c3934abe3ec910bbf0a3b49b8fbf3e9332767",
+        "b3b855c5a80310168051164986855692d1bdb06e67619856177965cd87c6774f"
+      ],
+      "loongarch64": [
+        "72ea2fc5ab35ced697fae2cd6013c9a97b97defc756ee4397bb6c266ce7a15a1",
+        "adbfcb31d6470ef090220baeb53559e26323b6cfb5e7614f879e89608a3ed748"
+      ],
+      "riscv64": [
+        "2fba7aea3c0f49a75b9885d36131904084b8b5b13c7cbc4f589a1a29b8655695",
+        "ea8094e953b1215444bd001ee1cf22818f1f7f8abcb158e62180cbaa6c1f70af"
+      ],
+      "x86_64": [
+        "cbabb20bb33d960f9106e0d76cd0668000ffc5bbcc2de3717eb4db7806532801",
+        "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
+      ]
+    },
+    "image": "7e653791556beaf5ce121391bad2f330ce5bc5859e6d1041a96643d4d7be7837",
+    "qemu": {
+      "aarch64": "QEMU emulator version 11.2.0",
+      "loongarch64": "QEMU emulator version 11.2.0",
+      "riscv64": "QEMU emulator version 11.2.0",
+      "x86_64": "QEMU emulator version 11.2.0"
+    },
+    "queue": "checked",
+    "rounds": 1,
+    "service": [
+      "spin",
+      "fifo",
+      "park"
+    ],
+    "source": "6613a2501a40817266973d9f8e78fde9fda49596879e271f7f9749b3482dde42"
+  },
+  "rows": [
+    {
+      "arch": "aarch64",
+      "clock": "local",
+      "cpus": 4,
+      "phases": {
+        "cpu": {
+          "items_per_sec": 12150,
+          "max_ns": 10534864,
+          "median_ns": 10534864,
+          "min_ns": 10534864,
+          "overlap_runs": 1,
+          "vs_spin": 1.07484
+        },
+        "json": {
+          "items_per_sec": 7732,
+          "max_ns": 132430336,
+          "median_ns": 132430336,
+          "min_ns": 132430336,
+          "overlap_runs": 1,
+          "vs_spin": 0.96498
+        }
+      },
+      "queue": "checked",
+      "samples": 1,
+      "service": "fifo",
+      "totals": {
+        "contended": 932,
+        "entries": 1902,
+        "hold_ns": 194033808,
+        "idle_ipi": 242,
+        "max_hold_ns": 9081744,
+        "max_wait_ns": 8940576,
+        "parked": 0,
+        "timers": 3,
+        "user_ipi": 13,
+        "wait_ns": 93946480,
+        "waits": 0
+      }
+    },
+    {
+      "arch": "aarch64",
+      "clock": "local",
+      "cpus": 4,
+      "phases": {
+        "cpu": {
+          "items_per_sec": 7950,
+          "max_ns": 16099168,
+          "median_ns": 16099168,
+          "min_ns": 16099168,
+          "overlap_runs": 1,
+          "vs_spin": 0.703347
+        },
+        "json": {
+          "items_per_sec": 7486,
+          "max_ns": 136774048,
+          "median_ns": 136774048,
+          "min_ns": 136774048,
+          "overlap_runs": 1,
+          "vs_spin": 0.934334
+        }
+      },
+      "queue": "checked",
+      "samples": 1,
+      "service": "park",
+      "totals": {
+        "contended": 972,
+        "entries": 1771,
+        "hold_ns": 202874064,
+        "idle_ipi": 1208,
+        "max_hold_ns": 14395968,
+        "max_wait_ns": 4805056,
+        "parked": 972,
+        "timers": 6,
+        "user_ipi": 11,
+        "wait_ns": 178446320,
+        "waits": 978
+      }
+    },
+    {
+      "arch": "aarch64",
+      "clock": "local",
+      "cpus": 4,
+      "phases": {
+        "cpu": {
+          "items_per_sec": 11304,
+          "max_ns": 11323296,
+          "median_ns": 11323296,
+          "min_ns": 11323296,
+          "overlap_runs": 1,
+          "vs_spin": 1.0
+        },
+        "json": {
+          "items_per_sec": 8012,
+          "max_ns": 127792576,
+          "median_ns": 127792576,
+          "min_ns": 127792576,
+          "overlap_runs": 1,
+          "vs_spin": 1.0
+        }
+      },
+      "queue": "checked",
+      "samples": 1,
+      "service": "spin",
+      "totals": {
+        "contended": 827,
+        "entries": 1639,
+        "hold_ns": 223841984,
+        "idle_ipi": 215,
+        "max_hold_ns": 39484896,
+        "max_wait_ns": 39416240,
+        "parked": 0,
+        "timers": 5,
+        "user_ipi": 15,
+        "wait_ns": 127859904,
+        "waits": 0
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "clock": "local",
+      "cpus": 4,
+      "phases": {
+        "cpu": {
+          "items_per_sec": 6099,
+          "max_ns": 20986740,
+          "median_ns": 20986740,
+          "min_ns": 20986740,
+          "overlap_runs": 1,
+          "vs_spin": 0.76997
+        },
+        "json": {
+          "items_per_sec": 3077,
+          "max_ns": 332783780,
+          "median_ns": 332783780,
+          "min_ns": 332783780,
+          "overlap_runs": 1,
+          "vs_spin": 1.197718
+        }
+      },
+      "queue": "checked",
+      "samples": 1,
+      "service": "fifo",
+      "totals": {
+        "contended": 1502,
+        "entries": 2386,
+        "hold_ns": 433825650,
+        "idle_ipi": 303,
+        "max_hold_ns": 10783800,
+        "max_wait_ns": 1419960,
+        "parked": 0,
+        "timers": 4,
+        "user_ipi": 11,
+        "wait_ns": 261918700,
+        "waits": 0
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "clock": "local",
+      "cpus": 4,
+      "phases": {
+        "cpu": {
+          "items_per_sec": 9540,
+          "max_ns": 13416420,
+          "median_ns": 13416420,
+          "min_ns": 13416420,
+          "overlap_runs": 1,
+          "vs_spin": 1.204432
+        },
+        "json": {
+          "items_per_sec": 3626,
+          "max_ns": 282335640,
+          "median_ns": 282335640,
+          "min_ns": 282335640,
+          "overlap_runs": 1,
+          "vs_spin": 1.411728
+        }
+      },
+      "queue": "checked",
+      "samples": 1,
+      "service": "park",
+      "totals": {
+        "contended": 1288,
+        "entries": 2096,
+        "hold_ns": 364471540,
+        "idle_ipi": 1599,
+        "max_hold_ns": 15278510,
+        "max_wait_ns": 14311540,
+        "parked": 1288,
+        "timers": 10,
+        "user_ipi": 10,
+        "wait_ns": 251274240,
+        "waits": 1292
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "clock": "local",
+      "cpus": 4,
+      "phases": {
+        "cpu": {
+          "items_per_sec": 7921,
+          "max_ns": 16159170,
+          "median_ns": 16159170,
+          "min_ns": 16159170,
+          "overlap_runs": 1,
+          "vs_spin": 1.0
+        },
+        "json": {
+          "items_per_sec": 2569,
+          "max_ns": 398581160,
+          "median_ns": 398581160,
+          "min_ns": 398581160,
+          "overlap_runs": 1,
+          "vs_spin": 1.0
+        }
+      },
+      "queue": "checked",
+      "samples": 1,
+      "service": "spin",
+      "totals": {
+        "contended": 1097,
+        "entries": 2089,
+        "hold_ns": 437422870,
+        "idle_ipi": 318,
+        "max_hold_ns": 14828540,
+        "max_wait_ns": 10577780,
+        "parked": 0,
+        "timers": 8,
+        "user_ipi": 12,
+        "wait_ns": 222329690,
+        "waits": 0
+      }
+    },
+    {
+      "arch": "riscv64",
+      "clock": "local",
+      "cpus": 4,
+      "phases": {
+        "cpu": {
+          "items_per_sec": 8670,
+          "max_ns": 14762200,
+          "median_ns": 14762200,
+          "min_ns": 14762200,
+          "overlap_runs": 1,
+          "vs_spin": 0.76368
+        },
+        "json": {
+          "items_per_sec": 4394,
+          "max_ns": 233018600,
+          "median_ns": 233018600,
+          "min_ns": 233018600,
+          "overlap_runs": 1,
+          "vs_spin": 0.807179
+        }
+      },
+      "queue": "checked",
+      "samples": 1,
+      "service": "fifo",
+      "totals": {
+        "contended": 1036,
+        "entries": 2148,
+        "hold_ns": 247707600,
+        "idle_ipi": 346,
+        "max_hold_ns": 8162500,
+        "max_wait_ns": 2430300,
+        "parked": 0,
+        "timers": 9,
+        "user_ipi": 19,
+        "wait_ns": 108133100,
+        "waits": 0
+      }
+    },
+    {
+      "arch": "riscv64",
+      "clock": "local",
+      "cpus": 4,
+      "phases": {
+        "cpu": {
+          "items_per_sec": 7656,
+          "max_ns": 16718800,
+          "median_ns": 16718800,
+          "min_ns": 16718800,
+          "overlap_runs": 1,
+          "vs_spin": 0.674307
+        },
+        "json": {
+          "items_per_sec": 3997,
+          "max_ns": 256148600,
+          "median_ns": 256148600,
+          "min_ns": 256148600,
+          "overlap_runs": 1,
+          "vs_spin": 0.734292
+        }
+      },
+      "queue": "checked",
+      "samples": 1,
+      "service": "park",
+      "totals": {
+        "contended": 1406,
+        "entries": 2153,
+        "hold_ns": 287576800,
+        "idle_ipi": 1661,
+        "max_hold_ns": 21936500,
+        "max_wait_ns": 21802000,
+        "parked": 1406,
+        "timers": 6,
+        "user_ipi": 5,
+        "wait_ns": 365588800,
+        "waits": 1411
+      }
+    },
+    {
+      "arch": "riscv64",
+      "clock": "local",
+      "cpus": 4,
+      "phases": {
+        "cpu": {
+          "items_per_sec": 11353,
+          "max_ns": 11273600,
+          "median_ns": 11273600,
+          "min_ns": 11273600,
+          "overlap_runs": 1,
+          "vs_spin": 1.0
+        },
+        "json": {
+          "items_per_sec": 5444,
+          "max_ns": 188087800,
+          "median_ns": 188087800,
+          "min_ns": 188087800,
+          "overlap_runs": 1,
+          "vs_spin": 1.0
+        }
+      },
+      "queue": "checked",
+      "samples": 1,
+      "service": "spin",
+      "totals": {
+        "contended": 1169,
+        "entries": 2127,
+        "hold_ns": 244056400,
+        "idle_ipi": 226,
+        "max_hold_ns": 13336800,
+        "max_wait_ns": 3533700,
+        "parked": 0,
+        "timers": 9,
+        "user_ipi": 12,
+        "wait_ns": 112448400,
+        "waits": 0
+      }
+    },
+    {
+      "arch": "x86_64",
+      "clock": "local",
+      "cpus": 4,
+      "phases": {
+        "cpu": {
+          "items_per_sec": 8826,
+          "max_ns": 14501013,
+          "median_ns": 14501013,
+          "min_ns": 14501013,
+          "overlap_runs": 1,
+          "vs_spin": 0.935339
+        },
+        "json": {
+          "items_per_sec": 7689,
+          "max_ns": 133164128,
+          "median_ns": 133164128,
+          "min_ns": 133164128,
+          "overlap_runs": 1,
+          "vs_spin": 1.054128
+        }
+      },
+      "queue": "checked",
+      "samples": 1,
+      "service": "fifo",
+      "totals": {
+        "contended": 1148,
+        "entries": 2022,
+        "hold_ns": 189993474,
+        "idle_ipi": 228,
+        "max_hold_ns": 11053199,
+        "max_wait_ns": 1600129,
+        "parked": 0,
+        "timers": 9,
+        "user_ipi": 16,
+        "wait_ns": 104855991,
+        "waits": 0
+      }
+    },
+    {
+      "arch": "x86_64",
+      "clock": "local",
+      "cpus": 4,
+      "phases": {
+        "cpu": {
+          "items_per_sec": 8731,
+          "max_ns": 14659715,
+          "median_ns": 14659715,
+          "min_ns": 14659715,
+          "overlap_runs": 1,
+          "vs_spin": 0.925213
+        },
+        "json": {
+          "items_per_sec": 7647,
+          "max_ns": 133899733,
+          "median_ns": 133899733,
+          "min_ns": 133899733,
+          "overlap_runs": 1,
+          "vs_spin": 1.048337
+        }
+      },
+      "queue": "checked",
+      "samples": 1,
+      "service": "park",
+      "totals": {
+        "contended": 1040,
+        "entries": 1735,
+        "hold_ns": 170075892,
+        "idle_ipi": 1259,
+        "max_hold_ns": 10733635,
+        "max_wait_ns": 4848783,
+        "parked": 1040,
+        "timers": 8,
+        "user_ipi": 12,
+        "wait_ns": 159007295,
+        "waits": 1045
+      }
+    },
+    {
+      "arch": "x86_64",
+      "clock": "local",
+      "cpus": 4,
+      "phases": {
+        "cpu": {
+          "items_per_sec": 9437,
+          "max_ns": 13563362,
+          "median_ns": 13563362,
+          "min_ns": 13563362,
+          "overlap_runs": 1,
+          "vs_spin": 1.0
+        },
+        "json": {
+          "items_per_sec": 7294,
+          "max_ns": 140372060,
+          "median_ns": 140372060,
+          "min_ns": 140372060,
+          "overlap_runs": 1,
+          "vs_spin": 1.0
+        }
+      },
+      "queue": "checked",
+      "samples": 1,
+      "service": "spin",
+      "totals": {
+        "contended": 1150,
+        "entries": 1983,
+        "hold_ns": 189989622,
+        "idle_ipi": 215,
+        "max_hold_ns": 10524715,
+        "max_wait_ns": 3769031,
+        "parked": 0,
+        "timers": 10,
+        "user_ipi": 12,
+        "wait_ns": 107233989,
+        "waits": 0
+      }
+    }
+  ]
+}
