@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"sync/atomic"
+	"time"
 
 	"glenda/services/management/control"
 	"glenda/services/network/portal"
@@ -66,18 +67,8 @@ func (x *moveObject) decodePart(part uint32, b []byte) ([]byte, error) {
 // A single fragment is in flight at a time. Only an exact completed
 // reservation allows another registration. A missing receipt never causes
 // a second DMA or a fallback to a different transport.
-func sendPart(ctx context.Context, a *portal.Association, f portal.Frame, t portal.Transfer, b []byte) error {
-	var token portal.Token
-	var err error
-	if t.Mode == 1 {
-		token, err = a.Copy(ctx, f, t, b)
-	} else {
-		token, err = a.Direct(ctx, f, t, b)
-	}
-	if err != nil {
-		return err
-	}
-	return retryUntil(ctx, a.Done(), func() error {
+func confirmPart(ctx context.Context, a *portal.Association, f portal.Frame, token portal.Token, size uint64) error {
+	return retryPaced(ctx, a.Done(), nil, 250*time.Microsecond, func() error {
 		phase, n, err := a.Status(ctx, f, portal.BusinessLane, token)
 		if err != nil {
 			return err
@@ -85,26 +76,11 @@ func sendPart(ctx context.Context, a *portal.Association, f portal.Frame, t port
 		if phase == 2 || phase == 3 {
 			return control.ErrAgain
 		}
-		if phase != 4 || n != t.Bytes {
+		if phase != 4 || n != size {
 			return control.ErrDenied
 		}
 		return nil
 	})
-}
-
-func takePart(ctx context.Context, a *portal.Association, f portal.Frame, t portal.Transfer) (portal.Token, []byte, error) {
-	var token portal.Token
-	var data []byte
-	err := retryUntil(ctx, a.Done(), func() error {
-		var err error
-		token, data, err = a.TakeSealed(f, t)
-		if err == portal.ErrDenied {
-			// The exact transfer has not reached phase 2 yet.
-			return control.ErrAgain
-		}
-		return err
-	})
-	return token, data, err
 }
 
 // copyRegion runs only after the signed local provider has admitted a
@@ -119,6 +95,8 @@ func (s *moveSession) copyRegion(ctx context.Context, x *moveObject) (ID, error)
 	h := sha256.New()
 	f := portal.Frame{Kind: portal.Control, Internal: true, Op: portal.Op(x.op), Method: 60, Remaining: portal.Unlimited}
 	var buf []byte
+	var previous portal.Token
+	var previousBytes uint64
 	if c.Local == 1 {
 		buf = make([]byte, min(uint64(fragmentBytes), x.region.Length))
 		defer clear(buf)
@@ -139,21 +117,38 @@ func (s *moveSession) copyRegion(ctx context.Context, x *moveObject) (ID, error)
 				return ID{}, err
 			}
 			h.Write(raw)
+			// Build the next immutable record while the receiver is writing
+			// the last one. No new BEGIN or DMA is issued until phase 4.
+			if i != 0 {
+				if err = confirmPart(ctx, a, f, previous, previousBytes); err != nil {
+					clear(raw)
+					return ID{}, err
+				}
+				if !s.live(a) || a != s.link() || !c.Admit() {
+					clear(raw)
+					return ID{}, control.ErrDenied
+				}
+			}
 			if i+1 == x.parts() {
 				// The receiver can report as soon as the final SEAL is consumed.
 				id := planID(h.Sum(nil))
 				x.copy.receipt.Store(&id)
 			}
-			err = sendPart(ctx, a, f, t, raw)
+			if t.Mode == 1 {
+				previous, err = a.Copy(ctx, f, t, raw)
+			} else {
+				previous, err = a.Direct(ctx, f, t, raw)
+			}
 			clear(raw)
 			if err != nil {
 				return ID{}, err
 			}
+			previousBytes = t.Bytes
 			if s.counts != nil {
 				s.counts.transferred.Add(t.Bytes)
 			}
 		} else {
-			token, raw, err := takePart(ctx, a, f, t)
+			token, raw, err := a.WaitSealed(ctx, f, t)
 			if err != nil {
 				return ID{}, err
 			}
@@ -171,6 +166,11 @@ func (s *moveSession) copyRegion(ctx context.Context, x *moveObject) (ID, error)
 			if err := a.Finish(token); err != nil {
 				return ID{}, err
 			}
+		}
+	}
+	if c.Local == 1 {
+		if err := confirmPart(ctx, a, f, previous, previousBytes); err != nil {
+			return ID{}, err
 		}
 	}
 	digest := h.Sum(nil)

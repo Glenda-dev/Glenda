@@ -37,6 +37,7 @@ func (m *Move) Run(ctx context.Context) error {
 		return err
 	}
 	s.growth.ctx = ctx
+	s.progress = make(chan struct{}, 1)
 	if m.cfg.Observe != nil {
 		s.counts = new(moveCounters)
 	}
@@ -60,7 +61,7 @@ func (m *Move) Run(ctx context.Context) error {
 	return s.runTarget(ctx)
 }
 func (s *moveSession) apply(ctx context.Context, x *moveObject, n uint32, v any, b []byte) error {
-	return retry(ctx, func() error { _, e := x.machine.Apply(s.source, x.request(n, v), b); return e })
+	return s.await(ctx, func() error { _, e := x.machine.Apply(s.source, x.request(n, v), b); return e })
 }
 func (s *moveSession) runSource(ctx context.Context) error {
 	t := s.thread
@@ -73,7 +74,7 @@ func (s *moveSession) runSource(ctx context.Context) error {
 	}
 	start := time.Now()
 	var data []byte
-	if err := retry(ctx, func() error { var e error; data, e = t.machine.Freeze(t.op); return e }); err != nil {
+	if err := s.await(ctx, func() error { var e error; data, e = t.machine.Freeze(t.op); return e }); err != nil {
 		return err
 	}
 	sum := sha256.Sum256(data)
@@ -102,7 +103,7 @@ func (s *moveSession) runSource(ctx context.Context) error {
 		}
 		shared += r.region.Length
 	}
-	if err := retry(ctx, func() error {
+	if err := s.await(ctx, func() error {
 		if !s.mapsReady() {
 			return control.ErrAgain
 		}
@@ -139,7 +140,7 @@ func (s *moveSession) runSource(ctx context.Context) error {
 			return e
 		}
 	}
-	if err := retry(ctx, func() error {
+	if err := s.await(ctx, func() error {
 		st, e := s.send(ctx, t, 7, nil, nil)
 		if e != nil {
 			return e
@@ -160,7 +161,7 @@ func (s *moveSession) runTarget(ctx context.Context) error {
 		if s.cfg.Joined != nil {
 			break
 		}
-		if err := retry(ctx, func() error {
+		if err := s.await(ctx, func() error {
 			st, e := r.machine.Inspect(r.op)
 			if e != nil {
 				return e
@@ -185,7 +186,7 @@ func (s *moveSession) runTarget(ctx context.Context) error {
 	}
 	t := s.thread
 	var sum Digest
-	if err := retry(ctx, func() error {
+	if err := s.await(ctx, func() error {
 		m := t.machine
 		if !m.mu.TryLock() {
 			return control.ErrAgain
@@ -211,7 +212,7 @@ func (s *moveSession) runTarget(ctx context.Context) error {
 	}
 	// Verify the coordinator independently of a 53 notification. A missing
 	// reply never authorizes first release, even after successful staging.
-	if err := retry(ctx, func() error {
+	if err := s.await(ctx, func() error {
 		st, e := s.send(ctx, t, 7, nil, nil)
 		if e != nil {
 			return e
@@ -227,7 +228,7 @@ func (s *moveSession) runTarget(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	if err := retry(ctx, func() error {
+	if err := s.await(ctx, func() error {
 		st, e := t.machine.Inspect(t.op)
 		if e != nil {
 			return e
@@ -244,7 +245,7 @@ func (s *moveSession) runTarget(ctx context.Context) error {
 			return e
 		}
 	}
-	if err := retry(ctx, func() error { _, e := t.machine.Activate(t.op); return e }); err != nil {
+	if err := s.await(ctx, func() error { _, e := t.machine.Activate(t.op); return e }); err != nil {
 		return err
 	}
 	s.cfg.Log("GLENDA:MOVE activated node=2 runGen=2")

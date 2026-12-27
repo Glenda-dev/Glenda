@@ -97,6 +97,15 @@ func (m *Move) Configure(base portal.Config) portal.Config {
 			return nil, -5
 		}
 		b, e := s.receive(f)
+		// Wake the local runner even if the diagnostic below discards the
+		// receipt. A 53 awaiting independent confirmation is also a reason
+		// to recheck the decision. Hints never replace that check.
+		if e == nil && f.Method != 7 || e == control.ErrAgain && f.Method == 53 {
+			select {
+			case s.progress <- struct{}{}:
+			default:
+			}
+		}
 		switch e {
 		case nil:
 			if m.cfg.Faults && f.Method < uint32(len(s.discarded)) {
@@ -234,6 +243,14 @@ func retry(ctx context.Context, work func() error) error {
 // A registered backing fragment belongs to one association. A new
 // connection can reconcile commands, but cannot identify that reservation.
 func retryUntil(ctx context.Context, closed <-chan struct{}, work func() error) error {
+	return retryPaced(ctx, closed, nil, 5*time.Millisecond, work)
+}
+
+func (s *moveSession) await(ctx context.Context, work func() error) error {
+	return retryPaced(ctx, nil, s.progress, 250*time.Microsecond, work)
+}
+
+func retryPaced(ctx context.Context, closed, progress <-chan struct{}, delay time.Duration, work func() error) error {
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -253,17 +270,23 @@ func retryUntil(ctx context.Context, closed <-chan struct{}, work func() error) 
 		if !errors.Is(e, control.ErrAgain) && !errors.Is(e, portal.ErrClosed) && !errors.Is(e, portal.ErrUnknown) && !errors.Is(e, portal.ErrCredit) && e != portal.RemoteError(-11) && e != portal.RemoteError(-20) {
 			return e
 		}
+		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
+			timer.Stop()
 			return ctx.Err()
 		case <-closed:
+			timer.Stop()
 			return portal.ErrClosed
-		case <-time.After(5 * time.Millisecond):
+		case <-progress:
+			timer.Stop()
+		case <-timer.C:
+			delay = min(5*time.Millisecond, delay*2)
 		}
 	}
 }
 func (s *moveSession) rpc(ctx context.Context, x *moveObject, method uint32, body any, data []byte) error {
-	return retry(ctx, func() error { _, e := s.send(ctx, x, method, body, data); return e })
+	return s.await(ctx, func() error { _, e := s.send(ctx, x, method, body, data); return e })
 }
 
 // apply borrows the contents of one immutable Portal seal on one

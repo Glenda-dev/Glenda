@@ -82,11 +82,21 @@ type reservation struct {
 }
 type receiver struct {
 	mu               sync.Mutex
+	changed          chan struct{}
 	base, used, high uint64
 	free             []uint64
 	records          []*reservation
 	unused           []reservation
 	byName           map[transferName]*reservation
+}
+
+// notify runs under mu. No per-receipt channel is retained in the history.
+// All waiters recheck the exact reservation under that same lock.
+func (r *receiver) notify() {
+	if r.changed != nil {
+		close(r.changed)
+		r.changed = nil
+	}
 }
 
 // Generations index a bounded, append-only receipt history. A retired slot
@@ -213,6 +223,7 @@ func (a *Association) bulk(lane uint8, f Frame) ([]byte, int32) {
 				b, err := w.MarshalBinary()
 				if err != nil || w.Bytes != req.Bytes {
 					s.phase = 5
+					r.notify()
 					return nil, -21
 				}
 				reply = append(reply, b...)
@@ -266,6 +277,7 @@ func (a *Association) bulk(lane uint8, f Frame) ([]byte, int32) {
 			}
 			if err != nil || uint64(len(s.data)) != s.request.Bytes {
 				s.phase = 5
+				r.notify()
 				return nil, -21
 			}
 			s.next = s.request.Bytes
@@ -279,6 +291,7 @@ func (a *Association) bulk(lane uint8, f Frame) ([]byte, int32) {
 				return nil, -5
 			}
 			s.phase = 2
+			r.notify()
 		}
 		if s.phase != 2 {
 			return nil, -6
@@ -298,6 +311,7 @@ func (a *Association) bulk(lane uint8, f Frame) ([]byte, int32) {
 			if s.target != nil {
 				if _, err := s.target.Revoke(); err != nil {
 					s.phase = 5
+					r.notify()
 					return nil, -21
 				}
 				s.target = nil
@@ -340,6 +354,7 @@ func (a *Association) allocate(f *Frame, req Transfer, source Window, expected [
 			if _, revokeErr := target.Revoke(); revokeErr != nil {
 				s.phase = 5
 				r.add(s, a.cfg.MaxTransfers)
+				r.notify()
 			}
 			return nil, -21
 		}
@@ -357,6 +372,7 @@ func (r *receiver) drop(s *reservation) {
 	r.free = append(r.free, s.token.Slot)
 	r.used -= s.request.Bytes
 	s.phase = 4
+	r.notify()
 }
 
 // Take transfers a sealed buffer to exactly one authorized local owner.
@@ -504,4 +520,50 @@ func (a *Association) TakeSealed(parent Frame, req Transfer) (Token, []byte, err
 		return s.token, s.data, nil
 	}
 	return Token{}, nil, ErrDenied
+}
+
+// WaitSealed waits locally for the exact authorized attachment to become
+// immutable. The owner must call Finish on success, even if cancellation
+// occurs after acquisition. Waiting neither allocates a reservation nor
+// keeps a transfer alive. A failed or consumed receipt cannot be reacquired.
+func (a *Association) WaitSealed(ctx context.Context, parent Frame, req Transfer) (Token, []byte, error) {
+	if parent.Op.Epoch == 0 || parent.Op.Serial == 0 || !req.valid(parent, BusinessLane) && !req.valid(parent, ControlLane) {
+		return Token{}, nil, ErrDenied
+	}
+	r := &a.inbound
+	for {
+		r.mu.Lock()
+		if a.ctx.Err() != nil {
+			r.mu.Unlock()
+			return Token{}, nil, ErrClosed
+		}
+		if err := ctx.Err(); err != nil {
+			r.mu.Unlock()
+			return Token{}, nil, err
+		}
+		if s := r.find(&parent, &req); s != nil {
+			if s.request != req || s.internal != parent.Internal || s.phase > 2 {
+				r.mu.Unlock()
+				return Token{}, nil, ErrDenied
+			}
+			if s.phase == 2 {
+				s.phase = 3
+				token, data := s.token, s.data
+				r.mu.Unlock()
+				return token, data, nil
+			}
+		}
+		if r.changed == nil {
+			r.changed = make(chan struct{})
+		}
+		ready := r.changed
+		r.mu.Unlock()
+		select {
+		case <-ready:
+		case <-a.ctx.Done():
+			return Token{}, nil, ErrClosed
+		case <-ctx.Done():
+			return Token{}, nil, ctx.Err()
+		}
+	}
 }

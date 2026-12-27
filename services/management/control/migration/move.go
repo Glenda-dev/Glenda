@@ -73,9 +73,10 @@ type Move struct {
 	session atomic.Pointer[moveSession]
 }
 type moveSession struct {
-	counts *moveCounters
-	growth growthState
-	mapSeq uint64
+	progress chan struct{}
+	counts   *moveCounters
+	growth   growthState
+	mapSeq   uint64
 	*Move
 	source, target     Peer
 	image, space, plan ID
