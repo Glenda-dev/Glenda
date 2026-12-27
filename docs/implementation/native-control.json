@@ -1,0 +1,77 @@
+{
+  "boots": {
+    "aarch64": {
+      "interpreter": true,
+      "loader_transactions": 255,
+      "log_sha256": "5e2e742599d06563f3065baeca8f917c4739be1918958ac08f76e3beefaa289b",
+      "machine": 183,
+      "pinned": 2,
+      "rejected_business": 5,
+      "requests": 585,
+      "signal_serials": [
+        1,
+        2
+      ],
+      "status": 0,
+      "thread_exits": [
+        2,
+        66
+      ]
+    },
+    "loongarch64": {
+      "interpreter": true,
+      "loader_transactions": 255,
+      "log_sha256": "7616885b949aa805bc25189c0822c67cc5aa6c8e8412cf99d5b665c1d45e7273",
+      "machine": 258,
+      "pinned": 2,
+      "rejected_business": 5,
+      "requests": 585,
+      "signal_serials": [
+        1,
+        2
+      ],
+      "status": 0,
+      "thread_exits": [
+        2,
+        66
+      ]
+    },
+    "riscv64": {
+      "interpreter": true,
+      "loader_transactions": 255,
+      "log_sha256": "38606d4f26e1739ced28e4fabeea8537cca24266f071f13eba6df1102a51957d",
+      "machine": 243,
+      "pinned": 2,
+      "rejected_business": 5,
+      "requests": 585,
+      "signal_serials": [
+        1,
+        2
+      ],
+      "status": 0,
+      "thread_exits": [
+        2,
+        66
+      ]
+    },
+    "x86_64": {
+      "interpreter": true,
+      "loader_transactions": 255,
+      "log_sha256": "898b05cc408cfe571df7669e3e83d6e01612cffd91e4ab8611758b33ebeccb49",
+      "machine": 62,
+      "pinned": 2,
+      "rejected_business": 5,
+      "requests": 585,
+      "signal_serials": [
+        1,
+        2
+      ],
+      "status": 0,
+      "thread_exits": [
+        2,
+        66
+      ]
+    }
+  },
+  "esp_sha256": "5bcbaae9e4c05ac13d6d3bc99b23fc0ca30575c2a1ea334b5dc183172fe93f41"
+}

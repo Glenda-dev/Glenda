@@ -79,3 +79,21 @@ fn thread_limit_is_a_single_positive_count() {
         assert!(Policy::load(root).is_err());
     }
 }
+#[test]
+fn wait_pipe_requires_port_wait_and_file_authority() {
+    for grant in [
+        b"deny unix.wait\n".as_slice(),
+        b"deny unix.files\n",
+        b"deny rt.ports\n",
+    ] {
+        let p = Policy::load(Root {
+            grants: Some(grant),
+            listener: None,
+        })
+        .unwrap();
+        assert!(!p.allows(49));
+        for h in [46, 47, 48] {
+            assert_eq!(p.allows(h), grant == b"deny unix.files\n");
+        }
+    }
+}

@@ -67,6 +67,13 @@ fn selected(p: &[u64; 32]) -> bool {
         // Only deployed web processes have the second descriptor range.
         (3, 17) => true,
         (9, 1) => fd == 2,
+        (9, 2) => {
+            p[1] == motion::WORKER
+                && p[5] == 28
+                && fd == 1
+                && (p[7] >> 32) & !0x80000 == 0x802
+                && motion::forward_ports()
+        }
         (9, 3..=13) => remote,
         (5, 3 | 23) => true,
         (5, 1 | 2 | 4 | 6 | 8 | 9 | 11 | 12 | 14 | 15) => remote,
@@ -75,7 +82,9 @@ fn selected(p: &[u64; 32]) -> bool {
         (8, 4..=6 | 10) => true,
         (6, 1 | 3) if p[1] == 3 => motion::forward_maps(),
         (8, 7) if p[1] == 3 => motion::forward_words(),
-        (46..=48 | 0x20001..=0x20040, _) if p[1] == 3 => motion::forward_ports(),
+        (46..=48 | 0x20001..=0x20040, _) | (49, 1) if p[1] == motion::WORKER => {
+            motion::forward_ports()
+        }
         _ => false,
     }
 }

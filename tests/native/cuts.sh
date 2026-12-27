@@ -8,7 +8,7 @@ stage=${2:?new test staging tree}
 tmp=$(mktemp -d)
 trap 'rm -r -- "$tmp"' EXIT
 case ${3:-} in
-    "") "$tools/make-root.sh" "$source_tree" "$stage" tls ;;
+    ""|--pressure) "$tools/make-root.sh" "$source_tree" "$stage" tls ;;
     --web) mkdir "$stage"; cp -a "$source_tree"/sendfile-{off,on} "$stage/" ;;
     *) echo "unexpected option" >&2; exit 2 ;;
 esac
@@ -17,12 +17,29 @@ for isa in aarch64 loongarch64 riscv64 x86_64; do
     sdk=$tmp/$isa
     mkdir "$sdk"
     cp -a "$orig"/{musl,sysroot,libbridge.a,invoke.o,safepoint.o} "$sdk/"
-    cp "$here/cuts.h" "$sdk/musl/src/env/"
-    python3 - "$sdk/musl/src/env/glenda.c" <<'PY'
+    probe=cuts
+    if [[ ${3:-} == --pressure ]]; then probe=control; fi
+    cp "$here/$probe.h" "$sdk/musl/src/env/"
+    python3 - "$sdk/musl/src/env/glenda.c" "$probe" <<'PY'
 from pathlib import Path
 import sys
 p=Path(sys.argv[1])
 source=p.read_text()
+if sys.argv[2] == 'control':
+    call = 'return __g_request(proxy, rx, method, (U)buf, n + start, result, size);'
+    if source.count(call) != 1 or source.count('static long send(') != 1:
+        raise ValueError("unexpected Signals adapter")
+    source = source.replace('static long send(', '#include "control.h"\nstatic long send(')
+    source = source.replace(call, 'return observe_take(proxy, rx, method, buf, n + start, result, size);')
+    anchors = {
+               '  if (out[9] || out[10] || out[11] ||': '  fill_history(b, take, event, out);',
+               '  td->result = (void *)out[8];': '  retry_after_ack(b, out);'}
+    for mark, line in anchors.items():
+        if source.count(mark) != 1:
+            raise ValueError("unexpected join adapter")
+        source = source.replace(mark, line+'\n'+mark)
+    p.write_text(source)
+    sys.exit()
 call='return __g_request(proxy, rx, method, (U)buf, n + start, result, size);'
 if source.count(call)!=1 or source.count('static long send(')!=1:
     raise ValueError("unexpected libc adapter")
@@ -43,9 +60,9 @@ PY
     fi
     make -C "$sdk/musl" -j2 lib/libc.so >/dev/null
     cp "$sdk/musl/lib/libc.so" "$sdk/sysroot/lib/"
-    GLENDA_SYSROOT="$sdk/sysroot" "$tools/cc" "$here/cuts.c" -o "$sdk/probe"
+    GLENDA_SYSROOT="$sdk/sysroot" "$tools/cc" "$here/$probe.c" -o "$sdk/probe"
     llvm-strip --strip-unneeded -o "$stage/$isa/init" "$sdk/probe"
     llvm-strip --strip-unneeded -o "$stage/$isa/lib/ld-glenda.so.1" "$sdk/sysroot/lib/libc.so"
 done
 if [[ ${3:-} == --web ]]; then exit 0; fi
-printf 'cuts\0'  > "$stage/etc/glenda/argv"
+printf '%s\0' "$probe" > "$stage/etc/glenda/argv"

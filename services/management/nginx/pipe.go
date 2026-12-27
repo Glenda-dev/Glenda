@@ -13,7 +13,7 @@ const (
 
 // Both descriptors refer to the same byte queue in the process's FD
 // authority. Only final close of an open description releases its endpoint.
-type pipeEnd struct {
+type queueEnd struct {
 	queue  *w.Channel
 	writer bool
 	owner  uint64
@@ -37,8 +37,8 @@ func (a *authority) makePipe(q operation) answer {
 	}
 	r := &descriptor{kind: pipe, flags: uint32(flags)}
 	d := &descriptor{kind: pipe, flags: uint32(flags) | 1}
-	r.end = &pipeEnd{queue: ch, owner: q.pid, peer: d}
-	d.end = &pipeEnd{queue: ch, owner: q.pid, writer: true, peer: r}
+	r.end = &queueEnd{queue: ch, owner: q.pid, peer: d}
+	d.end = &queueEnd{queue: ch, owner: q.pid, writer: true, peer: r}
 	read, write := a.install(r), a.install(d)
 	out := le.AppendUint32(le.AppendUint32(nil, uint32(read.value)), uint32(write.value))
 	a.cfg.Log("GLENDA:WEB pipe pid=%d read=%d write=%d object=%d", q.pid, read.value, write.value, r.object)

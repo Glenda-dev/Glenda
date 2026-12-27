@@ -8,6 +8,7 @@ stage=${2:?new staging directory}
 flags=()
 case ${3:-} in
     "") ;;
+    --pipe-claim) flags+=(-DGLENDA_TEST_MAPS) ;;
     --pipe) flags+=(-DGLENDA_TEST_PIPE) ;;
     --claim) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM) ;;
     --maps) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS) ;;
@@ -15,9 +16,10 @@ case ${3:-} in
     --select) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT) ;;
     --levels) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS) ;;
     --mixed) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS -DGLENDA_TEST_MIXED) ;;
-    --mixed-pending) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_PENDING -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS -DGLENDA_TEST_MIXED) ;;
-    *) echo "expected --pipe, --claim, --maps, --reuse, --select, --levels --mixed or --mixed-pending" >&2; exit 2 ;;
+    --mixed-pending|--messages) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_PENDING -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS -DGLENDA_TEST_MIXED) ;;
+    *) echo "expected --pipe, --pipe-claim, --claim, --maps, --reuse, --select, --levels, --mixed, --mixed-pending or --messages" >&2; exit 2 ;;
 esac
+if [[ ${3:-} == --messages ]]; then flags+=(-DGLENDA_TEST_MESSAGES); fi
 mkdir -- "$stage"
 cp -a "$web/sendfile-off/." "$stage/"
 tmp=$(mktemp -d)
@@ -27,7 +29,23 @@ for isa in riscv64 x86_64 aarch64 loongarch64; do
     mkdir "$sdk"
     cp -a "$web/fat-$isa"/{musl,sysroot,libbridge.a,invoke.o,safepoint.o} "$sdk/"
     cat "$here/port-cuts.h" >>"$sdk/musl/src/env/glenda.c"
-    if [[ ${3:-} == --mixed-pending ]]; then
+    if [[ ${3:-} == --pipe-claim ]]; then
+        cp "$here/pipe-claim.h" "$sdk/musl/src/env/"
+        python3 - "$sdk/musl/src" <<'PYTHON'
+from pathlib import Path
+import sys
+for file, marker, before in [
+    ("env/movable.h", "static long movable_wait(", '#include "pipe-claim.h"\n'),
+    ("env/movable.h", "    pipe_deliver(vectors,", "    pipe_saved(take, event, area);\n"),
+    ("network/recvfrom.c", "    int ep = epoll_create1", "    hidden void glenda_test_pipe(void);\n    glenda_test_pipe();\n"),
+]:
+    p = Path(sys.argv[1]) / file
+    source = p.read_text()
+    if source.count(marker) != 1:
+        raise ValueError(file)
+    p.write_text(source.replace(marker, before + marker))
+PYTHON
+    elif [[ ${3:-} == --mixed-pending || ${3:-} == --messages ]]; then
         python3 - "$sdk/musl/src/network/recvfrom.c" <<'PYTHON'
 from pathlib import Path
 import sys
@@ -44,7 +62,7 @@ p.write_text(src.replace(anchor, """
     if (mixed_control) {
         struct pollfd v[2] = {{fd, POLLIN, 0}, {mixed_control, POLLIN, 0}};
         int rc = poll(v, 2, -1);
-        if (rc != 1 || v[0].revents != POLLIN || v[1].revents) __builtin_trap();
+        if (rc != 1 || !(v[0].revents & (POLLIN | POLLHUP)) || v[0].revents & ~(POLLIN | POLLHUP) || v[1].revents) __builtin_trap();
         return rc;
     }
 """ + anchor))

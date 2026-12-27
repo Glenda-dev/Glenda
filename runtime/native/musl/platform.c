@@ -16,6 +16,7 @@ static const struct {
 } services[] = {
     {"wait.word", "glenda.wait.Word@1.0.0"},
     {"wait.ready", "glenda.wait.Ready@1.0.0"},
+    {"wait.pipe", "glenda.wait.Pipe@1.0.0"},
     {"wait.ports", "glenda.event.PortFactory@1.0.0"},
     {"unix.files", "glenda.unix.Files@1.0.0"},
     {"unix.process", "glenda.unix.Process@1.0.0"},
@@ -102,6 +103,14 @@ long __g_rpc(const char *name, unsigned method, const void *data, unsigned n) {
           resumed->g_tid != b[2])
         __builtin_trap();
     }
+  }
+  if (method == 11 && n == 32 && wait_child &&
+      __atomic_load_n(&wait_started, __ATOMIC_ACQUIRE) &&
+      !strcmp(name, "unix.files") && __g_wait_ports() && lookup("wait.pipe")) {
+    const char *v = data;
+    unsigned fd = field32(v);
+    if (fd >= 128 && fd < 192 && !field64(v + 16) && !field64(v + 24))
+      return movable_wait(method, data, n);
   }
   if (wait_child && (method == 2 || method == 3 || method == 6 || method == 7) &&
       ((op & ~128U) == 0 || __atomic_load_n(&wait_started, __ATOMIC_ACQUIRE)) &&

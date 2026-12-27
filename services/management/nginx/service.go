@@ -159,11 +159,12 @@ const (
 	event
 	epoll
 	pipe
+	datagram
 )
 
 type descriptor struct {
 	closed           bool
-	end              *pipeEnd
+	end              *queueEnd
 	epollOwner       uint64
 	capped, frozen   bool
 	tail             []byte
@@ -296,6 +297,9 @@ func (a *authority) close(ctx context.Context, fd uint32, d *descriptor) answer 
 	var err error
 	if d.end != nil {
 		err = d.end.queue.CloseEnd(d.end.writer)
+		if d.kind == datagram && err == nil {
+			err = d.end.peer.end.queue.CloseEnd(true)
+		}
 		d.end.peer.edge++
 	}
 	if d.kind == conn {

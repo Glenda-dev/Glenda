@@ -15,7 +15,7 @@ const HEADER: usize = 32 + THREADS * 64;
 const MAGIC: u64 = 0x1314d5747; // GWM1, version 1
 const RECORD: usize = 24 + context::BYTES;
 const PLAN_CAPACITY: u64 = 16384;
-const WORKER: u64 = 3;
+pub(super) const WORKER: u64 = 3;
 const MASTER: u64 = 2;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

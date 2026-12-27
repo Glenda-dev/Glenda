@@ -49,11 +49,12 @@ func (a *authority) libcWaiting() bool {
 		_, done := p.ticket.Query()
 		// A saved Ready batch can still be owned by the suspended
 		// dispatcher. ACK is the release point for the private slot.
-		return !done || protocol == w.Ready && p.claim != 0
+		return !done || (protocol == w.Ready || protocol == w.Pipe) && p.claim != 0
 	}
 	ready := reg.ports[a.cfg.Worker]
 	mixed := pending(ready, w.Ready, 1)
-	if (!mixed && !pending(ready, w.Ready, 3)) || !pending(reg.ports[a.cfg.Worker+2], w.Word, 1) {
+	claimed := pending(ready, w.Pipe, 1) && ready.claim != 0
+	if (!claimed && !mixed && !pending(ready, w.Ready, 3)) || !pending(reg.ports[a.cfg.Worker+2], w.Word, 1) {
 		return false
 	}
 	a.mu.Lock()
@@ -62,6 +63,10 @@ func (a *authority) libcWaiting() bool {
 	first := a.pressure.first
 	if first == nil || !first.limited() {
 		return false
+	}
+	if claimed {
+		_, done := ready.ticket.Query()
+		return done && ready.input != nil && ready.input.kind == pipe && ready.input.end.owner == a.cfg.Worker
 	}
 	if mixed {
 		if _, done := ready.ticket.Query(); done {
@@ -181,7 +186,16 @@ func (x *Movement) WatchLibc(ctx context.Context) error {
 		if e := watch.Err(); e != nil {
 			return e
 		}
-		x.s.cfg.Log("GLENDA:WEB libc pending ready and word")
+		reg := &x.s.authority.waits
+		reg.mu.Lock()
+		p := reg.ports[x.s.cfg.Worker]
+		saved := p != nil && p.command.Protocol == w.Pipe && p.claim != 0
+		reg.mu.Unlock()
+		if saved {
+			x.s.cfg.Log("GLENDA:WEB libc saved pipe and pending word")
+		} else {
+			x.s.cfg.Log("GLENDA:WEB libc pending ready and word")
+		}
 	}
 	return x.Watch(ctx)
 }

@@ -185,6 +185,8 @@ func (a *authority) events(q operation, d *descriptor) answer {
 func (a *authority) ready(ctx context.Context, d *descriptor, mask uint32) (uint32, error) {
 	var r uint32
 	switch d.kind {
+	case datagram:
+		return d.packetReady(mask), nil
 	case pipe:
 		return d.pipeReady(mask), nil
 	case event:

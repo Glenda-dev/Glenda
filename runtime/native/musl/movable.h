@@ -27,6 +27,55 @@ static void relative(U *area, U ns) {
 
 #include "levels.h"
 
+// Only lengths cross the local gate. The addresses stay on the caller's
+// movable stack until the matching saved batch is ready for delivery.
+struct pipe_vector {
+  U address, length;
+};
+
+static long pipe_input(struct pipe_vector *vectors, const char *args, U *area,
+                       U *req) {
+  U count = field32(args + 12), addr = field64(args + 4);
+  if (!count || count > 64)
+    return -EINVAL;
+  if (!addr || addr > ~0UL - 16 * count)
+    return -EFAULT;
+  memcpy(vectors, (void *)addr, 16 * count);
+  U input = 16 + count * 8, total = 0;
+  for (U i = 0; i < count; i++) {
+    U a = vectors[i].address, n = vectors[i].length;
+    if (n > 4000 - input - total)
+      return -EMSGSIZE;
+    if (n && (!a || a > ~0UL - n ||
+              (a < wait_base + 64 * 4096 && a + n > wait_base)))
+      return -EFAULT;
+    area[14 + i] = n;
+    total += n;
+  }
+  relative(area, 0);
+  area[3] = input | (total << 32);
+  area[12] = count << 32;
+  area[13] = 0;
+  req[0] = lookup("wait.pipe");
+  req[6] = (96 + input + total) | ((U)field32(args) << 32);
+  req[7] = total;
+  return count;
+}
+
+static void pipe_deliver(const struct pipe_vector *vectors, U count,
+                         const U *area, U bytes) {
+  const char *cursor = (const char *)(area + 14 + count);
+  for (U i = 0; i < count && bytes; i++) {
+    U n = vectors[i].length < bytes ? vectors[i].length : bytes;
+    if (n)
+      memcpy((void *)vectors[i].address, cursor, n);
+    bytes -= n;
+    cursor += n;
+  }
+  if (bytes)
+    __builtin_trap();
+}
+
 static long movable_wait(unsigned method, const char *args, U n) {
   pthread_t td = __pthread_self();
   U id = td->g_tid;
@@ -44,7 +93,7 @@ static long movable_wait(unsigned method, const char *args, U n) {
     // permits the original synchronous operation. No Word/Ready was sent.
     // Do not cache this decision. The next call may have a live carrier.
     if (r == -4)
-      return call("unix.wait", method, args, n, 0, 0, 0);
+      return call(method == 11 ? "unix.files" : "unix.wait", method, args, n, 0, 0, 0);
     if (r < 0)
       return r;
     wait_ports[id - 1] = port = r;
@@ -54,7 +103,16 @@ static long movable_wait(unsigned method, const char *args, U n) {
   U output = 0;
   memset(area, 0, 96);
   struct levels levels = {0};
-  if (method==2 || method==3) {
+  struct pipe_vector vectors[64];
+  U vector_count = 0;
+  if (method == 11) {
+    long count = pipe_input(vectors, args, area, req);
+    if (count < 0)
+      return count;
+    vector_count = count;
+    size = 64;
+    registration = 1;
+  } else if (method==2 || method==3) {
     if (!level_encode(&levels,method,args,n,area))
       return call("unix.wait",method,args,n,0,0,0);
     if (levels.timed)
@@ -118,6 +176,8 @@ static long movable_wait(unsigned method, const char *args, U n) {
     return -EINVAL;
   }
   long rc = wait_invoke(registration, req, size, 0, 0);
+  if (method == 11 && rc == -4)
+    return call("unix.files", method, args, n, 0, 0, 0);
   if (rc < 0)
     return rc == -7 ? -EAGAIN : rc == -2 ? -EACCES : -EINVAL;
   // The registration belongs to the original logical thread. Checkpoint
@@ -158,7 +218,15 @@ static long movable_wait(unsigned method, const char *args, U n) {
     __builtin_trap();
   long result = area[8];
   U error = area[9], used = area[11];
-  if (area[10] || error > 133 || (error ? result != -1 : result < 0) ||
+  if (vector_count) {
+    U flags = error >> 32;
+    error = (unsigned)error;
+    if (flags > 1 || (flags && (result || error)) || error > 133 ||
+        (error ? (result != -1 || used) : (result < 0 || used != (U)result)) ||
+        used > req[7] || area[10] != used)
+      __builtin_trap();
+    pipe_deliver(vectors, vector_count, area, used);
+  } else if (area[10] || error > 133 || (error ? result != -1 : result < 0) ||
       used != (error ? 0 : levels.count ? levels.output : output ? 12UL * result : 0) || used > (area[3] >> 32))
     __builtin_trap();
   if (levels.count && !error)

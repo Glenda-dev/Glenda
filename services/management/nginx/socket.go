@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"glenda/services/network/network/stream"
+	"io"
 	"net"
 	"net/netip"
 )
@@ -68,6 +69,9 @@ func (a *authority) receiveFlags(ctx context.Context, d *descriptor, n uint32, f
 		mode |= stream.Peek
 	}
 	nr, e := a.tcp.Receive(ctx, d.id, mode, b)
+	if a.evacuating && nr == 0 && e == io.EOF {
+		a.cfg.Log("GLENDA:WEB eof tcp=%d object=%d want=%d", d.id, d.object, n)
+	}
 	if a.evacuating && (nr > 0 || flags&2 != 0) {
 		a.cfg.Log("GLENDA:WEB receive tcp=%d object=%d want=%d peek=%t received=%d", d.id, d.object, n, flags&2 != 0, nr)
 	}
@@ -91,6 +95,22 @@ func (a *authority) socket(ctx context.Context, q operation, d *descriptor) answ
 			return fail(97)
 		}
 		return a.install(&descriptor{kind: listener, flags: uint32(v[1]&0x80800) | 2})
+	}
+	if q.method == 2 {
+		return a.datagramPair(q)
+	}
+	if d != nil && d.kind == datagram {
+		switch q.method {
+		case 8:
+			if v[1] == 1 && v[2] == 3 && v[3] == 1 && q.limit == 4 {
+				return answer{out: le.AppendUint32(nil, 2)}
+			}
+		case 9:
+			return d.writePacket(q.in)
+		case 10:
+			return a.readPacket(d, q.limit, v[1])
+		}
+		return fail(unsupported)
 	}
 	if d == nil || d.kind != listener && d.kind != conn {
 		return fail(badfd)

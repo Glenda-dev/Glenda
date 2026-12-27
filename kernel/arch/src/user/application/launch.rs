@@ -22,6 +22,7 @@ const WAITS: &[(&str, &str, u64)] = &[
     ("wait.word", "glenda.wait.Word@1.0.0", 46),
     ("wait.ready", "glenda.wait.Ready@1.0.0", 47),
     ("wait.ports", "glenda.event.PortFactory@1.0.0", 48),
+    ("wait.pipe", "glenda.wait.Pipe@1.0.0", 49),
 ];
 const REMOTE: &[(&str, &str, u64)] = &[
     ("remote", "glenda.io.AsyncFileSystem@1.0.0", 42),
@@ -66,7 +67,9 @@ pub(super) fn block(
         && policy.allows(15)
         && root.get(b"etc/glenda/application") == Ok(b"nginx-v1\n")
         && matches!(root.get(b"etc/glenda/web-move"), Ok([12]));
-    let waits = WAITS.iter().filter(|_| migratable);
+    let waits = WAITS
+        .iter()
+        .filter(|entry| migratable && policy.allows(entry.2));
     let remote = REMOTE.iter().filter(|_| managed);
     let input = !managed && root.get(b"input").is_ok();
     let platform = epoch == 1 && !unix && root.get(b"etc/glenda/runtime") == Ok(b"go-v1\n");

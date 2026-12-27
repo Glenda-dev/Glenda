@@ -63,3 +63,7 @@ python3 -B tests/cluster/libc_move.py --matrix --stream "$work"/libc-{x86_64,aar
 `--mixed` 再加入低号控制通道、标准输出和高号 eventfd 的同次 poll 与 pselect。用 `--mixed-pending` 可以改测低号控制通道与高号 C 端 TCP 的同次阻塞 poll。后者用测试版 recvfrom 选择 poll 等待后缀，不包含 W6 已领未确认或 FILE 预读的切点。两个选项构建和复核必须一致。
 
 交接方和接收方要一起重建内核、Unix 文件、进程和套接字模块以及 Go 来宾。树内控制快照 GNC1 已升到版本 2，旧快照会被拒绝，公开 Native ABI 和 Wait IDL 不变。混合等待只接受可导入的控制通道和标准流，任意低号管道及带临时信号掩码的跨机等待不在该路径内。
+
+`--messages` 在 `--mixed-pending` 基础上向 B 的非阻塞 AF_UNIX 数据报对发出一份零长度和一份 6 字节消息。A 保留未消费队列，B 核验 MSG_PEEK、MSG_TRUNC 与队列空。客户端在 A 与其 RNIC 进程退出后发送后六字节并半关闭写方向。应用对 C 原 TCP 连接调用 WAITALL(12)，收到 9 字节短结果、再读 EOF，并继续反向发送。
+
+`--pipe-claim` 单独验证 Pipe.read 已消耗、结果已保存但 readv 尚未写入用户向量时移交。构建前需要同步更新内核、来宾 Go 服务及四片 musl，且启动目录授权 `wait.pipe`。运行沿用 `--web-libc --web 12`。以上两组均需先调用 `tests/native/port-cuts.sh` 构建独立目录，再以同名选项调用 `tests/cluster/libc_move.py --matrix` 复核。

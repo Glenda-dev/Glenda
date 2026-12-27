@@ -282,7 +282,23 @@ int main(void) {
   int two = connect_peer(listener, l);
   transmit(two, 65537, 'b');
   CHECK(!close(two));
+#ifdef GLENDA_TEST_MESSAGES
+  int pairfd[2];
+  CHECK(!socketpair(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0, pairfd));
+  CHECK(pairfd[0] >= 128 && pairfd[1] >= 128 && fcntl(pairfd[1], F_GETFD) == FD_CLOEXEC);
+  int peerfd = dup(pairfd[1]);
+  CHECK(peerfd >= 128 && !close(pairfd[1]));
+  char packet[8] = "*******";
+  CHECK(!send(pairfd[0], "", 0, 0));
+  CHECK(send(pairfd[0], "123456", 6, 0) == 6);
+  CHECK(!recv(peerfd, packet, 1, MSG_PEEK) && packet[0] == '*');
+  struct pollfd packetfd = {peerfd, POLLIN, 0};
+  CHECK(poll(&packetfd, 1, 0) == 1 && packetfd.revents == POLLIN);
+  NOTE("S10 datagram zero peek queued");
+  char input[12] = {0};
+#else
   char input[9] = {0};
+#endif
   ssize_t snapshot;
   do {
     snapshot = recv(one, input, sizeof input, MSG_PEEK);
@@ -308,8 +324,23 @@ int main(void) {
 #endif
   // Only the original prefix is present. The remote host supplies the
   // suffix once the source VM and its fabric endpoint have both stopped.
+#ifdef GLENDA_TEST_MESSAGES
+  CHECK(recv(one, input, sizeof input, MSG_WAITALL) == 9);
+  CHECK(!input[9] && !input[10] && !input[11]);
+  CHECK(!recv(one, input, sizeof input, 0));
+  NOTE("S10 eof short=9 wanted=12");
+  CHECK(!recv(peerfd, packet, 1, 0) && packet[0] == '*');
+  CHECK(recv(peerfd, packet, 3, MSG_PEEK | MSG_TRUNC) == 6 && !memcmp(packet,"123*",4));
+  memset(packet, '*', sizeof packet);
+  CHECK(recv(peerfd, packet, 3, MSG_TRUNC) == 6 && !memcmp(packet,"123*",4));
+  CHECK(!poll(&packetfd, 1, 0) && !packetfd.revents);
+  CHECK(recv(peerfd, packet, 1, 0) == -1 && errno == EAGAIN);
+  CHECK(!close(peerfd) && !close(pairfd[0]));
+  NOTE("S10 datagram consumed zero trunc=6 copied=3");
+#else
   CHECK(recv(one, input, sizeof input, MSG_WAITALL) == sizeof input);
-  CHECK(!memcmp(input, "abcdefghi", sizeof input));
+#endif
+  CHECK(!memcmp(input, "abcdefghi", sizeof "abcdefghi" - 1));
   NOTE("S10 waitall=3+6");
 #ifdef GLENDA_TEST_CLAIM
   CHECK(glenda_claim_stage() == 4);

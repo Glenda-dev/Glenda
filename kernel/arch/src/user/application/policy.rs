@@ -105,6 +105,14 @@ impl Policy {
         Ok(p)
     }
     pub(super) fn allows(self, h: u64) -> bool {
+        // Wait registration is not a substitute for the original resource
+        // rights. Check at use time as well as when publishing the directory.
+        if matches!(h, 46..=49) && self.denied & ((1 << 8) | (1 << 15)) != 0 {
+            return false;
+        }
+        if h == 49 && self.denied & (1 << 5) != 0 {
+            return false;
+        }
         let bit = if (0x10000..0x8000_0000).contains(&h) {
             15
         } else {

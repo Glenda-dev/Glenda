@@ -156,12 +156,18 @@ func (s *Service) Handle(ctx context.Context, r Request, m Memory) (Reply, error
 			return errno(unsupported)
 		}
 	case Socket:
-		if !high && (r.Method != 1 || fd != 2) {
+		if !high && (r.Method != 1 || fd != 2) && !(r.Method == 2 && n == 28 && fd == 1 && u(12)&^0x80000 == nonblock|2 && r.PID == s.cfg.Worker) {
 			return local()
 		}
 		switch {
 		case r.Method == 1 && n == 20:
 			v[1], v[2] = u(12), u(16)
+		case r.Method == 2 && n == 28:
+			v[1], v[2], dst, q.limit = u(12), u(16), w(20), 8
+			pair, err := get(m, dst, 8)
+			if err != nil || m.WriteAt(dst, pair) != nil {
+				return errno(14)
+			}
 		case r.Method == 3 && n == 24 && u(20) == 16:
 			q.in, e = get(m, w(12), 16)
 		case (r.Method == 5 || r.Method == 13) && n == 16:
@@ -187,7 +193,7 @@ func (s *Service) Handle(ctx context.Context, r Request, m Memory) (Reply, error
 			} else {
 				return errno(invalid)
 			}
-		case (r.Method == 9 && n == 44 && u(28)&^0x4040 == 0 || r.Method == 10 && n == 48 && u(28)&^0x42 == 0) && w(32) == 0:
+		case (r.Method == 9 && n == 44 && u(28)&^0x4040 == 0 || r.Method == 10 && n == 48 && u(28)&^0x62 == 0) && w(32) == 0:
 			if r.Method == 9 {
 				q.in, e = get(m, w(12), bound(w(20)))
 			} else {

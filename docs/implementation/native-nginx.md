@@ -247,7 +247,46 @@ go test -race ./services/management/nginx -run Mixed
 python3 -B tests/cluster/libc_move.py --matrix --mixed-pending target/v1/evidence/pending1-{x86_64,aarch64,riscv64,loongarch64}
 ```
 
+### 数据报与 TCP 半关闭
+
+[四架构 QEMU 复核](./native-libc-messages.json)保留前述混合 poll 的交接点。另在 B 的文件描述符服务上创建一对非阻塞 AF_UNIX SOCK_DGRAM 套接字。A 复制接收端并关闭原编号，发送零长度和 6 字节消息，窥视第一个报文。B 在同一接收对象上先消费零长度报文，随后用 3 字节缓冲区两次指定 MSG_TRUNC，第一次同时指定 MSG_PEEK。两次返回 6，实际均只复制 3 字节，下一字节保持哨兵，最后 poll 无事件且 recv 返回 EAGAIN。此处是匿名数据报对，未验证有地址的 UDP 或 Linux Persona。
+
+客户端先发 3 字节，A 停机前已在 C 的原 TCP 连接上 PEEK 并消费此前缀。在 A 和 RNIC 退出后再发送 6 字节并半关闭写方向。B 上原 WAITALL(12) 读到后六字节，继续索取的 3 字节遇到 EOF，原调用短返回 9，未写入的三个字节保持初值。随后 recv(12) 仍返回 EOF，应用还能从同一连接反向发送末字节。首轮检查暴露了缺失的 Socket.2 方法授权，第二轮修正了测试本身对 9 字节有效内容的比较长度，汇总只使用修正后完整重跑的四组。
+
+```sh
+python3 -B tests/cluster/libc_move.py --matrix --messages target/v1/evidence/messages3-{x86_64,aarch64,riscv64,loongarch64}
+```
+
+### 管道读取结果移交
+
+[四架构 QEMU 复核](./native-libc-pipe-claim.json)均观察到操作 20、批次 4、Take 21 和下一次读 EOF 的操作 22。
+
+```sh
+python3 -B tests/cluster/libc_move.py --matrix --pipe-claim target/v1/evidence/pipeclaim1-{x86_64,aarch64,riscv64,loongarch64}
+```
+
+在启用可迁移等待的进程内，GNA1 的 `wait.pipe` 句柄 49 仅授予 Pipe.read。服务核验进程、线程、已发布的 Port 会话、描述符的读端资格与非阻塞属性。原操作已接纳时按原号查询，不会拿同一编号的新对象重新读取。仅在 Port 工厂或 Pipe.read 明确返回未接纳的 Unsupported 后回退原同步调用。权限拒绝、响应丢失和已接纳状态均不得触发同步重读。
+
+本组从高号非阻塞管道写入 100 字节并关闭写端，再由 musl 调用 readv。三个向量长度为 64、128、64。应用地址只保留在用户栈上，服务仅取得 392 字节的独立区，其中头部 96 字节、向量描述 40 字节、结果上限 256 字节。服务消费 100 字节并排空写回后，沿原 Port 的 Take、Save、Dispatch 流程交付结果区。测试专用的 [pipe-claim.h](../../tests/native/pipe-claim.h) 在 libc 尚未分散复制时暂停，校验三个目的缓冲区仍填满 0xa5。
+
+在 70、71 交接后，B 复用原 Take 号核对同一批的 64 字节事件、完整有效结果及原哨兵。生产代码 `pipe_deliver` 向三个向量各复制 64、36、0 字节，随后 Ack。再次 readv 必须得到 EOF，且所有未写入字节均保留原值。此试次独立于 W6 已领取试次。当前仅验证高号非阻塞普通 readv 的单页路径，最多 64 个向量，未覆盖专用大结果区、阻塞管道或已向用户写回部分字节时的中断。
+
 ## 故障与否决
+
+### C8 与 C11 的信号和控制回执
+
+[四架构单机 QEMU 仿真](./native-control.json)各完成 585 个请求，退出码均为 0。测试在独立 SDK 副本中插入 [control.h](../../tests/native/control.h) 的两个观察点。常规 libc 不携带这些插桩。此轮使用可迁移 musl SDK 和独立测试入口，未重建完整 Buildroot 系统。
+
+- 首个 pthread_join 已经领取结果但未 Ack。原 join 与 Take 各钉住一条回执。测试通过 B2 执行 255 次 Images.begin 和 Images.abort，填满其余 510 条。再 begin 得到业务错误 5。使用原 Take 复取的 64 字节事件与原值逐字节一致，96 字节结果区无变化。原 Ack 完成后，被拒操作原号重试得到有效装载号，再取同号仍是该装载号。撤销该装载后第二次创建和 join 成功，线程槽由逻辑号 2 更新为 66。此项验证控制回执耗尽和既有领取的收尾，不涵盖所有内存、TLS 或控制操作的耗尽次序。
+- 程序在屏蔽 SIGUSR1 时发送该信号，首次处理器内再次发送。每次 Signals.take 的第一份答复只供比较，同号复核完整 32 字节后才进入处理器。四片均依次看到 serial 1、2，两次 sigsuspend 均返回 EINTR 并恢复原掩码。另由 Go 服务测试 `TestSignalSuspendCuts` 覆盖换掩码之后的到达，以及待决、已选择、活跃时拒绝移交，错误 serial 与重复 finish 均被拒绝。服务级拒绝试次没有执行跨机迁移，尚未核对两个节点连续投递时的 serial 高水位。
+
+```sh
+tests/native/cuts.sh "$work/br/output/glenda" "$work/control" --pressure
+"$glenda" --config aarch64-uefi-base --offline image --release --rootfs "$work/control" --image-dir "$work/control-media"
+python3 -B tests/native/system.py "$work/control-media/glenda.img" --report "$work/control-run" --expect 'GLENDA:CONTROL join reused' --expect 'GLENDA:SIGNAL handlers=2 masks=2'
+python3 -B tests/native/control.py "$work/control-run"
+go test -race ./services/unix/unix-process/guest
+```
 
 ### 单机管道与流
 
