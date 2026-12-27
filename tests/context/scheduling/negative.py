@@ -1,5 +1,6 @@
 """Mutate real traces, bypassing the digest check to test semantic validation."""
 import argparse
+import json
 import re
 import tempfile
 from pathlib import Path
@@ -7,8 +8,8 @@ from pathlib import Path
 from run import ipi, observe
 
 
-def reject(arch, source, target):
-    observe(arch, source)
+def reject(arch, source, target, archive):
+    observe(arch, source, archive=archive)
     clean = source.read_text(errors="replace")
     mutations = [
         (r"GSC_PAIR cpu=0", "GSC_PAIR cpu=1"),
@@ -28,13 +29,21 @@ def reject(arch, source, target):
         (r"event=\d+ revoke", "event=1234 revoke"),
         (r"GLENDA:GSC1 .*", ""),
     ]
+    if not archive:
+        mutations.extend([
+            (r"epoch=2 dec=", "epoch=1 dec="),
+            (r"started=0 online=1", "started=0 online=2"),
+            (r"started=1 online=2", "started=1 online=1"),
+            (r"reference=\d+", "reference=0"),
+            (r"cleared=2", "cleared=1"),
+        ])
     for pattern, replacement in mutations:
         changed, count = re.subn(pattern, replacement, clean, count=1)
         if count != 1 or changed == clean:
             raise AssertionError("trace has no matching field " + pattern)
         target.write_text(changed)
         try:
-            observe(arch, target)
+            observe(arch, target, archive=archive)
         except RuntimeError:
             continue
         raise AssertionError("accepted " + pattern)
@@ -46,10 +55,12 @@ def main():
     parser.add_argument("report", type=Path)
     parser.add_argument("--arch", choices=ipi.PLATFORMS)
     args = parser.parse_args()
+    saved = json.loads((args.report / "results.json").read_text())
+    archive = all("bootstrap" not in row for row in saved)
     with tempfile.TemporaryDirectory() as tmp:
         arches = [args.arch] if args.arch else list(ipi.PLATFORMS)
         for arch in arches:
-            count = reject(arch, args.report / f"{arch}.log", Path(tmp) / "mutated.log")
+            count = reject(arch, args.report / f"{arch}.log", Path(tmp) / "mutated.log", archive)
             print(arch, "rejected", count, "mutations")
 
 

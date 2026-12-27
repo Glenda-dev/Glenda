@@ -19,6 +19,7 @@ pub(super) struct Account {
     pub end: u64,
     pub free: u64,
     pub debt: u64,
+    after_end: u64,
     pub children: u64,
     pub rescue: u64,
     pub external: Option<External>,
@@ -71,6 +72,12 @@ impl Account {
             self.refund(held - spent)
         }
     }
+    pub fn charge_run(&mut self, held: u64, spent: u64, now: u64) {
+        self.charge(held, spent);
+        // A delayed trap may still consume less than its held quantum.
+        // Old-period refunds cannot offset time already spent after end.
+        self.after_end = self.after_end.max(now.saturating_sub(self.end));
+    }
     pub(super) fn advance(&mut self, now: u64) -> Result<()> {
         if now < self.end {
             return Ok(());
@@ -81,7 +88,13 @@ impl Account {
             .checked_add(periods.checked_mul(self.period).ok_or(EXHAUSTED)?)
             .ok_or(EXHAUSTED)?;
         let q = self.quantum - self.children;
-        self.debt = self.debt.saturating_sub((periods - 1) * q);
+        // Debt already includes any overrun beyond available credit, so
+        // use a floor here, never add the same delayed interval twice.
+        self.debt = self
+            .debt
+            .max(self.after_end)
+            .saturating_sub((periods - 1) * q);
+        self.after_end = 0;
         self.free = q.saturating_sub(self.debt);
         self.debt = self.debt.saturating_sub(q);
         Ok(())
@@ -109,7 +122,15 @@ impl<const N: usize, const T: usize, const B: usize> Cpu<'_, N, T, B> {
                 period: a.period,
                 end: a.end,
             });
-        for a in roots.chain(self.retired.iter().flatten().copied()) {
+        let borrowed = self.first.map(|f| Spent {
+            quantum: f.quantum,
+            period: f.period,
+            end: u64::MAX,
+        });
+        for a in roots
+            .chain(self.retired.iter().flatten().copied())
+            .chain(borrowed)
+        {
             let g = gcd(den, u128::from(a.period));
             let factor = u128::from(a.period) / g;
             let left = num.checked_mul(factor).ok_or(AGAIN)?;
@@ -179,6 +200,7 @@ impl<const N: usize, const T: usize, const B: usize> Cpu<'_, N, T, B> {
             end,
             free: q,
             debt: 0,
+            after_end: 0,
             children: 0,
             rescue,
             external,
@@ -209,7 +231,9 @@ impl<const N: usize, const T: usize, const B: usize> Cpu<'_, N, T, B> {
         self.time(now)?;
         let oid = right(c.space, h, 5, RUN)?;
         let i = self.index(oid)?;
-        if self.accounts.iter().flatten().any(|a| a.rescue == oid) {
+        if self.first.is_some_and(|f| f.oid == oid)
+            || self.accounts.iter().flatten().any(|a| a.rescue == oid)
+        {
             return Err(BUSY);
         }
         let thread = self.threads[i].as_ref().unwrap();

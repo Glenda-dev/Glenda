@@ -888,3 +888,96 @@ fn scheduler_requires_the_original_cpu_object_and_current_branch_rights() {
         assert_eq!(boot.resolve_scheduler(&first, r).err(), Some(DENIED));
     }
 }
+
+#[test]
+fn live_first_budget_is_a_reference_and_bind_requires_an_exact_snapshot() {
+    use crate::scheduling::{Context as Policy, Cpu as Scheduler, Identity, Pages, bind_record};
+    use core::sync::atomic::AtomicU64;
+    let (data, entry) = fixture(TARGETS[0]);
+    let boot = BootInfo::parse(&data, entry).unwrap();
+    let mut first = crate::cspace::Space::new(1);
+    boot.install_first(&mut first).unwrap();
+    assert_eq!(boot.scheduler_ram(&first, FIRST_GRANT), Ok((P + 0x1000000, 0x4000000)));
+    assert_eq!(boot.scheduler_ram(&first, FIRST_GRANT + 1), Err(WRONG_TYPE));
+    for h in [0x41, 0x42] {
+        first.install(h, h, 2, 16 | 32 | 64 | 256, false).unwrap()
+    }
+    let mut n = crate::ipc::Notification::<2>::new(NOTIFY);
+    let c = &mut Policy {
+        space: &mut first,
+        target: FIRST_GRANT + 1,
+        subject: 1,
+        notification: &mut n,
+        allowed: 1,
+        boot_root: true,
+        admin: true,
+    };
+    let key = Identity::new(SELF, 1);
+    let mut p = Scheduler::<16, 1, 2>::bootstrap(&boot, c, &key).unwrap();
+    let mut tx = [0; 1024];
+    assert_eq!(bind_record(&tx), Err(-18));
+    tx[..8].copy_from_slice(b"GIC1\x01\0\0\0");
+    set(&mut tx, 8, 0x0001_0080_0000_0410);
+    set(&mut tx, 16, 0xabbc);
+    for (i, v) in [
+        0x41,
+        0x42,
+        ADDRESS,
+        4096,
+        8192,
+        4,
+        NOTIFY,
+        1,
+        SELF,
+        boot.first_budget(),
+        boot.first_period(),
+        0,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        set(&mut tx, 32 + i * 8, v)
+    }
+    let record = bind_record(&tx).unwrap();
+    for i in [8, 12, 14, 24, 120, 128, 1023] {
+        tx[i] ^= 1;
+        assert_eq!(bind_record(&tx), Err(if i < 24 { -18 } else { INVALID }));
+        tx[i] ^= 1;
+    }
+    let d = [const { AtomicU64::new(0) }; 512];
+    let e = [const { AtomicU64::new(0) }; 512];
+    let pages = || Pages {
+        decision: &d,
+        events: &e,
+        frames: [0x41, 0x42],
+        address: ADDRESS,
+        va: [4096, 8192],
+        granule: 4096,
+    };
+    let mut wrong = record;
+    wrong[9] += 1;
+    assert_eq!(p.bind(c, pages(), wrong, 4), Err(INVALID));
+    assert_eq!(p.bind(c, pages(), record, 4), Ok((1, 4096)));
+    assert_eq!(
+        p.reserve_entry(c, SELF, 1, 100, 5),
+        Err(crate::cspace::BUSY)
+    );
+    assert!(p.rescue(c, SELF, 5, 100).is_err());
+    assert_eq!(
+        p.budget(c, [boot.first_period(), boot.first_period(), 1, 0], 5),
+        Err(crate::cspace::AGAIN)
+    );
+    assert_eq!(
+        p.budget(
+            c,
+            [
+                boot.first_period() - boot.first_budget(),
+                boot.first_period(),
+                1,
+                0
+            ],
+            5
+        ),
+        Ok((1, boot.first_period() + 5))
+    );
+}

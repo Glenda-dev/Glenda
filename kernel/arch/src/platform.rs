@@ -435,6 +435,7 @@ extern "C" fn glenda_first_main(thread: u64, space: u64, tx: u64, rx: u64) -> ! 
         .complete(lease)
         .unwrap_or_else(|_| fail("RAM release"));
     log(format_args!("GLENDA:RAM"));
+    crate::smp::scheduler::window::run(boot, entry, &schedulers, arena);
     glenda_core::ipc::exercise().unwrap_or_else(|_| fail("IPC lifecycle"));
     log(format_args!("GLENDA:IPC"));
     glenda_core::carrier::exercise().unwrap_or_else(|_| fail("carrier state transitions"));
@@ -485,7 +486,7 @@ extern "C" fn glenda_dispatch(
         return;
     }
     if req.number == INVOKE && matches!(req.method as u32, 0x410..=0x417) {
-        let Reply(status, v0, v1) = crate::smp::scheduler::invoke(boot, &INITIAL.lock(), req, result as u64);
+        let Reply(status, v0, v1) = crate::smp::scheduler::invoke(boot, &mut INITIAL.lock(), req, result as u64);
         // SAFETY: The register gateway reserved the current result slot.
         unsafe { result.write([status as u64, v0, v1]) };
         return;

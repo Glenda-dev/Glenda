@@ -1,6 +1,7 @@
 //! The registration gateway runs only in the verified initial subject.
 //! Hardware presence is distinct from an acknowledged online transition.
 //! No ordinary scheduling permission is created by observing that state.
+pub(crate) mod window;
 use super::{ACK, BootInfo, MAX_CPUS, ONLINE, QUIESCENT, fail, log, machine};
 use core::sync::atomic::{
     AtomicBool,
@@ -32,7 +33,7 @@ impl Drop for Initial {
 // Each architecture reserves the three result registers on the invoking
 // subject's current stack. A secondary executing at the same time cannot
 // borrow first-subject authority just because bootstrap is still open.
-pub(crate) fn invoke(boot: &BootInfo<'_>, space: &Space<256>, r: Request, slot: u64) -> Reply {
+pub(crate) fn invoke(boot: &BootInfo<'_>, space: &mut Space<256>, r: Request, slot: u64) -> Reply {
     let stack = boot.first_stack();
     if !INITIAL_CALLER.load(Acquire) || slot & 7 != 0 || slot < stack.start || slot > stack.end - 24
     {
@@ -46,6 +47,9 @@ pub(crate) fn invoke(boot: &BootInfo<'_>, space: &Space<256>, r: Request, slot: 
     #[cfg(target_arch = "aarch64")]
     if super::hosted::selected(index) {
         return Reply::error(glenda_core::cspace::BUSY);
+    }
+    if r.method <= 0x415 {
+        return window::invoke(boot, space, r, cpu.index).unwrap_or_else(Reply::error);
     }
     if r.method != 0x417 {
         return Reply::error(UNSUPPORTED);

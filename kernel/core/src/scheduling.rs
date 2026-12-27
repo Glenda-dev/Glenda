@@ -11,6 +11,7 @@ mod gateway;
 mod inbox;
 pub use call::Input;
 pub use control::{CpuBarrier, Online};
+pub use gateway::bind_record;
 pub use inbox::Inbox;
 mod migration;
 mod ring;
@@ -197,6 +198,7 @@ pub struct Cpu<'a, const N: usize, const T: usize, const B: usize> {
     departed: [Option<(u64, u64)>; T],
     accounts: [Option<Account>; B],
     retired: [Option<budget::Spent>; B],
+    first: Option<gateway::First>,
     last_budget: u64,
     active: Option<(Execution, usize)>,
     outgoing: usize,
@@ -228,6 +230,7 @@ impl<'a, const N: usize, const T: usize, const B: usize> Cpu<'a, N, T, B> {
             departed: [None; T],
             accounts: [None; B],
             retired: [None; B],
+            first: None,
             last_budget: 0,
             active: None,
             outgoing: 0,
@@ -373,6 +376,17 @@ impl<'a, const N: usize, const T: usize, const B: usize> Cpu<'a, N, T, B> {
         }
         let partition = t.key.partition;
         let epoch = self.last_epoch.checked_add(1).ok_or(EXHAUSTED)?;
+        let borrowed = if let Some(f) = self.first {
+            if !c.boot_root || !c.admin || c.subject != 1 || f.instance != c.space.identity() {
+                return Err(DENIED);
+            }
+            if oid == f.oid && (q, p) != (f.quantum, f.period) {
+                return Err(INVALID);
+            }
+            oid == f.oid
+        } else {
+            false
+        };
         let existing = self
             .accounts
             .iter()
@@ -409,7 +423,8 @@ impl<'a, const N: usize, const T: usize, const B: usize> Cpu<'a, N, T, B> {
                 }
             }
         }
-        if existing.is_none()
+        if !borrowed
+            && existing.is_none()
             && let Err(e) = self.create(now, [q, p, partition, 0], oid, None)
         {
             for l in leases {

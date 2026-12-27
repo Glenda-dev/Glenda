@@ -50,6 +50,7 @@ unsafe extern "C" {
 
 pub fn prepare(boot: BootInfo<'static>, tables: &mut Tables) -> Result<(), &'static str> {
     ipi::cache(&boot);
+    scheduler::window::prepare(tables);
     if !boot.cpus().any(|c| c.flags == 2) {
         return Ok(());
     }

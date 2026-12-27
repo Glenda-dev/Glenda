@@ -403,7 +403,7 @@ impl<const N: usize, const T: usize, const B: usize> Cpu<'_, N, T, B> {
             self.accounts[p.account]
                 .as_mut()
                 .unwrap()
-                .charge(p.record[4], elapsed);
+                .charge_run(p.record[4], elapsed, now);
             c.space.complete(p.lease)?;
             self.ring.as_mut().unwrap().settle(event);
             t.last = None;
@@ -414,7 +414,7 @@ impl<const N: usize, const T: usize, const B: usize> Cpu<'_, N, T, B> {
                 .flatten()
                 .find(|a| a.rescue == e.oid)
                 .unwrap();
-            a.charge(0, elapsed);
+            a.charge_run(0, elapsed, now);
             t.last = Some(event);
         }
         t.seq += 1;

@@ -19,8 +19,9 @@ use spin::Mutex;
 
 type Local = Cpu<'static, 16, 4, 4>;
 type Ctx<'a> = Context<'a, 32, 2>;
-static FIRST: Mutex<Space<256>> = Mutex::new(Space::new(1));
-static GRANTS: [Once<(u64, u64, u64)>; 2] = [const { Once::new() }; 2];
+use crate::platform::INITIAL as FIRST;
+static REVOKING: AtomicU64 = AtomicU64::new(0);
+static GRANTS: [Once<(u64, u64, u64, u64)>; 2] = [const { Once::new() }; 2];
 static DEST: [Once<Destination>; 2] = [const { Once::new() }; 2];
 static PRIVATE: [Once<[u64; 4]>; 2] = [const { Once::new() }; 2];
 static ROOT: AtomicU64 = AtomicU64::new(0);
@@ -119,33 +120,39 @@ pub(super) fn init(t: &mut Tables) -> Result<(), &'static str> {
     Ok(())
 }
 
+fn first(l: &Layout, h: u64, op: u64, args: [u64; 4]) -> Reply {
+    // SAFETY: Only the initial stack calls this helper. The first subject's
+    // resident RX.StartInfo contains the verified real invocation gateway.
+    let entry = unsafe { ((l.boot.rx() + 376) as *const u64).read_volatile() };
+    machine::invoke(entry, INVOKE, h, op, args)
+}
 fn grants(l: &Layout) {
-    let mut s = FIRST.lock();
-    l.boot.install_first(&mut s).unwrap();
     for (index, g) in l.boot.grants().enumerate().filter(|(_, g)| g.kind == 6) {
-        let mut out = [0u8; 1024];
-        let r = Request {
-            number: INVOKE,
-            handle: invoke::ADMIN,
-            method: 0x401,
-            args: [index as u64, 1, 0, 0],
-        };
-        let reply = l.boot.invoke(
-            invoke::Context::First(&mut s),
-            r,
-            machine::ticks(),
-            &mut out,
-        );
+        let reply = first(l, invoke::ADMIN, 0x401, [index as u64, 1, 0, 0]);
         assert_eq!((reply.0, reply.1), (0, 1));
-        let word = |i: usize| u64::from_le_bytes(out[i..i + 8].try_into().unwrap());
+        // SAFETY: The current stack exclusively owns the published RX result
+        // until the next first-subject invocation.
+        let word = |i: u64| unsafe { ((l.boot.rx() + 1024 + i) as *const u64).read_volatile() };
         let h = word(48);
         assert_eq!(word(40), g.id);
-        assert_eq!(word(80), l.boot.cpus().nth(g.id as usize).unwrap().hwid);
-        let delegated = s.derive(h, SCHED | 8, 0).unwrap();
+        let cpu = l.boot.cpus().nth(g.id as usize).unwrap();
+        assert_eq!(word(80), cpu.hwid);
+        let Reply(0, delegated, 0) = first(l, h, 3, [SCHED | 8, 0, 0, 0]) else {
+            fail("scheduler derivation")
+        };
+        assert_eq!(
+            first(l, delegated, 0x416, [1, 2, 0, 0]),
+            Reply::error(DENIED)
+        );
+        let Reply(0, epoch, 1) = first(l, delegated, 0x417, [0; 4]) else {
+            fail("scheduler epoch")
+        };
+        assert_eq!(epoch, if cpu.flags & 1 != 0 { 1 } else { 2 });
+        let mut s = FIRST.lock();
         let view = s.lookup(delegated).unwrap();
         assert_eq!((view.ty, view.rights), (4, SCHED | 8));
         let lease = s.admit(delegated, SCHED).unwrap();
-        GRANTS[g.id as usize].call_once(|| (view.oid, delegated, lease));
+        GRANTS[g.id as usize].call_once(|| (view.oid, delegated, lease, epoch));
     }
 }
 fn words(va: u64) -> &'static [AtomicU64] {
@@ -226,7 +233,8 @@ fn setup(i: usize, l: &Layout, s: &mut Space<32>, n: &mut Notification<2>) -> Lo
     ] {
         s.install(h, oid, ty, rights, false).unwrap();
     }
-    let mut p = Local::new(i as u32, 1, own);
+    let epoch = GRANTS[i].get().unwrap().3;
+    let mut p = Local::new(i as u32, epoch, own);
     p.attach(&LOCALS[i], 1, 1).unwrap();
     if i == 0 {
         p.attach(&MOVABLE, 1, 1).unwrap()
@@ -263,7 +271,7 @@ fn setup(i: usize, l: &Layout, s: &mut Space<32>, n: &mut Notification<2>) -> Lo
         u64::from_le_bytes(*b"GSC1\x01\0\0\0")
     );
     assert_eq!(event[1].load(Acquire), (4 << 32) | id);
-    assert_eq!(event[3].load(Acquire), 1);
+    assert_eq!(event[3].load(Acquire), epoch);
     assert_eq!(
         call(&mut p, c, l, 0x411, [40_000_000_000, PERIOD, 1, 0]).1,
         2
@@ -372,7 +380,7 @@ fn execute(
     let input = [
         if slot == 0 { 7 } else { 8 },
         seq,
-        1,
+        ev[3].load(Acquire),
         2,
         ns,
         now(l) + 5_000_000_000,
@@ -382,6 +390,13 @@ fn execute(
     for (j, value) in input.into_iter().enumerate() {
         dec[start + j].store(value, Release)
     }
+    dec[start + 2].store(input[2] ^ 3, Release);
+    assert_eq!(
+        call(p, c, l, 0x412, [1, first, 1, 0]),
+        Reply(STALE, 0, first)
+    );
+    assert_eq!(ev[8].load(Acquire), first);
+    dec[start + 2].store(input[2], Release);
     let r = call(p, c, l, 0x412, [1, first, 1, 0]);
     assert_eq!(r, Reply(0, 1, id));
     assert_eq!(ev[8].load(Acquire), id);
@@ -463,7 +478,8 @@ impl Retire for Drain {
 }
 pub(super) fn run(i: usize, l: &Layout) {
     assert_eq!(l.boot.cpu_count(), 2);
-    if i == 0 {
+    let primary = l.boot.cpus().nth(i).unwrap().flags & 1 != 0;
+    if primary {
         machine::disable_preemption();
         machine::stop_timer().unwrap();
         #[cfg(target_arch = "x86_64")]
@@ -591,9 +607,28 @@ pub(super) fn run(i: usize, l: &Layout) {
         call(&mut p, c, l, 0x413, [1, tail, 0, 0]),
         Reply(0, tail, tail)
     );
-    let (_, h, _) = *GRANTS[i].get().unwrap();
-    let key = FIRST.lock().revoke(1, h).unwrap();
-    assert_eq!(FIRST.lock().finish(1, key), Err(AGAIN));
+    let mut tickets = [0; 2];
+    if primary {
+        for (j, grant) in GRANTS.iter().enumerate() {
+            let h = grant.get().unwrap().1;
+            let Reply(-16, key, 0) = first(l, h, 5, [0; 4]) else {
+                fail("scheduler revocation")
+            };
+            assert_eq!(
+                first(l, invoke::SELF, 0x502, [key, 0, 0, 0]),
+                Reply::error(AGAIN)
+            );
+            assert_eq!(
+                first(l, h, 0x417, [0; 4]),
+                Reply::error(glenda_core::cspace::REVOKED)
+            );
+            tickets[j] = key;
+        }
+        REVOKING.store(1, Release);
+    }
+    while REVOKING.load(Acquire) == 0 {
+        core::hint::spin_loop()
+    }
     let revoke = c.space.revoke(1, 1).unwrap();
     assert_eq!(c.space.finish(1, revoke), Err(AGAIN));
     assert!(call(&mut p, c, l, 0x412, [1, 7, 1, 0]).0 < 0);
@@ -618,21 +653,27 @@ pub(super) fn run(i: usize, l: &Layout) {
     p.retire_window(c, now(l), &mut Drain).unwrap();
     assert_eq!(words(PRIVATE[i].get().unwrap()[3])[2].load(Acquire), 0);
     c.space.finish(1, revoke).unwrap();
-    let lease = GRANTS[i].get().unwrap().2;
-    FIRST.lock().complete(lease).unwrap();
-    FIRST.lock().finish(1, key).unwrap();
     offline(i).unwrap();
     DONE.fetch_add(1, AcqRel);
     while DONE.load(Acquire) < 4 {
         core::hint::spin_loop()
     }
-    if i == 0 {
+    if primary {
         for (j, grant) in GRANTS.iter().enumerate() {
-            let (oid, h, _) = *grant.get().unwrap();
+            let (oid, h, lease, epoch) = *grant.get().unwrap();
+            FIRST.lock().complete(lease).unwrap();
+            assert_eq!(
+                first(l, invoke::SELF, 0x502, [tickets[j], 0, 0, 0]),
+                Reply(0, 0, 0)
+            );
+            assert_eq!(
+                first(l, invoke::SELF, 0x502, [tickets[j], 0, 0, 0]),
+                Reply::error(STALE)
+            );
             assert!(FIRST.lock().lookup(h).is_err());
             let a = PRIVATE[j].get().unwrap();
             log(format_args!(
-                "GLENDA:GSC_GRANT cpu={j} sched={oid} delegated={h} dec={} event={} revoke=drained",
+                "GLENDA:GSC_GRANT cpu={j} sched={oid} delegated={h} epoch={epoch} dec={} event={} revoke=drained",
                 a[0], a[1]
             ));
         }

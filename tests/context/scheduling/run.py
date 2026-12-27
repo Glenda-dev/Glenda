@@ -20,7 +20,7 @@ RUN = (
 PAIR = (r"GLENDA:GSC_PAIR cpu=(\d+) start=(\d+) end=(\d+) spent=(\d+) progress=(\d+) "
         r"peer=(\d+) seq=(\d+) decision=(\d+) tail=(\d+)")
 MOVE = r"GLENDA:GSC_MOVE from=(\d+) to=(\d+) ticket=(\d+) seq=(\d+) wakes=(\d+)"
-GRANT = r"GLENDA:GSC_GRANT cpu=(\d+) sched=(\d+) delegated=(\d+) dec=(\d+) event=(\d+) revoke=drained"
+GRANT = r"GLENDA:GSC_GRANT cpu=(\d+) sched=(\d+) delegated=(\d+) epoch=(\d+) dec=(\d+) event=(\d+) revoke=drained"
 
 
 def parse(pattern, line):
@@ -29,12 +29,26 @@ def parse(pattern, line):
     return tuple(map(int, found.groups()))
 
 
-def observe(arch, log):
+def observe(arch, log, *, archive=False):
     ipi.check_rootless(arch, 2, log)
     lines = log.read_text(errors="replace").splitlines()
     records = [line for line in lines if line.startswith("GLENDA:GSC")]
     check(len(records) == 20 and records[-1] == MARKER, "GSC1 trace length or final status")
     check(lines.index(MARKER) < lines.index("GLENDA:SMP") < lines.index("GLENDA:PASS"), "order")
+    if not archive:
+        before = "GLENDA:CPU_INFO started=0 online=1 total=2"
+        after = "GLENDA:CPU_INFO started=1 online=2 total=2"
+        check([s for s in lines if s.startswith("GLENDA:CPU_INFO ")] == [before, after], "CPU states")
+        binding = [s for s in lines if s.startswith("GLENDA:SCHED_BIND ")]
+        check(len(binding) == 1, "missing boot reservation")
+        primary, quantum, available = parse(
+            r"GLENDA:SCHED_BIND cpu=(\d+) bytes=8192 reference=(\d+) available=(\d+) retired=2 cleared=2",
+            binding[0],
+        )
+        check(primary in (0, 1) and quantum > 0 and available > 0, "invalid first allowance")
+        milestones = [before, binding[0], records[0], MARKER, "GLENDA:SMP", after, "GLENDA:PASS"]
+        offsets = [lines.index(marker) for marker in milestones]
+        check(offsets == sorted(offsets), "bootstrap order")
     trace = iter(records)
     tickets, pages, grants, delegated = set(), set(), set(), set()
     last, charged, previous = {}, [0, 0], [0, 0]
@@ -66,15 +80,33 @@ def observe(arch, log):
             check(ticket and (src, ticket) not in tickets, "duplicate or missing ticket")
             tickets.add((src, ticket))
     for i in range(2):
-        cpu, oid, h, dec, event = parse(GRANT, next(trace))
+        if archive:
+            cpu, oid, h, dec, event = parse(GRANT.replace(r" epoch=(\d+)", ""), next(trace))
+        else:
+            cpu, oid, h, epoch, dec, event = parse(GRANT, next(trace))
+            check(epoch == (1 if cpu == primary else 2), "hardware epoch")
         check(cpu == i and min(dec, event, oid, h) > 0, "grant identity")
         check((dec | event) % 4096 == 0, "unaligned page")
         grants.add(oid)
         delegated.add(h)
         pages.update([dec, event])
     check(len(grants) == len(delegated) == 2 and len(pages) == 4, "shared grant or page")
-    return dict(arch=arch, cpus=2, executions=14, overlap_ns=overlap, timer=10, ipi=4, moves=len(tickets),
-                charged_ns=charged, migrated_counter=last[0x11000], serial_sha256=ipi.digest(log))
+    check(grants.isdisjoint(delegated), "root handle used as delegated authority")
+    row = dict(
+        arch=arch,
+        cpus=2,
+        executions=14,
+        overlap_ns=overlap,
+        timer=10,
+        ipi=4,
+        moves=len(tickets),
+        charged_ns=charged,
+        migrated_counter=last[0x11000],
+        serial_sha256=ipi.digest(log),
+    )
+    if not archive:
+        row.update(bootstrap=primary, reference_ns=quantum, available_ns=available)
+    return row
 
 
 def main():
@@ -92,13 +124,26 @@ def main():
             src = Path(tmp)
             # Reuse the IPI source selection, hooks, EFI firmware and QEMU launcher.
             ipi.install(src)
+            path = src / "kernel/arch/src/smp.rs"
+            text = path.read_text()
+            anchor = "probe::run(0,layout);"
+            check(text.count(anchor) == 1, "bootstrap probe hook")
+            path.write_text(text.replace(
+                anchor,
+                "let primary=layout.boot.cpus().find(|c|c.flags&1!=0).unwrap();"
+                "probe::run(primary.index as usize,layout);",
+            ))
             shutil.copyfile(HERE / "probe.rs", src / "kernel/arch/src/smp/probe.rs")
             ipi.observe = observe
             rows = [ipi.exercise(src, arch, args.report, args.glenda) for arch in arches]
         (args.report / "results.json").write_text(json.dumps(rows, indent=2) + "\n")
     else:
-        rows = [observe(arch, args.replay / f"{arch}.log") for arch in arches]
-        check(json.loads((args.replay / "results.json").read_text()) == rows, "changed logs or report")
+        saved = json.loads((args.replay / "results.json").read_text())
+        archive = all("bootstrap" not in row for row in saved)
+        rows = [observe(arch, args.replay / f"{arch}.log", archive=archive) for arch in arches]
+        check(saved == rows, "changed logs or report")
+        if archive:
+            print("Historical report without first-subject gateway checks")
     print("GSC1 scheduling and migration passed", *arches)
 
 

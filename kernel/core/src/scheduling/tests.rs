@@ -694,3 +694,31 @@ fn isolated_event_alias_stays_frozen_while_external_recovery_runs() {
     assert_eq!(m.e.each_ref().map(word), prior);
     assert_eq!(p.snapshot(107).unwrap().state, State::Fault);
 }
+
+#[test]
+fn unused_old_credits_cannot_pay_for_time_after_the_boundary() {
+    let m = Memory::new();
+    let mut s = setup();
+    let mut n = Notification::new(106);
+    let mut c = context(&mut s, &mut n);
+    let mut p = init(&m, &mut c);
+    let mut first = decision(A, 2, 1);
+    first[4] = 60;
+    let mut second = decision(B, 2, 2);
+    second[4] = 20;
+    m.write(0, first);
+    m.write(1, second);
+    assert_eq!(p.schedule(&mut c, 1, 0, 2, 99), Reply(0, 2, 2));
+    let e = p.dispatch(&mut c, 99, 200).unwrap();
+    assert_eq!(e.deadline, 100);
+    assert_eq!(p.finish(&mut c, e, Return::Stop, 119), Ok(20));
+    p.poll(&mut c, 119).unwrap();
+    // The second permit was returned in full before replenishment.
+    assert_eq!(m.event(4), [5, 4, 109, 4, 2, 0, 119, TIMEOUT as u64]);
+    assert_eq!(p.accounts[1].unwrap().free, 61);
+    let e = p.rescue(&mut c, 107, 199, 300).unwrap();
+    assert_eq!(e.deadline, 200);
+    assert_eq!(p.finish(&mut c, e, Return::Preempt, 205), Ok(6));
+    let e = p.rescue(&mut c, 107, 205, 300).unwrap();
+    assert_eq!(e.deadline, 210);
+}

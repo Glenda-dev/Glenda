@@ -3,60 +3,72 @@
     "arch": "loongarch64",
     "cpus": 2,
     "executions": 14,
-    "overlap_ns": 100717260,
+    "overlap_ns": 100886090,
     "timer": 10,
     "ipi": 4,
     "moves": 3,
     "charged_ns": [
-      121181610,
-      121051760
+      121465770,
+      121296260
     ],
-    "migrated_counter": 6399617,
-    "serial_sha256": "a3fd6cd28a73a03ae05f46d00db5872c2d4dc764ba935029edc003b1c1a61fc8"
+    "migrated_counter": 6369461,
+    "serial_sha256": "016c8ad14584a3db39c973bb5963cd634bf18d7bbc04e5036047109b62d68886",
+    "bootstrap": 0,
+    "reference_ns": 1000000,
+    "available_ns": 9000000
   },
   {
     "arch": "x86_64",
     "cpus": 2,
     "executions": 14,
-    "overlap_ns": 97271972,
+    "overlap_ns": 97693696,
     "timer": 10,
     "ipi": 4,
     "moves": 3,
     "charged_ns": [
-      117445706,
-      119683415
+      117995056,
+      120424447
     ],
-    "migrated_counter": 3585903,
-    "serial_sha256": "011ac3043cf0aadb9801210ae15382d2401f9f5925f05633212191caea8bf779"
+    "migrated_counter": 3604323,
+    "serial_sha256": "a937b52a0aee93160cf082745b833591ef9966a9217ec1956ecced6dfd3f6f9a",
+    "bootstrap": 0,
+    "reference_ns": 1000000,
+    "available_ns": 9000000
   },
   {
     "arch": "aarch64",
     "cpus": 2,
     "executions": 14,
-    "overlap_ns": 101437680,
+    "overlap_ns": 101536624,
     "timer": 10,
     "ipi": 4,
     "moves": 3,
     "charged_ns": [
-      121949744,
-      122101280
+      122303120,
+      122159872
     ],
-    "migrated_counter": 6621296,
-    "serial_sha256": "d22fa9972d98e642100b6b18da9a8ff2b1ff69e4a576356a561866fbc1d9e9a3"
+    "migrated_counter": 6602693,
+    "serial_sha256": "cb180e65b4dea451df570361058aab61edf49b2379affbec73a85d9277e088dd",
+    "bootstrap": 0,
+    "reference_ns": 1000000,
+    "available_ns": 9000000
   },
   {
     "arch": "riscv64",
     "cpus": 2,
     "executions": 14,
-    "overlap_ns": 100886700,
+    "overlap_ns": 100783400,
     "timer": 10,
     "ipi": 4,
     "moves": 3,
     "charged_ns": [
-      122626900,
-      122113300
+      122254700,
+      121851300
     ],
-    "migrated_counter": 7037908,
-    "serial_sha256": "e52ec34e07015416d32153cfd8fd665db05e8ab39e9da6dadf3ad867627bda13"
+    "migrated_counter": 6986609,
+    "serial_sha256": "805e42ad6081de614d01e91f23fbeb7e5a25c02252ce7ddf89c7798ef37102b1",
+    "bootstrap": 0,
+    "reference_ns": 1000000,
+    "available_ns": 9000000
   }
 ]
