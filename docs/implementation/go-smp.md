@@ -46,3 +46,15 @@ python3 -B tests/gonative/reap.py --replay "$OUT/reap"
 ```
 
 `glenda.native.overlap=on` 启用有限的内核执行记录和退出耗时。它会增加诊断成本，调度器仍须完成真实执行许可和回收。每个线程槽保留最长的 16 个片段，另有线程对的记录。日志丢样或观察不到业务区间交集时不报告已证明的并行。
+
+## 构建与通知协议
+
+`tools/gonative/build.py` 固定使用所选本地 Go 工具链。覆盖文件与 Go 看到的 GOROOT 路径一致，包括符号链接。根卷检查会拒绝 SMP 依赖方法被禁用、预置 `GLENDA_NCPU`、启动表无剩余位置和线程槽少于两个的情形。线程槽还用于 sysmon、模板和等待回收的 M。线程限额接近 P 数时给出提示，应用仍可自行设置 GOMAXPROCS。
+
+`--smp --park registered` 是独立实验项。只有调度器和运行时读写锁使用的无超时单消费者通知切换为先登记再阻塞。早到的令牌不进入唤醒服务。已登记的等待者仍以原子字作为判断依据，延迟到下一代的旧唤醒只会导致复查。若工具链新增了未经核对的调用点，构建会中止。默认 `--park standard` 保留原始通知逻辑。
+
+```sh
+python3 -B tests/gonative/overlay_paths.py
+python3 -B tests/gonative/park.py --race
+cargo test --offline -p glenda-build rootfs::tests
+```

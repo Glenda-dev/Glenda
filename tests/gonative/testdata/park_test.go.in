@@ -1,0 +1,196 @@
+// Execute the emitted Go park functions with a host model of the Native
+// expected-word WAIT and serialized WAKE. No host runtime overlay is installed.
+package park
+
+import (
+	"runtime"
+	"sync"
+	atom "sync/atomic"
+	"testing"
+)
+
+type note struct{ key word }
+type word struct {
+	value        atom.Uint32
+	cond         sync.Cond
+	waits, wakes atom.Uint32
+	beforeWait   func(uint32)
+	beforeWake   func()
+	queued       chan struct{}
+}
+
+func newNote() *note {
+	n := new(note)
+	n.key.cond.L = new(sync.Mutex)
+	return n
+}
+func key32(w *word) *word { return w }
+
+type ops struct{}
+
+var atomic ops
+
+func (ops) Load(w *word) uint32               { return w.value.Load() }
+func (ops) Xchg(w *word, v uint32) uint32     { return w.value.Swap(v) }
+func (ops) Cas(w *word, old, new uint32) bool { return w.value.CompareAndSwap(old, new) }
+
+type g struct{ m *m }
+type m struct {
+	g0      *g
+	blocked bool
+}
+
+var onUser bool
+
+func getg() *g {
+	gp := &g{new(m)}
+	if !onUser {
+		gp.m.g0 = gp
+	}
+	return gp
+}
+func throw(s string) { panic(s) }
+
+var cgo_yield = new(func())
+
+func asmcgocall(f func(), _ any) { f() }
+
+func futexsleep(w *word, val uint32, ns int64) {
+	if val != 2 || (*cgo_yield == nil && ns != -1) || (*cgo_yield != nil && ns != 10e6) {
+		panic("invalid WAIT")
+	}
+	seq := w.waits.Add(1)
+	if w.beforeWait != nil {
+		w.beforeWait(seq)
+	}
+	if *cgo_yield != nil {
+		return
+	} // model a timeout
+	w.cond.L.Lock()
+	if w.value.Load() == val {
+		if w.queued != nil {
+			w.queued <- struct{}{}
+		}
+		w.cond.Wait()
+	}
+	w.cond.L.Unlock()
+}
+func futexwakeup(w *word, n uint32) {
+	if n != 1 {
+		panic("invalid WAKE")
+	}
+	w.wakes.Add(1)
+	if w.beforeWake != nil {
+		w.beforeWake()
+	}
+	w.cond.L.Lock()
+	w.cond.Signal()
+	w.cond.L.Unlock()
+}
+func expect(t *testing.T, msg string, run func()) {
+	t.Helper()
+	defer func() {
+		if recover() != msg {
+			t.Fatalf("expected %q", msg)
+		}
+	}()
+	run()
+}
+func TestEarlyAndErrors(t *testing.T) {
+	n := newNote()
+	glendaParkWake(n)
+	glendaParkSleep(n)
+	if n.key.wakes.Load() != 0 || n.key.waits.Load() != 0 || n.key.value.Load() != 1 {
+		t.Fatal("unnecessary RPC or lost token")
+	}
+	expect(t, "notewakeup - double wakeup", func() { glendaParkWake(n) })
+	n.key.value.Store(2)
+	expect(t, "glenda park: duplicate waiter", func() { glendaParkSleep(n) })
+	onUser = true
+	defer func() { onUser = false }()
+	expect(t, "notesleep not on g0", func() { glendaParkSleep(n) })
+}
+func TestCGOTimeout(t *testing.T) {
+	n := newNote()
+	count := 0
+	*cgo_yield = func() {
+		count++
+		if count == 3 {
+			glendaParkWake(n)
+		}
+	}
+	defer func() { *cgo_yield = nil }()
+	glendaParkSleep(n)
+	if count != 3 || n.key.wakes.Load() != 1 {
+		t.Fatal("lost cgo yield")
+	}
+}
+func TestWakeAfterValueCheckAndLateRPC(t *testing.T) {
+	n := newNote()
+	wakeEntered := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan struct{})
+	n.key.beforeWake = func() { close(wakeEntered); <-release }
+	n.key.beforeWait = func(i uint32) {
+		if i != 1 {
+			panic("unexpected retry")
+		}
+		go func() { glendaParkWake(n); close(done) }()
+		<-wakeEntered // token already published before the first WAIT
+	}
+	glendaParkSleep(n)
+	n.key.value.Store(0) // noteclear
+	n.key.beforeWait = nil
+	n.key.queued = make(chan struct{}, 1)
+	returned := make(chan struct{})
+	go func() { glendaParkSleep(n); close(returned) }()
+	// Signal under the condition lock. The stale WAKE must reach the
+	// next generation, and the waiter must register again.
+	<-n.key.queued
+	close(release)
+	<-done
+	n.key.beforeWake = nil
+	select {
+	case <-returned:
+		t.Fatal("old wake consumed new note")
+	case <-n.key.queued:
+	}
+	glendaParkWake(n)
+	<-returned
+	if n.key.value.Load() != 1 {
+		t.Fatal("missing token")
+	}
+}
+func TestConcurrentGenerations(t *testing.T) {
+	var all sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		n := newNote()
+		cleared := make(chan struct{})
+		all.Add(2)
+		go func() {
+			defer all.Done()
+			for j := 0; j < 4096; j++ {
+				<-cleared
+				if j%2 == 0 {
+					runtime.Gosched()
+				}
+				glendaParkWake(n)
+			}
+		}()
+		go func() {
+			defer all.Done()
+			for j := 0; j < 4096; j++ {
+				n.key.value.Store(0)
+				cleared <- struct{}{}
+				if j%2 == 1 {
+					runtime.Gosched()
+				}
+				glendaParkSleep(n)
+				if n.key.value.Load() != 1 {
+					panic("returned without notification")
+				}
+			}
+		}()
+	}
+	all.Wait()
+}

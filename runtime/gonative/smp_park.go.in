@@ -1,0 +1,55 @@
+// Only for the untimed, single-consumer m.park note. The scheduler and
+// runtime RW locks share it. All other notes use the original Go runtime.
+package runtime
+
+import "internal/runtime/atomic"
+
+// noteclear resets the consumed notification to 0. State 1 is the usual
+// wake token. State 2 means a waiter has registered and may be sleeping.
+const glendaRegistered = 2
+
+func glendaParkWake(n *note) {
+	key := key32(&n.key)
+	switch old := atomic.Xchg(key, 1); old {
+	case 0:
+		// A future sleeper will observe the token without entering WAIT.
+		return
+	case glendaRegistered:
+		futexwakeup(key, 1)
+	default:
+		print("notewakeup - double wakeup (", old, ")\n")
+		throw("notewakeup - double wakeup")
+	}
+}
+
+func glendaParkSleep(n *note) {
+	gp := getg()
+	if gp != gp.m.g0 {
+		throw("notesleep not on g0")
+	}
+	key := key32(&n.key)
+	if !atomic.Cas(key, 0, glendaRegistered) {
+		if atomic.Load(key) != 1 {
+			throw("glenda park: duplicate waiter")
+		}
+		return
+	}
+	ns := int64(-1)
+	if *cgo_yield != nil {
+		ns = 10e6
+	}
+	// A wake racing the syscall either fails its expected-word check
+	// or releases the queued waiter. An IRQ or a delayed wake from an
+	// older generation cannot consume this note. Only state 1 can.
+	for atomic.Load(key) == glendaRegistered {
+		gp.m.blocked = true
+		futexsleep(key, glendaRegistered, ns)
+		if *cgo_yield != nil {
+			asmcgocall(*cgo_yield, nil)
+		}
+		gp.m.blocked = false
+	}
+	if atomic.Load(key) != 1 {
+		throw("glenda park: invalid wake token")
+	}
+}

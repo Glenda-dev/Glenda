@@ -83,10 +83,76 @@ pub fn native(source:&Path)->Result<Vec<u8>> {
     archive_root(source,Boot::Native,&Isa::ALL)
 }
 
+// Keep the loader authoritative for policy syntax. Diagnose conflicts with
+// the mandatory Go startup calls before compiling a native image.
+fn go_profile(root: Root<'_>) -> Result<bool> {
+    if !root.go_smp().map_err(anyhow::Error::msg)? {
+        return Ok(false);
+    }
+    let grants = root.get(b"etc/glenda/grants").unwrap_or_default();
+    let mut slots = 64;
+    for line in grants.split(|&b| b == b'\n') {
+        ensure!(
+            !matches!(
+                line,
+                b"deny rt.threads"
+                    | b"deny unix.process"
+                    | b"deny unix.wait"
+                    | b"bind unix.process.identity"
+            ),
+            "Go SMP requires Threads, Process and Wait, incompatible grant: {}",
+            String::from_utf8_lossy(line)
+        );
+        if let Some(limit) = line
+            .strip_prefix(b"thread-limit ")
+            .and_then(|s| std::str::from_utf8(s).ok())
+            .and_then(|s| s.parse::<u32>().ok())
+        {
+            ensure!(
+                limit >= 2,
+                "Go SMP requires at least two thread slots for m0 and sysmon"
+            );
+            slots = limit;
+        }
+    }
+
+    // launch::block prepends the supervisor's GLENDA_NCPU to the environment.
+    let argv = root.get(b"etc/glenda/argv").unwrap_or(b"/init\0");
+    let env = root.get(b"etc/glenda/env").unwrap_or_default();
+    ensure!(
+        argv.ends_with(&[0]) && (env.is_empty() || env.ends_with(&[0])),
+        "Go SMP argv and environment must be NUL-terminated"
+    );
+    ensure!(
+        argv.iter().chain(env).filter(|&&b| b == 0).count() < 256,
+        "Go SMP requires one of the 256 GNA1 argument/environment slots for GLENDA_NCPU"
+    );
+    let mut max_procs = None;
+    for field in env.split(|&b| b == 0) {
+        ensure!(
+            !field.starts_with(b"GLENDA_NCPU="),
+            "GLENDA_NCPU is supplied by the Go SMP supervisor, remove it from etc/glenda/env"
+        );
+        if let Some(value) = field.strip_prefix(b"GOMAXPROCS=") {
+            max_procs = std::str::from_utf8(value)
+                .ok()
+                .and_then(|s| s.parse::<u32>().ok());
+        }
+    }
+    // Ps are not Ms. The program may never use its entire P budget, and
+    // locked or blocked goroutines may also require Ms beyond that budget.
+    if slots < 64 || max_procs.is_some_and(|n| n >= slots) {
+        eprintln!(
+            "warning: Go SMP has {slots} thread slots including sysmon. Locked and blocked threads may need additional slots."
+        );
+    }
+    Ok(true)
+}
+
 fn validate_native(data:&[u8])->Result<()> {
     let root=Root::parse(data).map_err(anyhow::Error::msg)?;
     root.get(b"init").map_err(anyhow::Error::msg)?;
-    let go_smp=root.go_smp().map_err(anyhow::Error::msg)?;
+    let go_smp=go_profile(root)?;
     use glenda_module::assembly::fabric;
     fabric::Profile::read(root).map_err(anyhow::Error::msg)?;
     root.visit(|name,file|{
@@ -309,12 +375,67 @@ fn management_root(snapshot:&[u8], bridge:&[u8],idl:&[u8],workers:&[u8])->Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    // VM1 only supplies a generic newc writer for these profile fixtures.
+    // No native binary or actual VM boot is needed.
+    fn profile_tree() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for member in ["Image", "initramfs.cpio"] {
+            fs::write(dir.path().join(member), member).unwrap();
+        }
+        fs::create_dir_all(dir.path().join("etc/glenda")).unwrap();
+        dir
+    }
+
+    #[test]
+    fn go_startup_resources() {
+        let dir = profile_tree();
+        let config = dir.path().join("etc/glenda");
+        let check = |grants: &[u8], env: &[u8]| {
+            fs::write(config.join("grants"), grants).unwrap();
+            fs::write(config.join("env"), env).unwrap();
+            let bytes = archive_root(dir.path(), Boot::Vm1, &[Isa::Aarch64]).unwrap();
+            go_profile(Root::parse(&bytes).unwrap())
+        };
+        fs::write(config.join("runtime"), b"go-v1\n").unwrap();
+        assert!(!check(b"thread-limit 1\n", b"GLENDA_NCPU=custom\0").unwrap());
+        for (runtime, services) in [
+            ("go-smp-v1\n", "unix-v1\n"),
+            ("go-cluster-smp-v1\n", "cluster-v1\n"),
+        ] {
+            fs::write(config.join("runtime"), runtime).unwrap();
+            fs::write(config.join("services"), services).unwrap();
+            if services == "cluster-v1\n" {
+                fs::write(config.join("node"), [1]).unwrap();
+                fs::write(config.join("node.json"), b"{}").unwrap();
+            }
+            for line in [
+                "deny rt.threads",
+                "deny unix.process",
+                "deny unix.wait",
+                "bind unix.process.identity",
+                "thread-limit 1",
+            ] {
+                assert!(check(format!("deny unix.files\n{line}\n").as_bytes(), b"").is_err());
+            }
+            assert!(check(b"thread-limit 2\n", b"GOMAXPROCS=256\0").unwrap());
+            assert!(check(b"thread-limit 10\n", b"X=GLENDA_NCPU=7\0GLENDA_NCPU_X=x\0").unwrap());
+            assert!(check(b"thread-limit 64\n", b"A=1\0GLENDA_NCPU=2\0").is_err());
+            assert!(check(b"thread-limit 64\n", b"GOMAXPROCS=1").is_err());
+            for n in [254, 255] {
+                let env = (0..n).map(|i| format!("V{i}=1\0")).collect::<String>();
+                assert_eq!(
+                    check(b"thread-limit 64\n", env.as_bytes()).is_ok(),
+                    n == 254
+                );
+            }
+        }
+    }
+
     #[test]
     fn standalone_go_requires_unix_providers_and_no_managed_handoff() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = profile_tree();
         let path = dir.path();
         let config = path.join("etc/glenda");
-        fs::create_dir_all(&config).unwrap();
         let selected = || {
             let bytes = archive_root(path, Boot::Vm1, &[Isa::Aarch64]).unwrap();
             Root::parse(&bytes).unwrap().go_smp()
@@ -335,10 +456,9 @@ mod tests {
     }
     #[test]
     fn cluster_go_requires_the_signed_node_and_no_fabric() {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = profile_tree();
         let path = dir.path();
         let config = path.join("etc/glenda");
-        fs::create_dir_all(&config).unwrap();
         let selected = || {
             let bytes = archive_root(path, Boot::Vm1, &[Isa::Aarch64]).unwrap();
             Root::parse(&bytes).unwrap().go_smp()
