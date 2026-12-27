@@ -911,6 +911,15 @@ impl Host {
                 self.vm.lock().alias_shared(a, b, src, d).map(|()| 0)
             }
             3 => self.vm.lock().protect(a, b, c, d == 1).map(|()| 0),
+            4 if matches!(d >> 56, 0xa1 | 0xa5) => {
+                if self.owner.load(Relaxed) != ENV || c < PAGE || c > LIMIT {
+                    return Err(-14);
+                }
+                // The active signed caller has suspended with an exclusive VFS loan.
+                let bytes = unsafe { core::slice::from_raw_parts(LOAN as *const u8, c as usize) };
+                self.vm.lock().populate_readonly(a, bytes, d, b)?;
+                Ok(0)
+            }
             4 | 5 => {
                 if b > LIMIT || c > LIMIT - b {
                     return Err(-14);

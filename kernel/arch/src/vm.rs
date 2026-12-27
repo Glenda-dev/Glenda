@@ -4,6 +4,7 @@
 
 mod cohort;
 mod fabric;
+mod file_pages;
 #[cfg(target_arch = "riscv64")]
 mod publication;
 mod regions;
@@ -47,6 +48,13 @@ struct Metadata<'a> {
     refs: &'a mut [u16],
     lease: &'a mut [u64],
     roots: &'a mut [u64; 256],
+}
+
+enum Fill {
+    Private,
+    Shared,
+    Lazy,
+    File,
 }
 
 pub struct Vm {
@@ -163,6 +171,7 @@ impl Vm {
     }
 
     pub fn claim(&mut self, epoch: u64) -> Result<(), &'static str> {
+        file_pages::reset();
         self.source.start(self.pool, self.count, epoch)?;
         // Frame zero is permanently pinned and immutable. An untouched
         // stack can share it at every VA in every private root. The first
@@ -537,7 +546,7 @@ impl Vm {
     }
 
     pub fn reserve_zero(&mut self, va: u64, bytes: u64) -> Result<(), i64> {
-        self.map_inner(va, bytes, 3, false, true, false)
+        self.map_inner(va, bytes, 3, false, Fill::Lazy)
     }
 
     pub fn map(&mut self, va: u64, bytes: u64, perm: u64, flags: u64) -> Result<(), i64> {
@@ -545,17 +554,22 @@ impl Vm {
         // frame. Both user writes and file population via copy-out take
         // the normal checked CoW path. Keep small mappings eager.
         let shared = flags & 2 != 0;
-        if flags > 3 || (shared && perm != 3) {
+        // A private file fill starts on immutable zero aliases. The signed
+        // caller installs the final R/RX rights before releasing this root.
+        let staging = flags & 4 != 0;
+        if flags > 5 || ((shared || staging) && perm != 3) {
             return Err(-22);
         }
-        self.map_inner(
-            va,
-            bytes,
-            perm,
-            flags & 1 != 0,
-            bytes >= BIG && !shared,
-            shared,
-        )
+        let fill = if shared {
+            Fill::Shared
+        } else if bytes >= BIG {
+            Fill::Lazy
+        } else if staging {
+            Fill::File
+        } else {
+            Fill::Private
+        };
+        self.map_inner(va, bytes, perm, flags & 1 != 0, fill)
     }
 
     fn map_inner(
@@ -564,14 +578,15 @@ impl Vm {
         bytes: u64,
         perm: u64,
         replace: bool,
-        lazy: bool,
-        shared: bool,
+        fill: Fill,
     ) -> Result<(), i64> {
         let end = range(va, bytes)?;
         let perm = permissions(perm)?;
-        let zero = perm == 0 || (perm == 3 && lazy);
+        let shared = matches!(fill, Fill::Shared);
+        let zero = perm == 0 || (perm == 3 && matches!(fill, Fill::Lazy | Fill::File));
         let capacity = self.map_capacity(va, end, replace)?;
-        if !zero && bytes / PAGE > capacity {
+        // Preserve the ordinary capacity check before replacing an old mapping.
+        if (!zero || matches!(fill, Fill::File)) && bytes / PAGE > capacity {
             return Err(-12);
         }
         self.edit_root(self.current);
@@ -728,6 +743,12 @@ impl Vm {
             let old = self.decode(value)?;
             if perm & EXEC != 0 && (self.shared(old.index) || self.cohort.active(old.index)) {
                 return Err(-13);
+            }
+            // A short read can leave entire zero pages in a small private
+            // file mapping. Give these pages the same leases and FILE
+            // accounting as eager population, before editing aliases.
+            if file && bytes < BIG && old.index == 0 && old.cow {
+                self.detach(addr, old, None)?;
             }
             if value == RESERVED && perm != 0 {
                 self.tables.prepare(self.current, addr, false, self.pool)?;

@@ -201,7 +201,15 @@ func dispatch(op uint64, p *[512]uint64, d region, length uint64, b region, capa
 		if n > capacity {
 			n = capacity
 		}
-		return d.read(num, i, p[5], b, n)
+		rc := d.read(num, i, p[5], b, n)
+		// A mapping read can request a weak identity hint. The marker
+		// cannot collide with the 32-bit timestamp returned by stat.
+		if p[16] == ^uint64(0x474d4150) && p[17] == 0 && p[18] == 0 && rc >= 4096 && rc <= n && num < 1<<24 && d.short(i)&0xf000 == regular {
+			p[16] = num
+			p[17] = d.word(i+100)<<32 | d.short(i+124) | d.short(i+130)<<16
+			p[18] = ^uint64(0x46504147)
+		}
+		return rc
 	case 18:
 		if d.word(1024+584) > d.limit() {
 			return ioError

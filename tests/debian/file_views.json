@@ -1,0 +1,37 @@
+{
+  "image_sha256": "1866be8b8e5177ec30a0dd266ebfd2818fe4c9a106b0c60c0941ade6a4c3197c",
+  "manifest_sha256": "06e8c9a3bf3eabf41525e992978c58d639a016afb2cbadbdb4e0561b65487797",
+  "source_sha256": "c21704f7c40c5b944bb52fbb4677d5e95b6ec53299bd5ed3b36050c048783226",
+  "cpus": 4,
+  "memory_mib": 2048,
+  "runs": {
+    "aarch64": {
+      "disk_sha256": "b034ed20d433b17f2d9d1d15ea313ff9464bb435346b1756276479a55780836f",
+      "probe_sha256": "f8f6544dad3a3dc72e968fb0ada79b14867fad7c7b4eb347b6b6aa83a9394000",
+      "serial_sha256": "8d6cdc1989d0938a19f4ecb72d5875ed58d41eb308d47777bf8c65cfae94a4cb",
+      "memory_returned": 1115684864,
+      "cow_faults": 152
+    },
+    "loongarch64": {
+      "disk_sha256": "4cd5dfdda1ccd4fa59170fcc7aae42949d72d043f7346876eecd34bbcb4c933e",
+      "probe_sha256": "a8265093a837973e5c598557aef8e47debade57ea833de184c600dc53e1dec69",
+      "serial_sha256": "732a554cb9952f78f751f7339489328fee032f00c046b182af219e0ab96a3734",
+      "memory_returned": 1006632960,
+      "cow_faults": 151
+    },
+    "riscv64": {
+      "disk_sha256": "02c483deceedc76d3a1f2f669a3a0ed91f82a5068cf57ea0e3a378fc3b798541",
+      "probe_sha256": "f9c359ea2546de57750552694dd4c376a0312a9a8a1262677b342eb8c47d456b",
+      "serial_sha256": "0d5e3093be4c5176b4ed178690f4ecef478ff120f3017e8f1e2f05f3a1937d81",
+      "memory_returned": 1094713344,
+      "cow_faults": 151
+    },
+    "x86_64": {
+      "disk_sha256": "68658aa16fd06120cb473de3cf720172a85e4d0359f41ffba2a6caa03fd88225",
+      "probe_sha256": "12aae105d4f1e6a79deaf15b4ad12357e7d0c9eb159171628fa32a761dbb0830",
+      "serial_sha256": "82948f3326cb922e557f9a968d568425a45d45aa83f3ea442dc17cb53d11dbcf",
+      "memory_returned": 132120576,
+      "cow_faults": 151
+    }
+  }
+}

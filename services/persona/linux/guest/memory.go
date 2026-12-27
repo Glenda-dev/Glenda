@@ -155,6 +155,12 @@ func (p *page) mapRegion(t *task, addr, n, prot, flags, fd, offset uint64, movin
 			return r
 		}
 	}
+	// Keep ordinary access checks and the actual pread for every
+	// mapping, including a repeat of an earlier private file view.
+	staging := !anon && !shared && (prot == 1 || prot == 5)
+	if staging {
+		replace |= 4
+	}
 	if r := p.core(1, addr, size, mode, replace); r < 0 {
 		p.putHold(hold)
 		return r
@@ -182,8 +188,23 @@ func (p *page) mapRegion(t *task, addr, n, prot, flags, fd, offset uint64, movin
 			if count > p[3] {
 				count = p[3]
 			}
+			if staging {
+				p[16], p[17], p[18] = ^uint64(0x474d4150), 0, 0
+			}
 			r := p.files(18, fd, count, offset+pos, 0)
-			if r < 0 || p.core(4, addr+pos, 0, uint64(r), populate) < 0 {
+			hint, version := populate, uint64(0)
+			if staging && r >= 4096 && p[18] == ^uint64(0x46504147) && p[16] > 0 && p[16] < 1<<24 && (offset+pos+count)>>12 <= 1<<32 {
+				// The high byte distinguishes this internal operation from
+				// shared-view writes. Only ext4 returns the inode generation
+				// and validated inode checksum in word 17.
+				hint = (0xa0|prot)<<56 | ((offset+pos)>>12)<<24 | p[16]
+				version = p[17]
+			}
+			if staging {
+				// Consume on success, fallback and error, including tmpfs.
+				p[16], p[17], p[18] = 0, 0, 0
+			}
+			if r < 0 || p.core(4, addr+pos, version, uint64(r), hint) < 0 {
 				p.core(2, addr, size, 0, 0)
 				p.putHold(hold)
 				if r < 0 {
