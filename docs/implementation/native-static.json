@@ -1,0 +1,332 @@
+{
+  "cases": {
+    "bad-symbol": {
+      "boots": {
+        "aarch64": {
+          "elf": "2f397def6ef2263e560c1e5ad8bbcac58dbfd69a4c105f361b3b1e51b460014b",
+          "log_sha256": "a67631ad9e79d24c06a0ee1fd430552652ddbc06a1ded66f7f01b1b43b6ccb48",
+          "machine": 183,
+          "refused": "missing static continuation",
+          "tls": {
+            "align": 4,
+            "initial": 4,
+            "total": 8197
+          }
+        },
+        "loongarch64": {
+          "elf": "2ae197dda1d2ab15ba43976b8bf54d8c3871f741458c7e69e2bb0909b611e078",
+          "log_sha256": "d4f349a7cc7b008e48f029d9e6927335fd674f3997ef4092cd05a59e2b992793",
+          "machine": 258,
+          "refused": "missing static continuation",
+          "tls": {
+            "align": 4,
+            "initial": 4,
+            "total": 8197
+          }
+        },
+        "riscv64": {
+          "elf": "7901f89913ff2c9c528eecc7b80868d1e83b23fc8133793184ff09b33a1c26f7",
+          "log_sha256": "f16d7496d4d2b1d9d9072b8f6c1228e1b72929ce57a40e7e97ba421b46e33c97",
+          "machine": 243,
+          "refused": "missing static continuation",
+          "tls": {
+            "align": 4,
+            "initial": 4,
+            "total": 8197
+          }
+        },
+        "x86_64": {
+          "elf": "9a1e24d5427e7d5963d2aec38529cce439d2da0edaa9a7bcb4070faff1484d6b",
+          "log_sha256": "b64435a2fe3b79512fa1caafd99678ae69c50812f1de41fb127811f5ea231dcf",
+          "machine": 62,
+          "refused": "missing static continuation",
+          "tls": {
+            "align": 16,
+            "initial": 4,
+            "total": 8209
+          }
+        }
+      },
+      "esp_sha256": "173b1e706122c04320ee5fbf5bff441a1ea9d9d3a78acaaae3996e8ac5b8699e"
+    },
+    "bad-tls": {
+      "boots": {
+        "aarch64": {
+          "elf": "a3a4b0b469586fbf9cb75115dad9797f7cfdb0179094927a2feb4031b4de6bc2",
+          "log_sha256": "57c80612f491c2b35c485063b2a668c11f202c5f6f47719e0629f67b19769993",
+          "machine": 183,
+          "refused": "invalid static TLS",
+          "tls": {
+            "align": 4,
+            "initial": 4,
+            "total": 1048577
+          }
+        },
+        "loongarch64": {
+          "elf": "293473bdba697f74f232dd604d19c6d3e8378c85fa9f6e7bbb6dd329e5025266",
+          "log_sha256": "00d8c04631c254c6cfd4746f1288124670111854363f6c283225b9b68fcf4392",
+          "machine": 258,
+          "refused": "invalid static TLS",
+          "tls": {
+            "align": 4,
+            "initial": 4,
+            "total": 1048577
+          }
+        },
+        "riscv64": {
+          "elf": "7322963956224e35c69842643d630dbff8e418b50d4f55dfb8e3044c34304685",
+          "log_sha256": "6c1a7eb105ad0205174f366297a039b8ab4415753f38fb567eab3719e889cf93",
+          "machine": 243,
+          "refused": "invalid static TLS",
+          "tls": {
+            "align": 4,
+            "initial": 4,
+            "total": 1048577
+          }
+        },
+        "x86_64": {
+          "elf": "1bdb843b8436cca7ff9f2dad08b2348d263b33686526cfa50ddc85044e78dc37",
+          "log_sha256": "0510023c3cda69ba6a4e0a806ddf44156078474dac884d9be804e0314971eb22",
+          "machine": 62,
+          "refused": "invalid static TLS",
+          "tls": {
+            "align": 16,
+            "initial": 4,
+            "total": 1048577
+          }
+        }
+      },
+      "esp_sha256": "03ff22bcd2334c9f1abde3473dd3abc7c98a0af88133c51bdeb78978260b8fcf"
+    },
+    "dynamic": {
+      "boots": {
+        "aarch64": {
+          "elf": "0062f19a1dc91dada5554c57a7df097ada7cadbbdf79bec2d41ecf331d986f4a",
+          "interpreter": true,
+          "log_sha256": "b24ee75b79778576fe066f36da9481eefb43b2a593443d93c4776183fa5ee85e",
+          "machine": 183,
+          "requests": 16,
+          "status": 0
+        },
+        "loongarch64": {
+          "elf": "c1115fe854f1b0efb64da23187d0f8696f3a62ac2703a1bdad5e71177b6d0dfe",
+          "interpreter": true,
+          "log_sha256": "a50139b23cbcfaf14575a8763000155faa99be997ce0aa4c5b880d88abea3edc",
+          "machine": 258,
+          "requests": 16,
+          "status": 0
+        },
+        "riscv64": {
+          "elf": "861cf0bf8f5e264b55541f0fd1a1d35b77c082f06d1a6697c5b928c3c504642e",
+          "interpreter": true,
+          "log_sha256": "c5c7ad91c74af4466a01366f8ff7df35f0bace80ccaea3260be474af8498b0d8",
+          "machine": 243,
+          "requests": 16,
+          "status": 0
+        },
+        "x86_64": {
+          "elf": "3bf7f1616dfa0a46bc78f1d8ecbb2ea5315eda79c883ccc10db11f4ede771ee7",
+          "interpreter": true,
+          "log_sha256": "f71c0923e0b331a8a4bcaafcf0f5c8eb2e42d6d6e4c325410a400cad2744a923",
+          "machine": 62,
+          "requests": 16,
+          "status": 0
+        }
+      },
+      "esp_sha256": "02440ae72d2abd6855971d3642197085f8c86005638b3b0fa1341b96daa72f5a"
+    },
+    "misdeclared": {
+      "boots": {
+        "aarch64": {
+          "elf": "0062f19a1dc91dada5554c57a7df097ada7cadbbdf79bec2d41ecf331d986f4a",
+          "log_sha256": "0e8298042a0db5102a51c2488f389a9ac1f0ca97b879a6e8f109c2ea60d958ca",
+          "machine": 183,
+          "refused": "invalid static musl layout"
+        },
+        "loongarch64": {
+          "elf": "c1115fe854f1b0efb64da23187d0f8696f3a62ac2703a1bdad5e71177b6d0dfe",
+          "log_sha256": "647c5c41ee866d098bd6999effa5685da79f07ad2bd7975d457251c657d71596",
+          "machine": 258,
+          "refused": "invalid static musl layout"
+        },
+        "riscv64": {
+          "elf": "861cf0bf8f5e264b55541f0fd1a1d35b77c082f06d1a6697c5b928c3c504642e",
+          "log_sha256": "16014cbc182ed11c44f1ab0468b3c7cea344d6559a50518c34f16aed8edad86e",
+          "machine": 243,
+          "refused": "invalid static musl layout"
+        },
+        "x86_64": {
+          "elf": "3bf7f1616dfa0a46bc78f1d8ecbb2ea5315eda79c883ccc10db11f4ede771ee7",
+          "log_sha256": "cf5b2ffa94bfc77639270bedd9a6d7ec03e85c3cf7c0f0cbb589eab90f27e5f2",
+          "machine": 62,
+          "refused": "invalid static musl layout"
+        }
+      },
+      "esp_sha256": "33a9fb8831528dfaff7338984627a2a6d0d981e8a5589e2354fb597cbbb4b895"
+    },
+    "pthread": {
+      "boots": {
+        "aarch64": {
+          "elf": "a278bec7993e23085b73e0e65f29f145ac8ba2a6166546a13ef7f0e38891f74b",
+          "interpreter": true,
+          "log_sha256": "65356c3e82f220a95c0bfdcfe3ac20d24aab354fa86e03314cda21aa0391e2f9",
+          "machine": 183,
+          "requests": 281,
+          "status": 0
+        },
+        "loongarch64": {
+          "elf": "8430c0bb0f67ac8d99bef630b40fdc8f055f83ba45855347443027cd123b262b",
+          "interpreter": true,
+          "log_sha256": "9b9c254c71b700bcbb22484f1326215e8f4419eb35f5ecee1b510b9982270ba5",
+          "machine": 258,
+          "requests": 281,
+          "status": 0
+        },
+        "riscv64": {
+          "elf": "dbee1ecf0941e7071767d453e9c03f1343b3a3fbc27bd0361a0bc3e712a15c60",
+          "interpreter": true,
+          "log_sha256": "a2166cc7b07a250cf31dfdde90eb2980a90f23858d0aff64e021c9c75cbf1bb1",
+          "machine": 243,
+          "requests": 279,
+          "status": 0
+        },
+        "x86_64": {
+          "elf": "bd0cde51d70c728bdae1f86d79aa55b4c26543b8e3459c07c084db84c10f4cbd",
+          "interpreter": true,
+          "log_sha256": "3d7d27b96a180ca6ef14177a567507c9bccff0734b653429e2b4dbf55da0e9fe",
+          "machine": 62,
+          "requests": 282,
+          "status": 0
+        }
+      },
+      "esp_sha256": "8b802e25cadb29399419f551a3f0ef89f345bb0cab1bb2b6827b9e40339f1098"
+    },
+    "static": {
+      "boots": {
+        "aarch64": {
+          "elf": "50ce0e9686035863c4682d7e686f651159a011d9bb09b793163f76ee86685024",
+          "interpreter": false,
+          "log_sha256": "be062bf31021f807d5338e05dde015046d32ab3ae708e5c3d56641c2a8db33ea",
+          "machine": 183,
+          "requests": 38,
+          "status": 0,
+          "tls": {
+            "align": 4,
+            "initial": 4,
+            "total": 8197
+          }
+        },
+        "loongarch64": {
+          "elf": "19a7625155c66871d02c4c30a865d63bdb8be025b739c8c90d6478adb41e87f2",
+          "interpreter": false,
+          "log_sha256": "c962bb850a1eccdcf632a4a5cd658b62c1e801939f64f6ec17d2741e7016be38",
+          "machine": 258,
+          "requests": 38,
+          "status": 0,
+          "tls": {
+            "align": 4,
+            "initial": 4,
+            "total": 8197
+          }
+        },
+        "riscv64": {
+          "elf": "b80ffa2c5b3222018e24d79749f234bca2954850a172f0718108260959725f31",
+          "interpreter": false,
+          "log_sha256": "4eeaed70d481f97f50f7d4097bd4c78ddeece15404c549bb2067c58a80d28509",
+          "machine": 243,
+          "requests": 38,
+          "status": 0,
+          "tls": {
+            "align": 4,
+            "initial": 4,
+            "total": 8197
+          }
+        },
+        "x86_64": {
+          "elf": "e10aaf41b0982f75ad07e82f661f1e766a0ba8b5a2904c2a1c5b22cdc64e4646",
+          "interpreter": false,
+          "log_sha256": "be37b610ffcc65848917edd2a6cd8e675a7586a0c86d97740868bae4bfb7d2be",
+          "machine": 62,
+          "requests": 38,
+          "status": 0,
+          "tls": {
+            "align": 16,
+            "initial": 4,
+            "total": 8209
+          }
+        }
+      },
+      "esp_sha256": "aa5dce0d03bf93d91a9b86dd6e8c3115b67fdd767cd1a4a7a09952775c8047e7"
+    },
+    "unbound": {
+      "boots": {
+        "aarch64": {
+          "elf": "50ce0e9686035863c4682d7e686f651159a011d9bb09b793163f76ee86685024",
+          "interpreter": false,
+          "log_sha256": "e63ba18895490bce217e7d34507f9b07e29ca2e6bd325427754ef607bbaeb031",
+          "machine": 183,
+          "requests": 0,
+          "status": 126,
+          "tls": {
+            "align": 4,
+            "initial": 4,
+            "total": 8197
+          }
+        },
+        "loongarch64": {
+          "elf": "19a7625155c66871d02c4c30a865d63bdb8be025b739c8c90d6478adb41e87f2",
+          "interpreter": false,
+          "log_sha256": "29dc4fd38f21b53b9560e5a0b08d1521e63da474afe4eab10119f2a799f77c24",
+          "machine": 258,
+          "requests": 0,
+          "status": 126,
+          "tls": {
+            "align": 4,
+            "initial": 4,
+            "total": 8197
+          }
+        },
+        "riscv64": {
+          "elf": "b80ffa2c5b3222018e24d79749f234bca2954850a172f0718108260959725f31",
+          "interpreter": false,
+          "log_sha256": "01af40a92ae73c6cd67864b0f04816cad5661db0b70ae5325995282a392df0fe",
+          "machine": 243,
+          "requests": 0,
+          "status": 126,
+          "tls": {
+            "align": 4,
+            "initial": 4,
+            "total": 8197
+          }
+        },
+        "x86_64": {
+          "elf": "e10aaf41b0982f75ad07e82f661f1e766a0ba8b5a2904c2a1c5b22cdc64e4646",
+          "interpreter": false,
+          "log_sha256": "9bac8c8618fd3b1f4ab1425b48e3383a55b8123921a44e9a2060682404c6646d",
+          "machine": 62,
+          "requests": 0,
+          "status": 126,
+          "tls": {
+            "align": 16,
+            "initial": 4,
+            "total": 8209
+          }
+        }
+      },
+      "esp_sha256": "98b519838d46a3d87aaeabbb99d92c7b850a2aac4b36551f57059f3b4a9ea40f"
+    }
+  },
+  "invalid_approval": {
+    "aarch64": "c17709ff9c0bff123653bc41c6ddb02126576e9b2dafdd17944d545854603cf5",
+    "loongarch64": "9c8f9cfd1f9e4673d17952287eadcaaf82d494165056f617b84bbbbc9caabc77",
+    "riscv64": "4d9a711d2bbcc5e8799c802a284c7d743447359a2436f5e40c23e0dbec5efac9",
+    "x86_64": "8bf7830de81c061b4a5c0d99ab0b52ae02fb376531d87f0a45617cb13667259b"
+  },
+  "kernel": "f830daa96794eea65e2e4cdf843f53f0826e396aad9b20eadb1b81d27804ca94",
+  "missing_approval": {
+    "aarch64": "bb78692052bf43febf0e49d63db5722e65bf0d2c834a92f63e63dbc76219b236",
+    "loongarch64": "260eec28ebedf797d13de34f8d5121fcd476fbf8055ff58ab2f864689b4366c2",
+    "riscv64": "8f3b2c9db91d89c3b1866633b36fd7d5e722697f7ebb1183dfb2f1f49de824d7",
+    "x86_64": "7cf306e110417d7f0ca112c61d050aeb800f0268c128cac4f424af052174ce5f"
+  }
+}

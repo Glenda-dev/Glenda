@@ -10,10 +10,12 @@ esac
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 out=a.out
+static=no
 inputs=()
 args=()
 while (($#)); do
  case "$1" in
+  -static) static=yes ;;
   -o) out=$2; shift ;;
   *.c) inputs+=("$1") ;;
   *.o|*.a) args+=("$1") ;;
@@ -29,5 +31,11 @@ for src in "${inputs[@]}"; do
  "${cc[@]}" -c "$src" -o "$obj"
  args+=("$obj")
 done
+if [[ $static == yes ]]; then
+ ld.lld -static -e _start --image-base=0x400000 --gc-sections -z now -z relro \
+   --undefined=__glenda_thread_start --undefined=__glenda_signal_start \
+   "$sys/lib/glenda.o" "${args[@]}" "$sys/lib"/{libc.a,invoke.o,safepoint.o,libbridge.a} -o "$out"
+ exit
+fi
 ld.lld -pie -z now -z relro --dynamic-linker=/lib/ld-glenda.so.1 \
  "$sys/lib/Scrt1.o" "${args[@]}" -L"$sys/lib" -lc -o "$out"

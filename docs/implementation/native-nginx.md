@@ -60,6 +60,14 @@ python3 -B tests/native/report.py --denials "$work/suite7"
 python3 -B tests/native/report.py --http "$work/suite7"
 ```
 
+### 静态 musl 与动态回归
+
+使用 br7 的源码基线和经校验的 musl 1.2.6，另建四片 SDK。每片调用 [build-libc.sh](../../tools/native/build-libc.sh) 和 [build-probes.sh](../../tools/native/build-probes.sh)，在独立工作树叠加本节的原生装载和 Execution 变更。此轮未重建 BusyBox 或 Nginx。构建命令和部署声明见 [SDK 说明](../../tools/buildroot/README.md)，[复核器](../../tests/native/static.py)按同一内核 FatELF 核对[四架构记录](./native-static.json)。
+
+- 静态 `/init` 使用 ET_EXEC，无解释器、动态段或根目录共享库。初始 TLS 模板 4 字节，另有 8193 字节清零区。首线程在线程指针建立前从零填充堆顶保留空间。夹具核对一次构造、独立线程 TLS、信号处理和 errno 恢复、pthread 创建与回收以及堆分配。四架构各 38 次请求，退出 0。
+- 保留服务声明并移除静态运行时声明后，同一 ELF 退出 126，服务请求数为零。将信号入口改名、TLS 长度改为 1 MiB 加一字节，分别在用户入口前拒绝。启动索引的批准签名改动和缺失另作独立校验。
+- 动态 musl 和动态 pthread 分别启动，要求解释器实际运行、用户标志出现且退出 0。将同一动态 ELF 声明为静态的试次必须在用户入口前拒绝。Nginx 动态验收仍单列在 br7。
+
 ### 先前单机试次
 
 `br6` 的共享原生系统根共 7070604 字节，SHA256 为 `84cb2bdae22db125e3ef1244ec5678a56404da786c9b21d7efea9dd0f193899e`。清单检查通过后，四片加载器中的一般 Invoke 和 0407 停点均与编译所得两段汇编逐字节相符。旧清单只期待一次陷入，因此该轮首次打包后的检查失败。现有检查仍拒绝任何未识别的陷入。注意验收的单项镜像会调整 argv、权限和入口程序，其单项摘要另存。

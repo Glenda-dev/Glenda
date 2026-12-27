@@ -36,6 +36,21 @@ class Denials(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 self.inspect("no-eventfd", log.replace(old, new))
 
+    def test_static_without_runtime_has_no_requests(self):
+        parser = argparse.ArgumentParser()
+        add_expectations(parser)
+        flags = parser.parse_args(["--unbound"])
+        log = READY + BEGIN.replace(b"true", b"false") + b"GLENDA:NATIVE EXIT status=126 requests=0\n"
+        with TemporaryDirectory() as folder:
+            path = Path(folder)/"x86_64.log"
+            path.write_bytes(log)
+            self.assertEqual(inspect_log("x86_64", path, flags)["requests"], 0)
+            for bad in (log.replace(b"requests=0", b"requests=1"), log.replace(b"false", b"true"),
+                        log.replace(b"126", b"0"), log + b"GLENDA:STATIC TLS signal pthread ok"):
+                path.write_bytes(bad)
+                with self.assertRaises(RuntimeError):
+                    inspect_log("x86_64", path, flags)
+
     def test_worker_failure_must_reach_surviving_master(self):
         fault = FAULTS["no-nginx-eventfd"][1].encode()
         stages = [READY, BEGIN, b"GLENDA:FORK parent=1 child=2 pid=2", fault,

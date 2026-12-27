@@ -15,7 +15,13 @@ func imageHeader(base, size, bias uint64, p *[32]uint64, main bool) bool {
 		header[i/8] |= uint64(raw[i]) << uint(8*(i%8))
 	}
 	machine := uint16(header[2] >> 16)
-	if header[0]&0xffffffffffffff != 0x010102464c457f || uint16(header[2]) != 3 || (machine != 183 && machine != 62 && machine != 243 && machine != 258) {
+	kind := uint16(3) // ET_DYN
+	if main && p[27] == 0 && p[28] == 0 {
+		// The signed musl-static-v1 deployment was admitted only after
+		// validating the PHDR VA against this fixed ET_EXEC link address.
+		kind = 2
+	}
+	if header[0]&0xffffffffffffff != 0x010102464c457f || uint16(header[2]) != kind || (machine != 183 && machine != 62 && machine != 243 && machine != 258) {
 		return false
 	}
 	entry, off, count := header[3], header[4], header[7]&65535
@@ -24,8 +30,12 @@ func imageHeader(base, size, bias uint64, p *[32]uint64, main bool) bool {
 		return false
 	}
 	if main {
-		p[24] = uint64(machine)
-		p[18], p[19], p[20], p[23] = bias, bias+off, bias+entry, count
+		p[19], p[23] = bias+off, count
+		if kind == 2 {
+			p[18], p[20], p[21], p[22], p[24] = 0, entry, 0, 0, 0
+		} else {
+			p[24], p[18], p[20] = uint64(machine), bias, bias+entry
+		}
 	} else {
 		if p[24] != uint64(machine) {
 			return false
@@ -41,7 +51,7 @@ func runtimeRequest(p *[32]uint64) {
 	if p[4] == 1 && p[5] == 8 {
 		switch p[6] {
 		case 1:
-			if !imageHeader(p[25], p[26], 0x400000, p, true) || !imageHeader(p[27], p[28], 0x2000000, p, false) {
+			if !imageHeader(p[25], p[26], 0x400000, p, true) || (p[27] != 0 || p[28] != 0) && !imageHeader(p[27], p[28], 0x2000000, p, false) {
 				for i := 17; i < 25; i++ {
 					p[i] = 0
 				}

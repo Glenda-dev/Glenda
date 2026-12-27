@@ -118,14 +118,53 @@ impl<'a> Program<'a> {
     }
 }
 
-/// Resolves a build-marked continuation in an already validated interpreter.
+/// Resolve a build-marked continuation in the validated program or interpreter.
 /// Only globally exported, defined functions in an executable file range
 /// can be used as supervisor-selected thread and signal entry points.
 impl Program<'_> {
     pub fn exported_entry(&self,bytes:&[u8],name:&str)->Result<u64>{
-        let elf=ElfBytes::<LittleEndian>::minimal_parse(bytes).map_err(|_|"invalid interpreter ELF")?;
-        let (symbols,strings)=elf.dynamic_symbol_table().map_err(|_|"interpreter symbols")?
-            .ok_or("missing dynamic symbols")?;
+        self.entry_symbol(bytes,name,false)
+    }
+
+    /// Signed static musl deployments keep their two continuation symbols
+    /// in .symtab. A plain static image never opts in through its symbols.
+    pub fn static_musl(&self,bytes:&[u8])->Result<(u64,u64)> {
+        let elf=ElfBytes::<LittleEndian>::minimal_parse(bytes).map_err(|_|"invalid static ELF")?;
+        if elf.ehdr.e_type!=ET_EXEC || self.interpreter.is_some() || self.dynamic.is_some()
+            || self.bias!=0 || self.phdr.checked_sub(0x400000)!=Some(elf.ehdr.e_phoff) {
+            return Err("invalid static musl layout");
+        }
+        let mut tls=false;
+        for p in elf.segments().ok_or("missing static segments")? {
+            match p.p_type {
+                PT_PHDR if p.p_vaddr!=self.phdr => return Err("invalid static PHDR"),
+                PT_TLS => {
+                    if tls || p.p_filesz>p.p_memsz || p.p_memsz>1<<20 || !p.p_align.is_power_of_two()
+                        || p.p_align>1<<20 || p.p_vaddr%p.p_align!=p.p_offset%p.p_align {
+                        return Err("invalid static TLS");
+                    }
+                    tls=true;
+                    let data=elf.segment_data(&p).map_err(|_|"invalid static TLS extent")?;
+                    if !data.is_empty() && !self.loads.iter().any(|s|
+                        p.p_vaddr>=s.va && p.p_vaddr-s.va<=s.data.len() as u64
+                        && s.data[(p.p_vaddr-s.va) as usize..].as_ptr()==data.as_ptr()
+                        && data.len()<=s.data.len()-(p.p_vaddr-s.va) as usize) {
+                        return Err("unmapped static TLS template");
+                    }
+                }
+                _=>(),
+            }
+        }
+        let thread=self.entry_symbol(bytes,"__glenda_thread_start",true)?;
+        let signal=self.entry_symbol(bytes,"__glenda_signal_start",true)?;
+        if thread==signal {return Err("duplicate static continuation");}
+        Ok((thread,signal))
+    }
+
+    fn entry_symbol(&self,bytes:&[u8],name:&str,ordinary:bool)->Result<u64>{
+        let elf=ElfBytes::<LittleEndian>::minimal_parse(bytes).map_err(|_|"invalid entry ELF")?;
+        let table=if ordinary {elf.symbol_table()} else {elf.dynamic_symbol_table()};
+        let (symbols,strings)=table.map_err(|_|"entry symbols")?.ok_or("missing entry symbols")?;
         let mut found=None;
         for sym in symbols {
             if sym.is_undefined() || sym.st_symtype()!=STT_FUNC || sym.st_bind()!=STB_GLOBAL
@@ -136,6 +175,6 @@ impl Program<'_> {
                 return Err("invalid interpreter function");
             }
         }
-        found.ok_or("missing interpreter function")
+        found.ok_or(if ordinary {"missing static continuation"} else {"missing interpreter function"})
     }
 }

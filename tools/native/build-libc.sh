@@ -18,9 +18,9 @@ rustc "${flags[@]}" --crate-type rlib --crate-name glenda_native "$sdk/src/lib.r
 rustc "${flags[@]}" --crate-type staticlib -C lto=fat --extern glenda_native=libglenda_native.rlib "$sdk/musl/bridge.rs" -o libbridge.a
 clang "${target_flags[@]}" -c "$sdk/invoke.S" -o invoke.o
 clang "${target_flags[@]}" -DGLENDA_DSO -c "$sdk/safepoint.S" -o safepoint.o
-make -C musl -j4 lib/libc.so lib/Scrt1.o install-headers DESTDIR="$out/sysroot" >build.log
+make -C musl -j4 lib/libc.so lib/libc.a lib/glenda.o lib/Scrt1.o install-headers DESTDIR="$out/sysroot" >build.log
 mkdir -p sysroot/lib
-cp musl/lib/{libc.so,Scrt1.o} sysroot/lib/
+cp musl/lib/{libc.so,libc.a,Scrt1.o,glenda.o} invoke.o safepoint.o libbridge.a sysroot/lib/
 ln -s libc.so "sysroot/lib/ld-glenda.so.1"
 echo "$arch" >sysroot/arch
 cp musl/COPYRIGHT sysroot/COPYRIGHT.musl

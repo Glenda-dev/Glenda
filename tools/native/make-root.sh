@@ -3,13 +3,13 @@
 set -euo pipefail
 base=$(realpath "${1:?directory containing fat-<isa> SDK builds}")
 stage=${2:?new staging directory}
-program=${3:?choose read, start, dynamic, threads, tls, reuse, ports, pthread, limits, fork, io, lifecycle, nginx, system or shell}
+program=${3:?choose read, static, start, dynamic, threads, tls, reuse, ports, pthread, limits, fork, io, lifecycle, nginx, system or shell}
 shift 3
 tests=$(cd "$(dirname "$0")/../../tests/native" && pwd)
 case "$program" in
     read) name=native-read ;;
     start|dynamic) name=native-start ;;
-    threads|tls|reuse|ports|pthread|limits|fork|io|nginx|lifecycle) name=$program ;;
+    static|threads|tls|reuse|ports|pthread|limits|fork|io|nginx|lifecycle) name=$program ;;
     system) name=/bin/busybox; set -- ash /etc/init.d/rcS "$@" ;;
     shell) name=/bin/busybox; set -- ash -i "$@" ;;
     *) echo "unknown native program $program" >&2; exit 2 ;;
@@ -30,7 +30,10 @@ fi
 if [[ $program == nginx || $program == threads || $program == tls || $program == reuse || $program == ports || $program == pthread || $program == limits || $program == fork || $program == io || $system == yes ]]; then
     printf 'unix-v1\n' > "$stage/etc/glenda/services"
 fi
-if [[ $program == read ]]; then
+if [[ $program == static ]]; then
+    printf 'unix-v1\n' > "$stage/etc/glenda/services"
+    printf 'musl-static-v1\n' > "$stage/etc/glenda/runtime"
+elif [[ $program == read ]]; then
     # Exercise a 4 KiB read starting at byte 8192 of a shared resource.
     python3 -c 'import sys; sys.stdout.buffer.write(bytes(8192)+b"G"+bytes(4094)+b"A")' > "$stage/input"
 elif [[ $program == nginx || $system == yes ]]; then
@@ -60,6 +63,10 @@ for isa in aarch64 riscv64 x86_64 loongarch64; do
     fi
     sdk=$base/fat-$isa
     init=$sdk/$program
+    if [[ $program == static ]]; then
+        llvm-strip --strip-all --keep-symbol=__glenda_thread_start --keep-symbol=__glenda_signal_start -o "$out/init" "$init"
+        continue
+    fi
     if [[ $program == nginx ]]; then init=$sdk/nginx/objs/nginx; fi
     if [[ $system == yes ]]; then
         init=$sdk/busybox/busybox_unstripped

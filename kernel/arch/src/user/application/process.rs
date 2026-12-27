@@ -82,7 +82,14 @@ fn prepare(
     }
     let main = glenda_module::select_elf(fat, machine::MACHINE, true)?;
     let img = Program::parse(main, machine::MACHINE, 0x400000)?;
-    let unix = img.interpreter.is_some();
+    // This profile is covered by the validated startup root digest. Only
+    // its named /init may use Unix without an approved interpreter.
+    let static_musl = path == b"init"
+        && app.providers
+        && !app.go_runtime
+        && app.root.get(b"etc/glenda/runtime") == Ok(b"musl-static-v1\n")
+        && app.root.get(b"etc/glenda/services") == Ok(b"unix-v1\n");
+    let unix = img.interpreter.is_some() || static_musl;
     let mut interpreter = &[][..];
     let (mut thread_entry, mut signal_entry) = (0, 0);
     let mut mem = Address::new()?;
@@ -94,7 +101,10 @@ fn prepare(
         0x2000000
     };
     mem.image(&img, 0x10000, end, false)?;
-    let pc = if let Some(path) = img.interpreter {
+    let pc = if static_musl {
+        (thread_entry, signal_entry) = img.static_musl(main)?;
+        img.entry
+    } else if let Some(path) = img.interpreter {
         interpreter = load(app.root, path)?;
         let ld = Program::parse(interpreter, machine::MACHINE, 0x2000000)?;
         if ld.interpreter.is_some() || ld.bias == 0 || ld.entry == ld.bias {
@@ -142,7 +152,11 @@ fn prepare(
     let images = [
         main.as_ptr() as u64,
         main.len() as u64,
-        interpreter.as_ptr() as u64,
+        if interpreter.is_empty() {
+            0
+        } else {
+            interpreter.as_ptr() as u64
+        },
         interpreter.len() as u64,
     ];
     let image = Image {
@@ -171,7 +185,10 @@ pub(super) fn launch(app: &Process) -> Result<()> {
     let env = app.root.get(b"etc/glenda/env").unwrap_or_default();
     let first = prepare(app, b"init", 1, args, env, Subject::local(1))?;
     let pc = first.frame.pc;
-    let Image { len, unix, .. } = first.task.image;
+    let Image {
+        len, unix, images, ..
+    } = first.task.image;
+    let interpreted = images[3] != 0;
     let user_root = first.task.address.root;
     *task(1) = Some(first.task);
     threads::install(1, first.mapping, 0, 1)?;
@@ -184,7 +201,7 @@ pub(super) fn launch(app: &Process) -> Result<()> {
         machine::enable_user_tls()?;
     }
     log(format_args!(
-        "GLENDA:NATIVE machine={} GNA1={len} B2={SEND_HANDLE:#x} entry={pc:#x} interpreter={unix}",
+        "GLENDA:NATIVE machine={} GNA1={len} B2={SEND_HANDLE:#x} entry={pc:#x} interpreter={interpreted}",
         machine::MACHINE
     ));
     threads::run(app, first.frame, user_root)

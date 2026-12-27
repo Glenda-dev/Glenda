@@ -170,6 +170,18 @@ hidden long __g_init(U base, U len, U proxy, U rx, U *images, U *creds,
   U args[] = {(U)random, 16, 0};
   return send(proxy, rx, "unix.clock", 15, args, 20, 0, 0, 0) == 16 ? 0 : -1;
 }
+// The static CRT may need more than musl's inline TLS before TP exists.
+// The initial heap grant is zeroed. Reserve from its top, outside brk and
+// below the result slots. This first TLS allocation lasts until exit.
+hidden void *__g_initial_tls(U size) {
+  if (size > heap_end - current_break || size > ~0UL - 4095)
+    __builtin_trap();
+  size = (size + 4095) & ~4095UL;
+  if (size > heap_end - current_break)
+    __builtin_trap();
+  heap_end -= size;
+  return (void *)heap_end;
+}
 hidden int __g_initial_thread(pthread_t td) {
   td->g_tid = td->tid = initial_tid;
   td->g_binding = (void *)initial_binding;

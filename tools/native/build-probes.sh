@@ -4,6 +4,7 @@ tools=$(cd "$(dirname "$0")" && pwd)
 app=$tools/../../tests/native
 out=$(realpath "${1:?output directory from build-libc.sh}")
 export GLENDA_SYSROOT=$out/sysroot
+"$tools/cc" -static "$app/static.c" -o "$out/static"
 "$tools/cc" "$app/start.c" -o "$out/start"
 "$tools/cc" -DCHECK_DLOPEN "$app/start.c" -o "$out/dynamic"
 "$tools/cc" "$app/threads.c" -o "$out/threads"

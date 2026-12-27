@@ -78,6 +78,15 @@ path.write_text(data[:data.index("/* If the cas fails")] + """if (a_cas(&t->g_cl
     return rc;
 """ + data[data.index("\n}"):])
 replace("src/env/__init_tls.c","td->tid = __syscall(SYS_set_tid_address, &__thread_list_lock);","extern int __g_initial_thread(pthread_t);\n\tif (__g_initial_thread(td)<0) return -1;")
+# The static CRT cannot issue a normal mmap request before installing TP.
+tls=tree/"src/env/__init_tls.c"
+text=tls.read_text()
+i=text.index("#ifndef SYS_mmap2",text.index("if (libc.tls_size > sizeof builtin_tls)"))
+j=text.index("} else {",i)
+tls.write_text(text[:i]+"""        extern void *__g_initial_tls(size_t);
+        mem = __g_initial_tls(libc.tls_size);
+    """+text[j:])
+(tree/"crt/glenda.c").write_text('#define GLENDA_STATIC 1\n#include "../ldso/dlstart.c"\n')
 replace("src/process/_Fork.c","self->tid = __syscall(SYS_set_tid_address, &__thread_list_lock);","extern void __g_fork_child(void); __g_fork_child(); self->tid = __syscall(SYS_gettid); self->g_tid=self->tid; self->g_port=0;")
 replace("src/process/_Fork.c","ret = __syscall(SYS_clone, SIGCHLD, 0);","unsigned mode=0; ret = __g_rpc(\"unix.process\",2,&mode,4);")
 replace("src/internal/pthread_impl.h","int tid;", "int tid;\n\tconst unsigned long *g_binding;\n\tunsigned long g_port, g_tid;\n\tvolatile int g_claim;")
@@ -100,7 +109,9 @@ includedir=/usr/include
 # Clang's unknown-OS driver uses the host GCC for final links. Invoke LLD
 # directly, including the target-only long-double complex intrinsics.
 make=tree/"Makefile"
-data=make.read_text()
+data=make.read_text().replace("AOBJS = $(LIBC_OBJS)", "AOBJS = $(LOBJS)")
+# Static and shared libraries use the same audited objects, excluding ldso.
+data += "\nobj/crt/glenda.o: ldso/dlstart.c\nobj/crt/glenda.o: CFLAGS_ALL += -fPIE\n"
 start=data.index("lib/libc.so: $(LOBJS)")
 end=data.index("lib/libc.a:",start)
 make.write_text(data[:start]+"""lib/libc.so: $(LOBJS) $(LDSO_OBJS)

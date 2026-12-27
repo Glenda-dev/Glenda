@@ -255,3 +255,21 @@ func TestDeferredFactoryNotPublished(t *testing.T) {
 		}
 	}
 }
+
+var testExec = [8]uint64{0x010102464c457f, 0, 183<<16 | 2, 0x401100, 64, 0, 56 << 48, 3}
+
+func TestStaticRuntime(t *testing.T) {
+	va := uint64(uintptr(unsafe.Pointer(&testExec)))
+	dso := uint64(uintptr(unsafe.Pointer(&testHeader)))
+	p := [32]uint64{1: 1, 2: 1, 3: 3, 4: 1, 5: 8, 6: 1, 25: va, 26: 232}
+	if !dispatch(&p) || p[16] != 64 || p[17] != 3 || p[18] != 0 || p[19] != 0x400040 || p[20] != 0x401100 ||
+		p[21] != 0 || p[22] != 0 || p[23] != 3 || p[24] != 0 {
+		t.Fatal(p)
+	}
+	for _, pair := range [][3]uint64{{va, dso, 232}, {va, dso, 0}, {va, 0, 232}, {dso, 0, 0}} {
+		p[25], p[27], p[28] = pair[0], pair[1], pair[2]
+		if !dispatch(&p) || p[14] != 10 || p[16] != 0 || p[19] != 0 {
+			t.Fatal("mixed image profile", p)
+		}
+	}
+}

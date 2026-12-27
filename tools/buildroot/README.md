@@ -15,7 +15,7 @@ python3 -B tools/buildroot/sysroot.py "$out/output"
 ## 产物与检查
 
 - BR2_EXTERNAL 的 `glenda-system` 依赖 `glenda-musl`、`glenda-busybox` 和 `glenda-nginx`。Buildroot Kconfig 使用 AArch64 作为初始架构。这三个软件包各自迭代四个目标。构建仅调用 Glenda 包的目标，跳过标准 Linux 工具链、骨架与目标镜像。
-- `output/glenda/fat-<isa>/` 留存编译日志、目标头、共享 libc、探针和应用。Musl 1.2.6 的平台适配在 `tools/native/musl.py` 和 `runtime/native/musl/`，动态加载器与 libc 共用一个对象。所有目标要求 `/lib/ld-glenda.so.1`。Nginx 1.30.9 的平台、类型探测和传输选择在 `tools/native/nginx.py`，HTTP 逻辑与线程池保持上游源码。交叉配置将需要执行目标程序的可选探测标记为未通过。
+- `output/glenda/fat-<isa>/` 留存编译日志、目标头、静态和共享 libc、探针和应用。Musl 1.2.6 的平台适配在 `tools/native/musl.py` 和 `runtime/native/musl/`，动态加载器与 libc 共用一个对象。动态程序要求 `/lib/ld-glenda.so.1`。Nginx 1.30.9 的平台、类型探测和传输选择在 `tools/native/nginx.py`，HTTP 逻辑与线程池保持上游源码。交叉配置将需要执行目标程序的可选探测标记为未通过。
 - `output/images/glenda/` 是分架构暂存树。xtask 将每个程序和共享对象合成一个四片 FatELF，并将共享配置、脚本、许可证和正文各保存一次。内核另外负责核验启动授权和模块。
 - `output/images/glenda-build.json` 包含源码、适配目录、接口、目标和 sysroot 摘要、动态依赖、入口、导入、重定位与陷入指令检查。实际编译和配置记录在每架构的 `build.log`、`busybox.log`、`configure.log`、`nginx.log`。工具链检查只覆盖构建产物。整机日志与网络证据需独立保留。
 - `tests/native/check.sh` 覆盖 Rust 客户端、权限解析和四架构基础夹具。使用 `python3 tests/native/dynamic.py "$out/output/glenda/fat-aarch64"` 可单独运行用户态夹具。真实启动用仓库整机测试。
@@ -68,3 +68,17 @@ python3 -B tests/native/report.py "$out/native-results" > "$out/single.json"
 提供构建出的 CLI 和尚未创建的报告目录。CLI 位于源码树外时可加 `--tree` 指定检出目录。默认包含原生读取、动态链接、TLS、线程、受检 fork、配额、Nginx 配置、交互 shell、master 生命周期、两种 HTTP 文件路径、热身后性能与授权否决。需要重跑单项时可重复指定 `--case`。脚本保留每次构建日志、测试日志、四架构证据和摘要，汇总到 `suite.json`。引导镜像及其签名材料仅放在各用例的临时子目录。
 
 动态加载器保留一般调用入口及 0407 停点两处 Invoke。清单检查逐字节核对这两段汇编对应的目标文件、实际可执行段的陷入位置和动态符号 `__glenda_resume` 的恢复 PC。应用和探针中不得出现未解释的直接陷入。
+
+## 静态 musl
+
+同一套 SDK 从 libc 的相同目标文件生成共享库和静态归档。可单独编译静态程序，或直接使用构建产物中的探针。整机测试另需预先构建的 Glenda 命令、离线启动资源、mtools 和四架构 QEMU。下列命令从新的输出目录运行，最后一条只复核日志和暂存树。
+
+```sh
+sdk=$out/output/glenda
+GLENDA_SYSROOT="$sdk/fat-aarch64/sysroot" tools/native/cc -static tests/native/static.c -o "$out/static-aarch64"
+tools/native/make-root.sh "$sdk" "$out/static-root" static
+python3 -B tests/native/static.py "$out/static-run" --sdk "$sdk" --glenda "$GLENDA_XTASK"
+python3 -B tests/native/static.py "$out/static-run"
+```
+
+静态探针根只含四片 `/init` 和共享启动配置。签名覆盖的根必须同时声明 `etc/glenda/runtime` 为 `musl-static-v1`、`etc/glenda/services` 为 `unix-v1`，两行各带一个 LF。该授权只适用于 `/init`。链接器将 ET_EXEC 定位在 0x400000，禁止 PT_INTERP、PT_DYNAMIC。裁剪时保留普通符号表的全局函数 `__glenda_thread_start` 和 `__glenda_signal_start`，内核核验两者的可执行区间和 TLS 模板。静态运行时只可查询主映像。普通无声明静态程序沿用原有服务权限。默认 BusyBox 与 Nginx 仍使用动态加载。

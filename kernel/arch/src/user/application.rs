@@ -96,6 +96,7 @@ pub(crate) fn launch(
     }
     let go_runtime = match root.get(b"etc/glenda/runtime") {
         Ok(b"go-v1\n") => true,
+        Ok(b"musl-static-v1\n") if root.get(b"etc/glenda/services") == Ok(b"unix-v1\n") => false,
         Ok(_) => return Err("unknown native runtime"),
         Err(_) => false,
     };
@@ -262,6 +263,9 @@ fn service_queue(app: &Process, pair: &mut Pair<'_>) {
             break;
         } else if !app.policy.allows(p[6]) {
             p[14] = 13;
+        } else if image.unix && image.images[3] == 0 && p[6] == 1 && p[4] != 1 {
+            // Static musl receives Images.inspect only, never Images.link.
+            p[14] = 2; // RuntimeError.Denied
         } else if p[6] == 43 && !(app.go_runtime && image.client == 1 && !image.unix) {
             p[14] = 13;
         } else if !image.unix && !matches!(p[6], 42 | 43) {
