@@ -37,8 +37,10 @@ done
 "$mig" -arch arm64 -target arm64-apple-macos26 -Iosfmk -Ibsd -DKERNEL -DKERNEL_SERVER=1 \
     -DMACH_KERNEL_PRIVATE -header "$work/inc/device/device.h" -sheader "$work/inc/device/device_server.h" \
     -user /dev/null -server /dev/null osfmk/device/device.defs
-"$mig" -arch arm64 -target arm64-apple-macos26 -Iosfmk -Ibsd -DKERNEL -DKERNEL_USER=1 \
-    -DMACH_KERNEL_PRIVATE -header "$work/task_client.h" -user /dev/null -server /dev/null osfmk/mach/task.defs
+for name in task exc mach_exc; do
+    "$mig" -arch arm64 -target arm64-apple-macos26 -Iosfmk -Ibsd -DKERNEL -DKERNEL_USER=1 \
+        -DMACH_KERNEL_PRIVATE -header "$work/${name}_client.h" -user /dev/null -server /dev/null "osfmk/mach/$name.defs"
+done
 flags=("-ffile-prefix-map=$work=/xnu-khi" "-ffile-prefix-map=$src=/xnu" "-ffile-prefix-map=$root=/glenda"
     --target=arm64-apple-macos26.0 -emit-llvm -ffreestanding -fno-stack-protector -ffunction-sections
     -fdata-sections -fpie -mgeneral-regs-only -ffixed-x18 -Wno-unknown-attributes -Wno-ignored-attributes
@@ -94,7 +96,8 @@ python3 "$root/tools/xnu/bootstrap.py" "$work"
 python3 "$root/tools/xnu/processor.py" "$work/processor.c"
 modules=("$work/priority_queue.bc")
 files=(
-    "$root/runtime/xnu/"{machine,wait,clock_arm,vm,ipc}.c
+    "$root/runtime/xnu/"{machine,wait,clock_arm,vm,ipc,restartable}.c
+    osfmk/kern/{host,exception}.c
     "$work/"{khi_task_ref,khi_ledger,khi_startup,khi_task,khi_thread_act,khi_compact_id,khi_ipc_space,khi_ipc_init,khi_ipc_entry,khi_ipc_tt,khi_ipc_policy}.c
     osfmk/kern/ipc_kobject.c osfmk/ipc/{ipc_port,ipc_mqueue,ipc_object,ipc_voucher}.c
     "$work/"{vm_map_store,vm_entry_lock}.c
@@ -116,6 +119,9 @@ for file in "${files[@]}" "${inventory_files[@]}"; do
     if [[ "$file" == osfmk/vm/vm_resident.c ]]; then private=(-Dvm_page_bootstrap=platform_vm_page_bootstrap); fi
     if [[ "$file" == osfmk/vm/vm_map.c ]]; then private=(-DVM_UNSAFE_TYPES=1 -Wno-implicit-enum-enum-cast); fi
     if [[ "$file" == "$work/vm_entry_lock.c" ]]; then private=(-Wno-gnu-folding-constant); fi
+    if [[ "$file" == osfmk/kern/exception.c ]]; then
+        private=(-include "$work/exc_client.h" -include "$work/mach_exc_client.h")
+    fi
     if [[ "$file" == osfmk/kern/task_policy.c ]]; then private=(-include "$work/task_client.h"); fi
     if [[ "$file" == osfmk/kern/timer_call.c ]]; then private=(-Dtimer_call_cancel=unavailable_platform_timer_cancel); fi
     if [[ "$file" == libkern/os/refcnt.c || "$file" == bsd/kern/qsort.c ]]; then
@@ -149,7 +155,8 @@ opt -passes='internalize,globaldce' -internalize-public-api-list=kernel_bootstra
 llvm-nm --undefined-only --just-symbol-name bootstrap.bc | LC_ALL=C sort -u > "$out/mach.bootstrap-externs"
 opt -passes='internalize,globaldce' -internalize-public-api-list=glenda_xnu_step,glenda_xnu_boot,glenda_xnu_user_fault \
     selected.ll -S -o reachable.ll
-for name in waitq_assert_wait64_locked waitq_pull_thread_locked task_deallocate_grp task_deallocate_internal machine_task_terminate thread_start clear_wait thread_go thread_setrun \
+for name in restartable_init carrier_restartable_ready host_statistics_init exception_init \
+        waitq_assert_wait64_locked waitq_pull_thread_locked task_deallocate_grp task_deallocate_internal machine_task_terminate thread_start clear_wait thread_go thread_setrun \
         sched_dualq_initial_thread_sched_mode sched_compute_timeshare_priority sched_set_thread_base_priority thread_recompute_sched_pri set_sched_pri \
         mach_init_activity_id mach_generate_activity_id thread_zone_startup carrier_thread_zone_wire task_reference_grp \
         thread_init ledger_template_finalize ledger_key_lookup ledger_instantiate ledger_reference ledger_dereference \

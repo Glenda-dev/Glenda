@@ -2,6 +2,7 @@
 // sink in this profile. Count startup log records for the local observer.
 static unsigned phase_events;
 static unsigned initialized;
+static unsigned exception_option_reads;
 
 void kernel_debug_string_early(const char *message) {
   if (message && message[0])
@@ -9,6 +10,9 @@ void kernel_debug_string_early(const char *message) {
 }
 
 boolean_t PE_parse_boot_argn(const char *name, void *value, int capacity) {
+  if (name && value && capacity == sizeof(int) &&
+      !__builtin_strcmp(name, "-panic_on_exception_triage"))
+    ++exception_option_reads;
   return FALSE;
 }
 
@@ -88,7 +92,14 @@ static void carrier_time_init(void) {
 STARTUP(SCHED, STARTUP_RANK_SECOND, carrier_time_init);
 
 extern void carrier_ipc_check(task_t a, task_t b);
+extern bool carrier_restartable_ready(void);
+extern uint64_t host_statistics_time_window;
+extern bool panic_on_exception_triage;
 void carrier_start_scheduling(void) {
+  if (!carrier_restartable_ready() || !frequency ||
+      host_statistics_time_window != frequency || exception_option_reads != 1 ||
+      panic_on_exception_triage)
+    __builtin_trap();
   if (initialized == 2 && phase_events && !start_task(0) && !start_task(1)) {
     carrier_ipc_check(carrier_tasks[0].task, carrier_tasks[1].task);
     if (check_rejections(&carrier_tasks[0]) &&
