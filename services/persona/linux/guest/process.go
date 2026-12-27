@@ -2,6 +2,8 @@
 
 package guest
 
+import "math/bits"
+
 func (p *page) proc(op, a, b, c, d uint64) int64 { return p.call(8, op, a, b, c, d) }
 func (p *page) now() uint64                      { return uint64(p.core(7, 0, 0, 0, 0)) }
 func (p *page) spreg() uint64 {
@@ -156,10 +158,11 @@ func (p *page) cloneTask(t *task, flags, stack, ptid, tls, ctid uint64, resetHan
 	if flags&0x200000 != 0 {
 		child.clearTid = ctid
 	}
-	child.parent = 0
+	var suspended uint64
 	if flags&vfork != 0 {
-		child.parent = p[21]
+		suspended = p[21]
 	}
+	setVforkParent(slot, suspended)
 	p.trace(1010, uint64(pid), slot, flags)
 	return pid
 }
@@ -195,7 +198,7 @@ func (p *page) exit(t *task, status uint64) uint64 {
 	p.files(16, 0, 0, 0, 0)
 	changedIO |= waiting
 	p.proc(4, status, 0, 0, 0)
-	t.parent = 0
+	setVforkParent(p[21], 0)
 	t.rseq = rseqState{}
 	t.active = false
 	if p[21] == 1 {
@@ -224,6 +227,50 @@ func (p *page) exit(t *task, status uint64) uint64 {
 	return p.schedule()
 }
 
+// The child can be running on another CPU or absent from the ready
+// set, while its vfork parent must remain blocked. Keep child slots,
+// not parent bits, so that releasing one child cannot release another.
+var vforkChildren uint64
+
+func setVforkParent(slot, parent uint64) {
+	tasks[slot].parent = parent
+	bit := uint64(1) << (slot - 1)
+	if parent == 0 {
+		vforkChildren &^= bit
+	} else {
+		vforkChildren |= bit
+	}
+}
+
+func clearTask(slot uint64) {
+	setVforkParent(slot, 0)
+	tasks[slot] = task{}
+}
+
+func (p *page) eligible(mask uint64, exact bool) (uint64, bool) {
+	scan := mask | vforkChildren
+	if exact {
+		// Deep idle admission also needs to exclude active tasks that
+		// the process provider omitted. Do not infer this from readiness.
+		scan = ^uint64(0)
+	}
+	for ; scan != 0; scan &= scan - 1 {
+		i := bits.TrailingZeros64(scan)
+		t := &tasks[i+1]
+		bit := uint64(1) << i
+		if exact && t.active && waiting&bit == 0 {
+			exact = false
+		}
+		if t.exiting || (mask&bit != 0 && !t.affinity.empty() && p.chooseCPU(&t.affinity) == 0) {
+			mask &^= bit
+		}
+		if t.parent != 0 {
+			mask &^= uint64(1) << (t.parent - 1)
+		}
+	}
+	return mask, exact
+}
+
 func (p *page) schedule() uint64 {
 selectTask:
 	flush := p[494]
@@ -245,18 +292,7 @@ selectTask:
 	if p.parallelActive() {
 		mask &^= p[321]
 	}
-	for i := uint64(1); i <= 64; i++ {
-		if exact && tasks[i].active && waiting&(1<<(i-1)) == 0 {
-			exact = false
-		}
-		if tasks[i].exiting || (mask&(1<<(i-1)) != 0 && !tasks[i].affinity.empty() &&
-			p.chooseCPU(&tasks[i].affinity) == 0) {
-			mask &^= uint64(1) << (i - 1)
-		}
-		if tasks[i].parent != 0 {
-			mask &^= uint64(1) << (tasks[i].parent - 1)
-		}
-	}
+	mask, exact = p.eligible(mask, exact)
 	if p[493] == 2 {
 		mask = p.refillCandidates(mask)
 	}

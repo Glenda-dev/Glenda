@@ -85,18 +85,14 @@ func (p *page) chooseCPU(m *cpuSet) uint64 {
 	if current < 256 && m.allows(current) && p[392+current/64]&(1<<(current%64)) != 0 {
 		return current + 1
 	}
+	unrestricted := m.empty()
 	for i := uint64(0); i < 4; i++ {
 		word := p[392+i]
-		if !m.empty() {
+		if !unrestricted {
 			word &= m[i]
 		}
 		if word != 0 {
-			n := uint64(0)
-			for word&1 == 0 {
-				word >>= 1
-				n++
-			}
-			return 64*i + n + 1
+			return 64*i + uint64(bits.TrailingZeros64(word)) + 1
 		}
 	}
 	return 0

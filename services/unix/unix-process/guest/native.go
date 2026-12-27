@@ -48,6 +48,7 @@ func (s *namespace) native(op uint64, p *[512]uint64) int64 {
 				return -11
 			}
 			child := &s.procs[a]
+			s.masks.valid = false
 			*child = process{state: live, pid: a, ppid: t.pid, creator: t.pid, pgid: t.pgid, sid: t.sid, exit: 17, uid: t.uid, gid: t.gid, euid: t.euid, egid: t.egid}
 			actions[a] = actions[slot]
 		}
@@ -66,7 +67,7 @@ func (s *namespace) native(op uint64, p *[512]uint64) int64 {
 			actions[slot][a] = act
 			if act.handler == 1 {
 				bit := uint64(1) << (a - 1)
-				t.pending &^= bit
+				s.setPending(t, t.pending&^bit)
 				for i := range signalThreads {
 					if signalThreads[i].owner == slot {
 						signalThreads[i].pending &^= bit
@@ -134,7 +135,7 @@ func (s *namespace) native(op uint64, p *[512]uint64) int64 {
 					th.pending &^= bit
 					origin, sender = signalOrigin{uid: uint32(t.uid), code: ^uint32(5)}, t.pid
 				} else {
-					t.pending &^= bit
+					s.setPending(t, t.pending&^bit)
 				}
 				if action.handler == 1 || action.handler == 0 && (sig == 17 || sig == 18 || sig == 23 || sig == 28) {
 					continue

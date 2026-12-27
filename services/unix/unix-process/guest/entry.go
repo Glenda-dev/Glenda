@@ -29,14 +29,48 @@ type process struct {
 	exec, changed, noDump            bool
 }
 
+// The resident instance serializes calls. Only the live set and the
+// zero/nonzero projections of pending and nice are cached. childEpoch
+// and per-slot details always come directly from the namespace.
+type scheduleMasks struct {
+	runnable, pending, adjusted uint64
+	valid                       bool
+}
+
 type namespace struct {
 	procs                        [65]process
 	next, childEpoch             uint64
 	deliveryStage, deliveryFloor uint64
 	deliveryLane                 uint64 // 0 local, 1 even source, 2 odd target
+	masks                        scheduleMasks
 }
 
 var space namespace
+
+func (s *namespace) scanMasks() scheduleMasks {
+	m := scheduleMasks{valid: true}
+	for i := 1; i < len(s.procs); i++ {
+		t := &s.procs[i]
+		if t.state == live {
+			bit := uint64(1) << (i - 1)
+			m.runnable |= bit
+			if t.pending != 0 {
+				m.pending |= bit
+			}
+			if t.nice != 0 {
+				m.adjusted |= bit
+			}
+		}
+	}
+	return m
+}
+
+func (s *namespace) setPending(t *process, mask uint64) {
+	if t.state == live && (t.pending == 0) != (mask == 0) {
+		s.masks.valid = false
+	}
+	t.pending = mask
+}
 
 // Threads share an address space with the leader. An ordinary child
 // inherits a copy of the policy even when created from a worker thread.
@@ -64,8 +98,9 @@ func (s *namespace) post(t *process, sig, sender uint64) {
 		return
 	}
 	if sig == 18 || sig == 9 {
-		t.pending &^= 15 << 18
+		s.setPending(t, t.pending&^(15<<18))
 		if t.state == stopped {
+			s.masks.valid = false
 			t.state = live
 			s.childEpoch++
 			t.status = 65535
@@ -74,14 +109,14 @@ func (s *namespace) post(t *process, sig, sender uint64) {
 		}
 	}
 	if sig >= 19 && sig <= 22 {
-		t.pending &^= 1 << 17
+		s.setPending(t, t.pending&^(1<<17))
 	}
 	bit := uint64(1) << (sig - 1)
 	if t.pending&bit == 0 {
 		t.senders[sig] = sender
 		t.origin[sig] = s.origin(sig, sender)
 	}
-	t.pending |= bit
+	s.setPending(t, t.pending|bit)
 }
 
 func (s *namespace) send(t *process, target int64, sig uint64, system bool) int64 {
@@ -147,6 +182,7 @@ func (s *namespace) wait(t *process, target int64, flags uint64, consume bool, p
 		if consume {
 			ch.changed = false
 			if ch.state == zombie {
+				// A zombie was already excluded from the live masks.
 				*ch = process{}
 			}
 		}
@@ -184,6 +220,7 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 		if slot != 1 || t.pid != 0 {
 			return -16
 		}
+		s.masks.valid = false
 		*t = process{state: live, pid: 1, pgid: 1, sid: 1}
 		s.next = 2
 		t.ticks = b
@@ -212,6 +249,7 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 			if s.next > 0x3fffffff {
 				return -11
 			}
+			s.masks.valid = false
 			*child = process{state: live, pid: s.next, ppid: s.procs[owner].pid, leader: c, pgid: t.pgid, sid: t.sid, uid: t.uid, euid: t.euid, exit: a, ticks: b, gid: t.gid, egid: t.egid}
 			child.nice = t.nice
 			child.named, child.comm = t.named, t.comm
@@ -234,6 +272,7 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 		if a < 2 || a >= uint64(len(s.procs)) || s.procs[a].leader != owner && (s.procs[a].leader != 0 || s.procs[a].ppid != s.procs[owner].pid) {
 			return -3
 		}
+		s.masks.valid = false
 		s.procs[a] = process{}
 		return 0
 	case 22:
@@ -268,6 +307,7 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 			return -3
 		}
 		s.parentGone(&s.procs[a])
+		s.masks.valid = false
 		s.procs[a] = process{}
 		return 0
 	case 4:
@@ -276,6 +316,7 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 		}
 		s.parentGone(t)
 		t.status = a
+		s.masks.valid = false
 		t.state = zombie
 		s.childEpoch++
 		s.post(s.find(t.ppid), t.exit, t.pid)
@@ -357,7 +398,7 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 			bit := uint64(1) << (sig - 1)
 			if ready&bit != 0 {
 				if b == 0 {
-					t.pending &^= bit
+					s.setPending(t, t.pending&^bit)
 				}
 				p[9] = t.senders[sig]
 				return int64(sig)
@@ -379,20 +420,13 @@ func (s *namespace) dispatch(op uint64, p *[512]uint64) int64 {
 		if b == 2 {
 			return s.weighted(slot, c)
 		}
-		p[8], p[9], p[12], p[13] = 0, 0, s.childEpoch, 0
-		for i := uint64(1); i < uint64(len(s.procs)); i++ {
-			if s.procs[i].state == live {
-				p[8] |= uint64(1) << (i - 1)
-				if s.procs[i].nice != 0 {
-					p[13] |= uint64(1) << (i - 1)
-				}
-				if s.procs[i].pending != 0 {
-					p[9] |= uint64(1) << (i - 1)
-				}
-			}
+		if !s.masks.valid {
+			s.masks = s.scanMasks()
 		}
+		p[8], p[9], p[12], p[13] = s.masks.runnable, s.masks.pending, s.childEpoch, s.masks.adjusted
 		return 0
 	case 14:
+		s.masks.valid = false
 		t.state = stopped
 		s.childEpoch++
 		t.status = a<<8 | 127

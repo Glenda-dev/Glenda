@@ -33,7 +33,7 @@ func (p *page) dropThread(slot uint64) bool {
 	if p.core(17, owner, 0, 0, 0) < 0 || rc < 0 || p.core(16, slot, 0, 0, 0) < 0 || p.proc(19, slot, 0, 0, 0) < 0 {
 		return false
 	}
-	tasks[slot] = task{}
+	clearTask(slot)
 	return true
 }
 func (p *page) dropSiblings() bool {

@@ -79,16 +79,20 @@ func (p *page) offerPeers(ready uint64) {
 	if p[320] < 2 {
 		return
 	}
-	ready &^= p[321]
+	// Rotate the slot following current into bit zero. Bit 63 is
+	// current itself, even when current is slot 64. Visit only set bits
+	// and keep exactly the same order for a partial offer.
+	current := p[21]
+	ranked := bits.RotateLeft64(ready&^p[321], -int(current)) & (1<<63 - 1)
 	remaining := p[320] - 1
-	for j := uint64(1); j < 64 && remaining != 0; j++ {
-		i := (p[21]+j-1)%64 + 1
+	for ; ranked != 0 && remaining != 0; ranked &= ranked - 1 {
+		i := ((current + uint64(bits.TrailingZeros64(ranked))) & 63) + 1
 		bit := uint64(1) << (i - 1)
 		t := &tasks[i]
 		// Every offer has previously run on its own and completed all
 		// first-entry work. Do not bypass signal delivery, priority
 		// selection, TLS initialization, rseq fixup or a blocked syscall.
-		if ready&bit == 0 || !t.active || !t.affinity.empty() || t.flushTicket != 0 || !t.peerReady || t.rseq.addr != 0 ||
+		if !t.active || !t.affinity.empty() || t.flushTicket != 0 || !t.peerReady || t.rseq.addr != 0 ||
 			t.exiting || t.blocked || t.parent != 0 || t.setTid != 0 || t.waitnr != 0 || t.alarm != 0 {
 			continue
 		}

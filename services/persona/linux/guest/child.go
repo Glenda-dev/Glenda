@@ -110,7 +110,7 @@ func (p *page) childResult(t *task, pid, status, flags, usage uint64, info, peek
 		}
 		t.shared().usage.children.user += cpu.user
 		t.shared().usage.children.system += cpu.system
-		tasks[slot] = task{}
+		clearTask(slot)
 	}
 	p.trace(1011, uint64(r), code, slot)
 	if info {

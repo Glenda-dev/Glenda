@@ -39,6 +39,9 @@ func (s *namespace) priority(t *process, mode, which, who, value uint64) int64 {
 				continue
 			}
 			if v.nice != nice {
+				if v.state == live && (v.nice == 0) != (nice == 0) {
+					s.masks.valid = false
+				}
 				v.nice, v.credit = nice, 0
 			}
 		}

@@ -50,7 +50,7 @@ func (s *namespace) fdSignal(slot, waiter, mask, consume uint64, p *[512]uint64)
 	for sig := uint64(1); sig <= 64; sig++ {
 		bit := uint64(1) << (sig - 1)
 		if ready&bit != 0 {
-			t.pending &^= bit
+			s.setPending(t, t.pending&^bit)
 			src := t.origin[sig]
 			p[8], p[9] = t.senders[sig], uint64(src.uid)
 			p[10], p[11] = uint64(src.code), uint64(src.status)

@@ -147,7 +147,7 @@ func (s *namespace) signalImage(b *[2048]uint64, stage, mode uint64) int64 {
 	if stage == 5 {
 		for id := uint64(2); id <= 3; id++ {
 			t := &s.procs[id]
-			t.pending = b[545+id]
+			s.setPending(t, b[545+id])
 			for sig := uint64(1); sig <= 64; sig++ {
 				if t.pending&(1<<(sig-1)) == 0 {
 					continue

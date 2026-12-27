@@ -207,7 +207,7 @@ func (p *page) execveat(t *task, dir, pathname, argv, envp, flags uint64) int64 
 	}
 	t.setTid, t.clearTid, t.tid, t.robust, t.altStack, t.altSize = 0, 0, 0, 0, 0, 0
 	t.replace = true
-	t.parent = 0
+	setVforkParent(p[21], 0)
 	return 0
 }
 
