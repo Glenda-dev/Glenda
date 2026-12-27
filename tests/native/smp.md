@@ -44,3 +44,89 @@ the dynamic-interpreter extension. No shared service stack is entered
 concurrently. A single Native service gate serializes B2 processing on the
 CPU owning the syscall. Managed Go handover and ARM EL2 use their original
 serial paths.
+
+## Join ownership and stack lifetime
+
+```sh
+python3 -B tests/native/smp.py --arch x86_64 --sdk "$SDK" --owner --glenda "$GLENDA" --report /tmp/native-owner
+python3 -B tests/native/smp.py --replay /tmp/native-owner
+```
+
+The static owner probe uses the Native GNA1 and GUB1 layouts and B2 adapter
+directly so a thread can leave with its join still outstanding. Each boot
+runs four owner-first, four target-first and eight racing exits. A surviving
+caller must be able to join an abandoned target. Repeating a completed join
+with its original operation ID must leave a replacement sentinel untouched.
+The test requires EBUSY for removing a prepared stack and for removing or
+revoking a running stack. Modifying the TLS initializer between preparation
+and start must prevent execution. Abandonment and completed joins must
+permit the corresponding mappings to be removed.
+
+Replay checks the 36 preparations, 32 actual child exits and final result.
+The short probe requires overlapping intervals and syscalls on multiple
+CPUs in SMP runs. It has no minimum duration, timer or IPI count threshold.
+Use the arithmetic probe above to check those properties.
+
+## Recorded builds
+
+The dynamic reports exercise the asynchronous Native scheduler and musl
+interpreter before the join lifetime changes. The owner reports include
+those changes. All use the same isolated base and IPI series as above.
+The Nginx summary records four-CPU dynamic HTTP boots before the lifetime
+changes and two AMD64 worker-replacement boots after them. Use the matching
+Native Nginx images for each mode.
+
+```sh
+python3 -B tests/native/http_check.py "$HTTP_IMAGE" --arch x86_64 --cpus 4 --jobs 1 --stage "$HTTP_STAGE" --report /tmp/native-http
+python3 -B tests/native/http_check.py "$LIFECYCLE_IMAGE" --arch x86_64 --cpus 4 --jobs 1 --mode lifecycle --report /tmp/native-life
+```
+
+Task CPU numbers describe the traced file requests. A sequence of requests
+on one keep-alive connection does not measure concurrent HTTP throughput.
+
+## Publication observed by a sibling thread
+
+```sh
+python3 -B tests/native/smp.py --arch x86_64 --sdk "$SDK" --window --glenda "$GLENDA" --report /tmp/native-window
+python3 -B tests/native/smp.py --replay /tmp/native-window
+```
+
+The static probe assumes the current 4 KiB Native window layout and verifies
+the GUB1, GQR1 pointers and 16-entry ring before observing any submissions.
+One pthread remains the sole producer and consumer. Its 128 getpid requests
+wrap the ring eight times. The initial thread acquires cq_tail and checks
+sq_head, both cookies, completionSeq, epoch, status and business. It waits
+for cq_ack before permitting the owner to reuse a slot. The observer never
+submits, acknowledges or changes the window. The owner reports its return
+through a relaxed atomic, so the observer takes publication ordering from
+the actual queue. A single CPU exercises preemptive progress through the
+handshake. On multiple CPUs the runner checks overlapping guest intervals
+on two CPUs. No fixed affinity or minimum timer rate is assumed.
+
+## Batched admission and backpressure
+
+```sh
+python3 -B tests/native/smp.py --arch x86_64 --sdk "$SDK" --batch --glenda "$GLENDA" --report /tmp/native-batch
+python3 -B tests/native/smp.py --replay /tmp/native-batch
+```
+
+The probe invokes the existing ABI 1 Submit and Ack methods directly. The
+ordinary musl adapter still makes one request at a time. Two pthreads each
+own a private Pair, one producer and one consumer, and deliberately use
+identical cookies in different windows. Each checks a bad handle and the
+rejection of a tagged non-B2 request. In eight rounds both threads hold
+16 unacknowledged completions at a barrier. The probe checks AGAIN at full
+capacity, RANGE for an excessive Ack, idempotent Ack of five, partial
+acceptance of five out of eight, BUSY on a repeated cookie and a corrected
+suffix. An incorrect epoch must reveal no cursor. The probe compares every
+byte of each CQE, including all unacknowledged entries across slot reuse.
+
+The final 16-entry submission per thread starts with two relative sleeps
+and ends with 14 process identity queries. After each wake the original
+service bank resumes the admitted suffix before issuing another user
+permit. The two waits are serialized within each Pair. The test checks
+418 completions across both windows. It exercises multiple admitted requests
+and delayed service, without assuming parallel Go service execution.
+Image changes, thread lifetime operations, process creation and termination
+and managed handoff require a quiescent single-record submission. The
+Native service gate remains shared across service calls.

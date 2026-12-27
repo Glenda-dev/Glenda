@@ -83,7 +83,7 @@ impl State {
         let space_oid = receiver.lookup(USER_SPACE)?.oid;
         let mut owner = Space::<2>::new(channel.sender.partition());
         let bind = 1 << 15;
-        owner.install(1, ENDPOINT, 6, bind | 16, false)?;
+        owner.install(1, channel.oid, 6, bind | 16, false)?;
         owner.install(2, space_oid, 4, bind, false)?;
         let generation = channel.bind_receiver(&owner, 1, 2, space_oid, receiver)?.1;
         Ok(Self {

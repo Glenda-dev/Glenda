@@ -102,10 +102,14 @@ fn poll(app: &Process) {
         let slot = 1 + waits.trailing_zeros() as u64;
         waits &= waits - 1;
         let id = thread(slot).pending;
-        if id == 0 || wake(app, slot, id) {
-            WAITS.fetch_and(!bit(slot), Relaxed);
-            publish(slot);
+        if id != 0 {
+            bind(slot);
+            if !wake(app, slot, id) || !resume_batch(app, slot) {
+                continue;
+            }
         }
+        WAITS.fetch_and(!bit(slot), Relaxed);
+        publish(slot);
     }
 }
 fn notify(app: &Process, cpu: usize, all: bool) {
@@ -325,6 +329,9 @@ pub(super) fn worker(cpu: usize, count: usize) {
                 }
                 memory::refresh(&mut aliases);
                 poll(app);
+                // A resumed suffix may have edited a mapping.
+                memory::detach();
+                native::reopen();
                 notify(app, cpu, false);
             }
         }

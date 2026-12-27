@@ -84,7 +84,7 @@ pub(super) fn install(tid: u64, mapping: Mapping, seq: u64, epoch: u64) -> Resul
     *space = UserRole::Sender
         .space()
         .map_err(|_| "native caller space")?;
-    let pair = Pair::child(space, replies, seq, epoch).map_err(|_| "native endpoint")?;
+    let pair = Pair::application(space, replies, tid, seq, epoch).map_err(|_| "native endpoint")?;
     *endpoint(tid) = Some(Endpoint { mapping, pair });
     Ok(())
 }
@@ -452,6 +452,20 @@ fn wake(app: &Process, tid: u64, id: u64) -> bool {
     true
 }
 
+// A blocking Take owns one reply. Its completion does not consume the
+// already admitted FIFO suffix. Continue under the selected task's bank,
+// after wake published that reply and before issuing another user permit.
+fn resume_batch(app: &Process, slot: u64) -> bool {
+    let mut ep = endpoint(slot);
+    let Endpoint { mapping, pair } = ep.as_mut().unwrap_or_else(|| fail("native batch endpoint"));
+    let (head, _, tail, _) = pair.cursors();
+    if head != tail {
+        service_queue(app, pair, true);
+        mapping.publish(pair, tail);
+    }
+    !waiting(slot)
+}
+
 // Invoke only after the 32-word user service call has returned. The
 // lifecycle record is constructed entirely from authenticated kernel state.
 pub(super) fn retire_receipts(tid: u64) {
@@ -574,6 +588,10 @@ fn schedule(app: &Process, frame: &mut Frame) -> Result<()> {
                 machine::publish_user(process::root());
             }
             *frame = t.frame;
+            drop(t);
+            if id != 0 && !resume_batch(app, next) {
+                continue;
+            }
             return Ok(());
         }
         core::hint::spin_loop();
@@ -812,9 +830,7 @@ pub(super) fn resume_child(app: &Process, req: Request, frame: &Frame) -> Result
     let Endpoint { mapping, pair } = channel.as_mut().ok_or("child channel")?;
     let now = machine::ticks();
     let previous = pair.cursors().2;
-    if req.args[2] != 1
-        || pair.invoke(app.boot, UserRole::Sender, req, now, mapping) != Reply(0, 1, previous + 1)
-    {
+    if req.args[2] != 1 || mapping.submit(app, pair, req, now) != Reply(0, 1, previous + 1) {
         return Err("fork submit");
     }
     let mut inbox = Inbox([0; 1024]);

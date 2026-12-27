@@ -38,21 +38,25 @@ impl<'a> Pair<'a> {
     /// Caller supplies a fresh sender space and the persistent reply counter.
     /// All resources stay private until both grants have been installed.
     pub fn new(sender: &'a mut Space<16>, replies: &'a mut u64) -> Result<Self, i64> {
+        Self::bind(sender, replies, ENDPOINT)
+    }
+
+    fn bind(sender: &'a mut Space<16>, replies: &'a mut u64, oid: u64) -> Result<Self, i64> {
         let mut receiver = UserRole::Receiver.space()?;
         let notification = sender.lookup(USER_NOTIFY)?.oid;
-        receiver.install(RECEIVE_HANDLE, ENDPOINT, 6, RECV, false)?;
-        sender.install(SEND_HANDLE, ENDPOINT, 6, SEND, false)?;
+        receiver.install(RECEIVE_HANDLE, oid, 6, RECV, false)?;
+        sender.install(SEND_HANDLE, oid, 6, SEND, false)?;
         // §13's Short sender uses the same endpoint with a nonzero tag.
         // Never publish the constructor's CTL/DUP authority to either user.
         let issuer = 0x48;
-        sender.install(issuer, ENDPOINT, 6, SEND | 16 | 2, false)?;
+        sender.install(issuer, oid, 6, SEND | 16 | 2, false)?;
         let grant = sender.derive_at(issuer, SEND, 9, Some(TAGGED_SEND_HANDLE));
         sender.close(issuer)?;
         grant?;
         let mut channel = Channel::new(
             sender,
             UserRole::Sender.principal(),
-            ENDPOINT,
+            oid,
             1,
             replies,
             CAPACITY,
@@ -75,10 +79,35 @@ impl<'a> Pair<'a> {
         sequence: u64,
         epoch: u64,
     ) -> Result<Self, i64> {
+        Self::at(sender, replies, sequence, epoch, ENDPOINT)
+    }
+
+    /// The kernel reserves one private object per live Native thread slot.
+    /// Only the scheduler supplies slot, never a user register or SQE.
+    pub fn application(
+        sender: &'a mut Space<16>,
+        replies: &'a mut u64,
+        slot: u64,
+        sequence: u64,
+        epoch: u64,
+    ) -> Result<Self, i64> {
+        if !(1..=64).contains(&slot) {
+            return Err(INVALID);
+        }
+        Self::at(sender, replies, sequence, epoch, ENDPOINT + slot)
+    }
+
+    fn at(
+        sender: &'a mut Space<16>,
+        replies: &'a mut u64,
+        sequence: u64,
+        epoch: u64,
+        oid: u64,
+    ) -> Result<Self, i64> {
         if epoch == 0 || sequence == u64::MAX {
             return Err(INVALID);
         }
-        let mut next = Self::new(sender, replies)?;
+        let mut next = Self::bind(sender, replies, oid)?;
         next.channel.epoch = epoch;
         next.channel.head = sequence;
         next.channel.tail = sequence;
@@ -89,7 +118,7 @@ impl<'a> Pair<'a> {
     /// Replace a stopped application. The old space and all its private
     /// queue state are discarded, keeping the monotone reply namespace.
     pub fn restart(self) -> Result<Self, i64> {
-        self.reopen(1)
+        self.replace(1)
     }
 
     /// Reuse the allocation only after its previous thread is stopped.
@@ -98,9 +127,16 @@ impl<'a> Pair<'a> {
         if epoch == 0 {
             return Err(INVALID);
         }
+        if epoch <= self.channel.epoch {
+            return Err(crate::cspace::STALE);
+        }
+        self.replace(epoch)
+    }
+
+    fn replace(self, epoch: u64) -> Result<Self, i64> {
         let sender = self.channel.sender;
         *sender = UserRole::Sender.space()?;
-        let mut next = Self::new(sender, self.channel.replies)?;
+        let mut next = Self::bind(sender, self.channel.replies, self.channel.oid)?;
         next.channel.epoch = epoch;
         Ok(next)
     }
@@ -223,6 +259,36 @@ impl<'a> Pair<'a> {
 mod tests {
     use super::*;
     use crate::cspace::STALE;
+
+    #[test]
+    fn application_endpoints_are_private_and_rebinding_keeps_authority() {
+        let mut a = UserRole::Sender.space().unwrap();
+        let mut b = UserRole::Sender.space().unwrap();
+        let (mut ar, mut br) = (19, 23);
+        for slot in [0, 65] {
+            assert!(matches!(
+                Pair::application(&mut a, &mut ar, slot, 0, 1),
+                Err(INVALID)
+            ));
+        }
+        let first = Pair::application(&mut a, &mut ar, 1, 0, 4).unwrap();
+        let second = Pair::application(&mut b, &mut br, 64, 0, 4).unwrap();
+        let oid = first.channel.oid;
+        assert_ne!(oid, second.channel.oid);
+        assert_ne!(oid, ENDPOINT);
+        assert_eq!(first.receiver.lookup(RECEIVE_HANDLE).unwrap().oid, oid);
+        assert_eq!(first.channel.sender.lookup(SEND_HANDLE).unwrap().oid, oid);
+        assert_eq!(
+            first.channel.sender.lookup(TAGGED_SEND_HANDLE).unwrap().oid,
+            oid
+        );
+        assert!(super::super::access(&second.receiver, RECEIVE_HANDLE, 6, oid, RECV).is_err());
+        let first = first.reopen(5).unwrap();
+        assert_eq!(first.channel.oid, oid);
+        assert_eq!(*first.channel.replies, 19);
+        assert!(matches!(first.reopen(5), Err(STALE)));
+        assert!(matches!(second.reopen(3), Err(STALE)));
+    }
 
     #[test]
     fn fork_preserves_current_window_epoch_but_never_unsettled_work() {

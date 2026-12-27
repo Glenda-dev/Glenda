@@ -20,7 +20,7 @@ def sha(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def parse(arch, n, log, dynamic=False):
+def parse(arch, n, log, dynamic=False, probe="smp"):
     lines = log.decode(errors="replace").splitlines()
 
     def rows(pattern):
@@ -43,18 +43,52 @@ def parse(arch, n, log, dynamic=False):
     prepared = rows(
         r"GLENDA:THREAD prepared tid=(\d+) stack=(0x[0-9a-f]+) size=\d+ rx=(0x[0-9a-f]+)"
     )
-    check(
-        sorted(x[0] for x in prepared) == list("2345")
-        and len({x[1] for x in prepared}) == len({x[2] for x in prepared}) == 4,
-        "distinct thread stacks and IPC windows",
-    )
-    for tid in range(2, 6):
-        one(f"GLENDA:THREAD started tid={tid}")
-        one(f"native worker {tid - 1} done")
-        one(f"GLENDA:THREAD exit tid={tid} status=0")
-    one("native joined=4 tls=ok arithmetic=ok")
+    if probe == "batch":
+        check(
+            sorted(x[0] for x in prepared) == ["2", "3"]
+            and len({x[2] for x in prepared}) == 2
+            and len({x[1] for x in prepared}) == 2,
+            "producer windows",
+        )
+        for tid in (2, 3):
+            one(f"GLENDA:THREAD started tid={tid}")
+            one(f"GLENDA:THREAD exit tid={tid} status=0")
+        one("native batch pairs=2 rounds=8 depth=16 verified=418 waits=4 denied=2")
+        tids = {1, 2, 3}
+    elif probe == "window":
+        check(len(prepared) == 1 and prepared[0][0] == "2", "unexpected producer")
+        one("GLENDA:THREAD started tid=2")
+        one("GLENDA:THREAD exit tid=2 status=0")
+        one("native window observed=128 wraps=8 ack=ok")
+        tids = {1, 2}
+    elif probe == "owner":
+        ids = {int(tid) for tid, _, _ in prepared}
+        started = [int(tid) for (tid,) in rows(r"GLENDA:THREAD started tid=(\d+)")]
+        exited = [int(tid) for (tid,) in rows(r"GLENDA:THREAD exit tid=(\d+) status=0")]
+        check(
+            len(ids) == len(prepared) == 36 and len(set(started)) == len(started) == 32,
+            "preparation reuse or stale start",
+        )
+        check(sorted(started) == sorted(exited) and set(started) < ids, "thread exit mismatch")
+        check(len({rx for _, _, rx in prepared}) == 3, "private windows failed to recycle")
+        one("native owner-first=4 target-first=4 race=8 replay=once stack=retired")
+        tids = {1, *started}
+    else:
+        tids = set(range(1, 6))
+        check(
+            sorted(x[0] for x in prepared) == list("2345")
+            and len({x[1] for x in prepared}) == len({x[2] for x in prepared}) == 4,
+            "distinct thread stacks and IPC windows",
+        )
+        for tid in range(2, 6):
+            one(f"GLENDA:THREAD started tid={tid}")
+            one(f"native worker {tid - 1} done")
+            one(f"GLENDA:THREAD exit tid={tid} status=0")
+        one("native joined=4 tls=ok arithmetic=ok")
     one("GLENDA:PROCESS exit pid=1 status=0 wait=0")
     requests = int(one(r"GLENDA:NATIVE EXIT status=0 requests=([1-9]\d*)")[0])
+    if probe == "batch":
+        check(requests >= 418, "missing requests")
     report = dict(cpus=n, requests=requests, log_sha256=hashlib.sha256(log).hexdigest())
     cpus = [
         list(map(int, r))
@@ -67,26 +101,33 @@ def parse(arch, n, log, dynamic=False):
     check(sorted(r[0] for r in cpus) == list(range(n)), "CPU evidence incomplete")
     for i, name in enumerate(("calls", "timers", "idle", "ipi"), 1):
         check(
-            sum(r[i] > 0 for r in cpus) >= (2 if i in (1, 2) else 1),
+            (probe != "smp" and i != 1) or sum(r[i] > 0 for r in cpus) >= (2 if i in (1, 2) else 1),
             f"insufficient {name} evidence",
         )
         report[name] = [r[i] for r in sorted(cpus)]
     hz, ticks, a, b = one(r"GLENDA:NATIVE_SMP hz=(\d+) overlap=(\d+) a=([0-9,]+) b=([0-9,]+)")
     a, b = (list(map(int, t.split(","))) for t in (a, b))
     check(
-        all(len(t) == 4 and t[0] < n and 1 <= t[1] <= 5 and t[2] < t[3] for t in (a, b)),
+        all(len(t) == 4 and t[0] < n and t[1] in tids and t[2] < t[3] for t in (a, b)),
         "invalid interval",
     )
     check(a[0] != b[0] and a[1] != b[1], "same CPU or thread")
     check(
-        min(a[3], b[3]) - max(a[2], b[2]) == int(ticks) and int(ticks) * 1000 >= int(hz) > 0,
-        "require at least 1ms overlap",
+        min(a[3], b[3]) - max(a[2], b[2]) == int(ticks)
+        and int(hz) > 0
+        and int(ticks) > 0
+        and (probe != "smp" or int(ticks) * 1000 >= int(hz)),
+        "insufficient guest overlap",
     )
     report.update(hz=int(hz), overlap_ticks=int(ticks), a=a, b=b)
     return report
 
 
-def build(sdk, glenda, arch, tmp, dynamic):
+def workload(probe):
+    return ROOT / "tests/native" / f"{probe}.c"
+
+
+def build(sdk, glenda, arch, tmp, dynamic, probe="smp"):
     stage = tmp / "root"
     sp.run(
         [ROOT / "tools/native/make-root.sh", sdk, stage, "pthread" if dynamic else "static"],
@@ -99,7 +140,7 @@ def build(sdk, glenda, arch, tmp, dynamic):
                 ROOT / "tools/native/cc",
                 *([] if dynamic else ["-static"]),
                 "-O2",
-                ROOT / "tests/native/smp.c",
+                workload(probe),
                 "-o",
                 tmp / "worker",
             ],
@@ -144,21 +185,29 @@ def build(sdk, glenda, arch, tmp, dynamic):
     return tmp / "image/glenda.img"
 
 
-def summary(arch, image, out, dynamic=False):
+def summary(arch, image, out, dynamic=False, probe="smp"):
     return dict(
         arch=arch,
         dynamic=dynamic,
+        owner=probe == "owner",
+        window=probe == "window",
+        batch=probe == "batch",
         image_sha256=sha(image),
-        source_sha256=sha(ROOT / "tests/native/smp.c"),
-        runs=[parse(arch, n, (out / f"{n}.log").read_bytes(), dynamic) for n in (1, 2, 4, 8)],
+        source_sha256=sha(workload(probe)),
+        runs=[
+            parse(arch, n, (out / f"{n}.log").read_bytes(), dynamic, probe) for n in (1, 2, 4, 8)
+        ],
     )
 
 
 def replay(out):
     record = json.loads((out / "report.json").read_text())
-    check(record["source_sha256"] == sha(ROOT / "tests/native/smp.c"), "workload changed")
+    modes = [name for name in ("owner", "window", "batch", "dynamic") if record.get(name, False)]
+    check(len(modes) <= 1, "conflicting modes")
+    probe = modes[0] if modes and modes[0] != "dynamic" else "smp"
+    check(record["source_sha256"] == sha(workload(probe)), "workload changed")
     expected = [
-        parse(record["arch"], n, (out / f"{n}.log").read_bytes(), record["dynamic"])
+        parse(record["arch"], n, (out / f"{n}.log").read_bytes(), record["dynamic"], probe)
         for n in (1, 2, 4, 8)
     ]
     check(expected == record["runs"], "report mismatch")
@@ -167,11 +216,19 @@ def replay(out):
     sample = (out / "4.log").read_bytes()
     for changed in (
         re.sub(rb"overlap=\d+", b"overlap=0", sample),
-        re.sub(rb"timers=\d+", b"timers=0", sample),
-        sample.replace(b"arithmetic=ok", b"arithmetic=bad"),
+        sample.replace(b"status=0", b"status=1")
+        if probe != "smp"
+        else re.sub(rb"timers=\d+", b"timers=0", sample),
+        sample.replace(b"replay=once", b"replay=twice")
+        if probe == "owner"
+        else sample.replace(b"verified=418", b"verified=417")
+        if probe == "batch"
+        else sample.replace(b"ack=ok", b"ack=bad")
+        if probe == "window"
+        else sample.replace(b"arithmetic=ok", b"arithmetic=bad"),
     ):
         try:
-            parse(record["arch"], 4, changed, record["dynamic"])
+            parse(record["arch"], 4, changed, record["dynamic"], probe)
         except RuntimeError:
             continue
         raise RuntimeError("mutated execution evidence accepted")
@@ -181,7 +238,12 @@ def replay(out):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--arch", choices=PLATFORMS, default="x86_64")
-    p.add_argument("--dynamic", action="store_true")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--dynamic", action="store_true")
+    mode.add_argument("--owner", dest="probe", action="store_const", const="owner")
+    mode.add_argument("--window", dest="probe", action="store_const", const="window")
+    mode.add_argument("--batch", dest="probe", action="store_const", const="batch")
+    p.set_defaults(probe="smp")
     p.add_argument("--glenda", default="glenda")
     p.add_argument("--report", type=Path)
     g = p.add_mutually_exclusive_group(required=True)
@@ -199,13 +261,13 @@ def main():
         image = (
             args.image.resolve()
             if args.image
-            else build(args.sdk.resolve(), args.glenda, args.arch, tmp, args.dynamic)
+            else build(args.sdk.resolve(), args.glenda, args.arch, tmp, args.dynamic, args.probe)
         )
         for n in (1, 2, 4, 8):
             cmd = firmware(args.arch, image, tmp, n) + devices(args.arch, None)
             with (args.report / f"{n}.log").open("wb") as f:
                 sp.run(cmd, stdin=sp.DEVNULL, stdout=f, stderr=sp.STDOUT, check=True, timeout=120)
-        record = summary(args.arch, image, args.report, args.dynamic)
+        record = summary(args.arch, image, args.report, args.dynamic, args.probe)
         (args.report / "report.json").write_text(json.dumps(record, indent=2) + "\n")
     replay(args.report)
 

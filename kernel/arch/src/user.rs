@@ -72,13 +72,16 @@ impl Mapping {
         for seq in previous_tail..tail {
             let entry = pair.completion(seq).unwrap_or_else(|| fail("CQ gap"));
             let index = (seq as usize) & (CAPACITY - 1);
-            // SAFETY: Exactly one CPU owns this stopped thread. RX is
-            // user-read-only. No unacknowledged entry is ever overwritten.
+            // SAFETY: The endpoint gate reserves this CQ slot until ack.
+            // Sibling CPUs can read the pinned RO page. Transfer the record
+            // through aligned words before release-publishing the tail.
+            let record = Aligned(*entry);
             unsafe {
-                (self.rx as *mut u8)
-                    .add(2048 + index * 128)
-                    .cast::<Record>()
-                    .write(*entry);
+                crate::usercopy::fragment(
+                    record.0.as_ptr(),
+                    (self.rx as *mut u8).add(2048 + index * 128),
+                    record.0.len(),
+                );
             }
         }
         for (offset, value) in [(64, head), (72, ack), (128, tail), (192, event)] {
@@ -90,23 +93,32 @@ impl Mapping {
     }
 }
 
+// Both ends must be aligned for fragment to transfer 64-bit words.
+// A record may still contain a mixture of writes. Validate only the copy.
+#[repr(align(8))]
+struct Aligned<const N: usize>([u8; N]);
+
+impl Mapping {
+    fn snapshot<const N: usize>(&self, offset: usize) -> [u8; N] {
+        assert!(N <= PAGE as usize && offset <= PAGE as usize - N);
+        let mut local = Aligned([0; N]);
+        // SAFETY: TX stays pinned under the endpoint gate. The local
+        // destination is disjoint and accepts arbitrary input bytes.
+        unsafe {
+            crate::usercopy::fragment((self.tx as *const u8).add(offset), local.0.as_mut_ptr(), N);
+        }
+        local.0
+    }
+}
+
 impl Window for Mapping {
     fn sqe(&self, slot: usize) -> Record {
         assert!(slot < CAPACITY);
-        // SAFETY: TX is a pinned, initialized page. Snapshot exactly the
-        // admitted-prefix candidate, without borrowing user-writable bytes.
-        unsafe {
-            (self.tx as *const u8)
-                .add(2048 + slot * 128)
-                .cast::<Record>()
-                .read_volatile()
-        }
+        self.snapshot(2048 + slot * 128)
     }
 
     fn input(&self) -> Control {
-        // SAFETY: The whole TX.Control is in the pinned page and each
-        // possible byte sequence is a valid Control input representation.
-        unsafe { ((self.tx + 1024) as *const Control).read_volatile() }
+        self.snapshot(1024)
     }
 
     fn output(&mut self) -> &mut Control {
@@ -122,8 +134,8 @@ struct Saved {
     extra: machine::UserState,
 }
 
-mod schedule;
 pub(crate) mod application;
+mod schedule;
 use schedule::Schedule;
 
 struct Test {
@@ -188,7 +200,7 @@ pub fn enter() -> ! {
     let test = TEST.get().expect("missing native users");
     crate::preempt::finish();
     let root = test.schedule.lock().start(&test.boot);
-    machine::enter_user(root, CODE, STACK + PAGE, test.kernel_sp, [0x42,0,0,RX])
+    machine::enter_user(root, CODE, STACK + PAGE, test.kernel_sp, [0x42, 0, 0, RX])
 }
 
 #[unsafe(no_mangle)]

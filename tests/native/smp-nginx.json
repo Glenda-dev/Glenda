@@ -1,0 +1,570 @@
+{
+  "http": {
+    "x86_64": {
+      "esp_sha256": "2e37d2478a0589b234357486087c37e20b99b462c92afa2463c45b7e7ad951b3",
+      "guest_cpus": 4,
+      "results": {
+        "keepalive": [
+          {
+            "bytes": 199,
+            "etag": "\"6b30c009-c7\"",
+            "path": "/index.html",
+            "range": null,
+            "sha256": "a3996cd9f6a5d2d867eb57028799d7065ee8a0a334f3437a03c66f58ee76012d",
+            "status": 200
+          },
+          {
+            "bytes": 199,
+            "etag": "\"6b30c009-c7\"",
+            "path": "/",
+            "range": null,
+            "sha256": "a3996cd9f6a5d2d867eb57028799d7065ee8a0a334f3437a03c66f58ee76012d",
+            "status": 200
+          },
+          {
+            "bytes": 74,
+            "etag": "\"6b30c009-c7\"",
+            "path": "/index.html",
+            "range": [
+              11,
+              85
+            ],
+            "sha256": "ea8f8f2aef823a624a048eac76e215941e2bcd174c8864c6d5b49a89bf03c204",
+            "status": 206
+          },
+          {
+            "bytes": 153,
+            "etag": null,
+            "path": "/missing",
+            "range": null,
+            "sha256": "b1e6a9c8f79ca2c2a47171fe23028698ab509046070dfc1e9eccf25a7d8ca741",
+            "status": 404
+          },
+          {
+            "bytes": 199,
+            "etag": "\"6b30c009-c7\"",
+            "path": "/index.html",
+            "range": null,
+            "sha256": "a3996cd9f6a5d2d867eb57028799d7065ee8a0a334f3437a03c66f58ee76012d",
+            "status": 200
+          },
+          {
+            "bytes": 262181,
+            "etag": "\"6b30c009-40025\"",
+            "path": "/blocks.bin",
+            "range": null,
+            "sha256": "7c3802d20e6c52781d832c75edba896a2f3744eeb52bcdd543743c106fc132ac",
+            "status": 200
+          },
+          {
+            "bytes": 65558,
+            "etag": "\"6b30c009-40025\"",
+            "path": "/blocks.bin",
+            "range": [
+              65523,
+              131081
+            ],
+            "sha256": "4245e7d289ba20dbefcd72d21a978518940eb87b2f1f28bc96bf17bd21682739",
+            "status": 206
+          }
+        ],
+        "log_sha256": "4d680faeea2c0db32f993e8eff012fa70b186f33ccd06a6c0a13614180de7ba2",
+        "new_connection": {
+          "bytes": 199,
+          "etag": "\"6b30c009-c7\"",
+          "path": "/index.html",
+          "range": null,
+          "sha256": "a3996cd9f6a5d2d867eb57028799d7065ee8a0a334f3437a03c66f58ee76012d",
+          "status": 200
+        },
+        "trace": {
+          "cpus": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "epoll": 6,
+          "eventfd": 7,
+          "tasks": [
+            {
+              "bytes": 199,
+              "cpu": 1,
+              "epoll": "resumed",
+              "fd": 8,
+              "io": 163,
+              "method": "pread",
+              "notified": 165,
+              "socket": 3,
+              "thread": 3,
+              "writev": 169
+            },
+            {
+              "bytes": 199,
+              "cpu": 2,
+              "epoll": "resumed",
+              "fd": 8,
+              "io": 185,
+              "method": "pread",
+              "notified": 186,
+              "socket": 3,
+              "thread": 4,
+              "writev": 190
+            },
+            {
+              "bytes": 74,
+              "cpu": 0,
+              "epoll": "resumed",
+              "fd": 8,
+              "io": 204,
+              "method": "pread",
+              "notified": 205,
+              "socket": 3,
+              "thread": 3,
+              "writev": 209
+            }
+          ],
+          "worker": 2
+        }
+      }
+    },
+    "aarch64": {
+      "esp_sha256": "55ec0ee62a2fd434beb4dc75a1a2380199e77f991efc5acfcdf324b159db3493",
+      "guest_cpus": 4,
+      "results": {
+        "keepalive": [
+          {
+            "bytes": 199,
+            "etag": "\"6b30c175-c7\"",
+            "path": "/index.html",
+            "range": null,
+            "sha256": "a3996cd9f6a5d2d867eb57028799d7065ee8a0a334f3437a03c66f58ee76012d",
+            "status": 200
+          },
+          {
+            "bytes": 199,
+            "etag": "\"6b30c175-c7\"",
+            "path": "/",
+            "range": null,
+            "sha256": "a3996cd9f6a5d2d867eb57028799d7065ee8a0a334f3437a03c66f58ee76012d",
+            "status": 200
+          },
+          {
+            "bytes": 74,
+            "etag": "\"6b30c175-c7\"",
+            "path": "/index.html",
+            "range": [
+              11,
+              85
+            ],
+            "sha256": "ea8f8f2aef823a624a048eac76e215941e2bcd174c8864c6d5b49a89bf03c204",
+            "status": 206
+          },
+          {
+            "bytes": 153,
+            "etag": null,
+            "path": "/missing",
+            "range": null,
+            "sha256": "b1e6a9c8f79ca2c2a47171fe23028698ab509046070dfc1e9eccf25a7d8ca741",
+            "status": 404
+          },
+          {
+            "bytes": 199,
+            "etag": "\"6b30c175-c7\"",
+            "path": "/index.html",
+            "range": null,
+            "sha256": "a3996cd9f6a5d2d867eb57028799d7065ee8a0a334f3437a03c66f58ee76012d",
+            "status": 200
+          },
+          {
+            "bytes": 262181,
+            "etag": "\"6b30c175-40025\"",
+            "path": "/blocks.bin",
+            "range": null,
+            "sha256": "7c3802d20e6c52781d832c75edba896a2f3744eeb52bcdd543743c106fc132ac",
+            "status": 200
+          },
+          {
+            "bytes": 65558,
+            "etag": "\"6b30c175-40025\"",
+            "path": "/blocks.bin",
+            "range": [
+              65523,
+              131081
+            ],
+            "sha256": "4245e7d289ba20dbefcd72d21a978518940eb87b2f1f28bc96bf17bd21682739",
+            "status": 206
+          }
+        ],
+        "log_sha256": "d4dfa32b9f554a49b05cd4999ca6365b6a0d2a0e1c0f2a7b6bf8945c163788ae",
+        "new_connection": {
+          "bytes": 199,
+          "etag": "\"6b30c175-c7\"",
+          "path": "/index.html",
+          "range": null,
+          "sha256": "a3996cd9f6a5d2d867eb57028799d7065ee8a0a334f3437a03c66f58ee76012d",
+          "status": 200
+        },
+        "trace": {
+          "cpus": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "epoll": 6,
+          "eventfd": 7,
+          "tasks": [
+            {
+              "bytes": 199,
+              "cpu": 1,
+              "epoll": "resumed",
+              "fd": 8,
+              "io": 162,
+              "method": "pread",
+              "notified": 164,
+              "socket": 3,
+              "thread": 3,
+              "writev": 168
+            },
+            {
+              "bytes": 199,
+              "cpu": 3,
+              "epoll": "resumed",
+              "fd": 8,
+              "io": 184,
+              "method": "pread",
+              "notified": 185,
+              "socket": 3,
+              "thread": 4,
+              "writev": 189
+            },
+            {
+              "bytes": 74,
+              "cpu": 3,
+              "epoll": "resumed",
+              "fd": 8,
+              "io": 202,
+              "method": "pread",
+              "notified": 204,
+              "socket": 3,
+              "thread": 3,
+              "writev": 208
+            }
+          ],
+          "worker": 2
+        }
+      }
+    },
+    "riscv64": {
+      "esp_sha256": "5f29af07a4f2bc4b4078f09d36749155038d8841a1257e0c439a78acf4819a51",
+      "guest_cpus": 4,
+      "results": {
+        "keepalive": [
+          {
+            "bytes": 199,
+            "etag": "\"6b30c0b6-c7\"",
+            "path": "/index.html",
+            "range": null,
+            "sha256": "a3996cd9f6a5d2d867eb57028799d7065ee8a0a334f3437a03c66f58ee76012d",
+            "status": 200
+          },
+          {
+            "bytes": 199,
+            "etag": "\"6b30c0b6-c7\"",
+            "path": "/",
+            "range": null,
+            "sha256": "a3996cd9f6a5d2d867eb57028799d7065ee8a0a334f3437a03c66f58ee76012d",
+            "status": 200
+          },
+          {
+            "bytes": 74,
+            "etag": "\"6b30c0b6-c7\"",
+            "path": "/index.html",
+            "range": [
+              11,
+              85
+            ],
+            "sha256": "ea8f8f2aef823a624a048eac76e215941e2bcd174c8864c6d5b49a89bf03c204",
+            "status": 206
+          },
+          {
+            "bytes": 153,
+            "etag": null,
+            "path": "/missing",
+            "range": null,
+            "sha256": "b1e6a9c8f79ca2c2a47171fe23028698ab509046070dfc1e9eccf25a7d8ca741",
+            "status": 404
+          },
+          {
+            "bytes": 199,
+            "etag": "\"6b30c0b6-c7\"",
+            "path": "/index.html",
+            "range": null,
+            "sha256": "a3996cd9f6a5d2d867eb57028799d7065ee8a0a334f3437a03c66f58ee76012d",
+            "status": 200
+          },
+          {
+            "bytes": 262181,
+            "etag": "\"6b30c0b6-40025\"",
+            "path": "/blocks.bin",
+            "range": null,
+            "sha256": "7c3802d20e6c52781d832c75edba896a2f3744eeb52bcdd543743c106fc132ac",
+            "status": 200
+          },
+          {
+            "bytes": 65558,
+            "etag": "\"6b30c0b6-40025\"",
+            "path": "/blocks.bin",
+            "range": [
+              65523,
+              131081
+            ],
+            "sha256": "4245e7d289ba20dbefcd72d21a978518940eb87b2f1f28bc96bf17bd21682739",
+            "status": 206
+          }
+        ],
+        "log_sha256": "fcece3e27e39f7f48d717beb39fbba1d0db854adade871bc06fe312e410f4f9d",
+        "new_connection": {
+          "bytes": 199,
+          "etag": "\"6b30c0b6-c7\"",
+          "path": "/index.html",
+          "range": null,
+          "sha256": "a3996cd9f6a5d2d867eb57028799d7065ee8a0a334f3437a03c66f58ee76012d",
+          "status": 200
+        },
+        "trace": {
+          "cpus": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "epoll": 6,
+          "eventfd": 7,
+          "tasks": [
+            {
+              "bytes": 199,
+              "cpu": 0,
+              "epoll": "resumed",
+              "fd": 8,
+              "io": 162,
+              "method": "pread",
+              "notified": 164,
+              "socket": 3,
+              "thread": 3,
+              "writev": 168
+            },
+            {
+              "bytes": 199,
+              "cpu": 3,
+              "epoll": "resumed",
+              "fd": 8,
+              "io": 184,
+              "method": "pread",
+              "notified": 185,
+              "socket": 3,
+              "thread": 4,
+              "writev": 189
+            },
+            {
+              "bytes": 74,
+              "cpu": 2,
+              "epoll": "resumed",
+              "fd": 8,
+              "io": 203,
+              "method": "pread",
+              "notified": 204,
+              "socket": 3,
+              "thread": 3,
+              "writev": 208
+            }
+          ],
+          "worker": 2
+        }
+      }
+    },
+    "loongarch64": {
+      "esp_sha256": "0bd8c0d0c350049bff3dfc136e0c725341da54bd7f970b1c40e8dd144fdb38ee",
+      "guest_cpus": 4,
+      "results": {
+        "keepalive": [
+          {
+            "bytes": 199,
+            "etag": "\"6b30c10c-c7\"",
+            "path": "/index.html",
+            "range": null,
+            "sha256": "a3996cd9f6a5d2d867eb57028799d7065ee8a0a334f3437a03c66f58ee76012d",
+            "status": 200
+          },
+          {
+            "bytes": 199,
+            "etag": "\"6b30c10c-c7\"",
+            "path": "/",
+            "range": null,
+            "sha256": "a3996cd9f6a5d2d867eb57028799d7065ee8a0a334f3437a03c66f58ee76012d",
+            "status": 200
+          },
+          {
+            "bytes": 74,
+            "etag": "\"6b30c10c-c7\"",
+            "path": "/index.html",
+            "range": [
+              11,
+              85
+            ],
+            "sha256": "ea8f8f2aef823a624a048eac76e215941e2bcd174c8864c6d5b49a89bf03c204",
+            "status": 206
+          },
+          {
+            "bytes": 153,
+            "etag": null,
+            "path": "/missing",
+            "range": null,
+            "sha256": "b1e6a9c8f79ca2c2a47171fe23028698ab509046070dfc1e9eccf25a7d8ca741",
+            "status": 404
+          },
+          {
+            "bytes": 199,
+            "etag": "\"6b30c10c-c7\"",
+            "path": "/index.html",
+            "range": null,
+            "sha256": "a3996cd9f6a5d2d867eb57028799d7065ee8a0a334f3437a03c66f58ee76012d",
+            "status": 200
+          },
+          {
+            "bytes": 262181,
+            "etag": "\"6b30c10c-40025\"",
+            "path": "/blocks.bin",
+            "range": null,
+            "sha256": "7c3802d20e6c52781d832c75edba896a2f3744eeb52bcdd543743c106fc132ac",
+            "status": 200
+          },
+          {
+            "bytes": 65558,
+            "etag": "\"6b30c10c-40025\"",
+            "path": "/blocks.bin",
+            "range": [
+              65523,
+              131081
+            ],
+            "sha256": "4245e7d289ba20dbefcd72d21a978518940eb87b2f1f28bc96bf17bd21682739",
+            "status": 206
+          }
+        ],
+        "log_sha256": "78fe393c196f316458d33b42c040444f85ac1a9b2e3c171894fabddff3808ed2",
+        "new_connection": {
+          "bytes": 199,
+          "etag": "\"6b30c10c-c7\"",
+          "path": "/index.html",
+          "range": null,
+          "sha256": "a3996cd9f6a5d2d867eb57028799d7065ee8a0a334f3437a03c66f58ee76012d",
+          "status": 200
+        },
+        "trace": {
+          "cpus": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "epoll": 6,
+          "eventfd": 7,
+          "tasks": [
+            {
+              "bytes": 199,
+              "cpu": 3,
+              "epoll": "resumed",
+              "fd": 8,
+              "io": 163,
+              "method": "pread",
+              "notified": 165,
+              "socket": 3,
+              "thread": 3,
+              "writev": 169
+            },
+            {
+              "bytes": 199,
+              "cpu": 3,
+              "epoll": "resumed",
+              "fd": 8,
+              "io": 183,
+              "method": "pread",
+              "notified": 184,
+              "socket": 3,
+              "thread": 4,
+              "writev": 188
+            },
+            {
+              "bytes": 74,
+              "cpu": 2,
+              "epoll": "resumed",
+              "fd": 8,
+              "io": 199,
+              "method": "pread",
+              "notified": 201,
+              "socket": 3,
+              "thread": 3,
+              "writev": 205
+            }
+          ],
+          "worker": 2
+        }
+      }
+    }
+  },
+  "lifecycle": {
+    "x86_64": {
+      "esp_sha256": "1c78ab0ba61830e8ae0e70d5e076e1724b3d7f83d80abbc33d6c76eb89f9ad7b",
+      "guest_cpus": 4,
+      "results": {
+        "quit": {
+          "after_respawn": {
+            "bytes": 74,
+            "etag": "\"6b30c242-c7\"",
+            "path": "/index.html",
+            "range": [
+              11,
+              85
+            ],
+            "sha256": "ea8f8f2aef823a624a048eac76e215941e2bcd174c8864c6d5b49a89bf03c204",
+            "status": 206
+          },
+          "before_kill": {
+            "bytes": 199,
+            "etag": "\"6b30c242-c7\"",
+            "path": "/index.html",
+            "range": null,
+            "sha256": "a3996cd9f6a5d2d867eb57028799d7065ee8a0a334f3437a03c66f58ee76012d",
+            "status": 200
+          },
+          "log_sha256": "ad73b7a50143a438efcac5a21800b7d7ec38aeb46e1d61ccabda1c242c55bb9b",
+          "wait": 9
+        },
+        "term": {
+          "after_respawn": {
+            "bytes": 74,
+            "etag": "\"6b30c24a-c7\"",
+            "path": "/index.html",
+            "range": [
+              11,
+              85
+            ],
+            "sha256": "ea8f8f2aef823a624a048eac76e215941e2bcd174c8864c6d5b49a89bf03c204",
+            "status": 206
+          },
+          "before_kill": {
+            "bytes": 199,
+            "etag": "\"6b30c24a-c7\"",
+            "path": "/index.html",
+            "range": null,
+            "sha256": "a3996cd9f6a5d2d867eb57028799d7065ee8a0a334f3437a03c66f58ee76012d",
+            "status": 200
+          },
+          "log_sha256": "7c98224ec00bb819d96208eb1e789c52fcf628b12fae4197ae32f2dd03a86a03",
+          "wait": 9
+        }
+      }
+    }
+  }
+}

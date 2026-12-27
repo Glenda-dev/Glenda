@@ -54,6 +54,49 @@ struct Endpoint {
     mapping: Mapping,
     pair: Pair<'static>,
 }
+// A sibling thread can observe the caller's read-only RX while the
+// syscall is running. Never give the dispatcher a Rust borrow into RX.
+// The two-space diagnostic pair in user.rs runs serially.
+struct Sender<'a> {
+    mapping: &'a Mapping,
+    control: Option<Aligned<1024>>,
+}
+impl Window for Sender<'_> {
+    fn sqe(&self, slot: usize) -> Record {
+        self.mapping.sqe(slot)
+    }
+    fn input(&self) -> Control {
+        self.mapping.input()
+    }
+    fn output(&mut self) -> &mut Control {
+        // BootInfo::invoke requests scratch even for methods without
+        // output. Only a produced GIC1 record may touch RX.Control.
+        &mut self.control.get_or_insert_with(|| Aligned([0; 1024])).0
+    }
+}
+
+impl Mapping {
+    fn submit(&self, app: &Process, pair: &mut Pair<'_>, req: Request, now: u64) -> Reply {
+        fence(Ordering::Acquire);
+        let mut sender = Sender {
+            mapping: self,
+            control: None,
+        };
+        let result = pair.invoke(app.boot, UserRole::Sender, req, now, &mut sender);
+        if let Some(control) = sender.control.as_ref()
+            && result.0 == 0
+            && control.0.starts_with(b"GIC1")
+        {
+            // SAFETY: Under the same gate and pin. Publish Control before
+            // the release stores to the RX cursors in Mapping::publish.
+            unsafe {
+                crate::usercopy::fragment(control.0.as_ptr(), (self.rx + 1024) as *mut u8, 1024);
+            }
+        }
+        result
+    }
+}
+
 struct Inbox(Control);
 impl Window for Inbox {
     fn sqe(&self, _slot: usize) -> Record {
@@ -164,12 +207,11 @@ fn dispatch(app: &Process, frame: &mut Frame) -> bool {
         threads::stop(req.args[0]);
         return true;
     }
-    fence(Ordering::Acquire);
     let before = pair.cursors().2;
-    let Reply(status, value, other) =
-        pair.invoke(app.boot, UserRole::Sender, req, machine::ticks(), mapping);
+    let Reply(status, value, other) = mapping.submit(app, pair, req, machine::ticks());
     if req.number == INVOKE && req.method == 0x510 {
-        service_queue(app, pair);
+        let (head, ack, ..) = pair.cursors();
+        service_queue(app, pair, req.args[2] != 1 || head - ack != 1);
     }
     mapping.publish(pair, before);
     let [s, a, b, ..] = machine::OUTPUTS;
@@ -206,7 +248,7 @@ fn finish(status: u64) -> ! {
 }
 
 #[inline(never)]
-fn service_queue(app: &Process, pair: &mut Pair<'_>) {
+fn service_queue(app: &Process, pair: &mut Pair<'_>, batch: bool) {
     let mut inbox = Inbox([0; 1024]);
     for _ in 0..CAPACITY {
         let request = Request {
@@ -230,7 +272,7 @@ fn service_queue(app: &Process, pair: &mut Pair<'_>) {
         }
         let data = &inbox.0[32..160];
         let id = read(data, 0);
-        if read(data, 24) != UserRole::Sender.principal() || read(data, 8) != 0 {
+        if read(data, 24) != UserRole::Sender.principal() {
             fail("native binding");
         }
         let mut p = [0u64; 32];
@@ -249,7 +291,16 @@ fn service_queue(app: &Process, pair: &mut Pair<'_>) {
         p[25..29].copy_from_slice(&image.images);
         p[29..].copy_from_slice(&[BINDING, INITIAL_TP, image.client]);
         let count = OPERATIONS.fetch_add(1, Ordering::Relaxed);
-        if managed::owns(app, p[1]) {
+        // B2 is the untagged binding. A valid short-call grant is
+        // neither a B2 grant nor a reason to abort the service loop.
+        if read(data, 8) != 0 {
+            p[14] = 13;
+        } else if batch && (app.go_runtime || matches!((p[6], p[4]), (1 | 2, _) | (3, 2..=5))) {
+            // Image, thread and process lifetime operations need the
+            // original one-record trap frame and a quiescent channel.
+            // Managed handoff owns a separate single pending operation.
+            p[14] = 16;
+        } else if managed::owns(app, p[1]) {
             if managed::submit(id, &p) {
                 threads::park(id);
                 break;
