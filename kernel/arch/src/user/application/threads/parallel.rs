@@ -27,6 +27,7 @@ static STOP: AtomicBool = AtomicBool::new(false);
 // Any idle CPU may hold the fallback alarm for timed and device waits.
 // A producer with a ready job reserves another sleeper if no alarm is held.
 mod deadlines;
+mod queue;
 static QUEUE: Mutex<deadlines::Deadlines> = Mutex::new(deadlines::Deadlines::new());
 static ALARM: AtomicUsize = AtomicUsize::new(MAX_CPUS);
 static PROGRAMMED: AtomicU64 = AtomicU64::new(u64::MAX);
@@ -61,7 +62,7 @@ fn needs_alarm() -> bool {
 static LEFT: AtomicUsize = AtomicUsize::new(0);
 static STATUS: AtomicU64 = AtomicU64::new(0);
 static SERVICE: Mutex<()> = Mutex::new(());
-static INIT: Once<bool> = Once::new();
+static INIT: Once<(bool, bool)> = Once::new();
 // Advisory only. A hint never grants ownership. READY and the frame
 // under JOBS remain the sole execution handoff in both policies.
 static HINTS: AtomicU64 = AtomicU64::new(0);
@@ -82,7 +83,7 @@ fn policy() -> bool {
     selected.unwrap_or(false)
 }
 fn hinted() -> bool {
-    INIT.get().copied() == Some(true)
+    INIT.get().is_some_and(|p| p.0)
 }
 #[repr(align(128))]
 struct Idle {
@@ -288,6 +289,7 @@ const EMPTY: Run = Run {
 };
 #[derive(Clone, Copy)]
 struct Stats {
+    queues: queue::Stats,
     service: ServiceStats,
     migrations: u64,
     defer: bool,
@@ -312,6 +314,7 @@ static LANES: [Lane; MAX_CPUS] = [const {
     Lane {
         last: Mutex::new(EMPTY),
         totals: Mutex::new(Stats {
+            queues: queue::Stats::ZERO,
             service: ServiceStats::EMPTY,
             migrations: 0,
             defer: false,
@@ -405,6 +408,7 @@ fn report(app: &Process) {
         let cpu = c.index as usize;
         let s = *LANES[cpu].totals.lock();
         moves += s.migrations;
+        s.queues.report(cpu);
         let d = s.service;
         let p = d.worst;
         log(format_args!(
@@ -596,6 +600,7 @@ fn service(
     r: Receipt,
     aliases: &mut u64,
     stats: &mut Stats,
+    submitted: Option<Submitted>,
 ) {
     let mut visit = enter(stats, 1);
     if STOP.load(Acquire) {
@@ -627,7 +632,7 @@ fn service(
             }
             let start = machine::ticks();
             visit.sample.before = start.saturating_sub(visit.start);
-            dispatch(app, &mut frame, Some(&mut visit.sample.code));
+            dispatch_inner(app, &mut frame, Some(&mut visit.sample.code), submitted);
             visit.sample.dispatch = machine::ticks().saturating_sub(start);
             let end = OPERATIONS.load(Ordering::Relaxed);
             if crate::platform::show_details() && end > first && first < 3000 {
@@ -683,10 +688,11 @@ pub(super) fn worker(cpu: usize, count: usize) {
     let mut cursor = (cpu % LIMIT) as u32;
     let mut aliases = 0;
     let mut stats = *LANES[cpu].totals.lock();
-    let hint = *INIT.call_once(|| {
+    let (hint, local_queue) = *INIT.call_once(|| {
         let hint = policy();
+        let local_queue = queue::policy();
         publish(1);
-        hint
+        (hint, local_queue)
     });
     while !STOP.load(Acquire) {
         // Only one worker enters for a due alarm. Recompute after
@@ -782,13 +788,37 @@ pub(super) fn worker(cpu: usize, count: usize) {
             .unwrap_or_else(|e| fail(e));
         grants.collect(grant, &r);
         let timer = matches!(r.trap, Trap::Timer);
-        if timer {
+        let mut direct = timer;
+        let mut submitted = None;
+        let mut sample = None;
+        if local_queue && matches!(r.trap, Trap::Syscall) {
+            match queue::run(app, &lease, slot, &mut job, aliases, &mut stats.queues) {
+                queue::Outcome::Gate => (),
+                queue::Outcome::Returned => direct = true,
+                queue::Outcome::Service(done, span) => {
+                    submitted = Some(done);
+                    sample = span;
+                }
+            }
+        }
+        if direct {
             put(slot, job)
         }
         drop(lease);
+        if let Some((start, end)) = sample {
+            stats.queues.record(
+                app,
+                Run {
+                    cpu,
+                    tid: job.tid,
+                    start,
+                    end,
+                },
+            );
+        }
         stats.record(app, cpu, job.tid, &r);
-        if !timer {
-            service(app, cpu, slot, job, r, &mut aliases, &mut stats)
+        if !direct {
+            service(app, cpu, slot, job, r, &mut aliases, &mut stats, submitted)
         }
     }
     // Join any outstanding sender before allowing this CPU to leave.

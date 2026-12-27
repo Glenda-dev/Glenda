@@ -29,6 +29,14 @@ static TASKS: [Mutex<Option<Task>>; 64] = [const { Mutex::new(None) }; 64];
 pub(super) fn task(id: u64) -> MutexGuard<'static, Option<Task>> {
     TASKS[(id - 1) as usize].lock()
 }
+// Never block on a task while holding a reader lease: its service
+// owner can be draining the very same reader before changing the map.
+pub(super) fn can_invoke(id: u64, root: u64, pc: u64) -> bool {
+    TASKS[(id - 1) as usize].try_lock().is_some_and(|g| {
+        g.as_ref()
+            .is_some_and(|t| t.address.root == root && t.address.permits(pc, 1, 4))
+    })
+}
 pub(super) fn active() -> MutexGuard<'static, Option<Task>> {
     task(threads::pid())
 }

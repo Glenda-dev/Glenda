@@ -185,21 +185,39 @@ fn entry_frame(pc: u64, sp: u64, args: [u64; 4]) -> Frame {
 }
 
 fn dispatch(app: &Process, frame: &mut Frame, sampled: Option<&mut [u64; 2]>) -> bool {
+    dispatch_inner(app, frame, sampled, None)
+}
+
+struct Submitted {
+    reply: Reply,
+    cursors: (u64, u64, u64, u64),
+}
+fn decode(frame: &Frame) -> Request {
+    let regs = &frame.regs;
+    let [h, method, a, b, c, d] = machine::INPUTS;
+    Request {
+        number: regs[machine::NUMBER],
+        handle: regs[h],
+        method: regs[method],
+        args: [regs[a], regs[b], regs[c], regs[d]],
+    }
+}
+
+fn dispatch_inner(
+    app: &Process,
+    frame: &mut Frame,
+    sampled: Option<&mut [u64; 2]>,
+    submitted: Option<Submitted>,
+) -> bool {
     let next = frame.pc;
-    let regs = &mut frame.regs;
     if !process::active()
         .as_ref()
         .is_some_and(|t| t.address.permits(next, 1, 4))
     {
         fail("native continuation");
     }
-    let [h, method, a, b, c, d] = machine::INPUTS;
-    let req = Request {
-        number: regs[machine::NUMBER],
-        handle: regs[h],
-        method: regs[method],
-        args: [regs[a], regs[b], regs[c], regs[d]],
-    };
+    let req = decode(frame);
+    let regs = &mut frame.regs;
     let mut guard = threads::endpoint(threads::current());
     let Endpoint { mapping, pair } = guard.as_mut().unwrap_or_else(|| fail("native thread"));
     if req.number == INVOKE
@@ -213,7 +231,20 @@ fn dispatch(app: &Process, frame: &mut Frame, sampled: Option<&mut [u64; 2]>) ->
         return true;
     }
     let before = pair.cursors().2;
-    let Reply(status, value, other) = mapping.submit(app, pair, req, machine::ticks());
+    // A local sender already committed this Invoke. Never reread its
+    // SQE or retry a partial submission, even on an error return.
+    let Reply(status, value, other) = match submitted {
+        None => mapping.submit(app, pair, req, machine::ticks()),
+        Some(done) => {
+            if pair.cursors() != done.cursors
+                || req.number != INVOKE
+                || !matches!(req.method, 0x510 | 0x511)
+            {
+                fail("Native queued receipt changed");
+            }
+            done.reply
+        }
+    };
     if req.number == INVOKE && req.method == 0x510 {
         let (head, ack, ..) = pair.cursors();
         service_queue(app, pair, req.args[2] != 1 || head - ack != 1, sampled);

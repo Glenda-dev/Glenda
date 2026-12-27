@@ -76,6 +76,9 @@ fn change_aliases() {
         fail("Native alias generation overflow")
     }
 }
+pub(super) fn fresh(seen: u64) -> bool {
+    ALIASES.load(Ordering::Acquire) == seen
+}
 pub(super) fn refresh(seen: &mut u64) {
     let generation = ALIASES.load(Ordering::Acquire);
     if *seen != generation {
