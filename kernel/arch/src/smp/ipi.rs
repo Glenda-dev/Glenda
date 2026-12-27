@@ -10,6 +10,7 @@ struct Target {
     id: AtomicU64,
     valid: AtomicBool,
     live: AtomicBool,
+    sealed: AtomicBool,
     idle: AtomicU64,
     user: AtomicU64,
 }
@@ -18,6 +19,7 @@ static TARGETS: [Target; MAX_CPUS] = [const {
         id: AtomicU64::new(0),
         valid: AtomicBool::new(false),
         live: AtomicBool::new(false),
+        sealed: AtomicBool::new(false),
         idle: AtomicU64::new(0),
         user: AtomicU64::new(0),
     }
@@ -92,7 +94,7 @@ pub(crate) fn offline(index: usize) -> Result {
 fn active(index: usize) -> core::result::Result<&'static Target, &'static str> {
     TARGETS
         .get(index)
-        .filter(|t| t.live.load(Acquire))
+        .filter(|t| t.live.load(Acquire) && !t.sealed.load(Acquire))
         .ok_or("IPI offline")
 }
 pub(crate) fn kick_counts(index: usize) -> (u64, u64) {
@@ -102,7 +104,10 @@ pub(crate) fn kick_counts(index: usize) -> (u64, u64) {
 }
 /// Success means submission only. The sender must serialize local ICR use.
 pub(crate) fn kick(index: usize) -> Result {
-    let id = active(index)?.id.load(Relaxed);
+    send(active(index)?)
+}
+fn send(t: &Target) -> Result {
+    let id = t.id.load(Relaxed);
     #[cfg(target_arch = "x86_64")]
     return machine::send_kick(id, HZ.load(Relaxed));
     #[cfg(target_arch = "aarch64")]
@@ -214,12 +219,28 @@ pub(crate) fn kernel_kick(index: usize) {
     complete();
     TARGETS[index].idle.fetch_add(1, Release);
 }
+/// Wait once with no local deadline. The caller has masked IRQs, retired
+/// its timer and published its sleeper state. Always recheck the queue.
+pub(crate) fn wait_notification(index: usize) -> Result {
+    wait_irq(active(index)?)
+}
+
 pub(crate) fn idle(index: usize, deadline: u64) -> Result {
     let t = active(index)?;
     if machine::ticks() >= deadline {
         return Ok(());
     }
     machine::arm_timer(deadline)?;
+    wait_irq(t)?;
+    machine::stop_timer()?;
+    #[cfg(target_arch = "x86_64")]
+    machine::retire_boot_irq()?;
+    Ok(())
+}
+
+// Interrupts are masked on entry and on return. Only ordinary idle has
+// a deadline. A control wait never programs the hardware timer.
+fn wait_irq(t: &Target) -> Result {
     enter();
     #[cfg(target_arch = "x86_64")]
     {
@@ -250,8 +271,146 @@ pub(crate) fn idle(index: usize, deadline: u64) -> Result {
         }
     }
     leave();
-    machine::stop_timer()?;
-    #[cfg(target_arch = "x86_64")]
-    machine::retire_boot_irq()?;
     Ok(())
+}
+
+// One cold control lane for an authenticated stop/rejoin pair. The
+// scheduler joins old ordinary senders before sealing it. Physical IRQs
+// can coalesce, but at most one reservation can be outstanding and the
+// next phase cannot be published until its predecessor was consumed.
+use core::sync::atomic::AtomicUsize;
+const EMPTY: usize = 0;
+const CLAIMED: usize = 3;
+const SENT: usize = 4;
+const FAILED: usize = 5;
+pub(crate) struct Control {
+    index: usize,
+    state: AtomicUsize,
+    posts: AtomicUsize,
+    consumed: AtomicUsize,
+    waits: AtomicUsize,
+    cancelled: AtomicUsize,
+}
+impl Control {
+    pub(crate) fn new(index: usize) -> Self {
+        Self {
+            index,
+            state: AtomicUsize::new(EMPTY),
+            posts: AtomicUsize::new(0),
+            consumed: AtomicUsize::new(0),
+            waits: AtomicUsize::new(0),
+            cancelled: AtomicUsize::new(0),
+        }
+    }
+    pub(crate) fn counts(&self) -> [usize; 4] {
+        [&self.posts, &self.consumed, &self.waits, &self.cancelled].map(|a| a.load(Acquire))
+    }
+    pub(crate) fn seal(&self) -> Result {
+        let t = active(self.index)?;
+        if t.sealed.swap(true, AcqRel) {
+            return Err("IPI already sealed");
+        }
+        // Complete a final directed interrupt after the last ordinary sender.
+        // This may coalesce with an earlier unconsumed kick.
+        let before = t.idle.load(Acquire);
+        send(t)?;
+        while t.idle.load(Acquire) == before {
+            wait_irq(t)?
+        }
+        offline(self.index)
+    }
+    /// The target publishes its receipt only after subscribing. Closure
+    /// races the subscription via the ordered closing bit and a single CAS.
+    pub(crate) fn wait(&self, phase: usize, ack: &AtomicUsize, closing: &AtomicBool) -> Result {
+        let t = &TARGETS[self.index];
+        let before = t.idle.load(Acquire);
+        if !(1..=2).contains(&phase)
+            || !t.sealed.load(Acquire)
+            || t.live.load(Acquire) != (phase == 2)
+            || self
+                .state
+                .compare_exchange(EMPTY, phase, SeqCst, Acquire)
+                .is_err()
+        {
+            return Err("invalid control wait");
+        }
+        ack.store(phase, Release);
+        if closing.load(SeqCst)
+            && self
+                .state
+                .compare_exchange(phase, EMPTY, SeqCst, Acquire)
+                .is_ok()
+        {
+            self.cancelled.fetch_add(1, Release);
+            return Ok(());
+        }
+        self.waits.fetch_add(1, Release);
+        let mut seen = before;
+        loop {
+            while t.idle.load(Acquire) == seen {
+                wait_irq(t)?
+            }
+            seen = t.idle.load(Acquire);
+            // Delivery can precede the sender's ICR completion. Wait only
+            // for that bounded transaction, never for a policy decision.
+            let start = machine::ticks();
+            let mut state = self.state.load(Acquire);
+            while state == CLAIMED {
+                if machine::ticks().wrapping_sub(start) > HZ.load(Relaxed) {
+                    self.state.store(FAILED, Release);
+                    return Err("control sender timeout");
+                }
+                core::hint::spin_loop();
+                state = self.state.load(Acquire);
+            }
+            match state {
+                SENT => {
+                    self.consumed.fetch_add(1, Release);
+                    self.state.store(EMPTY, Release);
+                    return Ok(());
+                }
+                FAILED => return Err("control sender failed"),
+                v if v == phase => continue, // stale interrupt, still subscribed
+                _ => return Err("unexpected control generation"),
+            }
+        }
+    }
+    fn post(&self, phase: usize, closing: bool) -> Result {
+        if self
+            .state
+            .compare_exchange(phase, CLAIMED, SeqCst, Acquire)
+            .is_err()
+        {
+            return if closing {
+                Ok(())
+            } else {
+                Err("missing control receiver")
+            };
+        }
+        let t = &TARGETS[self.index];
+        if !t.sealed.load(Acquire) || send(t).is_err() {
+            self.state.store(FAILED, Release);
+            return Err("control IPI delivery failed");
+        }
+        self.posts.fetch_add(1, Release);
+        self.state
+            .compare_exchange(CLAIMED, SENT, Release, Acquire)
+            .map_err(|_| "lost control reservation")?;
+        Ok(())
+    }
+    pub(crate) fn restart(&self) -> Result {
+        self.post(1, false)
+    }
+    pub(crate) fn release(&self) -> Result {
+        self.post(2, false)?;
+        TARGETS[self.index].sealed.store(false, Release);
+        Ok(())
+    }
+    pub(crate) fn close(&self) -> Result {
+        match self.state.load(SeqCst) {
+            phase @ (1 | 2) => self.post(phase, true),
+            FAILED => Err("control lane failed"),
+            _ => Ok(()), // no registration yet, or a sender already owns it
+        }
+    }
 }

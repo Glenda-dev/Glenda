@@ -117,7 +117,7 @@ fn handoff(cpu: usize, d: &Domain, next: usize) -> Check {
         let id = d.ids[(next + i) % d.count];
         let lane = &LANES[id];
         if id != cpu && lane.pending.load(SeqCst) != 0 && lane.sleeping.load(SeqCst) {
-            if let Err(error) = cycle::kick(id)
+            if let Err(error) = lane.notify(id, d)
                 && !CLOSING.load(Acquire)
             {
                 return Err(error);
@@ -280,6 +280,12 @@ impl Channels {
             Self::poll(lane, d.poll_ticks);
             // A CPU with no executable grant can park while a peer owns
             // the nested service stack. There is no ticket to spin on.
+            // Drop the previous claim BEFORE publishing a new sleep.
+            // A sender observing the previous sleep can race this reset,
+            // but its work was published before our SC recheck. A sender
+            // observing this sleep either wins the claim or joins an IPI
+            // already directed here. IRQs stay masked until wait_irq.
+            lane.signalled.store(false, SeqCst);
             lane.sleeping.store(true, SeqCst);
             fence(SeqCst);
             let pending = lane.pending.load(SeqCst) != 0;
@@ -289,7 +295,12 @@ impl Channels {
                 && (!pending || POLICY.is_locked())
             {
                 let begin = machine::ticks();
-                smp::idle(cpu, begin.saturating_add(d.hz / 10))?;
+                lane.stats.parks.fetch_add(1, Relaxed);
+                if d.tickless {
+                    smp::wait_notification(cpu)?;
+                } else {
+                    smp::idle(cpu, begin.saturating_add(d.hz / 10))?;
+                }
                 let counter = if pending {
                     &lane.stats.wait
                 } else {

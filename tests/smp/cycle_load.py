@@ -9,12 +9,13 @@ import tempfile
 
 sys.dont_write_bytecode = True
 from run import BASE, MACHINES, build, check, digest, launch  # noqa: E402
+from cycle import control  # noqa: E402
 from receipts import drain  # noqa: E402
 
 SOURCE = Path(__file__).with_suffix(".c")
 
 
-def parse(log, target):
+def parse(log, target, *, events=True):
     lines = log.read_text(errors="replace").splitlines()
 
     def one(prefix, pattern):
@@ -37,6 +38,8 @@ def parse(log, target):
     check(begin < end < off < on < done < exited < final < retired < clean, "cycle order")
     check(new > old > 0 and timer == tick > 0 and lines.count("GLENDA:ENVIRONMENT_REAPED") == 1,
           "missing post-cycle progress")
+    if events:
+        check(on < control(lines, target, False) < final, "control notification order")
     stats = drain(lines, {0, 1}, 2, 4)
     check(all(row["work_high"] == 2 for row in stats), "queues did not saturate")
     return dict(target=target, log=digest(log), full=full, before=old, after=new, queues=stats)
@@ -46,7 +49,7 @@ def replay(out):
     meta = json.loads((out / "inputs.json").read_text())
     check(meta["arch"] in MACHINES and meta["source"] == digest(SOURCE), "unexpected input")
     check(len(list(out.glob("*.log"))) == 2, "trial count")
-    return dict(inputs=meta, results=[parse(out / f"pressure-{i}.log", i) for i in range(2)])
+    return dict(inputs=meta, results=[parse(out / f"pressure-{i}.log", i, events=meta.get("events", False)) for i in range(2)])
 
 
 def main():
@@ -62,7 +65,7 @@ def main():
     if args.replay:
         actual = json.dumps(replay(args.replay), indent=2) + "\n"
         check(actual == (args.replay / "summary.json").read_text(), "changed evidence")
-        print(actual)
+        print(actual, end="")
         return
     if not (args.arch and args.image):
         parser.error("--arch and --image required")
@@ -70,7 +73,7 @@ def main():
     out.mkdir(parents=True)
     root = args.root or BASE / args.arch / "base.ext4"
     sysroot = args.sysroot or BASE / args.arch / "probe-sysroot"
-    meta = dict(arch=args.arch, image=digest(args.image), root=digest(root),
+    meta = dict(arch=args.arch, events=True, image=digest(args.image), root=digest(root),
                 source=digest(SOURCE), binaries=[])
     with tempfile.TemporaryDirectory() as td:
         for i in range(2):

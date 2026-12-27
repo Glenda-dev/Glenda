@@ -27,6 +27,8 @@ def options(mode):
         (mode == "single2", "glenda.smp.batch=1"),
         (mode == "retry2", "glenda.smp.wake=off"),
         (mode == "resume2", "glenda.smp.wake=resume"),
+        (mode == "each2", "glenda.smp.notify=each"),
+        (mode == "tick2", "glenda.smp.idle=tick"),
         (mode == "poll20-2", "glenda.smp.poll_us=20"),
         (mode == "poll80-2", "glenda.smp.poll_us=80"),
         (mode.endswith("1"), "glenda.smp.depth=1")) if enabled)
@@ -73,7 +75,7 @@ def counters(lines, cpus, mode, legacy):
                 deferred=None if legacy else totals["deferred"])
 
 
-def inspect(log, arch, cpus, mode, legacy=False, require_wake=False):
+def inspect(log, arch, cpus, mode, legacy=False, require_wake=False, require_notify=False):
     lines = log.read_text(errors="replace").splitlines()
     if arch == "x86_64":
         check_amd64_aps(lines, cpus, log)
@@ -148,6 +150,8 @@ def inspect(log, arch, cpus, mode, legacy=False, require_wake=False):
     window = counters(lines, cpus, mode, legacy)
     if require_wake:
         check(any(s.startswith("GLENDA:CPU_WAKE ") for s in lines), "missing wake counters")
+    if require_notify:
+        check(any(s.startswith("GLENDA:CPU_NOTIFY ") for s in lines), "missing notifications")
     if any(s.startswith("GLENDA:CPU_SERVICE ") for s in lines) or mode not in ("on1", "on2", "off1", "off2"):
         online = set(range(cpus))
         batch = 1 if mode == "single2" else 4
@@ -174,6 +178,18 @@ def inspect(log, arch, cpus, mode, legacy=False, require_wake=False):
             check(bool(sum(w["direct"] for w in wakes.values())) == bool(flags & 1)
                   and bool(sum(w["notified"] for w in wakes.values())) ==
                   bool(flags & 2 and cpus * int(mode[-1]) > 1), "wrong wake route")
+        if mode in ("each2", "tick2") or any(s.startswith("GLENDA:CPU_NOTIFY ") for s in lines):
+            bells = records(lines, "NOTIFY", "tickless merge parks sent merged", online)
+            for cpu, bell in bells.items():
+                check(bell["tickless"] == int(mode != "tick2")
+                      and bell["merge"] == int(mode != "each2")
+                      and (bell["merge"] or bell["merged"] == 0)
+                      and (cpus > 1 or bell["merged"] == bell["sent"] == 0),
+                      "invalid notification mode")
+                channels[cpu].update(bell)
+            bound = 2 * sum(c["received"] for c in channels)
+            check(sum(b["sent"] + b["merged"] for b in bells.values()) <= bound,
+                  "more normal notifications than permits and turns")
         window.update(channels=channels)
     for key in ("ipi", "cpu_ns", "policy_wait_ns"):
         window[key + "_per_completion"] = window[key] / TOTAL

@@ -16,7 +16,15 @@ SOURCE = Path(__file__).with_suffix(".c")
 CASES = [(2, 0, 0, 0), (2, 1, 0, 0), (2, 1, 1, 0), (1, 0, 0, 0), (2, 0, 0, 1)]
 
 
-def parse(path, case):
+def control(lines, target, closing):
+    rows = [s for s in lines if s.startswith("GLENDA:CONTROL_WAKE ")]
+    expected = 1 if closing else 2
+    check(rows == [f"GLENDA:CONTROL_WAKE cpu={target} sent={expected} consumed={expected} "
+                   f"waits={expected} cancelled={int(closing)}"], "unbalanced control notification")
+    return lines.index(rows[0])
+
+
+def parse(path, case, *, events=True):
     n, target, pin, closing = case
     lines = path.read_text(errors="replace").splitlines()
     check(not any(s.startswith(("GLENDA:FAIL", "GLENDA:FAULT ", "GLENDA:EXCEPTION"))
@@ -40,6 +48,7 @@ def parse(path, case):
           and app < lines.index(exits[0]), "retirement order")
     if pin or n == 1:
         reason = "affinity" if pin else "last"
+        check(not any(s.startswith("GLENDA:CONTROL_WAKE ") for s in lines), "unexpected control pulse")
         check(count == 1 and not narrow and not back
               and f"GLENDA:CYCLE_BUSY cpu={target} reason={reason}" in lines,
               "expected an explicit veto")
@@ -49,6 +58,8 @@ def parse(path, case):
             "GLENDA:CYCLE_END ", rf"cpu={target} entries=(\d+) turns=(\d+) closing={closing} timer_ticks=(\d+)")
         check(count == 3-closing and old > 0 and turns > 0 and ticks > 0 and
               start < app < lines.index(exits[0]) < end < lines.index(markers[1]), "cycle lifetime")
+        if events:
+            check(start < control(lines, target, closing) < end, "control notification order")
         check(before & (1 << target) and 0 < narrow < 512, "no live evacuation")
         if closing:
             check(old == new and back == after == 0 and turns < 1000000, "premature restart")
@@ -64,7 +75,7 @@ def replay(out):
     meta = json.loads((out / "inputs.json").read_text())
     check(meta["source"] == digest(SOURCE) and meta["arch"] in MACHINES, "workload changed")
     check(len(list(out.glob("*.log"))) == len(CASES), "missing or extra logs")
-    return dict(inputs=meta, results=[parse(out / f"cycle-{i}.log", case) for i, case in enumerate(CASES)])
+    return dict(inputs=meta, results=[parse(out / f"cycle-{i}.log", case, events=meta.get("events", False)) for i, case in enumerate(CASES)])
 
 
 def main():
@@ -88,7 +99,7 @@ def main():
     out.mkdir(parents=True)
     root = args.root or BASE / args.arch / "base.ext4"
     sysroot = args.sysroot or BASE / args.arch / "probe-sysroot"
-    meta = dict(arch=args.arch, image=digest(args.image), root=digest(root),
+    meta = dict(arch=args.arch, events=True, image=digest(args.image), root=digest(root),
                 source=digest(SOURCE), binaries=[])
     with tempfile.TemporaryDirectory() as td:
         for i, case in enumerate(CASES):

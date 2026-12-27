@@ -30,8 +30,8 @@ static void *work(void *arg) {
         if (syscall(SYS_getcpu, &cpu, NULL, NULL) || cpu > 1 ||
             syscall(SYS_gettid) != tid || cookie != 0xc0100000 + i) _exit(21);
         atomic_fetch_or(&masks, 1U << cpu);
-        if (cpu == TARGET)
-            for (volatile unsigned j = 0; j < 100000; j++) {}
+        if (cpu == TARGET && !atomic_load(&narrow))
+            for (volatile unsigned j = 0; j < 1000000; j++) {}
         if (syscall(SYS_sched_getaffinity, 0, sizeof(mask), &mask) != sizeof(mask))
             _exit(22);
         if (mask == (3U ^ (1U << TARGET))) {

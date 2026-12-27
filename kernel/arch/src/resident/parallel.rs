@@ -38,6 +38,8 @@ struct Domain {
     values: bool,
     wake: u64,
     poll_ticks: u64,
+    merge: bool,
+    tickless: bool,
     ids: [usize; MAX_CPUS],
     count: usize,
     root: u64,
@@ -139,6 +141,7 @@ struct Lane {
     pending: AtomicUsize,
     occupied: AtomicUsize,
     sleeping: AtomicBool,
+    signalled: AtomicBool,
     mapping_epoch: AtomicU64,
     reading: AtomicU64,
     executing: AtomicU64,
@@ -153,12 +156,27 @@ impl Lane {
             pending: AtomicUsize::new(0),
             occupied: AtomicUsize::new(0),
             sleeping: AtomicBool::new(false),
+            signalled: AtomicBool::new(false),
             mapping_epoch: AtomicU64::new(0),
             reading: AtomicU64::new(0),
             executing: AtomicU64::new(0),
             receiver: Mutex::new(None),
             stats: Stats::new(),
         }
+    }
+
+    // Normal requests and service handoff share one notification for the
+    // current sleep. Invalidation, shutdown and control never use this gate.
+    // A sender may still be in flight when the receiver rechecks its inbox.
+    // A late IPI is harmless: only the queues grant work.
+    fn notify(&self, to: usize, d: &Domain) -> Check {
+        if d.merge && self.signalled.swap(true, SeqCst) {
+            self.stats.merged.fetch_add(1, Relaxed);
+            return Ok(());
+        }
+        cycle::kick(to)?;
+        self.stats.sent.fetch_add(1, Relaxed);
+        Ok(())
     }
 
     fn submit(
@@ -177,8 +195,9 @@ impl Lane {
         }
         self.stats.admitted.fetch_add(1, Relaxed);
         self.stats.high.fetch_max(depth as u64, Relaxed);
-        if self.ready.fetch_add(1, SeqCst) == 0 && from != to && self.sleeping.load(SeqCst) {
-            cycle::kick(to)?;
+        self.ready.fetch_add(1, SeqCst);
+        if from != to && self.sleeping.load(SeqCst) {
+            self.notify(to, domain())?;
         }
         Ok(())
     }
@@ -275,6 +294,7 @@ pub(super) fn cancel(slot: usize) {
 fn finish(cpu: usize, d: &Domain) -> Check {
     quiesce();
     CLOSING.store(true, SeqCst);
+    cycle::shutdown()?;
     for &other in d.cpus() {
         if cpu != other {
             cycle::kick(other)?;
@@ -338,6 +358,9 @@ pub(crate) fn worker(cpu: usize) {
     machine::activate(d.root, d.low);
     ARRIVED.fetch_add(1, AcqRel);
     if d.cpus().contains(&cpu) {
+        machine::stop_timer().unwrap_or_else(|e| fail(e));
+        #[cfg(target_arch = "x86_64")]
+        machine::retire_boot_irq().unwrap_or_else(|e| fail(e));
         smp::online(cpu).unwrap_or_else(|e| fail(e));
         run(cpu, host, d).unwrap_or_else(|e| fail(e));
         while !NOTIFIED.load(Acquire) {
@@ -364,6 +387,8 @@ pub(super) fn session(host: &Host) -> Check {
         local: true,
         values: true,
         wake: 3,
+        merge: true,
+        tickless: true,
         poll_ticks: 0,
         ids: [0; MAX_CPUS],
         count: 0,
@@ -380,6 +405,20 @@ pub(super) fn session(host: &Host) -> Check {
                 .ok()
                 .filter(|&n| n <= 200)
                 .ok_or("invalid completion poll interval")?;
+        }
+        if let Some(value) = arg.strip_prefix("glenda.smp.idle=") {
+            domain.tickless = match value {
+                "event" => true,
+                "tick" => false,
+                _ => return Err("invalid idle mode"),
+            };
+        }
+        if let Some(value) = arg.strip_prefix("glenda.smp.notify=") {
+            domain.merge = match value {
+                "merge" => true,
+                "each" => false,
+                _ => return Err("invalid notification mode"),
+            };
         }
         if let Some(value) = arg.strip_prefix("glenda.smp.wake=") {
             domain.wake = match value {

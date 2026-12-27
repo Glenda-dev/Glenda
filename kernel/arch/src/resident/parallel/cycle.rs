@@ -2,7 +2,17 @@
 //! of admission and topology. Hardware state is only written by the target.
 //! The static set of SPSC queue owners survives until global retirement.
 use super::*;
+use crate::smp::ipi::Control;
+static CONTROL: Once<Control> = Once::new();
+pub(super) fn shutdown() -> Check {
+    CONTROL.get().map_or(Ok(()), Control::close)
+}
+fn control() -> &'static Control {
+    CONTROL.get().expect("missing CPU control endpoint")
+}
 const DRAIN: usize = 4;
+static SAMPLE: AtomicU64 = AtomicU64::new(0);
+static SINCE: AtomicU64 = AtomicU64::new(0);
 static PRESSURE: AtomicBool = AtomicBool::new(false);
 static WITHDRAWN: AtomicUsize = AtomicUsize::new(0);
 static RETURNED: AtomicUsize = AtomicUsize::new(0);
@@ -50,6 +60,7 @@ pub(super) fn configure(d: &Domain) -> Check {
             return Ok(());
         }
         LENGTH.store(length.unwrap_or(128), Release);
+        CONTROL.call_once(|| Control::new(i));
         TARGET.store(i, Release);
     } else if length.is_some() || PRESSURE.load(Relaxed) {
         return Err("CPU cycle duration without target");
@@ -148,6 +159,20 @@ fn seal(i: usize, d: &Domain) -> Check {
     {
         return Ok(());
     }
+    // In the pressure diagnostic, sample a sustained execution across
+    // separate policy turns. A trap that has already naturally returned
+    // cannot demonstrate an IPI interrupting user code.
+    if PRESSURE.load(Relaxed) {
+        let current = l.executing.load(SeqCst);
+        let now = machine::ticks();
+        if current == 0 || SAMPLE.swap(current, Relaxed) != current {
+            SINCE.store(now, Relaxed);
+            return Ok(());
+        }
+        if now.saturating_sub(SINCE.load(Relaxed)) < d.hz / 4000 {
+            return Ok(());
+        }
+    }
     COMMAND.store(DRAIN, SeqCst);
     let active = l.executing.load(SeqCst);
     let waiting = l.ready.load(Acquire);
@@ -218,13 +243,15 @@ pub(super) fn advance(page: &Record, host: &Host, d: &Domain) -> Check {
                 return Err("CPU acquired work while offline");
             }
             if TURNS.fetch_add(1, Relaxed) + 1 >= LENGTH.load(Relaxed) {
-                COMMAND.store(START, Release)
+                COMMAND.store(START, Release);
+                control().restart()?;
             }
         }
         START if ACK.load(Acquire) == START => {
             if !empty(i) || LANES[i].stats.entries.load(Acquire) != BEFORE.load(Acquire) {
                 return Err("CPU admission during retirement");
             }
+            control().release()?;
             COMMAND.store(DONE, Release);
             detail(format_args!(
                 "GLENDA:CYCLE_OPEN cpu={i} turns={} timer_ticks={}",
@@ -247,27 +274,15 @@ pub(super) fn checkpoint(i: usize, d: &Domain) -> Check {
     if !empty(i) {
         return Err("CPU barrier with live permit");
     }
-    let before = smp::kick_counts(i).0;
-    smp::kick(i)?;
-    let start = machine::ticks();
-    while smp::kick_counts(i).0 == before {
-        if machine::ticks().wrapping_sub(start) > d.hz {
-            return Err("CPU retirement IPI timeout");
-        }
-        smp::idle(i, machine::ticks() + d.hz / 100)?;
-    }
-    smp::offline(i)?;
     machine::stop_timer()?;
     #[cfg(target_arch = "x86_64")]
     machine::retire_boot_irq()?;
+    control().seal()?;
     machine::activate(d.root, d.low);
     if machine::root() != d.root {
         return Err("CPU retirement root");
     }
-    ACK.store(STOP, Release);
-    while COMMAND.load(Acquire) == STOP && !CLOSING.load(Acquire) {
-        core::hint::spin_loop()
-    }
+    control().wait(STOP, &ACK, &CLOSING)?;
     machine::activate(d.root, d.low);
     if machine::root() != d.root || !empty(i) {
         return Err("CPU restart state");
@@ -285,10 +300,7 @@ pub(super) fn checkpoint(i: usize, d: &Domain) -> Check {
     }
     INTERVAL.store(end - begin, Release);
     smp::online(i)?;
-    ACK.store(START, Release);
-    while COMMAND.load(Acquire) != DONE && !CLOSING.load(Acquire) {
-        core::hint::spin_loop()
-    }
+    control().wait(START, &ACK, &CLOSING)?;
     Ok(())
 }
 
@@ -298,6 +310,13 @@ pub(super) fn report() {
         return;
     }
     if ACK.load(Acquire) == START {
+        let [sent, consumed, waits, cancelled] = control().counts();
+        if sent != consumed || waits != consumed || waits + cancelled != 2 {
+            fail("unbalanced CPU control")
+        }
+        detail(format_args!(
+            "GLENDA:CONTROL_WAKE cpu={i} sent={sent} consumed={consumed} waits={waits} cancelled={cancelled}"
+        ));
         detail(format_args!(
             "GLENDA:CYCLE_END cpu={i} entries={} turns={} closing={} timer_ticks={}",
             LANES[i].stats.entries.load(Relaxed),

@@ -48,6 +48,10 @@ def changes(text, sync, trace, mode, cpus):
             yield re.sub(r" mode=\d+ direct=", " mode=9 direct=", text)
             yield re.sub(r" notified=\d+", " notified=18446744073709551615", text)
             yield re.sub(r"GLENDA:CPU_WAKE cpu=0 .*", "", text)
+        if "GLENDA:CPU_NOTIFY " in text:
+            yield re.sub(r" tickless=\d+", " tickless=2", text)
+            yield re.sub(r" sent=\d+", " sent=18446744073709551615", text)
+            yield re.sub(r"GLENDA:CPU_NOTIFY cpu=0 .*", "", text)
 
 
 def verify(directory):
@@ -73,7 +77,8 @@ def verify(directory):
                         cpu_sync.inspect(fake, meta["arch"], cpus, mode == "trace")
                     else:
                         bench.inspect(fake, meta["arch"], cpus, mode, meta["legacy"],
-                                      "GLENDA:CPU_WAKE " in original)
+                                      "GLENDA:CPU_WAKE " in original,
+                                      "GLENDA:CPU_NOTIFY " in original)
                 except RuntimeError:
                     count += 1
                     continue

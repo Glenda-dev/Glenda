@@ -40,7 +40,10 @@ counters!(
     values,
     direct,
     notified,
-    rechecked
+    rechecked,
+    parks,
+    sent,
+    merged
 );
 
 #[derive(Clone, Copy)]
@@ -205,6 +208,14 @@ pub(super) fn report(host: &Host, d: &Domain) {
             s.discarded.load(Relaxed)
         ));
         let (idle_ipi, user_ipi) = smp::kick_counts(cpu);
+        detail(format_args!(
+            "GLENDA:CPU_NOTIFY cpu={cpu} tickless={} merge={} parks={} sent={} merged={}",
+            u8::from(d.tickless),
+            u8::from(d.merge),
+            s.parks.load(Relaxed),
+            s.sent.load(Relaxed),
+            s.merged.load(Relaxed)
+        ));
         detail(format_args!(
             "GLENDA:CPU_WAKE cpu={cpu} mode={} direct={} notified={} changed={}",
             d.wake,

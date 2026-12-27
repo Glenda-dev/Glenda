@@ -18,7 +18,7 @@ from bench_report import aggregate, inspect, options  # noqa: E402
 
 SOURCE = Path(__file__).with_suffix(".c")
 MODES = ("on2", "off2", "on1", "off1", "base2", "single2", "poll20-2", "poll80-2",
-         "retry2", "resume2")
+         "retry2", "resume2", "each2", "tick2")
 
 
 def plan(config):
@@ -62,10 +62,13 @@ def report(directory):
         check(row["log"] == event["sha256"], "log mismatch")
         trials[mode, count].append((row, raw))
         records.append(dict(event=event, **row))
+    unmeasured = ["physical CPU cycles and instructions", "maximum IRQ-off interval",
+                  "physical cache and NUMA topology", "physical CPU frequency policy"]
+    if "each2" not in meta["modes"] or "on2" not in meta["modes"]:
+        unmeasured.append("interrupt coalescing")
+    unmeasured.append("checked build and fault injection")
     return dict(inputs=meta, runs=records, fixed_work=None if meta["smoke"] else aggregate(trials),
-                unmeasured=["physical CPU cycles and instructions", "maximum IRQ-off interval",
-                            "physical cache and NUMA topology", "physical CPU frequency policy",
-                            "interrupt coalescing", "checked build and fault injection"])
+                unmeasured=unmeasured)
 
 
 def capture(args):

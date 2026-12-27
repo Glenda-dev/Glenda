@@ -9,7 +9,7 @@ pub(crate) mod hosted;
 pub(crate) mod ipi;
 #[cfg(target_arch = "loongarch64")]
 mod la;
-pub(crate) use ipi::{idle, kick, kick_counts, offline, online};
+pub(crate) use ipi::{idle, kick, kick_counts, offline, online, wait_notification};
 pub(crate) mod permit;
 mod rendezvous;
 pub(crate) mod scheduler;
