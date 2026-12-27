@@ -42,7 +42,29 @@ static POLL: AtomicU64 = AtomicU64::new(0);
 static LEFT: AtomicUsize = AtomicUsize::new(0);
 static STATUS: AtomicU64 = AtomicU64::new(0);
 static SERVICE: Mutex<()> = Mutex::new(());
-static INIT: Once<()> = Once::new();
+static INIT: Once<bool> = Once::new();
+// Advisory only. A hint never grants ownership. READY and the frame
+// under JOBS remain the sole execution handoff in both policies.
+static HINTS: AtomicU64 = AtomicU64::new(0);
+fn policy() -> bool {
+    let mut selected = None;
+    for token in crate::platform::options().text.split_ascii_whitespace() {
+        if let Some(value) = token.strip_prefix("glenda.native.wake=") {
+            if selected.is_some() {
+                fail("duplicate Native wake policy")
+            }
+            selected = Some(match value {
+                "round" => false,
+                "hint" => true,
+                _ => fail("invalid Native wake policy"),
+            });
+        }
+    }
+    selected.unwrap_or(false)
+}
+fn hinted() -> bool {
+    INIT.get().copied() == Some(true)
+}
 #[repr(align(128))]
 struct Idle {
     armed: AtomicBool,
@@ -76,6 +98,9 @@ pub(super) fn withdraw(slot: u64) {
     if native::selected() {
         READY.fetch_and(!bit(slot), AcqRel);
         NEW.fetch_and(!bit(slot), Relaxed);
+        if hinted() {
+            HINTS.fetch_and(!bit(slot), Relaxed);
+        }
         WAITS.fetch_and(!bit(slot), Relaxed);
         TIMED.fetch_and(!bit(slot), SeqCst);
         SIGNALLED.fetch_and(!bit(slot), Relaxed);
@@ -89,13 +114,38 @@ fn put(slot: u64, job: Job) {
         fail("Native duplicate runnable thread")
     }
 }
-fn take(cursor: &mut u32) -> Option<(u64, Job)> {
+fn take(cursor: &mut u32, hint: bool, stats: &mut Stats) -> Option<(u64, Job)> {
     let mut ready = READY.load(Acquire);
     while ready != 0 {
-        let i = (*cursor + ready.rotate_right(*cursor).trailing_zeros()) % 64;
+        let next = |mask: u64| (*cursor + mask.rotate_right(*cursor).trailing_zeros()) % 64;
+        let normal = next(ready);
+        let preferred = if hint && !stats.defer {
+            stats.probes += 1;
+            HINTS.load(Relaxed) & ready
+        } else {
+            0
+        };
+        let i = if preferred == 0 {
+            normal
+        } else {
+            next(preferred)
+        };
         match READY.compare_exchange_weak(ready, ready & !(1 << i), AcqRel, Acquire) {
             Ok(_) => {
-                *cursor = (i + 1) % 64;
+                // A changed choice spends this CPU's one preference.
+                // Keep the original cursor for the mandatory normal turn.
+                stats.defer = i != normal;
+                if stats.defer {
+                    stats.changed += 1;
+                } else {
+                    *cursor = (i + 1) % 64;
+                }
+                if hint {
+                    stats.clears += 1;
+                    if HINTS.fetch_and(!(1 << i), Relaxed) & (1 << i) != 0 {
+                        stats.claimed += 1;
+                    }
+                }
                 let job = JOBS[i as usize]
                     .lock()
                     .take()
@@ -111,6 +161,9 @@ fn take(cursor: &mut u32) -> Option<(u64, Job)> {
 // The following service-side routines hold SERVICE. They never wait on
 // an execution lease while a job buffer is borrowed.
 fn publish(slot: u64) {
+    publish_awake(slot, false)
+}
+fn publish_awake(slot: u64, woken: bool) {
     let t = thread(slot);
     if !matches!(t.state, STARTED | EXITING) {
         return;
@@ -119,6 +172,9 @@ fn publish(slot: u64) {
         arm_wait(slot);
         WAITS.fetch_or(bit(slot), Release);
         return;
+    }
+    if woken && hinted() {
+        HINTS.fetch_or(bit(slot), Relaxed);
     }
     let root = process::task(t.task).as_ref().unwrap().address.root;
     put(
@@ -149,7 +205,7 @@ fn poll(app: &Process, mask: u64) {
         }
         WAITS.fetch_and(!bit(slot), Relaxed);
         TIMED.fetch_and(!bit(slot), SeqCst);
-        publish(slot);
+        publish_awake(slot, true);
     }
 }
 // Only the producer consumes wake hints. A resumed batch may wake
@@ -207,6 +263,11 @@ const EMPTY: Run = Run {
 };
 #[derive(Clone, Copy)]
 struct Stats {
+    defer: bool,
+    probes: u64,
+    clears: u64,
+    claimed: u64,
+    changed: u64,
     alarms: u64,
     notifications: u64,
     idle_waiters: u32,
@@ -224,6 +285,11 @@ static LANES: [Lane; MAX_CPUS] = [const {
     Lane {
         last: Mutex::new(EMPTY),
         totals: Mutex::new(Stats {
+            defer: false,
+            probes: 0,
+            clears: 0,
+            claimed: 0,
+            changed: 0,
             alarms: 0,
             notifications: 0,
             idle_waiters: 0,
@@ -302,6 +368,7 @@ fn idle_waiters(app: &Process, peak: u32) -> u32 {
 
 fn report(app: &Process) {
     let mut idle_waiters = 0;
+    let (mut probes, mut clears, mut claimed, mut changed) = (0, 0, 0, 0);
     let (mut alarms, mut notifications) = (0, 0);
     let mut best = *LANES[0].totals.lock();
     for c in app.boot.cpus().filter(|c| c.flags & 2 != 0) {
@@ -309,6 +376,10 @@ fn report(app: &Process) {
         let s = *LANES[cpu].totals.lock();
         idle_waiters = idle_waiters.max(s.idle_waiters);
         alarms += s.alarms;
+        probes += s.probes;
+        clears += s.clears;
+        claimed += s.claimed;
+        changed += s.changed;
         notifications += s.notifications;
         if s.overlap > best.overlap {
             best = s
@@ -324,6 +395,10 @@ fn report(app: &Process) {
     ));
     log(format_args!(
         "GLENDA:NATIVE_IDLE alarms={alarms} notifications={notifications}"
+    ));
+    let mode = if hinted() { "hint" } else { "round" };
+    log(format_args!(
+        "GLENDA:NATIVE_WAKE policy={mode} probes={probes} clears={clears} claimed={claimed} changed={changed}"
     ));
     let [a, b] = best.pair;
     log(format_args!(
@@ -426,7 +501,11 @@ pub(super) fn worker(cpu: usize, count: usize) {
     let mut cursor = (cpu % LIMIT) as u32;
     let mut aliases = 0;
     let mut stats = *LANES[cpu].totals.lock();
-    INIT.call_once(|| publish(1));
+    let hint = *INIT.call_once(|| {
+        let hint = policy();
+        publish(1);
+        hint
+    });
     while !STOP.load(Acquire) {
         // A bounded polling interval is needed for devices and timed waits.
         // At most one CPU takes the service gate for a periodic poll.
@@ -489,7 +568,7 @@ pub(super) fn worker(cpu: usize, count: usize) {
             core::hint::spin_loop();
             continue;
         };
-        let Some((slot, mut job)) = take(&mut cursor) else {
+        let Some((slot, mut job)) = take(&mut cursor, hint, &mut stats) else {
             continue;
         };
         let grant = grants.issue(

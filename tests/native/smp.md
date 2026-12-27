@@ -198,3 +198,35 @@ all threads. On SMP the kernel must also observe all workers inside
 their idle-entry intervals with five pending replies and no runnable
 work. The observation brackets the idle calls and cannot establish
 simultaneous physical CPU halt.
+
+## Same-image wake policy control
+
+```sh
+python3 -B tests/native/fair.py --arch x86_64 --sdk "$SDK" --glenda "$GLENDA" --rounds 2 --report /tmp/fair
+python3 -B tests/native/fair.py --replay /tmp/fair
+```
+
+The runner builds one contention image or accepts `--image PATH`.
+It checks the image digest after booting both policies at 2, 4 and 8 CPUs.
+Each subsequent trial rotates the first CPU count and reverses policy
+order. The single CPU uses a different scheduler and is excluded.
+The user workload, timer quantum, boot image and service entry are shared.
+
+The SMP Native scheduler reads `glenda.native.wake=round|hint` once.
+Omission selects round. Duplicate or invalid selections fail initialization.
+Round uses the per-CPU rotating ready cursor. Hint adds a bit for each
+resumed reply eligible to run. It uses the same cursor among candidates.
+A choice that differs from round leaves the cursor intact and forces
+the next successful dispatch on that CPU to use round. Hints do not
+reserve an execution slot, change the grant or send a preemption IPI.
+
+The log counts hint mask reads (probes), atomic clears on a successful
+claim (clears), observed set bits at clear time (claimed), and dispatches
+different from round on the same ready snapshot (changed). A ready bit
+can cycle between observation and claim. The mask is advisory. These
+counts omit publication and retirement writes. Per-CPU idle and user
+IPI counts reflect delivered interrupts, which can coalesce. They do
+not measure cache transfers or sent IPI messages.
+
+Pass `--check-options` to also test the omitted key and rejection of
+invalid and duplicate keys at two CPUs.
