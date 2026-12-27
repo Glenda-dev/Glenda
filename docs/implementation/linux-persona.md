@@ -261,6 +261,27 @@ go test -race ./services/network/network/stream
 
 [四组仿真回放](linux-persona-keeper-wire.json)使用上一节的隔离构建缓存与内核，重编 x86_64 控制器及本地 PID 1，分别验证 TLS 和隔离 RC 的 pread64 与 sendfile。控制通路始终为双向 TLS，明文 RC 只承载隔离合成数据。四组 Nginx worker 均为 6，连接号依次为 1、1、2，完整响应分别为 354、355、348 字节。Linux 原 FD 为 4，别名为 6。停机后 B、C 的发送和接收完成数各自增长，TLS 两组均为 0，隔离 RC 两组均为 388。每组回放分别拒绝了 44 项证据扰动，包括原号不匹配、未观察半关闭、篡改响应摘要和重用随机值。反例只验证回放器。
 
+### Linux FD 直连 C 的监听器和远端套接字
+
+在上一节的 `--http-wire` 组合上加 `--direct-sockets`，分别使用新的 `direct-$mode-$path` 目录。部署值为 `Web=5`。B 的签名清单标识为 `GDB1`，内嵌控制器可调网络服务的私有方法 64 到 71。驻留服务之间的调用由 64 位方法掩码约束，网关拒绝方法号大于等于 64 的请求。Linux 程序沿原 Persona、Unix socket 和网络服务入口访问 FD，不能发布连接或灌入数据。
+
+```sh
+set -- "$work/direct-tls-off" "$work/direct-tls-on" "$work/direct-rc-off" "$work/direct-rc-on"
+python3 -B tests/cluster/persona/keeper_evidence.py "$@"
+python3 -B tests/cluster/persona/aio_negative.py "$@"
+go test -race -count=3 -tags glendaguest ./services/network/network/guest
+```
+
+**监听和接收。** C 预建 TCP 监听器并保留外部积压队列。Alpine 原版 Nginx 在 B 绑定 `0.0.0.0:8080`。网络服务用本机 IP 栈保留句柄和端口，代理该监听器的 listen、poll 和 accept。B 等到 Nginx 监听后才通过 Portal 对 C 发起 Accept。B 用 C 的 Peer 结果和真实连接号发布一个就绪项。原 worker 的 epoll 和 accept4 领取这一项。回放将两次对端地址与宿主客户的实际本地地址逐一比较。
+
+**数据和关闭。** Nginx 的读、writev 和 aio sendfile 使用网络服务的有界收发缓冲。B 控制器提交 C 已读取的原始请求字节和 EOF，收集 Nginx 的输出，经 Portal 送回原连接。PID 1 的独立本地控制连接只交换阶段指令、文件读数和确认字。回放拒绝 PID 1 发起 connect。原连接上的第二次请求前缀留在 C，撤空后连同剩余字节和半关闭一并交给 B。控制器在各阶段核对发出数据，并转交 TCP_NODELAY 设置。旧流必须等到 worker 处理完 EOF 并执行 close 后才能回收代理句柄。在原号查询后，控制器才关闭 C 上的旧套接字。随后的 accept4 可以复用 Linux FD 数字。回放要求旧 FD 关闭在先，两次 C 连接、客户元组、网络服务句柄与 Nginx 连接号各自不同。
+
+**范围。** 这是一个预授权 IPv4 监听器和单个活动流的串行试验，每方向缓冲 1024 字节。C 是 TCP 所有者。B 的控制器仍按三次已知请求的边界取数和检查响应，按试验阶段同步选项与关闭。Linux write 成功表示代理已接收字节，远端错误使试验失败。此项未验证任意字节流的异步背压、多连接并发、通用套接字选项、任意监听授权或 B 故障恢复。B 上 Linux 协调者与 epoll 观察者仍在原位。
+
+[四组 x86_64 仿真回放](linux-persona-keeper-direct.json)使用隔离构建缓存，重编网络服务、内核、控制器与本地 PID 1。控制通路均为双向 TLS。TLS 数据通路的 pread64、sendfile 两组停 A 后 RC 完成计数增量均为 0。隔离合成数据明文 RC 的两组中，B、C 各自的发送与接收完成计数分别增加 391 和 390。原连接的 TCP_NODELAY 在前者停 A 后转交，后者在停 A 前转交。
+
+四组均为 master 5、worker 6、aio 线程 7。worker 在监听 FD 4 上两次 accept4 都得到 FD 3。C 的连接号依次为 1、2，B 的监听与两个流的网络服务句柄分别为 12、13、16。三份 HTTP 响应依次为 354、355、348 字节。每组回放都拒绝 50 项证据扰动，包括错配客户地址、遗漏旧流关闭、复用流句柄、删除 NODELAY 和添加 PID 1 回环连接。反例仅覆盖回放判据。
+
 ## 范围和差距
 
 - A 上 Alpine Nginx 的跨机线程组合仅验证单一指定线程和 A 持有的 Linux 权威状态。关闭 sendfile 与开启的命令分别保留，不能以 pread 替代 sendfile 的实证。运行的是 Alpine 原始 Nginx 程序，启动环境为最小依赖卷，客户是自编 Linux 小程序。使用 A 的回环 TCP 和内存根盘，未接入 C 上外部 TCP 入口或持久卷。未证明撤空 A、停止 A 后继续服务、任意进程和多线程组迁移。

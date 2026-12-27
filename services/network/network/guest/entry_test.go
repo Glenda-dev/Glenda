@@ -72,6 +72,7 @@ func networkIP(op, a, b, c, d, loan, capacity uint64) uint64 {
 	}
 	name := map[uint64]string{
 		100: "init", 101: "ingest", 102: "advance", 103: "output", 104: "ack",
+		1: "socket", 3: "bind", 16: "setoption", 17: "getoption",
 		2: "close", 5: "send", 6: "recv", 7: "poll", 13: "pump", 14: "status",
 	}[op]
 	r := networkCall(name, a, b, c, d)

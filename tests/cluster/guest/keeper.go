@@ -46,14 +46,14 @@ type keeperProgram struct {
 }
 
 func configureKeeper(cfg *node.Config, spec deployment, x *remote.Exercise, s *stream.Exercise) (*keeperProgram, error) {
-	if spec.Transfer != 1 || spec.Web != 0 && (spec.Web > 4 || spec.Workload != "linux-keeper-worker" || runtime.GOARCH != "amd64") || !spec.Fresh {
+	if spec.Transfer != 1 || spec.Web != 0 && (spec.Web > 5 || spec.Workload != "linux-keeper-worker" || runtime.GOARCH != "amd64") || !spec.Fresh {
 		return nil, control.ErrDenied
 	}
 	s.ProviderOnly()
 	k := &keeperProgram{id: spec.Self, volume: x, streams: s, first: make(chan struct{})}
 	if spec.Self == 2 {
-		if spec.Web == 4 {
-			k.wire = &wireHTTP{}
+		if spec.Web >= 4 {
+			k.wire = &wireHTTP{direct: spec.Web == 5}
 		}
 		handle := cfg.Business.Command
 		cfg.Business.Command = func(ctx context.Context, p portal.Peer, l uint8, f portal.Frame) ([]byte, int32) {
@@ -233,7 +233,7 @@ func relay(op, n, gen uint64, b []byte) (int64, error) {
 	le.PutUint64(p[:], op)
 	le.PutUint64(p[8:], n)
 	le.PutUint64(p[16:], gen)
-	if op == 10 || op == 12 || op == 5 {
+	if op == 10 || op == 12 || op == 5 || op == 67 {
 		copy(p[32:], b)
 	}
 	event, err := platform.LinuxStep(&p, true)
@@ -241,7 +241,7 @@ func relay(op, n, gen uint64, b []byte) (int64, error) {
 		return 0, fmt.Errorf("Linux relay %d event=%d err=%v", op, event, err)
 	}
 	size := int64(le.Uint64(p[:]))
-	if (op == 11 || op == 6) && size > 0 {
+	if (op == 11 || op == 6 || op == 68) && size > 0 {
 		if size > int64(len(b)) {
 			return 0, control.ErrInvalid
 		}
@@ -549,10 +549,20 @@ func (k *keeperProgram) target(ctx context.Context) error {
 	if e = cachePage(10, 40, initial); e != nil {
 		return e
 	}
+	if k.wire != nil && k.wire.direct {
+		if e = proxyCommand(64, 0, 0); e != nil {
+			return e
+		}
+	}
 	if e = k.connectLinux(ctx); e != nil {
 		return e
 	}
 	var id uint64
+	if k.wire != nil && k.wire.direct {
+		if e = k.awaitSocket(ctx, c, 65, 0); e != nil {
+			return e
+		}
+	}
 	if k.wire == nil {
 		id, e = c.Accept(ctx, 0)
 	} else {

@@ -10,6 +10,7 @@ pub(super) struct Relay {
     part: u64,
     socket: u64,
     pub accepting: bool,
+    direct: bool,
 }
 
 impl Relay {
@@ -28,10 +29,11 @@ impl Relay {
             part: 0,
             socket: 0,
             accepting: false,
+            direct: false,
         })
     }
 
-    pub fn with_cold(data: &[u8], file: &FilePermit) -> Check<Self> {
+    pub fn with_cold(data: &[u8], file: &FilePermit, direct: bool) -> Check<Self> {
         let (page, last) = data.split_first_chunk::<4>().ok_or("missing first block")?;
         let mut r = Self::new(page, file)?;
         let offset =
@@ -39,6 +41,7 @@ impl Relay {
         if offset == 0 || offset >= SMALL || offset == r.block {
             return Err("cold block");
         }
+        r.direct = direct;
         r.cold = Some(offset);
         Ok(r)
     }
@@ -83,6 +86,10 @@ impl Relay {
         }
     }
 
+    pub fn wait_for_aio(&self, op: u64) -> bool {
+        op == if self.direct { 68 } else { 6 }
+    }
+
     pub fn request(&mut self, h: &Host, p: &mut Packet) -> Check<u64> {
         let n = p[1];
         let data = p[4..].as_mut_ptr().cast::<u8>();
@@ -90,6 +97,28 @@ impl Relay {
             return Err("cold load pending");
         }
         let result = match p[0] {
+            // Methods above the 64-bit capability mask are private to the
+            // embedded controller. No resident service can call them via gate.
+            op @ 64..=71 if self.direct => {
+                if matches!(op, 67 | 68) && !(1..=1024).contains(&n) {
+                    return Err("stream proxy length");
+                }
+                if op == 67 {
+                    // SAFETY: Same disjoint synchronous loan as relay send.
+                    unsafe { core::ptr::copy_nonoverlapping(data, LOAN as *mut u8, n as usize) };
+                }
+                let status = h.call(15, op, [p[2], n, 0, 0]);
+                if op == 68 && status > 0 {
+                    if status > n as i64 {
+                        return Err("stream proxy overflow");
+                    }
+                    // SAFETY: Copy only the initialized prefix into the packet.
+                    unsafe {
+                        core::ptr::copy_nonoverlapping(LOAN as *const u8, data, status as usize)
+                    };
+                }
+                status
+            }
             12 if self.fetching && n == self.part && n < 4 && p[2] == 42 => {
                 let block = self.cold.ok_or("cold grant")?;
                 let page = (h.layout.volume_va + block + n * 1024) as *mut u8;

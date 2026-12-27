@@ -70,7 +70,9 @@ pub(crate) fn reserve(
     };
     // The reverse web executor owns the initial window clearing right.
     // Its peer holds the Linux scheduler, the volume and the relay.
-    let words = file.node == 1 && code == b"GTA1" || file.node == 2 && code.starts_with(b"GTB1");
+    let direct = file.node == 2 && code.starts_with(b"GDB1");
+    let words =
+        direct || file.node == 1 && code == b"GTA1" || file.node == 2 && code.starts_with(b"GTB1");
     let park =
         words || file.node == 1 && code == b"GWA1" || file.node == 2 && code.starts_with(b"GWB1");
     let aio = match file.node {
@@ -88,7 +90,9 @@ pub(crate) fn reserve(
         _ => relay,
     };
     let relay = match aio {
-        Some(data) if words && file.node == 2 => Some(relay::Relay::with_cold(data, &file)?),
+        Some(data) if words && file.node == 2 => {
+            Some(relay::Relay::with_cold(data, &file, direct)?)
+        }
         Some(data) if file.node == 2 => Some(relay::Relay::new(data, &file)?),
         _ => relay,
     };
@@ -394,7 +398,13 @@ impl State {
                 // sendfile may fill the socket before the aio thread has
                 // notified the worker. Hold the first upstream read until
                 // its next private wait has been dispatched on B.
-                if r.web && p[0] == 6 && !self.aio_wait {
+                if r.web
+                    && !self.aio_wait
+                    && self
+                        .relay
+                        .as_ref()
+                        .is_some_and(|relay| relay.wait_for_aio(p[0]))
+                {
                     p[0] = (-11i64) as u64;
                     return Ok(4);
                 }

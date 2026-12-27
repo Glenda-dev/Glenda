@@ -36,7 +36,7 @@ def packages(arch, cache, download=False):
         yield path
 
 
-def server_files(out, arch, cache, sendfile, trace, *, keeper=False, wire=False):
+def server_files(out, arch, cache, sendfile, trace, *, keeper=False, wire=False, direct=False):
     files = out / "fs"
     for folder in [
         "etc/nginx",
@@ -101,7 +101,7 @@ http {{
     access_log off;{proof}
     aio threads;
     sendfile {"on" if sendfile else "off"};
-    server {{ listen 127.0.0.1:{18081 if keeper else 18080}; root {"/" if keeper else "/www"}; }}
+    server {{ listen {"0.0.0.0:8080" if direct else "127.0.0.1:18081" if keeper else "127.0.0.1:18080"}; root {"/" if keeper else "/www"}; }}
 }}
 """)
     return files

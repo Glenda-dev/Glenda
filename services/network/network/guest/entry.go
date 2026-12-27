@@ -114,13 +114,13 @@ func (p *page) pump(receive bool) uint64 {
 	return 0
 }
 
-// Entry accepts only the public socket operations. The resident gateway
+// Entry handles socket calls and private controller operations. The gateway
 // serializes access, including nested calls to the independent driver.
 // Preserve the first frame-sized portion of the loan across device calls.
 //
 //export glenda_entry
 func Entry(op, arg uint64) uint64 {
-	if op == 0 || op > 18 || arg == 0 || arg&7 != 0 {
+	if op == 0 || (op > 18 && (op < 64 || op > 71)) || arg == 0 || arg&7 != 0 {
 		return invalid
 	}
 	p := (*page)(*(*unsafe.Pointer)(unsafe.Pointer(&arg)))
@@ -130,6 +130,12 @@ func Entry(op, arg uint64) uint64 {
 	a, b, c, d := p[4], p[5], p[6], p[7]
 	addr := p[2]
 	buf := (*[frame]byte)(*(*unsafe.Pointer)(unsafe.Pointer(&addr)))
+	if op >= 64 {
+		return proxy.control(op, a, b, buf)
+	}
+	if started && proxy.handles(op, a, b) {
+		return proxy.socket(p, op, a, b, c, d, buf)
+	}
 	saved = *buf
 	if !started {
 		if r := p.start(buf); r != 0 {

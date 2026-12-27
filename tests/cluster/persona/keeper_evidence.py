@@ -15,7 +15,7 @@ def ordered(data, *patterns):
         position += len(pattern)
 
 
-def verify_http(log, sendfile, remote=False, blocked=False, cold=False, wire=False):
+def verify_http(log, sendfile, remote=False, blocked=False, cold=False, wire=False, direct=False):
     """Match Nginx's own worker and aio thread against all three range responses."""
     [(master, worker)] = re.findall(rb"(\d+)#\d+: start worker process (\d+)", log)
     ordered(
@@ -67,7 +67,28 @@ def verify_http(log, sendfile, remote=False, blocked=False, cold=False, wire=Fal
     if not flags & 0x10000 or thread == worker or not calls(worker, 232, 281):
         raise ValueError("missing Nginx thread or epoll")
     sockets = [fd for _, _, fd in calls(worker, 288) if fd < 1 << 31]
-    if len(set(sockets)) != 2 or len(sockets) != 2:
+    if direct and len(sockets) == 2:
+        [(listener, _, status)] = calls(int(master), 49)
+        if status or calls(1, 42) or any(fd != listener for fd, _, _ in calls(worker, 288)):
+            raise ValueError("wrong listener or PID 1 loopback")
+        if not calls(int(master), 50) or any(
+            fd != listener or rc for fd, _, rc in calls(int(master), 50)
+        ):
+            raise ValueError("missing listen")
+        _, old_stream, new_stream = log.split(b"PROXY offer")
+        for i, (stream, fd) in enumerate(zip((old_stream, new_stream), sockets)):
+            _, lifetime = stream.split(f"TRACE t={worker} a=288 b={listener:#x} ".encode())
+            if not re.match(rb"c=0x[0-9a-f]+ d=0x%x\r?\n" % fd, lifetime):
+                raise ValueError("mismatched accepted fd")
+            markers = [b"WIRE message step=0", b"HANDOFF B A-disconnected"] if not i else []
+            ordered(
+                lifetime,
+                *markers,
+                f"TRACE t={worker} a=3 b={fd:#x} c=0x0 d=0x0".encode(),
+                b"PROXY state=70",
+            )
+        details["listener_fd"] = listener
+    if (not direct and len(set(sockets)) != 2) or len(sockets) != 2:
         raise ValueError("expected exactly two accepts by the same worker")
     expected = [sockets[0], sockets[0], sockets[1]]
     reads = calls(thread, 40 if sendfile else 17)
@@ -470,6 +491,47 @@ def verify_serial(logs, record, *, details=None):
         if details is not None:
             details["replacement_inode"] = int(replacement)
             details["post_stop_cow"] = dict(tid=2, address="0x3100000", parent=17, child=23)
+    if record.get("direct_sockets"):
+        if "http_wire" not in record:
+            raise ValueError("missing direct HTTP")
+        ids = [int(old[0]), int(new[0])]
+        pairs = [record["before_stop"]["client"], record["after_stop"]["new"]]
+        offers = [
+            f"PROXY offer tcp={tcp} peer={ip}:{port}".encode()
+            for tcp, (ip, port) in zip(ids, pairs)
+        ]
+        [(listener, first, second)] = re.findall(
+            rb"PROXY state=65 tcp=0 handle=(\d+).*?PROXY state=70 tcp=%d handle=(\d+).*?PROXY state=70 tcp=%d handle=(\d+)"
+            % tuple(ids),
+            b,
+            re.S,
+        )
+        handles = list(map(int, (listener, first, second)))
+        if (
+            len(set(handles)) != 3
+            or min(handles) <= 0
+            or b.count(b"GLENDA:PROXY ") != 7
+            or [int(id) for id in re.findall(rb"PROXY tcp=(\d+) nodelay=1", b)] != ids
+        ):
+            raise ValueError("stream handles")
+        ordered(
+            b,
+            b"PROXY state=65",
+            offers[0],
+            b"WIRE message step=0",
+            b"HANDOFF B A-disconnected",
+            b"WIRE message step=1",
+            b"PROXY state=70 tcp=" + old[0],
+            b"KEEP B flushed",
+            offers[1],
+            b"WIRE message step=2",
+            b"KEEP HTTP graceful",
+            b"PROXY state=70 tcp=" + new[0],
+        )
+        if details is not None:
+            details["proxy"] = dict(handles=handles, peers=pairs)
+    elif b"GLENDA:PROXY " in b:
+        raise ValueError("unrecorded direct sockets")
     if "http_wire" in record:
         if not record.get("wait_owner"):
             raise ValueError("wrong HTTP binding")
@@ -486,6 +548,7 @@ def verify_serial(logs, record, *, details=None):
             blocked,
             record.get("wait_owner", False),
             "http_wire" in record,
+            record.get("direct_sockets", False),
         )
         if details is not None:
             details["nginx"] = http

@@ -1,0 +1,838 @@
+[
+  {
+    "arch": "x86_64",
+    "profile": 0,
+    "remote_tid": 7,
+    "inode": 12,
+    "tcp": [
+      1,
+      2
+    ],
+    "logs": [
+      "7a8d1f2b8c58adef644e48428b49cb8e167a74c1a4290d9edbc0fed922ef5dbe",
+      "f35f794b86c035d8e67f41cfdd452d83da7b70b24efed4671c6826f0253bf539",
+      "c028c154d4eb0262769f70b3d4f3fca61900beca9fa2b45017b165a03d9b5b7c"
+    ],
+    "replacement_sha256": "e959752d33b5dbb71b0a3191b9d6499568b72d41607352dd888a060a7dd5eab7",
+    "wait_owner": {
+      "operations": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "tid": [
+        3,
+        3,
+        3,
+        4
+      ],
+      "budget_ns": [
+        90000000000,
+        50000000,
+        120000000000,
+        20000000000
+      ],
+      "sealed_ns": [
+        114951215009,
+        15098709501
+      ],
+      "active_ns": [
+        114804516456,
+        14948262926
+      ],
+      "outcomes": [
+        0,
+        -110,
+        0,
+        -110
+      ],
+      "replays": 10
+    },
+    "replacement_inode": 14,
+    "post_stop_cow": {
+      "tid": 2,
+      "address": "0x3100000",
+      "parent": 17,
+      "child": 23
+    },
+    "proxy": {
+      "handles": [
+        12,
+        13,
+        16
+      ],
+      "peers": [
+        [
+          "10.65.0.254",
+          39564
+        ],
+        [
+          "10.65.0.254",
+          33974
+        ]
+      ]
+    },
+    "wire": {
+      "messages": [
+        {
+          "request": "224440073fbcd8a56b5316f65e21e9906fa7bb9a696934bf527555f3ec03eba4",
+          "response": "e4670d87f891385b08594d2cbfbf0da6882b631a5aaab76e4a14d1e488a30781",
+          "bytes": 354
+        },
+        {
+          "request": "3d8031323e20766df4a52d94af666469ac748d8e3bab3a0f362bc314f741fe66",
+          "response": "9d96252b96763b3c35e4a32412966b416a165a0133c2097efd22de64e987ee52",
+          "bytes": 355
+        },
+        {
+          "request": "47118d1337e4110fd74ca0550561db8394db45b2ddc6974fe75f6a2f40603d21",
+          "response": "830658fc9b8c20ecddea1505c933d1c696ac5b994f349b7600b857446da90bce",
+          "bytes": 348
+        }
+      ],
+      "connections": [
+        1,
+        1,
+        2
+      ],
+      "half_close": true,
+      "prefix_bytes": 85,
+      "epoch": 5,
+      "accept": 2305843009213693954,
+      "send": 2305843009213693957
+    },
+    "nginx": {
+      "master": 5,
+      "worker": 6,
+      "thread": 7,
+      "sockets": [
+        3,
+        3,
+        3
+      ],
+      "files": [
+        9,
+        9,
+        9
+      ],
+      "listener_fd": 4,
+      "restart_pc": "0x400698cc",
+      "private_futex": "0x807909d4",
+      "alias_fd": 6,
+      "cold_page": {
+        "inode": 13,
+        "fd": 5,
+        "offset": 16384,
+        "bytes": 4096,
+        "sha256": "b60e69fbf04aa6708bd61d650309244cde62c83875f4d480e406f42ef807b4a4"
+      },
+      "first_open_fd": 8,
+      "retained_fd": 4,
+      "local_while_pending": 9,
+      "remote_traps": 7,
+      "operation": "pread64",
+      "bytes": [
+        8,
+        8,
+        8
+      ],
+      "cohorts": [
+        {
+          "roots": 6,
+          "promoted": 999,
+          "imported": 3076
+        }
+      ],
+      "remote_syscalls": [
+        14,
+        14,
+        202,
+        202,
+        17,
+        1,
+        202
+      ]
+    },
+    "kernel_sha256": "920f002c23d3800cc7b980e71ff4c295d7f246801808b19c1aa6508d5b393c02",
+    "post_stop_wake": {
+      "shared": 1,
+      "shared_duplicates": 0,
+      "aio_private": 1
+    },
+    "epoch": {
+      "1": {
+        "boot": 7,
+        "leader": 3,
+        "term": 2,
+        "commit": 7,
+        "applied": 7,
+        "version": 7,
+        "profile": 0
+      },
+      "2": {
+        "boot": 5,
+        "leader": 3,
+        "term": 2,
+        "commit": 7,
+        "applied": 7,
+        "version": 7,
+        "profile": 0
+      },
+      "3": {
+        "boot": 6,
+        "leader": 3,
+        "term": 2,
+        "commit": 7,
+        "applied": 7,
+        "version": 7,
+        "profile": 0
+      }
+    },
+    "connections": {
+      "old": [
+        "10.65.0.254",
+        39564
+      ],
+      "new": [
+        "10.65.0.254",
+        33974
+      ]
+    },
+    "disconnected_send_recv": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "file_sha256": "22ff53eaf85fb77e6ba177398a7de1d0cf3400b9f5a6e0a6a0a9d18415dae600",
+    "membership_sha256": "236dcaeb66f69af85f7129177ca99ce881b390eed8e9de27b3525fd976678c4b"
+  },
+  {
+    "arch": "x86_64",
+    "profile": 0,
+    "remote_tid": 7,
+    "inode": 12,
+    "tcp": [
+      1,
+      2
+    ],
+    "logs": [
+      "7d8e43520da96c620e68843ff49c3bce4bb694a0bffe72af2a59d9d4f6f44c0f",
+      "8cb1631033b746e52d506312adb853b95bcf1da9f7916c94788feaac258a64f5",
+      "b03d4f78bd9a390af3693f55a36487526490fd92ca58e2430b107e23e944ee55"
+    ],
+    "replacement_sha256": "e959752d33b5dbb71b0a3191b9d6499568b72d41607352dd888a060a7dd5eab7",
+    "wait_owner": {
+      "operations": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "tid": [
+        3,
+        3,
+        3,
+        4
+      ],
+      "budget_ns": [
+        90000000000,
+        50000000,
+        120000000000,
+        20000000000
+      ],
+      "sealed_ns": [
+        115450454985,
+        15592692949
+      ],
+      "active_ns": [
+        115320747504,
+        15461413561
+      ],
+      "outcomes": [
+        0,
+        -110,
+        0,
+        -110
+      ],
+      "replays": 10
+    },
+    "replacement_inode": 14,
+    "post_stop_cow": {
+      "tid": 2,
+      "address": "0x3100000",
+      "parent": 17,
+      "child": 23
+    },
+    "proxy": {
+      "handles": [
+        12,
+        13,
+        16
+      ],
+      "peers": [
+        [
+          "10.65.0.254",
+          59188
+        ],
+        [
+          "10.65.0.254",
+          46866
+        ]
+      ]
+    },
+    "wire": {
+      "messages": [
+        {
+          "request": "9bf1f102c063cc02386a1e578d8890eeb1598607e742ba8029589117114cedfc",
+          "response": "8c04b24fb6453a31bdc6076c39cc13e317aa39a07e8d173f37b88ebb2fcefb6a",
+          "bytes": 354
+        },
+        {
+          "request": "2655af687a8be9c5411c71fd31f394b428324b01262be6354e13d35e45cfa742",
+          "response": "db079721c14543f8b460a0ab8608360bef249983b49a5ada25365cf9021faf72",
+          "bytes": 355
+        },
+        {
+          "request": "584578473e6f6c5003ac81b0d3a8d73cd8c8e697de3117237624c24f29c8833a",
+          "response": "0923559f790fb85ce9fcbe7d818075df172b73fe019070bf0324567533e6d44a",
+          "bytes": 348
+        }
+      ],
+      "connections": [
+        1,
+        1,
+        2
+      ],
+      "half_close": true,
+      "prefix_bytes": 85,
+      "epoch": 5,
+      "accept": 2305843009213693954,
+      "send": 2305843009213693957
+    },
+    "nginx": {
+      "master": 5,
+      "worker": 6,
+      "thread": 7,
+      "sockets": [
+        3,
+        3,
+        3
+      ],
+      "files": [
+        9,
+        9,
+        9
+      ],
+      "listener_fd": 4,
+      "restart_pc": "0x400698cc",
+      "private_futex": "0x807909d4",
+      "alias_fd": 6,
+      "cold_page": {
+        "inode": 13,
+        "fd": 5,
+        "offset": 16384,
+        "bytes": 4096,
+        "sha256": "b60e69fbf04aa6708bd61d650309244cde62c83875f4d480e406f42ef807b4a4"
+      },
+      "first_open_fd": 8,
+      "retained_fd": 4,
+      "local_while_pending": 8,
+      "remote_traps": 7,
+      "operation": "sendfile",
+      "bytes": [
+        8,
+        8,
+        8
+      ],
+      "cohorts": [
+        {
+          "roots": 6,
+          "promoted": 999,
+          "imported": 3076
+        }
+      ],
+      "remote_syscalls": [
+        14,
+        14,
+        202,
+        202,
+        40,
+        1,
+        202
+      ]
+    },
+    "kernel_sha256": "920f002c23d3800cc7b980e71ff4c295d7f246801808b19c1aa6508d5b393c02",
+    "post_stop_wake": {
+      "shared": 1,
+      "shared_duplicates": 0,
+      "aio_private": 1
+    },
+    "epoch": {
+      "1": {
+        "boot": 7,
+        "leader": 3,
+        "term": 2,
+        "commit": 7,
+        "applied": 7,
+        "version": 7,
+        "profile": 0
+      },
+      "2": {
+        "boot": 5,
+        "leader": 3,
+        "term": 2,
+        "commit": 7,
+        "applied": 7,
+        "version": 7,
+        "profile": 0
+      },
+      "3": {
+        "boot": 6,
+        "leader": 3,
+        "term": 2,
+        "commit": 7,
+        "applied": 7,
+        "version": 7,
+        "profile": 0
+      }
+    },
+    "connections": {
+      "old": [
+        "10.65.0.254",
+        59188
+      ],
+      "new": [
+        "10.65.0.254",
+        46866
+      ]
+    },
+    "disconnected_send_recv": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "file_sha256": "22ff53eaf85fb77e6ba177398a7de1d0cf3400b9f5a6e0a6a0a9d18415dae600",
+    "membership_sha256": "3857e1e9d40fba6dbd8c03b67aef8149a71b3fdd534df7034a4ac25439e59d54"
+  },
+  {
+    "arch": "x86_64",
+    "profile": 1,
+    "remote_tid": 7,
+    "inode": 12,
+    "tcp": [
+      1,
+      2
+    ],
+    "logs": [
+      "54d88407f83e6eff4f1fa43ecff94f691545d190806bef484478bfede704e5e9",
+      "4b59b8250a7769f2c5d0c9ee2218e2eaaea28bf8196c0fa6c00d17f18c790175",
+      "1c62e89db399c05d4b88a30fb7c33976df539fc5223a93ac79c06f8d757ba655"
+    ],
+    "replacement_sha256": "e959752d33b5dbb71b0a3191b9d6499568b72d41607352dd888a060a7dd5eab7",
+    "wait_owner": {
+      "operations": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "tid": [
+        3,
+        3,
+        3,
+        4
+      ],
+      "budget_ns": [
+        90000000000,
+        50000000,
+        120000000000,
+        20000000000
+      ],
+      "sealed_ns": [
+        111056411243,
+        11539265948
+      ],
+      "active_ns": [
+        110678259879,
+        11150535263
+      ],
+      "outcomes": [
+        0,
+        -110,
+        0,
+        -110
+      ],
+      "replays": 10
+    },
+    "replacement_inode": 14,
+    "post_stop_cow": {
+      "tid": 2,
+      "address": "0x3100000",
+      "parent": 17,
+      "child": 23
+    },
+    "proxy": {
+      "handles": [
+        12,
+        13,
+        16
+      ],
+      "peers": [
+        [
+          "10.65.0.254",
+          47424
+        ],
+        [
+          "10.65.0.254",
+          60320
+        ]
+      ]
+    },
+    "wire": {
+      "messages": [
+        {
+          "request": "3e76a0a9ee501316f272aea4b2e015cddab9c9cf920ce469abfd5ab58b2ba878",
+          "response": "b66e30b8a12c06f0bf6f7ca74eb7db2e598a97efc793a1a485e72182d24030f7",
+          "bytes": 354
+        },
+        {
+          "request": "dca7a5ed2475426744edefc691cdbfab2b4607faf8a6c10939f280b0c7469bc9",
+          "response": "5d90115ac78467bc99391e6561bcf72a1a0149037e4c8fc8d6a88854f7bbb824",
+          "bytes": 355
+        },
+        {
+          "request": "2d4d7a0df84402cc7790ddef65a2524e0720fb67e4de9cb6c9e1c273ae6c1214",
+          "response": "773f9678d78a1939c2baef493357a3341fe777735e016d14effa21b247e4efbe",
+          "bytes": 348
+        }
+      ],
+      "connections": [
+        1,
+        1,
+        2
+      ],
+      "half_close": true,
+      "prefix_bytes": 85,
+      "epoch": 5,
+      "accept": 2305843009213693954,
+      "send": 2305843009213693957
+    },
+    "nginx": {
+      "master": 5,
+      "worker": 6,
+      "thread": 7,
+      "sockets": [
+        3,
+        3,
+        3
+      ],
+      "files": [
+        9,
+        9,
+        9
+      ],
+      "listener_fd": 4,
+      "restart_pc": "0x400698cc",
+      "private_futex": "0x807909d4",
+      "alias_fd": 6,
+      "cold_page": {
+        "inode": 13,
+        "fd": 5,
+        "offset": 16384,
+        "bytes": 4096,
+        "sha256": "b60e69fbf04aa6708bd61d650309244cde62c83875f4d480e406f42ef807b4a4"
+      },
+      "first_open_fd": 8,
+      "retained_fd": 4,
+      "local_while_pending": 10,
+      "remote_traps": 7,
+      "operation": "pread64",
+      "bytes": [
+        8,
+        8,
+        8
+      ],
+      "cohorts": [
+        {
+          "roots": 6,
+          "promoted": 999,
+          "imported": 3076
+        }
+      ],
+      "remote_syscalls": [
+        14,
+        14,
+        202,
+        202,
+        17,
+        1,
+        202
+      ]
+    },
+    "kernel_sha256": "920f002c23d3800cc7b980e71ff4c295d7f246801808b19c1aa6508d5b393c02",
+    "post_stop_wake": {
+      "shared": 1,
+      "shared_duplicates": 0,
+      "aio_private": 1
+    },
+    "epoch": {
+      "1": {
+        "boot": 7,
+        "leader": 2,
+        "term": 2,
+        "commit": 7,
+        "applied": 7,
+        "version": 7,
+        "profile": 1
+      },
+      "2": {
+        "boot": 5,
+        "leader": 2,
+        "term": 2,
+        "commit": 7,
+        "applied": 7,
+        "version": 7,
+        "profile": 1
+      },
+      "3": {
+        "boot": 6,
+        "leader": 2,
+        "term": 2,
+        "commit": 7,
+        "applied": 7,
+        "version": 7,
+        "profile": 1
+      }
+    },
+    "connections": {
+      "old": [
+        "10.65.0.254",
+        47424
+      ],
+      "new": [
+        "10.65.0.254",
+        60320
+      ]
+    },
+    "disconnected_send_recv": [
+      391,
+      391,
+      391,
+      391
+    ],
+    "file_sha256": "22ff53eaf85fb77e6ba177398a7de1d0cf3400b9f5a6e0a6a0a9d18415dae600",
+    "membership_sha256": "f7536b8d4ca63a8ee703cd2784bad6cdc849bd2994d142f95cd25f6292f67e21"
+  },
+  {
+    "arch": "x86_64",
+    "profile": 1,
+    "remote_tid": 7,
+    "inode": 12,
+    "tcp": [
+      1,
+      2
+    ],
+    "logs": [
+      "a685dbf7ec7df5392f00f23559d8b7adfb47a13bb3df2c71875ecb5eac92024e",
+      "1a1b8936ec4dbae2dcfbb207a1c0787a88e572b73d6af54cf3dcdaff7fc01eed",
+      "f13c3f430022fb6845bf991e0a6353a1050f9967e492fe02604eb5239d718920"
+    ],
+    "replacement_sha256": "e959752d33b5dbb71b0a3191b9d6499568b72d41607352dd888a060a7dd5eab7",
+    "wait_owner": {
+      "operations": [
+        1,
+        3,
+        5,
+        7
+      ],
+      "tid": [
+        3,
+        3,
+        3,
+        4
+      ],
+      "budget_ns": [
+        90000000000,
+        50000000,
+        120000000000,
+        20000000000
+      ],
+      "sealed_ns": [
+        111723301650,
+        12222911967
+      ],
+      "active_ns": [
+        111305699332,
+        11804891950
+      ],
+      "outcomes": [
+        0,
+        -110,
+        0,
+        -110
+      ],
+      "replays": 10
+    },
+    "replacement_inode": 14,
+    "post_stop_cow": {
+      "tid": 2,
+      "address": "0x3100000",
+      "parent": 17,
+      "child": 23
+    },
+    "proxy": {
+      "handles": [
+        12,
+        13,
+        16
+      ],
+      "peers": [
+        [
+          "10.65.0.254",
+          49832
+        ],
+        [
+          "10.65.0.254",
+          46482
+        ]
+      ]
+    },
+    "wire": {
+      "messages": [
+        {
+          "request": "abb661e79f942eb7cd1e46906a7d852f2df0af1f5570e078d59e7324eb6cb9e7",
+          "response": "716346389a757968150413337e76e231029c5dedcab24ed1fa2ede1fac0ddafd",
+          "bytes": 354
+        },
+        {
+          "request": "6993577b26add0e3ef8a414c161d2d7857796c5d2ae86b46ccd0222d8952db6e",
+          "response": "e74d68c67806dfb4be9ea04b86525718ae5c6941b3230fbb91f0324bdc26a9a8",
+          "bytes": 355
+        },
+        {
+          "request": "cf79da79a92ac7c1962ba659db317797b7c6f871b4b22363b8425b406ec61157",
+          "response": "991bd0003865cb9576ac8ac2b9c7bb0af2870a7a5b35b8372e2f8270893f999d",
+          "bytes": 348
+        }
+      ],
+      "connections": [
+        1,
+        1,
+        2
+      ],
+      "half_close": true,
+      "prefix_bytes": 85,
+      "epoch": 6,
+      "accept": 2305843009213693954,
+      "send": 2305843009213693958
+    },
+    "nginx": {
+      "master": 5,
+      "worker": 6,
+      "thread": 7,
+      "sockets": [
+        3,
+        3,
+        3
+      ],
+      "files": [
+        9,
+        9,
+        9
+      ],
+      "listener_fd": 4,
+      "restart_pc": "0x400698cc",
+      "private_futex": "0x807909d4",
+      "alias_fd": 6,
+      "cold_page": {
+        "inode": 13,
+        "fd": 5,
+        "offset": 16384,
+        "bytes": 4096,
+        "sha256": "b60e69fbf04aa6708bd61d650309244cde62c83875f4d480e406f42ef807b4a4"
+      },
+      "first_open_fd": 8,
+      "retained_fd": 4,
+      "local_while_pending": 9,
+      "remote_traps": 7,
+      "operation": "sendfile",
+      "bytes": [
+        8,
+        8,
+        8
+      ],
+      "cohorts": [
+        {
+          "roots": 6,
+          "promoted": 999,
+          "imported": 3076
+        }
+      ],
+      "remote_syscalls": [
+        14,
+        14,
+        202,
+        202,
+        40,
+        1,
+        202
+      ]
+    },
+    "kernel_sha256": "920f002c23d3800cc7b980e71ff4c295d7f246801808b19c1aa6508d5b393c02",
+    "post_stop_wake": {
+      "shared": 1,
+      "shared_duplicates": 0,
+      "aio_private": 1
+    },
+    "epoch": {
+      "1": {
+        "boot": 7,
+        "leader": 3,
+        "term": 2,
+        "commit": 7,
+        "applied": 7,
+        "version": 7,
+        "profile": 1
+      },
+      "2": {
+        "boot": 6,
+        "leader": 3,
+        "term": 2,
+        "commit": 7,
+        "applied": 7,
+        "version": 7,
+        "profile": 1
+      },
+      "3": {
+        "boot": 5,
+        "leader": 3,
+        "term": 2,
+        "commit": 7,
+        "applied": 7,
+        "version": 7,
+        "profile": 1
+      }
+    },
+    "connections": {
+      "old": [
+        "10.65.0.254",
+        49832
+      ],
+      "new": [
+        "10.65.0.254",
+        46482
+      ]
+    },
+    "disconnected_send_recv": [
+      390,
+      390,
+      390,
+      390
+    ],
+    "file_sha256": "22ff53eaf85fb77e6ba177398a7de1d0cf3400b9f5a6e0a6a0a9d18415dae600",
+    "membership_sha256": "f52bc26231a40ad833ca4f4228ec63c9d4c8983c2bd84857bc2c1edd890c994a"
+  }
+]

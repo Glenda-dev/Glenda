@@ -139,6 +139,22 @@ def negative(folder):
             rejected.append("replayed client nonce")
         else:
             raise AssertionError("duplicate client nonce accepted")
+    if record.get("direct_sockets"):
+        check("PID1 loopback", 1, b + b"GLENDA:TRACE t=1 a=42 b=0x3 c=0x1 d=0x0\n")
+        check("wrong client peer", 1, b.replace(b"PROXY offer tcp=", b"PROXY offer missing=", 1))
+        check(
+            "wrong listener", 1, b.replace(f"TRACE t={info['master']} a=49 ".encode(), b"missing ")
+        )
+        post(
+            "old stream not closed",
+            f"TRACE t={worker} a=3 b={info['sockets'][0]:#x} c=0x0 d=0x0".encode(),
+        )
+        post("lost NODELAY", b"nodelay=1", b"nodelay=0")
+        post(
+            "recycled stream handle",
+            rb"(PROXY state=70 .*? handle=)\d+",
+            rb"\g<1>" + str(report["proxy"]["handles"][2]).encode(),
+        )
     return dict(profile=report["profile"], operation=info["operation"], rejected=rejected)
 
 

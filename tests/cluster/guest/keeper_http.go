@@ -18,6 +18,7 @@ import (
 )
 
 type wireHTTP struct {
+	direct           bool
 	step             int
 	id               uint64
 	accept, send     stream.Receipt
@@ -96,30 +97,48 @@ func (k *keeperProgram) exchangeHTTP(ctx context.Context, c *stream.Client, id u
 	if i == 1 {
 		cmd = append(cmd, k.replaced[:]...)
 	}
-	msg := binary.LittleEndian.AppendUint16(cmd, uint16(len(req)))
-	if err := k.moveHTTP(ctx, 5, append(msg, req...)); err != nil {
-		return nil, err
-	}
-	var size [2]byte
-	if err := k.moveHTTP(ctx, 6, size[:]); err != nil {
-		return nil, err
-	}
-	n := binary.LittleEndian.Uint16(size[:])
-	if n < 32 || n > 1024 {
-		return nil, control.ErrInvalid
-	}
-	raw := make([]byte, n)
-	if err := k.moveHTTP(ctx, 6, raw); err != nil {
-		return nil, err
-	}
+	var raw []byte
 	var data [8]byte
-	if err := k.moveHTTP(ctx, 6, data[:]); err != nil {
+	var err error
+	if w.direct {
+		raw, err = k.proxyRequest(ctx, c, id, i, cmd, req, &data)
+	} else {
+		raw, err = k.forwardRequest(ctx, cmd, req, &data)
+	}
+	if err != nil {
 		return nil, err
 	}
 	if !bytes.HasPrefix(raw, []byte("HTTP/1.1 206 ")) || !bytes.Contains(raw, []byte("\r\nX-Glenda: "+string(nonce)+"\r\n")) || !bytes.Equal(raw[len(raw)-8:], data[:]) || bytes.Index(raw, []byte("\r\n\r\n")) != len(raw)-12 {
 		return nil, control.ErrInvalid
 	}
-	logf("GLENDA:WIRE message step=%d tcp=%d request=%x response=%x bytes=%d", i, id, sha256.Sum256(req), sha256.Sum256(raw), n)
+	logf("GLENDA:WIRE message step=%d tcp=%d request=%x response=%x bytes=%d", i, id, sha256.Sum256(req), sha256.Sum256(raw), len(raw))
+	if w.direct {
+		// On sendfile the aio thread can finish the write before the
+		// worker has handled EOF. Keep PID 1 behind its barrier until
+		// the worker has retired this stream and its final options.
+		if i == 1 {
+			if err = k.awaitSocket(ctx, c, 70, id); err != nil {
+				return nil, err
+			}
+		}
+		if err = k.moveHTTP(ctx, 5, []byte("verified")); err != nil {
+			return nil, err
+		}
+		var verified [8]byte
+		if err = k.moveHTTP(ctx, 6, verified[:]); err != nil || verified != data {
+			return nil, fmt.Errorf("file confirmation: %v", err)
+		}
+		if i != 1 {
+			if err = proxyOption(ctx, c, id); err != nil {
+				return nil, err
+			}
+		}
+		if i == 2 {
+			if err = k.awaitSocket(ctx, c, 70, id); err != nil {
+				return nil, err
+			}
+		}
+	}
 	w.response = raw
 	w.step++
 	return data[:], nil
@@ -191,4 +210,27 @@ func (k *keeperProgram) checkHTTP(ctx context.Context) error {
 		logf("GLENDA:WIRE wait op=%d state=%d checks=2", r.Generation, state)
 	}
 	return nil
+}
+
+func (k *keeperProgram) forwardRequest(ctx context.Context, cmd, req []byte, data *[8]byte) ([]byte, error) {
+	msg := binary.LittleEndian.AppendUint16(cmd, uint16(len(req)))
+	if err := k.moveHTTP(ctx, 5, append(msg, req...)); err != nil {
+		return nil, err
+	}
+	var size [2]byte
+	if err := k.moveHTTP(ctx, 6, size[:]); err != nil {
+		return nil, err
+	}
+	n := binary.LittleEndian.Uint16(size[:])
+	if n < 32 || n > 1024 {
+		return nil, control.ErrInvalid
+	}
+	raw := make([]byte, n)
+	if err := k.moveHTTP(ctx, 6, raw); err != nil {
+		return nil, err
+	}
+	if err := k.moveHTTP(ctx, 6, data[:]); err != nil {
+		return nil, err
+	}
+	return raw, nil
 }
