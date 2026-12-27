@@ -42,6 +42,26 @@ python3 -B tests/native/suite.py "$work/br/output/glenda" --glenda "$glenda" --r
 python3 -B tests/native/report.py "$work/native" > "$work/single.json"
 ```
 
+### 新克隆复验 br7
+
+从 GitHub 独立克隆 `81d7aabb3316a2127f02ec6e530390cb29f6da86` 并核对工作树后，在新目录离线构建 Glenda CLI 和 Buildroot 自定义目标。四个目标使用相同的 musl、BusyBox、Nginx 源归档。编译期类型核对结果与[既有四片视图](./native-views.json)逐字节一致。该提交含 C8，尚不含下文单独测试的静态 musl 扩展。
+
+[共享根结果](./native-rootfs7.json)记录 7,087,260 字节的 `glenda.cpio`，SHA-256 为 `f6079341c78938d9da023c67984fb1497ecc3db64ab5626e771aac14c6494d5b`。[归档复核器](../../tests/native/rootfs.py)从最终 newc 数据重读 6 个 FatELF，逐一比较 24 个 ELF 切片的元数据、原字节和清单摘要，另核对 13 个单份共享文件及条目权限。仅在内存副本上改写路径、权限、切片数量、机器号、偏移、间隙、内容、共享配置和尾部，九份均被拒绝。各启动用例独立装配，不能用共享根摘要替代其 ESP 摘要。
+
+[39 组整机记录](./native-single7.json)全部使用同一内核 FatELF。首轮离线缓存缺少 EDK II 归档，read、start、dynamic、threads 在装配前中断。补入经固定摘要核验的 edk2-stable202611 归档并构建 GenFw 后，另 35 组完成，上述四组从同一 SDK 重跑通过。合并复核含 31 组功能与拒绝用例、8 组测量，每组覆盖四架构。保留原日志和错误记录，复核时把重试目录放在最后。
+
+- [12 组拒绝](./native-denials7.json)逐日志比对每个 ISA 的启动、退出、请求数和预期错误。时钟域不兼容时用户程序未执行。worker 初始化错误还须依次看到 fork、指定错误、worker 被回收以及 master 报告不可重生，且没有 master 退出。
+- [HTTP 和生命周期](./native-http7.json)复核 sendfile 关闭和开启时的两个响应体摘要、范围、404、同连接文件版本及后续新连接。对照原始 B2 日志确认两条独立线程的 I/O、eventfd 和 epoll。另在两次独立冷启动中检查日志重开、worker 强制退出、替代 worker 的范围响应及 QUIT 或 TERM 后回收。此处不将单机替代 worker 计为迁移成功。
+
+```sh
+python3 -B tests/native/rootfs.py "$work/br7/output"
+python3 -B tests/native/report.py "$work/suite7" "$work/suite7-retry"
+python3 -B tests/native/report.py --denials "$work/suite7"
+python3 -B tests/native/report.py --http "$work/suite7"
+```
+
+### 先前单机试次
+
 `br6` 的共享原生系统根共 7070604 字节，SHA256 为 `84cb2bdae22db125e3ef1244ec5678a56404da786c9b21d7efea9dd0f193899e`。清单检查通过后，四片加载器中的一般 Invoke 和 0407 停点均与编译所得两段汇编逐字节相符。旧清单只期待一次陷入，因此该轮首次打包后的检查失败。现有检查仍拒绝任何未识别的陷入。注意验收的单项镜像会调整 argv、权限和入口程序，其单项摘要另存。
 
 本轮 `suite6` 与 `final6` 组合的 31 个单机用例均在四片复验通过，其中 12 个是拒绝用例。首轮启动参数检查将以双横线开头的版本特性解释成了命令选项，修复为 `--expect=值` 后用同一内核重跑了 nginx-V、web、send。调试日志中，HTTP 检查等待所有已入队编号各自出现一次回调，并要求数字后出现完整分隔符。`br6` 常规构建没有上游调试任务号，该检查只在带调试日志的试次触发。

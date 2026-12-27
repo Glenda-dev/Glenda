@@ -1,0 +1,547 @@
+{
+  "cases": {
+    "life": {
+      "boots": {
+        "aarch64-quit.log": {
+          "range_sha256": "ea8f8f2aef823a624a048eac76e215941e2bcd174c8864c6d5b49a89bf03c204",
+          "replacement": 6,
+          "signal": 3,
+          "wait": 9
+        },
+        "aarch64-term.log": {
+          "range_sha256": "ea8f8f2aef823a624a048eac76e215941e2bcd174c8864c6d5b49a89bf03c204",
+          "replacement": 6,
+          "signal": 15,
+          "wait": 9
+        },
+        "loongarch64-quit.log": {
+          "range_sha256": "ea8f8f2aef823a624a048eac76e215941e2bcd174c8864c6d5b49a89bf03c204",
+          "replacement": 6,
+          "signal": 3,
+          "wait": 9
+        },
+        "loongarch64-term.log": {
+          "range_sha256": "ea8f8f2aef823a624a048eac76e215941e2bcd174c8864c6d5b49a89bf03c204",
+          "replacement": 6,
+          "signal": 15,
+          "wait": 9
+        },
+        "riscv64-quit.log": {
+          "range_sha256": "ea8f8f2aef823a624a048eac76e215941e2bcd174c8864c6d5b49a89bf03c204",
+          "replacement": 6,
+          "signal": 3,
+          "wait": 9
+        },
+        "riscv64-term.log": {
+          "range_sha256": "ea8f8f2aef823a624a048eac76e215941e2bcd174c8864c6d5b49a89bf03c204",
+          "replacement": 6,
+          "signal": 15,
+          "wait": 9
+        },
+        "x86_64-quit.log": {
+          "range_sha256": "ea8f8f2aef823a624a048eac76e215941e2bcd174c8864c6d5b49a89bf03c204",
+          "replacement": 6,
+          "signal": 3,
+          "wait": 9
+        },
+        "x86_64-term.log": {
+          "range_sha256": "ea8f8f2aef823a624a048eac76e215941e2bcd174c8864c6d5b49a89bf03c204",
+          "replacement": 6,
+          "signal": 15,
+          "wait": 9
+        }
+      },
+      "esp": "641583b1a455a9bf8f6372d5a895becddc86bc8a8ce51a078c28cf0aa7b4a650",
+      "logs": {
+        "aarch64-quit.log": "9fe7695bb239332f0b6f77c300ae029c4e9042bb8b7494bb2e8da6c1a6286dc3",
+        "aarch64-term.log": "cea006212d427a1f43279411ab12cc3533b3a0a4cc84483ee1194ef17578aa4d",
+        "loongarch64-quit.log": "d56cc7dd2e1068762ed49a812c20240380605d5b8a737115ccb354de2a2c17a8",
+        "loongarch64-term.log": "b34782f6c8749684f885aad5b2d18e0e9e5962790ef581a1b3809465ece39aab",
+        "riscv64-quit.log": "ef5b4c81ee13117c65e2e0ddf229a2eb42155b0ff7b5ddbc165deec44616d913",
+        "riscv64-term.log": "5e7439213ab1c94b5d79f6af551c2aefbd0cfe37160260976a3c1b1d0ea298e8",
+        "x86_64-quit.log": "c42c15772df047f21ca9d5dbdadbd80af9da4882c3ed6d8709184d5f0215af3e",
+        "x86_64-term.log": "7d272cbbec31727bbc0b1c7657bf5c13273a0c1b4d5ead27eacb2ec0fe812ee6"
+      },
+      "report": "bee209e9dbab5c37ba4a0e77f5d7abdf005f0f1aead6db393ede0d95d4a6a9f8"
+    },
+    "send": {
+      "boots": {
+        "aarch64-http.log": {
+          "blocks": "7c3802d20e6c52781d832c75edba896a2f3744eeb52bcdd543743c106fc132ac",
+          "keepalive": [
+            200,
+            200,
+            206,
+            404,
+            200,
+            200,
+            206
+          ],
+          "missing_sha256": "b1e6a9c8f79ca2c2a47171fe23028698ab509046070dfc1e9eccf25a7d8ca741",
+          "range_sha256": "4245e7d289ba20dbefcd72d21a978518940eb87b2f1f28bc96bf17bd21682739",
+          "trace": {
+            "epoll": 6,
+            "eventfd": 7,
+            "tasks": [
+              {
+                "bytes": 199,
+                "epoll": 575,
+                "fd": 8,
+                "io": 570,
+                "method": "sendfile",
+                "notified": 572,
+                "socket": 3,
+                "thread": 3,
+                "writev": 588
+              },
+              {
+                "bytes": 199,
+                "epoll": 598,
+                "fd": 8,
+                "io": 593,
+                "method": "sendfile",
+                "notified": 595,
+                "socket": 3,
+                "thread": 4,
+                "writev": 609
+              },
+              {
+                "bytes": 74,
+                "epoll": 617,
+                "fd": 8,
+                "io": 612,
+                "method": "sendfile",
+                "notified": 614,
+                "socket": 3,
+                "thread": 3,
+                "writev": 628
+              }
+            ],
+            "worker": 2
+          }
+        },
+        "loongarch64-http.log": {
+          "blocks": "7c3802d20e6c52781d832c75edba896a2f3744eeb52bcdd543743c106fc132ac",
+          "keepalive": [
+            200,
+            200,
+            206,
+            404,
+            200,
+            200,
+            206
+          ],
+          "missing_sha256": "b1e6a9c8f79ca2c2a47171fe23028698ab509046070dfc1e9eccf25a7d8ca741",
+          "range_sha256": "4245e7d289ba20dbefcd72d21a978518940eb87b2f1f28bc96bf17bd21682739",
+          "trace": {
+            "epoll": 6,
+            "eventfd": 7,
+            "tasks": [
+              {
+                "bytes": 199,
+                "epoll": 572,
+                "fd": 8,
+                "io": 567,
+                "method": "sendfile",
+                "notified": 569,
+                "socket": 3,
+                "thread": 3,
+                "writev": 583
+              },
+              {
+                "bytes": 199,
+                "epoll": 591,
+                "fd": 8,
+                "io": 586,
+                "method": "sendfile",
+                "notified": 588,
+                "socket": 3,
+                "thread": 4,
+                "writev": 600
+              },
+              {
+                "bytes": 74,
+                "epoll": 608,
+                "fd": 8,
+                "io": 603,
+                "method": "sendfile",
+                "notified": 605,
+                "socket": 3,
+                "thread": 3,
+                "writev": 617
+              }
+            ],
+            "worker": 2
+          }
+        },
+        "riscv64-http.log": {
+          "blocks": "7c3802d20e6c52781d832c75edba896a2f3744eeb52bcdd543743c106fc132ac",
+          "keepalive": [
+            200,
+            200,
+            206,
+            404,
+            200,
+            200,
+            206
+          ],
+          "missing_sha256": "b1e6a9c8f79ca2c2a47171fe23028698ab509046070dfc1e9eccf25a7d8ca741",
+          "range_sha256": "4245e7d289ba20dbefcd72d21a978518940eb87b2f1f28bc96bf17bd21682739",
+          "trace": {
+            "epoll": 6,
+            "eventfd": 7,
+            "tasks": [
+              {
+                "bytes": 199,
+                "epoll": 572,
+                "fd": 8,
+                "io": 567,
+                "method": "sendfile",
+                "notified": 569,
+                "socket": 3,
+                "thread": 3,
+                "writev": 585
+              },
+              {
+                "bytes": 199,
+                "epoll": 593,
+                "fd": 8,
+                "io": 588,
+                "method": "sendfile",
+                "notified": 590,
+                "socket": 3,
+                "thread": 4,
+                "writev": 604
+              },
+              {
+                "bytes": 74,
+                "epoll": 612,
+                "fd": 8,
+                "io": 607,
+                "method": "sendfile",
+                "notified": 609,
+                "socket": 3,
+                "thread": 3,
+                "writev": 623
+              }
+            ],
+            "worker": 2
+          }
+        },
+        "x86_64-http.log": {
+          "blocks": "7c3802d20e6c52781d832c75edba896a2f3744eeb52bcdd543743c106fc132ac",
+          "keepalive": [
+            200,
+            200,
+            206,
+            404,
+            200,
+            200,
+            206
+          ],
+          "missing_sha256": "b1e6a9c8f79ca2c2a47171fe23028698ab509046070dfc1e9eccf25a7d8ca741",
+          "range_sha256": "4245e7d289ba20dbefcd72d21a978518940eb87b2f1f28bc96bf17bd21682739",
+          "trace": {
+            "epoll": 6,
+            "eventfd": 7,
+            "tasks": [
+              {
+                "bytes": 199,
+                "epoll": 571,
+                "fd": 8,
+                "io": 567,
+                "method": "sendfile",
+                "notified": 570,
+                "socket": 3,
+                "thread": 3,
+                "writev": 585
+              },
+              {
+                "bytes": 199,
+                "epoll": 593,
+                "fd": 8,
+                "io": 588,
+                "method": "sendfile",
+                "notified": 590,
+                "socket": 3,
+                "thread": 4,
+                "writev": 604
+              },
+              {
+                "bytes": 74,
+                "epoll": 612,
+                "fd": 8,
+                "io": 607,
+                "method": "sendfile",
+                "notified": 609,
+                "socket": 3,
+                "thread": 3,
+                "writev": 623
+              }
+            ],
+            "worker": 2
+          }
+        }
+      },
+      "esp": "ba5c51decf18522def3101bb8d7285d923808aa85cfe0f5e27c42c69dd5acf6c",
+      "logs": {
+        "aarch64-http.log": "2446c560aa873cbea099bc15c2f99a1bb6a954a8b9ab8ef2fc3de12106982cf0",
+        "loongarch64-http.log": "12c2bdd55c0f1264d6ce04ba6fbd909f3eece2d6617703abbf250e5888b2a80a",
+        "riscv64-http.log": "63bbc81c48721288abb975acca3f5a55e8e7f6017a310d71828fec942a521f86",
+        "x86_64-http.log": "c6135ada7e61098762743a312c54812a24c9253a5bb799a25b485e7db3b4b14c"
+      },
+      "report": "9c032a1940c5d38218c7e8143edcad25ea0df671a3c64ae89d81a1bc90097603"
+    },
+    "web": {
+      "boots": {
+        "aarch64-http.log": {
+          "blocks": "7c3802d20e6c52781d832c75edba896a2f3744eeb52bcdd543743c106fc132ac",
+          "keepalive": [
+            200,
+            200,
+            206,
+            404,
+            200,
+            200,
+            206
+          ],
+          "missing_sha256": "b1e6a9c8f79ca2c2a47171fe23028698ab509046070dfc1e9eccf25a7d8ca741",
+          "range_sha256": "4245e7d289ba20dbefcd72d21a978518940eb87b2f1f28bc96bf17bd21682739",
+          "trace": {
+            "epoll": 6,
+            "eventfd": 7,
+            "tasks": [
+              {
+                "bytes": 199,
+                "epoll": "resumed",
+                "fd": 8,
+                "io": 567,
+                "method": "pread",
+                "notified": 568,
+                "socket": 3,
+                "thread": 3,
+                "writev": 572
+              },
+              {
+                "bytes": 199,
+                "epoll": "resumed",
+                "fd": 8,
+                "io": 588,
+                "method": "pread",
+                "notified": 589,
+                "socket": 3,
+                "thread": 4,
+                "writev": 593
+              },
+              {
+                "bytes": 74,
+                "epoll": "resumed",
+                "fd": 8,
+                "io": 607,
+                "method": "pread",
+                "notified": 608,
+                "socket": 3,
+                "thread": 3,
+                "writev": 612
+              }
+            ],
+            "worker": 2
+          }
+        },
+        "loongarch64-http.log": {
+          "blocks": "7c3802d20e6c52781d832c75edba896a2f3744eeb52bcdd543743c106fc132ac",
+          "keepalive": [
+            200,
+            200,
+            206,
+            404,
+            200,
+            200,
+            206
+          ],
+          "missing_sha256": "b1e6a9c8f79ca2c2a47171fe23028698ab509046070dfc1e9eccf25a7d8ca741",
+          "range_sha256": "4245e7d289ba20dbefcd72d21a978518940eb87b2f1f28bc96bf17bd21682739",
+          "trace": {
+            "epoll": 6,
+            "eventfd": 7,
+            "tasks": [
+              {
+                "bytes": 199,
+                "epoll": "resumed",
+                "fd": 8,
+                "io": 564,
+                "method": "pread",
+                "notified": 565,
+                "socket": 3,
+                "thread": 3,
+                "writev": 569
+              },
+              {
+                "bytes": 199,
+                "epoll": "resumed",
+                "fd": 8,
+                "io": 583,
+                "method": "pread",
+                "notified": 584,
+                "socket": 3,
+                "thread": 4,
+                "writev": 588
+              },
+              {
+                "bytes": 74,
+                "epoll": "resumed",
+                "fd": 8,
+                "io": 600,
+                "method": "pread",
+                "notified": 601,
+                "socket": 3,
+                "thread": 3,
+                "writev": 605
+              },
+              {
+                "bytes": 199,
+                "epoll": "resumed",
+                "fd": 8,
+                "io": 626,
+                "method": "pread",
+                "notified": 627,
+                "socket": 3,
+                "thread": 4,
+                "writev": 631
+              }
+            ],
+            "worker": 2
+          }
+        },
+        "riscv64-http.log": {
+          "blocks": "7c3802d20e6c52781d832c75edba896a2f3744eeb52bcdd543743c106fc132ac",
+          "keepalive": [
+            200,
+            200,
+            206,
+            404,
+            200,
+            200,
+            206
+          ],
+          "missing_sha256": "b1e6a9c8f79ca2c2a47171fe23028698ab509046070dfc1e9eccf25a7d8ca741",
+          "range_sha256": "4245e7d289ba20dbefcd72d21a978518940eb87b2f1f28bc96bf17bd21682739",
+          "trace": {
+            "epoll": 6,
+            "eventfd": 7,
+            "tasks": [
+              {
+                "bytes": 199,
+                "epoll": "resumed",
+                "fd": 8,
+                "io": 566,
+                "method": "pread",
+                "notified": 567,
+                "socket": 3,
+                "thread": 3,
+                "writev": 571
+              },
+              {
+                "bytes": 199,
+                "epoll": "resumed",
+                "fd": 8,
+                "io": 587,
+                "method": "pread",
+                "notified": 588,
+                "socket": 3,
+                "thread": 4,
+                "writev": 592
+              },
+              {
+                "bytes": 74,
+                "epoll": "resumed",
+                "fd": 8,
+                "io": 606,
+                "method": "pread",
+                "notified": 607,
+                "socket": 3,
+                "thread": 3,
+                "writev": 611
+              }
+            ],
+            "worker": 2
+          }
+        },
+        "x86_64-http.log": {
+          "blocks": "7c3802d20e6c52781d832c75edba896a2f3744eeb52bcdd543743c106fc132ac",
+          "keepalive": [
+            200,
+            200,
+            206,
+            404,
+            200,
+            200,
+            206
+          ],
+          "missing_sha256": "b1e6a9c8f79ca2c2a47171fe23028698ab509046070dfc1e9eccf25a7d8ca741",
+          "range_sha256": "4245e7d289ba20dbefcd72d21a978518940eb87b2f1f28bc96bf17bd21682739",
+          "trace": {
+            "epoll": 6,
+            "eventfd": 7,
+            "tasks": [
+              {
+                "bytes": 199,
+                "epoll": "resumed",
+                "fd": 8,
+                "io": 566,
+                "method": "pread",
+                "notified": 567,
+                "socket": 3,
+                "thread": 3,
+                "writev": 571
+              },
+              {
+                "bytes": 199,
+                "epoll": "resumed",
+                "fd": 8,
+                "io": 587,
+                "method": "pread",
+                "notified": 588,
+                "socket": 3,
+                "thread": 4,
+                "writev": 592
+              },
+              {
+                "bytes": 74,
+                "epoll": "resumed",
+                "fd": 8,
+                "io": 606,
+                "method": "pread",
+                "notified": 607,
+                "socket": 3,
+                "thread": 3,
+                "writev": 611
+              },
+              {
+                "bytes": 199,
+                "epoll": "resumed",
+                "fd": 8,
+                "io": 636,
+                "method": "pread",
+                "notified": 637,
+                "socket": 3,
+                "thread": 4,
+                "writev": 641
+              }
+            ],
+            "worker": 2
+          }
+        }
+      },
+      "esp": "2a713d3b735b47b4f1ba0757ac71d400ef7c6f80a327724a3cd9be9ac80ee8d2",
+      "logs": {
+        "aarch64-http.log": "a4d84fdb740fb8e482567f48097002fe3903a1ad7cc86532b399f204c7ff03db",
+        "loongarch64-http.log": "b84ebb849e04f96b2f0aa9df3139ba4cfa0aeb553b84e4ecd27fb1d9c46b5706",
+        "riscv64-http.log": "eb266f05589f6d684fe171ec1806cdf994274844ab75db69ead7f2bca7e47da6",
+        "x86_64-http.log": "368341fc037c539f6f6e67034a70a082029c7d8a1f754a42f437f8649a4e148d"
+      },
+      "report": "54fe7ab0a619bb706744b4d7c68b3da29c39101becad58a5f8d1842393c44b4c"
+    }
+  },
+  "kernel": "4db1f7f24ac567679fd19192f20764d5d796c52ce655f42f566a4d0d885bf246"
+}

@@ -1,0 +1,469 @@
+{
+  "cases": {
+    "no-clock": {
+      "boots": {
+        "aarch64": {
+          "log_sha256": "f77658a9bc52dbcc306a02c92c0433ff17078d15c87c791ab6d57e78eada5bf2",
+          "machine": 183,
+          "refused": "incompatible native clock domain"
+        },
+        "loongarch64": {
+          "log_sha256": "649ca9b6d1ba3294547bd0e8db7fec958137b1054be64fc10663556434a3662e",
+          "machine": 258,
+          "refused": "incompatible native clock domain"
+        },
+        "riscv64": {
+          "log_sha256": "78024bb08ace1033cf50c691e1ad1c6edeae983fbd1d0dbff6485ff53f8f4860",
+          "machine": 243,
+          "refused": "incompatible native clock domain"
+        },
+        "x86_64": {
+          "log_sha256": "c7b634eb59225b010f3737bf6d1673b7e1a22a5f0638bae56c6407065c2d65d1",
+          "machine": 62,
+          "refused": "incompatible native clock domain"
+        }
+      },
+      "esp": "b22b656c035e8b48cae8122ce74f89c319bbae4f1ad408b0ffbb55b4988cc5f3",
+      "logs": {
+        "aarch64.log": "f77658a9bc52dbcc306a02c92c0433ff17078d15c87c791ab6d57e78eada5bf2",
+        "loongarch64.log": "649ca9b6d1ba3294547bd0e8db7fec958137b1054be64fc10663556434a3662e",
+        "riscv64.log": "78024bb08ace1033cf50c691e1ad1c6edeae983fbd1d0dbff6485ff53f8f4860",
+        "x86_64.log": "c7b634eb59225b010f3737bf6d1673b7e1a22a5f0638bae56c6407065c2d65d1"
+      },
+      "report": "0389f13636305c4c57478aa49cc7704b9b818744c90c20e1946ccae15784a9d6"
+    },
+    "no-eventfd": {
+      "boots": {
+        "aarch64": {
+          "interpreter": true,
+          "log_sha256": "b41c85adcae1d0cce8b7eda37daf9f6ec442953814af6fb73b3122b71cda69e0",
+          "machine": 183,
+          "requests": 13,
+          "status": 31
+        },
+        "loongarch64": {
+          "interpreter": true,
+          "log_sha256": "068e63dcc7396d115f16cc1d7e6de3f0665c62e2fc6a65d1d0ec6061be527dde",
+          "machine": 258,
+          "requests": 13,
+          "status": 31
+        },
+        "riscv64": {
+          "interpreter": true,
+          "log_sha256": "438eb62c64abfffb0dae6f0e88f87c75504b007348685a9f940a26e3d34a8609",
+          "machine": 243,
+          "requests": 13,
+          "status": 31
+        },
+        "x86_64": {
+          "interpreter": true,
+          "log_sha256": "6b5dd505cc09dbcd03862d857055b9fafa6201e040beab4d7365615a8addd6b2",
+          "machine": 62,
+          "requests": 13,
+          "status": 31
+        }
+      },
+      "esp": "c29d508bb5624bcf3faf3d30804cc626a67e3296d5b129d726afc51cc4c14efb",
+      "logs": {
+        "aarch64.log": "b41c85adcae1d0cce8b7eda37daf9f6ec442953814af6fb73b3122b71cda69e0",
+        "loongarch64.log": "068e63dcc7396d115f16cc1d7e6de3f0665c62e2fc6a65d1d0ec6061be527dde",
+        "riscv64.log": "438eb62c64abfffb0dae6f0e88f87c75504b007348685a9f940a26e3d34a8609",
+        "x86_64.log": "6b5dd505cc09dbcd03862d857055b9fafa6201e040beab4d7365615a8addd6b2"
+      },
+      "report": "ddfb71b0f47c9786905dfa484cccdbdde453ebec78be17104f34493706dec724"
+    },
+    "no-files": {
+      "boots": {
+        "aarch64": {
+          "interpreter": true,
+          "log_sha256": "99b3a76961880e3b65d414a9580fefea0cc14841cbf88ce6cd2d44fadbb488da",
+          "machine": 183,
+          "requests": 34,
+          "status": 1
+        },
+        "loongarch64": {
+          "interpreter": true,
+          "log_sha256": "2c92e62424ac6c91ccf581486f0357cc6443544528773c1e693112172b7b00f3",
+          "machine": 258,
+          "requests": 32,
+          "status": 1
+        },
+        "riscv64": {
+          "interpreter": true,
+          "log_sha256": "cbc1f072d2dc611eb578d94f08640f2fc93892563c4121bb241c1068a706cc24",
+          "machine": 243,
+          "requests": 34,
+          "status": 1
+        },
+        "x86_64": {
+          "interpreter": true,
+          "log_sha256": "3bb1933a3b486a069fbb59c11515f37d10e1e130cb92437724734ad894eb389e",
+          "machine": 62,
+          "requests": 33,
+          "status": 1
+        }
+      },
+      "esp": "55e35e768200e11d97a3f91d61345b5ac6257f126c415325405007fe66ebbcf6",
+      "logs": {
+        "aarch64.log": "99b3a76961880e3b65d414a9580fefea0cc14841cbf88ce6cd2d44fadbb488da",
+        "loongarch64.log": "2c92e62424ac6c91ccf581486f0357cc6443544528773c1e693112172b7b00f3",
+        "riscv64.log": "cbc1f072d2dc611eb578d94f08640f2fc93892563c4121bb241c1068a706cc24",
+        "x86_64.log": "3bb1933a3b486a069fbb59c11515f37d10e1e130cb92437724734ad894eb389e"
+      },
+      "report": "25e27a773c0262f0d0f5858ecec961fefc32a63e4f885dbcb4d008ec6a4819a9"
+    },
+    "no-listen": {
+      "boots": {
+        "aarch64": {
+          "interpreter": true,
+          "log_sha256": "c081fe83a247b0a10eea0a1a856e611571cf47876c242ade9365d0db18ab3aa0",
+          "machine": 183,
+          "requests": 76,
+          "status": 1
+        },
+        "loongarch64": {
+          "interpreter": true,
+          "log_sha256": "bcda10a5b8974523eaa48bd213bc7441a77efeccc191d7cd75ca008d78bb9215",
+          "machine": 258,
+          "requests": 74,
+          "status": 1
+        },
+        "riscv64": {
+          "interpreter": true,
+          "log_sha256": "66bff6a22984e031846f35c250755f72afbda6c97a102fb04da67f4589047188",
+          "machine": 243,
+          "requests": 76,
+          "status": 1
+        },
+        "x86_64": {
+          "interpreter": true,
+          "log_sha256": "13ac51d187bfaca55e8e6579fba0a512743a5b6e868c94bc5120a9f43e0c2c14",
+          "machine": 62,
+          "requests": 75,
+          "status": 1
+        }
+      },
+      "esp": "21c3ae2d284fc12b94e3d89504de232efe5b4711ee2c665dee04d052578061f6",
+      "logs": {
+        "aarch64.log": "c081fe83a247b0a10eea0a1a856e611571cf47876c242ade9365d0db18ab3aa0",
+        "loongarch64.log": "bcda10a5b8974523eaa48bd213bc7441a77efeccc191d7cd75ca008d78bb9215",
+        "riscv64.log": "66bff6a22984e031846f35c250755f72afbda6c97a102fb04da67f4589047188",
+        "x86_64.log": "13ac51d187bfaca55e8e6579fba0a512743a5b6e868c94bc5120a9f43e0c2c14"
+      },
+      "report": "b034e6a826065f292fc5f1e50a36bd3825c7bb2539eac7c695b5747c8c069cfc"
+    },
+    "no-nginx-clock": {
+      "boots": {
+        "aarch64": {
+          "log_sha256": "e4e321c94e988d4f7664b29ba326572561d64cfe78ff7472bfb673c423603425",
+          "machine": 183,
+          "refused": "incompatible native clock domain"
+        },
+        "loongarch64": {
+          "log_sha256": "c8f57bcc0d539f93ed0ca2151c382b87a38d8ea5f9e8ca009e73dbbb4f8a9336",
+          "machine": 258,
+          "refused": "incompatible native clock domain"
+        },
+        "riscv64": {
+          "log_sha256": "29707074641502619d1c69bf77899ff63e9fa756c591a21e08592a3732b1196e",
+          "machine": 243,
+          "refused": "incompatible native clock domain"
+        },
+        "x86_64": {
+          "log_sha256": "3f0034a66c0ef5c6365bf80e17344622896db5ff5e17c61b05ec93c0c455e12d",
+          "machine": 62,
+          "refused": "incompatible native clock domain"
+        }
+      },
+      "esp": "437608dabac36f2b6465db235024ef453981d72c638009b5c3a718feecd56aca",
+      "logs": {
+        "aarch64.log": "e4e321c94e988d4f7664b29ba326572561d64cfe78ff7472bfb673c423603425",
+        "loongarch64.log": "c8f57bcc0d539f93ed0ca2151c382b87a38d8ea5f9e8ca009e73dbbb4f8a9336",
+        "riscv64.log": "29707074641502619d1c69bf77899ff63e9fa756c591a21e08592a3732b1196e",
+        "x86_64.log": "3f0034a66c0ef5c6365bf80e17344622896db5ff5e17c61b05ec93c0c455e12d"
+      },
+      "report": "d6c91f4d614a02e6024321a60008f8dc45cddb3c9a312b9240b35446edb58afa"
+    },
+    "no-nginx-eventfd": {
+      "boots": {
+        "aarch64": {
+          "log_sha256": "fcb88126ca628990768815642636c358c68246b0da32735d234c7109b525818e",
+          "machine": 183,
+          "master_survived": true,
+          "status": 2,
+          "worker_fatal": "eventfd() failed (13: Permission denied)"
+        },
+        "loongarch64": {
+          "log_sha256": "680057fc6faf463b4786547067a6446e674fb615028f7951ab005eafbb5017a5",
+          "machine": 258,
+          "master_survived": true,
+          "status": 2,
+          "worker_fatal": "eventfd() failed (13: Permission denied)"
+        },
+        "riscv64": {
+          "log_sha256": "8d3762c448110d3771f9680b3bfa3a73711d9f9f96b0294c8080baa86342469a",
+          "machine": 243,
+          "master_survived": true,
+          "status": 2,
+          "worker_fatal": "eventfd() failed (13: Permission denied)"
+        },
+        "x86_64": {
+          "log_sha256": "7ab309463df800da2f52cc31e80e8c9c9aafb2b801fe8a079b2211315cf4b2f6",
+          "machine": 62,
+          "master_survived": true,
+          "status": 2,
+          "worker_fatal": "eventfd() failed (13: Permission denied)"
+        }
+      },
+      "esp": "ea2551d61dbd925c7c9e1ea5aea1328243a276b062ce714ace70d0c14e03b621",
+      "logs": {
+        "aarch64.log": "fcb88126ca628990768815642636c358c68246b0da32735d234c7109b525818e",
+        "loongarch64.log": "680057fc6faf463b4786547067a6446e674fb615028f7951ab005eafbb5017a5",
+        "riscv64.log": "8d3762c448110d3771f9680b3bfa3a73711d9f9f96b0294c8080baa86342469a",
+        "x86_64.log": "7ab309463df800da2f52cc31e80e8c9c9aafb2b801fe8a079b2211315cf4b2f6"
+      },
+      "report": "05388248b808d627115374e27ab28a7971105fde1496ef82a30ad769f6e8f29d"
+    },
+    "no-nginx-library": {
+      "boots": {
+        "aarch64": {
+          "interpreter": true,
+          "log_sha256": "33ab3c130988f446b6d99761a57d38db4714bafd21db155b21e3e9702ba09065",
+          "machine": 183,
+          "requests": 48,
+          "status": 1
+        },
+        "loongarch64": {
+          "interpreter": true,
+          "log_sha256": "57ceff0b9d986a7eebc47dfd3d18defe29fe402fd160ef5e74bcba01889e20c7",
+          "machine": 258,
+          "requests": 46,
+          "status": 1
+        },
+        "riscv64": {
+          "interpreter": true,
+          "log_sha256": "0099fcdb835b97f4a52ed8712bfdfef8bbad776202cd0ba838dcaffcf78e3d00",
+          "machine": 243,
+          "requests": 49,
+          "status": 1
+        },
+        "x86_64": {
+          "interpreter": true,
+          "log_sha256": "02df4e35df21870d5d95d1ec3a75cd1d25c393aeb7f086dfdd5842d3c35b907e",
+          "machine": 62,
+          "requests": 47,
+          "status": 1
+        }
+      },
+      "esp": "291d65a038fc38044d47fe05e792b20f9ace36205a7844642230f71c30c02ac2",
+      "logs": {
+        "aarch64.log": "33ab3c130988f446b6d99761a57d38db4714bafd21db155b21e3e9702ba09065",
+        "loongarch64.log": "57ceff0b9d986a7eebc47dfd3d18defe29fe402fd160ef5e74bcba01889e20c7",
+        "riscv64.log": "0099fcdb835b97f4a52ed8712bfdfef8bbad776202cd0ba838dcaffcf78e3d00",
+        "x86_64.log": "02df4e35df21870d5d95d1ec3a75cd1d25c393aeb7f086dfdd5842d3c35b907e"
+      },
+      "report": "f44adda6e9e6ffccd52026c06558c2ca54c30e6d71e9cc6c1ba2025f285d98a4"
+    },
+    "no-nginx-quota": {
+      "boots": {
+        "aarch64": {
+          "log_sha256": "b994ee27e39abaeb7e0d8b147578000c93a94d7d895b2beba40f6a8fba1be39c",
+          "machine": 183,
+          "master_survived": true,
+          "status": 2,
+          "worker_fatal": "pthread_create() failed (11: Resource temporarily unavailable)"
+        },
+        "loongarch64": {
+          "log_sha256": "277908246bf3497297730f51ab359b01b2953fb3197260e7311db4fabced1ddc",
+          "machine": 258,
+          "master_survived": true,
+          "status": 2,
+          "worker_fatal": "pthread_create() failed (11: Resource temporarily unavailable)"
+        },
+        "riscv64": {
+          "log_sha256": "9bffb6356e5c0d7419b0c6a1a3cbeedbfebc11c82e7e0c744421c69549783bbb",
+          "machine": 243,
+          "master_survived": true,
+          "status": 2,
+          "worker_fatal": "pthread_create() failed (11: Resource temporarily unavailable)"
+        },
+        "x86_64": {
+          "log_sha256": "35bcd1ca210a571b09e0b5eb0b8aec1ca592cbe4dd7405e16b10c0204242faca",
+          "machine": 62,
+          "master_survived": true,
+          "status": 2,
+          "worker_fatal": "pthread_create() failed (11: Resource temporarily unavailable)"
+        }
+      },
+      "esp": "8518e4450967aef6af0875153a78e39d1eb5c2387779557a215e5f462122a2c1",
+      "logs": {
+        "aarch64.log": "b994ee27e39abaeb7e0d8b147578000c93a94d7d895b2beba40f6a8fba1be39c",
+        "loongarch64.log": "277908246bf3497297730f51ab359b01b2953fb3197260e7311db4fabced1ddc",
+        "riscv64.log": "9bffb6356e5c0d7419b0c6a1a3cbeedbfebc11c82e7e0c744421c69549783bbb",
+        "x86_64.log": "35bcd1ca210a571b09e0b5eb0b8aec1ca592cbe4dd7405e16b10c0204242faca"
+      },
+      "report": "7a8f3d6b70ca3a9fd2ae150425e171dc4f787e5199889c932b4318d67ec2e1d6"
+    },
+    "no-nginx-threads": {
+      "boots": {
+        "aarch64": {
+          "interpreter": true,
+          "log_sha256": "6c3bea51460f0af6bed88132c75b103698e21525ea80ab87274750dfe053ba83",
+          "machine": 183,
+          "requests": 1,
+          "status": 126
+        },
+        "loongarch64": {
+          "interpreter": true,
+          "log_sha256": "95d81c710f650d79fe09069f6f515aaf0750d929fa6a212e90c3229bdf73b9c1",
+          "machine": 258,
+          "requests": 1,
+          "status": 126
+        },
+        "riscv64": {
+          "interpreter": true,
+          "log_sha256": "2be2da3c8e28ef3ee15c90f1e6309b70924b944f9301956d42a20a702a66d0ad",
+          "machine": 243,
+          "requests": 1,
+          "status": 126
+        },
+        "x86_64": {
+          "interpreter": true,
+          "log_sha256": "e6064cac17409290ab81b72ddaeb3d5c35d678850bf349649251c73523de535d",
+          "machine": 62,
+          "requests": 1,
+          "status": 126
+        }
+      },
+      "esp": "e892831c8a127b1f30f64ac1caa6bcce233926953f784c4c3d26582efbef352a",
+      "logs": {
+        "aarch64.log": "6c3bea51460f0af6bed88132c75b103698e21525ea80ab87274750dfe053ba83",
+        "loongarch64.log": "95d81c710f650d79fe09069f6f515aaf0750d929fa6a212e90c3229bdf73b9c1",
+        "riscv64.log": "2be2da3c8e28ef3ee15c90f1e6309b70924b944f9301956d42a20a702a66d0ad",
+        "x86_64.log": "e6064cac17409290ab81b72ddaeb3d5c35d678850bf349649251c73523de535d"
+      },
+      "report": "a1f41b13a088de1f963143bb288a0d75c6b4c9482b8664d41322333b6b4f915f"
+    },
+    "no-ports": {
+      "boots": {
+        "aarch64": {
+          "interpreter": true,
+          "log_sha256": "ebaf73df53978ff9bad42afe99e4648f3b0c138db221562729aae09cdbb195a5",
+          "machine": 183,
+          "requests": 28,
+          "status": 38
+        },
+        "loongarch64": {
+          "interpreter": true,
+          "log_sha256": "7d5a0f8b15519b1fef7e923025a991c89fda218ec5f27c0d4c0e5c858999ded8",
+          "machine": 258,
+          "requests": 28,
+          "status": 38
+        },
+        "riscv64": {
+          "interpreter": true,
+          "log_sha256": "11fdcb4dc2a25f8131600894131ae98908b405d499bada68eca3a1a4d2288ba0",
+          "machine": 243,
+          "requests": 28,
+          "status": 38
+        },
+        "x86_64": {
+          "interpreter": true,
+          "log_sha256": "cd6c10523e443f1f7e48f0a4d17ce629ea02c8453002a72d6f63e2c5dc756140",
+          "machine": 62,
+          "requests": 29,
+          "status": 38
+        }
+      },
+      "esp": "ee031b8c1132c6127eeddb29050cf3d57683a8f43176151682da2cfee415dd7e",
+      "logs": {
+        "aarch64.log": "ebaf73df53978ff9bad42afe99e4648f3b0c138db221562729aae09cdbb195a5",
+        "loongarch64.log": "7d5a0f8b15519b1fef7e923025a991c89fda218ec5f27c0d4c0e5c858999ded8",
+        "riscv64.log": "11fdcb4dc2a25f8131600894131ae98908b405d499bada68eca3a1a4d2288ba0",
+        "x86_64.log": "cd6c10523e443f1f7e48f0a4d17ce629ea02c8453002a72d6f63e2c5dc756140"
+      },
+      "report": "f81fb25f5a0eda5e4aa804a765b86c478bd4716d0097781e277cf8ffeb1ec657"
+    },
+    "no-threads": {
+      "boots": {
+        "aarch64": {
+          "interpreter": true,
+          "log_sha256": "92e6ea4d9e8cbe2bd23d31cae9e08943faa87e78b221c4a760f031496a06ab12",
+          "machine": 183,
+          "requests": 1,
+          "status": 126
+        },
+        "loongarch64": {
+          "interpreter": true,
+          "log_sha256": "315c35a82569b7685f48bc174a46e8f6804e4c34755e741c243b4f74d2db5f3c",
+          "machine": 258,
+          "requests": 1,
+          "status": 126
+        },
+        "riscv64": {
+          "interpreter": true,
+          "log_sha256": "6cde0620d8fe24c307ced0280d0b19c85837559bfcb6902b683c4d2de676ad34",
+          "machine": 243,
+          "requests": 1,
+          "status": 126
+        },
+        "x86_64": {
+          "interpreter": true,
+          "log_sha256": "68fd9cf22e888221ecb78af40eca8127e8492e6e30f9a59511286fa829e563af",
+          "machine": 62,
+          "requests": 1,
+          "status": 126
+        }
+      },
+      "esp": "cdfab8b9bcf15902a141d4d5ab3da601aae000c6862105735a1807d5d3dc9ba5",
+      "logs": {
+        "aarch64.log": "92e6ea4d9e8cbe2bd23d31cae9e08943faa87e78b221c4a760f031496a06ab12",
+        "loongarch64.log": "315c35a82569b7685f48bc174a46e8f6804e4c34755e741c243b4f74d2db5f3c",
+        "riscv64.log": "6cde0620d8fe24c307ced0280d0b19c85837559bfcb6902b683c4d2de676ad34",
+        "x86_64.log": "68fd9cf22e888221ecb78af40eca8127e8492e6e30f9a59511286fa829e563af"
+      },
+      "report": "0c4ee5fda2f44cc0884327d88cc50005503173cbff602ce3aaf5d3ff34212887"
+    },
+    "wrong-port": {
+      "boots": {
+        "aarch64": {
+          "interpreter": true,
+          "log_sha256": "7028c3f5386d3d5d2548fe54fc77aabca23c6d82da25d137f20895b1b3514024",
+          "machine": 183,
+          "requests": 76,
+          "status": 1
+        },
+        "loongarch64": {
+          "interpreter": true,
+          "log_sha256": "7342a9556fd39b79bd7fe94fa3e518b7533b4e1ea7e37e9ef209c4760fd47379",
+          "machine": 258,
+          "requests": 74,
+          "status": 1
+        },
+        "riscv64": {
+          "interpreter": true,
+          "log_sha256": "81d1a8b7cd7466cef07902a6426ed7f0796792809c6953d82d23500d2952179f",
+          "machine": 243,
+          "requests": 76,
+          "status": 1
+        },
+        "x86_64": {
+          "interpreter": true,
+          "log_sha256": "e1f629036eea5473c0513a064a5ead57f1af1a8a1e8df82c7242a3b310cef0c5",
+          "machine": 62,
+          "requests": 75,
+          "status": 1
+        }
+      },
+      "esp": "dd7fb6935b73670509e067201c8fd0b62c4be4fc3b678cf9abf63e96c4c80ae6",
+      "logs": {
+        "aarch64.log": "7028c3f5386d3d5d2548fe54fc77aabca23c6d82da25d137f20895b1b3514024",
+        "loongarch64.log": "7342a9556fd39b79bd7fe94fa3e518b7533b4e1ea7e37e9ef209c4760fd47379",
+        "riscv64.log": "81d1a8b7cd7466cef07902a6426ed7f0796792809c6953d82d23500d2952179f",
+        "x86_64.log": "e1f629036eea5473c0513a064a5ead57f1af1a8a1e8df82c7242a3b310cef0c5"
+      },
+      "report": "ff6a0903cb3b610ce49e647d8cbbc4af5692d15b30712bd9f926b077d372766f"
+    }
+  },
+  "kernel": "4db1f7f24ac567679fd19192f20764d5d796c52ce655f42f566a4d0d885bf246"
+}

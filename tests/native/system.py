@@ -20,6 +20,9 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+WORKER_EXIT = b"worker process 2 exited with fatal code 2 and cannot be respawned"
+
+
 def boot(arch, args):
     log = args.report / f"{arch}.log"
     with tempfile.TemporaryDirectory(prefix=f"native-{arch}-") as temp:
@@ -29,12 +32,11 @@ def boot(arch, args):
                 # A fatal worker initialization failure deliberately leaves
                 # the Nginx master alive. Wait for its waitpid report, not for
                 # a shutdown or an artificial crash of the master.
-                terminal = b"worker process 2 exited with fatal code 2 and cannot be respawned"
                 with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out,
                                       stderr=subprocess.STDOUT) as process:
                     try:
                         deadline = time.monotonic() + args.timeout
-                        while terminal not in log.read_bytes():
+                        while WORKER_EXIT not in log.read_bytes():
                             if process.poll() is not None or time.monotonic() > deadline:
                                 raise RuntimeError(f"missing master waitpid evidence in {log}")
                             time.sleep(.05)
@@ -51,6 +53,11 @@ def boot(arch, args):
             else:
                 subprocess.run(command, stdin=subprocess.DEVNULL, stdout=out,
                                stderr=subprocess.STDOUT, check=True, timeout=args.timeout)
+    return inspect_log(arch, log, args)
+
+
+def inspect_log(arch, log, args):
+    """Check all offline evidence, independently of the QEMU process exit."""
     output = log.read_bytes()
     machine = PLATFORMS[arch][0]
     start = re.findall(rb"GLENDA:NATIVE machine=(\d+) GNA1=(\d+) B2=0x46 entry=(0x[0-9a-f]+) interpreter=(true|false)", output)
@@ -60,11 +67,12 @@ def boot(arch, args):
             any(s.encode() not in output for s in args.expect)):
         raise RuntimeError(f"{arch} missing evidence or unexpected fault, see {log}")
     if args.worker_fatal:
+        stages = (b"GLENDA:FORK parent=1 child=2 ", args.worker_fatal.encode(),
+                  b"GLENDA:PROCESS exit pid=2 status=2 wait=512", WORKER_EXIT)
         if (len(start)!=1 or int(start[0][0])!=machine or start[0][3]!=b"true" or end
-                or output.count(b"GLENDA:FORK parent=1 child=2 ")!=1
-                or output.count(b"GLENDA:PROCESS exit pid=2 status=2 wait=512")!=1
-                or b"GLENDA:PROCESS exit pid=1 " in output or b"GLENDA:FAIL" in output
-                or args.worker_fatal.encode() not in output):
+                or any(output.count(marker) != 1 for marker in stages)
+                or any(output.index(left) >= output.index(right) for left, right in zip(stages, stages[1:]))
+                or b"GLENDA:PROCESS exit pid=1 " in output or b"GLENDA:FAIL" in output):
             raise RuntimeError(f"{arch} worker did not fail as expected, see {log}")
         return {"machine":machine,"worker_fatal":args.worker_fatal,"status":2,
                 "master_survived":True,"log_sha256":digest(log)}
@@ -73,6 +81,13 @@ def boot(arch, args):
         if start or end or reasons != [args.refuse.encode()]:
             raise RuntimeError(f"{arch} expected refusal {args.refuse!r}, see {log}")
         return {"machine": machine, "refused": args.refuse, "log_sha256": digest(log)}
+    if args.unbound:
+        if (len(start) != 1 or int(start[0][0]) != machine or start[0][3] != b"false"
+                or end != [(b"126", b"0")] or b"GLENDA:FAIL" in output
+                or b"GLENDA:STATIC" in output or b"GLENDA:THREAD started" in output):
+            raise RuntimeError(f"{arch} unauthorized static runtime, see {log}")
+        return {"machine": machine, "interpreter": False, "requests": 0, "status": 126,
+                "log_sha256": digest(log)}
     if (len(start) != 1 or int(start[0][0]) != machine or int(start[0][1]) < 64 or
             len(end) != 1 or int(end[0][0]) != args.status or not int(end[0][1]) or
             b"GLENDA:FAIL" in output):
@@ -81,15 +96,20 @@ def boot(arch, args):
             "requests": int(end[0][1]), "status": int(end[0][0]), "log_sha256": digest(log)}
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("image", type=Path)
-    parser.add_argument("--report", type=Path, required=True)
+def add_expectations(parser):
     parser.add_argument("--expect", action="append", default=[])
     outcome = parser.add_mutually_exclusive_group()
     outcome.add_argument("--status", type=int, default=0)
     outcome.add_argument("--worker-fatal", help="expect a fatal worker error and a surviving master")
+    outcome.add_argument("--unbound", action="store_true", help="static CRT exits 126 without any service request")
     outcome.add_argument("--refuse", help="Exact startup refusal, before any user execution")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("image", type=Path)
+    parser.add_argument("--report", type=Path, required=True)
+    add_expectations(parser)
     parser.add_argument("--timeout", type=int, default=90)
     args = parser.parse_args()
     args.report.mkdir(parents=True, exist_ok=True)
