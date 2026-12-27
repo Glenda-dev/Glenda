@@ -58,7 +58,8 @@ func (d volume) stage(count uint64, sequence uint32) uint64 {
 	return next
 }
 
-func (d volume) sync(count uint64, mounted bool) uint64 {
+func (d volume) prepareLog(c *cursor) uint64 {
+	count := c.count
 	sequence := d.be(d.js + 24)
 	d.needsRecovery(true)
 	end := d.stage(count, sequence)
@@ -84,26 +85,82 @@ func (d volume) sync(count uint64, mounted bool) uint64 {
 			return r
 		}
 	}
-	if r := d.persist(d.js+block, end-d.js); r != 0 {
-		return r
+	c.sequence, c.end = sequence, end
+	return d.transfer(5, d.js+block, end-d.js)
+}
+
+const (
+	writeLog = iota
+	publishLog
+	commitLog
+	writeHomes
+	retireLog
+	cleanMount
+	finished
+)
+
+// The cursor contains no borrowed addresses. Each step writes exactly one
+// durability group. Advance again only after its FLUSH has succeeded.
+type cursor struct {
+	count, end uint64
+	sequence   uint32
+	phase      uint8
+	mounted    bool
+}
+
+func (d volume) step(c *cursor) uint64 {
+	phase := c.phase
+	c.phase++
+	switch phase {
+	case writeLog:
+		return d.prepareLog(c)
+	case publishLog:
+		d.putBE(d.js+28, 1)
+		return d.transfer(5, d.js, block)
+	case commitLog:
+		d.header(c.end, commit, c.sequence)
+		return d.transfer(5, c.end, block)
+	case writeHomes:
+		d.committed(c.sequence, c.count)
+		d.copyBlock(0, d.js+2*block)
+		if d.be(d.js+block+16)&escape != 0 {
+			d.putBE(0, magic)
+		}
+		return d.writeHomes(c.count)
+	case retireLog:
+		d.putBE(d.js+24, c.sequence+1)
+		d.putBE(d.js+28, 0)
+		return d.transfer(5, d.js, block)
+	case cleanMount:
+		// The empty journal is durable. Keep the on-disk recovery bit
+		// set for a live mount, while ext4 sees a clean resident header.
+		d.needsRecovery(false)
+		if c.mounted {
+			return 0
+		}
+		return d.transfer(5, 0, block)
 	}
-	d.putBE(d.js+28, 1)
-	if r := d.persist(d.js, block); r != 0 {
-		return r
+	return corrupt
+}
+
+func (d volume) run(c *cursor) uint64 {
+	for c.phase != finished {
+		if r := d.step(c); r != 0 {
+			return r
+		}
+		if c.phase == finished && c.mounted {
+			break
+		}
+		if r := d.flush(); r != 0 {
+			return r
+		}
 	}
-	d.header(end, commit, sequence)
-	if r := d.persist(end, block); r != 0 {
-		return r
-	}
-	d.committed(sequence, count)
-	d.copyBlock(0, d.js+2*block)
-	if d.be(d.js+block+16)&escape != 0 {
-		d.putBE(0, magic)
-	}
-	if r := d.checkpoint(count); r != 0 {
-		return r
-	}
-	return d.finish(sequence, mounted)
+	return 0
+}
+
+func (d volume) sync(count uint64, mounted bool) uint64 {
+	c := cursor{count: count, mounted: mounted}
+	return d.run(&c)
 }
 
 // Checkpoint coalesces consecutive home blocks. Replaying these writes any
@@ -111,6 +168,13 @@ func (d volume) sync(count uint64, mounted bool) uint64 {
 // remaining includes block zero. sync independently counted the bitmap;
 // replay checked the tag count against a second scan before getting here.
 func (d volume) checkpoint(remaining uint64) uint64 {
+	if r := d.writeHomes(remaining); r != 0 {
+		return r
+	}
+	return d.flush()
+}
+
+func (d volume) writeHomes(remaining uint64) uint64 {
 	for j := uint64(0); remaining != 0; {
 		if j != 0 {
 			j = d.nextDirty(j)
@@ -131,22 +195,12 @@ func (d volume) checkpoint(remaining uint64) uint64 {
 			return r
 		}
 	}
-	return d.flush()
+	return 0
 }
 
 func (d volume) finish(sequence uint32, mounted bool) uint64 {
-	d.putBE(d.js+24, sequence+1)
-	d.putBE(d.js+28, 0)
-	if r := d.persist(d.js, block); r != 0 {
-		return r
-	}
-	d.needsRecovery(false)
-	// s_start == 0 is already durable. A crash before clean unmount
-	// takes replay's empty-log path and cannot replay the old transaction.
-	if mounted {
-		return 0
-	}
-	return d.persist(0, block)
+	c := cursor{sequence: sequence, mounted: mounted, phase: retireLog}
+	return d.run(&c)
 }
 
 // scan accepts only the single ordered transaction emitted by stage. Verify
