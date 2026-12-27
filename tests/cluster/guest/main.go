@@ -32,6 +32,7 @@ type deployment struct {
 	Transfer                 uint16
 	HoldPersona              bool
 	WebLibc                  bool
+	WebShared                bool
 	WebFaults                bool
 	PrivateMemory            bool
 	PrivateHolds             bool
@@ -75,6 +76,9 @@ func run() error {
 	if spec.WebFaults && ((id != 1 && id != 2) || spec.WebLibc || spec.Workload != "nginx" || spec.Web != 12 ||
 		spec.Transfer != 1 || spec.App == [16]byte{}) {
 		return fmt.Errorf("invalid web interruption grant")
+	}
+	if spec.WebShared && !spec.WebLibc {
+		return fmt.Errorf("shared words require libc migration grant")
 	}
 	if spec.WebLibc && ((id != 1 && id != 2) || spec.Workload != "nginx" || spec.Web != 12 ||
 		spec.Transfer != 1 || spec.App == [16]byte{}) {

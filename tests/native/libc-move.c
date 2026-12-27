@@ -27,6 +27,9 @@
       _Exit(81);                                                               \
     }                                                                          \
   } while (0)
+#ifdef GLENDA_TEST_SHARED
+#include "shared-words.h"
+#endif
 #ifdef GLENDA_TEST_MASKS
 #include "masks.h"
 #endif
@@ -113,6 +116,9 @@ static __attribute__((noinline)) void descend(unsigned depth, int ep) {
     CHECK(fegetround() == FE_DOWNWARD && !fesetround(rounding));
     CHECK(stack_alias == &page[97] && tls_alias == &tls);
     migrated = 1;
+#ifdef GLENDA_TEST_SHARED
+    shared_move();
+#endif
 #ifdef GLENDA_TEST_MAPS
     extend_target();
 #endif
@@ -241,6 +247,9 @@ int main(void) {
 #endif
   CHECK(!sigaction(SIGUSR1, &sa, 0) &&
         !pthread_sigmask(SIG_BLOCK, &block, &orig));
+#ifdef GLENDA_TEST_SHARED
+  shared_setup();
+#endif
   pid_t p = fork();
   CHECK(p >= 0);
   if (p) {
@@ -265,6 +274,9 @@ int main(void) {
     CHECK(!pthread_sigmask(SIG_SETMASK, &orig, &after) &&
           sigismember(&after, SIGUSR1));
     file_limit();
+#ifdef GLENDA_TEST_SHARED
+    shared_master();
+#endif
     NOTE("C8 master resumed");
     for (;;)
       sched_yield();
@@ -312,6 +324,9 @@ int main(void) {
     sched_yield();
   while (!migrated)
     CHECK(!take(spin, 0, -1));
+#ifdef GLENDA_TEST_SHARED
+  shared_wait();
+#endif
   CHECK(fegetround() == FE_TONEAREST && *saved_tls == 41 && *saved_stack == 61);
 #ifdef GLENDA_TEST_MAPS
   extend_source();

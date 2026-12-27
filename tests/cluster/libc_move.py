@@ -49,7 +49,9 @@ def exercise(guests, fabric):
         b = guests.check(2)
         verify_input(a, b)
         waits = verify(a,b)
-        if (b"S10 peek=3 pending" in a or b"C4 requeued 1 timeout 1 cancel 1 broadcast 2" in b
+        if getattr(guests.opts, "web_shared_words", False):
+            verify_shared_words(a, b)
+        if (getattr(guests.opts, "web_shared_words", False) or b"S10 peek=3 pending" in a or b"C4 requeued 1 timeout 1 cancel 1 broadcast 2" in b
                 or b"Port remote timeout and same batch" in a or b"C8 ppoll unblocked pending" in a):
             # Both the test-only libc and application must be identical across
             # profiles. Omit the ephemeral source port from the public record.
@@ -268,6 +270,81 @@ def verify_transport(a, b, c, metadata):
     return dict(profile=profiles[0], qp_totals=totals)
 
 
+def verify_shared_words(a, b):
+    """Use per-node order, never compare clocks on different hosts."""
+    grants = []
+    for node, log in enumerate((a, b), 1):
+        pattern = rb"GLENDA:WEB shared node=(\d+) waiter=(\d+) control=(\d+) x=(\d+) y=(\d+)\b"
+        grant, = re.finditer(pattern, log)
+        owner, waiter, control, x, y = map(int, grant.groups())
+        if (owner != node or log.count(b"GLENDA:WEB shared node=") != 1 or
+                not 0 < waiter < 1 << 54 or control != 3 * (1 << 54) + waiter or
+                not 0 < x < y < 256 << 20 or x % 4096 != 8 or y % 4096 != 12):
+            raise RuntimeError("invalid shared Word grant")
+        # Both kernel instances must have installed the two writable worker
+        # mappings. The master checks the same pages after its own move.
+        maps = re.findall(rb"GLENDA:WEB map node=%d pid=3 va=(0x[0-9a-f]+) bytes=4096 "
+                          rb"access=3 offset=(\d+) shared=1\b" % node, log[:grant.start()])
+        pages = sorted((int(va, 16), int(off)) for va, off in maps)
+        if len(pages) != 2 or pages[0][0] >= pages[1][0] or [off for _, off in pages] != [x-8, y-12]:
+            raise RuntimeError("shared Word mapping mismatch")
+        grants.append((waiter, control, x, y, pages))
+    if grants[0] != grants[1]:
+        raise RuntimeError("different shared Word grants")
+
+    wait = b"GLENDA:LIBC C4 shared wait X"
+    resumed = b"GLENDA:LIBC C4 shared wait resumed"
+    moved = b"GLENDA:LIBC C4 shared requeue=1 wake X=0 Y=1 then 0"
+    master = b"GLENDA:LIBC C4 shared master 42 73 97"
+    if (any(a.count(k) != 1 or k in b for k in (wait, resumed)) or
+            any(b.count(k) != 1 or k in a for k in (moved, master)) or
+            not a.index(wait) < a.index(b"GLENDA:WEB shared node=1") < a.index(resumed) <
+            a.index(b"GLENDA:LIBC C3 alien EPERM") or
+            not b.index(moved) < b.index(b"GLENDA:WEB pending tcp=") < b.index(master) <
+            b.index(b"GLENDA:LIBC C8 master resumed")):
+        raise RuntimeError("shared pthread or parent did not finish")
+
+    pattern = rb"GLENDA:WEB shared result tid=(\d+) serial=(\d+) method=(\d+) address=(\d+) value=(\d+)\b"
+    rows = list(re.finditer(pattern, b))
+    if len(rows) != 5 or b.count(b"GLENDA:WEB shared result ") != 5 or b"GLENDA:WEB shared result " in a:
+        raise RuntimeError("missing or duplicate shared result")
+    operations = []
+    for row in rows:
+        tid, serial, method, address, result = map(int, row.groups())
+        peer = 1 if tid == 3 else 2
+        registration, = re.finditer(
+            rb"GLENDA:NGINX registered peer=%d tid=%d epoch=%d serial=%d target=46 method=%d\b"
+            % (peer, tid, (2 << 56) | 1, serial, method), b)
+        if not (0 < serial < 1 << 54 and grant.end() < registration.start() < row.start()):
+            raise RuntimeError("missing shared operation registration")
+        operations.append((tid, serial, method, address, result))
+    mover = [r for r in operations if r[0] == 4]
+    if (len({r[1] for r in operations}) != 5 or
+            [r[2:] for r in mover] != [(3, x, 1), (2, x, 0), (2, y, 1), (2, y, 0)] or
+            (3, waiter, 1, x, 0) not in operations[3:] or
+            max(r.end() for r in rows if r[1] == b"4") >= b.index(moved)):
+        raise RuntimeError("wrong key, count, or original wait receipt")
+    # A must acknowledge the prepared pair, the actual single-waiter commit,
+    # both successful Wake RPCs and the original waiter's Woken response.
+    # The waiting thread may consume its result before or after wake number two.
+    decisions = list(re.finditer(
+        rb"GLENDA:WEB shared pair control=(\d+) method=(\d+) phase=(\d+) progress=(\d+)\b", a))
+    receipts = list(re.finditer(
+        rb"GLENDA:WEB shared receipt control=(\d+) method=(\d+) serial=(\d+) value=(\d+)\b", a))
+    if (a.count(b"GLENDA:WEB shared ") != 6 or b.count(b"GLENDA:WEB shared ") != 6 or
+            [tuple(map(int, r.groups())) for r in decisions] != [(control, 72, 2, 0), (control, 73, 8, 1)] or
+            len(receipts) != 3 or not a.index(b"GLENDA:WEB shared node=1") < decisions[0].start() <
+            decisions[1].start() < receipts[0].start()):
+        raise RuntimeError("missing prepare or commit at shared queue destination")
+    replies = [tuple(map(int, r.groups())) for r in receipts]
+    if (replies[0] != (control, 2, mover[2][1], 1) or
+            sorted(replies[1:]) != [(control, 1, waiter, 3), (control, 2, mover[3][1], 0)] or
+            receipts[replies.index((control, 1, waiter, 3))].end() >= a.index(resumed)):
+        raise RuntimeError("unmatched remote Wake or transferred Word result")
+    return dict(waiter=waiter, control=control, x=x, y=y, mover=[r[1] for r in mover],
+                requeued=1, woken=[0, 1, 0], parent=[42, 73, 97])
+
+
 def verify_masks(a, b, c, metadata):
     transport = verify_transport(a, b, c, metadata)
     signal = b"GLENDA:SIGNAL pid=3 tid=3 sig=12 sender=3"
@@ -452,7 +529,7 @@ def verify_maps(a, b):
     return dict(result, addresses=offsets)
 
 
-def audit(folder, stack=False, tsd=False, stream=False, port=False, pipe=False, claim=False, maps=False, reuse=False, select=False, levels=False, mixed=False, pending=False, messages=False, pipe_claim=False, signals=False, prefix=False, conditions=False, take=False, masks=False):
+def audit(folder, stack=False, tsd=False, stream=False, port=False, pipe=False, claim=False, maps=False, reuse=False, select=False, levels=False, mixed=False, pending=False, messages=False, pipe_claim=False, signals=False, prefix=False, conditions=False, take=False, masks=False, shared_words=False):
     """Replay the signed-product and application evidence without a guest."""
     pipe_claim |= prefix
     pending |= messages
@@ -495,7 +572,10 @@ def audit(folder, stack=False, tsd=False, stream=False, port=False, pipe=False, 
     if masks:
         extra["masks"] = verify_masks(a, b, c, metadata)
         port = True
-    if prefix or conditions or take or masks:
+    if shared_words:
+        extra["shared_words"] = dict(**verify_transport(a, b, c, metadata), **verify_shared_words(a, b))
+        port = True
+    if prefix or conditions or take or masks or shared_words:
         for name in ("libc", "binaries"):
             if (set(run[name]) != {"x86_64", "aarch64", "riscv64", "loongarch64"}
                     or not all(re.fullmatch(r"[0-9a-f]{64}", h) for h in run[name].values())):
@@ -638,10 +718,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Audit complete distributed libc-move trials")
     parser.add_argument("folders", nargs="+", type=Path)
     parser.add_argument("--matrix", action="store_true")
-    parser.add_argument("--both-profiles", action="store_true", help="pair --prefix, --conditions, --take or --masks trials using identical root executables and kernels")
+    parser.add_argument("--both-profiles", action="store_true", help="pair --prefix, --conditions, --take, --masks or --shared-words trials using identical root executables and kernels")
     parser.add_argument("--stack", action="store_true", help="require deep stack and TLS alias test")
     parser.add_argument("--tsd", action="store_true", help="require deep stack, P17, two pending waits and TSD exit")
     parser.add_argument("--stream", action="store_true", help="require PEEK and WAITALL across source removal")
+    parser.add_argument("--shared-words", action="store_true", help="verify split shared Word requeue and delivery")
     parser.add_argument("--port", action="store_true", help="require additional wait saturation and cancellation")
     parser.add_argument("--pipe", action="store_true", help="require transferred pipe data and EOF")
     parser.add_argument("--claim", action="store_true", help="require W6 claim and exact replay across 70/71")
@@ -661,13 +742,13 @@ if __name__ == "__main__":
     parser.add_argument("--levels", action="store_true", help="include nonzero timeout Ready.1 and Ready.2")
     options = parser.parse_args()
     reports = [audit(d, options.stack, options.tsd, options.stream, options.port,
-                     options.pipe, options.claim, options.maps or options.remap, options.reuse, options.select, options.levels, options.mixed, options.mixed_pending, options.messages, options.pipe_claim, options.signals, options.prefix, options.conditions, options.take, options.masks) for d in options.folders]
+                     options.pipe, options.claim, options.maps or options.remap, options.reuse, options.select, options.levels, options.mixed, options.mixed_pending, options.messages, options.pipe_claim, options.signals, options.prefix, options.conditions, options.take, options.masks, options.shared_words) for d in options.folders]
     if options.remap and any(len(r["mapping"].get("replacements", [])) != 1 for r in reports):
         raise RuntimeError("one complete same-address remap required per trial")
     if options.both_profiles:
-        fields = [k for k in ("prefix", "conditions", "take", "masks") if getattr(options, k)]
+        fields = [k for k in ("prefix", "conditions", "take", "masks", "shared_words") if getattr(options, k)]
         if len(fields) != 1:
-            parser.error("--both-profiles requires exactly one of --prefix, --conditions, --take or --masks")
+            parser.error("--both-profiles requires exactly one of --prefix, --conditions, --take, --masks or --shared-words")
         field, = fields
         for arch in {r["arch"] for r in reports}:
             pair = [r for r in reports if r["arch"] == arch]
@@ -681,9 +762,9 @@ if __name__ == "__main__":
         arches = {"x86_64", "aarch64", "riscv64", "loongarch64"}
         if len(reports) != (8 if options.both_profiles else 4) or {r["arch"] for r in reports} != arches:
             raise RuntimeError("four distinct ISAs required")
-        if (options.prefix or options.conditions or options.take or options.masks) and len({(r["kernel"], r["qemu"]) for r in reports}) != 1:
+        if (options.prefix or options.conditions or options.take or options.masks or options.shared_words) and len({(r["kernel"], r["qemu"]) for r in reports}) != 1:
             raise RuntimeError("different kernel or emulator across profile cases")
-        if (options.prefix or options.conditions or options.take or options.masks) and any(r["run"]["libc"] != reports[0]["run"]["libc"] for r in reports):
+        if (options.prefix or options.conditions or options.take or options.masks or options.shared_words) and any(r["run"]["libc"] != reports[0]["run"]["libc"] for r in reports):
             raise RuntimeError("different runtime")
         if any(r["run"]["binaries"] != reports[0]["run"]["binaries"] for r in reports):
             raise RuntimeError("different root executable")

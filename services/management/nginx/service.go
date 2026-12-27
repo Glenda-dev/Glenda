@@ -190,6 +190,7 @@ type descriptor struct {
 	offset           int64
 }
 type authority struct {
+	shared      *sharedWords
 	traceCopies bool
 	overlap     observation
 	clock       timeDomain

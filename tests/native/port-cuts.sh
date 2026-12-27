@@ -8,6 +8,7 @@ stage=${2:?new staging directory}
 flags=()
 case ${3:-} in
     "") ;;
+    --shared-words) flags+=(-DGLENDA_TEST_SHARED) ;;
     --masks) flags+=(-DGLENDA_TEST_PENDING -DGLENDA_TEST_MASKS) ;;
     --take) flags+=(-DGLENDA_TEST_TAKE) ;;
     --conditions) flags+=(-DGLENDA_TEST_CONDITIONS) ;;
@@ -22,7 +23,7 @@ case ${3:-} in
     --levels) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS) ;;
     --mixed) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS -DGLENDA_TEST_MIXED) ;;
     --mixed-pending|--messages) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_PENDING -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS -DGLENDA_TEST_MIXED) ;;
-    *) echo "expected --masks, --take, --signals, --conditions, --prefix, --pipe, --pipe-claim, --claim, --maps, --reuse, --select, --levels, --mixed, --mixed-pending or --messages" >&2; exit 2 ;;
+    *) echo "expected --shared-words, --masks, --take, --signals, --conditions, --prefix, --pipe, --pipe-claim, --claim, --maps, --reuse, --select, --levels, --mixed, --mixed-pending or --messages" >&2; exit 2 ;;
 esac
 if [[ ${3:-} == --messages ]]; then flags+=(-DGLENDA_TEST_MESSAGES); fi
 mkdir -- "$stage"
@@ -34,7 +35,22 @@ for isa in riscv64 x86_64 aarch64 loongarch64; do
     mkdir "$sdk"
     cp -a "$web/fat-$isa"/{musl,sysroot,libbridge.a,invoke.o,safepoint.o} "$sdk/"
     cat "$here/port-cuts.h" >>"$sdk/musl/src/env/glenda.c"
-    if [[ ${3:-} == --take ]]; then
+    if [[ ${3:-} == --shared-words ]]; then
+        python3 - "$sdk/musl/src/env/movable.h" <<'PYTHON'
+from pathlib import Path
+import sys
+adapter = Path(sys.argv[1])
+src = adapter.read_text()
+marker = "  // The registration belongs to the original logical thread."
+if src.count(marker) != 1:
+    raise ValueError(adapter)
+adapter.write_text("static U word_probe;\nstatic unsigned word_submitted;\n" + src.replace(marker, """  if (method == 7 && registration == 1 &&
+      field64(args) == __atomic_load_n(&word_probe, __ATOMIC_ACQUIRE))
+    __atomic_store_n(&word_submitted, 1, __ATOMIC_RELEASE);
+""" + marker))
+PYTHON
+        cat "$here/shared-word-adapter.h" >>"$sdk/musl/src/env/glenda.c"
+    elif [[ ${3:-} == --take ]]; then
         cat "$here/take.h" >>"$sdk/musl/src/env/glenda.c"
     elif [[ ${3:-} == --conditions ]]; then
         python3 - "$sdk/musl/src" <<'PYTHON'

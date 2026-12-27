@@ -57,23 +57,23 @@ func (im image) Stat(name string) (fs.FileInfo, error) {
 	return info{v}, nil
 }
 func TestBridge(t *testing.T) {
-	testBridge(t, false)
+	testBridge(t, false, false)
 }
 func TestInterruptedBridge(t *testing.T) {
-	testBridge(t, true)
+	testBridge(t, true, false)
 }
-func testBridge(t *testing.T, interrupt bool) {
+func testBridge(t *testing.T, interrupt, shared bool) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	valid := func() bool { return true }
 	var word atomic.Uint32
 	word.Store(87)
-	a, err := New(Config{Local: 1, Peer: func(n uint64) uint64 { return n + 10 }, Master: 2, Worker: 3, Machine: 62, Admit: valid})
+	a, err := New(Config{Local: 1, ReplayMaps: shared, LoadWord: func(uint64) (uint32, error) { return 0, portal.ErrDenied }, Peer: func(n uint64) uint64 { return n + 10 }, Master: 2, Worker: 3, Machine: 62, Admit: valid})
 	if err != nil {
 		t.Fatal(err)
 	}
 	pages := make(waitPages, 64*4096)
-	b, err := New(Config{Local: 2, Peer: func(n uint64) uint64 { return n + 10 }, WaitResult: func(id, off uint64, b []byte) error { copy(pages[(id-1)*4096+off:], b); return nil }, Master: 2, Worker: 3, Machine: 62, Admit: valid, LoadWord: func(k uint64) (uint32, error) { return word.Load(), nil }})
+	b, err := New(Config{Local: 2, ReplayMaps: shared, Peer: func(n uint64) uint64 { return n + 10 }, WaitResult: func(id, off uint64, b []byte) error { copy(pages[(id-1)*4096+off:], b); return nil }, Master: 2, Worker: 3, Machine: 62, Admit: valid, LoadWord: func(k uint64) (uint32, error) { return word.Load(), nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,6 +110,14 @@ func testBridge(t *testing.T, interrupt bool) {
 		mv, e := svc.Movement([16]byte{1}, 12, platform.setup)
 		if e != nil {
 			t.Fatal(e)
+		}
+		if shared {
+			svc.cfg.Log = t.Logf
+			svc.authority.cfg.Log = t.Logf
+			platform.shared = true
+			if err := mv.EnableSharedWords(); err != nil {
+				t.Fatal(err)
+			}
 		}
 		if interrupt {
 			if err := mv.InterruptReceipts(); err != nil {
@@ -245,6 +253,11 @@ func testBridge(t *testing.T, interrupt bool) {
 		t.Fatal("movement release failed")
 	}
 	resumeWait()
+	if shared {
+		word.Store(42)
+		testSharedWords(t, ctx, a, b, pages)
+		word.Store(87)
+	}
 	testObservation(t, ctx, a, b, fd)
 	call(Files, 2, [7]uint64{ev}, le.AppendUint64(nil, 1), 0)
 	// Keep a queued prefix in a real remotely allocated pipe while the
@@ -480,7 +493,7 @@ func testRegistration(t *testing.T, ctx context.Context, a, b *Service, mem wait
 
 type webStub struct {
 	m.Platform
-	source            bool
+	source, shared    bool
 	maps              atomic.Int32
 	unfrozen, drained atomic.Bool
 	started, stopped  [6]atomic.Bool
@@ -490,6 +503,9 @@ const point = 0x20a19e6
 
 func (p *webStub) setup(manager uint64, plan []byte) (WebPlatform, Image, error) {
 	img := Image{Backing: [16]byte{1}, Build: [32]byte{42}, Point: point, Profile: [8]uint64{62, 1, 832, 1, 0xcd5, 7, 576, 256}, Plan: []byte("authenticated local plan")}
+	if p.shared {
+		img.Plan = sharedTestPlan()
+	}
 	if manager != 11 || p.source && plan != nil || !p.source && !bytes.Equal(plan, img.Plan) {
 		return nil, Image{}, portal.ErrDenied
 	}

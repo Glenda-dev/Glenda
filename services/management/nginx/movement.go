@@ -127,6 +127,20 @@ func (x *Movement) Configure(base portal.Config) portal.Config {
 		}
 		return nil, -5
 	}
+	if x.s.authority.shared != nil {
+		c.Handle = func(ctx context.Context, p portal.Peer, l uint8, f portal.Frame) ([]byte, int32) {
+			if fn := selectConfig().Handle; fn != nil {
+				return fn(ctx, p, l, f)
+			}
+			return nil, -5
+		}
+		c.SealDigest = func(p portal.Peer, f portal.Frame, t portal.Transfer) [32]byte {
+			if fn := selectConfig().SealDigest; fn != nil {
+				return fn(p, f, t)
+			}
+			return [32]byte{}
+		}
+	}
 	x.linkedBase = base
 	return c
 }
@@ -244,6 +258,13 @@ func (x *Movement) Run(ctx context.Context) error {
 		mv.Attach(s.network)
 		chain = mv.Configure(chain)
 		x.moves[tid] = mv
+	}
+	if shared := s.authority.shared; shared != nil {
+		pages, err := sharedLayout(img.Plan, manager, cfg.LoadWord)
+		if err != nil {
+			return fmt.Errorf("shared Word layout: %w", err)
+		}
+		shared.pages.Store(pages)
 	}
 	x.linked.Store(&chain)
 	if e = x.syncState(ctx, 4); e != nil {

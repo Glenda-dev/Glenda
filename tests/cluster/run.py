@@ -117,6 +117,8 @@ def build(opts, members, scratch, fresh, profile=0, fabric=None):
                     IsolatedRC=profile==1,Transfer=opts.transfer,Web=opts.web)
         if workload == "nginx" and i in (1, 2) and opts.web_libc:
             spec["WebLibc"] = True
+            if opts.web_shared_words:
+                spec["WebShared"] = True
         if workload == "nginx" and i in (1, 2) and opts.web_faults:
             spec["WebFaults"] = True
         if fabric and i in (1, 2):
@@ -591,6 +593,7 @@ def main():
     parser.add_argument("--report",type=Path,required=True)
     parser.add_argument("--web",type=int,choices=(0,4,12),default=0,help="Nginx movement policy (0 local, 4 safepoints, 12 migratable waits)")
     parser.add_argument("--web-faults",action="store_true",help="interrupt migration and handoff receipts in the Nginx evacuation trial")
+    parser.add_argument("--web-shared-words",action="store_true",help="exercise shared Word requeue in the libc movement workload")
     parser.add_argument("--web-libc",action="store_true",help="independent libc migration workload on web providers")
     parser.add_argument("--bench",type=int,nargs="?",const=10,help="additional index requests per client per connection policy")
     parser.add_argument("--bench-concurrency",type=int,default=1,help="parallel HTTP clients for --bench")
@@ -629,6 +632,8 @@ def main():
     if opts.web_faults and (opts.workload!="nginx" or opts.web!=12 or opts.transfer!=1 or
                             opts.web_libc or opts.bench is not None or opts.dev_slice):
         parser.error("--web-faults requires a complete standalone Nginx evacuation trial")
+    if opts.web_shared_words and not (opts.web_libc and opts.web == 12):
+        parser.error("--web-shared-words requires --web 12 --web-libc")
     if opts.web_libc and (opts.workload!="nginx" or opts.web!=12 or opts.transfer!=1):
         parser.error("--web-libc requires nginx, movement policy 12 and transfer 1")
     if opts.web and opts.workload!="nginx":

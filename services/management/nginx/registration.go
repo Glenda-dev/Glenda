@@ -140,6 +140,11 @@ func (s *Service) waitAdapter(ctx context.Context, r Request, mem Memory) (Reply
 	if s.cfg.Local == 2 {
 		a = s.authority.execute(ctx, q)
 	} else {
+		if shared := s.authority.shared; shared != nil && q.h == wordHandle {
+			if _, err := shared.submit(q); err != nil {
+				return denied, nil
+			}
+		}
 		a, e = s.call(ctx, q)
 	}
 	if e != nil {
@@ -169,6 +174,7 @@ type waitRegistry struct {
 	began time.Time
 }
 type waitPort struct {
+	shared               *sharedPair
 	reserved             w.Op
 	receipts             map[w.Op]takeReceipt
 	input                *descriptor
@@ -291,6 +297,8 @@ func (a *authority) waitCall(ctx context.Context, q operation) answer {
 			e = p.ticket.IOStep(p.input.end.queue, now, true)
 		case p.command.Protocol == w.Ready:
 			e = p.ticket.ReadyStep(nil, nil, now, true)
+		case p.shared != nil && p.command.Method == 1:
+			e = p.shared.step(ctx, p, now, m.Cancelled)
 		case p.command.Protocol == w.Word && p.command.Method == 1:
 			e = p.ticket.WordStep(reg.words, ref(7, p.op.Serial), 1, wordMapping(a), now, m.Cancelled)
 		default:
@@ -451,6 +459,14 @@ func (a *authority) submitWait(ctx context.Context, p *waitPort, q operation, op
 		area = append(area, make([]byte, 12*v[4])...)
 	}
 	le.PutUint32(request[48:], uint32(len(area)))
+	var pair *sharedPair
+	if a.shared != nil && protocol == w.Word {
+		var err error
+		pair, err = a.shared.submit(q)
+		if err != nil {
+			return fail(2)
+		}
+	}
 	var cmd w.Command
 	var levels levelVector
 	var input *descriptor
@@ -506,7 +522,14 @@ func (a *authority) submitWait(ctx context.Context, p *waitPort, q operation, op
 					return e
 				}
 			}
-			return a.cfg.WaitResult(q.tid, 64, area[64:96])
+			err := a.cfg.WaitResult(q.tid, 64, area[64:96])
+			if pair != nil && err == nil {
+				if q.method == 3 {
+					pair.moved = le.Uint64(area[64:]) == 1 && le.Uint32(area[72:]) == 0
+				}
+				a.cfg.Log("GLENDA:WEB shared result tid=%d serial=%d method=%d address=%d value=%d", q.tid, op.Serial, q.method, v[5], le.Uint64(area[64:]))
+			}
+			return err
 		}}
 	t, fresh, e := p.port.Submit(protocol, uint16(q.method), request, g, now)
 	if e != nil {
@@ -517,6 +540,7 @@ func (a *authority) submitWait(ctx context.Context, p *waitPort, q operation, op
 	}
 	if fresh {
 		p.ticket, p.op, p.command = t, op, cmd
+		p.shared = pair
 		p.levels, p.input = levels, input
 		if levels != nil {
 			for _, key := range levels.low() {
@@ -536,6 +560,9 @@ func (a *authority) submitWait(ctx context.Context, p *waitPort, q operation, op
 func (a *authority) progress(ctx context.Context, p *waitPort, q operation, now uint64) error {
 	if _, done := p.ticket.Query(); done {
 		return nil
+	}
+	if p.shared != nil {
+		return p.shared.step(ctx, p, now, m.Pending)
 	}
 	c := p.command
 	if c.Protocol == w.Pipe {

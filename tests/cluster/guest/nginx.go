@@ -63,6 +63,11 @@ func configureNginx(_ context.Context, cfg *node.Config, spec deployment, volume
 		if e != nil {
 			return nil, e
 		}
+		if spec.WebShared {
+			if e = p.movement.EnableSharedWords(); e != nil {
+				return nil, e
+			}
+		}
 		if spec.WebFaults {
 			if e = p.movement.InterruptReceipts(); e != nil {
 				return nil, e
