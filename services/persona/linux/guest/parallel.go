@@ -2,6 +2,33 @@
 
 package guest
 
+// A round only tracks runnable, unleased slots that have not yet been
+// served. A dependency chain can transfer a wake immediately, but cannot
+// repeatedly jump in front of the same still-eligible thread. The bitmap
+// is private to the Persona decision, never an execution permission.
+var unserved uint64
+
+func (p *page) wakeReady() bool {
+	return p[473]&2 != 0 && p[471] != 0 && (p[320] > 1 || p[320] != 0 && p[473]&4 != 0)
+}
+
+func (p *page) wakeCandidates(mask, pending uint64) uint64 {
+	if p[473]&4 != 0 {
+		unserved &= mask
+		if unserved == 0 {
+			unserved = mask
+		}
+		// A signal can affect progress even for a recently served slot.
+		// Preserve its ordinary chance of selection.
+		mask &= unserved | pending
+	}
+	if p.wakeReady() && mask&p[471] != 0 {
+		p[474] = 1
+		return mask & p[471]
+	}
+	return mask
+}
+
 // A successful untimed FUTEX_WAIT has one predetermined result. Complete
 // it at dispatch only after withdrawing this exact registration. The trap
 // saved the original number and rewound the PC. Every exceptional path

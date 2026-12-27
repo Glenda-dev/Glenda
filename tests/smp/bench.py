@@ -18,7 +18,7 @@ from bench_report import aggregate, inspect, options  # noqa: E402
 
 SOURCE = Path(__file__).with_suffix(".c")
 MODES = ("on2", "off2", "on1", "off1", "base2", "single2", "poll20-2", "poll80-2",
-         "retry2", "resume2", "each2", "tick2")
+         "retry2", "resume2", "each2", "tick2", "fair2")
 
 
 def plan(config):
@@ -28,6 +28,8 @@ def plan(config):
     for group, allowed in ((counts, COUNTS), (modes, MODES)):
         check(group and len(group) == len(set(group)) and set(group) <= set(allowed),
               "invalid or duplicate configuration")
+    if "checked" in config:
+        check(type(config["checked"]) is bool and not config["legacy"], "invalid checked build")
     if config["legacy"]:
         check(config["smoke"] and modes == ["on2"], "legacy image can only run a smoke test")
     if not config["smoke"]:
@@ -58,7 +60,8 @@ def report(directory):
               "overlapping or reordered runs")
         last = event["stop_ns"]
         row, raw = inspect(directory / name, meta["arch"], count, mode, meta["legacy"],
-                           bool({"retry2", "resume2"} & set(meta["modes"])))
+                           bool({"retry2", "resume2"} & set(meta["modes"])),
+                           checked=meta.get("checked"))
         check(row["log"] == event["sha256"], "log mismatch")
         trials[mode, count].append((row, raw))
         records.append(dict(event=event, **row))
@@ -66,7 +69,12 @@ def report(directory):
                   "physical cache and NUMA topology", "physical CPU frequency policy"]
     if "each2" not in meta["modes"] or "on2" not in meta["modes"]:
         unmeasured.append("interrupt coalescing")
-    unmeasured.append("checked build and fault injection")
+    if "checked" in meta:
+        if not meta["checked"]:
+            unmeasured.append("checked build")
+        unmeasured.append("in-guest fault injection")
+    else:
+        unmeasured.append("checked build and fault injection")
     return dict(inputs=meta, runs=records, fixed_work=None if meta["smoke"] else aggregate(trials),
                 unmeasured=unmeasured)
 
@@ -79,6 +87,8 @@ def capture(args):
         args.rounds = 5
     config = dict(arch=args.arch, rounds=args.rounds, cpus=args.cpus, modes=args.modes,
                   smoke=args.smoke, legacy=args.legacy)
+    if args.checked or not args.legacy:
+        config["checked"] = args.checked
     jobs = plan(config)
     root = args.root / args.arch
     base = root / "base.ext4"
@@ -110,7 +120,8 @@ def capture(args):
             launch(args.image, base, app, count, log, args.arch, extra=options(mode))
             stop = time.monotonic_ns()
             row, _ = inspect(log, args.arch, count, mode, args.legacy,
-                             bool({"retry2", "resume2"} & set(args.modes)))
+                             bool({"retry2", "resume2"} & set(args.modes)),
+                             checked=config.get("checked"))
             event = dict(name=log.name, start_ns=start, stop_ns=stop, sha256=row["log"])
             print(json.dumps(event), file=events, flush=True)
             print(log.name, "ok", flush=True)
@@ -130,6 +141,8 @@ def main():
     parser.add_argument("--min-memory-gib", type=int, default=5)
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--legacy", action="store_true")
+    parser.add_argument("--checked", action="store_true",
+                        help="require a debug-assertions image and the full per-CPU grant audit")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--report", type=Path)
     mode.add_argument("--replay", type=Path)

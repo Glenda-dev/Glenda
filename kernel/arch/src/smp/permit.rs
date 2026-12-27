@@ -77,6 +77,10 @@ impl Owners {
         self.active[slot - 1] = Some(grant);
         Ok(grant)
     }
+    #[cfg(debug_assertions)]
+    pub fn current(&self, slot: usize) -> Option<Permit> {
+        self.active[slot - 1]
+    }
     pub fn owns(&self, p: Permit) -> bool {
         (1..=64).contains(&p.slot) && self.active[p.slot - 1] == Some(p)
     }

@@ -27,6 +27,7 @@ def options(mode):
         (mode == "single2", "glenda.smp.batch=1"),
         (mode == "retry2", "glenda.smp.wake=off"),
         (mode == "resume2", "glenda.smp.wake=resume"),
+        (mode == "fair2", "glenda.smp.wake=fair"),
         (mode == "each2", "glenda.smp.notify=each"),
         (mode == "tick2", "glenda.smp.idle=tick"),
         (mode == "poll20-2", "glenda.smp.poll_us=20"),
@@ -75,7 +76,37 @@ def counters(lines, cpus, mode, legacy):
                 deferred=None if legacy else totals["deferred"])
 
 
-def inspect(log, arch, cpus, mode, legacy=False, require_wake=False, require_notify=False):
+def intervals(lines, online, channels, accounting, checked):
+    bounds = records(lines, "BOUND", "checked turn_ns local_ns", online)
+    has_checks = any(s.startswith("GLENDA:CPU_AUDIT ") for s in lines)
+    check(checked is None or has_checks == checked, "wrong scheduler audit build")
+    audit = (records(lines, "AUDIT", "service permits lookups active", online)
+             if has_checks else {})
+    for cpu, limits in bounds.items():
+        row, work = channels[cpu], accounting[cpu]
+        check(limits["checked"] == int(has_checks), "mismatched scheduler audit mode")
+        check(max(limits["turn_ns"], limits["local_ns"]) <= work["system_ns"],
+              "interval exceeds CPU accounting")
+        check((row["turns"] != 0 or limits["turn_ns"] == 0)
+              and (work["dispatch"] != 0 or limits["local_ns"] == 0),
+              "interval without activity")
+        row.update(limits)
+        if has_checks:
+            loans = audit[cpu]
+            check(loans["active"] == 0 and work["dispatch"] <= loans["permits"] <= row["issued"]
+                  and loans["lookups"] <= 2 * work["entries"]
+                  and row["drained"] <= loans["service"] <= row["drained"] + 1,
+                  "inconsistent audited grants")
+            row.update(loans)
+    if has_checks:
+        check(sum(r["service"] - r["drained"] for r in channels) == 1,
+              "expected exactly one initial service entry")
+    check(max(r["turn_ns"] for r in channels) > 0
+          and max(r["local_ns"] for r in channels) > 0, "missing scheduler intervals")
+
+
+def inspect(log, arch, cpus, mode, legacy=False, require_wake=False, require_notify=False,
+            checked=None):
     lines = log.read_text(errors="replace").splitlines()
     if arch == "x86_64":
         check_amd64_aps(lines, cpus, log)
@@ -168,8 +199,8 @@ def inspect(log, arch, cpus, mode, legacy=False, require_wake=False, require_not
             channels[cpu].update(p)
         check(bool(sum(p["values"] for p in polls.values())) == bool(values),
               "wrong immediate service path")
-        if mode in ("retry2", "resume2") or any(s.startswith("GLENDA:CPU_WAKE ") for s in lines):
-            flags = {"retry2": 0, "resume2": 1}.get(mode, 3)
+        if mode in ("retry2", "resume2", "fair2") or any(s.startswith("GLENDA:CPU_WAKE ") for s in lines):
+            flags = {"retry2": 0, "resume2": 1, "fair2": 7}.get(mode, 3)
             wakes = records(lines, "WAKE", "mode direct notified changed", online)
             for cpu, w in wakes.items():
                 check(w["mode"] == flags and max(w["direct"], w["notified"], w["changed"])
@@ -190,7 +221,12 @@ def inspect(log, arch, cpus, mode, legacy=False, require_wake=False, require_not
             bound = 2 * sum(c["received"] for c in channels)
             check(sum(b["sent"] + b["merged"] for b in bells.values()) <= bound,
                   "more normal notifications than permits and turns")
+        if checked is not None or any(s.startswith(("GLENDA:CPU_BOUND ", "GLENDA:CPU_AUDIT "))
+                                      for s in lines):
+            intervals(lines, online, channels, window["by_cpu"], checked)
         window.update(channels=channels)
+    elif checked is not None:
+        raise RuntimeError("missing scheduler measurements")
     for key in ("ipi", "cpu_ns", "policy_wait_ns"):
         window[key + "_per_completion"] = window[key] / TOTAL
     row = dict(log=digest(log), mode=mode, cpus=cpus, clock=clock, window=window, work=data)

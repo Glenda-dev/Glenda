@@ -80,7 +80,12 @@ impl Policy {
     }
 
     fn issue(&mut self, to: usize, slot: usize, d: &Domain, p: Option<&Record>) -> Check {
-        let ctx = CONTEXTS.lock()[slot];
+        let ctx = {
+            #[cfg(debug_assertions)]
+            let _scope = audit::context(self.last)?;
+            let frames = CONTEXTS.lock();
+            frames[slot]
+        };
         let tid = ctx.identity[0];
         if ctx.root == 0 || ctx.saved != 0 || tid == 0 {
             return Err("invalid resident execution context");
@@ -193,6 +198,49 @@ impl Policy {
         d: &Domain,
         input: Return,
     ) -> Check<bool> {
+        #[cfg(debug_assertions)]
+        let _turn = audit::service(self.last)?;
+        let result = self.apply(host, cpu, d, input)?;
+        #[cfg(debug_assertions)]
+        self.verify(d)?;
+        Ok(result)
+    }
+
+    #[cfg(debug_assertions)]
+    fn verify(&self, d: &Domain) -> Check {
+        // Only the policy owner can change credits, reserve capacity or
+        // invalidate a grant. A poll or a withdrawn permit can still
+        // occupy a slot until its terminal receipt arrives.
+        let mut issued = [0usize; MAX_CPUS];
+        for slot in 1..SLOTS {
+            let live = LIVE[slot].load(Acquire);
+            let running = self.running & (1 << (slot - 1)) != 0;
+            match self.owners.current(slot) {
+                None if live == 0 && !running => {}
+                Some(g)
+                    if running && live == g.decision && g.slot == slot
+                        && g.decision & 255 == g.cpu as u64
+                        && d.cpus().contains(&g.cpu)
+                        && (1..=d.hz / 100).contains(&self.credit[slot]) =>
+                {
+                    issued[g.cpu] += 1;
+                }
+                _ => return Err("invalid resident grant ledger"),
+            }
+        }
+        for &id in d.cpus() {
+            let occupied = LANES[id].occupied.load(Acquire);
+            if issued[id] > occupied || occupied > d.depth {
+                return Err("inconsistent resident lane capacity");
+            }
+        }
+        if CANCELLED.load(Acquire) != 0 {
+            return Err("unretired cancellation");
+        }
+        Ok(())
+    }
+
+    fn apply(&mut self, host: &Host, cpu: usize, d: &Domain, input: Return) -> Check<bool> {
         // Attribute service work to the actual executor. The receipt CPU
         // remains the origin for the frame, rseq and dispatch accounting.
         let stats = &LANES[self.last].stats;
@@ -226,6 +274,8 @@ impl Policy {
                 self.release(slot);
                 let redirected = RESELECT[slot].load(Acquire) == g.decision;
                 self.witness.record(cpu, d, span);
+                #[cfg(debug_assertions)]
+                let frame_scope = audit::context(self.last)?;
                 let mut frames = CONTEXTS.lock();
                 let ctx = &mut frames[slot];
                 if ctx.root != g.root || ctx.saved != 0 || ctx.identity[0] != g.tid {
@@ -233,6 +283,8 @@ impl Policy {
                 }
                 ctx.frame = job.frame;
                 drop(frames);
+                #[cfg(debug_assertions)]
+                drop(frame_scope);
                 host.vm
                     .lock()
                     .select(g.root)
@@ -351,6 +403,8 @@ impl Policy {
                         return Err("bad selected task");
                     }
                     if remote && slot != 1 {
+                        #[cfg(debug_assertions)]
+                        let _scope = audit::context(self.last)?;
                         let mut frames = CONTEXTS.lock();
                         if frames[slot].root == frames[1].root {
                             let done = host

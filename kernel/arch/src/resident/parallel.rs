@@ -18,6 +18,8 @@ use core::sync::atomic::{
 use glenda_core::boot::MAX_CPUS;
 use heapless::spsc::{Consumer, Producer, Queue};
 
+#[cfg(debug_assertions)]
+mod audit;
 mod cycle;
 mod dispatch;
 mod execution;
@@ -334,6 +336,8 @@ fn run(cpu: usize, host: &Host, d: &Domain) -> Check {
                 execution::execute(&mut cursor, cpu, d, lane, job)?
             }
             Work::Poll(until) => {
+                #[cfg(debug_assertions)]
+                let _park = audit::park(cpu)?;
                 previous = 0;
                 let begin = machine::ticks();
                 while !CLOSING.load(Acquire) && machine::ticks() < until {
@@ -425,6 +429,7 @@ pub(super) fn session(host: &Host) -> Check {
                 "off" => 0,
                 "resume" => 1,
                 "on" => 3,
+                "fair" => 7,
                 _ => return Err("invalid waiter dispatch mode"),
             };
         }

@@ -21,6 +21,8 @@ counters!(
     waits,
     user,
     system,
+    longest_turn,
+    longest_local,
     idle,
     wait,
     copied,
@@ -185,6 +187,14 @@ pub(super) fn report(host: &Host, d: &Domain) {
         let s = &LANES[cpu].stats;
         copied += s.copied.load(Relaxed);
         waits += s.waits.load(Relaxed);
+        #[cfg(debug_assertions)]
+        audit::report(cpu);
+        detail(format_args!(
+            "GLENDA:CPU_BOUND cpu={cpu} checked={} turn_ns={} local_ns={}",
+            u8::from(cfg!(debug_assertions)),
+            host.scale.nanos(s.longest_turn.load(Relaxed)),
+            host.scale.nanos(s.longest_local.load(Relaxed)),
+        ));
         detail(format_args!(
             "GLENDA:CPU_QUEUE cpu={cpu} high={} deferred={}",
             s.high.load(Relaxed),

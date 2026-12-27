@@ -269,8 +269,8 @@ func (p *page) trap(t *task) uint64 {
 		return 0
 	}
 	// Give a newly eligible waiter a chance to run alongside the waker.
-	// With no second permit the ordinary scheduling boundary suffices.
-	if n == 98 && v > 0 && p[473]&2 != 0 && p[471] != 0 && p[320] > 1 {
+	// Bounded rounds may also rotate a single remaining permit.
+	if n == 98 && v > 0 && p.wakeReady() {
 		return p.schedule()
 	}
 	if n == 124 || n == 220 || n == 435 && v > 0 {

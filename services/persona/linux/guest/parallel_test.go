@@ -105,3 +105,41 @@ func TestPermitLocalCredentials(t *testing.T) {
 		tasks[3].filter = 0
 	}
 }
+
+func TestWakeSelection(t *testing.T) {
+	saved := unserved
+	defer func() { unserved = saved }()
+	var p page
+	const high = uint64(1) << 63
+	for _, mode := range []uint64{0, 1, 3, 7} {
+		for capacity := uint64(0); capacity <= 2; capacity++ {
+			unserved = 0
+			p[320], p[471], p[473], p[474] = capacity, high, mode, 0
+			actual := p.wakeCandidates(3|high, 0)
+			if mode&2 != 0 && (capacity == 2 || capacity == 1 && mode == 7) {
+				if actual != high || p[474] != 1 {
+					t.Fatal("expected a wake offer", mode, capacity, actual)
+				}
+			} else if actual != 3|high || p[474] != 0 {
+				t.Fatal("unexpected wake priority", mode, capacity, actual)
+			}
+		}
+	}
+	// Two different dependency chains can wake repeatedly. Neither
+	// may jump ahead of all other still unserved tasks in this round.
+	unserved = 3
+	p[320], p[471], p[473], p[474] = 2, high, 7, 0
+	if next := p.wakeCandidates(3|high, 0); next != 3 || p[474] != 0 {
+		t.Fatal("repeated priority for served task", next)
+	}
+	if next := p.wakeCandidates(2|high, 0); next != 2 || unserved != 2 {
+		t.Fatal("ineligible task retained", next)
+	}
+	if next := p.wakeCandidates(2|high, high); next != high || p[474] != 1 {
+		t.Fatal("pending signal hidden", next)
+	}
+	p[471], p[474] = 2, 0
+	if next := p.wakeCandidates(1|high, 2); next != 1|high || unserved != 1|high || p[474] != 0 {
+		t.Fatal("new round admitted ineligible wake", next)
+	}
+}

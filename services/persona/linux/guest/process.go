@@ -264,9 +264,8 @@ func (p *page) schedule() uint64 {
 			return ^uint64(4)
 		}
 		mask = uint64(1) << (next - 1)
-	} else if p[473]&2 != 0 && p[320] > 1 && mask&p[471] != 0 && adjusted&mask == 0 {
-		mask &= p[471]
-		p[474] = 1
+	} else if adjusted&mask == 0 {
+		mask = p.wakeCandidates(mask, pending)
 	}
 	ranked := mask>>current | mask<<(64-current)
 	pos := p.call(1, 1, ranked, 0, 0, 0)
@@ -314,6 +313,9 @@ func (p *page) schedule() uint64 {
 		if p.parallelActive() {
 			p[326] = 1
 			p.offerPeers(peers)
+			if p[473]&4 != 0 {
+				unserved &^= p[322] | (uint64(1) << (next - 1))
+			}
 		}
 	}
 	return result

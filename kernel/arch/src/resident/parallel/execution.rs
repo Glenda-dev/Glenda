@@ -21,7 +21,7 @@ struct Output {
 }
 
 impl Output {
-    fn address(&mut self, root: u64, va: u64, n: u64) -> Option<*mut u8> {
+    fn address(&mut self, grant: Permit, va: u64, n: u64) -> Option<*mut u8> {
         let offset = va % PAGE;
         if va == 0 || offset > PAGE - n {
             return None;
@@ -30,7 +30,9 @@ impl Output {
         if page != self.page || self.alias == 0 {
             // An editor can be waiting for this reader. Never wait for
             // the VM lock while the reader bit is set.
-            self.alias = HOST.get()?.vm.try_lock()?.local_output(root, page)?;
+            #[cfg(debug_assertions)]
+            let _lookup = audit::lookup(grant).unwrap_or_else(|error| fail(error));
+            self.alias = HOST.get()?.vm.try_lock()?.local_output(grant.root, page)?;
             self.page = page;
         }
         Some((self.alias + offset) as *mut u8)
@@ -41,7 +43,7 @@ impl Output {
             if va == 0 {
                 Some(core::ptr::null_mut())
             } else {
-                cache.address(grant.root, va, 4)
+                cache.address(grant, va, 4)
             }
         };
         let cpu = pointer(cpu, self)?;
@@ -77,7 +79,7 @@ impl Local {
         } else if nr == self.cpu_op {
             output.cpu(grant, first, second)
         } else if nr == self.time_op && first < 64 && self.clocks & (1 << first) != 0 {
-            let destination = output.address(grant.root, second, 16)?;
+            let destination = output.address(grant, second, 16)?;
             let now = HOST.get()?.nanos();
             let words = [now / 1_000_000_000, now % 1_000_000_000];
             // SAFETY: The checked LP64 result fits the pinned private page.
@@ -122,6 +124,8 @@ pub(super) fn execute(
     lane: &Lane,
     mut job: Run,
 ) -> Check<Return> {
+    #[cfg(debug_assertions)]
+    let _reader = audit::reader(cpu, &job, d)?;
     let grant = job.grant;
     cursor.admit(cpu, grant)?;
     if !acquire(lane, grant) {
@@ -139,6 +143,8 @@ pub(super) fn execute(
     let mut calls = 0;
     let mut immediate = 0;
     let begin = machine::ticks();
+    let mut kernel_start = begin;
+    let mut longest_local = 0;
     let mut interrupted = false;
     let mut trap = Trap::Timer;
     lane.stats.dispatch.fetch_add(1, Relaxed);
@@ -162,11 +168,13 @@ pub(super) fn execute(
         let before = smp::kick_counts(cpu).1;
         loop {
             let start = machine::ticks();
+            longest_local = longest_local.max(start.wrapping_sub(kernel_start));
             // SAFETY: The cursor consumed a unique grant, this worker
             // owns the CPU and frame. Readers pin all live mappings.
             trap = unsafe { tasks::run_on(cpu, &mut job.frame, grant.root) };
             let end = machine::ticks();
             last_end = end;
+            kernel_start = end;
             let duration = end.wrapping_sub(start);
             if duration > longest.end - longest.start {
                 longest = Span::new(grant, start, end);
@@ -213,7 +221,10 @@ pub(super) fn execute(
     cycle::returned(grant, last_end, due);
     lane.executing.store(0, Release);
     lane.reading.store(0, SeqCst);
-    let system = machine::ticks().wrapping_sub(begin).saturating_sub(running);
+    let retired = machine::ticks();
+    let system = retired.wrapping_sub(begin).saturating_sub(running);
+    longest_local = longest_local.max(retired.wrapping_sub(kernel_start));
+    lane.stats.longest_local.fetch_max(longest_local, Relaxed);
     lane.stats.calls.fetch_add(calls, Relaxed);
     if immediate != 0 {
         lane.stats.values.fetch_add(immediate, Relaxed);

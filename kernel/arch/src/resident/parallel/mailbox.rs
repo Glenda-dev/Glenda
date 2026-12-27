@@ -96,9 +96,9 @@ impl Policy {
             stats.drained.fetch_add(count as u64, Relaxed);
             stats.turns.fetch_add(1, Relaxed);
             stats.max_batch.fetch_max(count as u64, Relaxed);
-            stats
-                .system
-                .fetch_add(machine::ticks().wrapping_sub(start), Relaxed);
+            let elapsed = machine::ticks().wrapping_sub(start);
+            stats.system.fetch_add(elapsed, Relaxed);
+            stats.longest_turn.fetch_max(elapsed, Relaxed);
         }
         Ok(())
     }
@@ -294,6 +294,8 @@ impl Channels {
                 && cycle::enabled(cpu)
                 && (!pending || POLICY.is_locked())
             {
+                #[cfg(debug_assertions)]
+                let _park = audit::park(cpu)?;
                 let begin = machine::ticks();
                 lane.stats.parks.fetch_add(1, Relaxed);
                 if d.tickless {

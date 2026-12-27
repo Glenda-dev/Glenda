@@ -48,6 +48,17 @@ def changes(text, sync, trace, mode, cpus):
             yield re.sub(r" mode=\d+ direct=", " mode=9 direct=", text)
             yield re.sub(r" notified=\d+", " notified=18446744073709551615", text)
             yield re.sub(r"GLENDA:CPU_WAKE cpu=0 .*", "", text)
+        if "GLENDA:CPU_BOUND " in text:
+            yield re.sub(r" checked=\d+", " checked=2", text)
+            yield re.sub(r" turn_ns=\d+", " turn_ns=18446744073709551615", text)
+            yield re.sub(r" local_ns=\d+", " local_ns=18446744073709551615", text)
+            yield re.sub(r"GLENDA:CPU_BOUND cpu=0 .*", "", text)
+        if "GLENDA:CPU_AUDIT " in text:
+            yield re.sub(r" service=\d+ permits=", " service=0 permits=", text)
+            yield re.sub(r" permits=\d+", " permits=18446744073709551615", text)
+            yield re.sub(r" lookups=\d+", " lookups=18446744073709551615", text)
+            yield re.sub(r" active=0", " active=1", text)
+            yield re.sub(r"GLENDA:CPU_AUDIT cpu=0 .*", "", text)
         if "GLENDA:CPU_NOTIFY " in text:
             yield re.sub(r" tickless=\d+", " tickless=2", text)
             yield re.sub(r" sent=\d+", " sent=18446744073709551615", text)
@@ -78,7 +89,8 @@ def verify(directory):
                     else:
                         bench.inspect(fake, meta["arch"], cpus, mode, meta["legacy"],
                                       "GLENDA:CPU_WAKE " in original,
-                                      "GLENDA:CPU_NOTIFY " in original)
+                                      "GLENDA:CPU_NOTIFY " in original,
+                                      meta.get("checked"))
                 except RuntimeError:
                     count += 1
                     continue
