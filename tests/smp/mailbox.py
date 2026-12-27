@@ -51,7 +51,7 @@ def run(out, rounds, negative):
             sp.run([binary, case], timeout=20, check=True)
         sp.run([binary, "join", "late"], timeout=20, check=True)
         for case in ("single", "join"):
-            for result in ("full", "short", "failed"):
+            for result in ("full", "short", "failed", "range"):
                 sp.run([binary, case, result], timeout=20, check=True)
 
     if negative:

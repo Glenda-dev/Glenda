@@ -40,10 +40,10 @@ type geometry struct {
 
 type volume struct {
 	mapping
-	deferFlush, deferCommit          bool
-	count                            *uint64
-	base, marks                      unsafe.Pointer
-	gate, blocks, journal, js, table uint64
+	deferFlush, deferCommit, deferHomes bool
+	count                               *uint64
+	base, marks                         unsafe.Pointer
+	gate, blocks, journal, js, table    uint64
 }
 
 func address(v uint64) unsafe.Pointer       { return *(*unsafe.Pointer)(unsafe.Pointer(&v)) }
@@ -128,6 +128,7 @@ const (
 	journalMode = 0x32464c47
 	resumeMode  = 0x33464c47
 	commitMode  = 0x34464c47
+	homeMode    = 0x35464c47
 	stale       = ^uint64(115)
 )
 
@@ -172,11 +173,12 @@ func Entry(op, arg uint64) uint64 {
 	}
 	d := volume{deferFlush: p[4] == barrierMode, count: (*uint64)(address(p[31])), base: address(p[26]), marks: address(p[20]), gate: p[0]}
 	if p[4] == resumeMode {
-		if op != 4 || p[5] == 0 || p[7] > 2 {
+		if op != 4 || p[5] == 0 || p[7] > 3 {
 			return invalid
 		}
 		d.deferFlush = p[7] != 0
 		d.deferCommit = p[7] == 2
+		d.deferHomes = p[7] == 3
 		return dispatchReceipt(op, d, p[27], p[5], p[6])
 	}
 	return dispatch(op, d, p[27])
@@ -197,6 +199,9 @@ func dispatchReceipt(op uint64, d volume, length, id, status uint64) uint64 {
 			return stale
 		}
 		c := suspended
+		if d.deferHomes && (c.phase != writeHomes || c.needFlush || !d.deferFlush) {
+			return stale
+		}
 		if d.deferCommit && (!c.singlePage() || c.needFlush || !d.deferFlush) {
 			return stale
 		}

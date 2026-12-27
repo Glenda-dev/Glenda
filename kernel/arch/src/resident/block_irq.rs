@@ -44,8 +44,12 @@ pub(crate) fn refill() -> bool {
     REFILL.load(Relaxed)
 }
 static COMMIT: AtomicU64 = AtomicU64::new(0);
-pub(crate) fn commit_enabled() -> bool {
-    COMMIT.load(Acquire) != 0
+static WRITEBACK: AtomicBool = AtomicBool::new(false);
+pub(crate) fn writeback() -> bool {
+    WRITEBACK.load(Acquire)
+}
+pub(crate) fn track_writes() -> bool {
+    COMMIT.load(Acquire) != 0 || writeback()
 }
 pub(crate) fn may_write(phase: u64) -> bool {
     phase < 64 && COMMIT.load(Acquire) & (1 << phase) != 0
@@ -108,6 +112,16 @@ pub(crate) fn prepare(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Cleanu
         }
         COMMIT.store(mask, Release);
     }
+    let mut homes = options()
+        .text
+        .split_ascii_whitespace()
+        .filter_map(|v| v.strip_prefix("glenda.blk.writeback="));
+    if let Some(value) = homes.next() {
+        if mode != Some("async") || value != "1" || homes.next().is_some() {
+            return Err("requires async writeback");
+        }
+        WRITEBACK.store(true, Release);
+    }
     let mut refill = options()
         .text
         .split_ascii_whitespace()
@@ -118,7 +132,7 @@ pub(crate) fn prepare(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Cleanu
         }
         REFILL.store(true, Release);
     }
-    super::io_trace::configure(commit_enabled())?;
+    super::io_trace::configure(track_writes())?;
     let Some(mode) = mode else {
         return Ok(Cleanup);
     };

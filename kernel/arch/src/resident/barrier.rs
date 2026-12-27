@@ -1,4 +1,4 @@
-//! A FLUSH owns no volume pages. COMMIT borrows one pinned page exclusively
+//! A FLUSH owns no volume pages. Writes borrow one proven pinned range
 //! until join. Both ext4 and raw volume aliases enter volume() first.
 //! The storage service retains its ordered
 //! journal cursor until the associated driver reservation is joined.
@@ -12,10 +12,12 @@ use core::sync::atomic::Ordering::{AcqRel, Acquire, Release};
 pub(super) const CLEAN: u64 = 0x31464c47;
 pub(super) const JOURNAL: u64 = 0x32464c47;
 const RESUME: u64 = 0x33464c47;
+pub(super) const HOME: u64 = 0x35464c47;
 pub(super) const COMMIT: u64 = 0x34464c47;
 // PROOF is accessed only under POLICY. The worker receives a single
 // immutable offset published before DEVICE_GENERATION, never a user loan.
 static PROOF: Mutex<Option<commit::Proof>> = Mutex::new(None);
+static DEVICE_LENGTH: AtomicU64 = AtomicU64::new(0);
 static DEVICE_OFFSET: AtomicU64 = AtomicU64::new(0);
 static DEVICE_GENERATION: AtomicU64 = AtomicU64::new(0);
 static BROKEN: AtomicU64 = AtomicU64::new(0);
@@ -35,6 +37,7 @@ struct Pending {
     issue: u64,
     phase: u64,
     offset: u64,
+    length: u64,
     turns: u64,
     lease: u64,
     peers: u64,
@@ -94,27 +97,46 @@ pub(super) fn control(host: &Host, op: u64, tid: u64, id: u64, nonblocking: u64)
 }
 
 pub(super) fn start() {
-    if runtime::commit_enabled() {
+    if runtime::track_writes() {
         *PROOF.lock() = Some(commit::Proof::default());
     }
 }
 
 pub(super) fn observe(host: &Host, offset: u64, length: u64) -> bool {
-    !runtime::commit_enabled()
+    !runtime::track_writes()
         || PROOF
             .lock()
             .as_mut()
             .is_none_or(|p| p.record(host.layout.volume, offset, length))
 }
 
-pub(super) fn begin(host: &Host, issue: u64, phase: u64, offset: u64) -> i64 {
-    if offset != 0 {
+pub(super) fn begin(host: &Host, issue: u64, phase: u64, offset: u64, length: u64) -> i64 {
+    if length != 0 && phase == 4 {
+        if !runtime::writeback() || host.layout.volume % (8 * PAGE) != 0 {
+            return -13;
+        }
+        // SAFETY: POLICY is running the storage gate on the service root.
+        // The resident bitmap remains frozen from staging through flush 5.
+        let bits = unsafe {
+            core::slice::from_raw_parts(
+                DIRTY as *const u8,
+                (host.layout.volume / (8 * PAGE)) as usize,
+            )
+        };
+        if !PROOF
+            .lock()
+            .as_mut()
+            .is_some_and(|p| p.take_home(bits, offset, length))
+        {
+            return -13;
+        }
+    } else if length != 0 {
         if !runtime::may_write(phase)
             || !PROOF.lock().as_mut().is_some_and(|p| p.take(phase, offset))
         {
             return -13;
         }
-    } else if runtime::commit_enabled() {
+    } else if runtime::track_writes() {
         let mut proof = PROOF.lock();
         if phase != 0 && !proof.as_mut().is_some_and(|p| p.seal(phase)) {
             return -13;
@@ -139,16 +161,17 @@ pub(super) fn begin(host: &Host, issue: u64, phase: u64, offset: u64) -> i64 {
     {
         return -13;
     }
+    DEVICE_LENGTH.store(length, Relaxed);
     DEVICE_OFFSET.store(offset, Relaxed);
     DEVICE_GENERATION.store(generation, Release);
     runtime::snapshot();
-    let id = if offset == 0 {
+    let id = if length == 0 {
         parallel::io::flush(cpu)
     } else {
-        parallel::io::commit(cpu, offset)
+        parallel::io::write(cpu, offset, length)
     };
     if id <= 0 {
-        if runtime::commit_enabled() && (id < 0 || phase == 5 && offset == 0) {
+        if runtime::track_writes() && (id < 0 || phase == 5 && length == 0) {
             *PROOF.lock() = None;
         }
         if id < 0 {
@@ -166,6 +189,7 @@ pub(super) fn begin(host: &Host, issue: u64, phase: u64, offset: u64) -> i64 {
         issue,
         phase,
         offset,
+        length,
         turns: 0,
         lease: LEASE.load(Relaxed),
         peers: 0,
@@ -180,9 +204,15 @@ pub(super) fn driver(host: &Host, op: u64, off: u64, tag: u64) -> Option<i64> {
     if generation == 0 {
         return None;
     }
+    let length = DEVICE_LENGTH.load(Relaxed);
     let expected = DEVICE_OFFSET.load(Relaxed);
     if off != expected
-        || (op, tag & 65535) != if expected == 0 { (6, 0) } else { (5, 8) }
+        || (op, tag & 65535)
+            != if length == 0 {
+                (6, 0)
+            } else {
+                (5, length / 512)
+            }
         || host.active.load(Acquire) & (1 << BLK) == 0
         || host.generation.load(Relaxed) != generation
     {
@@ -193,7 +223,7 @@ pub(super) fn driver(host: &Host, op: u64, off: u64, tag: u64) -> Option<i64> {
     // SAFETY: begin reserved the BLK stack and private control word before
     // publishing the job. This leaf never reads or writes the ENV owner,
     // task registers, storage stack, user loan or dirty map. DMA may only
-    // read the proven commit page while all volume access is gated.
+    // read the proven range while all volume access is gated.
     let call = crate::hardware::block(QUEUE, DEVICE, off | 1, generation);
     let result = unsafe {
         (DEVICE as *mut u64).add(2).write(tag);
@@ -229,7 +259,12 @@ pub(super) fn publish(host: &Host, start: u64, id: u64) -> Reply {
         .filter(|p| p.id == id && p.slot == host.slot.load(Relaxed))
         .unwrap_or_else(|| fail("unowned storage continuation"));
     p.begin = start;
-    if p.offset != 0 {
+    if p.length != 0 && p.phase == 4 {
+        detail(format_args!(
+            "GLENDA:IO_WRITEBACK id={id} offset={} bytes={}",
+            p.offset, p.length
+        ));
+    } else if p.length != 0 {
         detail(format_args!(
             "GLENDA:IO_COMMIT_WRITE id={id} phase={} offset={}",
             p.phase, p.offset
@@ -306,7 +341,7 @@ fn advance(host: &Host, p: &mut Pending, detach: bool) -> Reply {
     let now = machine::ticks();
     {
         let mut stats = host.sync_stats.lock();
-        let channel = if p.offset == 0 { 2 } else { 1 };
+        let channel = if p.length == 0 { 2 } else { 1 };
         stats.barriers += u64::from(status == 0 && channel == 2);
         stats.driver[channel] = stats.driver[channel].saturating_add(now.wrapping_sub(p.issue));
     }
@@ -314,7 +349,7 @@ fn advance(host: &Host, p: &mut Pending, detach: bool) -> Reply {
         // POLICY is serialized, but the next barrier may publish a new
         // reservation. Never hold PENDING or the stats lock across storage.
         if status < 0 {
-            let (op, bytes) = if p.offset == 0 { (6, 0) } else { (5, 4096) };
+            let (op, bytes) = if p.length == 0 { (6, 0) } else { (5, p.length) };
             log(format_args!(
                 "GLENDA:BLOCK_ERROR op={op} offset={} bytes={bytes} status={status}",
                 p.offset
@@ -325,11 +360,18 @@ fn advance(host: &Host, p: &mut Pending, detach: bool) -> Reply {
             REQUESTER.store(p.tid, Relaxed);
         }
         let mut mode = u64::from(detach);
-        if runtime::commit_enabled() {
+        if runtime::track_writes() {
             let mut proof = PROOF.lock();
-            if !detach || status != 0 || (p.phase == 5 && p.offset == 0) {
+            if !detach || status != 0 || (p.phase == 5 && p.length == 0) {
                 *proof = None;
-            } else if p.offset == 0 && runtime::may_write(p.phase + 1) {
+            } else if runtime::writeback()
+                && ((p.phase == 3 && p.length == 0) || (p.phase == 4 && p.length != 0))
+            {
+                if p.phase == 3 && !proof.as_mut().is_some_and(commit::Proof::arm_homes) {
+                    fail("unpublished checkpoint");
+                }
+                mode = 3;
+            } else if p.length == 0 && runtime::may_write(p.phase + 1) {
                 if !proof.as_mut().is_some_and(|p2| p2.arm(p.phase + 1)) {
                     fail("unpublished commit slot");
                 }
@@ -391,14 +433,14 @@ fn collect(host: &Host, slot: usize, cancel: bool) -> Reply {
 // still owns the trap frame until the persona accepts the terminal status.
 pub(super) fn reserved(slot: usize) -> bool {
     COMPLETED.lock()[slot].is_some()
-        || PENDING.lock().as_ref().is_some_and(|p| p.slot == slot as u64)
+        || PENDING
+            .lock()
+            .as_ref()
+            .is_some_and(|p| p.slot == slot as u64)
 }
 
 pub(super) fn cancel(host: &Host, slot: u64) -> Reply {
-    if runtime::asynchronous()
-        && (1..SLOTS as u64).contains(&slot)
-        && reserved(slot as usize)
-    {
+    if runtime::asynchronous() && (1..SLOTS as u64).contains(&slot) && reserved(slot as usize) {
         retire(host, slot as usize);
     }
     Ok(0)

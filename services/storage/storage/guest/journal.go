@@ -103,6 +103,7 @@ const (
 // durability group. Advance again only after its FLUSH has succeeded.
 type cursor struct {
 	count, end, blocks, table, journal uint64
+	homeNext, homeLeft                 uint64
 	sequence                           uint32
 	phase                              uint8
 	mounted, needFlush                 bool
@@ -127,6 +128,14 @@ func (d volume) preparePage(c *cursor) uint64 {
 	return d.js
 }
 
+func (d volume) prepareHomes(c *cursor) {
+	d.committed(c.sequence, c.count)
+	d.copyBlock(0, d.js+2*block)
+	if d.be(d.js+block+16)&escape != 0 {
+		d.putBE(0, magic)
+	}
+}
+
 func (d volume) step(c *cursor) uint64 {
 	if c.singlePage() {
 		offset := d.preparePage(c)
@@ -139,11 +148,7 @@ func (d volume) step(c *cursor) uint64 {
 	case writeLog:
 		return d.prepareLog(c)
 	case writeHomes:
-		d.committed(c.sequence, c.count)
-		d.copyBlock(0, d.js+2*block)
-		if d.be(d.js+block+16)&escape != 0 {
-			d.putBE(0, magic)
-		}
+		d.prepareHomes(c)
 		return d.writeHomes(c.count)
 	case cleanMount:
 		// The empty journal is durable. Keep the on-disk recovery bit
@@ -171,6 +176,17 @@ func (d volume) run(c *cursor) uint64 {
 		if c.needFlush {
 			// Resume the completed write before advancing to any home block.
 			c.needFlush = false
+		} else if c.phase == writeHomes && (d.deferHomes || c.homeNext != 0) {
+			// Only a durable commit can enter here. Publish COMMIT and
+			// restore block zero once, even on a dependent synchronous join.
+			if c.homeNext == 0 {
+				d.prepareHomes(c)
+				c.homeLeft = c.count
+			}
+			if r := d.writeRanges(&c.homeNext, &c.homeLeft, d.deferHomes); r != 0 {
+				return d.suspend(c, r)
+			}
+			c.phase++
 		} else if c.singlePage() && c.mounted && d.deferCommit && d.deferFlush && !d.paged() {
 			// Consume once even if both the write and flush complete inline.
 			// A future loan requires another successful flush continuation.
@@ -217,23 +233,36 @@ func (d volume) checkpoint(remaining uint64) uint64 {
 }
 
 func (d volume) writeHomes(remaining uint64) uint64 {
-	for j := uint64(0); remaining != 0; {
-		if j != 0 {
-			j = d.nextDirty(j)
-			if j == d.blocks {
+	var next uint64
+	return d.writeRanges(&next, &remaining, false)
+}
+
+// Keep exactly the same ascending, coalesced requests for replay, inline
+// checkpoints and deferred writes. A cursor never retains a page pointer.
+func (d volume) writeRanges(next, remaining *uint64, detach bool) uint64 {
+	for *remaining != 0 {
+		first := *next
+		if first != 0 {
+			first = d.nextDirty(first)
+			if first >= d.blocks {
 				return corrupt
 			}
 		}
-		first := j
-		j++
-		for j < d.blocks && d.dirty(j) {
-			j++
+		end := first + 1
+		for end < d.blocks && end-first < (4<<20)/block && d.dirty(end) {
+			end++
 		}
-		if j-first > remaining {
+		if end-first > *remaining {
 			return corrupt
 		}
-		remaining -= j - first
-		if r := d.transfer(5, first*block, (j-first)*block); r != 0 {
+		*remaining -= end - first
+		*next = end
+		pos, n := first*block, (end-first)*block
+		if detach {
+			if r := call(d.gate, 6, 5, pos, n, homeMode, 4); r != 0 {
+				return r
+			}
+		} else if r := d.transfer(5, pos, n); r != 0 {
 			return r
 		}
 	}

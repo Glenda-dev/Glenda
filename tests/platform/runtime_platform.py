@@ -7,7 +7,7 @@ from plic_runtime import check, firmware, kernel_args
 LABEL = {"riscv64": "hart", "aarch64": "mpidr", "x86_64": "apic", "loongarch64": "cpuid"}
 
 
-def command(arch, image, td, dev, *, depth=True, commit=False, trace=False, refill=False):
+def command(arch, image, td, dev, *, depth=True, commit=False, trace=False, refill=False, writeback=False):
     cmd = firmware(arch, image.resolve(), td, 4)
     if arch == "x86_64":
         check(cmd[cmd.index("-accel") + 1] == "tcg", "expected Q35 TCG")
@@ -21,6 +21,8 @@ def command(arch, image, td, dev, *, depth=True, commit=False, trace=False, refi
     options += " glenda.blk.runtime=async glenda.smp.batch=1"
     if commit and commit != "off":
         options += " glenda.blk.commit=" + ("all" if commit == "all" else "1")
+    if writeback:
+        options += " glenda.blk.writeback=1"
     if refill:
         check(commit == "all", "refill requires all journal writes")
         options += " glenda.blk.refill=1"

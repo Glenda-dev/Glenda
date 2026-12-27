@@ -34,6 +34,8 @@ def launch(args, out):
     data = dict(arch=args.arch, image=digest(args.image), disk=digest(args.root))
     if args.commit and args.commit != "off":
         data["commit_write"] = "all" if args.commit == "all" else True
+    if args.writeback:
+        data["writeback"] = True
     if args.trace:
         data["trace"] = True
     if args.load:
@@ -64,7 +66,7 @@ def launch(args, out):
             check(sp.check_output(["debugfs", "-R", "cat /ioprobe", layer]) == app.read_bytes(),
                   "probe installation")
             dev = root_devices(args.arch, layer, args.write_iops if trace else None)
-            cmd = command(args.arch, args.image, Path(td), dev, commit=args.commit, trace=trace, refill=args.refill)
+            cmd = command(args.arch, args.image, Path(td), dev, commit=args.commit, trace=trace, refill=args.refill, writeback=args.writeback)
             with (here / "console.log").open("xb") as f:
                 sp.run(cmd, stdin=sp.DEVNULL, stdout=f, stderr=sp.STDOUT,
                        timeout=150, check=True)
@@ -133,7 +135,7 @@ def timing(records, transfers, retired, reaped, load=False):
                 total_ns=sum(r["ticks"] for r in rows) * 10**9 // hz)
 
 
-def verify(lines, kind, arch, enabled=False, trace=False, load=False, refill=False):
+def verify(lines, kind, arch, enabled=False, trace=False, load=False, refill=False, writeback=False):
     def records(prefix, pattern):
         result = []
         for i, line in enumerate(lines):
@@ -180,14 +182,34 @@ def verify(lines, kind, arch, enabled=False, trace=False, load=False, refill=Fal
     check([w[2] for w in writes] == expected, "background write order")
     owners = records("IO_OWNER", r"ticket=(\d+) origin=(\d+) executor=(\d+) target=(\d+)")
     transfers = []
+    homes = records("IO_WRITEBACK", r"id=(\d+) offset=(\d+) bytes=(\d+)")
+    ranges = io[8:-5] if writeback and kind == "NORMAL" else []
+    check(len(homes) == len(ranges), "missing checkpoint ranges")
+    previous = 0
+    for j, ((at, ident, off, size), device) in enumerate(zip(homes, ranges)):
+        check((off, size) == device[4:6] and 0 < size <= 4 << 20 and (off | size) % 4096 == 0
+              and (off == 0 if j == 0 else off >= previous and (off > previous or ranges[j-1][5] == 4 << 20))
+              and (off + size <= js or off >= js + 4096 * 4096) and commit[0] < at,
+              "wrong checkpoint extent")
+        previous = off + size
+        writes.append((at, ident, 4, off))
+    writes.sort()
+    home_index = 0
     for i, write in enumerate(writes):
         phase = write[2]
         index = phase - 1 + i
-        transfer = {2: io[4], 3: io[6], 5: io[-4]}[phase]
+        following = phases[phase-1][0]
+        if phase == 4:
+            transfer = ranges[home_index]
+            home_index += 1
+            if home_index < len(homes):
+                following = homes[home_index][0]
+        else:
+            transfer = {2: io[4], 3: io[6], 5: io[-4]}[phase]
         transfers.append((phase, transfer))
         owner, = [r for r in owners if r[1] == transfer[1]]
         check(barriers[phase-2] < write[0] < starts[index][0] < ends[index-1][0]
-              < owner[0] < transfer[0] < phases[phase-1][0] < starts[index+1][0]
+              < owner[0] < transfer[0] < following < starts[index+1][0]
               < ends[index][0] < barriers[phase-1]
               and write[3] == transfer[4] and owner[3] != owner[4] == transfer[2] and ends[index][2],
               "journal page ownership")
@@ -222,6 +244,8 @@ def verify(lines, kind, arch, enabled=False, trace=False, load=False, refill=Fal
     row = dict(case=kind, tickets=n, barriers=6, phases=len(phases), peers=sum(x[4] for x in ends),
                 overlap=sum(x[5] for x in ends), vectors=totals[3], zeroed=totals[5])
 
+    if writeback:
+        row["writeback"] = dict(ranges=len(homes), bytes=sum(h[3] for h in homes))
     if refill:
         permit, = records("CPU_REFILL", r"limit=(\d+) attempts=(\d+) accepted=(\d+) peak=(\d+)")
         _, limit, attempts, accepted, peak = permit
@@ -240,8 +264,10 @@ def replay(out):
     meta = json.loads((out / "inputs.json").read_text())
     enabled = meta.get("commit_write", False)
     check(type(enabled) is bool or enabled == "all", "invalid commit option")
+    writeback = meta.get("writeback", False)
+    check(type(writeback) is bool, "invalid writeback selection")
     trace = meta.get("trace", False)
-    check(type(trace) is bool and (not trace or enabled), "invalid trace selection")
+    check(type(trace) is bool and (not trace or enabled or writeback), "invalid trace selection")
     load = "load_rounds" in meta
     check(not load or trace and type(meta["load_rounds"]) is int and meta["load_rounds"] == 1 << 25,
           "wrong load profile")
@@ -257,7 +283,7 @@ def replay(out):
         check(digest(here / "probe") == meta[kind] and b"Pass 5:" in fsck.read_bytes()
               and (here / "readback").read_bytes() == PAYLOAD, "offline verification")
         text = log.read_text(errors="replace")
-        row = verify(text.splitlines(), kind, meta["arch"], enabled, trace and kind == "NORMAL", load and kind == "NORMAL", refill)
+        row = verify(text.splitlines(), kind, meta["arch"], enabled, trace and kind == "NORMAL", load and kind == "NORMAL", refill, writeback)
         bad = [("phase=1", "phase=0"), ("live=0", "live=1"), ("IO_RESUME", "DUPLICATE"),
                ("IO_PENDING", "MISSING"), ("barriers=6", "barriers=7"), ("TEST_JOURNAL_PEER", "EARLY")]
         if load and kind == "NORMAL":
@@ -271,6 +297,10 @@ def replay(out):
                     bad.extend([("phase=2 offset=", "phase=2 offset=9"),
                                 ("phase=5 offset=", "phase=5 offset=9"),
                                 ("phase=2 offset=", "phase=5 offset=")])
+        if writeback and kind == "NORMAL":
+            first = next(line for line in text.splitlines() if line.startswith("GLENDA:IO_WRITEBACK "))
+            bad.extend([(first, ""), (first, first+"\n"+first), (first, first.replace("offset=0", "offset=4096")),
+                        (first, first.replace("bytes=", "bytes=9"))])
         if trace and kind == "NORMAL":
             bad.extend([("IO_WINDOW", "MISSING_WINDOW"), ("IO_USER", "MISSING_USER"),
                         ("IO_TIMING hz=", "IO_TIMING hz=9")])
@@ -278,7 +308,7 @@ def replay(out):
             bad.append(("CPU_REFILL", "MISSING_REFILL"))
         for before, after in bad:
             try:
-                verify(text.replace(before, after).splitlines(), kind, meta["arch"], enabled, trace and kind == "NORMAL", load and kind == "NORMAL", refill)
+                verify(text.replace(before, after).splitlines(), kind, meta["arch"], enabled, trace and kind == "NORMAL", load and kind == "NORMAL", refill, writeback)
             except (RuntimeError, ValueError, IndexError):
                 continue
             raise RuntimeError("accepted " + after)
@@ -289,6 +319,7 @@ def replay(out):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--arch", choices=tuple(LABEL), default=ARCH)
+    p.add_argument("--writeback", action="store_true", help="detach ordinary home ranges after durable commit")
     p.add_argument("--refill", action="store_true", help="allow supplemental user grants during --commit all")
     p.add_argument("--write-iops", type=int, help="limit NORMAL root writes per second for a separate --load run")
     p.add_argument("--load", action="store_true", help="measure a third thread doing fixed user work")
@@ -305,6 +336,8 @@ def main():
     args = p.parse_args()
     if args.replay:
         actual = replay(args.replay)
+        if args.writeback:
+            check(json.loads(actual)["inputs"].get("writeback") is True, "missing writeback")
         if args.refill:
             check(json.loads(actual)["inputs"].get("refill") is True, "missing supplemental selection")
         if args.write_iops is not None:
@@ -326,8 +359,8 @@ def main():
             p.error("--write-iops requires --load and a positive write rate")
         if args.load and not args.trace:
             p.error("--load requires --trace")
-        if args.trace and args.commit not in ("commit", "all"):
-            p.error("--trace requires --commit or --commit all")
+        if args.trace and not args.writeback and args.commit not in ("commit", "all"):
+            p.error("--trace requires --commit or --writeback")
         args.root = args.root or BASE / args.arch / "base.ext4"
         args.sysroot = args.sysroot or BASE / args.arch / "probe-sysroot"
         args.report.mkdir(parents=True)

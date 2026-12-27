@@ -111,18 +111,22 @@ mod machine {
 }
 fn write_case() -> Option<(i64, i64)> {
     match std::env::args().nth(2).as_deref() {
+        Some("range") => Some((4 << 20, 0)),
         Some("full") => Some((4096, 0)),
         Some("short") => Some((512, -5)),
         Some("failed") => Some((-95, -95)),
         _ => None,
     }
 }
+fn write_args() -> [u64; 3] {
+    if std::env::args().nth(2).as_deref() == Some("range") { [5, 0, 4 << 20] } else { [5, 8192, 4096] }
+}
 mod resident {
     pub mod block_irq {
         pub fn receives(_: usize) -> bool { true }
         pub fn execute(cpu: usize, args: [u64; 3]) -> i64 {
             let write = crate::write_case();
-            let expected = if write.is_some() { [5, 8192, 4096] } else { [6, 0, 0] };
+            let expected = if write.is_some() { crate::write_args() } else { [6, 0, 0] };
             assert_eq!((cpu, args), (0, expected));
             if crate::domain().case == "join" {
                 // Complete only after CPU 2 has joined the in-flight transfer.
@@ -287,7 +291,7 @@ impl Policy {
                 self.total += 1;
                 if self.total == 1 && d.case == "single" {
                     if let Some((_, expected)) = write_case() {
-                        assert_eq!(io::commit(self.last, 8192), expected);
+                        assert_eq!(io::write(self.last, write_args()[1], write_args()[2]), expected);
                         assert!(io::empty());
                     }
                 }
@@ -301,7 +305,7 @@ impl Policy {
                         if id == 0 {
                             assert_eq!(self.last, 1);
                             let token = if write_case().is_some() {
-                                io::commit(self.last, 8192)
+                                io::write(self.last, write_args()[1], write_args()[2])
                             } else {
                                 io::flush(self.last)
                             };

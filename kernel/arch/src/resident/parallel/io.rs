@@ -94,12 +94,12 @@ pub(crate) fn flush(cpu: usize) -> i64 {
     issue(cpu, [6, 0, 0], true)
 }
 
-pub(crate) fn commit(cpu: usize, offset: u64) -> i64 {
-    issue(cpu, [5, offset, 4096], true)
+pub(crate) fn write(cpu: usize, offset: u64, length: u64) -> i64 {
+    issue(cpu, [5, offset, length], true)
 }
 
 // A detached return is either a reservation id or a terminal status.
-// Never interpret a local 4096-byte transfer as a reservation.
+// Never interpret a local byte count as a reservation.
 fn execute(cpu: usize, args: [u64; 3], detach: bool) -> i64 {
     let status = runtime::execute(cpu, args);
     if !detach || status < 0 {
@@ -209,7 +209,9 @@ pub(super) fn serve(cpu: usize, d: &Domain) -> Check<bool> {
     // The worker may have been idle through earlier service-root edits.
     machine::activate(d.root, d.low);
     let args = core::array::from_fn(|i| ARGS[i].load(Relaxed));
-    if detach && args != [6, 0, 0] && !matches!(args, [5, off, 4096] if off > 0 && off % 4096 == 0)
+    if detach
+        && args != [6, 0, 0]
+        && !matches!(args, [5, off, n] if (off | n) % 4096 == 0 && n > 0 && n <= 4 << 20 && off.checked_add(n).is_some())
     {
         return Err("unexpected detached transfer");
     }

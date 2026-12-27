@@ -10,6 +10,8 @@ pub(super) struct Proof {
     flush: u64,
     written: bool,
     armed: bool,
+    home: Option<u64>,
+    homes_started: bool,
 }
 impl Proof {
     fn expected(&self, phase: u64) -> Option<u64> {
@@ -27,8 +29,9 @@ impl Proof {
             return false;
         }
         if self.flush == 3 {
-            // Home blocks are outside the journal and keep their normal
-            // synchronous data path. They must never overwrite our proof.
+            if self.homes_started {
+                return false;
+            }
             let start = self.first - PAGE;
             return end <= start || offset.saturating_sub(start) >= 4096 * PAGE;
         }
@@ -57,8 +60,54 @@ impl Proof {
         }
         true
     }
+    pub(super) fn arm_homes(&mut self) -> bool {
+        if self.flush != 3 || self.armed || self.written || self.homes_started {
+            return false;
+        }
+        self.homes_started = true;
+        self.home = Some(0);
+        true
+    }
+    // Block zero is mandatory. Reconstruct every following extent from
+    // the frozen bitmap in ascending order, skipping holes only once.
+    pub(super) fn take_home(&mut self, bits: &[u8], offset: u64, length: u64) -> bool {
+        let pages = bits.len() as u64 * 8;
+        let Some(end) = offset.checked_add(length) else {
+            return false;
+        };
+        if self.flush != 3
+            || self.home != Some(offset / PAGE)
+            || (length | offset) % PAGE != 0
+            || length == 0
+            || length > 4 << 20
+            || end / PAGE > pages
+        {
+            return false;
+        }
+        let start = self.first - PAGE;
+        if end > start && offset.saturating_sub(start) < 4096 * PAGE {
+            return false;
+        }
+        let dirty = |i: u64| bits[(i / 8) as usize] & (1 << (i % 8)) != 0;
+        let mut next = end / PAGE;
+        if !(offset / PAGE..next).all(|i| i == 0 || dirty(i))
+            || (length < 4 << 20 && next < pages && dirty(next))
+        {
+            return false;
+        }
+        while next < pages && !dirty(next) {
+            next += if next % 8 == 0 && bits[(next / 8) as usize] == 0 {
+                8
+            } else {
+                1
+            };
+        }
+        self.home = (next < pages).then_some(next);
+        true
+    }
     pub(super) fn seal(&mut self, phase: u64) -> bool {
-        if phase != self.flush + 1
+        if self.home.is_some()
+            || phase != self.flush + 1
             || phase > 5
             || self.armed
             || (phase == 1 && !(3 * PAGE..4096 * PAGE).contains(&(self.end - self.first)))
@@ -120,6 +169,51 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn home_order_and_bounds() {
+        let mut p = Proof {
+            first: 2049 * PAGE,
+            flush: 3,
+            ..Default::default()
+        };
+        let mut bits = [0u8; 1024];
+        bits[0] = 2;
+        bits[8..137].fill(255);
+        bits[1023] = 128;
+        assert!(!p.take_home(&bits, 0, PAGE));
+        assert!(p.arm_homes() && !p.arm_homes());
+        for (off, n) in [
+            (0, 0),
+            (0, 1),
+            (0, PAGE),
+            (0, 3 * PAGE),
+            (1, PAGE),
+            (64 * PAGE, PAGE),
+            (0, u64::MAX),
+        ] {
+            assert!(!p.take_home(&bits, off, n));
+        }
+        assert!(p.take_home(&bits, 0, 2 * PAGE));
+        assert!(!p.take_home(&bits, 0, 2 * PAGE));
+        assert!(!p.take_home(&bits, 64 * PAGE, 1032 * PAGE));
+        assert!(p.take_home(&bits, 64 * PAGE, 1024 * PAGE));
+        assert!(!p.seal(4));
+        assert!(p.take_home(&bits, 1088 * PAGE, 8 * PAGE));
+        assert!(!p.take_home(&bits, 8191 * PAGE, 2 * PAGE));
+        assert!(p.take_home(&bits, 8191 * PAGE, PAGE));
+        assert!(!p.take_home(&bits, 8191 * PAGE, PAGE));
+        assert!(!p.record(8192 * PAGE, 0, PAGE));
+        assert!(!p.arm_homes() && p.seal(4));
+        let mut p = Proof {
+            first: 2049 * PAGE,
+            flush: 3,
+            ..Default::default()
+        };
+        let mut bits = [0u8; 1024];
+        bits[256] = 1;
+        assert!(p.arm_homes() && p.take_home(&bits, 0, PAGE));
+        assert!(!p.take_home(&bits, 2048 * PAGE, PAGE) && !p.seal(4));
     }
     #[test]
     fn invalid_chain() {

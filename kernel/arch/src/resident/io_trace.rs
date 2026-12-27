@@ -48,7 +48,7 @@ pub(super) fn user(cpu: usize, tid: u64, start: u64, end: u64) {
 pub(super) fn write(tag: u64, offset: u64, entry: u64, status: i64) {
     if tag >> 48 == 0x5342 && status == -115 {
         START.store(machine::ticks(), Relaxed);
-    } else if tag >> 48 == 0x4342 && status == PAGE as i64 {
+    } else if tag >> 48 == 0x4342 && status > 0 && status as u64 == (tag & 65535) * 512 {
         let start = START.swap(0, Relaxed);
         if let Some(slot) = WRITES.get(WRITE_COUNT.fetch_add(1, Relaxed)) {
             slot.call_once(|| [tag >> 16 & 0xffff_ffff, offset, start, entry]);

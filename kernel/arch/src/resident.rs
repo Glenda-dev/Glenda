@@ -1491,22 +1491,27 @@ extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
             && a | b == 0
             && ((c == barrier::CLEAN && d == 0) || (c == barrier::JOURNAL && (1..=5).contains(&d)))
         {
-            barrier::begin(host, start, d, 0)
+            barrier::begin(host, start, d, 0, 0)
+        } else if c == barrier::HOME {
+            if op != 5 || d != 4 || b == 0 {
+                return (-22i64) as u64;
+            }
+            barrier::begin(host, start, d, a, b)
         } else if c == barrier::COMMIT {
             if op != 5 || a == 0 || b != PAGE || !matches!(d, 2 | 3 | 5) {
                 return (-22i64) as u64;
             }
-            barrier::begin(host, start, d, a)
+            barrier::begin(host, start, d, a, b)
         } else {
             let result = host.block(op, a, b);
-            if op == 5 && result >= 0 && block_irq::commit_enabled()
+            if op == 5 && result >= 0 && block_irq::track_writes()
                 && (result as u64 != b || !barrier::observe(host, a, b))
             {
                 return (-5i64) as u64;
             }
             result
         };
-        if (op == 6 || c == barrier::COMMIT) && status > 0 {
+        if (op == 6 || matches!(c, barrier::COMMIT | barrier::HOME)) && status > 0 {
             return status as u64;
         }
         let elapsed = machine::ticks().wrapping_sub(start);

@@ -32,6 +32,8 @@ func TestCursorTranscript(t *testing.T) {
 		{true, true, true, 0, live},
 		{true, true, true, 1, live},
 		{true, true, true, 3, live},
+		{true, true, true, 4, live},
+		{true, false, true, 4, first},
 		{false, false, false, 0, unmount},
 	} {
 		frozen, pendingClean, receipt = false, false, 0
@@ -56,8 +58,9 @@ func TestCursorTranscript(t *testing.T) {
 		h := sha256.New()
 		barriers, writes := 0, 0
 		HostGate = func(g, b, op, off, n, c, e uint64) uint64 {
-			write := op == 5 && ((tc.write != 0 && barriers == 2) || tc.write == 3 && (barriers == 1 || barriers == 4))
-			if g != 55 || b != 6 || !write && (op != 6 || !tc.async) && c|e != 0 {
+			write := op == 5 && ((tc.write != 0 && barriers == 2) || tc.write >= 3 && (barriers == 1 || barriers == 4))
+			home := tc.write == 4 && barriers == 3 && op == 5
+			if g != 55 || !home && (b != 6 || !write && (op != 6 || !tc.async) && c|e != 0) {
 				t.Fatal("gate")
 			}
 			fmt.Fprintf(h, "%d:%d:%d\n", op, off, n)
@@ -76,6 +79,12 @@ func TestCursorTranscript(t *testing.T) {
 			if n != 0 {
 				h.Write(unsafe.Slice((*byte)(d.ptr(off)), n))
 			}
+			if home {
+				if c != homeMode || e != 4 {
+					t.Fatal("bad home write")
+				}
+				return 100 + off/block
+			}
 			if write {
 				if c != commitMode || e != uint64(barriers+1) || n != block ||
 					(e == 3 && d.be(off+4) != commit) || (e != 3 && off != d.js) {
@@ -92,13 +101,14 @@ func TestCursorTranscript(t *testing.T) {
 		}
 		r := dispatch(mode, d, volumeBytes)
 		for int64(r) > 0 {
-			if !tc.async || (r != uint64(barriers+16) && !(tc.write != 0 && r == uint64(41+barriers))) || barriers > 5 {
+			if !tc.async || (!(tc.write == 4 && r >= 100) && r != uint64(barriers+16) && !(tc.write != 0 && r == uint64(41+barriers))) || barriers > 5 {
 				t.Fatal("invalid ticket")
 			}
-			d.deferCommit = tc.write != 0 && r == 18 || tc.write == 3 && (r == 17 || r == 20)
+			d.deferHomes = tc.write == 4 && (r == 19 || r >= 100)
+			d.deferCommit = tc.write != 0 && r == 18 || tc.write >= 3 && (r == 17 || r == 20)
 			r = dispatchReceipt(mode, d, volumeBytes, r, 0)
 		}
-		if r != 0 || writes != tc.write {
+		if r != 0 || writes != min(tc.write, 3) {
 			t.Fatal(int64(r), writes)
 		}
 		h.Write(d.blockAt(0))
