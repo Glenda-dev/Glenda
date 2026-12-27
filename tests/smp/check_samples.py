@@ -38,6 +38,12 @@ def changes(text, sync, trace, mode, cpus):
         if "GLENDA:CPU_MODE " in text:
             yield re.sub(r"GLENDA:CPU_MODE local=\d+", "GLENDA:CPU_MODE local=9", text)
             yield re.sub(r" high=\d+", " high=3", text)
+        if "GLENDA:CPU_SERVICE " in text:
+            yield re.sub(r" posted=\d+", " posted=18446744073709551615", text)
+            yield re.sub(r" remote=\d+", " remote=18446744073709551615", text)
+            yield re.sub(r" hits=\d+", " hits=18446744073709551615", text)
+            yield re.sub(r" poll_us=\d+", " poll_us=99", text)
+            yield re.sub(r"GLENDA:CPU_COMPLETIONS cpu=0 .*", "", text)
 
 
 def verify(directory):

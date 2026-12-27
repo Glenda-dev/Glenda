@@ -95,7 +95,21 @@ impl Policy {
                 return Err("invalid local call descriptor");
             }
             let group = page[328 + slot - 1];
+            let mut values = [0; 4];
+            if d.values && page[470] & (1 << (slot - 1)) != 0 {
+                for (i, word) in page[466..470].iter().copied().enumerate() {
+                    let op = word >> 32;
+                    if op == 0
+                        || page[458..463].contains(&op)
+                        || values[..i].iter().any(|&v| v >> 32 == op)
+                    {
+                        return Err("invalid immediate operation");
+                    }
+                    values[i] = word;
+                }
+            }
             Some(Local {
+                values,
                 number: page[456] as usize,
                 result: page[457] as usize,
                 tid_op: page[458],

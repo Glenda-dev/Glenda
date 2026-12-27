@@ -150,6 +150,11 @@ static void *worker(void *arg) {
         __asm__ volatile("" ::: "memory");
     unsigned long start = now(), previous = start;
     unsigned long visited = redirect(i);
+    // Deliberately use the per-thread kernel ABI. A permit published for
+    // another thread in this address space can carry different credentials.
+    if (syscall(SYS_setresgid, -1, 1000 + i, -1) ||
+        syscall(SYS_setresuid, -1, 2000 + i, -1))
+        _exit(41);
     // One uninterrupted arithmetic interval gives each CPU time to preempt
     // real work. Keep it outside the dense syscall loop.
     unsigned long witness = 0;
@@ -170,6 +175,9 @@ static void *worker(void *arg) {
         yield();
         if (syscall(SYS_gettid) != tid || cookie != 0x41ac0000UL + i)
             _exit(18);
+        if (syscall(SYS_getuid) != 0 || syscall(SYS_getgid) != 0 ||
+            syscall(SYS_geteuid) != 2000 + i || syscall(SYS_getegid) != 1000 + i)
+            _exit(42);
         visited |= 1UL << cpu();
         unsigned long sample = now();
         if (sample < previous)
@@ -242,6 +250,9 @@ int main(int argc, char **argv) {
                 return 6;
     }
     unsigned long elapsed = now() - start;
+    if (syscall(SYS_getuid) || syscall(SYS_getgid) ||
+        syscall(SYS_geteuid) || syscall(SYS_getegid))
+        return 43;
     if (!elapsed || atomic_load(&completed) != WORKERS || atomic_load(&awakened) != woke ||
         atomic_load(&shared) != WORKERS * rounds || owner_sum != rounds * WORKERS * (WORKERS+1)/2)
         return 7;

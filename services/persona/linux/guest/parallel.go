@@ -57,6 +57,24 @@ func (p *page) authorizeLocal(i uint64) {
 	case 258:
 		p[456] = 11
 	}
+	// One immutable vector of (operation, result) pairs per publication.
+	// Peers with different credentials keep their ordinary service route.
+	// The next set*id call returns through policy and gets a new grant.
+	if t.uid|t.euid|t.gid|t.egid > 0xffffffff {
+		return
+	}
+	if p[470] == 0 {
+		p[466], p[467] = 174<<32|t.uid, 175<<32|t.euid
+		p[468], p[469] = 176<<32|t.gid, 177<<32|t.egid
+		if p[1] == 62 {
+			p[466], p[467] = 102<<32|t.uid, 107<<32|t.euid
+			p[468], p[469] = 104<<32|t.gid, 108<<32|t.egid
+		}
+	}
+	if t.uid == p[466]&0xffffffff && t.euid == p[467]&0xffffffff &&
+		t.gid == p[468]&0xffffffff && t.egid == p[469]&0xffffffff {
+		p[470] |= uint64(1) << (i - 1)
+	}
 }
 
 // Keep an identity published by getcpu or rseq bound to its dispatch.

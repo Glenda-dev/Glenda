@@ -6,6 +6,7 @@ import re
 from statistics import median
 
 from run import check, check_amd64_aps, check_loongarch_aps, check_remote_calls, digest
+from receipts import drain, records
 
 WORK = {"gettid": 1, "gettid_x8": 8, "getuid": 1, "handoff": 1}
 WORKERS, SAMPLES, WARM = 8, 128, 16
@@ -22,6 +23,10 @@ def tails(xs):
 def options(mode):
     return tuple(arg for enabled, arg in (
         (mode.startswith("off"), "glenda.smp.local=off"),
+        (mode == "base2", "glenda.smp.values=off"),
+        (mode == "single2", "glenda.smp.batch=1"),
+        (mode == "poll20-2", "glenda.smp.poll_us=20"),
+        (mode == "poll80-2", "glenda.smp.poll_us=80"),
         (mode.endswith("1"), "glenda.smp.depth=1")) if enabled)
 
 
@@ -36,7 +41,7 @@ def counters(lines, cpus, mode, legacy):
               not any(s.startswith("GLENDA:CPU_QUEUE ") for s in lines), "incorrect legacy mode")
     else:
         specs["QUEUE"] = "high deferred"
-        local = int(mode.startswith("on"))
+        local = int(not mode.startswith("off"))
         check(stamp == [f"GLENDA:CPU_MODE local={local} depth={mode[-1]}"], "mode mismatch")
     for cpu in range(cpus):
         row = {}
@@ -54,7 +59,7 @@ def counters(lines, cpus, mode, legacy):
         if not legacy:
             check(row["high"] <= int(mode[-1]), "queue depth exceeded")
         result.append(row)
-    check(bool(totals["calls"]) == mode.startswith("on") and totals["services"] > 0,
+    check(bool(totals["calls"]) != mode.startswith("off") and totals["services"] > 0,
           "missing local or shared service evidence")
     busy = totals["user_ns"] + totals["system_ns"]
     check(busy > 0, "no user or system time")
@@ -139,6 +144,23 @@ def inspect(log, arch, cpus, mode, legacy=False):
             stats.update(per_s=completions * 1e9 / elapsed)
         data[name]["timed" if timed else "throughput"] = stats
     window = counters(lines, cpus, mode, legacy)
+    if any(s.startswith("GLENDA:CPU_SERVICE ") for s in lines) or mode not in ("on1", "on2", "off1", "off2"):
+        online = set(range(cpus))
+        batch = 1 if mode == "single2" else 4
+        poll = {"poll20-2": 20, "poll80-2": 80}.get(mode, 0)
+        values = int(not mode.startswith("off") and mode != "base2")
+        service = [s for s in lines if s.startswith("GLENDA:CPU_SERVICE ")]
+        check(service == [f"GLENDA:CPU_SERVICE batch={batch} values={values} poll_us={poll}"],
+              "wrong CPU service parameters")
+        channels = drain(lines, online, int(mode[-1]), batch)
+        polls = records(lines, "POLL", "polls hits spin_ns values", online)
+        for cpu, p in polls.items():
+            check(p["hits"] <= p["polls"] and (poll or p["polls"] == p["spin_ns"] == 0)
+                  and p["values"] <= window["by_cpu"][cpu]["calls"], "impossible CPU poll")
+            channels[cpu].update(p)
+        check(bool(sum(p["values"] for p in polls.values())) == bool(values),
+              "wrong immediate service path")
+        window.update(channels=channels)
     for key in ("ipi", "cpu_ns", "policy_wait_ns"):
         window[key + "_per_completion"] = window[key] / TOTAL
     row = dict(log=digest(log), mode=mode, cpus=cpus, clock=clock, window=window, work=data)

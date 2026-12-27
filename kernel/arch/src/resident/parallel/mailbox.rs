@@ -137,6 +137,32 @@ pub(super) fn start(host: &Host, cpu: usize, d: &Domain) -> Check {
 }
 
 impl Channels {
+    // Only speculate when a peer is servicing a real request from this
+    // CPU. A runnable grant always wins. Empty idle CPUs never poll.
+    fn poll(lane: &Lane, limit: u64) {
+        if limit == 0 || lane.pending.load(Acquire) == 0 || !POLICY.is_locked() {
+            return;
+        }
+        let start = machine::ticks();
+        let mut elapsed = 0;
+        while elapsed < limit {
+            if lane.ready.load(Acquire) != 0
+                || lane.pending.load(Acquire) == 0
+                || !POLICY.is_locked()
+                || CLOSING.load(Acquire)
+            {
+                lane.stats.poll_hits.fetch_add(1, Relaxed);
+                break;
+            }
+            core::hint::spin_loop();
+            elapsed = machine::ticks().wrapping_sub(start);
+        }
+        let elapsed = machine::ticks().wrapping_sub(start);
+        lane.stats.polls.fetch_add(1, Relaxed);
+        lane.stats.poll_time.fetch_add(elapsed, Relaxed);
+        lane.stats.system.fetch_add(elapsed, Relaxed);
+    }
+
     pub(super) fn complete(&mut self, lane: &Lane, result: Return) -> Check {
         let item = Completion {
             at: machine::ticks(),
@@ -246,6 +272,7 @@ impl Channels {
                     .map(Some)
                     .ok_or("empty CPU grant queue");
             }
+            Self::poll(lane, d.poll_ticks);
             // A CPU with no executable grant can park while a peer owns
             // the nested service stack. There is no ticket to spin on.
             lane.sleeping.store(true, SeqCst);

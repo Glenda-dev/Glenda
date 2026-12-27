@@ -58,26 +58,40 @@ impl Output {
 }
 
 impl Local {
-    fn complete(self, job: &mut Run, output: &mut Output) -> Option<u64> {
-        let regs = &job.frame.regs;
+    fn complete(
+        &self,
+        frame: &mut Frame,
+        grant: Permit,
+        output: &mut Output,
+        immediate: &mut u64,
+    ) -> Option<u64> {
+        let regs = &frame.regs;
         let nr = regs[self.number];
         let (first, second) = (regs[self.first], regs[self.second]);
         if nr == self.tid_op {
-            Some(job.grant.tid)
+            Some(grant.tid)
         } else if nr == self.pid_op {
             Some(self.pid)
         } else if nr == self.parent_op {
             Some(self.parent)
         } else if nr == self.cpu_op {
-            output.cpu(job.grant, first, second)
+            output.cpu(grant, first, second)
         } else if nr == self.time_op && first < 64 && self.clocks & (1 << first) != 0 {
-            let destination = output.address(job.grant.root, second, 16)?;
+            let destination = output.address(grant.root, second, 16)?;
             let now = HOST.get()?.nanos();
             let words = [now / 1_000_000_000, now % 1_000_000_000];
             // SAFETY: The checked LP64 result fits the pinned private page.
             unsafe { crate::usercopy::fragment(words.as_ptr().cast(), destination, 16) }
             Some(0)
         } else {
+            if self.values[0] != 0 {
+                for word in self.values {
+                    if nr == word >> 32 {
+                        *immediate += 1;
+                        return Some(word & 0xffff_ffff);
+                    }
+                }
+            }
             None
         }
     }
@@ -122,6 +136,7 @@ pub(super) fn execute(
     let mut longest = Span::EMPTY;
     let mut running = 0;
     let mut calls = 0;
+    let mut immediate = 0;
     let begin = machine::ticks();
     let mut interrupted = false;
     let mut trap = Trap::Timer;
@@ -165,11 +180,13 @@ pub(super) fn execute(
                 || blocked(grant.root, SEALED.load(Acquire))
                 || RESELECT[grant.slot].load(Acquire) == grant.decision
                 || end >= due
-                || !job.local.is_some_and(|op| {
+                || !job.local.as_ref().is_some_and(|op| {
                     if op.version != LOCAL_EPOCH.load(Acquire) {
                         return false;
                     }
-                    if let Some(value) = op.complete(&mut job, &mut output) {
+                    if let Some(value) =
+                        op.complete(&mut job.frame, grant, &mut output, &mut immediate)
+                    {
                         job.frame.regs[op.result] = value;
                         true
                     } else {
@@ -194,6 +211,9 @@ pub(super) fn execute(
     lane.reading.store(0, SeqCst);
     let system = machine::ticks().wrapping_sub(begin).saturating_sub(running);
     lane.stats.calls.fetch_add(calls, Relaxed);
+    if immediate != 0 {
+        lane.stats.values.fetch_add(immediate, Relaxed);
+    }
     lane.stats.user.fetch_add(running, Relaxed);
     lane.stats.system.fetch_add(system, Relaxed);
     Ok(Return::Thread(Receipt {

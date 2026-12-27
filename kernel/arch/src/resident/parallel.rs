@@ -1,6 +1,6 @@
 //! The firmware entry role ends at the enrollment barrier. Each admitted
 //! CPU runs the same loop with its own inbox, execution cursor, timer and
-//! register frame. A returning CPU enters the signed service graph itself.
+//! register frame. Any CPU can enter the signed service graph.
 //! A CPU can publish a completion and keep executing while another CPU
 //! services it. The non-reentrant ENV instance has one current owner,
 //! acquired without blocking. Local traps and user execution do not
@@ -34,6 +34,8 @@ struct Domain {
     depth: usize,
     batch: usize,
     local: bool,
+    values: bool,
+    poll_ticks: u64,
     ids: [usize; MAX_CPUS],
     count: usize,
     root: u64,
@@ -100,6 +102,7 @@ pub(super) fn hart_id(cpu: u64, key: u64) -> Reply {
 #[derive(Clone, Copy)]
 struct Local {
     version: u64,
+    values: [u64; 4],
     number: usize,
     result: usize,
     tid_op: u64,
@@ -356,6 +359,8 @@ pub(super) fn session(host: &Host) -> Check {
         depth: DEPTH,
         batch: 4,
         local: true,
+        values: true,
+        poll_ticks: 0,
         ids: [0; MAX_CPUS],
         count: 0,
         root,
@@ -363,7 +368,22 @@ pub(super) fn session(host: &Host) -> Check {
         hz: host.scale.hz(),
     };
     let mut omit = None;
+    let mut poll_us = 0;
     for arg in options().text.split_ascii_whitespace() {
+        if let Some(value) = arg.strip_prefix("glenda.smp.poll_us=") {
+            poll_us = value
+                .parse::<u64>()
+                .ok()
+                .filter(|&n| n <= 200)
+                .ok_or("invalid completion poll interval")?;
+        }
+        if let Some(value) = arg.strip_prefix("glenda.smp.values=") {
+            domain.values = match value {
+                "on" => true,
+                "off" => false,
+                _ => return Err("invalid local value mode"),
+            };
+        }
         if let Some(value) = arg.strip_prefix("glenda.smp.batch=") {
             domain.batch = value
                 .parse::<usize>()
@@ -401,6 +421,8 @@ pub(super) fn session(host: &Host) -> Check {
     if domain.count == 0 {
         return Err("cannot offline last CPU");
     }
+    domain.values &= domain.local;
+    domain.poll_ticks = host.scale.ticks_ceil(poll_us * 1000);
     status(
         "Scheduler",
         format_args!(
@@ -418,6 +440,11 @@ pub(super) fn session(host: &Host) -> Check {
         "GLENDA:CPU_MODE local={} depth={}",
         u8::from(domain.local),
         domain.depth
+    ));
+    detail(format_args!(
+        "GLENDA:CPU_SERVICE batch={} values={} poll_us={poll_us}",
+        domain.batch,
+        u8::from(domain.values)
     ));
     {
         let mut policy = POLICY.lock();

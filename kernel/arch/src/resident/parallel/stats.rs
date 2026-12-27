@@ -33,7 +33,11 @@ counters!(
     admitted,
     posted,
     received,
-    discarded
+    discarded,
+    polls,
+    poll_hits,
+    poll_time,
+    values
 );
 
 #[derive(Clone, Copy)]
@@ -198,6 +202,13 @@ pub(super) fn report(host: &Host, d: &Domain) {
             s.discarded.load(Relaxed)
         ));
         let (idle_ipi, user_ipi) = smp::kick_counts(cpu);
+        detail(format_args!(
+            "GLENDA:CPU_POLL cpu={cpu} polls={} hits={} spin_ns={} values={}",
+            s.polls.load(Relaxed),
+            s.poll_hits.load(Relaxed),
+            host.scale.nanos(s.poll_time.load(Relaxed)),
+            s.values.load(Relaxed)
+        ));
         detail(format_args!(
             "GLENDA:CPU_WORK cpu={cpu} entries={} calls={} services={} dispatch={} timers={}",
             s.entries.load(Relaxed),

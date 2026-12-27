@@ -66,3 +66,42 @@ func TestPermitLocalCalls(t *testing.T) {
 		tasks[64] = prev
 	}
 }
+
+func TestPermitLocalCredentials(t *testing.T) {
+	saved, trace := tasks, traceAll
+	defer func() { tasks, traceAll = saved, trace }()
+	traceAll = false
+	tasks[2] = task{active: true, started: true, uid: 1000, euid: 1001, gid: 2000, egid: 2001}
+	tasks[3], tasks[5] = tasks[2], tasks[2]
+	tasks[3].euid = 3000
+	for _, arch := range []uint64{62, 183, 243, 258} {
+		var p page
+		p[1] = arch
+		p.authorizeLocal(2)
+		p.authorizeLocal(3)
+		p.authorizeLocal(5)
+		ops := [4]uint64{174, 175, 176, 177}
+		if arch == 62 {
+			ops = [4]uint64{102, 107, 104, 108}
+		}
+		if p[470] != 2|16 {
+			t.Fatal("different credential received immediate", p[470])
+		}
+		for i, id := range [4]uint64{1000, 1001, 2000, 2001} {
+			if p[466+i] != ops[i]<<32|id {
+				t.Fatal("identity", arch, i)
+			}
+		}
+		p[470] = 0
+		p.authorizeLocal(3)
+		if p[470] != 4 || p[467] != ops[1]<<32|3000 {
+			t.Fatal("old identity retained")
+		}
+		p[470], tasks[3].filter = 0, 1
+		p.authorizeLocal(3)
+		if p[470] != 0 {
+			t.Fatal("filtered immediate")
+		}
+		tasks[3].filter = 0
+	}
+}

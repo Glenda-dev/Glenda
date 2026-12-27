@@ -21,7 +21,7 @@ func (p *page) timedEntry(op uint64) uint64 {
 		charge = p[323] != 0
 		elapsed = p[323] - 1
 		local = p[327]
-		p[322], p[325], p[326] = 0, 0, 0
+		p[322], p[325], p[326], p[470] = 0, 0, 0, 0
 	}
 	if charge {
 		t.usage.thread.user += elapsed
