@@ -28,6 +28,7 @@ static STOP: AtomicBool = AtomicBool::new(false);
 // A producer with a ready job reserves another sleeper if no alarm is held.
 mod clock;
 mod deadlines;
+mod gate;
 mod queue;
 mod quiet;
 mod resume;
@@ -90,6 +91,7 @@ fn needs_alarm() -> bool {
 static LEFT: AtomicUsize = AtomicUsize::new(0);
 static STATUS: AtomicU64 = AtomicU64::new(0);
 static SERVICE: Mutex<()> = Mutex::new(());
+static TURNS: gate::Queue<MAX_CPUS> = gate::Queue::new();
 // A persistent node never reaches the exit summary. Arm one sample only
 // for the signed cluster profile. SERVICE orders it against console writes.
 static LIVE_HZ: AtomicU64 = AtomicU64::new(0);
@@ -99,6 +101,7 @@ struct Settings {
     detail: bool,
     local_clock: bool,
     resume: bool,
+    service: Option<gate::Policy>,
 }
 static INIT: Once<Settings> = Once::new();
 pub(super) fn sampling() -> bool {
@@ -334,6 +337,7 @@ struct Stats {
     queues: queue::Stats,
     resumes: resume::Counts,
     service: ServiceStats,
+    admission: gate::Counts,
     migrations: u64,
     defer: bool,
     probes: u64,
@@ -360,6 +364,7 @@ static LANES: [Lane; MAX_CPUS] = [const {
             queues: queue::Stats::ZERO,
             resumes: resume::Counts::ZERO,
             service: ServiceStats::EMPTY,
+            admission: gate::Counts::ZERO,
             migrations: 0,
             defer: false,
             probes: 0,
@@ -457,7 +462,12 @@ fn report(app: &Process, detail: bool) {
         let recorded = HISTORY.visit(|r| {
             log(format_args!(
                 "GLENDA:NATIVE_SPAN cpu={} tid={} start={} end={} begin_ns={} end_ns={}",
-                r.cpu, r.tid, r.start, r.end, app.boot.now_ns(r.start), app.boot.now_ns(r.end)
+                r.cpu,
+                r.tid,
+                r.start,
+                r.end,
+                app.boot.now_ns(r.start),
+                app.boot.now_ns(r.end)
             ));
         });
         log(format_args!("GLENDA:NATIVE_SPANS count={recorded}"));
@@ -552,6 +562,17 @@ fn report(app: &Process, detail: bool) {
             "GLENDA:NATIVE_GATE cpu={cpu} entries={} wait={} hold={} max_wait={} max_hold={} batches={} requests={} peak={}",
             d.entries, d.wait, d.hold, d.max_wait, d.max_hold, d.batches, d.requests, d.peak
         ));
+        if let Some(mode) = INIT.get().unwrap().service {
+            let a = s.admission;
+            log(format_args!(
+                "GLENDA:NATIVE_SERVICE cpu={cpu} policy={} entries={} contended={} parked={} waits={}",
+                mode.name(),
+                d.entries,
+                a.contended,
+                a.parked,
+                a.waits
+            ));
+        }
         idle_waiters = idle_waiters.max(s.idle_waiters);
         alarms += s.alarms;
         probes += s.probes;
@@ -693,7 +714,7 @@ struct Visit<'a> {
     start: u64,
     ops: u64,
     totals: &'a mut ServiceStats,
-    _guard: spin::MutexGuard<'static, ()>,
+    _guard: Access,
 }
 #[inline]
 fn relax(cpu: usize) {
@@ -701,23 +722,55 @@ fn relax(cpu: usize) {
         smp::wait_notification(cpu).unwrap_or_else(|e| fail(e))
     })
 }
+// INIT selects one admission protocol for the complete lifetime of the
+// service graph. Final joins also use it so no CPU leaves with a pending
+// notification from a service owner.
+enum Access {
+    Spin {
+        _lock: spin::MutexGuard<'static, ()>,
+    },
+    Queue {
+        _turn: gate::Turn<'static, MAX_CPUS>,
+    },
+}
+
+fn acquire(cpu: usize, counts: &mut gate::Counts) -> Access {
+    let settings = INIT.get().unwrap();
+    let contend = || settings.resume.then(|| WAITERS.join());
+    match settings.service.unwrap_or(gate::Policy::Spin) {
+        gate::Policy::Spin => {
+            let guard = if let Some(guard) = SERVICE.try_lock() {
+                guard
+            } else {
+                counts.contended += 1;
+                let _waiting = contend();
+                loop {
+                    while SERVICE.is_locked() {
+                        relax(cpu);
+                    }
+                    if let Some(guard) = SERVICE.try_lock() {
+                        break guard;
+                    }
+                }
+            };
+            Access::Spin { _lock: guard }
+        }
+        policy => Access::Queue {
+            _turn: TURNS.enter(
+                cpu,
+                policy == gate::Policy::Park,
+                counts,
+                contend,
+                || smp::wait_notification(cpu).unwrap_or_else(|e| fail(e)),
+                |to| smp::kick(to).unwrap_or_else(|e| fail(e)),
+            ),
+        },
+    }
+}
+
 fn enter(cpu: usize, stats: &mut Stats, kind: u64) -> Visit<'_> {
     let before = machine::ticks();
-    // Retain the spin mutex's read-only contention loop, but give
-    // drained contenders an IRQ wait during the final root reap.
-    let guard = if let Some(guard) = SERVICE.try_lock() {
-        guard
-    } else {
-        let _waiting = INIT.get().unwrap().resume.then(|| WAITERS.join());
-        loop {
-            while SERVICE.is_locked() {
-                relax(cpu);
-            }
-            if let Some(guard) = SERVICE.try_lock() {
-                break guard;
-            }
-        }
-    };
+    let guard = acquire(cpu, &mut stats.admission);
     let mut start = machine::ticks();
     let wait = start.saturating_sub(before);
     if stats.overlap != 0 && LIVE_HZ.load(Relaxed) != 0 {
@@ -919,6 +972,8 @@ pub(super) fn worker(cpu: usize, count: usize) {
             detail,
             local_clock,
             resume,
+            service: gate::Policy::read(crate::platform::options().text)
+                .unwrap_or_else(|e| fail(e)),
         }
     });
     let try_local = settings.local_clock || settings.queue != queue::Policy::Gate;
@@ -1069,7 +1124,7 @@ pub(super) fn worker(cpu: usize, count: usize) {
         }
     }
     // Join any outstanding sender before allowing this CPU to leave.
-    let _guard = SERVICE.lock();
+    let _guard = acquire(cpu, &mut gate::Counts::default());
     *LANES[cpu].totals.lock() = stats;
     if LEFT.fetch_add(1, AcqRel) + 1 == count {
         report(app, detail);
