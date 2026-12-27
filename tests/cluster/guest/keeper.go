@@ -16,6 +16,7 @@ import (
 
 	"github.com/diskfs/go-diskfs/filesystem/ext4"
 	"glenda/runtime/gonative/platform"
+	"glenda/services/fs/vfs"
 	"glenda/services/management/control"
 	"glenda/services/management/system/node"
 	"glenda/services/network/network/stream"
@@ -37,10 +38,12 @@ type keeperProgram struct {
 	source   control.Peer
 	inode    uint32
 	uuid     [16]byte
+	renamed  bool
+	replaced [8]byte
 }
 
 func configureKeeper(cfg *node.Config, spec deployment, x *remote.Exercise, s *stream.Exercise) (*keeperProgram, error) {
-	if spec.Transfer != 1 || spec.Web != 0 && (spec.Web != 1 || spec.Workload != "linux-keeper-worker" || runtime.GOARCH != "amd64") || !spec.Fresh {
+	if spec.Transfer != 1 || spec.Web != 0 && (spec.Web > 2 || spec.Workload != "linux-keeper-worker" || runtime.GOARCH != "amd64") || !spec.Fresh {
 		return nil, control.ErrDenied
 	}
 	s.ProviderOnly()
@@ -159,7 +162,11 @@ func (k *keeperProgram) page(ctx context.Context, write []byte) (data []byte, er
 		return nil, err
 	}
 	defer fs.Close()
-	stat, err := fs.Stat("/handoff")
+	path := "/handoff"
+	if k.renamed {
+		path = "/renamed"
+	}
+	stat, err := fs.Stat(path)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +179,7 @@ func (k *keeperProgram) page(ctx context.Context, write []byte) (data []byte, er
 	if write != nil {
 		mode = os.O_RDWR
 	}
-	f, err := fs.OpenFile("/handoff", mode)
+	f, err := fs.OpenFile(path, mode)
 	if err != nil {
 		return nil, err
 	}
@@ -240,7 +247,7 @@ func cachePage(op, gen uint64, data []byte) error {
 // The x86_64 aio thread's first write notifies the worker via eventfd.
 // Manifest chunks (sequence zero) do not transfer CPU ownership.
 func (p *personaProgram) keeperReturn(packet *platform.LinuxContext) bool {
-	return binary.LittleEndian.Uint64(packet[:]) != 0 && (!p.web || binary.LittleEndian.Uint64(packet[64:]) == 1)
+	return !p.blocked && binary.LittleEndian.Uint64(packet[:]) != 0 && (!p.web || binary.LittleEndian.Uint64(packet[64:]) == 1)
 }
 
 // While A owns the aio continuation B can run a different Linux slot.
@@ -275,7 +282,11 @@ func (k *keeperProgram) advance(ctx context.Context) (uintptr, error) {
 	var p platform.LinuxContext
 	event, err := platform.LinuxStep(&p, false)
 	if err == nil && event == 3 && k.cpu != nil && k.cpu.web && !k.returned {
-		return 0, k.cpu.invoke(ctx, &p)
+		parked := k.cpu.blocked && binary.LittleEndian.Uint64(p[:]) == ^uint64(0)
+		if err = k.cpu.invoke(ctx, &p); err != nil || !parked {
+			return 0, err
+		}
+		return k.retire(ctx, &p)
 	}
 	if err != nil || event != 1 || k.cpu == nil {
 		return event, err
@@ -289,8 +300,12 @@ func (k *keeperProgram) advance(ctx context.Context) (uintptr, error) {
 	if !k.cpu.keeperReturn(&p) {
 		return platform.LinuxStep(&p, true)
 	}
+	return k.retire(ctx, &p)
+}
+
+func (k *keeperProgram) retire(ctx context.Context, p *platform.LinuxContext) (uintptr, error) {
 	// Revoke A before re-entering the original TID on B.
-	if err = k.cpu.invoke(ctx, nil); err != nil {
+	if err := k.cpu.invoke(ctx, nil); err != nil {
 		return 0, err
 	}
 	k.cpu.mu.Lock()
@@ -300,7 +315,7 @@ func (k *keeperProgram) advance(ctx context.Context) (uintptr, error) {
 	k.mu.Lock()
 	k.returned = true
 	k.mu.Unlock()
-	return platform.LinuxStep(&p, true)
+	return platform.LinuxStep(p, true)
 }
 
 func (k *keeperProgram) connectLinux(ctx context.Context) error {
@@ -328,7 +343,13 @@ func (k *keeperProgram) exchange(ctx context.Context, c *stream.Client, id uint6
 	if n != 8 {
 		return nil, io.ErrUnexpectedEOF
 	}
+	if k.renamed && string(b) == "after--A" {
+		b = append(b, k.replaced[:]...)
+	}
 	for _, op := range []uint64{5, 6} {
+		if op == 6 {
+			b = b[:8]
+		}
 		i := 0
 		for i < len(b) {
 			event, e := k.advance(ctx)
@@ -364,6 +385,103 @@ func sendAnswer(ctx context.Context, c *stream.Client, id uint64, b []byte) erro
 			return io.ErrShortWrite
 		}
 		b = b[n:]
+	}
+	return nil
+}
+
+// The C block client is opened only after A is disconnected. Keep a
+// description open across both namespace operations, and use a distinct
+// open for the first read of the new name.
+func (k *keeperProgram) replace(ctx context.Context, active []byte, runLinux func() error) (err error) {
+	c, err := k.volume.OpenBlocks(ctx, false)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if e := c.Close(); err == nil {
+			err = e
+		}
+	}()
+	var uuid [16]byte
+	if _, err = c.ReadAt(uuid[:], 1128); err != nil {
+		return err
+	}
+	if uuid != k.uuid {
+		return control.ErrInvalid
+	}
+	m, err := vfs.MountWritable(c)
+	if err != nil {
+		return fmt.Errorf("mount: %w", err)
+	}
+	const old, newFile, fresh = 70, 71, 72
+	if err = m.Open(old, "handoff", false); err != nil {
+		return err
+	}
+	if err = m.Rename("handoff", "renamed"); err != nil {
+		return err
+	}
+	if err = m.Open(newFile, "handoff", true); err != nil {
+		return err
+	}
+	if n, e := m.Write(newFile, []byte("Fresh-C!")); e != nil || n != 8 {
+		return fmt.Errorf("replacement write n=%d: %v", n, e)
+	}
+	if err = m.Close(newFile); err != nil {
+		return err
+	}
+	if err = m.Sync(); err != nil {
+		return err
+	}
+	if err = m.Open(fresh, "handoff", false); err != nil {
+		return err
+	}
+	original, _, err := m.Info(old)
+	if err != nil {
+		return err
+	}
+	current, _, err := m.Info(fresh)
+	if err != nil {
+		return err
+	}
+	if original.Inode != uint64(k.inode) || current.Inode == original.Inode || current.Unlinked || original.Unlinked {
+		return control.ErrInvalid
+	}
+	var before [16]byte
+	if n, e := m.Read(old, before[:]); e != nil || n != 16 || string(before[:]) != "Glenda-AGlenda-B" {
+		return control.ErrInvalid
+	}
+	if n, e := m.Read(fresh, k.replaced[:]); e != nil || n != 8 || string(k.replaced[:]) != "Fresh-C!" {
+		return control.ErrInvalid
+	}
+	if err = m.Close(fresh); err != nil {
+		return err
+	}
+	k.renamed = true
+	logf("GLENDA:KEEP B renamed old=%d new=%d old-read=16 new-read=8", original.Inode, current.Inode)
+	if err = runLinux(); err != nil {
+		return err
+	}
+	// Write only the validated dirty range, through the original open
+	// description. Its cursor was advanced by the read after rename.
+	var disk [4096]byte
+	if n, e := m.ReadAt(old, disk[:], 0); e != nil || n != len(disk) || !bytes.Equal(disk[:16], active[:16]) || !bytes.Equal(disk[24:], active[24:]) || string(active[16:24]) != "Linux-B!" {
+		return control.ErrInvalid
+	}
+	if n, e := m.Write(old, active[16:24]); e != nil || n != 8 {
+		return fmt.Errorf("old OFD write n=%d: %v", n, e)
+	}
+	if err = m.Sync(); err != nil {
+		return err
+	}
+	if info, pos, e := m.Info(old); e != nil || pos != 24 || info.Inode != original.Inode {
+		return control.ErrInvalid
+	}
+	logf("GLENDA:KEEP B synced old=%d offset=24", original.Inode)
+	if err = m.Close(old); err != nil {
+		return err
+	}
+	if err = m.Unmount(); err != nil {
+		return err
 	}
 	return nil
 }
@@ -415,21 +533,31 @@ func (k *keeperProgram) target(ctx context.Context) error {
 	if string(active[:16]) != "Glenda-AGlenda-B" {
 		return control.ErrInvalid
 	}
-	if e = cachePage(10, 42, active); e != nil {
-		return e
+	var second []byte
+	runLinux := func() error {
+		if err := cachePage(10, 42, active); err != nil {
+			return err
+		}
+		var err error
+		if second, err = k.exchange(ctx, c, id); err != nil {
+			return err
+		}
+		if !bytes.Equal(second, active[8:16]) {
+			return control.ErrInvalid
+		}
+		return cachePage(11, 42, active)
 	}
-	second, e := k.exchange(ctx, c, id)
-	if e != nil {
-		return e
-	}
-	if !bytes.Equal(second, active[8:16]) {
-		return control.ErrInvalid
-	}
-	if e = cachePage(11, 42, active); e != nil {
-		return e
-	}
-	if _, e = k.page(ctx, active); e != nil {
-		return fmt.Errorf("flush: %w", e)
+	if k.cpu != nil && k.cpu.blocked {
+		if e = k.replace(ctx, active, runLinux); e != nil {
+			return fmt.Errorf("replacement: %w", e)
+		}
+	} else {
+		if e = runLinux(); e != nil {
+			return e
+		}
+		if _, e = k.page(ctx, active); e != nil {
+			return fmt.Errorf("flush: %w", e)
+		}
 	}
 	check, e := k.page(ctx, nil)
 	if e != nil {
@@ -459,7 +587,11 @@ func (k *keeperProgram) target(ctx context.Context) error {
 	if e != nil {
 		return e
 	}
-	if fresh == id || !bytes.Equal(final, check[16:24]) {
+	expected := check[16:24]
+	if k.renamed {
+		expected = k.replaced[:]
+	}
+	if fresh == id || !bytes.Equal(final, expected) {
 		return control.ErrInvalid
 	}
 	if e = sendAnswer(ctx, c, fresh, final); e != nil {

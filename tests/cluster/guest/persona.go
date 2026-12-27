@@ -21,7 +21,7 @@ const linuxSID uint64 = 0x5500_0000_0000_0001
 const linuxBytes = 1408
 
 type personaProgram struct {
-	web                  bool
+	web, blocked         bool
 	owner, executor      uint64
 	hold                 bool
 	mu                   sync.Mutex
@@ -52,7 +52,8 @@ func configurePersona(cfg *node.Config, spec deployment) (*personaProgram, error
 	reverse := spec.Workload == "linux-keeper-worker"
 	if reverse {
 		p.owner, p.executor = 2, 1
-		p.web = spec.Web == 1
+		p.web = spec.Web != 0
+		p.blocked = spec.Web == 2
 	}
 	cfg.Business.Classify = func(peer portal.Peer, lane uint8, f portal.Frame) portal.Class {
 		if reverse && f.Op.Serial>>56 != linuxSID>>56 {
@@ -157,11 +158,12 @@ func (p *personaProgram) handle(ctx context.Context, peer portal.Peer, _ uint8, 
 	p.busy = true
 	p.serial++
 	p.mu.Unlock()
+	parked := p.blocked && binary.LittleEndian.Uint64(frame[:]) == ^uint64(0)
 	body, err := p.execute(ctx, a, f, &frame)
 	p.mu.Lock()
 	p.busy = false
 	if p.owner == 2 {
-		p.exited = p.keeperReturn(&frame)
+		p.exited = parked || p.keeperReturn(&frame)
 	} else {
 		p.exited = binary.LittleEndian.Uint64(frame[:]) != 0 && linuxExit(&frame)
 	}

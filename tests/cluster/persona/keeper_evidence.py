@@ -15,7 +15,7 @@ def ordered(data, *patterns):
         position += len(pattern)
 
 
-def verify_http(log, sendfile, remote=False):
+def verify_http(log, sendfile, remote=False, blocked=False):
     """Match Nginx's own worker and aio thread against all three range responses."""
     [(master, worker)] = re.findall(rb"(\d+)#\d+: start worker process (\d+)", log)
     ordered(
@@ -85,20 +85,73 @@ def verify_http(log, sendfile, remote=False):
         raise ValueError("aio eventfd notifications")
     if remote:
         parked = f"TRACE t={thread} a=1013 b=0xca ".encode()
-        _, returned = first.split(b"KEEP aio returned")
-        ordered(returned, parked, b"KEEP B open")
+        before, returned = first.split(b"KEEP aio returned")
+        if blocked:
+            [seq] = re.findall(rb" tid=%d seq=(\d+) dispatch=blocked pc=" % thread, returned)
+            [pc] = re.findall(rb" dispatch=blocked pc=(0x[a-f0-9]+)", returned)
+            if int(pc, 16) == 0:
+                raise ValueError("missing retry pc")
+            details["restart_pc"] = pc.decode()
+        else:
+            ordered(returned, parked, b"KEEP B open")
         [addr] = set(b for b, c, d in calls(thread, 202) if c == 128 and d == 0)
         wake = f"TRACE t={worker} a=202 b={addr:#x} c=0x81 d=0x1".encode()
         resumed = f"TRACE t={thread} a=202 b={addr:#x} c=0x80 d=0x0".encode()
         ordered(after.split(b"KEEP HTTP reused 206")[0], wake, resumed)
         details["private_futex"] = hex(addr)
+        if blocked:
+            _, pending = before.split(f"TRACE t={thread} a=1 ".encode())
+            seal = f"KEEP B sealed blocked tid={thread} seq={int(seq)} pc={pc.decode()} key={addr:#x}".encode()
+            ordered(pending, parked, seal)
+            if resumed in returned or parked in returned:
+                raise ValueError("early resumption")
         seeks = calls(1, 8)
         [old_fd] = {fd for fd, _, _ in seeks}
         if [(arg, pos) for _, arg, pos in seeks] != [(0, 8), (0, 8), (0, 16), (0, 24), (16, 16)]:
             raise ValueError("lost Linux file cursor")
         if [n for fd, _, n in calls(1, 0) if fd == old_fd] != [8, 8, 8]:
             raise ValueError("missing retained Linux descriptor reads")
-        if [d for _, _, d in calls(1, 257)] != [old_fd] or [
+        opens = calls(1, 257)
+        if blocked:
+            # This x86_64 probe only uses openat. Reject alternate open,
+            # dup, fcntl or close_range calls that could recycle an FD.
+            if calls(1, 2, 32, 33, 72, 85, 292, 436, 437):
+                raise ValueError("unexpected descriptor manipulation")
+            [(base, path, fd), (base2, path2, create), (base3, path3, fresh)] = opens
+            if not (
+                path == path2 == path3
+                and base == base2 == base3
+                and fd == old_fd
+                and old_fd not in (create, fresh)
+            ):
+                raise ValueError("wrong replacement descriptors or pathname")
+            if calls(1, 264) != [(base, path, 0)]:
+                raise ValueError("failed rename")
+            if (
+                f"TRACE t=1 a=3 b={old_fd:#x} ".encode()
+                in log.split(b"KEEP PASS new-connection")[0]
+            ):
+                raise ValueError("retained file closed")
+            changed, _ = after.split(b"KEEP replacement first-read=8")
+            ops = [
+                (int(n), int(x, 16), int(result, 16))
+                for n, x, result in re.findall(
+                    rb"TRACE t=1 a=(257|264|1|74|3|0) b=0x([a-f0-9]+) c=0x[a-f0-9]+ d=0x([a-f0-9]+)",
+                    changed,
+                )
+            ]
+            if ops[ops.index((264, base, 0)) :] != [
+                (264, base, 0),
+                (257, base, create),
+                (1, create, 8),
+                (3, create, 0),
+                (257, base, fresh),
+                (0, fresh, 8),
+                (3, fresh, 0),
+            ]:
+                raise ValueError("unexpected replacement access")
+            details["first_open_fd"] = fresh
+        if (not blocked and [d for _, _, d in opens] != [old_fd]) or [
             n for fd, _, n in calls(1, 1) if fd == old_fd
         ] != [8]:
             raise ValueError("expected one open and one write on the retained file")
@@ -176,8 +229,34 @@ def verify_serial(logs, record, *, details=None):
         or b"sync-reopen inode=" + old[1] + b" offset=16" not in b
     ):
         raise ValueError("file or stream identity changed")
+    blocked = record.get("blocked", False)
+    if blocked:
+        if not record.get("remote_aio"):
+            raise ValueError("missing blocked deployment")
+        [(prior, replacement)] = re.findall(
+            rb"KEEP B renamed old=(\d+) new=(\d+) old-read=16 new-read=8", b
+        )
+        if old[1] != prior or int(replacement) == int(prior):
+            raise ValueError("same-name replacement identity")
+        ordered(
+            b,
+            b"TRACE t=1 a=9 b=0x3100000 c=0x1000 d=0x3100000",
+            b"TRACE t=1 a=56 b=0x11 c=0x0 d=0x2",
+            b"HANDOFF B A-disconnected",
+            b"KEEP B renamed",
+            b"KEEP replacement first-read=8",
+            b"TRACE t=2 a=202 b=0x3000000 c=0x0 d=0x0",
+            b"KEEP B copied tid=2 address=0x3100000",
+            b"KEEP private parent=17 child=23",
+            b"KEEP wake shared=1",
+            b"KEEP B synced old=" + prior + b" offset=24",
+            b"KEEP B flushed",
+        )
+        if details is not None:
+            details["replacement_inode"] = int(replacement)
+            details["post_stop_cow"] = dict(tid=2, address="0x3100000", parent=17, child=23)
     if "sendfile" in record:
-        http = verify_http(b, record["sendfile"], record.get("remote_aio", False))
+        http = verify_http(b, record["sendfile"], record.get("remote_aio", False), blocked)
         if details is not None:
             details["nginx"] = http
     elif b"KEEP HTTP" in b:
@@ -220,17 +299,26 @@ def verify_serial(logs, record, *, details=None):
         ]
         http["remote_syscalls"] = [int(n) for _, _, n in traps]
         io = 40 if record["sendfile"] else 17
-        if [int(n) for _, _, n in traps][-2:] != [io, 1]:
+        tail = [io, 1, 202] if blocked else [io, 1]
+        if http["remote_syscalls"][-len(tail) :] != tail:
             raise ValueError("missing remote file and notification traps")
         ordered(
             a,
             b"LINUX executor epoch=",
+            *(
+                [
+                    f"REMOTE syscall tid={task} seq={len(traps)} nr=202".encode(),
+                    f"KEEP A yielded blocked tid={task} seq={len(traps)} pc={http['restart_pc']}".encode(),
+                ]
+                if blocked
+                else []
+            ),
             f"LINUX retired node=1 seq={len(traps)}".encode(),
             b"HANDOFF A COMMIT",
         )
         ordered(
             b,
-            f"KEEP aio returned tid={task} seq={len(traps)} dispatch=write".encode(),
+            f"KEEP aio returned tid={task} seq={len(traps)} dispatch={'blocked' if blocked else 'write'}".encode(),
             b"KEEP B open",
             b"HANDOFF B A-disconnected",
             b"KEEP wake shared=1 duplicate=0",
@@ -301,6 +389,11 @@ def replay(folder):
     expected = hashlib.sha256(b"Glenda-AGlenda-BLinux-B!" + b"a" * 4072).hexdigest()
     if record["handoff_sha256"] != expected:
         raise ValueError("volume contents")
+    if record.get("blocked"):
+        digest = hashlib.sha256(b"Fresh-C!").hexdigest()
+        if record["replacement_sha256"] != digest:
+            raise ValueError("replacement contents")
+        receipt["replacement_sha256"] = digest
     delta = []
     for node, peer in (("2", "3"), ("3", "2")):
 

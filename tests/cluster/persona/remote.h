@@ -8,6 +8,9 @@ __attribute__((always_inline))
 static inline long sys(long id,long a,long b,long c,long d,long e,long f) {
     long n;
     switch(id) {
+#ifdef BLOCKED
+    case 38: n=264;break;
+#endif
     case 56: n=257;break;
     case 57: n=3;break;
     case 62: n=8;break;

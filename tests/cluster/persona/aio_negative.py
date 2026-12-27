@@ -81,6 +81,33 @@ def negative(folder):
         f"(TRACE t={thread} a={source} b=0x[0-9a-f]+ c=0x[0-9a-f]+ d=)0x8".encode(),
         rb"\g<1>0x7",
     )
+    if record.get("blocked"):
+        check("wrong retry PC", 0, a.replace(info["restart_pc"].encode(), b"0x1"))
+        check("missing seal", 1, b.replace(b"KEEP B sealed", b"lost seal"))
+        check("wrong futex", 1, b.replace(b"key=" + info["private_futex"].encode(), b"key=0x1"))
+        check(
+            "closed old FD",
+            1,
+            b.replace(
+                b"KEEP wake shared",
+                f"GLENDA:TRACE t=1 a=3 b={info['retained_fd']:#x} c=0x0 d=0x0\nKEEP wake shared".encode(),
+            ),
+        )
+        check(
+            "descriptor replaced by dup2",
+            1,
+            b
+            + f"GLENDA:TRACE t=1 a=33 b=0x7 c={info['retained_fd']:#x} d={info['retained_fd']:#x}".encode(),
+        )
+        post("rename failed", rb"(TRACE t=1 a=264 .*? d=)0x0", rb"\g<1>0xffff")
+        post(
+            "same inode",
+            rb"KEEP B renamed old=([0-9]+) new=[0-9]+",
+            rb"KEEP B renamed old=\1 new=\1",
+        )
+        post("wrong first open", rb"(TRACE t=1 a=257 .*? c=)0x[0-9a-f]+", rb"\g<1>0x1")
+        post("no private fault", b"KEEP B copied tid=2")
+        post("old OFD not flushed", b"KEEP B synced old=")
     return dict(profile=report["profile"], operation=info["operation"], rejected=rejected)
 
 

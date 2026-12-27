@@ -16,6 +16,9 @@ struct State {
     reverse: bool,
     returned: bool,
     aio_wait: bool,
+    park: bool,
+    notified: bool,
+    sealed: Option<(usize, [u64; 8])>,
     root: u64,
     low: u64,
     native: u64,
@@ -65,7 +68,9 @@ pub(crate) fn reserve(
     };
     // The reverse web executor owns the initial window clearing right.
     // Its peer holds the Linux scheduler, the volume and the relay.
+    let park = file.node == 1 && code == b"GWA1" || file.node == 2 && code.starts_with(b"GWB1");
     let aio = match file.node {
+        1 | 2 if park => Some(&code[4..]),
         1 if code == b"GHA1" => Some(&code[4..]),
         2 => code.strip_prefix(b"GHB1"),
         _ => None,
@@ -156,6 +161,9 @@ pub(crate) fn reserve(
         reverse,
         returned: false,
         aio_wait: false,
+        park,
+        notified: false,
+        sealed: None,
         root: tables.root,
         low: tables.low,
         native: native.root,
@@ -280,12 +288,49 @@ extern "C" fn run(s: &mut State, op: u64, input: bool) {
     machine::activate(s.native, s.empty);
 }
 
+// Bind a blocked x86_64 continuation to the session, thread, trap
+// sequence and all register state, including the rewound syscall PC.
+fn park_request(frame: &Packet) -> [u64; 8] {
+    use sha2::{Digest, Sha256};
+    let mut digest = Sha256::new();
+    for word in frame {
+        digest.update(word.to_le_bytes());
+    }
+    let mut request = [u64::MAX, frame[0], frame[1], frame[7], 0, 0, 0, 0];
+    for (dst, chunk) in request[4..]
+        .iter_mut()
+        .zip(digest.finalize().chunks_exact(8))
+    {
+        *dst = u64::from_le_bytes(chunk.try_into().unwrap());
+    }
+    request
+}
+
 impl State {
     fn step(&mut self, h: &Host, op: u64, p: &mut Packet, input: bool) -> Check<u64> {
         let file = h.approved_file.as_ref().ok_or("Linux grant")?;
         let executor = (file.node == 2) != self.reverse;
         let mut guard = h.remote.lock();
         let r = guard.as_mut().ok_or("remote grant")?;
+        if let Some((slot, request)) = self.sealed {
+            if op != 0x231 || !input || r.pending || park_request(p) != request {
+                return Err("blocked continuation mismatch");
+            }
+            let mut users = CONTEXTS.lock();
+            let u = &mut users[slot];
+            if u.identity[0] != r.tid || u.frame.pc != 0 || u.saved != 0 {
+                return Err("blocked slot changed");
+            }
+            u.frame = r.restore(p)?;
+            self.sealed = None;
+            self.returned = true;
+            self.aio_wait = true;
+            log(format_args!(
+                "GLENDA:KEEP aio returned tid={} seq={} dispatch=blocked pc={:#x}",
+                r.tid, r.seq, u.frame.pc
+            ));
+            return Ok(0);
+        }
         match op {
             0x230 if !self.started => {
                 for &[from, to, mask] in h.approved.iter() {
@@ -382,7 +427,8 @@ impl State {
                     && self.relay.is_none()
                     && !r.pending
                     && r.seq != 0
-                    && (self.done || executor) =>
+                    && (self.done || executor)
+                    && (!self.park || self.returned) =>
             {
                 if executor && r.web {
                     h.vm.lock().drop_replica()?;
@@ -420,6 +466,26 @@ impl State {
         let mut vm = h.vm.lock();
         let mut users = CONTEXTS.lock();
         let f = &mut users[1].frame;
+        if self.park && self.aio_wait {
+            if !input || self.returned || r.pending || p[8..].iter().any(|v| *v != 0) {
+                return Err("unexpected blocked handoff");
+            }
+            // A retained the stopped frame. Linux restarts an interrupted
+            // wait by retrying the two-byte x86_64 syscall instruction.
+            f.pc = f.pc.checked_sub(2).ok_or("blocked PC")?;
+            let stopped = r.packet(f);
+            if park_request(&stopped) != p[..8] {
+                return Err("blocked frame changed");
+            }
+            *p = stopped;
+            *f = EMPTY.frame;
+            self.returned = true;
+            log(format_args!(
+                "GLENDA:KEEP A yielded blocked tid={} seq={} pc={:#x}",
+                r.tid, r.seq, p[2]
+            ));
+            return Ok(1);
+        }
         if input {
             if r.pending || self.reverse && !r.web && r.seq != 0 {
                 return Err("Linux request active");
@@ -463,6 +529,12 @@ impl State {
                 *p = r.packet(f);
                 r.restore(p)?;
                 r.pending = false;
+                if self.park {
+                    self.notified |= f.regs[machine::NUMBER] == 1;
+                    self.aio_wait = self.notified
+                        && f.regs[machine::NUMBER] == 202
+                        && f.regs[machine::INPUTS[1]] == 128;
+                }
                 log(format_args!(
                     "GLENDA:REMOTE syscall tid={} seq={} nr={}",
                     r.tid,
@@ -493,16 +565,52 @@ impl State {
         let result = if self.staged || self.reverse && !r.web && r.pending && self.reply.is_some() {
             0
         } else {
-            let wait = self.returned && !self.aio_wait && self.op == 2 && {
+            let current = h.slot.load(Relaxed) as usize;
+            let wait = (self.returned || self.notified) && !self.aio_wait && self.op == 2 && {
                 let users = CONTEXTS.lock();
-                let u = &users[h.slot.load(Relaxed) as usize];
+                let u = &users[current];
                 u.identity[0] == r.tid
                     && u.frame.regs[machine::NUMBER] == 202
                     && u.frame.regs[machine::INPUTS[1]] == 128
             };
+            let trap_pc = if self.park && wait {
+                Some(CONTEXTS.lock()[current].frame.pc)
+            } else {
+                None
+            };
             h.transfer(false);
             let res = h.call(ENV, self.op, [0; 4]);
             h.transfer(true);
+            if let Some(pc) = trap_pc {
+                let mut users = CONTEXTS.lock();
+                let u = &mut users[current];
+                if !matches!(res, 0 | 2)
+                    || u.identity[0] != r.tid
+                    || u.frame.pc.checked_add(2) != Some(pc)
+                    || u.frame.regs[machine::NUMBER] != 202
+                    || u.frame.regs[machine::INPUTS[1]] != 128
+                {
+                    return Err("private futex did not block");
+                }
+                // No scheduling or relay operations until A has retired
+                // and delivered this exact continuation. Only the local
+                // Linux wait registration and a commitment remain here.
+                let request = park_request(&r.packet(&u.frame));
+                log(format_args!(
+                    "GLENDA:KEEP B sealed blocked tid={} seq={} pc={:#x} key={:#x}",
+                    r.tid,
+                    r.seq,
+                    u.frame.pc,
+                    u.frame.regs[machine::INPUTS[0]]
+                ));
+                u.frame = EMPTY.frame;
+                self.sealed = Some((current, request));
+                self.staged = res == 0;
+                self.op = 3;
+                p.fill(0);
+                p[..8].copy_from_slice(&request);
+                return Ok(3);
+            }
             if wait {
                 self.aio_wait = true;
             }
@@ -524,6 +632,7 @@ impl State {
         let slot = h.slot.load(Relaxed) as usize;
         let mut vm = h.vm.lock();
         let mut users = CONTEXTS.lock();
+        self.staged = false;
         if users[slot].root != vm.root() || users[slot].saved != 0 {
             return Err("Linux slot");
         }
@@ -538,7 +647,9 @@ impl State {
                     users[slot].frame = r.restore(&q)?;
                     // The controller retires A before returning the first
                     // eventfd write. Subsequent dispatch stays local.
-                    if self.reverse && users[slot].frame.regs[machine::NUMBER] == 1 {
+                    if self.park && users[slot].frame.regs[machine::NUMBER] == 1 {
+                        self.notified = true;
+                    } else if self.reverse && users[slot].frame.regs[machine::NUMBER] == 1 {
                         self.returned = true;
                         log(format_args!(
                             "GLENDA:KEEP aio returned tid={} seq={} dispatch=write",
@@ -625,7 +736,12 @@ impl State {
                 write: true,
                 execute: false,
             } => {
-                vm.cow(address & !(PAGE - 1)).map_err(|_| "Linux cow")?;
+                let copied = vm.cow(address & !(PAGE - 1)).map_err(|_| "Linux cow")?;
+                if self.park && self.returned && copied {
+                    log(format_args!(
+                        "GLENDA:KEEP B copied tid={tid} address={address:#x}"
+                    ));
+                }
             }
             _ => {
                 log(format_args!("GLENDA:LINUX pc={:#x} {trap:?}", f.pc));

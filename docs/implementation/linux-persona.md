@@ -176,6 +176,35 @@ python3 -B tests/cluster/persona/aio_negative.py "$@"
 
 本试次的两类等待均由 B 登记并结算。A 交还的是 aio 执行现场和原卷写权。它没有把 A 上的通用 Linux 协调者、等待队列、定时器或完整 VFS 搬到 B，也没有验证透明的外部 HTTP 接入、旧打开文件重命名及新建同名文件后的区别。
 
+### 带私有等待的执行现场与同名文件替换
+
+在上一节的四组命令中将选项改为 `--worker --nginx "$cache" --remote-aio --blocked`，分别使用新的 `blocked-$mode-$path` 目录。部署字段为 `Web=2`。控制会话仍使用双向 TLS，profile 1 的明文 RC 仅承载隔离网络内的合成数据。按以下顺序回放。
+
+```sh
+set -- "$work/blocked-tls-off" "$work/blocked-tls-on" "$work/blocked-rc-off" "$work/blocked-rc-on"
+python3 -B tests/cluster/persona/keeper_evidence.py "$@"
+python3 -B tests/cluster/persona/aio_negative.py "$@"
+```
+
+A 执行 Nginx 的原 aio 线程，越过第一次 eventfd 通知，停在下一次 `FUTEX_WAIT_PRIVATE` 陷入。B 的 Linux 环境先登记等待并把 PC 回退到 x86_64 的 syscall 指令。内核逐项检查槽位、TID、调用号、操作和回退距离，清空可运行现场，并以整个续执行包的 SHA-256 绑定现场、代次与陷入序号。封闭期间拒绝继续调度。A 从仍持有的陷入现场重建重试包，匹配请求后清空本地现场并交回。B 的控制器收到 A 的退役确认后才允许按原摘要恢复该槽位。A 退出后原 worker 唤醒该线程，第二次文件操作仍由同一 TID 执行。协调者和 futex 排队登记始终驻 B，回交的是已登记等待对应的执行现场，未覆盖 A 上等待队列迁移、超时与唤醒竞争。
+
+文件在两处各有实际的打开操作，两边的 FD 编号和 inode 各自独立。
+
+- C 提供持久块设备。B 获取写权后核对卷 UUID，以可写 VFS 打开原文件，再将 `handoff` 改名为 `renamed`，同名新建 `handoff`，写入 `Fresh-C!` 并同步。B 再次打开新名字，检查新旧 inode 不同，旧描述读出 `Glenda-AGlenda-B`，新描述读出替换内容。旧描述一直保留到 Linux 返回脏页，核对未变区域后从原游标 16 写入 `Linux-B!`，同步并检查游标 24。卸载后另按改名路径复读，停机后运行 e2fsck 并用 debugfs 导出两份文件逐字节比较。
+- B 的 Linux PID 1 在停 A 前已打开缓存卷上的 `/handoff`。控制器按已授权块更新原页，经本机中继把 C 卷新文件实际读出的八字节交给 PID 1。它执行 renameat、排他新建、写入、关闭，再首次只读打开新名字。原 FD 在此期间保持打开，原游标从 8 继续，按偏移 16 写入并复读。回放检查这段窗口内的打开次数、路径指针、关闭次序和游标。Linux 缓存卷没有刷新权限，持久化仅由 C 卷同步和离线盘证据确认。没有证明 Linux 本地 FD 可直接引用 C 上的同一打开文件描述。
+- 原 Nginx 连接先读 `/handoff` 的 0…7，再读 `/renamed` 的 8…15。新连接首次读取替换后的 `/handoff` 的 0…7。三次 206 正文分别与原 FD 或新文件的实际读数核对。外部 TCP 留在 C，八字节命令由 B 的 PID 1 转为回环 HTTP，外部客户没有直连 Nginx。
+
+PID 1 在启动 Nginx 前建立私有匿名页和共享等待页。子进程睡在共享 futex，直到停 A 后被父进程唤醒。子进程写入私有页时，B 核对实际写缺页及底层页复制，记录缺页地址和 TID。父进程等待子进程成功退出后检查原数据。这一项只覆盖 B 上的写时复制，未覆盖远端按需取页。
+
+[四组回放](linux-persona-keeper-blocked.json)使用隔离测试目录内的 CLI、RXE、基础内核源码与其余三种未执行的 ISA 根，更新本轮内核模块、部署脚本和 x86_64 控制器。四组使用同一内核摘要。master、worker、aio 的 ID 分别为 3、4、5。A 的第七次陷入为 futex，重试 PC 为 `0x400698cc`，等待地址为 `0x807909d4`。Linux 原 FD 为 4，首次只读打开新文件返回 7。C 上旧 inode 为 12，新 inode 为 14。TID 2 在 `0x3100000` 触发写时复制，子进程写入 23，父进程保留 17。每组分别拒绝 26 种串口证据扰动，覆盖提前关闭或替换旧 FD、错误的重试 PC、同名新文件仍指向旧 inode 和缺失的写缺页证据等。反例仅检验回放器。
+
+| 数据通路 | 文件操作 | A 仍有在途调用时 worker 的本地执行记录 | 停 A 后 B、C 双向 SEND 和 RECV 各自增量 |
+| --- | --- | ---: | ---: |
+| TLS | pread64 | 10 | 0 |
+| TLS | sendfile | 8 | 0 |
+| 隔离 RC | pread64 | 10 | 354 |
+| 隔离 RC | sendfile | 9 | 354 |
+
 ## 范围和差距
 
 - A 上 Alpine Nginx 的跨机线程组合仅验证单一指定线程和 A 持有的 Linux 权威状态。关闭 sendfile 与开启的命令分别保留，不能以 pread 替代 sendfile 的实证。运行的是 Alpine 原始 Nginx 程序，启动环境为最小依赖卷，客户是自编 Linux 小程序。使用 A 的回环 TCP 和内存根盘，未接入 C 上外部 TCP 入口或持久卷。未证明撤空 A、停止 A 后继续服务、任意进程和多线程组迁移。

@@ -65,11 +65,21 @@ __attribute__((force_align_arg_pointer))
 __attribute__((noreturn)) void _start(void) {
 #if defined(WORKER) || defined(REMOTE_AIO)
     check(sys(222,(long)PROCESS,4096,3,0x21,-1,0)==(long)PROCESS);
+#ifdef BLOCKED
+    volatile unsigned *private=(volatile unsigned *)0x3100000ul;
+    check(sys(222,(long)private,4096,3,0x22,-1,0)==(long)private);
+    *private=17;
+#endif
     atomic_store(PROCESS,1);
     long pid=sys(220,17,0,0,0,0,0);
     check(pid>=0);
     if (!pid) {
         check(sys(98,(long)PROCESS,0,1,0,0,0)==0);
+#ifdef BLOCKED
+        check(*private==17);
+        *private=23;
+        check(*private==23);
+#endif
         atomic_store(PROCESS,2);
         sys(93,0,0,0,0,0,0);
         __builtin_unreachable();
@@ -112,12 +122,30 @@ __attribute__((noreturn)) void _start(void) {
     exchange(old,64,data);
     say("KEEP open offset=8\n");
     receive(old,"after--A");
+#ifdef BLOCKED
+    char replacement[8];
+    exchange(old,63,replacement);
+    check(!sys(38,-100,(long)"/handoff",-100,(long)"/renamed",0,0));
+    long create=sys(56,-100,(long)"/handoff",0xc2,0644,0,0);
+    check(create>=0 && create!=file);
+    exchange(create,64,replacement);
+    check(!sys(57,create,0,0,0,0,0));
+    long fresh=sys(56,-100,(long)"/handoff",0,0,0,0);
+    check(fresh>=0 && fresh!=file);
+    receive(fresh,replacement);
+    check(!sys(57,fresh,0,0,0,0,0));
+    say("KEEP replacement first-read=8\n");
+#endif
     check(sys(62,file,0,1,0,0,0)==8);
 #if defined(WORKER) || defined(REMOTE_AIO)
     wake_once(PROCESS+1,0);
     int status=-1;
     check(sys(260,pid,(long)&status,0,0,0,0)==pid && status==0 && atomic_load(PROCESS)==2);
 #ifdef REMOTE_AIO
+#ifdef BLOCKED
+    check(*private==17);
+    say("KEEP private parent=17 child=23\n");
+#endif
     say("KEEP wake shared=1 duplicate=0\n");
 #endif
 #endif
@@ -134,7 +162,11 @@ __attribute__((noreturn)) void _start(void) {
     exchange(file,64,"Linux-B!");
     check(sys(62,file,0,1,0,0,0)==24);
 #ifdef KEEPER_HTTP
+#ifdef BLOCKED
+    fetch(http,"GET /renamed HTTP/1.1\r\nHost: localhost\r\nRange: bytes=8-15\r\n\r\n",data);
+#else
     range(http,"8-15",data);
+#endif
     say("KEEP HTTP reused 206\n");
 #endif
     exchange(old,64,data);
@@ -147,7 +179,15 @@ __attribute__((noreturn)) void _start(void) {
 #ifdef KEEPER_HTTP
     long next=connect_server(1);
     check(next!=http);
+#ifdef BLOCKED
+    for(int i=0;i<8;i++) {
+        check(data[i]=="Linux-B!"[i]);
+        data[i]=replacement[i];
+    }
+    range(next,"0-7",data);
+#else
     range(next,"16-23",data);
+#endif
     say("KEEP HTTP fresh 206\n");
     check(!sys(57,http,0,0,0,0,0));
     check(!sys(57,next,0,0,0,0,0));

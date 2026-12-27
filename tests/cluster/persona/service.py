@@ -23,7 +23,9 @@ from persona.keeper_evidence import verify
 HERE = Path(__file__).resolve().parent
 
 
-def install(root, glenda, arch, node, worker, nginx=None, sendfile=False, remote_aio=False):
+def install(
+    root, glenda, arch, node, worker, nginx=None, sendfile=False, remote_aio=False, blocked=False
+):
     worker = worker and not remote_aio
     dst = root / "lib/glenda"
     dst.mkdir(exist_ok=True, parents=True)
@@ -48,6 +50,7 @@ def install(root, glenda, arch, node, worker, nginx=None, sendfile=False, remote
                 "-fuse-ld=lld",
                 "-Oz" if nginx else "-Os",
                 *(["-DKEEPER_HTTP"] if nginx else []),
+                *(["-DBLOCKED"] if blocked else []),
                 *(["-DREMOTE_AIO"] if remote_aio else []),
                 *(["-DWORKER"] if worker else []),
                 *(["-mno-outline-atomics"] if arch == "aarch64" else []),
@@ -116,6 +119,8 @@ def install(root, glenda, arch, node, worker, nginx=None, sendfile=False, remote
         )
         if remote_aio:
             code = b"GHA1" if node == 1 else b"GHB1" + payload
+        if blocked:
+            code = b"GWA1" if node == 1 else b"GWB1" + payload
         (etc / "worker.rx").write_bytes(code)
         if worker:
             stat = subprocess.check_output(["debugfs", "-R", "stat /grant", "disk"], cwd=out)
@@ -148,12 +153,19 @@ def install(root, glenda, arch, node, worker, nginx=None, sendfile=False, remote
     (dst / "linux.pkg").write_bytes(resident_set(glenda, arch))
 
 
-def check_disk(scratch):
+def check_disk(scratch, blocked):
     with (scratch / "disk-3.raw").open("rb") as src, (scratch / "part").open("xb") as dst:
         src.seek(32 * run.MIB)
         shutil.copyfileobj(src, dst)
     subprocess.run(["e2fsck", "-fn", "part"], cwd=scratch, check=True)
-    subprocess.run(["debugfs", "-R", "dump /handoff out", "part"], cwd=scratch, check=True)
+    if blocked:
+        subprocess.run(
+            ["debugfs", "-R", "dump /handoff replacement", "part"], cwd=scratch, check=True
+        )
+        if (scratch / "replacement").read_bytes() != b"Fresh-C!":
+            raise ValueError("unexpected replacement on C")
+    path = "/renamed" if blocked else "/handoff"
+    subprocess.run(["debugfs", "-R", f"dump {path} out", "part"], cwd=scratch, check=True)
     if (scratch / "out").read_bytes() != b"Glenda-AGlenda-BLinux-B!" + b"a" * (4096 - 24):
         raise ValueError("unexpected C file")
 
@@ -183,13 +195,15 @@ def exercise(opts):
     run.bridge()
     members = run.test_identities()
     result = dict(arch=opts.arch, profile=opts.profile, worker=opts.worker)
+    if opts.blocked:
+        result["blocked"] = True
     if opts.remote_aio:
         result["remote_aio"] = True
     if opts.nginx:
         result["sendfile"] = opts.sendfile
     with tempfile.TemporaryDirectory(prefix="glenda-keeper-") as tmp:
         scratch = Path(tmp)
-        run.volumes(scratch, opts)
+        run.volumes(scratch, argparse.Namespace(workload="handles") if opts.blocked else opts)
         folder = scratch / "fresh"
         folder.mkdir()
         with IsolatedRC(opts, folder) as rc:
@@ -214,6 +228,7 @@ def exercise(opts):
                             opts.nginx,
                             opts.sendfile,
                             opts.remote_aio,
+                            opts.blocked,
                         )
 
             run.build(opts, members, folder, True, opts.profile, Deployment())
@@ -257,7 +272,9 @@ def exercise(opts):
                             "old": old.getsockname(),
                             "new": fresh.getsockname(),
                         }
-                        exchange(g, fresh, b"confirm!", b"Linux-B!")
+                        exchange(
+                            g, fresh, b"confirm!", b"Fresh-C!" if opts.blocked else b"Linux-B!"
+                        )
                 g.wait_for(
                     {
                         2: [
@@ -277,9 +294,15 @@ def exercise(opts):
                 ):
                     raise RuntimeError("RC traffic under TLS profile")
             result["rxe"] = rc.data
-        check_disk(scratch)
+        check_disk(scratch, opts.blocked)
+        if opts.blocked:
+            result["replacement_sha256"] = hashlib.sha256(
+                (scratch / "replacement").read_bytes()
+            ).hexdigest()
         result["handoff_sha256"] = hashlib.sha256((scratch / "out").read_bytes()).hexdigest()
+        (opts.report / "unverified.json").write_text(json.dumps(result))
         result["receipts"] = verify(opts.report, result)
+        (opts.report / "unverified.json").unlink()
     (opts.report / "membership.json").write_text(json.dumps(result, indent=2) + "\n")
 
 
@@ -301,10 +324,15 @@ def main():
     )
     p.add_argument("--nginx", type=Path, help="Alpine package cache for HTTP range probes")
     p.add_argument("--remote-aio", action="store_true", help="dispatch the Nginx aio thread to A")
+    p.add_argument(
+        "--blocked", action="store_true", help="hand back a registered futex continuation"
+    )
     p.add_argument("--sendfile", action="store_true")
     opts = p.parse_args()
     if opts.nginx and (not opts.worker or opts.arch != "x86_64"):
         p.error("--nginx requires --worker on x86_64")
+    if opts.blocked and not opts.remote_aio:
+        p.error("--blocked requires --remote-aio")
     if opts.remote_aio and not opts.nginx:
         p.error("--remote-aio requires --nginx")
     if opts.sendfile and not opts.nginx:
@@ -314,7 +342,7 @@ def main():
     opts.glenda = opts.glenda.resolve(strict=True)
     opts.workload = "linux-keeper-worker" if opts.worker else "linux-keeper"
     opts.profile = int(opts.allow_isolated_rc)
-    opts.transfer, opts.web = 1, int(opts.remote_aio)
+    opts.transfer, opts.web = 1, 2 if opts.blocked else int(opts.remote_aio)
     opts.debug = opts.web_libc = False
     opts.cold_only = True
     os.umask(0o077)
