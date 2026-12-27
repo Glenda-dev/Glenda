@@ -1,0 +1,408 @@
+{
+  "image": "642a02b7c0c9537a7a7345f50e4b4dcf15d2c77b8cdf2e2713e4225c60eca913",
+  "manifest": "aafc4bc2b73201b9cbf4ba840fd8b565c7c73dc17d853d9fef7d85bf14cdcbe4",
+  "probe": "33e5ff6232238f95d3d9bd71a9f25761de6f4e8ee768a900f5a1b2bed63f82d6",
+  "memory_mib": 2048,
+  "warmup_batches": 1,
+  "measured_batches": 3,
+  "results": [
+    {
+      "arch": "aarch64",
+      "cpus": 4,
+      "source": "b034ed20d433b17f2d9d1d15ea313ff9464bb435346b1756276479a55780836f",
+      "serial": "7af44cb81789dd27b41d2df79c23d9384039d972fe89816a3e1e38be1b4088d2",
+      "warmup": {
+        "tcp_file_ns": 570532000,
+        "sqlite_ns": 833779472,
+        "timer_ns": [
+          13577312,
+          39631888,
+          43730416,
+          47200208
+        ]
+      },
+      "samples": [
+        {
+          "tcp_file_ns": 398204304,
+          "sqlite_ns": 1526315552,
+          "timer_ns": [
+            11404096,
+            29122304,
+            32831280,
+            36136592
+          ]
+        },
+        {
+          "tcp_file_ns": 369735904,
+          "sqlite_ns": 1644320288,
+          "timer_ns": [
+            10256656,
+            14419920,
+            17935984,
+            21227376
+          ]
+        },
+        {
+          "tcp_file_ns": 394484528,
+          "sqlite_ns": 1650007104,
+          "timer_ns": [
+            15320464,
+            15683312,
+            18706272,
+            21527408
+          ]
+        }
+      ],
+      "total_ns": 5983067680,
+      "batches_per_second": 0.501,
+      "boot_overlap": 4,
+      "boot_received": [
+        5223,
+        3379,
+        3161,
+        2787
+      ]
+    },
+    {
+      "arch": "loongarch64",
+      "cpus": 4,
+      "source": "4cd5dfdda1ccd4fa59170fcc7aae42949d72d043f7346876eecd34bbcb4c933e",
+      "serial": "85ea6af95c531b52fc7024a13f220979f35fd39e7f01e4cc9c8eecc15be6b10a",
+      "warmup": {
+        "tcp_file_ns": 560358360,
+        "sqlite_ns": 777282470,
+        "timer_ns": [
+          15168680,
+          26851490,
+          33059260,
+          37557690
+        ]
+      },
+      "samples": [
+        {
+          "tcp_file_ns": 548276570,
+          "sqlite_ns": 958239870,
+          "timer_ns": [
+            13173280,
+            26754500,
+            27796690,
+            28318020
+          ]
+        },
+        {
+          "tcp_file_ns": 495696540,
+          "sqlite_ns": 902678630,
+          "timer_ns": [
+            19728950,
+            23063680,
+            27450370,
+            31702220
+          ]
+        },
+        {
+          "tcp_file_ns": 493659810,
+          "sqlite_ns": 935514500,
+          "timer_ns": [
+            12523240,
+            19325490,
+            23969450,
+            28441770
+          ]
+        }
+      ],
+      "total_ns": 4334065920,
+      "batches_per_second": 0.692,
+      "boot_overlap": 4,
+      "boot_received": [
+        2808,
+        4550,
+        1497,
+        4758
+      ]
+    },
+    {
+      "arch": "riscv64",
+      "cpus": 4,
+      "source": "02c483deceedc76d3a1f2f669a3a0ed91f82a5068cf57ea0e3a378fc3b798541",
+      "serial": "03e4e2f68ffd92b329e62473964a19cb3692cbd897688bc5be8df8bacb85c97e",
+      "warmup": {
+        "tcp_file_ns": 486289900,
+        "sqlite_ns": 1096381000,
+        "timer_ns": [
+          14228100,
+          36981900,
+          41065200,
+          44675500
+        ]
+      },
+      "samples": [
+        {
+          "tcp_file_ns": 411029300,
+          "sqlite_ns": 1797206400,
+          "timer_ns": [
+            12017000,
+            15237400,
+            18603000,
+            21630000
+          ]
+        },
+        {
+          "tcp_file_ns": 417886100,
+          "sqlite_ns": 1691730700,
+          "timer_ns": [
+            10090100,
+            12159100,
+            19865600,
+            22491600
+          ]
+        },
+        {
+          "tcp_file_ns": 405882300,
+          "sqlite_ns": 1605304700,
+          "timer_ns": [
+            9674200,
+            19111600,
+            22738900,
+            26435600
+          ]
+        }
+      ],
+      "total_ns": 6329039500,
+      "batches_per_second": 0.474,
+      "boot_overlap": 4,
+      "boot_received": [
+        1381,
+        3935,
+        7141,
+        1855
+      ]
+    },
+    {
+      "arch": "x86_64",
+      "cpus": 1,
+      "source": "68658aa16fd06120cb473de3cf720172a85e4d0359f41ffba2a6caa03fd88225",
+      "serial": "5e40a7b8fd65ca198b78dd2e32ef8e7155e769e3921b69be2996e65854fb98ff",
+      "warmup": {
+        "tcp_file_ns": 418796894,
+        "sqlite_ns": 1456799233,
+        "timer_ns": [
+          10237702,
+          64565957,
+          68017041,
+          71090578
+        ]
+      },
+      "samples": [
+        {
+          "tcp_file_ns": 315142661,
+          "sqlite_ns": 1936738938,
+          "timer_ns": [
+            7218372,
+            15050888,
+            18104577,
+            20866866
+          ]
+        },
+        {
+          "tcp_file_ns": 326541129,
+          "sqlite_ns": 2041820250,
+          "timer_ns": [
+            7327319,
+            13118916,
+            16160831,
+            17283107
+          ]
+        },
+        {
+          "tcp_file_ns": 321013759,
+          "sqlite_ns": 1924292961,
+          "timer_ns": [
+            7104571,
+            12228627,
+            18404203,
+            21373403
+          ]
+        }
+      ],
+      "total_ns": 6865549698,
+      "batches_per_second": 0.437,
+      "boot_overlap": 1,
+      "boot_received": [
+        14381
+      ]
+    },
+    {
+      "arch": "x86_64",
+      "cpus": 2,
+      "source": "68658aa16fd06120cb473de3cf720172a85e4d0359f41ffba2a6caa03fd88225",
+      "serial": "f4afe719667f0d869a422e5a22e94356bac4a8d03204e6097aa0b2c7f0c8f1ec",
+      "warmup": {
+        "tcp_file_ns": 435472126,
+        "sqlite_ns": 965203850,
+        "timer_ns": [
+          10483961,
+          73494833,
+          76732612,
+          79683200
+        ]
+      },
+      "samples": [
+        {
+          "tcp_file_ns": 326211908,
+          "sqlite_ns": 1343826595,
+          "timer_ns": [
+            7358523,
+            14152523,
+            19817700,
+            25602854
+          ]
+        },
+        {
+          "tcp_file_ns": 313188004,
+          "sqlite_ns": 1554141387,
+          "timer_ns": [
+            9065444,
+            15392959,
+            17881021,
+            20792439
+          ]
+        },
+        {
+          "tcp_file_ns": 318704692,
+          "sqlite_ns": 1447985693,
+          "timer_ns": [
+            11950647,
+            13260157,
+            15922470,
+            18500405
+          ]
+        }
+      ],
+      "total_ns": 5304058279,
+      "batches_per_second": 0.566,
+      "boot_overlap": 2,
+      "boot_received": [
+        6549,
+        7866
+      ]
+    },
+    {
+      "arch": "x86_64",
+      "cpus": 4,
+      "source": "68658aa16fd06120cb473de3cf720172a85e4d0359f41ffba2a6caa03fd88225",
+      "serial": "2cfd31b0cc6411a17ab8d1f0eb41b0619c83c8d2a29155d374b96a4c6f298cc6",
+      "warmup": {
+        "tcp_file_ns": 390282881,
+        "sqlite_ns": 874009296,
+        "timer_ns": [
+          10313672,
+          53503071,
+          56577046,
+          59540867
+        ]
+      },
+      "samples": [
+        {
+          "tcp_file_ns": 312810439,
+          "sqlite_ns": 1649009353,
+          "timer_ns": [
+            7177334,
+            12897582,
+            16051192,
+            18939920
+          ]
+        },
+        {
+          "tcp_file_ns": 323061678,
+          "sqlite_ns": 1735484133,
+          "timer_ns": [
+            7105363,
+            15411046,
+            18494799,
+            36606967
+          ]
+        },
+        {
+          "tcp_file_ns": 332042523,
+          "sqlite_ns": 1648864400,
+          "timer_ns": [
+            7084234,
+            15029352,
+            18018948,
+            20891119
+          ]
+        }
+      ],
+      "total_ns": 6001272526,
+      "batches_per_second": 0.5,
+      "boot_overlap": 4,
+      "boot_received": [
+        4489,
+        3317,
+        3239,
+        3408
+      ]
+    },
+    {
+      "arch": "x86_64",
+      "cpus": 8,
+      "source": "68658aa16fd06120cb473de3cf720172a85e4d0359f41ffba2a6caa03fd88225",
+      "serial": "c6d93919d002c1d36a5fe79ba4b9b390376e01d90405bbe0f88ca7f991402cde",
+      "warmup": {
+        "tcp_file_ns": 490306365,
+        "sqlite_ns": 921703515,
+        "timer_ns": [
+          21223827,
+          40150497,
+          43568209,
+          45997842
+        ]
+      },
+      "samples": [
+        {
+          "tcp_file_ns": 335559114,
+          "sqlite_ns": 2541965852,
+          "timer_ns": [
+            7648083,
+            13080860,
+            16297582,
+            19273579
+          ]
+        },
+        {
+          "tcp_file_ns": 327386596,
+          "sqlite_ns": 2567993360,
+          "timer_ns": [
+            7464820,
+            12938965,
+            16055888,
+            37100556
+          ]
+        },
+        {
+          "tcp_file_ns": 324378629,
+          "sqlite_ns": 2665204459,
+          "timer_ns": [
+            7372808,
+            12669162,
+            15597441,
+            18388346
+          ]
+        }
+      ],
+      "total_ns": 8762488010,
+      "batches_per_second": 0.342,
+      "boot_overlap": 4,
+      "boot_received": [
+        599,
+        957,
+        3524,
+        2800,
+        4654,
+        968,
+        466,
+        571
+      ]
+    }
+  ]
+}

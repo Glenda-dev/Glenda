@@ -176,8 +176,10 @@ class Guest:
     """Only the serial cable conveys input. Disk access stops before boot."""
 
     def __init__(self, arch, directory, disk, image=IMAGE, fixture=None, capture=False, extra=(), link=None,
-                 cmd_builder=None, *, cpus=1, cmdline="glenda.log=audit init=/bin/sh"):
-        require(cpus == 1 or (cpus in (4, 8) and cmd_builder is None), "invalid SMP launch")
+                 cmd_builder=None, *, cpus=None, cmdline="glenda.log=audit init=/bin/sh"):
+        if cpus is None:
+            cpus = 4 if cmd_builder is None else 1
+        require(cpus == 1 or (cpus in (2, 4, 8) and cmd_builder is None), "invalid SMP launch")
         self.cpus = cpus
         self.arch = arch
         self.directory = directory

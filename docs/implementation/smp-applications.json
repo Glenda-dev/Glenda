@@ -1,0 +1,417 @@
+{
+  "image": "e254db71b8beb4aeb35ddbcd3e04e03ec63c79e0b61bf55fde6db6d5f17ad844",
+  "manifest": "50d5adcd5eb3528bbc3d82e2d518aa8dfc1c37274f4043517896a3c1a666228e",
+  "cpus": 4,
+  "memory_mib": 2048,
+  "openrc": {
+    "x86_64": {
+      "boots": {
+        "A": {
+          "boot_hwid": 0,
+          "serial": "a2986ab8d2bf4096ba651c18f11c9ca63191b7027238c8dfbcb579ea4d9163c4",
+          "overlap": 2
+        },
+        "B": {
+          "boot_hwid": 0,
+          "serial": "36195ee47a72367e728d1bc92626f2d92cd33da00070b35752fe53138481fec6",
+          "overlap": 3
+        },
+        "missing": {
+          "boot_hwid": 0,
+          "serial": "15e878abdef9b436b6efcd3ce4a6c7a4a06d3117f81aa46f81029e6e2c57f2df",
+          "overlap": 0
+        }
+      },
+      "status": "pass",
+      "started": [
+        "bootmisc",
+        "crond",
+        "devfs",
+        "fsck",
+        "hostname",
+        "localmount",
+        "modules",
+        "osclock",
+        "procfs",
+        "root",
+        "sysfs",
+        "syslog"
+      ],
+      "crond": {
+        "initial": 392,
+        "stopped_status": 3,
+        "started": 489,
+        "restarted": 552
+      }
+    },
+    "aarch64": {
+      "boots": {
+        "A": {
+          "boot_hwid": 0,
+          "serial": "b0882c54ebca3d50a5798f2b52b13bc4f82b49de39a53dfd642b4a5215f18e53",
+          "overlap": 3
+        },
+        "B": {
+          "boot_hwid": 0,
+          "serial": "493ea5a7485f622bbde45206be5b4b9cd76eda9f5d022037b04ab1285ed8818e",
+          "overlap": 3
+        },
+        "missing": {
+          "boot_hwid": 0,
+          "serial": "d9cc1a36fb1b97bf9eb32c8c583a2eceb45ae0a8515e72fc5aa95f226ce41abb",
+          "overlap": 0
+        }
+      },
+      "status": "pass",
+      "started": [
+        "bootmisc",
+        "crond",
+        "devfs",
+        "fsck",
+        "hostname",
+        "localmount",
+        "modules",
+        "osclock",
+        "procfs",
+        "root",
+        "sysfs",
+        "syslog"
+      ],
+      "crond": {
+        "initial": 392,
+        "stopped_status": 3,
+        "started": 489,
+        "restarted": 552
+      }
+    },
+    "loongarch64": {
+      "boots": {
+        "A": {
+          "boot_hwid": 0,
+          "serial": "7552086d1be8a223bfee7ee41e5ba5e3e6c6fc1990551306b80a9849eb0f8ef3",
+          "overlap": 2
+        },
+        "B": {
+          "boot_hwid": 0,
+          "serial": "9e8bc0da45957392affb3e1d1ac902647b70669ffe1ad820885f6a8dbb873450",
+          "overlap": 3
+        },
+        "missing": {
+          "boot_hwid": 0,
+          "serial": "4fcc230daa3c270593bc9370c027af347f1301bf2b7331b8e782a03808053128",
+          "overlap": 0
+        }
+      },
+      "status": "pass",
+      "started": [
+        "bootmisc",
+        "crond",
+        "devfs",
+        "fsck",
+        "hostname",
+        "localmount",
+        "modules",
+        "osclock",
+        "procfs",
+        "root",
+        "sysfs",
+        "syslog"
+      ],
+      "crond": {
+        "initial": 392,
+        "stopped_status": 3,
+        "started": 489,
+        "restarted": 552
+      }
+    },
+    "riscv64": {
+      "boots": {
+        "A": {
+          "boot_hwid": 2,
+          "serial": "730e5da03daa3d916896c8843c9bcd0229ea6903cfbcb92eecf8a325916bdefa",
+          "overlap": 3
+        },
+        "B": {
+          "boot_hwid": 0,
+          "serial": "a87d61398db2da0a6aeb138b1e9a615d9e7256ccf450f74dfd07dde074e40780",
+          "overlap": 3
+        },
+        "missing": {
+          "boot_hwid": 0,
+          "serial": "c6dabbc93e2d763db65e3ea845a82c0a5815b09c576be1e271a7f94f79c44809",
+          "overlap": 0
+        }
+      },
+      "status": "pass",
+      "started": [
+        "bootmisc",
+        "crond",
+        "devfs",
+        "fsck",
+        "hostname",
+        "localmount",
+        "modules",
+        "osclock",
+        "procfs",
+        "root",
+        "sysfs",
+        "syslog"
+      ],
+      "crond": {
+        "initial": 392,
+        "stopped_status": 3,
+        "started": 489,
+        "restarted": 552
+      }
+    }
+  },
+  "ssh": {
+    "aarch64": {
+      "status": "pass",
+      "offline": true,
+      "version": "2026.95-r0",
+      "ssh_exit": [
+        0,
+        37
+      ],
+      "terminal_exit": 23,
+      "log_exit": 12,
+      "fsck": 0,
+      "cleanup": {
+        "guest_key_removed": true,
+        "guest_authorization_removed": true,
+        "host_key_directory_removed": true,
+        "temporary_volume_removed": true
+      }
+    },
+    "loongarch64": {
+      "status": "pass",
+      "offline": true,
+      "version": "2026.95-r0",
+      "ssh_exit": [
+        0,
+        37
+      ],
+      "terminal_exit": 23,
+      "log_exit": 12,
+      "fsck": 0,
+      "cleanup": {
+        "guest_key_removed": true,
+        "guest_authorization_removed": true,
+        "host_key_directory_removed": true,
+        "temporary_volume_removed": true
+      }
+    },
+    "riscv64": {
+      "status": "pass",
+      "offline": true,
+      "version": "2026.95-r0",
+      "ssh_exit": [
+        0,
+        37
+      ],
+      "terminal_exit": 23,
+      "log_exit": 12,
+      "fsck": 0,
+      "cleanup": {
+        "guest_key_removed": true,
+        "guest_authorization_removed": true,
+        "host_key_directory_removed": true,
+        "temporary_volume_removed": true
+      }
+    },
+    "x86_64": {
+      "status": "pass",
+      "offline": true,
+      "version": "2026.95-r0",
+      "ssh_exit": [
+        0,
+        37
+      ],
+      "terminal_exit": 23,
+      "log_exit": 12,
+      "fsck": 0,
+      "cleanup": {
+        "guest_key_removed": true,
+        "guest_authorization_removed": true,
+        "host_key_directory_removed": true,
+        "temporary_volume_removed": true
+      }
+    }
+  },
+  "affinity": [
+    {
+      "arch": "aarch64",
+      "cpus": 4,
+      "memory_mib": 2048,
+      "serial": "a24df307fdcd05a9ad3f7721f1bc07eb39fc9e3cbb9051a2eff3f6ea90a58d83",
+      "checks": {
+        "flush": "pass",
+        "glibc": "pass",
+        "online": "pass",
+        "cpuinfo": "pass",
+        "parent": "pass",
+        "child": "pass",
+        "threads": "pass",
+        "loopback": "pass",
+        "mac": "pass",
+        "route": "pass",
+        "files": "pass",
+        "sync": "pass"
+      }
+    },
+    {
+      "arch": "loongarch64",
+      "cpus": 4,
+      "memory_mib": 2048,
+      "serial": "fd0d769aaa62be680f39fb26aae4d3b168d72afa609acc199a5e872204a7983f",
+      "checks": {
+        "flush": "pass",
+        "glibc": "pass",
+        "online": "pass",
+        "cpuinfo": "pass",
+        "parent": "pass",
+        "child": "pass",
+        "threads": "pass",
+        "loopback": "pass",
+        "mac": "pass",
+        "route": "pass",
+        "files": "pass",
+        "sync": "pass"
+      }
+    },
+    {
+      "arch": "riscv64",
+      "cpus": 4,
+      "memory_mib": 2048,
+      "serial": "bc6040831aa97e0fdae83aaf75dc569bb32a0def544e0d05c1590092eae9792f",
+      "checks": {
+        "flush": "pass",
+        "glibc": "pass",
+        "online": "pass",
+        "cpuinfo": "pass",
+        "parent": "pass",
+        "child": "pass",
+        "threads": "pass",
+        "loopback": "pass",
+        "mac": "pass",
+        "route": "pass",
+        "files": "pass",
+        "sync": "pass"
+      }
+    },
+    {
+      "arch": "x86_64",
+      "cpus": 1,
+      "memory_mib": 2048,
+      "serial": "e3510a3f7a78f3ac11f79717c1d64f76f21a6bdb36817f6dae943146bb02d85e",
+      "checks": {
+        "flush": "pass",
+        "glibc": "pass",
+        "online": "pass",
+        "cpuinfo": "pass",
+        "parent": "pass",
+        "child": "pass",
+        "threads": "pass",
+        "loopback": "pass",
+        "mac": "pass",
+        "route": "pass",
+        "files": "pass",
+        "sync": "pass"
+      }
+    },
+    {
+      "arch": "x86_64",
+      "cpus": 2,
+      "memory_mib": 2048,
+      "serial": "8348adeee4148cba647af53fd8363a9126e71ad66ff440b69967b9f2211b592c",
+      "checks": {
+        "flush": "pass",
+        "glibc": "pass",
+        "online": "pass",
+        "cpuinfo": "pass",
+        "parent": "pass",
+        "child": "pass",
+        "threads": "pass",
+        "loopback": "pass",
+        "mac": "pass",
+        "route": "pass",
+        "files": "pass",
+        "sync": "pass"
+      }
+    },
+    {
+      "arch": "x86_64",
+      "cpus": 4,
+      "memory_mib": 2048,
+      "serial": "3715c2183984241ab1b03afdb505293c0d53ce21b3d1773a5682ca71c7d505f2",
+      "checks": {
+        "flush": "pass",
+        "glibc": "pass",
+        "online": "pass",
+        "cpuinfo": "pass",
+        "parent": "pass",
+        "child": "pass",
+        "threads": "pass",
+        "loopback": "pass",
+        "mac": "pass",
+        "route": "pass",
+        "files": "pass",
+        "sync": "pass"
+      }
+    },
+    {
+      "arch": "x86_64",
+      "cpus": 8,
+      "memory_mib": 2048,
+      "serial": "40d8e94341771e172359eea9ebc4bf834d8058cfcbc71c83bc7d8a34b1e931ba",
+      "checks": {
+        "flush": "pass",
+        "glibc": "pass",
+        "online": "pass",
+        "cpuinfo": "pass",
+        "parent": "pass",
+        "child": "pass",
+        "threads": "pass",
+        "loopback": "pass",
+        "mac": "pass",
+        "route": "pass",
+        "files": "pass",
+        "sync": "pass"
+      }
+    }
+  ],
+  "binutils": {
+    "arch": "x86_64",
+    "version": "2.44-3",
+    "status": "pass",
+    "phases": {
+      "A": {
+        "serial": "502a935c1bf718d4bc90f3886ca37bcb40a39a2af16975a38f2fa85dec2e204e",
+        "checks": {
+          "flush": "pass",
+          "inputs": "pass",
+          "inspect": "pass",
+          "install": "pass",
+          "negative": "pass",
+          "outputs": "pass",
+          "packages": "pass",
+          "sync": "pass",
+          "tools": "pass",
+          "write": "pass"
+        }
+      },
+      "B": {
+        "serial": "99bf4a9ffc124b4d1046f8bed15a3382c4b5e585ae12a4b0fec3acd3d4b03bb8",
+        "checks": {
+          "flush": "pass",
+          "inputs": "pass",
+          "outputs": "pass",
+          "packages": "pass",
+          "reboot": "pass",
+          "sync": "pass"
+        }
+      }
+    }
+  }
+}

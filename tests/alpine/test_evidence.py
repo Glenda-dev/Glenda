@@ -352,20 +352,33 @@ class EvidenceTests(unittest.TestCase):
     def test_logs_must_match_results_and_media(self):
         product, serial = self.resident()
         image = dict(image="a"*64, manifest="b"*64, **product)
+        image["products"] = {"aarch64": {"qemu": {"cpus":4, "memory-mib":2048}}}
+        command = ["qemu-system-aarch64", "-smp", "4", "-m", "2048"]
         for name in ("install","reboot"):
             directory = self.root/name
             directory.mkdir()
             log = directory/"serial.log"
-            log.write_bytes(serial + b"GLENDA:ROOT_AUTHORIZED epoch=1\n"
+            log.write_bytes(serial + b"root=0x1 cpus=4\nonline=4 boot_hwid=0\n"
+                            b"GLENDA:DISPATCH_SET cpus=4 first=0 offline=256\n"
+                            b"GLENDA:CPU_RETIRED count=4\nGLENDA:ROOT_AUTHORIZED epoch=1\n"
                             b"GLENDA:TRACE t=1 a=1000 b=0x3f c=0x1 d=0x2\n"
                             b"GLENDA:TRACE t=1 a=63 b=0x0 c=0x1 d=0x1\n"
                             b"GLENDA:TRACE t=1 a=64 b=0x1 c=0x1 d=0x1\n"
                             b"GLENDA:ENVIRONMENT_REAPED\n"
                             b"GLENDA:MEMORY_RETURNED bytes=132120576\n")
-            accept.write(directory/"launch.json", dict(arch="aarch64", layer="c"*64, **image))
+            accept.write(directory/"launch.json", dict(arch="aarch64", layer="c"*64, command=command, **image))
             accept.write(directory/"result.json", dict(serial=audit.digest(log), seconds=1,
                                                        layer="d"*64, returncode=0))
         records, missing = accept.records_for("aarch64", self.root, "N2", image)
+        for bad in (command + ["-smp","4"], command[:-1] + ["1024"],
+                    command[:2] + ["1"] + command[3:]):
+            with self.assertRaises(RuntimeError):
+                accept.verify_resources(dict(command=bad), image["products"]["aarch64"]["qemu"],
+                                        log.read_bytes(), True)
+        for old in (b"cpus=4", b"online=4", b"count=4"):
+            with self.assertRaises(RuntimeError):
+                accept.verify_resources(dict(command=command), image["products"]["aarch64"]["qemu"],
+                                        log.read_bytes().replace(old, old[:-1]+b"1"), True)
         self.assertFalse(missing)
         self.assertEqual(records["install"]["syscall_returns"], 2)
         self.assertEqual(records["reboot"]["syscall_numbers"], [63, 64])

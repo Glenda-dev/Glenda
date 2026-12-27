@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Debian fault trials on one private copy at a time. Never publish a failed disk."""
 import argparse
+from functools import partial
 import hashlib
 import os
 from pathlib import Path
@@ -157,6 +158,7 @@ def verify_launch(folder, arch, size, breakpoint):
     require(launch["arch"] == arch and launch["uefi"] == media.PLATFORMS[arch][1]
             and Path(cmd[0]).name == "qemu-system-"+arch
             and len(variables) == 1 and variables[0].endswith("/"+arch+"-vars.fd")
+            and cmd.count("-smp") == 1 and cmd[cmd.index("-smp")+1] == "1"
             and cmd.count("-m") == 1 and cmd[cmd.index("-m")+1] == str(c.memory_mib(size))
             and cmd.count("-S") == cmd.count("-gdb") == int(breakpoint),
             "unexpected firmware, RAM or debugger")
@@ -230,7 +232,7 @@ def pressure(args,disk,report):
         ("sync","sync",None,0),
     ]
     if not args.replay:
-        with DebianGuest(args.arch,out/"A",disk,args.image,cmd_builder=c.launch) as g:
+        with DebianGuest(args.arch,out/"A",disk,args.image,cmd_builder=partial(c.launch, cpus=1)) as g:
             c.boot_prompt(g,"# ",240)
             c.execute(g,commands)
             g.send("exit 0")
@@ -283,7 +285,7 @@ def run(args):
             if not args.replay:
                 sock = disk.parent/"gdb"
                 extra = ["-S","-gdb",f"unix:{sock},server=on,wait=off"] if case=="journal" else ()
-                with DebianGuest(args.arch,out/"A",disk,args.image,cmd_builder=c.launch,extra=extra) as g:
+                with DebianGuest(args.arch,out/"A",disk,args.image,cmd_builder=partial(c.launch, cpus=1),extra=extra) as g:
                     if case=="journal":
                         recovery.cut(g,sock,elf,token)
                     else:
@@ -301,7 +303,7 @@ def run(args):
         commands = list(reboot(case,token,info,database))
         if not args.replay:
             print("restart",case)
-            with DebianGuest(args.arch,out/"B",disk,args.image,cmd_builder=c.launch) as g:
+            with DebianGuest(args.arch,out/"B",disk,args.image,cmd_builder=partial(c.launch, cpus=1)) as g:
                 c.boot_prompt(g,"# ",240)
                 c.execute(g,commands)
                 g.send("exit 0")

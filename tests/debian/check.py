@@ -138,9 +138,9 @@ def memory_mib(size):
     return sizes[size >> 20]
 
 
-def launch(arch, image, disk, folder):
+def launch(arch, image, disk, folder, *, cpus=4):
     memory = memory_mib(disk.stat().st_size)
-    return qemu_command(arch, image, disk, folder, memory_mib=memory, persist=True)
+    return qemu_command(arch, image, disk, folder, memory_mib=memory, persist=True, cpus=cpus)
 
 
 # Run unchanged on the guest and on ordinary Linux for the host unit test.
@@ -442,7 +442,7 @@ def boot_warnings(raw):
     return {name: text.count(marker) for name, marker in markers.items() if marker in text}
 
 
-def inspect(folder, phase, steps, arch, before, image, manifest, size, legacy):
+def inspect(folder, phase, steps, arch, before, image, manifest, size, legacy, *, ram_mib=None):
     raw = (folder/"serial.log").read_bytes()
     inputs = read(folder/"input.json")
     launch, outcome = read(folder/"launch.json"), read(folder/"result.json")
@@ -453,7 +453,7 @@ def inspect(folder, phase, steps, arch, before, image, manifest, size, legacy):
     line = cmdline(phase, legacy)
     actual = [arg for arg in cmd if arg.startswith("name=opt/glenda/cmdline,")]
     require(actual == (["name=opt/glenda/cmdline,string=" + line] if line else [])
-            and cmd.count("-m") == 1 and cmd[cmd.index("-m")+1] == str(memory_mib(size))
+            and cmd.count("-m") == 1 and cmd[cmd.index("-m")+1] == str(memory_mib(size) if ram_mib is None else ram_mib)
             and not any("snapshot=on" in arg for arg in cmd)
             and f"GLENDA:ROOT_DEVICE bytes={size}".encode() in raw, "wrong root size or boot options")
     text = clean(raw)

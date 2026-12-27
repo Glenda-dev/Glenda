@@ -10,7 +10,7 @@
 
 四个 Linux 预设默认启动 4 个 vCPU。`run` 和 `debug` 支持 `--cpus 1|2|4|8`。自举后各在线核进入同一调度循环。参见[对称调度和亲和性](../../tests/smp/symmetric.md)、[原生线程](../../tests/native/smp.md)和[每核决定与迁移](../../tests/context/scheduling/README.md)。共享的受信服务页一次只能由一个调用者使用。测试覆盖 QEMU TCG，物理机周期数、NUMA 和中断时延待测。
 
-下表单独标明各组验证覆盖的架构。早期基线保留当时的介质、构建参数和报告。
+[多核应用验收](alpine-smp.md)记录 Alpine OpenRC、SSH 和 Debian glibc、binutils、TCP、SQLite 的启动与实测结果。下表单独标明各组验证覆盖的架构。早期基线保留当时的介质、构建参数和报告。
 
 | 检查项 | 证据与边界 |
 | --- | --- |

@@ -312,7 +312,7 @@ def check_missing_root(serial):
             "rootless boot advanced or failed for an unrelated reason")
 
 
-def missing_root(arch, directory, image, *, cpus=1):
+def missing_root(arch, directory, image, *, cpus=4):
     with Guest(arch, directory, None, image, cpus=cpus) as guest:
         guest.expect(b"GLENDA:FAIL root device unavailable", expect_failure=True)
         guest.shutdown()
@@ -327,7 +327,7 @@ def required_calls(arch):
     return (59, 63, 64, 129, 139, 220, 221, 260)
 
 
-def check(arch, directory, image=IMAGE, offline=True, *, cpus=1):
+def check(arch, directory, image=IMAGE, offline=True, *, cpus=4):
     del offline
     directory = directory.resolve()
     directory.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -390,6 +390,7 @@ if __name__ == "__main__":
     parser.add_argument("arch", choices=("aarch64","riscv64","x86_64","loongarch64"))
     parser.add_argument("directory", type=Path)
     parser.add_argument("--image", type=Path, default=IMAGE)
+    parser.add_argument("--cpus", type=int, choices=(1, 2, 4, 8), default=4)
     args = parser.parse_args()
-    check(args.arch, args.directory, args.image.resolve())
+    check(args.arch, args.directory, args.image.resolve(), cpus=args.cpus)
     print(args.arch, "A1 A2 A3 B1 B2 PASS", args.directory/"system.json")

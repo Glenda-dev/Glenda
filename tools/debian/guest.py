@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise second-stage package configuration on a private Glenda layer."""
 import argparse
+from functools import partial
 import json
 import os
 import re
@@ -21,8 +22,8 @@ def memory(arch, size_mib):
     return {512: 3072, 1024: 4096, 2048: 8192}[size_mib]
 
 
-def command(arch, image, disk, directory):
-    args = firmware(arch, image/"glenda.img", directory, 1)
+def command(arch, image, disk, directory, *, cpus=4):
+    args = firmware(arch, image/"glenda.img", directory, cpus)
     ram = memory(arch, disk.stat().st_size >> 20)
     minimum = (ram + (1024 if ram == 10240 else 2048)) << 10
     available = int(Path("/proc/meminfo").read_text().split("MemAvailable:")[1].split()[0])
@@ -100,7 +101,7 @@ def installed_packages(disk, info):
     require(installed == info["packages"], "installed package mismatch")
 
 
-def run(source, image, output, resume, recover):
+def run(source, image, output, resume, recover, *, cpus=4):
     info = json.loads((source.parent/"system/manifest.json").read_bytes())
     require(info["stage"] == "guest" and digest(source) == info["initial_sha256"], "bad guest input")
     info.setdefault("size_mib", 4096)  # Original guest volumes predated the capacity field.
@@ -113,7 +114,7 @@ def run(source, image, output, resume, recover):
     copy_layer(previous_layer(resume, info, recover) if resume else source, disk)
     steps = commands(resume)
     failed = []
-    with Guest(info["arch"], output/"vm", disk, image=image, cmd_builder=command) as guest:
+    with Guest(info["arch"], output/"vm", disk, image=image, cmd_builder=partial(command, cpus=cpus)) as guest:
         guest.expect(b"# ", 240)
         for name, cmd in steps:
             print(name, flush=True)
@@ -164,5 +165,6 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--recover", type=Path, help="interrupted unpacked layer with pending journal")
     modes.add_argument("--resume", type=Path, help="previous clean run with unpack exit 0")
+    parser.add_argument("--cpus", type=int, choices=(1, 2, 4, 8), default=4)
     args = parser.parse_args()
-    run(args.source.resolve(), args.image.resolve(), args.output.resolve(), args.resume or args.recover, bool(args.recover))
+    run(args.source.resolve(), args.image.resolve(), args.output.resolve(), args.resume or args.recover, bool(args.recover), cpus=args.cpus)

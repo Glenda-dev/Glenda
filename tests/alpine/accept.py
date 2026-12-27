@@ -201,6 +201,27 @@ def inspect(image, arches):
                 products=products, platform=platform_for(slices, os.getenv("GLENDA_X86_ACCEL", "tcg")))
 
 
+def verify_resources(launch, qemu, data, completed):
+    cmd = launch.get("command")
+    cpus = qemu["cpus"]
+    for option, expected in (("-smp", cpus), ("-m", qemu["memory-mib"])):
+        require(isinstance(cmd, list) and cmd.count(option) == 1 and
+                cmd[cmd.index(option)+1:cmd.index(option)+2] == [str(expected)],
+                "launch disagrees with preset " + option)
+    lines = re.findall(rb"(?m)^(?:root=|online=|GLENDA:DISPATCH_SET|GLENDA:CPU_RETIRED)[^\r\n]*", data)
+    roots = [x for x in lines if x.startswith(b"root=")]
+    require(len(roots) == 1 and roots[0].endswith(f" cpus={cpus}".encode()), "firmware CPU count")
+    online = [x for x in lines if x.startswith(b"online=")]
+    if cpus > 1 or online:
+        require(len(online) == 1 and re.fullmatch(rb"online=%d boot_hwid=[0-9]+" % cpus,
+                                                  online[0]), "online CPU count")
+    events = [x for x in lines if x.startswith(b"GLENDA:")]
+    # Archived single-CPU presets predate dispatch records.
+    if completed and (cpus > 1 or events):
+        require(events == [b"GLENDA:DISPATCH_SET cpus=%d first=0 offline=256" % cpus,
+                           b"GLENDA:CPU_RETIRED count=%d" % cpus], "CPU dispatch or retirement")
+
+
 def records_for(arch, folder, case, product, *, histogram=None):
     records = {}
     missing = Counter()
@@ -215,6 +236,7 @@ def records_for(arch, folder, case, product, *, histogram=None):
         verify_services(data, product)
         absent = case == "system" and name == "missing"
         cut = case == "recovery" and name == "A" or case == "interruption" and name == "attempt"
+        verify_resources(launch, product["products"][arch]["qemu"], data, not absent and not cut)
         if not absent:
             require(b"GLENDA:ROOT_AUTHORIZED epoch=" in data and
                     not re.search(rb"GLENDA:(?:DENIED|FAIL|FAULT|EXCEPTION|BLOCK_ERROR)", data),

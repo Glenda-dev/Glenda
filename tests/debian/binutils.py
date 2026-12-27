@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check signed Debian binutils on a disposable Glenda volume, without a compiler."""
 import argparse
+from functools import partial
 import hashlib
 import io
 import os
@@ -132,7 +133,7 @@ def run(args):
             if not args.replay:
                 print("Boot", phase)
                 private_copy(disk)
-                with c.Guest(args.arch, folder, disk, args.image, cmd_builder=c.launch,
+                with c.Guest(args.arch, folder, disk, args.image, cmd_builder=partial(c.launch, cpus=args.cpus),
                              cmdline=c.cmdline("A", False)) as guest:
                     c.boot_prompt(guest, "# ", 240)
                     c.execute(guest, commands)
@@ -142,6 +143,9 @@ def run(args):
                 for name in ARTIFACTS:
                     (folder/name).write_bytes(c.debug(disk, "cat /root/sample/"+name))
             c.verify_fs((folder/"fsck.log").read_bytes())
+            cmd = c.read(folder/"launch.json")["command"]
+            require(cmd.count("-smp") == 1 and cmd[cmd.index("-smp")+1] == str(args.cpus),
+                    "unexpected binutils CPU count")
             evidence = c.inspect(folder, "A", commands, args.arch, before, report["image"],
                                  report["manifest"], args.disk.stat().st_size, False)
             print(phase, evidence["checks"])
@@ -170,4 +174,5 @@ if __name__ == "__main__":
     p.add_argument("--mirror", default="https://deb.debian.org/debian")
     p.add_argument("--offline", action="store_true")
     p.add_argument("--replay", action="store_true")
+    p.add_argument("--cpus", type=int, choices=(1, 2, 4, 8), default=1)
     run(p.parse_args())

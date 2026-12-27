@@ -21,7 +21,7 @@ class FaultTests(unittest.TestCase):
                 for mib, ram in ((256, 2048), (512, 3072), (4096, 10240)):
                     cmd = ["qemu-system-"+arch, "-m", str(ram),
                            "if=pflash,format=raw,file=/tmp/"+arch+"-vars.fd",
-                           "-S", "-gdb", "unix:/tmp/cut/gdb,server=on,wait=off"]
+                           "-smp", "1", "-S", "-gdb", "unix:/tmp/cut/gdb,server=on,wait=off"]
                     record = dict(arch=arch, uefi=f.media.PLATFORMS[arch][1], command=cmd)
                     f.c.record(folder/"launch.json", record)
                     f.verify_launch(folder, arch, mib << 20, True)

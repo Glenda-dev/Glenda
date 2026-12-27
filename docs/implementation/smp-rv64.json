@@ -1,0 +1,50 @@
+{
+  "image": "30ead6c1aa67515b8da111d0f45989508ff0cbe4d2efdeccbf3b049dd8a73ed7",
+  "manifest": "4abd034f72831d6c5ba0b65ca0df26970c505e6a9582822a8431a772d8b578d9",
+  "cpus": 4,
+  "memory_mib": 2048,
+  "openrc": {
+    "riscv64": {
+      "boots": {
+        "A": {
+          "boot_hwid": 2,
+          "serial": "b9d9204a03486894a13a3b382742ab13a2a8d652a0bef3ed309e8eb70ebd5c83",
+          "overlap": 3
+        },
+        "B": {
+          "boot_hwid": 0,
+          "serial": "d36bd60c127ae7d464b8a4daa83e1ea5560ee4fbe8f466da8bd4e14a0ba7aa92",
+          "overlap": 3
+        },
+        "missing": {
+          "boot_hwid": 0,
+          "serial": "6cab6a16365436efcd46b780f01691c10085dc87347fef259b2dd0bcc6ca442e",
+          "overlap": 0
+        }
+      },
+      "status": "pass",
+      "started": [
+        "bootmisc",
+        "crond",
+        "devfs",
+        "fsck",
+        "hostname",
+        "localmount",
+        "modules",
+        "osclock",
+        "procfs",
+        "root",
+        "sysfs",
+        "syslog"
+      ],
+      "crond": {
+        "initial": 392,
+        "stopped_status": 3,
+        "started": 489,
+        "restarted": 552
+      }
+    }
+  },
+  "ssh": {},
+  "affinity": []
+}
