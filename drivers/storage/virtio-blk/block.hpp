@@ -104,7 +104,7 @@ public:
 // control page remains private to the driver until confirmed reset.
 struct Control {
   uint64_t dma, bytes, length, clockHz;
-  enum class State : uint64_t { idle, quarantine, running } state;
+  enum class State : uint64_t { idle, quarantine, running, submitted } state;
   uint64_t timeoutTicks, maxSampleGap, samples;
   alignas(16) unsigned char storage[4096 - 64 - sizeof(Grant) - 16];
   Grant binding;
@@ -122,7 +122,8 @@ template <class IO> class Resident {
     invalid = -22,
     overflow = -75,
     unsupported = -95,
-    timedOut = -110
+    timedOut = -110,
+    inProgress = -115
   };
   IO io;
   Device<IO> device;
@@ -130,6 +131,13 @@ template <class IO> class Resident {
   union {
     Queue queue;
   };
+
+  struct Batch {
+    uint64_t offset, tag, bytes;
+    unsigned count, completed, pending;
+    int64_t error;
+    bool preload, interrupt;
+  } batch{};
 
   Resident(IO registers, uint64_t base, uint64_t size)
       : io(registers), device(io), dma(base), granted(size) {}
@@ -159,7 +167,9 @@ template <class IO> class Resident {
   }
 
   int64_t transfer(Control &control, uint64_t reason, uint64_t offset) {
-    const bool preload = reason == 4 && (control.length & ~15ull) == preloadTag;
+    const bool interrupt = reason == 4 && (control.length & ~15ull) == irqTag;
+    const bool preload =
+        interrupt || (reason == 4 && (control.length & ~15ull) == preloadTag);
     unsigned count = 1;
     if (preload) {
       count = control.length & 15;
@@ -168,7 +178,7 @@ template <class IO> class Resident {
       if (count > queue.maxBatch())
         count = queue.maxBatch();
     }
-    unsigned published = 0, completed = 0;
+    unsigned published = 0;
     uint64_t bytes = 0;
     Request request{Op::flush_disk, 0, 0, 0, 1};
     if (reason == 6) {
@@ -205,10 +215,21 @@ template <class IO> class Resident {
       ++request.cookie;
     }
 
-    unsigned pending = (1u << count) - 1;
-    int64_t error = 0;
+    batch = {offset, control.length, bytes, published, 0,
+             (1u << count) - 1, 0, preload, interrupt};
     if (!device.notify())
       return ioFailure;
+    if (interrupt) {
+      control.state = Control::State::submitted;
+      return inProgress;
+    }
+    return collect(control);
+  }
+
+  int64_t collect(Control &control) {
+    auto &[offset, tag, bytes, count, completed, pending, error, preload,
+           interrupt] = batch;
+    control.state = Control::State::quarantine;
     // A flush can include host writeback for the complete private layer.
     // Use elapsed platform time, not the speed of this CPU's polling loop.
     const auto start = ticks();
@@ -217,6 +238,12 @@ template <class IO> class Resident {
       uint64_t cookie{};
       auto result = queue.poll(1, cookie);
       if (result == Result::empty) {
+        if (interrupt) {
+          if (!device.ready())
+            return ioFailure;
+          control.state = Control::State::submitted;
+          return inProgress;
+        }
         // Check for NEEDS_RESET periodically without trapping on every poll.
         if (i % 16384 != 16383)
           continue;
@@ -255,14 +282,17 @@ template <class IO> class Resident {
         error = unsupported;
       if (pending)
         continue;
-      device.acknowledge();
+      // The dedicated interrupt adapter owns ISR acknowledgment until
+      // the batch retires. Never infer used records from an IRQ count.
+      if (!interrupt)
+        device.acknowledge();
       if (!device.ready())
         return ioFailure;
       control.state = Control::State::running;
       if (error)
         return error;
       if (preload) {
-        control.timeoutTicks = published;
+        control.timeoutTicks = count;
         control.maxSampleGap = completed;
         control.samples = 1;
       }
@@ -278,6 +308,8 @@ public:
   // Older drivers reject this tag as an oversized single transfer.
   static constexpr unsigned preloadCount = 8;
   static constexpr uint64_t preloadTag = 0x3142524700000000ull;
+  static constexpr uint64_t irqTag = 0x3149524700000000ull;
+  static constexpr uint64_t collectTag = 0x3143524700000000ull;
   static constexpr uint64_t chunkBytes = 4u << 20;
   static_assert(preloadCount <= slots);
   static constexpr uint64_t windowBytes = 256u << 20;
@@ -300,6 +332,14 @@ public:
         return timedOut;
       state = State::idle;
       return 0;
+    }
+    if (state == State::submitted) {
+      const auto &batch = current()->batch;
+      if (reason != 4 || (control.length & ~15ull) != collectTag)
+        return busy;
+      if (arg != batch.offset || (control.length & 15) != (batch.tag & 15))
+        return invalid;
+      return current()->collect(control);
     }
     if (reason >= 4 && reason <= 6)
       return state == State::running ? current()->transfer(control, reason, arg)
@@ -365,7 +405,7 @@ int64_t dispatch(IO io, const Grant &grant, Memory &memory, Control &control,
     return -116;
   }
   if (control.state != State::idle && control.state != State::running &&
-      control.state != State::quarantine)
+      control.state != State::quarantine && control.state != State::submitted)
     return -5;
   const bool starting = control.state == State::idle && reason == 3;
   const auto result = Resident<IO>::invoke(io, memory, control, reason, arg);

@@ -320,7 +320,62 @@ static void preload() {
   }
 }
 
+// Driver returns to its exclusive owner between submission and polling.
+// Re-entrance, a wrong continuation and a stale attachment cannot consume
+// the outstanding records. No ack is sent by the interrupt-mode driver.
+static void asynchronous() {
+  struct Io {
+    Registers &regs;
+    uint32_t read32(unsigned offset) { return regs.read32(offset); }
+    void write32(unsigned offset, uint32_t value) { regs.write32(offset, value); }
+  };
+  using Driver = Resident<Io>;
+  Memory mem{};
+  Control ctrl{};
+  Registers regs;
+  ctrl.bytes = Driver::windowBytes;
+  ctrl.dma = 0x20000;
+  auto run = [&](uint64_t op, uint64_t arg) {
+    return Driver::invoke({regs}, mem, ctrl, op, arg);
+  };
+  assert(run(3, 0x10000) > 0);
+  ctrl.length = Driver::irqTag | 2;
+  assert(run(4, 0) == -115 && run(4, 0) == -16);
+  assert(run(5, 0) == -16 && run(6, 0) == -16);
+  assert(regs.notifications == 1);
+  ctrl.length = Driver::collectTag | 4;
+  assert(run(4, 0) == -22);
+  ctrl.length = Driver::collectTag | 2;
+  assert(run(4, 512) == -22 && run(4, 0) == -115);
+  auto complete = [&](unsigned index, unsigned slot) {
+    mem.status[slot] = 0;
+    mem.ring.used.entries[index] = {3 * slot, (4u << 20) + 1};
+    __atomic_store_n(&mem.ring.used.index, uint16_t(index + 1), __ATOMIC_RELEASE);
+  };
+  regs.io.write32(0x60, 1);
+  complete(0, 1);
+  assert(run(4, 0) == -115 && regs.notifications == 1);
+  complete(1, 0);
+  assert(run(4, 0) == (8 << 20) && run(4, 0) == -22);
+  assert(ctrl.state == Control::State::running && !regs.io.read32(0x64));
+  ctrl.length = Driver::irqTag | 2;
+  assert(run(4, 0) == -115);
+  complete(2, 1);
+  complete(3, 1);
+  ctrl.length = Driver::collectTag | 2;
+  assert(run(4, 0) == -5 && ctrl.state == Control::State::quarantine);
+  assert(run(4, 0) == -19 && run(7, 0) == 0);
+  assert(run(3, 0x10000) > 0 && run(4, 0) == -22);
+  ctrl.length = Driver::irqTag | 1;
+  assert(run(4, 0) == -115);
+  regs.stuck = true;
+  assert(run(7, 0) == -110 && run(4, 0) == -19);
+  regs.stuck = false;
+  assert(run(7, 0) == 0 && regs.notifications == 3);
+}
+
 int main() {
+  asynchronous();
   preload();
   grant_tests::pci();
   grant_tests::blockEntry();

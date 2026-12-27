@@ -425,6 +425,7 @@ pub fn run(
         }
         crate::startup::fabric::resident(boot, controls, layout.end(), base + bytes, &mut tables)?;
     }
+    let irq_owner = (machine::root(), boot.boot_cpu());
     let host = publish(
         tables,
         layout,
@@ -500,7 +501,7 @@ pub fn run(
         if remote::begin(host)? {
             return Ok(());
         }
-        host.session(epoch, &mut persona)
+        host.session(epoch, &mut persona, irq_owner)
     })();
     // Attempt independent shutdown steps even if another device is stuck.
     // A rejected drain keeps the arena pinned and management charged.
@@ -566,6 +567,9 @@ impl Host {
             (DEVICE as *mut u64).add(2).write(size);
         }
         let result = self.call(BLK, op, [off, 0, 0, 0]);
+        if result == -115 && size > LIMIT {
+            return result;
+        }
         if result < 0 {
             log(format_args!(
                 "GLENDA:BLOCK_ERROR op={op} offset={off} bytes={size} status={result}"
@@ -664,27 +668,16 @@ impl Host {
         Ok(r as u64)
     }
 
-    fn session(&self, epoch: u64, persona: &mut bool) -> Result<(), &'static str> {
+    fn preload(&self, requested: u64, mut issue: impl FnMut(u64) -> Result<i64, &'static str>) -> Result<(), &'static str> {
         // The complete volume is already pinned. No storage client or
         // journal can see any DMA destination until every chain retires.
-        let mut choice = None;
-        for word in options().text.split_ascii_whitespace() {
-            if let Some(value) = word.strip_prefix("glenda.blk.batch=") {
-                let count = value.parse::<u64>().map_err(|_| "invalid read batch")?;
-                if !matches!(count, 1 | 2 | 4 | 8) || choice.replace(count).is_some() {
-                    return Err("invalid read batch");
-                }
-            }
-        }
-        let requested = choice.unwrap_or(1);
         let initial = machine::ticks();
         let mut chains = 0;
         let mut notifications = 0;
         let mut batch = 0;
         let mut off = 0;
         while off < self.layout.volume {
-            let tag = 0x3142_5247_0000_0000 | requested;
-            let result = self.block_call(4, off, tag);
+            let result = issue(off)?;
             if result <= 0 {
                 return Err("volume read");
             }
@@ -714,6 +707,41 @@ impl Host {
             machine::ticks().wrapping_sub(initial),
             self.scale.hz()
         ));
+        Ok(())
+    }
+
+    fn session(&self, epoch: u64, persona: &mut bool, _owner: (u64, u64)) -> Result<(), &'static str> {
+        let mut choice = None;
+        let mut interrupt = false;
+        for word in options().text.split_ascii_whitespace() {
+            if let Some(value) = word.strip_prefix("glenda.blk.irq=") {
+                if interrupt || value != "1" {
+                    return Err("invalid root IRQ selection");
+                }
+                interrupt = true;
+            }
+            if let Some(value) = word.strip_prefix("glenda.blk.batch=") {
+                let count = value.parse::<u64>().map_err(|_| "invalid read batch")?;
+                if !matches!(count, 1 | 2 | 4 | 8) || choice.replace(count).is_some() {
+                    return Err("invalid read batch");
+                }
+            }
+        }
+        let requested = choice.unwrap_or(1);
+        if interrupt {
+            #[cfg(target_arch = "riscv64")]
+            machine::plic::volume::run(_owner.0, _owner.1, self.scale.hz(), |reader| {
+                self.preload(requested, |off| {
+                    reader.read(requested, |tag| self.block_call(4, off, tag))
+                })
+            })?;
+            #[cfg(not(target_arch = "riscv64"))]
+            return Err("root IRQ unavailable");
+        } else {
+            self.preload(requested, |off| {
+                Ok(self.block_call(4, off, 0x3142_5247_0000_0000 | requested))
+            })?;
+        }
         let result = self.call(5, 1, [0; 4]);
         detail(format_args!("GLENDA:JOURNAL status={result}"));
         if result != 0 {

@@ -1,4 +1,4 @@
-//! Temporary exclusive boot RNG route. Queue ownership, completion checks
+//! Exclusive boot RNG and root volume routes. Queue ownership, completion checks
 //! and DMA retirement remain with sources. No interrupt enters a guest.
 use core::arch::asm;
 use glenda_boot_options::hardware::{Inventory, MMIO, Plic};
@@ -8,7 +8,7 @@ type Result<T> = core::result::Result<T, &'static str>;
 struct Controller(Plic);
 fn read(addr: u64) -> u32 {
     // SAFETY: Private helpers only access aligned words within the checked
-    // boot inventory. The temporary route is dropped before changing roots.
+    // boot inventory. Access the route only on the original supervisor root.
     unsafe { (addr as *const u32).read_volatile() }
 }
 fn write(addr: u64, value: u32) {
@@ -57,7 +57,7 @@ type Hw<T> = core::result::Result<T, i64>;
 struct Line {
     plic: Plic,
     irq: u32,
-    rng: u64,
+    device: u64,
     route: Option<plic::Route<Controller>>,
     binding: u64,
     completed: bool,
@@ -91,7 +91,7 @@ impl Hardware for Line {
             .map_err(|_| QUARANTINED)?;
         // The first assertion is delivered through the supervisor vector.
         // A level reasserted during acknowledgement also needs a real claim.
-        if read(self.rng + 0x60) & 3 == 0 {
+        if read(self.device + 0x60) & 3 == 0 {
             return Ok(false);
         }
         self.checked(id, binding)?.claim().map_err(|_| QUARANTINED)
@@ -103,9 +103,9 @@ impl Hardware for Line {
     }
     fn eoi(&mut self, id: u64, binding: u64) -> Hw<()> {
         self.checked(id, binding)?;
-        let status = read(self.rng + 0x60) & 3;
+        let status = read(self.device + 0x60) & 3;
         if status != 0 {
-            write(self.rng + 0x64, status)
+            write(self.device + 0x64, status)
         }
         self.completed |= status & 1 != 0;
         self.checked(id, binding)?
@@ -113,7 +113,7 @@ impl Hardware for Line {
             .map_err(|_| QUARANTINED)
     }
     fn drain(&mut self, id: u64, binding: u64) -> Hw<()> {
-        if read(self.rng + 0x60) & 3 != 0 {
+        if read(self.device + 0x60) & 3 != 0 {
             return Err(QUARANTINED);
         }
         self.checked(id, binding)?.drain().map_err(|_| QUARANTINED)
@@ -146,18 +146,30 @@ pub(crate) struct Route {
     seq: u64,
 }
 pub(crate) fn install(hw: &Inventory, hart: u64) -> Result<Option<Route>> {
-    let (Some(p), Some(rng)) = (hw.plic, hw.devices[2]) else {
+    bind(hw, hart, 2, 4)
+}
+
+fn bind(hw: &Inventory, hart: u64, slot: usize, device_id: u16) -> Result<Option<Route>> {
+    let (Some(p), Some(device)) = (hw.plic, hw.devices[slot]) else {
         return Ok(None);
     };
-    if rng.irq == 0 || rng.transport != MMIO {
+    if device.irq == 0 || device.transport != MMIO {
         return Ok(None);
     }
     hw.check()?;
-    if p.hart != hart || rng.id != 4 || rng.regions[0].bytes < 0x68 {
-        return Err("invalid RNG interrupt binding");
+    if p.hart != hart
+        || u64::from(device.id) != u64::from(device_id)
+        || device.regions[0].bytes < 0x68
+    {
+        return Err("invalid interrupt binding");
     }
-    if hw.devices[..2].iter().flatten().any(|d| d.irq == rng.irq) {
-        return Err("shared RNG interrupt");
+    if hw
+        .devices
+        .iter()
+        .enumerate()
+        .any(|(i, d)| i != slot && d.is_some_and(|v| v.irq == device.irq))
+    {
+        return Err("shared PLIC interrupt");
     }
     let enabled: u64;
     // SAFETY: The boot hart runs in supervisor mode with interrupts masked.
@@ -165,9 +177,9 @@ pub(crate) fn install(hw: &Inventory, hart: u64) -> Result<Option<Route>> {
     if enabled & 2 != 0 {
         return Err("interrupts enabled during PLIC setup");
     }
-    let id = u64::from(rng.irq);
+    let id = u64::from(device.irq);
     let oid = 0x504c_4943_0000_0000 | id;
-    let notify = 0x524e_474e_0000_0000 | id;
+    let notify = 0x504c_4e00_0000_0000 | ((slot as u64) << 32) | id;
     let mut space = Space::new(1);
     space
         .install(SOURCE, oid, 4, IRQ, true)
@@ -180,8 +192,8 @@ pub(crate) fn install(hw: &Inventory, hart: u64) -> Result<Option<Route>> {
         source: Source::new(oid, id, 1, 1 << 2).map_err(|_| "PLIC source")?,
         line: Line {
             plic: p,
-            irq: rng.irq,
-            rng: rng.regions[0].va,
+            irq: device.irq,
+            device: device.regions[0].va,
             route: None,
             binding: 0,
             completed: false,
@@ -283,7 +295,6 @@ impl Route {
         Ok(())
     }
     pub(crate) fn receive(&mut self, _hz: u64) -> Result<bool> {
-        let id = u64::from(self.line.irq);
         let b = self.binding;
         for _ in 0..4096 {
             let sip: u64;
@@ -293,33 +304,9 @@ impl Route {
                 core::hint::spin_loop();
                 continue;
             }
-            if !external() {
-                return Err("PLIC external vector");
-            }
-            if !self
-                .line
-                .checked(id, b)
-                .map_err(|_| "PLIC owner")?
-                .claim()?
-            {
-                return Err("PLIC missing claim");
-            }
-            self.line.completed = false;
-            self.source
-                .interrupt(&self.space, &mut self.notification, b, &mut self.line)
-                .map_err(|_| "PLIC delivery")?;
-            // Limited to a boot RNG with just one descriptor in flight.
+            self.deliver()?;
             for _ in 0..4 {
-                let Ok(Wait::Ready(Reply(0, EVENT, _))) =
-                    self.notification
-                        .wait(&self.space, NOTIFY, self.seq + 1, EVENT, 0, 0)
-                else {
-                    return Err("PLIC notification");
-                };
-                self.seq += 1;
-                if self.call(0x426, [b, 0, 0, 0]) != Reply(0, self.seq, 3) {
-                    return Err("PLIC IrqStatus");
-                }
+                self.confirm()?;
                 match self.call(0x422, [b, self.seq, 1, 0]) {
                     Reply(0, seq, 0) if seq == self.seq => return Ok(self.line.completed),
                     Reply(0, seq, 1) if seq == self.seq + 1 => continue,
@@ -331,3 +318,44 @@ impl Route {
         Ok(false)
     }
 }
+
+impl Route {
+    fn deliver(&mut self) -> Result<()> {
+        let id = u64::from(self.line.irq);
+        let b = self.binding;
+        if !external() {
+            return Err("PLIC external vector");
+        }
+        if !self
+            .line
+            .checked(id, b)
+            .map_err(|_| "PLIC owner")?
+            .claim()?
+        {
+            return Err("PLIC missing claim");
+        }
+        self.line.completed = false;
+        self.source
+            .interrupt(&self.space, &mut self.notification, b, &mut self.line)
+            .map_err(|_| "PLIC delivery")?;
+        Ok(())
+    }
+
+    fn confirm(&mut self) -> Result<()> {
+        let b = self.binding;
+        let Ok(Wait::Ready(Reply(0, EVENT, _))) =
+            self.notification
+                .wait(&self.space, NOTIFY, self.seq + 1, EVENT, 0, 0)
+        else {
+            return Err("PLIC notification");
+        };
+        self.seq += 1;
+        if self.call(0x426, [b, 0, 0, 0]) != Reply(0, self.seq, 3) {
+            return Err("PLIC IrqStatus");
+        }
+        Ok(())
+    }
+}
+
+#[path = "plic/volume.rs"]
+pub(crate) mod volume;
