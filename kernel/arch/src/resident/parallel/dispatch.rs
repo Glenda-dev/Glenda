@@ -113,7 +113,17 @@ impl Policy {
                     values[i] = word;
                 }
             }
+            let empty_op = if d.negative { page[489] } else { 0 };
+            if empty_op != 0 {
+                let number = empty_op >> 32;
+                if number == 0 || page[458..463].contains(&number)
+                    || values.iter().any(|&v| v >> 32 == number)
+                {
+                    return Err("invalid negative lookup operation");
+                }
+            }
             Some(Local {
+                empty_op,
                 values,
                 number: page[456] as usize,
                 result: page[457] as usize,
@@ -365,6 +375,10 @@ impl Policy {
                 cycle::offer(page, remote, cpu);
                 page[455] = 0;
                 page[473] = d.wake;
+                page[488..492].fill(0);
+                if d.negative && d.local {
+                    page[488] = 1 + u64::from(cfg!(debug_assertions));
+                }
                 page[392..396].copy_from_slice(&eligible);
                 page[396] = 0;
                 page[397] = u64::from(expired);
@@ -387,6 +401,13 @@ impl Policy {
             // SAFETY: ENV returned and no other core can invoke it before
             // this policy lease is released. Workers receive copied data.
             let p = unsafe { &*(control(ENV) as *const Record) };
+            if d.negative && d.local {
+                INTEREST.release(p[490]);
+                #[cfg(debug_assertions)]
+                if !INTEREST.consistent(p[491]) {
+                    return Err("wait interest diverged from policy");
+                }
+            }
             if p[472] != 0 {
                 stats.direct.fetch_add(1, Relaxed);
             }

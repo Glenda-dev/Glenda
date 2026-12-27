@@ -116,6 +116,14 @@ func (p *page) authorizeLocal(i uint64) {
 	case 258:
 		p[456] = 11
 	}
+	// The policy supplies both the operation number and exact flag
+	// value. Filtered and traced slots were excluded before publication.
+	if p[488] != 0 {
+		p[489] = 98<<32 | 129
+		if p[1] == 62 {
+			p[489] = 202<<32 | 129
+		}
+	}
 	// One immutable vector of (operation, result) pairs per publication.
 	// Peers with different credentials keep their ordinary service route.
 	// The next set*id call returns through policy and gets a new grant.

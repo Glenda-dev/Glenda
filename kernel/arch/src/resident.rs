@@ -1106,8 +1106,19 @@ impl Host {
                 17 if self.owner.load(Relaxed) == ENV && b | c | d == 0 => {
                     self.vm.lock().view_version()
                 }
-                18 if self.owner.load(Relaxed) == ENV && d == 0 => {
+                18 if self.owner.load(Relaxed) == ENV => {
+                    // Optional publication is tied to the current slot. It
+                    // must precede load32's fence and final expected value.
+                    if d != 0 {
+                        if d != self.slot.load(Relaxed) {
+                            return Err(-22);
+                        }
+                        parallel::watch(d, b)?;
+                    }
                     self.vm.lock().load32(b, c)
+                }
+                19 if self.owner.load(Relaxed) == ENV && d == 0 => {
+                    parallel::watch(b, c).map(|()| 0)
                 }
                 15 if self.owner.load(Relaxed) == ENV && c | d == 0 => parallel::reselect(b),
                 16 if self.owner.load(Relaxed) == ENV && b == self.slot.load(Relaxed) && c | d == 0 => {

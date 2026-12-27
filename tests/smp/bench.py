@@ -18,7 +18,7 @@ from bench_report import aggregate, inspect, options  # noqa: E402
 
 SOURCE = Path(__file__).with_suffix(".c")
 MODES = ("on2", "off2", "on1", "off1", "base2", "single2", "poll20-2", "poll80-2",
-         "retry2", "resume2", "each2", "tick2", "fair2")
+         "retry2", "resume2", "each2", "tick2", "fair2", "negative2", "ordinary2")
 
 
 def plan(config):

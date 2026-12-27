@@ -28,6 +28,8 @@ def options(mode):
         (mode == "retry2", "glenda.smp.wake=off"),
         (mode == "resume2", "glenda.smp.wake=resume"),
         (mode == "fair2", "glenda.smp.wake=fair"),
+        (mode == "negative2", "glenda.smp.negative=on"),
+        (mode == "ordinary2", "glenda.smp.negative=off"),
         (mode == "each2", "glenda.smp.notify=each"),
         (mode == "tick2", "glenda.smp.idle=tick"),
         (mode == "poll20-2", "glenda.smp.poll_us=20"),
@@ -224,6 +226,20 @@ def inspect(log, arch, cpus, mode, legacy=False, require_wake=False, require_not
         if checked is not None or any(s.startswith(("GLENDA:CPU_BOUND ", "GLENDA:CPU_AUDIT "))
                                       for s in lines):
             intervals(lines, online, channels, window["by_cpu"], checked)
+        if mode in ("negative2", "ordinary2") or any(s.startswith("GLENDA:CPU_INTEREST ")
+                                                      for s in lines):
+            demand = records(lines, "INTEREST", "enabled empty possible", online)
+            for cpu, record in demand.items():
+                check(record["enabled"] == int(mode == "negative2") and
+                      record["empty"] <= window["by_cpu"][cpu]["calls"] and
+                      record["possible"] <= window["by_cpu"][cpu]["entries"] and
+                      (record["enabled"] or record["empty"] == record["possible"] == 0),
+                      "impossible negative lookup accounting")
+                channels[cpu].update(record)
+            if mode == "negative2":
+                # A fully contended run can lack negative lookups.
+                check(sum(r["possible"] + r["empty"] for r in demand.values()) > 0,
+                      "missing negative lookup path")
         window.update(channels=channels)
     elif checked is not None:
         raise RuntimeError("missing scheduler measurements")

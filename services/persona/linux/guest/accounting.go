@@ -57,6 +57,9 @@ func (p *page) timedEntry(op uint64) uint64 {
 			t.usage.thread.system += end - start
 		}
 	}
+	if p[488] != 0 {
+		p.settleFutex()
+	}
 	running = rc == 0
 	runningSince = end
 	return rc

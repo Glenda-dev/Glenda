@@ -23,6 +23,7 @@ mod audit;
 mod cycle;
 mod dispatch;
 mod execution;
+mod interest;
 mod mailbox;
 mod stats;
 use dispatch::{Policy, Return};
@@ -38,6 +39,7 @@ struct Domain {
     batch: usize,
     local: bool,
     values: bool,
+    negative: bool,
     wake: u64,
     poll_ticks: u64,
     merge: bool,
@@ -68,6 +70,15 @@ const ALL_ROOTS: u64 = u64::MAX;
 static SEALED: AtomicU64 = AtomicU64::new(0);
 static LIVE: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
 static RESELECT: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
+static INTEREST: interest::Directory = interest::Directory::new();
+
+pub(super) fn watch(slot: u64, address: u64) -> Result<(), i64> {
+    if !DOMAIN.get().is_some_and(|d| d.negative && d.local) || !POLICY.is_locked() {
+        return Err(-22);
+    }
+    INTEREST.insert(slot as usize, address)
+}
+
 static LOCAL_EPOCH: AtomicU64 = AtomicU64::new(1);
 static CANCELLED: AtomicU64 = AtomicU64::new(0);
 // Take each fixed queue exactly once at enrollment and split it into
@@ -109,6 +120,7 @@ pub(super) fn hart_id(cpu: u64, key: u64) -> Reply {
 struct Local {
     version: u64,
     values: [u64; 4],
+    empty_op: u64,
     number: usize,
     result: usize,
     tid_op: u64,
@@ -390,6 +402,7 @@ pub(super) fn session(host: &Host) -> Check {
         batch: 4,
         local: true,
         values: true,
+        negative: false,
         wake: 3,
         merge: true,
         tickless: true,
@@ -431,6 +444,13 @@ pub(super) fn session(host: &Host) -> Check {
                 "on" => 3,
                 "fair" => 7,
                 _ => return Err("invalid waiter dispatch mode"),
+            };
+        }
+        if let Some(value) = arg.strip_prefix("glenda.smp.negative=") {
+            domain.negative = match value {
+                "on" => true,
+                "off" => false,
+                _ => return Err("invalid empty queue mode"),
             };
         }
         if let Some(value) = arg.strip_prefix("glenda.smp.values=") {

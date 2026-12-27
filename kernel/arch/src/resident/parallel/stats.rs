@@ -23,6 +23,8 @@ counters!(
     system,
     longest_turn,
     longest_local,
+    empty,
+    possible,
     idle,
     wait,
     copied,
@@ -189,6 +191,12 @@ pub(super) fn report(host: &Host, d: &Domain) {
         waits += s.waits.load(Relaxed);
         #[cfg(debug_assertions)]
         audit::report(cpu);
+        detail(format_args!(
+            "GLENDA:CPU_INTEREST cpu={cpu} enabled={} empty={} possible={}",
+            u8::from(d.local && d.negative),
+            s.empty.load(Relaxed),
+            s.possible.load(Relaxed)
+        ));
         detail(format_args!(
             "GLENDA:CPU_BOUND cpu={cpu} checked={} turn_ns={} local_ns={}",
             u8::from(cfg!(debug_assertions)),

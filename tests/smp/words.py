@@ -49,7 +49,14 @@ def compiler_runtime(mirror, base, arch, work):
     return libraries
 
 
-def parse(path, arch, cpus, app, route):
+def suite(negative):
+    if negative:
+        return (dict(APPS, interest=HERE / "interest.c"),
+                (*RUNS, ("interest", "off"), ("interest", "on")))
+    return APPS, RUNS
+
+
+def parse(path, arch, cpus, app, route, negative=False):
     lines = path.read_text(errors="replace").splitlines()
     if arch == "x86_64":
         check_amd64_aps(lines, cpus, path)
@@ -61,7 +68,8 @@ def parse(path, arch, cpus, app, route):
     exits = [s for s in lines if s.startswith("GLENDA:TRACE t=1 a=1003 ")]
     check(len(exits) == 1 and re.fullmatch(r"GLENDA:TRACE t=1 a=1003 b=0x1 c=0x0 d=0x[0-9a-f]+",
                                          exits[0]), "probe exit")
-    passed = ([MESSAGE] if app == "words"
+    passed = (["SMP_WORD empty=1024 moved=128 collision=128 delivered=128 duplicate=0"]
+              if app == "interest" else [MESSAGE] if app == "words"
               else ["cancelled futex passed", "shared futex passed", "shm passed"])
     check([s for s in lines if s.startswith("SMP_WORD ") or s.endswith(" passed")] == passed,
           "incorrect probe results")
@@ -82,10 +90,22 @@ def parse(path, arch, cpus, app, route):
     notified = sum(w["notified"] for w in wake.values())
     if route == "off":
         check(direct == notified == 0, "wake bypass active")
-    elif app == "words":
+    elif app in ("words", "interest"):
         check(direct >= 128 and notified > 0, "missing direct requeue completions")
     check(not any(v["discarded"] for v in channels), "leftover permits")
-    return dict(cpus=cpus, app=app, route=route, serial=digest(path), direct=direct,
+    interest = {}
+    if negative:
+        marks = records(lines, "INTEREST", "enabled empty possible", online)
+        check(all(row["enabled"] == 1 and row["empty"] <= work[i]["calls"] and
+                  row["possible"] <= work[i]["entries"] for i, row in marks.items()),
+              "bad interest accounting")
+        interest = {k: sum(v[k] for v in marks.values()) for k in ("empty", "possible")}
+        if app == "interest":
+            # Timers and kernel rescheduling can send a few operations
+            # to policy. Semantic success is checked by the guest itself.
+            check(interest["empty"] >= 512 and interest["possible"] >= 128,
+                  "negative or occupied-bucket path not exercised")
+    return dict(cpus=cpus, app=app, route=route, serial=digest(path), direct=direct, **interest,
                 notified=notified, changed=sum(w["changed"] for w in wake.values()),
                 received=sum(c["received"] for c in channels))
 
@@ -93,11 +113,14 @@ def parse(path, arch, cpus, app, route):
 def replay(out):
     meta = json.loads((out / "inputs.json").read_text())
     counts, arch = meta["cpus"], meta["arch"]
+    negative = meta.get("negative", False)
+    check(type(negative) is bool, "invalid interest option")
+    apps, cases = suite(negative)
     check(counts and len(counts) == len(set(counts)) and set(counts) <= set(COUNTS)
-          and arch in MACHINES and meta["sources"] == {a: digest(p) for a, p in APPS.items()}
-          and meta["binaries"] == {a: digest(out / a) for a in APPS}, "bad probe or topology")
-    runs = [parse(out / f"{n}-{app}-{mode}.log", arch, n, app, mode)
-            for n in counts for app, mode in RUNS]
+          and arch in MACHINES and meta["sources"] == {a: digest(p) for a, p in apps.items()}
+          and meta["binaries"] == {a: digest(out / a) for a in apps}, "bad probe or topology")
+    runs = [parse(out / f"{n}-{app}-{mode}.log", arch, n, app, mode, negative)
+            for n in counts for app, mode in cases]
     check(len(list(out.glob("*.log"))) == len(runs), "unexpected log")
     return json.dumps(dict(inputs=meta, runs=runs), indent=2) + "\n"
 
@@ -107,6 +130,7 @@ def main():
     p.add_argument("--arch", choices=MACHINES)
     p.add_argument("--image", type=Path)
     p.add_argument("--cpus", choices=COUNTS, nargs="+", type=int, default=[4])
+    p.add_argument("--negative", action="store_true")
     p.add_argument("--min-memory-gib", type=int, default=6)
     p.add_argument("--root", type=Path, default=BASE)
     p.add_argument("--mirror", type=Path, default=ROOT / "target/selfhost-apk")
@@ -121,6 +145,7 @@ def main():
         return
     if not (args.arch and args.image and args.image.is_file()):
         p.error("specify --arch and --image")
+    apps, cases = suite(args.negative)
     out = args.report
     out.mkdir(parents=True)
     root = args.root / args.arch
@@ -128,25 +153,30 @@ def main():
     with tempfile.TemporaryDirectory() as td:
         runtime = ([] if args.arch == "x86_64" else compiler_runtime(
             args.mirror, args.root, args.arch, Path(td)))
-        for app, source in APPS.items():
+        for app, source in apps.items():
             build(root / "probe-sysroot", out / app, args.arch, source,
                   runtime=runtime if app == "shm" else ())
         libs = [digest(lib) for lib in runtime]
     meta = dict(arch=args.arch, cpus=args.cpus, image=digest(args.image), disk=digest(disk),
                 compiler_runtime=libs,
-                sources={a: digest(s) for a, s in APPS.items()},
-                binaries={a: digest(out / a) for a in APPS})
+                sources={a: digest(s) for a, s in apps.items()},
+                binaries={a: digest(out / a) for a in apps})
+    if args.negative:
+        meta["negative"] = True
     (out / "inputs.json").write_text(json.dumps(meta, indent=2) + "\n")
     for n in args.cpus:
-        for app, mode in RUNS:
+        for app, mode in cases:
             while args.min_memory_gib and int(re.search(
                     r"MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())[1]
             ) <= args.min_memory_gib << 20:
                 time.sleep(5)
             log = out / f"{n}-{app}-{mode}.log"
+            opts = ("glenda.smp.wake=" + mode,)
+            if args.negative:
+                opts += ("glenda.smp.negative=on",)
             launch(args.image, disk, out / app, n, log, args.arch,
-                   init="/" + app, extra=("glenda.smp.wake=" + mode,))
-            print(parse(log, args.arch, n, app, mode), flush=True)
+                   init="/" + app, extra=opts)
+            print(parse(log, args.arch, n, app, mode, args.negative), flush=True)
     check(meta["image"] == digest(args.image) and meta["disk"] == digest(disk), "media changed")
     (out / "summary.json").write_text(replay(out))
 

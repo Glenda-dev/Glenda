@@ -5,6 +5,11 @@ package guest
 import "testing"
 
 func TestWordRegistrationRace(t *testing.T) {
+	for enabled := uint64(0); enabled < 3; enabled++ {
+		exerciseRegistration(t, enabled)
+	}
+}
+func exerciseRegistration(t *testing.T, enabled uint64) {
 	saved, gate := tasks, ringGate
 	mask, events, old, regs := futexQueued, waiting, changedIO, registrations
 	defer func() {
@@ -14,7 +19,7 @@ func TestWordRegistrationRace(t *testing.T) {
 	const addr = 0x123000
 	for _, change := range []string{"before", "during", "remap", "fault", "after"} {
 		var p page
-		p[21] = 64
+		p[21], p[488] = 64, enabled
 		tasks = [65]task{}
 		s := &tasks[64]
 		*s = task{active: true, leader: 1, started: true}
@@ -26,6 +31,9 @@ func TestWordRegistrationRace(t *testing.T) {
 				return 27
 			case h == 0 && op == 20 && a == 18 && b == addr && c == 27:
 				reads++
+				if armed && enabled != 0 && d != 64 || (!armed || enabled == 0) && d != 0 {
+					t.Fatal("wrong publication slot", enabled, d, reads)
+				}
 				if change == "before" || armed && change == "during" {
 					return 44
 				}
@@ -51,6 +59,17 @@ func TestWordRegistrationRace(t *testing.T) {
 		rc := p.futex(s, addr, 128, 42, 0, 0, 0)
 		if change == "fault" && rc != -14 || change != "fault" && rc != -11 {
 			t.Fatal(change, "unexpected result", rc)
+		}
+		if enabled != 0 {
+			p.settleFutex()
+			if change == "after" {
+				if p[490] != 0 || (p[491] != 0) != (enabled == 2) {
+					t.Fatal("lost interest", enabled, p[490], p[491])
+				}
+			} else if p[490] != 1<<63 || p[491] != 0 {
+				t.Fatal("stale interest", enabled, p[490], p[491])
+			}
+			p[490], p[491] = 0, 0
 		}
 		switch change {
 		case "before":
@@ -120,5 +139,42 @@ func TestWakeContinuation(t *testing.T) {
 			x.blocked || x.awoken || x.futexShared || x.futexAddr|x.futexMask|x.waitnr != 0 {
 			t.Fatal("bad continuation", isa)
 		}
+	}
+}
+
+func TestMoveInterestAndWake(t *testing.T) {
+	saved, gate, mask := tasks, ringGate, futexQueued
+	defer func() { tasks, ringGate, futexQueued = saved, gate, mask }()
+	const from, to = 0x12000, 0x15000
+	tasks = [65]task{}
+	tasks[64] = task{active: true, leader: 1, waitnr: 98, futexAddr: from, futexMask: 1}
+	futexQueued = 1 << 63
+	var p page
+	p[21], p[488] = 1, 2
+	published := false
+	ringGate = func(h, op, a, b, c, d uint64) uint64 {
+		if h != 0 || op != 20 || a != 19 || b != 64 || c != to || d != 0 ||
+			tasks[64].futexAddr != from || published {
+			t.Fatal("moved before publication or duplicate", h, op, a, b, c, d)
+		}
+		published = true
+		return 0
+	}
+	if p.futex(&tasks[1], from, 131, 0, 1, to, 0) != 1 || !published {
+		t.Fatal("missing move")
+	}
+	p.settleFutex()
+	if p[491] != 1<<63 || p[490] != 0 || tasks[64].futexAddr != to {
+		t.Fatal("misplaced interest")
+	}
+	p[491] = 0
+	if p.futex(&tasks[1], from, 129, 1, 0, 0, 0) != 0 ||
+		p.futex(&tasks[1], to, 129, 1, 0, 0, 0) != 1 ||
+		p.futex(&tasks[1], to, 129, 1, 0, 0, 0) != 0 {
+		t.Fatal("lost or duplicate wake")
+	}
+	p.settleFutex()
+	if p[490] != 1<<63 || p[491] != 0 {
+		t.Fatal("stale interest")
 	}
 }

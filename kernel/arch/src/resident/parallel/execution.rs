@@ -78,6 +78,17 @@ impl Local {
             Some(self.parent)
         } else if nr == self.cpu_op {
             output.cpu(grant, first, second)
+        } else if self.empty_op != 0 && nr == self.empty_op >> 32
+            && second == self.empty_op & 0xffff_ffff && first != 0 && first & 3 == 0
+        {
+            let stats = &LANES[grant.cpu].stats;
+            if INTEREST.empty(first) {
+                stats.empty.fetch_add(1, Relaxed);
+                Some(0)
+            } else {
+                stats.possible.fetch_add(1, Relaxed);
+                None
+            }
         } else if nr == self.time_op && first < 64 && self.clocks & (1 << first) != 0 {
             let destination = output.address(grant, second, 16)?;
             let now = HOST.get()?.nanos();

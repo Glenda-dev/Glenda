@@ -90,6 +90,29 @@ func (p *page) exitOne(t *task, status uint64) uint64 {
 // An ignored signal must not expose a gap before the retried WAIT trap.
 var futexQueued uint64
 
+// The policy remains authoritative. A negative lookup can only complete
+// an exact WAKE_PRIVATE without touching user memory. Conservatively keep
+// the old interest until this transaction settles all re-arms.
+func (p *page) removeFutex(bit uint64) {
+	futexQueued &^= bit
+	if p[488] != 0 {
+		p[490] |= bit
+	}
+}
+
+func (p *page) settleFutex() {
+	p[490] &^= futexQueued
+	if p[488] == 2 {
+		// Reconstruct independently from the live wait queue on checked
+		// builds. Shared page leases always require an ordinary call.
+		for i, bits := uint64(1), futexQueued; bits != 0; i, bits = i+1, bits>>1 {
+			if bits&1 != 0 && !tasks[i].futexShared {
+				p[491] |= uint64(1) << (i - 1)
+			}
+		}
+	}
+}
+
 func (p *page) futexPage(addr, flags, slot uint64) int64 {
 	if flags&128 != 0 {
 		return 0
@@ -101,7 +124,11 @@ func (p *page) futexPage(addr, flags, slot uint64) int64 {
 // version check prevents even a same-VA remap from validating an old word.
 // Keep Linux result conversion here, outside the machine copy primitive.
 func (p *page) compareWord(addr, version, expected uint64) int64 {
-	v := p.core(20, 18, addr, version, 0)
+	return p.registerWord(addr, version, expected, 0)
+}
+
+func (p *page) registerWord(addr, version, expected, watch uint64) int64 {
+	v := p.core(20, 18, addr, version, watch)
 	if v == -116 || v >= 0 && uint32(v) != uint32(expected) {
 		return -11
 	}
@@ -154,11 +181,16 @@ func (p *page) wakeFutex(t *task, addr, count, mask, move, dst, flags uint64) in
 		if nw < count {
 			w.awoken = true
 			bit := uint64(1) << (i - 1)
-			futexQueued &^= bit
+			p.removeFutex(bit)
 			p[471] |= bit
 			nw++
 		} else if nm < move {
 			if w.futexShared && p.futexPage(dst, flags, i) != 1 {
+				return -14
+			}
+			// A concurrent negative WAKE may precede this move, or
+			// follow it. Never let it miss both the source and target.
+			if !w.futexShared && p[488] != 0 && p.core(20, 19, i, dst, 0) < 0 {
 				return -14
 			}
 			w.futexAddr = dst
@@ -198,7 +230,7 @@ func (p *page) futex(t *task, addr, flags, val, timeout, addr2, val3 uint64) int
 		return p.wakeFutex(t, addr, val, mask, timeout, addr2, flags)
 	case 0, 9:
 		bit := uint64(1) << (p[21] - 1)
-		futexQueued &^= bit
+		p.removeFutex(bit)
 		if t.awoken {
 			t.awoken = false
 			t.futexAddr = 0
@@ -254,7 +286,11 @@ func (p *page) futex(t *task, addr, flags, val, timeout, addr2, val3 uint64) int
 		// threads may store while we arm the event. WAKE observes the same
 		// policy order. An already queued or requeued waiter keeps its key.
 		if t.blocked && version != 0 {
-			if changed := p.compareWord(addr, version, val); changed != 0 {
+			var watch uint64
+			if p[488] != 0 && !t.futexShared {
+				watch = p[21]
+			}
+			if changed := p.registerWord(addr, version, val, watch); changed != 0 {
 				p[475] = 1
 				t.blocked = false
 				rc = changed
