@@ -22,7 +22,7 @@ BASE = ["aarch64", "--disk", "unused"]
 class RunTests(unittest.TestCase):
     def test_arguments(self):
         for flags in (["--ssh", "--ssh-command", "true"], ["--ssh-command", "  "], ["--ssh"],
-                      ["--cpus", "0"], ["--cpus", "3"], ["--cpus", "8,cores=2"],
+                      ["--cpus", "0"], ["--cpus", "65"], ["--cpus", "01"], ["--cpus", "8,cores=2"],
                       ["--disk", "another"], ["--shell", "--cmdline", "init=/sbin/init"],
                       ["--cmdline", "root=/dev/vdb"]):
             with patch.object(run.sys.stdin, "isatty", return_value=False), \
@@ -61,8 +61,8 @@ class RunTests(unittest.TestCase):
             session.assert_not_called()
             session.return_value = 37
             remote = "printf '%s' 'a b'; exit 37"
-            self.assertEqual(run.main(BASE + ["--ssh-command", remote, "--persist", "--cpus=8"]), 37)
-            self.assertEqual(cmd.call_args.kwargs["cpus"], 8)
+            self.assertEqual(run.main(BASE + ["--ssh-command", remote, "--persist", "--cpus=31"]), 37)
+            self.assertEqual(cmd.call_args.kwargs["cpus"], 31)
             self.assertTrue(cmd.call_args.kwargs["persist"])
             self.assertEqual(session.call_args.args[2], remote)
             launch.assert_called_once()

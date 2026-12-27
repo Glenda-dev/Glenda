@@ -108,7 +108,7 @@ struct Inspection {
 
 #[derive(Args)]
 struct Network {
-    /// Override this launch's preset CPU count (1, 2, 4 or 8).
+    /// Override this launch's preset CPU count (1 through 64).
     #[arg(long, value_parser = parse_cpus)]
     cpus: Option<u32>,
     /// Forward a TCP port on 127.0.0.1 to the guest. Repeat for multiple ports.
@@ -124,13 +124,11 @@ struct GoOptions {
 }
 
 fn parse_cpus(value: &str) -> Result<u32, String> {
-    match value {
-        "1" => Ok(1),
-        "2" => Ok(2),
-        "4" => Ok(4),
-        "8" => Ok(8),
-        _ => Err("expected 1, 2, 4 or 8 virtual CPUs".into()),
-    }
+    value
+        .parse::<u32>()
+        .ok()
+        .filter(|n| config::LAUNCH_CPUS.contains(n) && value == n.to_string())
+        .ok_or_else(|| "expected 1 through 64 virtual CPUs".into())
 }
 
 #[derive(Args, Debug, Default)]
@@ -1578,12 +1576,12 @@ mod tests {
                         .into_iter().chain(extra.iter().copied()))
                 };
                 assert_eq!(parse(&[]).unwrap().cpus(&plan), 4);
-                for n in [1, 2, 4, 8] {
+                for n in config::LAUNCH_CPUS {
                     let cli = parse(&["--cpus", &n.to_string()]).unwrap();
                     assert_eq!(cli.cpus(&plan), n);
                     assert_eq!(cli.disk.as_deref(), Some(Path::new("target/alpine")));
                 }
-                for n in ["0", "3", "16", "-1", "4,sockets=4", ""] {
+                for n in ["0", "65", "999999999999", "01", "+2", "-1", "4,sockets=4", ""] {
                     assert!(parse(&["--cpus", n]).is_err());
                 }
                 assert!(parse(&["--cpus", "4", "--cpus=8"]).is_err());

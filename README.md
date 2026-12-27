@@ -156,10 +156,11 @@ cargo xtask --config x86_64-linux run --disk target/alpine/x86_64/system.ext4 --
 cargo xtask --config loongarch64-linux run --disk target/alpine
 ```
 
-The four Linux presets use four virtual CPUs. Select `--cpus 1`, `--cpus 2`,
-`--cpus 4` or `--cpus 8` on `run` or `debug` to override the preset for one
-launch. For example, `cargo xtask --config x86_64-linux run --disk target/alpine --cpus 8`
-starts eight CPUs. The same option works with `run --ssh`, the selfhost
+The four Linux presets use four virtual CPUs. Select `--cpus N` with any
+integer from 1 through 64 on `run` or `debug` to override a single launch.
+The VM1 guest limit is independent of the CPU count of the host kernel.
+For example, `cargo xtask --config x86_64-linux run --disk target/alpine --cpus 16`
+starts sixteen CPUs. The same option works with `run --ssh`, the selfhost
 launchers and the portable bundle's `run.py`. For single-CPU debugging,
 use either `--cpus 1` or `--uniprocessor`.
 

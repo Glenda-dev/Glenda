@@ -77,16 +77,18 @@ class Bundle(unittest.TestCase):
                   patch.object(try_glenda.sp, "run") as launch,
                   patch("builtins.print")):
                 launch.return_value.returncode = 0
-                for count in (None, 1, 2, 4, 8):
+                counts = (None, 1, 2, 3, 4, 8, 16, 31, 32, 48, 64)
+                for count in counts:
                     options = {} if count is None else {"cpus": count}
                     self.assertEqual(try_glenda.launch(arch, False, shell=True, **options), 0)
                     argv = launch.call_args.args[0]
                     self.assertEqual(argv.count("-smp"), 1)
                     self.assertEqual(argv[argv.index("-smp") + 1], str(count or 4))
                     self.assertNotIn(str(root), " ".join(map(str, argv)))
-                with self.assertRaisesRegex(RuntimeError, "CPU count"):
-                    try_glenda.launch(arch, False, cpus=3)
-                self.assertEqual(launch.call_count, 5)
+                for invalid in (0, 65, -1, True, "4", 1.0):
+                    with self.assertRaisesRegex(RuntimeError, "CPU count"):
+                        try_glenda.launch(arch, False, cpus=invalid)
+                self.assertEqual(launch.call_count, len(counts))
                 self.assertEqual(try_glenda.sha(root), sha)
 
     def test_shell_and_ssh_conflict(self):

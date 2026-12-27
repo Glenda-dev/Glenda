@@ -17,7 +17,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests/boot"))
 from media import devices, firmware, TARGET, PLATFORMS  # noqa: E402
-from qemu_platform import kernel_args  # noqa: E402
+from qemu_platform import check_cpus, kernel_args  # noqa: E402
 
 IMAGE = TARGET / "image/glenda-alpine/release/universal"
 TRACE = re.compile(rb"GLENDA:TRACE t=(\d+) a=(\d+) b=0x([\da-f]+) c=0x([\da-f]+) d=0x([\da-f]+)\r?\n")
@@ -179,7 +179,8 @@ class Guest:
                  cmd_builder=None, *, cpus=None, cmdline="glenda.log=audit init=/bin/sh"):
         if cpus is None:
             cpus = 4 if cmd_builder is None else 1
-        require(cpus == 1 or (cpus in (2, 4, 8) and cmd_builder is None), "invalid SMP launch")
+        check_cpus(cpus)
+        require(cpus == 1 or cmd_builder is None, "custom builder sets its own CPU count")
         self.cpus = cpus
         self.arch = arch
         self.directory = directory

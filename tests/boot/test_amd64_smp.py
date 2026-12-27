@@ -1,13 +1,22 @@
 """Reject stale or fabricated AP acknowledgements in Q35 diagnostic logs."""
 
+import argparse
 import unittest
 
 from media import check_amd64_aps, check_remote_calls
+from qemu_platform import parse_cpus
 
 
 class Acknowledgements(unittest.TestCase):
+    def test_qemu_cpu_count(self):
+        for count in range(1, 65):
+            self.assertEqual(parse_cpus(str(count)), count)
+        for text in ("", "0", "65", "256", "+3", "01", "-1", "3,cores=1", "三", "９", " 1", "1 "):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                parse_cpus(text)
+
     def test_topologies(self):
-        for count in (1, 2, 4, 8):
+        for count in (1, 2, 3, 4, 8, 16, 31, 32, 48, 64):
             with self.subTest(cpus=count):
                 peers = count - 1
                 rows = [f"root=0x3000 direct_bytes=4096 cpus={count}"]

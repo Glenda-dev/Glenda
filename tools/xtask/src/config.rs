@@ -10,6 +10,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 pub mod assembly;
 
+// QEMU operating-system launches. VM1 negotiates its own vCPU budget.
+pub const LAUNCH_CPUS: std::ops::RangeInclusive<u32> = 1..=64;
+
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize, clap::ValueEnum,
 )]
@@ -517,9 +520,7 @@ impl Plan {
         }
         if let Some(q) = &config.qemu {
             ensure!(
-                q.cpus != Some(0)
-                    && (!matches!(isa, Isa::X86_64 | Isa::Loongarch64)
-                        || q.cpus.is_none_or(|n| matches!(n, 1 | 2 | 4 | 8)))
+                q.cpus.is_none_or(|n| LAUNCH_CPUS.contains(&n))
                     && q.memory_mib != Some(0)
                     && q.machine
                         .as_deref()

@@ -16,7 +16,7 @@ BASE = Path(__file__).resolve().parent
 if not (BASE / "qemu_platform.py").is_file():
     sys.path.insert(0, str(BASE.parents[1] / "tests/boot"))
 from prepare_launch import prepare
-from qemu_platform import PLATFORMS, check, devices, firmware, firmware_paths, qemu_command, terminal_serial, kernel_args
+from qemu_platform import add_cpus, check_cpus, PLATFORMS, check, devices, firmware, firmware_paths, qemu_command, terminal_serial, kernel_args
 
 
 def sha(path):
@@ -44,7 +44,7 @@ def summaries(base):
 
 
 def launch(arch, check_only, ssh=False, ssh_command=None, shell=False, cmdline="", verbose=False, cpus=4):
-    check(cpus in (1, 2, 4, 8), "invalid CPU count")
+    check_cpus(cpus)
     ssh = ssh or ssh_command is not None
     check(not (check_only and ssh), "--check cannot start SSH")
     check(not (shell and ssh), "--shell cannot start SSH")
@@ -90,8 +90,7 @@ def launch(arch, check_only, ssh=False, ssh_command=None, shell=False, cmdline="
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cpus", type=int, choices=(1, 2, 4, 8), default=4,
-                        help="virtual CPUs for this launch (default 4)")
+    add_cpus(parser)
     parser.add_argument("arch", choices=PLATFORMS)
     parser.add_argument("--cmdline", default="", help="additional kernel command line")
     parser.add_argument("-v", "--verbose", action="store_true", help="verbose kernel initialization")

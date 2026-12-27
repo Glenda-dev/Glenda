@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "tests/boot"))
 sys.path.insert(0, str(ROOT / "tools/alpine"))
 import ssh_session as ssh
 from media import PLATFORMS, devices, firmware  # noqa: E402
-from qemu_platform import terminal_serial, kernel_args  # noqa: E402
+from qemu_platform import add_cpus, terminal_serial, kernel_args  # noqa: E402
 
 
 class ExistingAuthorization(RuntimeError):
@@ -250,8 +250,7 @@ def _ssh_session(cmd, arch, remote):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cpus", type=int, choices=(1, 2, 4, 8), default=4,
-                        help="virtual CPUs for this launch (default 4)")
+    add_cpus(parser)
     parser.add_argument("arch", choices=PLATFORMS)
     parser.add_argument("--image", type=Path, default=ROOT / "target/image/glenda-alpine/release/universal",
                         help="directory containing the universal glenda.img")

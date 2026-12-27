@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "tools/alpine"))
 from ssh_session import Client, Forward, interactive, offline_inputs, stop_on_disconnect, storage_fault
 from console import Guest, TARGET, IMAGE, TRACE, check_fixture_fsck, digest, require
+from qemu_platform import add_cpus
 from media import PLATFORMS, devices, firmware
 from network.disks import prepare_layer
 from apps.run import command, apk_online, guest_repository, require_index, REPO
@@ -143,8 +144,7 @@ def main(argv=None):
 
 def launch(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cpus", type=int, choices=(1, 2, 4, 8), default=4,
-                        help="virtual CPUs for this launch (default 4)")
+    add_cpus(parser)
     parser.add_argument('arch', choices=PLATFORMS)
     parser.add_argument("--cmdline",default="glenda.log=audit init=/bin/sh")
     parser.add_argument('--image', type=Path, default=IMAGE)

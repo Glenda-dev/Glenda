@@ -11,6 +11,7 @@ import sys
 
 sys.dont_write_bytecode = True
 from console import Guest, TARGET, IMAGE, TRACE, digest, login_reader, recorded_command, require
+from qemu_platform import add_cpus
 from network.disks import prepare_layer
 
 PROBE = "/usr/local/bin/probe"
@@ -390,7 +391,7 @@ if __name__ == "__main__":
     parser.add_argument("arch", choices=("aarch64","riscv64","x86_64","loongarch64"))
     parser.add_argument("directory", type=Path)
     parser.add_argument("--image", type=Path, default=IMAGE)
-    parser.add_argument("--cpus", type=int, choices=(1, 2, 4, 8), default=4)
+    add_cpus(parser)
     args = parser.parse_args()
     check(args.arch, args.directory, args.image.resolve(), cpus=args.cpus)
     print(args.arch, "A1 A2 A3 B1 B2 PASS", args.directory/"system.json")

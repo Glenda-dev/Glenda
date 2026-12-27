@@ -1,4 +1,5 @@
 """QEMU UEFI and modern virtio devices shared by tests and private bundles."""
+import argparse
 import os
 from pathlib import Path
 import shutil
@@ -21,6 +22,29 @@ PLATFORMS = {
 def check(condition, message):
     if not condition:
         raise RuntimeError(message)
+
+
+# User-facing QEMU launch range. Guest VM1 and fixed-work measurement
+# profiles have separate limits. The kernel bitmap is wider than this.
+MAX_LAUNCH_CPUS = 64
+
+
+def check_cpus(value):
+    check(type(value) is int and 1 <= value <= MAX_LAUNCH_CPUS,
+          f"invalid CPU count, expected 1 through {MAX_LAUNCH_CPUS}")
+
+
+def parse_cpus(text):
+    if text.isascii() and text.isdecimal() and len(text) <= len(str(MAX_LAUNCH_CPUS)) and not text.startswith("0"):
+        count = int(text)
+        if count <= MAX_LAUNCH_CPUS:
+            return count
+    raise argparse.ArgumentTypeError(f"expected 1 through {MAX_LAUNCH_CPUS} virtual CPUs")
+
+
+def add_cpus(parser, default=4):
+    parser.add_argument("--cpus", type=parse_cpus, default=default, metavar="N",
+                        help=f"virtual CPUs for this launch (1 through {MAX_LAUNCH_CPUS}, default {default})")
 
 
 def kernel_args(line="", *, verbose=False, shell=False):
@@ -98,19 +122,18 @@ def drive_name(path):
 
 
 def firmware(arch, disk, tmp, cpus, *, vhe=False):
+    check_cpus(cpus)
     check(not vhe or arch == "aarch64", "VHE requires an AArch64 machine")
     code, variables = firmware_paths(arch)
     vars_copy = tmp / f"{arch}-vars.fd"
     shutil.copyfile(variables, vars_copy)
     args = qemu_command(arch)
     if arch == "x86_64":
-        check(cpus in (1, 2, 4, 8), "unsupported AMD64 diagnostic CPU count")
         accel = os.getenv("GLENDA_X86_ACCEL", "tcg")
         check(accel in ("tcg", "kvm"), "invalid AMD64 accelerator")
         args += ["-accel", accel]
         model, cpu = "q35", "host" if accel == "kvm" else "max"
     elif arch == "loongarch64":
-        check(cpus in (1, 2, 4, 8), "unsupported LoongArch diagnostic CPU count")
         model, cpu = "virt,acpi=on", "la464"
     elif vhe:
         model = "virt,acpi=off,gic-version=3,secure=off,virtualization=on"

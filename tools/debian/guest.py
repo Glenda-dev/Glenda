@@ -14,6 +14,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/"tests/alpine"))
 from console import Guest, copy_layer, devices, digest, firmware, require
+from qemu_platform import add_cpus
 
 
 def memory(arch, size_mib):
@@ -165,6 +166,6 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--recover", type=Path, help="interrupted unpacked layer with pending journal")
     modes.add_argument("--resume", type=Path, help="previous clean run with unpack exit 0")
-    parser.add_argument("--cpus", type=int, choices=(1, 2, 4, 8), default=4)
+    add_cpus(parser)
     args = parser.parse_args()
     run(args.source.resolve(), args.image.resolve(), args.output.resolve(), args.resume or args.recover, bool(args.recover), cpus=args.cpus)
