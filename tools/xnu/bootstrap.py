@@ -457,8 +457,13 @@ s = span(pull, "\tuint32_t ticket;", "\twaitq_thread_remove(safeq, thread);", ""
 orig = Path("osfmk/arm64/status.c").read_text()
 for name in ("machine_thread_get_state", "machine_thread_set_state"):
     old = body(orig, name)
-    s = once(old, "\tswitch (flavor) {", """	if (flavor != ARM_THREAD_STATE64)
-		return KERN_NOT_SUPPORTED;
-	switch (flavor) {""")
+    # Keep the original case bodies. No 32-bit conversion, debug
+    # register allocator or arbitrary vector flavor is linked.
+    gpr = old[old.index("\tcase ARM_THREAD_STATE64:"):old.index("#endif\n\tcase ARM_EXCEPTION_STATE:")]
+    start = old.index("\tcase ARM_NEON_STATE64:")
+    neon = old[start:old.index("\n\t}", start)+3]
+    s = span(old, "\tcase ", "\tdefault:", gpr + "#ifdef KHI_SIMD\n" + neon + "\n#endif\n")
+    s = once(s, "\tdefault:\n\t\treturn KERN_INVALID_ARGUMENT;",
+             "\tdefault:\n\t\treturn KERN_NOT_SUPPORTED;")
     orig = once(orig, old, s)
 (work/"khi_status.c").write_text(orig)

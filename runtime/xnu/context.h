@@ -40,6 +40,10 @@ static bool save_context(struct carrier_task *t) {
       t->suspended.x[21] != t->saved_tls || t->suspended.sp != stack_top - 16 ||
       t->suspended.pc != (uintptr_t)th->continuation)
     return false;
+#ifdef KHI_SIMD
+  if (!neon_transfer(t, true))
+    return false;
+#endif
   // A suspended task cannot depend on a second live register bank.
   __builtin_memset(t->context.ss.ss_64.x, 0, sizeof(t->context.ss.ss_64.x));
   t->stored = true;
@@ -90,6 +94,10 @@ static bool load_context(struct carrier_task *t) {
   if (r->cpsr != s->cpsr || r->fp != s->fp || r->lr != s->lr ||
       r->sp != s->sp || r->pc != s->pc)
     return false;
+#ifdef KHI_SIMD
+  if (!neon_transfer(t, false))
+    return false;
+#endif
   __builtin_memset(s, 0, sizeof(*s));
   t->stored = false;
   ++t->restores;

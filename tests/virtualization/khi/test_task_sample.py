@@ -37,13 +37,15 @@ class TaskSample(unittest.TestCase):
 
 class Neon(unittest.TestCase):
     def test_neon(self):
-        line = b"XNU Mach: NEON bytes=520 first=0 A=1 B=2 control=3 retired=0\n"
+        line = b"XNU Mach: NEON bytes=520 first=0 A=1 B=2 control=3 retired=0 slot=520 short=denied\n"
         irq = b"GLENDA:KHI NEON sampled=25\r\n"
         task = {"interrupts": 25}
         self.assertEqual(check.neon_sample(line + irq, True, task), 25)
         self.assertEqual(check.neon_sample(line, True, None), 0)
         self.assertEqual(check.neon_sample(b"", False, task), 0)
         for bad in (irq, line, line + irq * 2, line + irq.replace(b"25", b"24"),
+                    line.replace(b"slot=520", b"slot=528") + irq,
+                    line.replace(b" short=denied", b"") + irq,
                     line.replace(b"retired=0", b"retired=1") + irq):
             with self.subTest(bad=bad), self.assertRaises(RuntimeError):
                 check.neon_sample(bad, True, task)

@@ -17,6 +17,9 @@ struct carrier_task {
   uint64_t saved_tls;
   unsigned resumes, restores;
   arm_thread_state64_t suspended;
+#ifdef KHI_SIMD
+  unsigned char suspended_neon[520];
+#endif
   bool stored;
 };
 
@@ -381,7 +384,8 @@ static int finish_task(struct carrier_task *t) {
   thread_t th = t->thread;
   task_t task = get_threadtask(th);
 #ifdef KHI_SIMD
-  if (neon_owner || !neon_matches(&t->context.ns.ns_64, 0) || !neon_live(0))
+  if (neon_owner || !neon_matches(t->suspended_neon, 0) ||
+      !neon_matches(&t->context.ns.ns_64, 0) || !neon_live(0))
     return -30;
 #endif
   if (t->resumes != 2 || th->continuation || t->stored ||

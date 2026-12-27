@@ -1,4 +1,4 @@
-// The ARM64 PCB contains the single authoritative saved extension.
+// The PCB and the suspended continuation take turns owning saved state.
 // Padding after FPCR does not enter the 520-byte transfer.
 typedef arm_neon_saved_state64_t neon_bank;
 _Static_assert(sizeof(((neon_bank *)0)->v) == 512 &&
@@ -8,9 +8,17 @@ extern void khi_neon_save(neon_bank *);
 extern void khi_neon_load(const neon_bank *);
 static struct carrier_task *neon_owner;
 
-static bool neon_matches(const neon_bank *bank, unsigned id) {
-  const unsigned char *v = (const unsigned char *)&bank->v;
-  if (bank->fpsr != (id ? 1u << (id - 1) : 0) || bank->fpcr != id << 22)
+_Static_assert(sizeof(((arm_neon_state64_t *)0)->q) == 512 &&
+               __builtin_offsetof(arm_neon_state64_t, fpsr) == 512 &&
+               __builtin_offsetof(arm_neon_state64_t, fpcr) == 516,
+               "ARM_NEON_STATE64 layout");
+
+static bool neon_matches(const void *bank, unsigned id) {
+  const unsigned char *v = bank;
+  uint32_t fpsr, fpcr;
+  __builtin_memcpy(&fpsr, v + 512, sizeof(fpsr));
+  __builtin_memcpy(&fpcr, v + 516, sizeof(fpcr));
+  if (fpsr != (id ? 1u << (id - 1) : 0) || fpcr != id << 22)
     return false;
   for (unsigned i = 0; i < 512; ++i)
     if (v[i] != (id ? (unsigned char)(i ^ (id * 0x35)) : 0))
@@ -88,4 +96,45 @@ static bool neon_leave(struct carrier_task *t, neon_bank *control) {
   if (!ok || !t->thread->continuation)
     neon_clear(bank);
   return ok && neon_live(0);
+}
+
+// The Mach flavor includes ABI padding. Keep only the 520 meaningful
+// bytes across suspension and zero the temporary object on every exit.
+static bool neon_transfer(struct carrier_task *t, bool save) {
+  arm_neon_state64_t image = {0};
+  thread_state_t state = (thread_state_t)&image;
+  neon_bank *pcb = &t->context.ns.ns_64;
+  unsigned id = neon_id(t);
+  bool ok = false;
+  if (neon_owner || !neon_matches(pcb, save ? id : 0) ||
+      !neon_matches(t->suspended_neon, save ? 0 : id))
+    goto out;
+  if (save) {
+    mach_msg_type_number_t count = ARM_NEON_STATE64_COUNT - 1;
+    if (machine_thread_get_state(t->thread, ARM_NEON_STATE64, state, &count) !=
+            KERN_INVALID_ARGUMENT || !neon_matches(&image, 0))
+      goto out;
+    count = ARM_NEON_STATE64_COUNT;
+    if (machine_thread_get_state(t->thread, ARM_NEON_STATE64, state, &count) !=
+            KERN_SUCCESS || count != ARM_NEON_STATE64_COUNT ||
+        !neon_matches(&image, id))
+      goto out;
+    __builtin_memcpy(t->suspended_neon, &image, sizeof(t->suspended_neon));
+    neon_clear(pcb);
+  } else {
+    __builtin_memcpy(&image, t->suspended_neon, sizeof(t->suspended_neon));
+    if (machine_thread_set_state(t->thread, ARM_NEON_STATE64, state,
+                                 ARM_NEON_STATE64_COUNT - 1) != KERN_INVALID_ARGUMENT ||
+        !neon_matches(pcb, 0) ||
+        machine_thread_set_state(t->thread, ARM_NEON_STATE64, state,
+                                 ARM_NEON_STATE64_COUNT) != KERN_SUCCESS)
+      goto out;
+    __builtin_memset(t->suspended_neon, 0, sizeof(t->suspended_neon));
+  }
+  ok = neon_matches(pcb, save ? 0 : id) &&
+       neon_matches(t->suspended_neon, save ? id : 0);
+out:
+  __builtin_memset(&image, 0, sizeof(image));
+  __asm__ volatile("" : : "r"(&image) : "memory");
+  return ok;
 }

@@ -116,7 +116,7 @@ def resident_sample(output, mach, permits):
 
 
 def neon_sample(output, enabled, task):
-    record = b"XNU Mach: NEON bytes=520 first=0 A=1 B=2 control=3 retired=0"
+    record = b"XNU Mach: NEON bytes=520 first=0 A=1 B=2 control=3 retired=0 slot=520 short=denied"
     rows = re.findall(rb"^GLENDA:KHI NEON sampled=(\d+)\r?$", output, re.M)
     if (output.count(b"XNU Mach: NEON ") != int(enabled) or
             output.splitlines().count(record) != int(enabled) or
@@ -236,7 +236,7 @@ def markers(output, mode, workload, wrap=False, slow=0):
                       b"task B wake A",
                       b"A resumed after nested holds mismatched resumes refused",
                       b"timer AST_PREEMPT B requeued", b"task A resumed exited",
-                      b"ARM_THREAD_STATE64 x19-x28 bank cleared restored A=1 B=2",
+                      b"ARM_THREAD_STATE64 x19-x28 bank cleared restored A=1 B=2 short=denied",
                       b"IPC dead names A B private refs=2 underflow denied stale cleared",
                       b"Mach activity traps=4 count=0,17 refused target=denied address=denied",
                       b"task zone live=1,2,3,2,1 ledgers=2 released=2",

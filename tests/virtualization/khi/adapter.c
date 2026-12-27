@@ -608,9 +608,9 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
     default:
       return console(frame,
 #ifdef KHI_SIMD
-                     LABEL "NEON bytes=520 first=0 A=1 B=2 control=3 retired=0\n"
+                     LABEL "NEON bytes=520 first=0 A=1 B=2 control=3 retired=0 slot=520 short=denied\n"
 #endif
-                     LABEL "ARM_THREAD_STATE64 x19-x28 bank cleared restored A=1 B=2\n" LABEL
+                     LABEL "ARM_THREAD_STATE64 x19-x28 bank cleared restored A=1 B=2 short=denied\n" LABEL
                      "IPC dead names A B private refs=2 underflow denied stale cleared\n" LABEL
                      "Mach activity traps=4 count=0,17 refused target=denied address=denied\n" LABEL
                      "task zone live=1,2,3,2,1 ledgers=2 released=2\n" LABEL
