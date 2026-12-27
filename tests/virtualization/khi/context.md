@@ -17,3 +17,7 @@
 [第一轮摘录](context-timers.json)的硬件启动通过。托管启动完成外部线程从 CPU 0 到 CPU 1 的交接，第二个文件客户端收到 Timer 后停止。计数频率 62500000 Hz，start=939621750，deadline=940246750，observed=940304393。停止后读数距开始约 10.92 ms。用与日志摘要相同的客户端 ELF 反查，PC 0x20001e10 位于 glenda_native 的 Boot::parse 中。该位置和返回后的读数无法单独确定耗时原因。
 
 [第二轮报告](context-ordinary.json)包含完整的硬件与托管启动。两种入口在 B 的计算区间分别采到 13 和 12 次物理定时器中断，均恢复寄存器并完成退出。托管路径的外部 EL0 线程完成 0523 停止和 0524 交接，Mach 内部任务仍在单个逻辑 CPU 上运行。这次通过未消除第一轮观察到的计时波动。
+
+## 默认配置
+
+[默认双入口结果](context-default.json)使用未指定任何 KHI 选项的 `tools/xnu/build.sh`，启动命令只指定 `--glenda`、`--offline --release --icount --placement kernel`、超时和报告目录。四架构介质上两个入口均完成 ARM64 状态转换及私有 IPC 引用检查，协商值 31，控制序号与两个索引均为 286。硬件交接与恢复各 798 次。托管执行取得 1399 次许可，其中 29 次在受信代码内被中断。未启用专用计算区间标记，不能由此断定中断发生在哪一个任务中。另用本次镜像执行了 `GLENDA_KHP="$out" go test -race -count=1 ./services/virtualization/chimera/...`。
