@@ -1,0 +1,270 @@
+//! Per-CPU request and completion channels for one non-reentrant Persona
+//! instance. A producer never waits for room: admission reserves space
+//! for both halves of the exchange. Any runnable worker can help. A turn
+//! consumes a bounded number of receipts, fairly across source queues.
+use super::*;
+use core::sync::atomic::fence;
+
+static QUIET: AtomicUsize = AtomicUsize::new(0);
+static DRAINED: AtomicBool = AtomicBool::new(false);
+
+pub(super) struct Completion {
+    at: u64,
+    result: Return,
+}
+
+pub(super) struct Duplex {
+    grants: Queue<Work, { DEPTH + 1 }>,
+    receipts: Queue<Completion, { DEPTH + 1 }>,
+}
+
+pub(super) struct Channels {
+    inbox: Consumer<'static, Work>,
+    outbox: Producer<'static, Completion>,
+}
+
+impl Duplex {
+    pub(super) const fn new() -> Self {
+        Self {
+            grants: Queue::new(),
+            receipts: Queue::new(),
+        }
+    }
+
+    pub(super) fn split(&'static mut self, p: &mut Policy, cpu: usize) -> Channels {
+        let (sender, inbox) = self.grants.split();
+        let (outbox, receiver) = self.receipts.split();
+        p.sender[cpu] = Some(sender);
+        p.receiver[cpu] = Some(receiver);
+        Channels { inbox, outbox }
+    }
+}
+
+impl Policy {
+    fn collect(&mut self, d: &Domain) -> Check<Option<(usize, Completion)>> {
+        for _ in 0..d.count {
+            let id = d.ids[self.drain];
+            self.drain = (self.drain + 1) % d.count;
+            let lane = &LANES[id];
+            if lane.pending.load(Acquire) == 0 {
+                continue;
+            }
+            let item = self.receiver[id]
+                .as_mut()
+                .and_then(Consumer::dequeue)
+                .ok_or("empty CPU completion queue")?;
+            lane.pending.fetch_sub(1, AcqRel);
+            lane.stats.received.fetch_add(1, Relaxed);
+            if lane.occupied.fetch_sub(1, AcqRel) == 0 {
+                return Err("unowned CPU completion");
+            }
+            return Ok(Some((id, item)));
+        }
+        Ok(None)
+    }
+
+    fn serve(&mut self, host: &Host, cpu: usize, d: &Domain) -> Check {
+        let stats = &LANES[cpu].stats;
+        let start = machine::ticks();
+        let mut count = 0;
+        while count < d.batch {
+            let Some((origin, completion)) = self.collect(d)? else {
+                break;
+            };
+            // Activate the service page aliases on the actual service CPU.
+            // The receipt's origin is unchanged even when another CPU helps.
+            if self.last != cpu {
+                machine::activate(d.root, d.low);
+                self.last = cpu;
+            }
+            count += 1;
+            let dwell = machine::ticks().saturating_sub(completion.at);
+            LANES[origin].stats.dwell.fetch_add(dwell, Relaxed);
+            if cpu != origin {
+                stats.remote.fetch_add(1, Relaxed);
+            }
+            if self.service(host, origin, d, completion.result)? {
+                finish(cpu, d)?;
+                break;
+            }
+            SEALED.store(0, SeqCst);
+        }
+        if count > 0 {
+            stats.drained.fetch_add(count as u64, Relaxed);
+            stats.turns.fetch_add(1, Relaxed);
+            stats.max_batch.fetch_max(count as u64, Relaxed);
+            stats
+                .system
+                .fetch_add(machine::ticks().wrapping_sub(start), Relaxed);
+        }
+        Ok(())
+    }
+}
+
+// Called after releasing the instance. Paired SC fences order the unlock
+// and the sleeper publication. A waiter either sees the free instance,
+// sees a new grant, or its outstanding request is visible here. A single
+// notification suffices, since the next owner scans all sources.
+fn handoff(cpu: usize, d: &Domain, next: usize) -> Check {
+    fence(SeqCst);
+    if CLOSING.load(Acquire) {
+        return Ok(());
+    }
+    for i in 0..d.count {
+        let id = d.ids[(next + i) % d.count];
+        let lane = &LANES[id];
+        if id != cpu && lane.pending.load(SeqCst) != 0 && lane.sleeping.load(SeqCst) {
+            if let Err(error) = smp::kick(id)
+                && !CLOSING.load(Acquire)
+            {
+                return Err(error);
+            }
+            break;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn start(host: &Host, cpu: usize, d: &Domain) -> Check {
+    let mut p = POLICY.try_lock().ok_or("service busy at boot")?;
+    p.last = cpu;
+    if p.service(host, cpu, d, Return::Start)? {
+        return finish(cpu, d);
+    }
+    SEALED.store(0, SeqCst);
+    drop(p);
+    handoff(cpu, d, 0)
+}
+
+impl Channels {
+    pub(super) fn complete(&mut self, lane: &Lane, result: Return) -> Check {
+        let item = Completion {
+            at: machine::ticks(),
+            result,
+        };
+        self.outbox
+            .enqueue(item)
+            .map_err(|_| "CPU completion capacity")?;
+        let high = lane.pending.fetch_add(1, SeqCst) + 1;
+        lane.stats.posted.fetch_add(1, Relaxed);
+        lane.stats.peak_returns.fetch_max(high as u64, Relaxed);
+        Ok(())
+    }
+
+    // No producer can issue more work after CLOSING. Discard unused
+    // grants on their owning CPUs and publish one terminal receipt for
+    // each, even when exit_group overtook a queued permit. The last
+    // participant joins all senders before allowing any IPI target to
+    // go offline. The firmware CPU has no special role here.
+    pub(super) fn retire(
+        &mut self,
+        cpu: usize,
+        lane: &Lane,
+        cursor: &mut Cursor,
+        d: &Domain,
+    ) -> Check {
+        while let Some(work) = self.inbox.dequeue() {
+            if let Work::Execute(job) = work {
+                cursor.admit(cpu, job.grant)?;
+                if LIVE[job.grant.slot].load(Acquire) == job.grant.decision {
+                    return Err("unwithdrawn permit at shutdown");
+                }
+            }
+            if lane.ready.fetch_sub(1, AcqRel) == 0 {
+                return Err("unpublished grant at shutdown");
+            }
+            self.complete(lane, Return::Cancelled)?;
+        }
+        if QUIET.fetch_add(1, AcqRel) + 1 == d.count {
+            let mut p = POLICY.try_lock().ok_or("active service at shutdown")?;
+            if !p.drained() {
+                return Err("live authority at shutdown");
+            }
+            while let Some((id, _)) = p.collect(d)? {
+                LANES[id].stats.discarded.fetch_add(1, Relaxed);
+            }
+            for &id in d.cpus() {
+                let lane = &LANES[id];
+                let stats = &lane.stats;
+                if lane.occupied.load(Acquire) != 0
+                    || lane.ready.load(Acquire) != 0
+                    || lane.pending.load(Acquire) != 0
+                    || lane.executing.load(Acquire) != 0
+                    || lane.reading.load(Acquire) != 0
+                    || stats.admitted.load(Relaxed) != stats.posted.load(Relaxed)
+                    || stats.posted.load(Relaxed) != stats.received.load(Relaxed)
+                {
+                    return Err("unbalanced CPU queue at shutdown");
+                }
+            }
+            drop(p);
+            DRAINED.store(true, Release);
+        } else {
+            let start = machine::ticks();
+            while !DRAINED.load(Acquire) {
+                if machine::ticks().wrapping_sub(start) > d.hz.saturating_mul(5) {
+                    return Err("CPU queues did not drain");
+                }
+                core::hint::spin_loop();
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn next(
+        &mut self,
+        host: &Host,
+        cpu: usize,
+        lane: &Lane,
+        d: &Domain,
+    ) -> Check<Option<Work>> {
+        loop {
+            if CLOSING.load(SeqCst) {
+                return Ok(None);
+            }
+            if lane.pending.load(Acquire) != 0 {
+                if let Some(mut service) = POLICY.try_lock() {
+                    if CLOSING.load(Acquire) {
+                        return Ok(None);
+                    }
+                    service.serve(host, cpu, d)?;
+                    let next = service.drain;
+                    drop(service);
+                    handoff(cpu, d, next)?;
+                    if CLOSING.load(Acquire) {
+                        return Ok(None);
+                    }
+                } else if lane.ready.load(Acquire) != 0 {
+                    lane.stats.deferred.fetch_add(1, Relaxed);
+                }
+            }
+            if lane.ready.load(Acquire) != 0 {
+                lane.ready.fetch_sub(1, AcqRel);
+                return self
+                    .inbox
+                    .dequeue()
+                    .map(Some)
+                    .ok_or("empty CPU grant queue");
+            }
+            // A CPU with no executable grant can park while a peer owns
+            // the nested service stack. There is no ticket to spin on.
+            lane.sleeping.store(true, SeqCst);
+            fence(SeqCst);
+            let pending = lane.pending.load(SeqCst) != 0;
+            if lane.ready.load(SeqCst) == 0
+                && !CLOSING.load(SeqCst)
+                && (!pending || POLICY.is_locked())
+            {
+                let begin = machine::ticks();
+                smp::idle(cpu, begin.saturating_add(d.hz / 10))?;
+                let counter = if pending {
+                    &lane.stats.wait
+                } else {
+                    &lane.stats.idle
+                };
+                counter.fetch_add(machine::ticks().wrapping_sub(begin), Relaxed);
+            }
+            lane.sleeping.store(false, SeqCst);
+        }
+    }
+}

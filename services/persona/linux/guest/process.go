@@ -171,6 +171,11 @@ func (p *page) exit(t *task, status uint64) uint64 {
 		}
 		t = &tasks[p[21]]
 	}
+	// A sibling can call exit_group while the leader is running or
+	// queued elsewhere. Withdraw the leader before reclaiming its group.
+	if p[320] != 0 && p[321]&(1<<(p[21]-1)) != 0 && p.core(20, 16, p[21], 0, 0) < 0 {
+		return ^uint64(4)
+	}
 	if !p.dropSiblings() {
 		return ^uint64(4)
 	}

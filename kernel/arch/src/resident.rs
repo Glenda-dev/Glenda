@@ -993,12 +993,15 @@ impl Host {
             }
             #[cfg(target_arch = "riscv64")]
             27 => match a {
-                0 => Ok(sbi_rt::get_mvendorid() as u64),
-                1 => Ok(sbi_rt::get_marchid() as u64),
-                2 => Ok(sbi_rt::get_mimpid() as u64),
+                0..=2 if c | d == 0 => parallel::hart_id(b, a),
                 3 => Ok(self.scale.hz()),
                 4 => {
-                    // All runnable user contexts share this hart.
+                    // Remote harts publish code before entering a user
+                    // context. Drain existing readers as well.
+                    if b == 0 {
+                        let root = self.vm.lock().root();
+                        parallel::quiesce_root(root);
+                    }
                     machine::publish_code(0, 0);
                     Ok(0)
                 }
@@ -1009,6 +1012,11 @@ impl Host {
             20 => match a {
                 12 if c | d == 0 => parallel::cpu_info(self, b),
                 15 if self.owner.load(Relaxed) == ENV && c | d == 0 => parallel::reselect(b),
+                16 if self.owner.load(Relaxed) == ENV && b == self.slot.load(Relaxed) && c | d == 0 => {
+                    parallel::reselect(b)?;
+                    parallel::cancel(b as usize);
+                    Ok(0)
+                }
                 14 if self.owner.load(Relaxed)==ENV && b|c|d==0 => {
                     let root=self.vm.lock().root();
                     parallel::quiesce_root(root);

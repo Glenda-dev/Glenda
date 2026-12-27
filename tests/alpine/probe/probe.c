@@ -247,9 +247,19 @@ static void capabilities(void) {
   EXPECT("rv-probe", syscall(SYS_riscv_hwprobe, query, 4, 0, 0, 0) == 0);
   EXPECT("rv-isa", (query[0].value & 1) && (query[1].value & 3) == 3 &&
                        query[2].value && query[3].key == -1 && !query[3].value);
+  uint64_t allowed[4] = {0};
+  long size = syscall(SYS_sched_getaffinity, 0, sizeof allowed, allowed);
+  EXPECT("rv-affinity", size >= 8 && size <= (long)sizeof allowed &&
+                            allowed[0] && !allowed[1] && !allowed[2] && !allowed[3]);
   uint64_t cpus = 0;
   EXPECT("rv-filter", syscall(SYS_riscv_hwprobe, query, 3, sizeof cpus, &cpus,
-                              1) == 0 && cpus == 1);
+                              1) == 0 && cpus == allowed[0]);
+  uint64_t subset = allowed[0] & (allowed[0] - 1);
+  if (subset) {
+    cpus = subset;
+    EXPECT("rv-subset", syscall(SYS_riscv_hwprobe, query, 3, sizeof cpus,
+                                &cpus, 1) == 0 && cpus == subset);
+  }
   query[1].value |= 4;
   EXPECT("rv-no-vector", syscall(SYS_riscv_hwprobe, query, 2, sizeof cpus,
                                  &cpus, 1) == 0 && !cpus);

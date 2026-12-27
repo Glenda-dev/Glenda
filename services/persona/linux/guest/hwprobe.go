@@ -2,14 +2,10 @@
 
 package guest
 
-// The current product schedules Linux on one online CPU. Report only the
-// baseline RV64GC instructions exposed by ELF HWCAP and the saved context.
-// In particular, vector and optional acceleration are not enabled by a
-// CPU model string. Unknown queries use the Linux (-1, 0) convention.
+// Report only the baseline RV64GC instructions admitted by HWCAP and
+// the saved context. The SBI machine IDs may differ across harts.
 func (p *page) capability(key uint64) (value uint64, flags, known bool) {
 	switch key {
-	case 0, 1, 2: // SBI base extension
-		return uint64(p.core(27, key, 0, 0, 0)), false, true
 	case 3:
 		return 1, true, true // base IMA
 	case 4:
@@ -24,56 +20,102 @@ func (p *page) capability(key uint64) (value uint64, flags, known bool) {
 	return 0, false, false
 }
 
+// Linux returns -1 for a scalar key when the selected harts disagree.
+// WHICH_CPUS instead removes the mismatching harts from the input mask.
+func (p *page) probeID(selected *cpuSet, key, want, flags uint64) uint64 {
+	var value uint64
+	first := true
+	for i := uint64(0); i < 4; i++ {
+		word := selected[i]
+		for n := uint64(0); word != 0; n++ {
+			if word&1 != 0 {
+				v := uint64(p.core(27, key, 64*i+n, 0, 0))
+				if flags != 0 {
+					if v != want {
+						selected[i] &^= 1 << n
+					}
+				} else if first {
+					value, first = v, false
+				} else if value != v {
+					return ^uint64(0)
+				}
+			}
+			word >>= 1
+		}
+	}
+	return value
+}
+
 func (p *page) hwprobe(pairs, count, size, cpus, flags uint64) int64 {
-	if flags > 1 || (size == 0) != (cpus == 0) || (flags == 1 && cpus == 0) {
+	if flags > 1 || (size == 0 && cpus != 0) || (flags == 1 && (cpus == 0 || size == 0)) {
 		return -22
 	}
 	if count > p[3]/16 {
 		return -7
 	}
-	selected := uint64(1)
-	if cpus != 0 {
-		// This CPU namespace has a single machine word in its cpumask.
-		if size > 8 {
-			size = 8
+	var online cpuSet
+	width := p.onlineMask(&online)
+	if width < 0 {
+		return width
+	}
+	selected := online
+	if size != 0 {
+		if size > uint64(width) {
+			size = uint64(width)
 		}
-		p.set(0, 0)
+		p.zero(uint64(width))
 		if p.copyin(cpus, 0, size) < 0 {
 			return -14
 		}
-		mask := p.word(0)
-		selected = mask & 1
-		if flags == 0 && selected == 0 {
+		var any uint64
+		for i := uint64(0); i*8 < uint64(width); i++ {
+			mask := p.word(i * 8)
+			any |= mask
+			selected[i] &= mask
+		}
+		if flags == 0 && selected.empty() {
 			return -22
 		}
-		if flags == 1 && mask == 0 {
-			selected = 1
+		if flags == 1 && any == 0 {
+			selected = online
 		}
 	}
 	if count != 0 && p.copyin(pairs, 0, count*16) < 0 {
 		return -14
 	}
 	for off := uint64(0); off < count*16; off += 16 {
-		value, bits, known := p.capability(p.word(off))
+		key, want := p.word(off), p.word(off+8)
+		if key <= 2 {
+			v := p.probeID(&selected, key, want, flags)
+			if flags == 0 {
+				p.set(off+8, v)
+			}
+			continue
+		}
+		value, bits, known := p.capability(key)
 		if !known {
-			selected = 0
 			p.set(off, ^uint64(0))
 			p.set(off+8, 0)
+			if flags == 1 {
+				selected = cpuSet{}
+				if p.copyout(pairs+off, off, 16) < 0 {
+					return -14
+				}
+			}
 		} else if flags == 0 {
 			p.set(off+8, value)
-		} else {
-			want := p.word(off + 8)
-			if bits && want&^value != 0 || !bits && want != value {
-				selected = 0
-			}
+		} else if bits && want&^value != 0 || !bits && want != value {
+			selected = cpuSet{}
 		}
 	}
-	if count != 0 && p.copyout(pairs, 0, count*16) < 0 {
-		return -14
+	if flags == 0 {
+		if count != 0 && p.copyout(pairs, 0, count*16) < 0 {
+			return -14
+		}
+		return 0
 	}
-	if flags == 1 {
-		p.set(0, selected)
-		return p.copyout(cpus, 0, size)
+	for i := uint64(0); i*8 < size; i++ {
+		p.set(i*8, selected[i])
 	}
-	return 0
+	return p.copyout(cpus, 0, size)
 }

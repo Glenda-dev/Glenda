@@ -563,7 +563,7 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		if c&^1 != 0 {
 			return -22
 		}
-		return p.core(27, 4, 0, 0, 0)
+		return p.core(27, 4, c, 0, 0)
 	case 278:
 		if c&^7 != 0 {
 			return -22

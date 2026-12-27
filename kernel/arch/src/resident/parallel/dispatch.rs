@@ -1,4 +1,4 @@
-//! Serialized policy entry, owned by the CPU handling the event. The ENV
+//! Serialized policy entry, temporarily borrowed by any worker. The ENV
 //! control page and transitive loan are single-writer, not CPU-affine.
 //! Decisions leave this module as private register snapshots.
 use super::*;
@@ -14,6 +14,8 @@ pub(super) enum Return {
 
 pub(super) struct Policy {
     pub(super) sender: [Option<Producer<'static, Work>>; MAX_CPUS],
+    pub(super) receiver: [Option<Consumer<'static, Completion>>; MAX_CPUS],
+    pub(super) drain: usize,
     pub(super) last: usize,
     pub(super) witness: Witness,
     owners: Owners,
@@ -27,6 +29,8 @@ impl Policy {
     pub(super) const fn new() -> Self {
         Self {
             sender: [const { None }; MAX_CPUS],
+            receiver: [const { None }; MAX_CPUS],
+            drain: 0,
             last: MAX_CPUS,
             witness: Witness::new(),
             owners: Owners::new(),
@@ -40,6 +44,12 @@ impl Policy {
     fn release(&mut self, slot: usize) {
         LIVE[slot].store(0, Release);
         self.running &= !(1 << (slot - 1));
+    }
+
+    pub(super) fn drained(&self) -> bool {
+        self.running == 0
+            && CANCELLED.load(Acquire) == 0
+            && LIVE.iter().all(|active| active.load(Acquire) == 0)
     }
 
     fn retired(&mut self) {
@@ -69,14 +79,7 @@ impl Policy {
         Err("no free execution lane")
     }
 
-    fn issue(
-        &mut self,
-        from: usize,
-        to: usize,
-        slot: usize,
-        d: &Domain,
-        p: Option<&Record>,
-    ) -> Check {
+    fn issue(&mut self, to: usize, slot: usize, d: &Domain, p: Option<&Record>) -> Check {
         let ctx = CONTEXTS.lock()[slot];
         let tid = ctx.identity[0];
         if ctx.root == 0 || ctx.saved != 0 || tid == 0 {
@@ -126,7 +129,7 @@ impl Policy {
         self.running |= 1 << (slot - 1);
         LANES[to].submit(
             self.sender[to].as_mut().ok_or("CPU sender unavailable")?,
-            from,
+            self.last,
             to,
             Work::Execute(Run {
                 budget: *remaining,
@@ -159,12 +162,12 @@ impl Policy {
         } else {
             cpu
         };
-        self.issue(cpu, target, slot, d, Some(p))?;
+        self.issue(target, slot, d, Some(p))?;
         while offered != 0 {
             let next = offered.trailing_zeros() as usize + 1;
             offered &= offered - 1;
             let target = self.free(d)?;
-            self.issue(cpu, target, next, d, Some(p))?;
+            self.issue(target, next, d, Some(p))?;
         }
         Ok(())
     }
@@ -176,7 +179,9 @@ impl Policy {
         d: &Domain,
         input: Return,
     ) -> Check<bool> {
-        let stats = &LANES[cpu].stats;
+        // Attribute service work to the actual executor. The receipt CPU
+        // remains the origin for the frame, rseq and dispatch accounting.
+        let stats = &LANES[self.last].stats;
         let mut op = 3;
         let mut args = [0; 4];
         let mut elapsed = 0;
@@ -259,7 +264,7 @@ impl Policy {
                 }
                 expired = self.credit[slot] == 0;
                 if retry && !expired && !redirected {
-                    self.issue(cpu, cpu, slot, d, None)?;
+                    self.issue(cpu, slot, d, None)?;
                     return Ok(false);
                 }
                 elapsed = host.scale.nanos(pending[0]) + 1;
@@ -345,7 +350,7 @@ impl Policy {
                         let until = machine::ticks().saturating_add(host.scale.ticks_ceil(delta));
                         LANES[cpu].submit(
                             self.sender[cpu].as_mut().ok_or("CPU sender unavailable")?,
-                            cpu,
+                            self.last,
                             cpu,
                             Work::Poll(until),
                         )?;

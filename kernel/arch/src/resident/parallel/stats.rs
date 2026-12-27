@@ -11,8 +11,29 @@ macro_rules! counters {
     };
 }
 counters!(
-    high, deferred, entries, calls, services, dispatch, timers, waits, user, system, idle, wait,
-    copied
+    high,
+    deferred,
+    entries,
+    calls,
+    services,
+    dispatch,
+    timers,
+    waits,
+    user,
+    system,
+    idle,
+    wait,
+    copied,
+    turns,
+    drained,
+    remote,
+    dwell,
+    max_batch,
+    peak_returns,
+    admitted,
+    posted,
+    received,
+    discarded
 );
 
 #[derive(Clone, Copy)]
@@ -158,6 +179,23 @@ pub(super) fn report(host: &Host, d: &Domain) {
             "GLENDA:CPU_QUEUE cpu={cpu} high={} deferred={}",
             s.high.load(Relaxed),
             s.deferred.load(Relaxed)
+        ));
+        detail(format_args!(
+            "GLENDA:CPU_COMPLETIONS cpu={cpu} turns={} drained={} remote={} batch={} high={} dwell_ns={} limit={}",
+            s.turns.load(Relaxed),
+            s.drained.load(Relaxed),
+            s.remote.load(Relaxed),
+            s.max_batch.load(Relaxed),
+            s.peak_returns.load(Relaxed),
+            host.scale.nanos(s.dwell.load(Relaxed)),
+            d.batch
+        ));
+        detail(format_args!(
+            "GLENDA:CPU_DRAIN cpu={cpu} issued={} posted={} received={} discarded={}",
+            s.admitted.load(Relaxed),
+            s.posted.load(Relaxed),
+            s.received.load(Relaxed),
+            s.discarded.load(Relaxed)
         ));
         let (idle_ipi, user_ipi) = smp::kick_counts(cpu);
         detail(format_args!(
