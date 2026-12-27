@@ -1,0 +1,162 @@
+[
+  {
+    "trial": "take2-0-aarch64",
+    "profile": 0,
+    "rejected": [
+      "missing-remote",
+      "missing-local",
+      "unverified-grant",
+      "unverified-wait",
+      "duplicate-1",
+      "new-batch-1",
+      "expired-as-winner-1",
+      "missing-timeout-1",
+      "no-conflict-1",
+      "duplicate-2",
+      "new-batch-2",
+      "expired-as-winner-2",
+      "missing-timeout-2",
+      "no-conflict-2"
+    ]
+  },
+  {
+    "trial": "take2-0-loongarch64",
+    "profile": 0,
+    "rejected": [
+      "missing-remote",
+      "missing-local",
+      "unverified-grant",
+      "unverified-wait",
+      "duplicate-1",
+      "new-batch-1",
+      "expired-as-winner-1",
+      "missing-timeout-1",
+      "no-conflict-1",
+      "duplicate-2",
+      "new-batch-2",
+      "expired-as-winner-2",
+      "missing-timeout-2",
+      "no-conflict-2"
+    ]
+  },
+  {
+    "trial": "take2-0-riscv64",
+    "profile": 0,
+    "rejected": [
+      "missing-remote",
+      "missing-local",
+      "unverified-grant",
+      "unverified-wait",
+      "duplicate-1",
+      "new-batch-1",
+      "expired-as-winner-1",
+      "missing-timeout-1",
+      "no-conflict-1",
+      "duplicate-2",
+      "new-batch-2",
+      "expired-as-winner-2",
+      "missing-timeout-2",
+      "no-conflict-2"
+    ]
+  },
+  {
+    "trial": "take2-0-x86_64",
+    "profile": 0,
+    "rejected": [
+      "missing-remote",
+      "missing-local",
+      "unverified-grant",
+      "unverified-wait",
+      "duplicate-1",
+      "new-batch-1",
+      "expired-as-winner-1",
+      "missing-timeout-1",
+      "no-conflict-1",
+      "duplicate-2",
+      "new-batch-2",
+      "expired-as-winner-2",
+      "missing-timeout-2",
+      "no-conflict-2"
+    ]
+  },
+  {
+    "trial": "take2-1-aarch64",
+    "profile": 1,
+    "rejected": [
+      "missing-remote",
+      "missing-local",
+      "unverified-grant",
+      "unverified-wait",
+      "duplicate-1",
+      "new-batch-1",
+      "expired-as-winner-1",
+      "missing-timeout-1",
+      "no-conflict-1",
+      "duplicate-2",
+      "new-batch-2",
+      "expired-as-winner-2",
+      "missing-timeout-2",
+      "no-conflict-2"
+    ]
+  },
+  {
+    "trial": "take2-1-loongarch64",
+    "profile": 1,
+    "rejected": [
+      "missing-remote",
+      "missing-local",
+      "unverified-grant",
+      "unverified-wait",
+      "duplicate-1",
+      "new-batch-1",
+      "expired-as-winner-1",
+      "missing-timeout-1",
+      "no-conflict-1",
+      "duplicate-2",
+      "new-batch-2",
+      "expired-as-winner-2",
+      "missing-timeout-2",
+      "no-conflict-2"
+    ]
+  },
+  {
+    "trial": "take2-1-riscv64",
+    "profile": 1,
+    "rejected": [
+      "missing-remote",
+      "missing-local",
+      "unverified-grant",
+      "unverified-wait",
+      "duplicate-1",
+      "new-batch-1",
+      "expired-as-winner-1",
+      "missing-timeout-1",
+      "no-conflict-1",
+      "duplicate-2",
+      "new-batch-2",
+      "expired-as-winner-2",
+      "missing-timeout-2",
+      "no-conflict-2"
+    ]
+  },
+  {
+    "trial": "take2-1-x86_64",
+    "profile": 1,
+    "rejected": [
+      "missing-remote",
+      "missing-local",
+      "unverified-grant",
+      "unverified-wait",
+      "duplicate-1",
+      "new-batch-1",
+      "expired-as-winner-1",
+      "missing-timeout-1",
+      "no-conflict-1",
+      "duplicate-2",
+      "new-batch-2",
+      "expired-as-winner-2",
+      "missing-timeout-2",
+      "no-conflict-2"
+    ]
+  }
+]

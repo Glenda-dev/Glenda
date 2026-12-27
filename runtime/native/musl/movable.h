@@ -81,6 +81,9 @@ static long movable_wait(unsigned method, const char *args, U n) {
   U id = td->g_tid;
   if (!wait_base || !id || id > 64 || td->g_binding[2] != id)
     return -ESTALE;
+  // A handler must never borrow an interrupted wait's result area.
+  if (__atomic_load_n(&masked_wait[id-1], __ATOMIC_ACQUIRE))
+    return -EAGAIN;
   U *area = (void *)(wait_base + (id - 1) * 4096);
   U epoch = ((U *)boot)[1], seq = next_op();
   if (!seq)
@@ -175,20 +178,26 @@ static long movable_wait(unsigned method, const char *args, U n) {
   } else {
     return -EINVAL;
   }
+  long installed = level_install(&levels, id);
+  if (installed)
+    return installed;
   long rc = wait_invoke(registration, req, size, 0, 0);
   if (method == 11 && rc == -4)
     return call("unix.files", method, args, n, 0, 0, 0);
-  if (rc < 0)
+  if (rc < 0) {
+    level_restore(&levels, id);
     return rc == -7 ? -EAGAIN : rc == -2 ? -EACCES : -EINVAL;
+  }
   // The registration belongs to the original logical thread. Checkpoint
   // between completed IPC requests only. A new carrier queries exactly the
   // same operation, never resubmits it and never resets its budget.
   U query[3] = {port, epoch, seq};
   int cancelling = 0;
   for (;;) {
-    if (!cancelling && ((method == 7 && registration == 1) || levels.count) &&
-        td->canceldisable == PTHREAD_CANCEL_MASKED &&
-        __atomic_load_n(&td->cancel, __ATOMIC_ACQUIRE)) {
+    if (!cancelling && (level_interrupted(&levels, id) ||
+        (((method == 7 && registration == 1) || levels.count) &&
+         td->canceldisable == PTHREAD_CANCEL_MASKED &&
+         __atomic_load_n(&td->cancel, __ATOMIC_ACQUIRE)))) {
       // A cancel races the original wake. Only the claimed terminal
       // result decides whether musl must relock and run cleanup.
       long status = wait_invoke(6, query, sizeof query, 0, 0);
@@ -212,6 +221,7 @@ static long movable_wait(unsigned method, const char *args, U n) {
   if (cancelling && event[5] == (2UL | ((U)-13 << 32)) && !event[6]) {
     if (wait_invoke(3, ack, sizeof ack, 0, 0))
       __builtin_trap();
+    level_restore(&levels, id);
     return -EINTR;
   }
   if (event[5] != 2 || event[6] != 1)
@@ -244,5 +254,6 @@ static long movable_wait(unsigned method, const char *args, U n) {
   }
   if (wait_invoke(3, ack, sizeof ack, 0, 0))
     __builtin_trap();
+  level_restore(&levels, id);
   return error ? -(long)error : result;
 }

@@ -1,0 +1,154 @@
+[
+  {
+    "trial": "masks3-0-aarch64",
+    "profile": 0,
+    "rejected": [
+      "no-pending-1",
+      "no-interrupt-1",
+      "no-restoration-1",
+      "changed-sender-1",
+      "no-pending-2",
+      "no-interrupt-2",
+      "no-restoration-2",
+      "changed-sender-2",
+      "wrong-mask",
+      "wrong-route",
+      "wrong-waiter",
+      "replaced-fd",
+      "double-result"
+    ]
+  },
+  {
+    "trial": "masks3-0-loongarch64",
+    "profile": 0,
+    "rejected": [
+      "no-pending-1",
+      "no-interrupt-1",
+      "no-restoration-1",
+      "changed-sender-1",
+      "no-pending-2",
+      "no-interrupt-2",
+      "no-restoration-2",
+      "changed-sender-2",
+      "wrong-mask",
+      "wrong-route",
+      "wrong-waiter",
+      "replaced-fd",
+      "double-result"
+    ]
+  },
+  {
+    "trial": "masks3-0-riscv64",
+    "profile": 0,
+    "rejected": [
+      "no-pending-1",
+      "no-interrupt-1",
+      "no-restoration-1",
+      "changed-sender-1",
+      "no-pending-2",
+      "no-interrupt-2",
+      "no-restoration-2",
+      "changed-sender-2",
+      "wrong-mask",
+      "wrong-route",
+      "wrong-waiter",
+      "replaced-fd",
+      "double-result"
+    ]
+  },
+  {
+    "trial": "masks3-0-x86_64",
+    "profile": 0,
+    "rejected": [
+      "no-pending-1",
+      "no-interrupt-1",
+      "no-restoration-1",
+      "changed-sender-1",
+      "no-pending-2",
+      "no-interrupt-2",
+      "no-restoration-2",
+      "changed-sender-2",
+      "wrong-mask",
+      "wrong-route",
+      "wrong-waiter",
+      "replaced-fd",
+      "double-result"
+    ]
+  },
+  {
+    "trial": "masks3-1-aarch64",
+    "profile": 1,
+    "rejected": [
+      "no-pending-1",
+      "no-interrupt-1",
+      "no-restoration-1",
+      "changed-sender-1",
+      "no-pending-2",
+      "no-interrupt-2",
+      "no-restoration-2",
+      "changed-sender-2",
+      "wrong-mask",
+      "wrong-route",
+      "wrong-waiter",
+      "replaced-fd",
+      "double-result"
+    ]
+  },
+  {
+    "trial": "masks3-1-loongarch64",
+    "profile": 1,
+    "rejected": [
+      "no-pending-1",
+      "no-interrupt-1",
+      "no-restoration-1",
+      "changed-sender-1",
+      "no-pending-2",
+      "no-interrupt-2",
+      "no-restoration-2",
+      "changed-sender-2",
+      "wrong-mask",
+      "wrong-route",
+      "wrong-waiter",
+      "replaced-fd",
+      "double-result"
+    ]
+  },
+  {
+    "trial": "masks3-1-riscv64",
+    "profile": 1,
+    "rejected": [
+      "no-pending-1",
+      "no-interrupt-1",
+      "no-restoration-1",
+      "changed-sender-1",
+      "no-pending-2",
+      "no-interrupt-2",
+      "no-restoration-2",
+      "changed-sender-2",
+      "wrong-mask",
+      "wrong-route",
+      "wrong-waiter",
+      "replaced-fd",
+      "double-result"
+    ]
+  },
+  {
+    "trial": "masks3-1-x86_64",
+    "profile": 1,
+    "rejected": [
+      "no-pending-1",
+      "no-interrupt-1",
+      "no-restoration-1",
+      "changed-sender-1",
+      "no-pending-2",
+      "no-interrupt-2",
+      "no-restoration-2",
+      "changed-sender-2",
+      "wrong-mask",
+      "wrong-route",
+      "wrong-waiter",
+      "replaced-fd",
+      "double-result"
+    ]
+  }
+]

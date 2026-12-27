@@ -50,7 +50,7 @@ def exercise(guests, fabric):
         verify_input(a, b)
         waits = verify(a,b)
         if (b"S10 peek=3 pending" in a or b"C4 requeued 1 timeout 1 cancel 1 broadcast 2" in b
-                or b"Port remote timeout and same batch" in a):
+                or b"Port remote timeout and same batch" in a or b"C8 ppoll unblocked pending" in a):
             # Both the test-only libc and application must be identical across
             # profiles. Omit the ephemeral source port from the public record.
             root = guests.opts.web_root
@@ -268,6 +268,45 @@ def verify_transport(a, b, c, metadata):
     return dict(profile=profiles[0], qp_totals=totals)
 
 
+def verify_masks(a, b, c, metadata):
+    transport = verify_transport(a, b, c, metadata)
+    signal = b"GLENDA:SIGNAL pid=3 tid=3 sig=12 sender=3"
+    carried = b"GLENDA:LIBC C8 temporary mask carried"
+    if carried in a or b.count(carried) != 1:
+        raise RuntimeError("missing temporary mask readback")
+    for log, entry, exit_mark in ((a, b"C3 complete", b"C9 second edge armed"),
+                                   (b, carried, b"offset 13+11+13")):
+        first, second = [m.start() for m in re.finditer(signal, log)]
+        labels = [b"C8 ppoll unblocked pending", b"C8 pselect interrupted after register",
+                  b"C8 timeout ready restored"]
+        if any(log.count(label) != 1 for label in labels) or not (
+                log.index(entry) < first < log.index(labels[0]) < second < log.index(labels[1])
+                < log.index(labels[2]) < log.index(exit_mark)):
+            raise RuntimeError("temporary mask signal or restoration order")
+    grants = re.findall(rb"GLENDA:NGINX registered peer=([12]) tid=3 epoch=(\d+) serial=(\d+) target=47 method=([12])\b", b)
+    if ([(int(p), int(m)) for p, _, _, m in grants] != [(1,2),(1,1),(1,2),(1,1),(2,2),(2,1),(2,2)]
+            or len({epoch for _, epoch, _, _ in grants}) != 1):
+        raise RuntimeError("masked wait registered twice or on wrong peer")
+    ids = [int(op) for _, _, op, _ in grants]
+    watches = re.findall(rb"GLENDA:WEB mixed peer=([12]) tid=3 serial=(\d+) method=([12]) fd=(\d+) logical=(\d+)\b", b)
+    if (ids != sorted(set(ids)) or [(p, op, m) for p, op, m, _, _ in watches] !=
+            [(p, op, m) for p, _, op, m in grants] or len({(fd, key) for _, _, _, fd, key in watches}) != 1
+            or not (1 < int(watches[0][3]) < 128 and int(watches[0][4]) > 0)):
+        raise RuntimeError("mixed descriptor changed")
+    completed = re.findall(rb"GLENDA:WEB mixed-ready tid=3 serial=(\d+) sender=([12]) method=([12])\b", b)
+    if completed != [(grants[i][2], b"1" if i < 3 else b"2", grants[i][3]) for i in (1,2,3,5,6)]:
+        raise RuntimeError("lost wake or cancelled wait also delivered")
+    serial = grants[3][2]
+    if not (b.index(b"GLENDA:WEB held tid=3 serial=" + serial + b" method=70")
+            < b.index(b"GLENDA:WEB routed tid=3 serial=" + serial + b" method=71")
+            < b.index(b"GLENDA:WEB released tcp=")
+            < b.index(b"GLENDA:WEB mixed-ready tid=3 serial=" + serial + b" sender=2 method=1")
+            < b.index(b"GLENDA:LIBC S10 waitall=3+6") < b.index(carried)):
+        raise RuntimeError("temporary mask handover order")
+    return dict(**transport, waits=ids, moved=ids[3], interrupted=[ids[0],ids[4]],
+                low_fd=int(watches[0][3]), logical=int(watches[0][4]))
+
+
 def verify_take(a, b, c, metadata):
     transport = verify_transport(a, b, c, metadata)
     markers = (b"Port remote timeout and same batch", b"Port timeout pending wake replay once")
@@ -413,7 +452,7 @@ def verify_maps(a, b):
     return dict(result, addresses=offsets)
 
 
-def audit(folder, stack=False, tsd=False, stream=False, port=False, pipe=False, claim=False, maps=False, reuse=False, select=False, levels=False, mixed=False, pending=False, messages=False, pipe_claim=False, signals=False, prefix=False, conditions=False, take=False):
+def audit(folder, stack=False, tsd=False, stream=False, port=False, pipe=False, claim=False, maps=False, reuse=False, select=False, levels=False, mixed=False, pending=False, messages=False, pipe_claim=False, signals=False, prefix=False, conditions=False, take=False, masks=False):
     """Replay the signed-product and application evidence without a guest."""
     pipe_claim |= prefix
     pending |= messages
@@ -453,7 +492,10 @@ def audit(folder, stack=False, tsd=False, stream=False, port=False, pipe=False, 
     if take:
         extra["take"] = verify_take(a, b, c, metadata)
         port = True
-    if prefix or conditions or take:
+    if masks:
+        extra["masks"] = verify_masks(a, b, c, metadata)
+        port = True
+    if prefix or conditions or take or masks:
         for name in ("libc", "binaries"):
             if (set(run[name]) != {"x86_64", "aarch64", "riscv64", "loongarch64"}
                     or not all(re.fullmatch(r"[0-9a-f]{64}", h) for h in run[name].values())):
@@ -596,7 +638,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Audit complete distributed libc-move trials")
     parser.add_argument("folders", nargs="+", type=Path)
     parser.add_argument("--matrix", action="store_true")
-    parser.add_argument("--both-profiles", action="store_true", help="pair --prefix, --conditions or --take trials using identical root executables and kernels")
+    parser.add_argument("--both-profiles", action="store_true", help="pair --prefix, --conditions, --take or --masks trials using identical root executables and kernels")
     parser.add_argument("--stack", action="store_true", help="require deep stack and TLS alias test")
     parser.add_argument("--tsd", action="store_true", help="require deep stack, P17, two pending waits and TSD exit")
     parser.add_argument("--stream", action="store_true", help="require PEEK and WAITALL across source removal")
@@ -608,6 +650,7 @@ if __name__ == "__main__":
     parser.add_argument("--reuse", action="store_true", help="also check aliases, reused numbers and rearming")
     parser.add_argument("--select", action="store_true", help="include W3 counts and invalid descriptor handling")
     parser.add_argument("--signals", action="store_true", help="require signal serials across evacuation and active handler deferral")
+    parser.add_argument("--masks", action="store_true", help="require masked ppoll and pselect across transfer")
     parser.add_argument("--take", action="store_true", help="require remote and local Take timeout and replay")
     parser.add_argument("--conditions", action="store_true", help="require private CV requeue, timeout and cancel")
     parser.add_argument("--prefix", action="store_true", help="require retained PEEK, WAITALL and partial write across withdrawal")
@@ -618,13 +661,13 @@ if __name__ == "__main__":
     parser.add_argument("--levels", action="store_true", help="include nonzero timeout Ready.1 and Ready.2")
     options = parser.parse_args()
     reports = [audit(d, options.stack, options.tsd, options.stream, options.port,
-                     options.pipe, options.claim, options.maps or options.remap, options.reuse, options.select, options.levels, options.mixed, options.mixed_pending, options.messages, options.pipe_claim, options.signals, options.prefix, options.conditions, options.take) for d in options.folders]
+                     options.pipe, options.claim, options.maps or options.remap, options.reuse, options.select, options.levels, options.mixed, options.mixed_pending, options.messages, options.pipe_claim, options.signals, options.prefix, options.conditions, options.take, options.masks) for d in options.folders]
     if options.remap and any(len(r["mapping"].get("replacements", [])) != 1 for r in reports):
         raise RuntimeError("one complete same-address remap required per trial")
     if options.both_profiles:
-        fields = [k for k in ("prefix", "conditions", "take") if getattr(options, k)]
+        fields = [k for k in ("prefix", "conditions", "take", "masks") if getattr(options, k)]
         if len(fields) != 1:
-            parser.error("--both-profiles requires exactly one of --prefix, --conditions or --take")
+            parser.error("--both-profiles requires exactly one of --prefix, --conditions, --take or --masks")
         field, = fields
         for arch in {r["arch"] for r in reports}:
             pair = [r for r in reports if r["arch"] == arch]
@@ -638,9 +681,9 @@ if __name__ == "__main__":
         arches = {"x86_64", "aarch64", "riscv64", "loongarch64"}
         if len(reports) != (8 if options.both_profiles else 4) or {r["arch"] for r in reports} != arches:
             raise RuntimeError("four distinct ISAs required")
-        if (options.prefix or options.conditions or options.take) and len({(r["kernel"], r["qemu"]) for r in reports}) != 1:
+        if (options.prefix or options.conditions or options.take or options.masks) and len({(r["kernel"], r["qemu"]) for r in reports}) != 1:
             raise RuntimeError("different kernel or emulator across profile cases")
-        if (options.prefix or options.conditions or options.take) and any(r["run"]["libc"] != reports[0]["run"]["libc"] for r in reports):
+        if (options.prefix or options.conditions or options.take or options.masks) and any(r["run"]["libc"] != reports[0]["run"]["libc"] for r in reports):
             raise RuntimeError("different runtime")
         if any(r["run"]["binaries"] != reports[0]["run"]["binaries"] for r in reports):
             raise RuntimeError("different root executable")

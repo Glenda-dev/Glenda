@@ -319,6 +319,9 @@ _Noreturn void __glenda_signal_start(U sig, U handler, U flags, U sender) {
   if (handler <= 1 || call("rt.signals", 2, 0, 0, data, 32, 1) != 0 ||
       !data[0] || (unsigned)data[1] != sig || (unsigned)data[2] != sender)
     __builtin_trap();
+  U id = __pthread_self()->g_tid;
+  if (id && id <= 64)
+    __atomic_store_n(&delivered_signal[id-1], data[0], __ATOMIC_RELEASE);
   if (flags & SA_SIGINFO) {
     siginfo_t info = {0};
     info.si_signo = sig;

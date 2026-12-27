@@ -8,6 +8,7 @@ stage=${2:?new staging directory}
 flags=()
 case ${3:-} in
     "") ;;
+    --masks) flags+=(-DGLENDA_TEST_PENDING -DGLENDA_TEST_MASKS) ;;
     --take) flags+=(-DGLENDA_TEST_TAKE) ;;
     --conditions) flags+=(-DGLENDA_TEST_CONDITIONS) ;;
     --signals) flags+=(-DGLENDA_TEST_SIGNALS) ;;
@@ -21,7 +22,7 @@ case ${3:-} in
     --levels) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS) ;;
     --mixed) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS -DGLENDA_TEST_MIXED) ;;
     --mixed-pending|--messages) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_PENDING -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS -DGLENDA_TEST_MIXED) ;;
-    *) echo "expected --take, --signals, --conditions, --prefix, --pipe, --pipe-claim, --claim, --maps, --reuse, --select, --levels, --mixed, --mixed-pending or --messages" >&2; exit 2 ;;
+    *) echo "expected --masks, --take, --signals, --conditions, --prefix, --pipe, --pipe-claim, --claim, --maps, --reuse, --select, --levels, --mixed, --mixed-pending or --messages" >&2; exit 2 ;;
 esac
 if [[ ${3:-} == --messages ]]; then flags+=(-DGLENDA_TEST_MESSAGES); fi
 mkdir -- "$stage"
@@ -125,8 +126,11 @@ if prefix:
             raise ValueError(file)
         p.write_text(source.replace(old, new))
 PYTHON
-    elif [[ ${3:-} == --mixed-pending || ${3:-} == --messages ]]; then
-        python3 - "$sdk/musl/src/network/recvfrom.c" <<'PYTHON'
+    elif [[ ${3:-} == --mixed-pending || ${3:-} == --messages || ${3:-} == --masks ]]; then
+        if [[ $3 == --masks ]]; then
+            python3 "$here/mask_probe.py" "$sdk/musl/src/env/movable.h"
+        fi
+        python3 - "$sdk/musl/src/network/recvfrom.c" "$3" <<'PYTHON'
 from pathlib import Path
 import sys
 p = Path(sys.argv[1])
@@ -138,14 +142,22 @@ src = src.replace("static int wait_input(", """
 static int mixed_control;
 void glenda_arm_pending(int fd) { mixed_control = fd; }
 static int wait_input(""")
-p.write_text(src.replace(anchor, """
+adapter = """
     if (mixed_control) {
         struct pollfd v[2] = {{fd, POLLIN, 0}, {mixed_control, POLLIN, 0}};
         int rc = poll(v, 2, -1);
         if (rc != 1 || !(v[0].revents & (POLLIN | POLLHUP)) || v[0].revents & ~(POLLIN | POLLHUP) || v[1].revents) __builtin_trap();
         return rc;
     }
-""" + anchor))
+"""
+if sys.argv[2] == "--masks":
+    src = "#define _GNU_SOURCE\n#include <signal.h>\n"+src
+    adapter = adapter.replace("int rc = poll(v, 2, -1);", """
+        sigset_t temporary;
+        sigemptyset(&temporary);
+        sigaddset(&temporary, SIGURG);
+        int rc = ppoll(v, 2, 0, &temporary);""")
+p.write_text(src.replace(anchor, adapter + anchor))
 PYTHON
     elif [[ ${3:-} == --claim || ${3:-} == --maps || ${3:-} == --reuse || ${3:-} == --select || ${3:-} == --levels || ${3:-} == --mixed ]]; then
         cp "$here/claim.h" "$sdk/musl/src/env/"

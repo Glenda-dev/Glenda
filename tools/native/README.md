@@ -64,7 +64,7 @@ python3 -B tests/cluster/libc_move.py --matrix --stream "$work"/libc-{x86_64,aar
 
 `--mixed` 再加入低号控制通道、标准输出和高号 eventfd 的同次 poll 与 pselect。用 `--mixed-pending` 可以改测低号控制通道与高号 C 端 TCP 的同次阻塞 poll。后者用测试版 recvfrom 选择 poll 等待后缀，不包含 W6 已领未确认或 FILE 预读的切点。两个选项构建和复核必须一致。
 
-交接方和接收方要一起重建内核、Unix 文件、进程和套接字模块以及 Go 来宾。树内控制快照 GNC1 已升到版本 2，旧快照会被拒绝，公开 Native ABI 和 Wait IDL 不变。混合等待只接受可导入的控制通道和标准流，任意低号管道及带临时信号掩码的跨机等待不在该路径内。
+交接方和接收方要一起重建内核、Unix 文件、进程和套接字模块以及 Go 来宾。树内控制快照 GNC1 已升到版本 2，旧快照会被拒绝，公开 Native ABI 和 Wait IDL 不变。混合等待只接受可导入的控制通道和标准流，任意低号管道不在该路径内。临时信号掩码另有独立试次。
 
 `--messages` 在 `--mixed-pending` 基础上向 B 的非阻塞 AF_UNIX 数据报对发出一份零长度和一份 6 字节消息。A 保留未消费队列，B 核验 MSG_PEEK、MSG_TRUNC 与队列空。客户端在 A 与其 RNIC 进程退出后发送后六字节并半关闭写方向。应用对 C 原 TCP 连接调用 WAITALL(12)，收到 9 字节短结果、再读 EOF，并继续反向发送。
 
@@ -99,3 +99,12 @@ python3 -B tests/native/prefix_replay.py "${runs[@]}"
 使用上一节的构建与运行命令，将选项 `--prefix` 换成 `--conditions`，目录名中的 `prefix` 换成 `conditions`，最后运行 `python3 -B tests/native/conditions_replay.py "${runs[@]}"`。仍使用测试版 libc 和独立应用。三机成员、密钥、传输与撤离要求相同。
 
 TID 4 和 5 在同一个私有条件变量等待。撤离 A 后，B 新建 TID 7 等待广播，TID 6 定时等待。持有互斥量时取消 TID 4，等到 TID 4、6 都将重新加锁再广播。测试版 libc 在 musl 进入重新加锁步骤前记录返回类别，在等待适配器核对 `FUTEX_REQUEUE | FUTEX_PRIVATE` 成功且恰好移动一项。TID 5 恢复原等待，重排 TID 7 的等待并释放互斥量。检查四个等待者各自的锁、返回或清理结果。两个私有键由 B 本地协调。这一试次与三机 `--workload pairs` 的跨归属 Word 服务试次分别核验。
+
+### 定时取件与临时信号掩码
+
+分别复用上方 `--prefix` 的双配置命令，按下表替换构建选项、回放选项、目录名和末行脚本。分开保存两组产物和原始报告。需要重建支持单调时钟桥、Port 取件期限与观察票据的内核和来宾。
+
+| 试次 | 替换 `--prefix` | 替换目录名中的 `prefix` | 替换 `prefix_replay.py` |
+| --- | --- | --- | --- |
+| 原等待未完成时取件超时，同批重新授权 | `--take` | `take` | `take_replay.py` |
+| 临时掩码下的混合等待与撤离 | `--masks` | `masks` | `mask_replay.py` |

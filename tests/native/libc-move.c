@@ -27,6 +27,9 @@
       _Exit(81);                                                               \
     }                                                                          \
   } while (0)
+#ifdef GLENDA_TEST_MASKS
+#include "masks.h"
+#endif
 static pthread_mutex_t owner, gate;
 static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
 static _Atomic int held, migrated, attempted, unlocked, waiting, returned;
@@ -268,6 +271,10 @@ int main(void) {
   }
   file_limit();
   NOTE("P17 worker 192");
+#ifdef GLENDA_TEST_MASKS
+  struct sigaction action = {.sa_handler = mask_handler};
+  CHECK(!sigaction(SIGUSR2, &action, NULL));
+#endif
 #ifdef GLENDA_TEST_MIXED
   control_fd=pair[0];
 #endif
@@ -320,6 +327,9 @@ int main(void) {
     sched_yield();
   CHECK(!pthread_mutex_lock(&owner) && !pthread_mutex_unlock(&owner));
   NOTE("C3 complete");
+#ifdef GLENDA_TEST_MASKS
+  exercise_masks(pair[0], 0);
+#endif
 #ifdef GLENDA_TEST_TAKE
   int remote_ep = epoll_create1(EPOLL_CLOEXEC);
   int remote_bell = eventfd(0, EFD_NONBLOCK);
@@ -429,6 +439,9 @@ int main(void) {
 #endif
   CHECK(!memcmp(input, "abcdefghi", sizeof "abcdefghi" - 1));
   NOTE("S10 waitall=3+6");
+#ifdef GLENDA_TEST_MASKS
+  exercise_masks(pair[0], 1);
+#endif
 #endif
 #ifdef GLENDA_TEST_CLAIM
   CHECK(glenda_claim_stage() == 4);
