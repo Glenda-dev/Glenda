@@ -20,6 +20,7 @@ use heapless::spsc::{Consumer, Producer, Queue};
 
 #[cfg(debug_assertions)]
 mod audit;
+mod capacity;
 mod cycle;
 mod dispatch;
 mod execution;
@@ -68,7 +69,7 @@ impl Domain {
 static DOMAIN: Once<Domain> = Once::new();
 static POLICY: Mutex<Policy> = Mutex::new(Policy::new());
 static ONLINE: AtomicUsize = AtomicUsize::new(0);
-static ARRIVED: AtomicUsize = AtomicUsize::new(0);
+static PARK: Once<smp::ipi::Park> = Once::new();
 static RETIRED: AtomicUsize = AtomicUsize::new(0);
 static CLOSING: AtomicBool = AtomicBool::new(false);
 static NOTIFIED: AtomicBool = AtomicBool::new(false);
@@ -204,15 +205,19 @@ impl Lane {
         tx: &mut Producer<'static, Work>,
         from: usize,
         to: usize,
+        depth: usize,
         work: Work,
     ) -> Check {
         // The service holder has reserved a completion slot. There is
         // only one logical producer, even as policy moves between CPUs.
         if !cycle::enabled(to) { return Err("closed CPU lane"); }
-        let depth = self.occupied.fetch_add(1, AcqRel) + 1;
+        debug_assert_eq!(self.occupied.load(Relaxed) + 1, depth);
         if depth > domain().depth || tx.enqueue(work).is_err() {
             return Err("processor inbox occupied");
         }
+        // The policy lease is the only writer on both admission and
+        // collection. Publish a mirror for autonomous retirement checks.
+        self.occupied.store(depth, Release);
         self.stats.delivery.admitted.fetch_add(1, Relaxed);
         self.stats.delivery.high.fetch_max(depth as u64, Relaxed);
         self.ready.fetch_add(1, SeqCst);
@@ -313,6 +318,9 @@ fn finish(cpu: usize, d: &Domain) -> Check {
         }
     }
     NOTIFIED.store(true, Release);
+    if let Some(park) = PARK.get() {
+        park.close()?;
+    }
     Ok(())
 }
 
@@ -367,11 +375,10 @@ pub(crate) fn worker(cpu: usize) {
     let host = HOST.get().expect("scheduler before services");
     // From this point on the temporary firmware view is no longer needed.
     machine::activate(d.root, d.low);
-    ARRIVED.fetch_add(1, AcqRel);
+    machine::stop_timer().unwrap_or_else(|e| fail(e));
+    #[cfg(target_arch = "x86_64")]
+    machine::retire_boot_irq().unwrap_or_else(|e| fail(e));
     if d.cpus().contains(&cpu) {
-        machine::stop_timer().unwrap_or_else(|e| fail(e));
-        #[cfg(target_arch = "x86_64")]
-        machine::retire_boot_irq().unwrap_or_else(|e| fail(e));
         smp::online(cpu).unwrap_or_else(|e| fail(e));
         run(cpu, host, d).unwrap_or_else(|e| fail(e));
         while !NOTIFIED.load(Acquire) {
@@ -380,11 +387,10 @@ pub(crate) fn worker(cpu: usize) {
         machine::stop_timer().unwrap_or_else(|e| fail(e));
         smp::offline(cpu).unwrap_or_else(|e| fail(e));
     } else {
-        // An explicitly excluded CPU cannot receive scheduling work or
-        // acknowledge a permit. It waits only for shutdown.
-        while !NOTIFIED.load(Acquire) {
-            core::hint::spin_loop();
-        }
+        PARK.get()
+            .expect("missing static CPU control")
+            .wait(cpu)
+            .unwrap_or_else(|e| fail(e));
     }
     RETIRED.fetch_add(1, AcqRel);
 }
@@ -516,6 +522,9 @@ pub(super) fn session(host: &Host) -> Check {
         return Err("cannot offline last CPU");
     }
     cycle::configure(&domain)?;
+    if let Some(cpu) = omit {
+        PARK.call_once(|| smp::ipi::Park::new(cpu));
+    }
     domain.values &= domain.local;
     domain.poll_ticks = host.scale.ticks_ceil(poll_us * 1000);
     status(
@@ -543,6 +552,7 @@ pub(super) fn session(host: &Host) -> Check {
     ));
     {
         let mut policy = POLICY.lock();
+        policy.capacity = capacity::Capacity::new(domain.online, domain.count, domain.depth);
         for &id in domain.cpus() {
             let storage = RINGS[id].try_lock().ok_or("CPU ring already bound")?;
             let channels = spin::mutex::MutexGuard::leak(storage).split(&mut policy, id);
@@ -558,6 +568,15 @@ pub(super) fn session(host: &Host) -> Check {
             fail("processor retirement timeout")
         }
         core::hint::spin_loop();
+    }
+    if let Some(cpu) = omit {
+        let [sent, consumed, waits, cancelled] = PARK.get().unwrap().counts();
+        if sent != consumed || consumed != waits || waits + cancelled != 1 {
+            return Err("unbalanced static CPU notification");
+        }
+        detail(format_args!(
+            "GLENDA:CPU_PARK cpu={cpu} sent={sent} consumed={consumed} waits={waits} cancelled={cancelled}"
+        ));
     }
     cycle::report();
     stats::report(host, d);

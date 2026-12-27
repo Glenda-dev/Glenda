@@ -23,7 +23,7 @@ pub(super) struct Policy {
     pub(super) peak: usize,
     owners: Owners,
     running: u64,
-    cursor: usize,
+    pub(super) capacity: capacity::Capacity,
     credit: [u64; SLOTS],
     pending: [[u64; 2]; SLOTS],
 }
@@ -41,7 +41,7 @@ impl Policy {
             peak: 0,
             owners: Owners::new(),
             running: 0,
-            cursor: 0,
+            capacity: capacity::Capacity::new([0; MAX_CPUS / 64], 0, DEPTH),
             credit: [0; SLOTS],
             pending: [[0; 2]; SLOTS],
         }
@@ -70,19 +70,21 @@ impl Policy {
         }
     }
 
-    fn free(&mut self, d: &Domain) -> Check<usize> {
-        // Prefer an unoccupied CPU. Further permits are queued locally
-        // in round-robin order only after every CPU has work in flight.
-        for occupancy in 0..d.depth {
-            for _ in 0..d.count {
-                let cpu = d.ids[self.cursor];
-                self.cursor = (self.cursor + 1) % d.count;
-                if cycle::enabled(cpu) && LANES[cpu].occupied.load(Acquire) == occupancy {
-                    return Ok(cpu);
-                }
-            }
-        }
-        Err("no free execution lane")
+    fn free(&mut self) -> Check<usize> {
+        self.capacity
+            .choose(cycle::withdrawn(), false)
+            .ok_or("no free execution lane")
+    }
+
+    fn enqueue(&mut self, cpu: usize, work: Work) -> Check {
+        let depth = self.capacity.reserve(cpu)?;
+        LANES[cpu].submit(
+            self.sender[cpu].as_mut().ok_or("CPU sender unavailable")?,
+            self.last,
+            cpu,
+            depth,
+            work,
+        )
     }
 
     fn issue(&mut self, to: usize, slot: usize, d: &Domain, p: Option<&Record>) -> Check {
@@ -153,6 +155,7 @@ impl Policy {
         if *remaining == 0 {
             *remaining = d.hz / 100;
         }
+        let budget = *remaining;
         let grant = self.owners.issue(
             slot,
             tid,
@@ -162,12 +165,10 @@ impl Policy {
         )?;
         LIVE[slot].store(grant.decision, Release);
         self.running |= 1 << (slot - 1);
-        LANES[to].submit(
-            self.sender[to].as_mut().ok_or("CPU sender unavailable")?,
-            self.last,
+        self.enqueue(
             to,
             Work::Execute(Run {
-                budget: *remaining,
+                budget,
                 grant,
                 frame: ctx.frame,
                 local,
@@ -175,7 +176,7 @@ impl Policy {
         )
     }
 
-    fn publish(&mut self, cpu: usize, slot: usize, d: &Domain, p: &Record) -> Check {
+    fn publish(&mut self, cpu: usize, slot: usize, d: &Domain, p: &Record, refill: bool) -> Check {
         let mut offered = p[322];
         let selected = 1 << (slot - 1);
         if (offered | selected) & self.running != 0
@@ -188,20 +189,23 @@ impl Policy {
         // rotate among eligible idle CPUs, independently of startup order.
         let target = if p[396] != 0 {
             let id = (p[396] - 1) as usize;
-            if !d.cpus().contains(&id) || !cycle::enabled(id) || LANES[id].occupied.load(Acquire) >= d.depth {
+            if !self.capacity.available(id) || !cycle::enabled(id) {
                 return Err("unavailable policy CPU");
             }
             id
-        } else if p[326] != 0 && p[455] == 0 && p[320] > 1 {
-            self.free(d)?
+        } else if !refill && p[326] != 0 && p[455] == 0 && p[320] > 1 {
+            self.free()?
         } else {
             cpu
         };
         self.issue(target, slot, d, Some(p))?;
+        if refill {
+            self.capacity.selected(target);
+        }
         while offered != 0 {
             let next = offered.trailing_zeros() as usize + 1;
             offered &= offered - 1;
-            let target = self.free(d)?;
+            let target = self.free()?;
             self.issue(target, next, d, Some(p))?;
         }
         Ok(())
@@ -246,7 +250,7 @@ impl Policy {
         }
         for &id in d.cpus() {
             let occupied = LANES[id].occupied.load(Acquire);
-            if issued[id] > occupied || occupied > d.depth {
+            if issued[id] > occupied || occupied > d.depth || self.capacity.used(id) != occupied {
                 return Err("inconsistent resident lane capacity");
             }
         }
@@ -363,20 +367,18 @@ impl Policy {
         loop {
             let remote = host.remote.lock().is_some();
             cycle::conflict(remote);
-            let mut available = 0;
-            let mut eligible = [0u64; 4];
-            for &i in d.cpus() {
-                if !cycle::enabled(i) { continue; }
-                let free = if remote {
-                    usize::from(i == cpu)
+            let (eligible, available) = if remote {
+                // A remote call may authorize only the current return.
+                let mut eligible = [0u64; MAX_CPUS / 64];
+                if cycle::enabled(cpu) && self.capacity.available(cpu) {
+                    eligible[cpu / 64] = 1 << (cpu % 64);
+                    (eligible, 1)
                 } else {
-                    d.depth - LANES[i].occupied.load(Acquire)
-                };
-                if free != 0 {
-                    eligible[i / 64] |= 1 << (i % 64);
-                    available += free;
+                    (eligible, 0)
                 }
-            }
+            } else {
+                self.capacity.view(cycle::withdrawn())
+            };
             host.transfer(false);
             // SAFETY: The ticket lock protects ENV and all nested service
             // stacks. This short borrow ends before entering trusted code.
@@ -472,7 +474,7 @@ impl Policy {
                             continue;
                         }
                     }
-                    self.publish(cpu, slot, d, p)?;
+                    self.publish(cpu, slot, d, p, selections > 1)?;
                     if selections > 1 {
                         self.accepted += 1;
                     }
@@ -486,12 +488,10 @@ impl Policy {
                         && p[398] == 2
                         && p[326] == 1
                         && p[483] == 0
-                        && d.cpus().iter().any(|&id| {
-                            cycle::enabled(id) && LANES[id].occupied.load(Acquire) == 0
-                        })
+                        && let Some(id) = self.capacity.probe(cycle::withdrawn())
                     {
                         cycle::advance(p, host, d)?;
-                        cpu = self.free(d)?;
+                        cpu = id;
                         op = 3;
                         args = [0; 4];
                         elapsed = 0;
@@ -519,13 +519,8 @@ impl Policy {
                         } else {
                             deadline.min(retry)
                         };
-                        let id=if cycle::enabled(cpu){cpu}else{self.free(d)?};
-                        LANES[id].submit(
-                            self.sender[id].as_mut().ok_or("CPU sender unavailable")?,
-                            self.last,
-                            id,
-                            Work::Poll(until),
-                        )?;
+                        let id = if cycle::enabled(cpu) { cpu } else { self.free()? };
+                        self.enqueue(id, Work::Poll(until))?;
                     }
                 }
                 error => {

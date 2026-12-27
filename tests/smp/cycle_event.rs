@@ -86,6 +86,50 @@ fn until(mut f: impl FnMut() -> bool) {
         thread::yield_now()
     }
 }
+fn parked(scenario: &str) {
+    use machine::*;
+    let park = ipi::Park::new(0);
+    assert!(park.wait(1).is_err());
+    assert!(ipi::kick(0).is_err());
+    if scenario == "closed" {
+        park.close().unwrap();
+        park.wait(0).unwrap();
+        assert_eq!(park.counts(), [0, 0, 0, 1]);
+        assert_eq!(ENTER.load(Acquire), 0);
+    } else {
+        HOLD.store(scenario == "pending", Release);
+        LATE.store(scenario == "early-irq", Release);
+        PENDING.store(scenario == "stale", Release);
+        thread::scope(|s| {
+            let receiver = s.spawn(|| park.wait(0));
+            if scenario != "race" {
+                until(|| ENTER.load(Acquire) > usize::from(scenario != "pending"));
+                assert!(!receiver.is_finished());
+                assert!(ipi::kick(0).is_err());
+            }
+            park.close().unwrap();
+            if scenario == "pending" {
+                assert!(PENDING.load(Acquire));
+                assert!(!receiver.is_finished());
+                HOLD.store(false, Release);
+            }
+            receiver.join().unwrap().unwrap();
+        });
+        let cancelled = park.counts() == [0, 0, 0, 1];
+        if cancelled {
+            assert_eq!(scenario, "race");
+        } else {
+            assert_eq!(park.counts(), [1, 1, 1, 0]);
+        }
+        assert_eq!(
+            ipi::kick_counts(0),
+            (u64::from(!cancelled) + u64::from(scenario == "stale"), 0)
+        );
+    }
+    assert!(ipi::kick(0).is_err());
+    assert!(!PENDING.load(Acquire));
+}
+
 fn main() {
     use machine::*;
     let scenario = std::env::args().nth(1).unwrap();
@@ -94,6 +138,9 @@ fn main() {
         hwid: 7,
         flags: 2,
     }]));
+    if let Some(kind) = scenario.strip_prefix("park-") {
+        return parked(kind);
+    }
     ipi::online(0).unwrap();
     ipi::wait_notification(0).unwrap();
     assert_eq!(ENTER.load(Acquire), 1); // spurious return must not loop

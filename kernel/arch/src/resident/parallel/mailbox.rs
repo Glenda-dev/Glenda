@@ -42,22 +42,21 @@ impl Duplex {
 
 impl Policy {
     fn collect(&mut self, d: &Domain) -> Check<Option<(usize, Completion)>> {
-        for _ in 0..d.count {
-            let id = d.ids[self.drain];
-            self.drain = (self.drain + 1) % d.count;
+        for id in self.capacity.sources(d.online, self.drain) {
             let lane = &LANES[id];
             if lane.pending.load(Acquire) == 0 {
                 continue;
             }
+            self.drain = (id + 1) % MAX_CPUS;
             let item = self.receiver[id]
                 .as_mut()
                 .and_then(Consumer::dequeue)
                 .ok_or("empty CPU completion queue")?;
             lane.pending.fetch_sub(1, AcqRel);
             lane.stats.delivery.received.fetch_add(1, Relaxed);
-            if lane.occupied.fetch_sub(1, AcqRel) == 0 {
-                return Err("unowned CPU completion");
-            }
+            let remaining = self.capacity.collect(id)?;
+            debug_assert_eq!(lane.occupied.load(Relaxed), remaining + 1);
+            lane.occupied.store(remaining, Release);
             return Ok(Some((id, item)));
         }
         Ok(None)
@@ -110,13 +109,12 @@ impl Policy {
 // and the sleeper publication. A waiter either sees the free instance,
 // sees a new grant, or its outstanding request is visible here. A single
 // notification suffices, since the next owner scans all sources.
-fn handoff(cpu: usize, d: &Domain, next: usize) -> Check {
+fn handoff(cpu: usize, d: &Domain, sources: capacity::Sources) -> Check {
     fence(SeqCst);
     if CLOSING.load(Acquire) {
         return Ok(());
     }
-    for i in 0..d.count {
-        let id = d.ids[(next + i) % d.count];
+    for id in sources {
         let lane = &LANES[id];
         if id != cpu && lane.pending.load(SeqCst) != 0 && lane.sleeping.load(SeqCst) {
             if let Err(error) = lane.notify(id, d)
@@ -137,8 +135,9 @@ pub(super) fn start(host: &Host, cpu: usize, d: &Domain) -> Check {
         return finish(cpu, d);
     }
     SEALED.store(0, SeqCst);
+    let sources = p.capacity.sources(d.online, p.drain);
     drop(p);
-    handoff(cpu, d, 0)
+    handoff(cpu, d, sources)
 }
 
 impl Channels {
@@ -218,6 +217,7 @@ impl Channels {
                 let lane = &LANES[id];
                 let stats = &lane.stats;
                 if lane.occupied.load(Acquire) != 0
+                    || p.capacity.used(id) != 0
                     || lane.ready.load(Acquire) != 0
                     || lane.pending.load(Acquire) != 0
                     || lane.executing.load(Acquire) != 0
@@ -227,6 +227,9 @@ impl Channels {
                 {
                     return Err("unbalanced CPU queue at shutdown");
                 }
+            }
+            if p.capacity.view(None) != (d.online, d.count * d.depth) {
+                return Err("unbalanced execution capacity");
             }
             #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
             io::retired()?;
@@ -277,9 +280,9 @@ impl Channels {
                         continue;
                     }
                     service.serve(host, cpu, d)?;
-                    let next = service.drain;
+                    let sources = service.capacity.sources(d.online, service.drain);
                     drop(service);
-                    handoff(cpu, d, next)?;
+                    handoff(cpu, d, sources)?;
                     if CLOSING.load(Acquire) {
                         return Ok(None);
                     }

@@ -34,7 +34,7 @@ pub(super) fn cache(boot: &BootInfo<'_>) {
     }
 }
 /// Called locally after setting up the controller, with IRQs masked.
-pub(crate) fn online(index: usize) -> Result {
+fn prepare(index: usize) -> core::result::Result<&'static Target, &'static str> {
     let t = TARGETS
         .get(index)
         .filter(|t| t.valid.load(Acquire))
@@ -76,6 +76,10 @@ pub(crate) fn online(index: usize) -> Result {
     unsafe {
         asm!("iocsrwr.w {}, {}", "dbar 0", in(reg)2u64,in(reg)0x1004u64,options(nostack))
     };
+    Ok(t)
+}
+pub(crate) fn online(index: usize) -> Result {
+    let t = prepare(index)?;
     if t.live.swap(true, AcqRel) {
         return Err("IPI already online");
     }
@@ -412,5 +416,48 @@ impl Control {
             FAILED => Err("control lane failed"),
             _ => Ok(()), // no registration yet, or a sender already owns it
         }
+    }
+}
+
+// A statically excluded CPU has no ordinary senders, so it can subscribe
+// directly to the sealed control endpoint without a self-IPI or publishing
+// live. There is only one phase and no restart.
+pub(crate) struct Park {
+    control: Control,
+    done: AtomicBool,
+}
+
+impl Park {
+    pub(crate) fn new(index: usize) -> Self {
+        Self {
+            control: Control::new(index),
+            done: AtomicBool::new(false),
+        }
+    }
+
+    pub(crate) fn wait(&self, cpu: usize) -> Result {
+        if cpu != self.control.index {
+            return Err("wrong parked CPU");
+        }
+        let t = prepare(cpu)?;
+        if t.live.load(Acquire) || t.sealed.swap(true, AcqRel) {
+            return Err("parked CPU already active");
+        }
+        self.control.wait(1, &AtomicUsize::new(0), &self.done)?;
+        if !self.done.load(Acquire) {
+            return Err("premature parked CPU release");
+        }
+        Ok(())
+    }
+
+    pub(crate) fn close(&self) -> Result {
+        // Paired with Control::wait's SC subscription and recheck. A late
+        // arrival cancels locally, or joins the committed send and its IRQ.
+        self.done.store(true, SeqCst);
+        self.control.close()
+    }
+
+    pub(crate) fn counts(&self) -> [usize; 4] {
+        self.control.counts()
     }
 }

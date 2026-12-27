@@ -22,7 +22,8 @@ def main():
         binary = out / "control"
         sp.run(["rustc", "--edition=2024", "-O", out / "driver.rs", "-o", binary], check=True)
         # Each process has a separate, fresh CPU registration.
-        for scenario in ("before", "during", "late", "shutdown", "cancel", "failure"):
+        for scenario in ("before", "during", "late", "shutdown", "cancel", "failure",
+                         "park-closed", "park-pending", "park-stale", "park-early-irq", "park-race"):
             sp.run([binary, scenario], check=True, timeout=10)
             print(scenario, "passed")
 
