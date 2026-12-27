@@ -1,0 +1,1748 @@
+{
+  "aarch64": {
+    "inputs": {
+      "arch": "aarch64",
+      "cpus": [
+        1,
+        2,
+        3,
+        4,
+        8,
+        16,
+        32,
+        64
+      ],
+      "limits": [
+        1,
+        "auto"
+      ],
+      "rounds": 2,
+      "source": "6e001f89ea6d03c36e6c504fe043b62cbda29b16c99f32aa53764918607d8c72",
+      "app": "82d5af95d12d98fc80627de0a6a9f7e443d9a717637bd23d4c9757ad1d8ce1de",
+      "compiler_runtime": [
+        "13418fd4e14bf4cd601f3d41addbec08617533454cc6fef2a0ce92ecbf83118f"
+      ],
+      "image": "797924e535e24af89a47d013c4db2869d101796a86f45ac750212777fdb551b0",
+      "disk": "0286292c25518048ae0fcbd512011900ababa6ac4db34105da71341acbab73ee",
+      "firmware": [
+        "f9899456b44a3ccd7987959f201c3934abe3ec910bbf0a3b49b8fbf3e9332767",
+        "b3b855c5a80310168051164986855692d1bdb06e67619856177965cd87c6774f"
+      ],
+      "order": 2
+    },
+    "summary": "a2f74753e863139432fbeab3bff688c0902894458820f59ac0c364367302e6bd",
+    "boots": 32,
+    "rejected": 692,
+    "rows": [
+      {
+        "cpus": 1,
+        "limit": 1,
+        "width": [
+          1,
+          1
+        ],
+        "common_ticks": [
+          94002,
+          93218
+        ],
+        "executors": [
+          1,
+          1
+        ],
+        "guest_ns": [
+          135213360,
+          132034864
+        ],
+        "median_guest_ns": 133624112.0,
+        "remote": 0,
+        "issued": 65,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 1,
+        "limit": "auto",
+        "width": [
+          1,
+          1
+        ],
+        "common_ticks": [
+          90429,
+          93178
+        ],
+        "executors": [
+          1,
+          1
+        ],
+        "guest_ns": [
+          136935600,
+          134382848
+        ],
+        "median_guest_ns": 135659224.0,
+        "remote": 0,
+        "issued": 66,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 2,
+        "limit": 1,
+        "width": [
+          1,
+          1
+        ],
+        "common_ticks": [
+          97918,
+          128924
+        ],
+        "executors": [
+          2,
+          2
+        ],
+        "guest_ns": [
+          306040240,
+          305582224
+        ],
+        "median_guest_ns": 305811232.0,
+        "remote": 0,
+        "issued": 142,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 2,
+        "limit": "auto",
+        "width": [
+          2,
+          2
+        ],
+        "common_ticks": [
+          278025,
+          12409
+        ],
+        "executors": [
+          2,
+          2
+        ],
+        "guest_ns": [
+          178983248,
+          179200960
+        ],
+        "median_guest_ns": 179092104.0,
+        "remote": 19,
+        "issued": 143,
+        "extra": 7,
+        "attempts": 7
+      },
+      {
+        "cpus": 3,
+        "limit": 1,
+        "width": [
+          2,
+          2
+        ],
+        "common_ticks": [
+          3849,
+          1571
+        ],
+        "executors": [
+          3,
+          3
+        ],
+        "guest_ns": [
+          398934928,
+          352591904
+        ],
+        "median_guest_ns": 375763416.0,
+        "remote": 22,
+        "issued": 222,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 3,
+        "limit": "auto",
+        "width": [
+          3,
+          3
+        ],
+        "common_ticks": [
+          2182,
+          237421
+        ],
+        "executors": [
+          3,
+          3
+        ],
+        "guest_ns": [
+          166008416,
+          208509328
+        ],
+        "median_guest_ns": 187258872.0,
+        "remote": 52,
+        "issued": 223,
+        "extra": 10,
+        "attempts": 10
+      },
+      {
+        "cpus": 4,
+        "limit": 1,
+        "width": [
+          2,
+          2
+        ],
+        "common_ticks": [
+          824,
+          1017
+        ],
+        "executors": [
+          4,
+          4
+        ],
+        "guest_ns": [
+          656194720,
+          606529360
+        ],
+        "median_guest_ns": 631362040.0,
+        "remote": 27,
+        "issued": 297,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 4,
+        "limit": "auto",
+        "width": [
+          4,
+          4
+        ],
+        "common_ticks": [
+          553022,
+          216959
+        ],
+        "executors": [
+          4,
+          4
+        ],
+        "guest_ns": [
+          242352784,
+          177117936
+        ],
+        "median_guest_ns": 209735360.0,
+        "remote": 100,
+        "issued": 298,
+        "extra": 14,
+        "attempts": 14
+      },
+      {
+        "cpus": 8,
+        "limit": 1,
+        "width": [
+          2,
+          3
+        ],
+        "common_ticks": [
+          10436,
+          2736
+        ],
+        "executors": [
+          8,
+          8
+        ],
+        "guest_ns": [
+          1234142256,
+          989060608
+        ],
+        "median_guest_ns": 1111601432.0,
+        "remote": 75,
+        "issued": 622,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 8,
+        "limit": "auto",
+        "width": [
+          8,
+          8
+        ],
+        "common_ticks": [
+          74399,
+          15445
+        ],
+        "executors": [
+          8,
+          8
+        ],
+        "guest_ns": [
+          236799440,
+          263810064
+        ],
+        "median_guest_ns": 250304752.0,
+        "remote": 312,
+        "issued": 660,
+        "extra": 35,
+        "attempts": 35
+      },
+      {
+        "cpus": 16,
+        "limit": 1,
+        "width": [
+          3,
+          2
+        ],
+        "common_ticks": [
+          923,
+          1415
+        ],
+        "executors": [
+          16,
+          16
+        ],
+        "guest_ns": [
+          2561891824,
+          2506559568
+        ],
+        "median_guest_ns": 2534225696.0,
+        "remote": 166,
+        "issued": 1233,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 16,
+        "limit": "auto",
+        "width": [
+          16,
+          16
+        ],
+        "common_ticks": [
+          327444,
+          432021
+        ],
+        "executors": [
+          16,
+          16
+        ],
+        "guest_ns": [
+          309390512,
+          250587520
+        ],
+        "median_guest_ns": 279989016.0,
+        "remote": 764,
+        "issued": 1425,
+        "extra": 65,
+        "attempts": 65
+      },
+      {
+        "cpus": 32,
+        "limit": 1,
+        "width": [
+          3,
+          3
+        ],
+        "common_ticks": [
+          1488,
+          1719
+        ],
+        "executors": [
+          32,
+          32
+        ],
+        "guest_ns": [
+          5151394128,
+          5002938896
+        ],
+        "median_guest_ns": 5077166512.0,
+        "remote": 332,
+        "issued": 2469,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 32,
+        "limit": "auto",
+        "width": [
+          32,
+          32
+        ],
+        "common_ticks": [
+          366860,
+          134088
+        ],
+        "executors": [
+          32,
+          32
+        ],
+        "guest_ns": [
+          409527952,
+          404701984
+        ],
+        "median_guest_ns": 407114968.0,
+        "remote": 2243,
+        "issued": 3381,
+        "extra": 116,
+        "attempts": 116
+      },
+      {
+        "cpus": 64,
+        "limit": 1,
+        "width": [
+          2,
+          3
+        ],
+        "common_ticks": [
+          18063,
+          1926
+        ],
+        "executors": [
+          64,
+          64
+        ],
+        "guest_ns": [
+          10424496976,
+          10132959472
+        ],
+        "median_guest_ns": 10278728224.0,
+        "remote": 684,
+        "issued": 4968,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 64,
+        "limit": "auto",
+        "width": [
+          48,
+          57
+        ],
+        "common_ticks": [
+          1478,
+          38896
+        ],
+        "executors": [
+          64,
+          64
+        ],
+        "guest_ns": [
+          799871936,
+          761259840
+        ],
+        "median_guest_ns": 780565888.0,
+        "remote": 4689,
+        "issued": 6198,
+        "extra": 238,
+        "attempts": 238
+      }
+    ]
+  },
+  "loongarch64": {
+    "inputs": {
+      "arch": "loongarch64",
+      "cpus": [
+        1,
+        2,
+        3,
+        4,
+        8,
+        16,
+        32,
+        64
+      ],
+      "limits": [
+        1,
+        "auto"
+      ],
+      "rounds": 2,
+      "source": "6e001f89ea6d03c36e6c504fe043b62cbda29b16c99f32aa53764918607d8c72",
+      "app": "7bdaadaf24affed58747925bb517bec6ed83be859bebd31d44a05304e31beb8b",
+      "compiler_runtime": [
+        "ed5e73d61849be0667576b1a768c71bc03936bbc0958b86d9609b94bedfb6c47"
+      ],
+      "image": "797924e535e24af89a47d013c4db2869d101796a86f45ac750212777fdb551b0",
+      "disk": "db0b99a32aecd2a2cecc9af4b7b882e99cff38f3a638eb57bacfc301fdb05e4b",
+      "firmware": [
+        "72ea2fc5ab35ced697fae2cd6013c9a97b97defc756ee4397bb6c266ce7a15a1",
+        "adbfcb31d6470ef090220baeb53559e26323b6cfb5e7614f879e89608a3ed748"
+      ],
+      "order": 2
+    },
+    "summary": "a579d30c4a0f93bc6663fec3d7ed4c54adb3231aa1109681e2a2b7e42ccccd3a",
+    "boots": 32,
+    "rejected": 692,
+    "rows": [
+      {
+        "cpus": 1,
+        "limit": 1,
+        "width": [
+          1,
+          1
+        ],
+        "common_ticks": [
+          131290,
+          128755
+        ],
+        "executors": [
+          1,
+          1
+        ],
+        "guest_ns": [
+          98153350,
+          99615160
+        ],
+        "median_guest_ns": 98884255.0,
+        "remote": 0,
+        "issued": 58,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 1,
+        "limit": "auto",
+        "width": [
+          1,
+          1
+        ],
+        "common_ticks": [
+          122132,
+          119017
+        ],
+        "executors": [
+          1,
+          1
+        ],
+        "guest_ns": [
+          99327260,
+          98076130
+        ],
+        "median_guest_ns": 98701695.0,
+        "remote": 0,
+        "issued": 58,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 2,
+        "limit": 1,
+        "width": [
+          1,
+          1
+        ],
+        "common_ticks": [
+          132847,
+          131358
+        ],
+        "executors": [
+          2,
+          2
+        ],
+        "guest_ns": [
+          217616380,
+          235506960
+        ],
+        "median_guest_ns": 226561670.0,
+        "remote": 0,
+        "issued": 129,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 2,
+        "limit": "auto",
+        "width": [
+          2,
+          2
+        ],
+        "common_ticks": [
+          8077,
+          1400
+        ],
+        "executors": [
+          2,
+          2
+        ],
+        "guest_ns": [
+          116349520,
+          125126880
+        ],
+        "median_guest_ns": 120738200.0,
+        "remote": 14,
+        "issued": 126,
+        "extra": 4,
+        "attempts": 4
+      },
+      {
+        "cpus": 3,
+        "limit": 1,
+        "width": [
+          2,
+          2
+        ],
+        "common_ticks": [
+          456,
+          1284
+        ],
+        "executors": [
+          3,
+          3
+        ],
+        "guest_ns": [
+          328319860,
+          263122750
+        ],
+        "median_guest_ns": 295721305.0,
+        "remote": 17,
+        "issued": 195,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 3,
+        "limit": "auto",
+        "width": [
+          3,
+          3
+        ],
+        "common_ticks": [
+          415492,
+          421512
+        ],
+        "executors": [
+          3,
+          3
+        ],
+        "guest_ns": [
+          117465700,
+          118707320
+        ],
+        "median_guest_ns": 118086510.0,
+        "remote": 50,
+        "issued": 199,
+        "extra": 9,
+        "attempts": 9
+      },
+      {
+        "cpus": 4,
+        "limit": 1,
+        "width": [
+          2,
+          2
+        ],
+        "common_ticks": [
+          1719,
+          1545
+        ],
+        "executors": [
+          4,
+          4
+        ],
+        "guest_ns": [
+          339173200,
+          484356990
+        ],
+        "median_guest_ns": 411765095.0,
+        "remote": 35,
+        "issued": 274,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 4,
+        "limit": "auto",
+        "width": [
+          4,
+          4
+        ],
+        "common_ticks": [
+          412299,
+          341804
+        ],
+        "executors": [
+          4,
+          4
+        ],
+        "guest_ns": [
+          122213670,
+          136373030
+        ],
+        "median_guest_ns": 129293350.0,
+        "remote": 90,
+        "issued": 265,
+        "extra": 12,
+        "attempts": 12
+      },
+      {
+        "cpus": 8,
+        "limit": 1,
+        "width": [
+          2,
+          3
+        ],
+        "common_ticks": [
+          1064,
+          12
+        ],
+        "executors": [
+          8,
+          8
+        ],
+        "guest_ns": [
+          945715900,
+          914103810
+        ],
+        "median_guest_ns": 929909855.0,
+        "remote": 74,
+        "issued": 556,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 8,
+        "limit": "auto",
+        "width": [
+          8,
+          8
+        ],
+        "common_ticks": [
+          914701,
+          622081
+        ],
+        "executors": [
+          8,
+          8
+        ],
+        "guest_ns": [
+          174844660,
+          161766590
+        ],
+        "median_guest_ns": 168305625.0,
+        "remote": 306,
+        "issued": 589,
+        "extra": 31,
+        "attempts": 31
+      },
+      {
+        "cpus": 16,
+        "limit": 1,
+        "width": [
+          2,
+          2
+        ],
+        "common_ticks": [
+          474,
+          40
+        ],
+        "executors": [
+          16,
+          16
+        ],
+        "guest_ns": [
+          1828261920,
+          1786231960
+        ],
+        "median_guest_ns": 1807246940.0,
+        "remote": 174,
+        "issued": 1096,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 16,
+        "limit": "auto",
+        "width": [
+          16,
+          16
+        ],
+        "common_ticks": [
+          172746,
+          289382
+        ],
+        "executors": [
+          16,
+          16
+        ],
+        "guest_ns": [
+          218085550,
+          226777660
+        ],
+        "median_guest_ns": 222431605.0,
+        "remote": 743,
+        "issued": 1264,
+        "extra": 62,
+        "attempts": 62
+      },
+      {
+        "cpus": 32,
+        "limit": 1,
+        "width": [
+          2,
+          2
+        ],
+        "common_ticks": [
+          418,
+          1870
+        ],
+        "executors": [
+          32,
+          32
+        ],
+        "guest_ns": [
+          3677721370,
+          3678185010
+        ],
+        "median_guest_ns": 3677953190.0,
+        "remote": 377,
+        "issued": 2219,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 32,
+        "limit": "auto",
+        "width": [
+          32,
+          32
+        ],
+        "common_ticks": [
+          54425,
+          289517
+        ],
+        "executors": [
+          32,
+          32
+        ],
+        "guest_ns": [
+          354216780,
+          361008150
+        ],
+        "median_guest_ns": 357612465.0,
+        "remote": 1860,
+        "issued": 2787,
+        "extra": 139,
+        "attempts": 139
+      },
+      {
+        "cpus": 64,
+        "limit": 1,
+        "width": [
+          3,
+          3
+        ],
+        "common_ticks": [
+          1259,
+          429
+        ],
+        "executors": [
+          64,
+          64
+        ],
+        "guest_ns": [
+          5991782920,
+          7284510270
+        ],
+        "median_guest_ns": 6638146595.0,
+        "remote": 798,
+        "issued": 4547,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 64,
+        "limit": "auto",
+        "width": [
+          43,
+          57
+        ],
+        "common_ticks": [
+          924,
+          1639
+        ],
+        "executors": [
+          64,
+          64
+        ],
+        "guest_ns": [
+          736110580,
+          582442150
+        ],
+        "median_guest_ns": 659276365.0,
+        "remote": 3781,
+        "issued": 5299,
+        "extra": 246,
+        "attempts": 246
+      }
+    ]
+  },
+  "riscv64": {
+    "inputs": {
+      "arch": "riscv64",
+      "cpus": [
+        1,
+        2,
+        3,
+        4,
+        8,
+        16,
+        32,
+        64
+      ],
+      "limits": [
+        1,
+        "auto"
+      ],
+      "rounds": 2,
+      "source": "6e001f89ea6d03c36e6c504fe043b62cbda29b16c99f32aa53764918607d8c72",
+      "app": "ecf170e53b9c9c89b841e26d604e3b08f98bb5629e84fdcb30d3a3f5854ed5d8",
+      "compiler_runtime": [
+        "27545865618f0eca1e5bce1f7bbaa18047bfb67dab625dfea96f5b392aaa3767"
+      ],
+      "image": "797924e535e24af89a47d013c4db2869d101796a86f45ac750212777fdb551b0",
+      "disk": "2b31000fd6befc7cfaa8ac25503210be40b283c1180c2fbae230b6c07b63c00a",
+      "firmware": [
+        "2fba7aea3c0f49a75b9885d36131904084b8b5b13c7cbc4f589a1a29b8655695",
+        "ea8094e953b1215444bd001ee1cf22818f1f7f8abcb158e62180cbaa6c1f70af"
+      ],
+      "order": 2
+    },
+    "summary": "3763e75b3c09489b309419605bd6282173cb8ac04ff431309a1d3e60fc43d466",
+    "boots": 32,
+    "rejected": 692,
+    "rows": [
+      {
+        "cpus": 1,
+        "limit": 1,
+        "width": [
+          1,
+          1
+        ],
+        "common_ticks": [
+          11075,
+          11221
+        ],
+        "executors": [
+          1,
+          1
+        ],
+        "guest_ns": [
+          94131200,
+          97396900
+        ],
+        "median_guest_ns": 95764050.0,
+        "remote": 0,
+        "issued": 57,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 1,
+        "limit": "auto",
+        "width": [
+          1,
+          1
+        ],
+        "common_ticks": [
+          11042,
+          11435
+        ],
+        "executors": [
+          1,
+          1
+        ],
+        "guest_ns": [
+          96313900,
+          99513700
+        ],
+        "median_guest_ns": 97913800.0,
+        "remote": 0,
+        "issued": 58,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 2,
+        "limit": 1,
+        "width": [
+          1,
+          1
+        ],
+        "common_ticks": [
+          11541,
+          11690
+        ],
+        "executors": [
+          2,
+          2
+        ],
+        "guest_ns": [
+          229457000,
+          233720700
+        ],
+        "median_guest_ns": 231588850.0,
+        "remote": 0,
+        "issued": 129,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 2,
+        "limit": "auto",
+        "width": [
+          2,
+          2
+        ],
+        "common_ticks": [
+          44733,
+          49551
+        ],
+        "executors": [
+          2,
+          2
+        ],
+        "guest_ns": [
+          132824400,
+          157191600
+        ],
+        "median_guest_ns": 145008000.0,
+        "remote": 17,
+        "issued": 129,
+        "extra": 7,
+        "attempts": 7
+      },
+      {
+        "cpus": 3,
+        "limit": 1,
+        "width": [
+          2,
+          2
+        ],
+        "common_ticks": [
+          28,
+          79
+        ],
+        "executors": [
+          3,
+          3
+        ],
+        "guest_ns": [
+          280914100,
+          280596200
+        ],
+        "median_guest_ns": 280755150.0,
+        "remote": 21,
+        "issued": 206,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 3,
+        "limit": "auto",
+        "width": [
+          3,
+          3
+        ],
+        "common_ticks": [
+          176,
+          75
+        ],
+        "executors": [
+          3,
+          3
+        ],
+        "guest_ns": [
+          137681200,
+          146543800
+        ],
+        "median_guest_ns": 142112500.0,
+        "remote": 50,
+        "issued": 205,
+        "extra": 8,
+        "attempts": 8
+      },
+      {
+        "cpus": 4,
+        "limit": 1,
+        "width": [
+          2,
+          2
+        ],
+        "common_ticks": [
+          115,
+          131
+        ],
+        "executors": [
+          4,
+          4
+        ],
+        "guest_ns": [
+          462810800,
+          525166400
+        ],
+        "median_guest_ns": 493988600.0,
+        "remote": 26,
+        "issued": 271,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 4,
+        "limit": "auto",
+        "width": [
+          4,
+          4
+        ],
+        "common_ticks": [
+          42220,
+          43231
+        ],
+        "executors": [
+          4,
+          4
+        ],
+        "guest_ns": [
+          137963600,
+          140814100
+        ],
+        "median_guest_ns": 139388850.0,
+        "remote": 107,
+        "issued": 274,
+        "extra": 9,
+        "attempts": 9
+      },
+      {
+        "cpus": 8,
+        "limit": 1,
+        "width": [
+          2,
+          2
+        ],
+        "common_ticks": [
+          39,
+          83
+        ],
+        "executors": [
+          8,
+          8
+        ],
+        "guest_ns": [
+          922163700,
+          928719700
+        ],
+        "median_guest_ns": 925441700.0,
+        "remote": 76,
+        "issued": 545,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 8,
+        "limit": "auto",
+        "width": [
+          8,
+          8
+        ],
+        "common_ticks": [
+          20188,
+          21757
+        ],
+        "executors": [
+          8,
+          8
+        ],
+        "guest_ns": [
+          168428100,
+          167773900
+        ],
+        "median_guest_ns": 168101000.0,
+        "remote": 314,
+        "issued": 598,
+        "extra": 24,
+        "attempts": 24
+      },
+      {
+        "cpus": 16,
+        "limit": 1,
+        "width": [
+          2,
+          2
+        ],
+        "common_ticks": [
+          95,
+          165
+        ],
+        "executors": [
+          16,
+          16
+        ],
+        "guest_ns": [
+          1430140100,
+          1844459000
+        ],
+        "median_guest_ns": 1637299550.0,
+        "remote": 174,
+        "issued": 1106,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 16,
+        "limit": "auto",
+        "width": [
+          16,
+          16
+        ],
+        "common_ticks": [
+          63060,
+          79427
+        ],
+        "executors": [
+          16,
+          16
+        ],
+        "guest_ns": [
+          213573900,
+          214436500
+        ],
+        "median_guest_ns": 214005200.0,
+        "remote": 766,
+        "issued": 1229,
+        "extra": 61,
+        "attempts": 61
+      },
+      {
+        "cpus": 32,
+        "limit": 1,
+        "width": [
+          2,
+          2
+        ],
+        "common_ticks": [
+          111,
+          123
+        ],
+        "executors": [
+          32,
+          32
+        ],
+        "guest_ns": [
+          3649693500,
+          3628503300
+        ],
+        "median_guest_ns": 3639098400.0,
+        "remote": 334,
+        "issued": 2273,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 32,
+        "limit": "auto",
+        "width": [
+          32,
+          32
+        ],
+        "common_ticks": [
+          1124,
+          18804
+        ],
+        "executors": [
+          32,
+          32
+        ],
+        "guest_ns": [
+          363877300,
+          348299800
+        ],
+        "median_guest_ns": 356088550.0,
+        "remote": 1921,
+        "issued": 2757,
+        "extra": 117,
+        "attempts": 117
+      },
+      {
+        "cpus": 64,
+        "limit": 1,
+        "width": [
+          3,
+          2
+        ],
+        "common_ticks": [
+          3,
+          161
+        ],
+        "executors": [
+          64,
+          64
+        ],
+        "guest_ns": [
+          7315592900,
+          7298676600
+        ],
+        "median_guest_ns": 7307134750.0,
+        "remote": 626,
+        "issued": 4474,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 64,
+        "limit": "auto",
+        "width": [
+          53,
+          47
+        ],
+        "common_ticks": [
+          294,
+          4638
+        ],
+        "executors": [
+          64,
+          64
+        ],
+        "guest_ns": [
+          627712600,
+          597495300
+        ],
+        "median_guest_ns": 612603950.0,
+        "remote": 3640,
+        "issued": 4931,
+        "extra": 215,
+        "attempts": 215
+      }
+    ]
+  },
+  "x86_64": {
+    "inputs": {
+      "arch": "x86_64",
+      "cpus": [
+        1,
+        2,
+        3,
+        4,
+        8,
+        16,
+        32,
+        64
+      ],
+      "limits": [
+        1,
+        "auto"
+      ],
+      "rounds": 2,
+      "source": "6e001f89ea6d03c36e6c504fe043b62cbda29b16c99f32aa53764918607d8c72",
+      "app": "483b29b4ed02bea58b1f945d2b8ce3995d5de091f1f95ac2d901feea0ec48dd1",
+      "compiler_runtime": [],
+      "image": "797924e535e24af89a47d013c4db2869d101796a86f45ac750212777fdb551b0",
+      "disk": "b7266b065f968f93a540ba9f6152c1b92a6721ee4dc5fb209eef3637d960329b",
+      "firmware": [
+        "cbabb20bb33d960f9106e0d76cd0668000ffc5bbcc2de3717eb4db7806532801",
+        "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
+      ],
+      "order": 2
+    },
+    "summary": "e092939f0f9a86de898036ac393ec34ee6091058e5a77b1bcab2188e2f644ff6",
+    "boots": 32,
+    "rejected": 692,
+    "rows": [
+      {
+        "cpus": 1,
+        "limit": 1,
+        "width": [
+          1,
+          1
+        ],
+        "common_ticks": [
+          2494554,
+          2396545
+        ],
+        "executors": [
+          1,
+          1
+        ],
+        "guest_ns": [
+          106780027,
+          109044810
+        ],
+        "median_guest_ns": 107912418.5,
+        "remote": 0,
+        "issued": 60,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 1,
+        "limit": "auto",
+        "width": [
+          1,
+          1
+        ],
+        "common_ticks": [
+          2198713,
+          2957616
+        ],
+        "executors": [
+          1,
+          1
+        ],
+        "guest_ns": [
+          98694743,
+          101289899
+        ],
+        "median_guest_ns": 99992321.0,
+        "remote": 0,
+        "issued": 60,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 2,
+        "limit": 1,
+        "width": [
+          1,
+          1
+        ],
+        "common_ticks": [
+          2321672,
+          2286473
+        ],
+        "executors": [
+          2,
+          2
+        ],
+        "guest_ns": [
+          223696165,
+          237862188
+        ],
+        "median_guest_ns": 230779176.5,
+        "remote": 2,
+        "issued": 131,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 2,
+        "limit": "auto",
+        "width": [
+          2,
+          2
+        ],
+        "common_ticks": [
+          152234,
+          118999
+        ],
+        "executors": [
+          2,
+          2
+        ],
+        "guest_ns": [
+          125373902,
+          127913875
+        ],
+        "median_guest_ns": 126643888.5,
+        "remote": 19,
+        "issued": 129,
+        "extra": 5,
+        "attempts": 5
+      },
+      {
+        "cpus": 3,
+        "limit": 1,
+        "width": [
+          2,
+          2
+        ],
+        "common_ticks": [
+          54907,
+          66249
+        ],
+        "executors": [
+          3,
+          3
+        ],
+        "guest_ns": [
+          258759365,
+          269076036
+        ],
+        "median_guest_ns": 263917700.5,
+        "remote": 26,
+        "issued": 202,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 3,
+        "limit": "auto",
+        "width": [
+          3,
+          3
+        ],
+        "common_ticks": [
+          8331670,
+          7441886
+        ],
+        "executors": [
+          3,
+          3
+        ],
+        "guest_ns": [
+          131377405,
+          127319271
+        ],
+        "median_guest_ns": 129348338.0,
+        "remote": 48,
+        "issued": 194,
+        "extra": 10,
+        "attempts": 10
+      },
+      {
+        "cpus": 4,
+        "limit": 1,
+        "width": [
+          3,
+          2
+        ],
+        "common_ticks": [
+          32606,
+          48216
+        ],
+        "executors": [
+          4,
+          4
+        ],
+        "guest_ns": [
+          454968621,
+          287459617
+        ],
+        "median_guest_ns": 371214119.0,
+        "remote": 47,
+        "issued": 282,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 4,
+        "limit": "auto",
+        "width": [
+          4,
+          4
+        ],
+        "common_ticks": [
+          7976423,
+          70185
+        ],
+        "executors": [
+          4,
+          4
+        ],
+        "guest_ns": [
+          128401175,
+          139744883
+        ],
+        "median_guest_ns": 134073029.0,
+        "remote": 75,
+        "issued": 267,
+        "extra": 16,
+        "attempts": 16
+      },
+      {
+        "cpus": 8,
+        "limit": 1,
+        "width": [
+          2,
+          2
+        ],
+        "common_ticks": [
+          59656,
+          60286
+        ],
+        "executors": [
+          8,
+          8
+        ],
+        "guest_ns": [
+          934487773,
+          912186226
+        ],
+        "median_guest_ns": 923336999.5,
+        "remote": 73,
+        "issued": 547,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 8,
+        "limit": "auto",
+        "width": [
+          8,
+          8
+        ],
+        "common_ticks": [
+          4974127,
+          4363003
+        ],
+        "executors": [
+          8,
+          8
+        ],
+        "guest_ns": [
+          208254475,
+          196854234
+        ],
+        "median_guest_ns": 202554354.5,
+        "remote": 239,
+        "issued": 585,
+        "extra": 32,
+        "attempts": 32
+      },
+      {
+        "cpus": 16,
+        "limit": 1,
+        "width": [
+          3,
+          2
+        ],
+        "common_ticks": [
+          23675,
+          68325
+        ],
+        "executors": [
+          16,
+          16
+        ],
+        "guest_ns": [
+          1072047213,
+          1516643219
+        ],
+        "median_guest_ns": 1294345216.0,
+        "remote": 247,
+        "issued": 1183,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 16,
+        "limit": "auto",
+        "width": [
+          16,
+          16
+        ],
+        "common_ticks": [
+          19810100,
+          146197
+        ],
+        "executors": [
+          16,
+          16
+        ],
+        "guest_ns": [
+          297151961,
+          254669111
+        ],
+        "median_guest_ns": 275910536.0,
+        "remote": 680,
+        "issued": 1325,
+        "extra": 64,
+        "attempts": 64
+      },
+      {
+        "cpus": 32,
+        "limit": 1,
+        "width": [
+          3,
+          2
+        ],
+        "common_ticks": [
+          30670,
+          105935
+        ],
+        "executors": [
+          32,
+          32
+        ],
+        "guest_ns": [
+          3731983107,
+          3832659833
+        ],
+        "median_guest_ns": 3782321470.0,
+        "remote": 327,
+        "issued": 2227,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 32,
+        "limit": "auto",
+        "width": [
+          32,
+          32
+        ],
+        "common_ticks": [
+          70368,
+          3273814
+        ],
+        "executors": [
+          32,
+          32
+        ],
+        "guest_ns": [
+          358752058,
+          394695814
+        ],
+        "median_guest_ns": 376723936.0,
+        "remote": 2034,
+        "issued": 3176,
+        "extra": 138,
+        "attempts": 138
+      },
+      {
+        "cpus": 64,
+        "limit": 1,
+        "width": [
+          2,
+          2
+        ],
+        "common_ticks": [
+          19309,
+          105239
+        ],
+        "executors": [
+          64,
+          64
+        ],
+        "guest_ns": [
+          7385818551,
+          7147920820
+        ],
+        "median_guest_ns": 7266869685.5,
+        "remote": 724,
+        "issued": 4418,
+        "extra": 0,
+        "attempts": 0
+      },
+      {
+        "cpus": 64,
+        "limit": "auto",
+        "width": [
+          57,
+          60
+        ],
+        "common_ticks": [
+          138589,
+          506544
+        ],
+        "executors": [
+          64,
+          64
+        ],
+        "guest_ns": [
+          674171497,
+          535895770
+        ],
+        "median_guest_ns": 605033633.5,
+        "remote": 4464,
+        "issued": 5897,
+        "extra": 269,
+        "attempts": 269
+      }
+    ]
+  }
+}

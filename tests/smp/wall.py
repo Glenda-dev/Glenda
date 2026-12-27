@@ -18,19 +18,24 @@ from words import compiler_runtime  # noqa: E402
 SOURCE = Path(__file__).with_suffix(".c")
 READS = 2048
 BUFFERS = ("page", "stack")
+OPTIONS = {"off": ("glenda.smp.wall=off",), "on": ("glenda.smp.wall=on",),
+           "default": (), "disabled": ("glenda.smp.local=off", "glenda.smp.wall=on")}
 # bounds() has six successful offsets, two clocks each and one libc read.
 BOUNDARY_MAX = 6 * 2 + 1
 
 
 def schedule(meta):
     counts = meta["cpus"]
+    modes = meta.get("modes", ["off", "on"])
+    check(type(modes) is list and modes and len(modes) == len(set(modes))
+          and all(mode in OPTIONS for mode in modes), "invalid wall policy comparison")
     check(meta["arch"] in MACHINES and counts and len(set(counts)) == len(counts) and
           all(type(n) is int and n in COUNTS for n in counts) and
           type(meta["rounds"]) is int and 1 <= meta["rounds"] <= 20, "invalid schedule")
     for r in range(meta["rounds"]):
         for i, n in enumerate(counts):
             for buf in (BUFFERS if (r+i) % 2 == 0 else reversed(BUFFERS)):
-                for mode in (("off", "on") if (r+i) % 2 == 0 else ("on", "off")):
+                for mode in (modes if (r+i) % 2 == 0 else reversed(modes)):
                     yield f"{r}-{n}-{buf}-{mode}.log", n, buf, mode
 
 
@@ -67,12 +72,13 @@ def parse(path, arch, n, buf, mode):
     drain(lines, online, 2, 4)
     work = records(lines, "WORK", "entries calls services dispatch timers", online)
     wall = records(lines, "WALL", "enabled calls", online)
+    enabled = mode in ("on", "default")
     for i, row in wall.items():
-        check(row["enabled"] == int(mode == "on") and
+        check(row["enabled"] == int(enabled) and
               row["calls"] <= work[i]["calls"] <= work[i]["entries"], "wrong local accounting")
     hits = sum(r["calls"] for r in wall.values())
     # Require a majority of worker calls even if every boundary call was local.
-    check(READS // 2 + BOUNDARY_MAX < hits <= READS + BOUNDARY_MAX if mode == "on" else hits == 0,
+    check(READS // 2 + BOUNDARY_MAX < hits <= READS + BOUNDARY_MAX if enabled else hits == 0,
           "missing or unauthorized fast path")
     return dict(name=path.name, buffer=buf, mode=mode, cpus=n, sha256=digest(path),
                 elapsed_ns=max(r[3] for r in rows)-gate, local_wall=hits, services=sum(r["services"] for r in work.values()),
@@ -92,7 +98,7 @@ def capture(args):
         for buf, app in apps.items():
             source = stack if buf == "stack" else SOURCE
             build(root / "probe-sysroot", app, arch, source, runtime=runtime)
-    meta = dict(arch=arch, cpus=args.cpus, rounds=args.rounds, source=digest(SOURCE),
+    meta = dict(arch=arch, cpus=args.cpus, rounds=args.rounds, source=digest(SOURCE), modes=args.modes,
                 disk=digest(disk), image=digest(args.image), apps={k: digest(v) for k, v in apps.items()})
     (out / "inputs.json").write_text(json.dumps(meta, indent=2) + "\n")
     for name, n, buf, mode in schedule(meta):
@@ -100,7 +106,7 @@ def capture(args):
                 args.min_memory_gib << 20):
             time.sleep(5)
         launch(args.image, disk, apps[buf], n, out / name, arch,
-               extra=(f"glenda.smp.wall={mode}",), init="/wall")
+               extra=OPTIONS[mode], init="/wall")
         row = parse(out / name, arch, n, buf, mode)
         print(name, row["elapsed_ns"], row["local_wall"], row["services"], flush=True)
     check(meta["image"] == digest(args.image) and meta["disk"] == digest(disk), "changed media")
@@ -113,6 +119,7 @@ def main():
     p.add_argument("--image", type=Path)
     p.add_argument("--mirror", type=Path, default=BASE.parent / "selfhost-apk")
     p.add_argument("--cpus", nargs="+", type=int, choices=COUNTS, default=[1, 4])
+    p.add_argument("--modes", nargs="+", choices=OPTIONS, default=["off", "on"])
     p.add_argument("--rounds", type=int, choices=range(1, 21), default=1)
     p.add_argument("--min-memory-gib", type=int, default=6)
     group = p.add_mutually_exclusive_group(required=True)

@@ -26,6 +26,30 @@
 
 这些对照取自不同开发阶段，不能横跨镜像比较绝对吞吐。对照摘要由 [summarize.py](../../tests/smp/summarize.py) 从原始样本重放生成，只有完整的五轮固定工作量实验提供加速比。短试验只给每组样本和分位数。原始日志保留在各次实验目录，公开摘要不包含可执行镜像和磁盘。
 
+## 填充空闲核与本地 UTC 时间
+
+[宽负载的缺省值复验](../../tests/smp/wide.md)覆盖四种架构与 1 至 64 个 vCPU。64 核时每轮只追加一个许可，同一时刻执行的用户线程数为 2 至 3。按当前缺省值最多追加四个许可时为 43 至 60，八次试验均有 64 个 CPU 执行过工作。单次选择的预算和能同时执行的任务数是两个不同指标。
+
+[UTC 单项对照](smp-wall.json)只切换 `glenda.smp.wall`。[缺省值复验](smp-wall-default.json)的关闭组同时设置 `glenda.smp.local=off glenda.smp.wall=on`，检查总开关优先级。每组四架构、单核与四核、栈与预触页各两种模式，共 32 次启动。下表是四核写栈结果，时间单位毫秒。每格一次运行，仅在同一组内比较。服务计数涵盖整个试验。
+
+|平台|UTC 关|UTC 开|本地总开关关|缺省|缺省本地 UTC 次数|服务次数|
+|---|---:|---:|---:|---:|---:|---:|
+|AMD64|146.39|14.54|136.94|24.41|2049|2223 → 164|
+|ARM64|172.57|24.98|166.03|24.18|2049|2226 → 158|
+|RV64|167.87|4.60|194.97|9.29|2054|2215 → 169|
+|LoongArch64|193.41|5.07|192.63|5.10|2055|2225 → 155|
+
+栈首次写后带有 DIRTY 标志。独占计数剔除该标志后，写入普通可写私页才可本地完成。程序还检查不适合本地写入的跨页和错误地址。每次分发仍需 Persona 授权。重放会按清单读取串口、核实最终退出、退役、刷盘和服务回收。
+
+```sh
+for arch in x86_64 aarch64 riscv64 loongarch64
+do
+    python3 -B tests/smp/wall.py --image "$IMAGE" --arch "$arch" --cpus 1 4 \
+        --modes disabled default --report "$OUT/wall-$arch"
+done
+python3 -B tests/smp/wall_report.py "$OUT"/wall-*
+```
+
 ## 验证边界
 
 [用户时间与空闲计数](../../tests/smp/cpu_views.py)、[单次定时等待](../../tests/smp/deadline.md)、[页表改动](../../tests/smp/vm_publish.md)、[Native 服务竞争](../../tests/native/smp-contention.md)和[文件装载](../../tests/debian/loader_cost.md)使用各自的验收条件。用户线程和本地短调用可以并行。Linux Persona 的非重入服务图保留单一写者，Native 的实际业务处理也有服务门。硬件 PMU、物理 NUMA、最坏中断屏蔽、真实 DMA 设备隔离与真机长尾仍需专门验收。

@@ -406,7 +406,9 @@ pub(super) fn session(host: &Host) -> Check {
         local: true,
         values: true,
         negative: false,
-        wall: false,
+        // UTC and monotonic clock permissions are independent. The
+        // persona must authorize both afresh on every dispatch.
+        wall: true,
         work_first: false,
         wake: 3,
         merge: true,
