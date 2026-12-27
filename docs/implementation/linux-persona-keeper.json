@@ -2,21 +2,27 @@
   {
     "arch": "x86_64",
     "profile": 0,
-    "remote_tid": 2,
+    "remote_tid": 3,
     "inode": 13,
     "tcp": [
       1,
       2
     ],
     "logs": [
-      "55989c5d4997a920fb801169c131ea5bc7273098d76f0eab86a38332e02964d2",
-      "4632e5bb58f8ce55babb71ca2757db428989f921646c450c81450107e6f56e6a",
-      "8fb4d332dc94c4f92db38f79932d486d6724034f8d1fbcec138bda48bc1e8f66"
+      "150c563cc484681efb274c715fd21e52aaab059c592e46d04504a34b35fa9868",
+      "3206e0e2cc5398592729dd77a03155a81d7bff664766c72e9410d1716d7fe906",
+      "d1b90b22e805981766518942d4d17286e9ac8a877a02fe105bcbd322d78593b1"
     ],
+    "post_stop_wake": {
+      "private": 1,
+      "shared": 1,
+      "duplicates": 0,
+      "read": 8
+    },
     "epoch": {
       "1": {
-        "boot": 7,
-        "leader": 3,
+        "boot": 6,
+        "leader": 1,
         "term": 2,
         "commit": 7,
         "applied": 7,
@@ -24,8 +30,8 @@
         "profile": 0
       },
       "2": {
-        "boot": 6,
-        "leader": 3,
+        "boot": 5,
+        "leader": 1,
         "term": 2,
         "commit": 7,
         "applied": 7,
@@ -33,8 +39,8 @@
         "profile": 0
       },
       "3": {
-        "boot": 5,
-        "leader": 3,
+        "boot": 7,
+        "leader": 1,
         "term": 2,
         "commit": 7,
         "applied": 7,
@@ -45,11 +51,11 @@
     "connections": {
       "old": [
         "10.65.0.254",
-        52410
+        45478
       ],
       "new": [
         "10.65.0.254",
-        38368
+        52444
       ]
     },
     "disconnected_send_recv": [
@@ -59,26 +65,32 @@
       0
     ],
     "file_sha256": "22ff53eaf85fb77e6ba177398a7de1d0cf3400b9f5a6e0a6a0a9d18415dae600",
-    "membership_sha256": "0744feb20766ea953335d6b7213d2c06558a9fe3ebefdc220c27be166091843c"
+    "membership_sha256": "12d77f227c0491c1e5a199865931fb05f724f145a24459e638774f5cc617578f"
   },
   {
     "arch": "x86_64",
     "profile": 1,
-    "remote_tid": 2,
+    "remote_tid": 3,
     "inode": 13,
     "tcp": [
       1,
       2
     ],
     "logs": [
-      "5b361a68f62b0312f8eb74052f1123da05604ecca9d4b907276ab0afe073770e",
-      "8b0075197f0d1489d00dc4b2f8244583f22b23007b595418afb5a3737fba1cdd",
-      "02078e5a9d2389f07a5a128a8a0ad33d53993efc81f47e99f6c0a099c1328c92"
+      "af1ea0ac603ab3b12407b1a595d26af239517404e841f523d5edccced2b8d2dc",
+      "2990263dde8d336a20ff398cd6966bb989e684765f2e82d30bb0b4024223fc24",
+      "a6ae13ee896365beb69f9aa65f7eb057d061ca3c01c71dc0b6a93d348129b73c"
     ],
+    "post_stop_wake": {
+      "private": 1,
+      "shared": 1,
+      "duplicates": 0,
+      "read": 8
+    },
     "epoch": {
       "1": {
-        "boot": 7,
-        "leader": 2,
+        "boot": 5,
+        "leader": 3,
         "term": 2,
         "commit": 7,
         "applied": 7,
@@ -86,8 +98,8 @@
         "profile": 1
       },
       "2": {
-        "boot": 5,
-        "leader": 2,
+        "boot": 6,
+        "leader": 3,
         "term": 2,
         "commit": 7,
         "applied": 7,
@@ -95,8 +107,8 @@
         "profile": 1
       },
       "3": {
-        "boot": 6,
-        "leader": 2,
+        "boot": 7,
+        "leader": 3,
         "term": 2,
         "commit": 7,
         "applied": 7,
@@ -107,11 +119,11 @@
     "connections": {
       "old": [
         "10.65.0.254",
-        47520
+        54280
       ],
       "new": [
         "10.65.0.254",
-        57330
+        59200
       ]
     },
     "disconnected_send_recv": [
@@ -121,6 +133,6 @@
       228
     ],
     "file_sha256": "22ff53eaf85fb77e6ba177398a7de1d0cf3400b9f5a6e0a6a0a9d18415dae600",
-    "membership_sha256": "69f31ce73cb1be8b1c23dbbec916757a1453548f7e7fa1b0973f4214b18fc65b"
+    "membership_sha256": "c74d097c312a2a23085e1d5fe09454c289ca27b53961a25fc6ef6fb0b1fcdeba"
   }
 ]

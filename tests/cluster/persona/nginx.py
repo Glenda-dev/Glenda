@@ -36,7 +36,7 @@ def packages(arch, cache, download=False):
         yield path
 
 
-def image(out, arch, cache, sendfile=False, trace=False, keepalive=False):
+def server_files(out, arch, cache, sendfile, trace, *, keeper=False):
     files = out / "fs"
     for folder in [
         "etc/nginx",
@@ -91,9 +91,14 @@ http {{
     access_log off;
     aio threads;
     sendfile {"on" if sendfile else "off"};
-    server {{ listen 127.0.0.1:18080; root /www; }}
+    server {{ listen 127.0.0.1:{18081 if keeper else 18080}; root {"/" if keeper else "/www"}; }}
 }}
 """)
+    return files
+
+
+def image(out, arch, cache, sendfile=False, trace=False, keepalive=False):
+    files = server_files(out, arch, cache, sendfile, trace)
     (files / "www/fixture").write_bytes(bytes(i % 251 for i in range(524301)))
     subprocess.run(
         [

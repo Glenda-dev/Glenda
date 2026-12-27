@@ -118,12 +118,39 @@ python3 -B tests/cluster/persona/keeper_evidence.py "$work/keeper-tls" "$work/ke
 
 ### Linux 子线程归还
 
-在上面两条 keeper 命令额外加 `--worker`，使用新的报告目录。此选项只对独立的 service.py 生效。[两条 x86_64 记录](linux-persona-keeper.json)均在前述交接步骤之前多做一次跨机执行。B 的 PID 1 通过受信 grant 文件映射 2 MiB 共享区，clone 出 TID 2。双方以相同的 RX 代码页运行，子线程的 TLS、栈和目标缓冲区处于共享区。B 持有 PID、地址空间和打开的文件。A 初始化共享区并运行子线程，B 保留 Linux 调度槽位。A 在 read 陷入后交回现场，清除映射、退役任务并回复。B 先在原槽位恢复同一运行代次的子线程，才允许下一次 Linux 调度。子线程确认 TLS，完成读取并退出，PID 1 检查清除的 child_tid、子线程完成字和共享游标。
+在上面两条 keeper 命令额外加 `--worker`，使用新的报告目录。此选项只对独立的 service.py 生效。[两条 x86_64 记录](linux-persona-keeper.json)均在前述交接步骤之前多做一次跨机执行。B 的 PID 1 通过受信 grant 文件映射 2 MiB 共享区，在授权映射前先创建跨进程共享匿名页等待者，再 clone 出 TID 3。双方以相同的 RX 代码页运行，子线程的 TLS、栈和目标缓冲区处于共享区。B 持有 PID、地址空间和打开的文件。A 初始化共享区并运行子线程，B 保留 Linux 调度槽位。A 在 read 陷入后交回现场，清除映射、退役任务并回复。B 先在原槽位恢复同一运行代次的子线程，才允许下一次 Linux 调度。子线程确认 TLS，完成第一次读取并在私有 futex 上等待。PID 1 对跨进程共享等待和私有等待分别执行 CMP_REQUEUE，要求各移动一项且原地址唤醒为零，才允许发出第一次外部答复。
+
+A 与网卡仿真进程退出后，原长连接的第二条命令触发 PID 1 对两个目标地址分别唤醒一次并重试。两组均返回 1、0。PID 1 核对共享页的变更和子进程退出状态。原子线程继续用初始 FD 从偏移 8 读取 42 代的 `Glenda-B` 并检查 TLS。PID 1 检查清除的 child_tid、子线程完成字和共享游标，再回写 `Linux-B!`。这两份等待在 B 上登记并结算，尚未验证从 A 搬移 Linux 等待队列或与超时竞争。
 
 TLS 和隔离 RC 试次均要求 A 的映射撤销早于 COMMIT，且旧 TCP 回复和 Linux 缓存回写晚于 A 与其仿真网卡进程退出。报告记录本机套接字地址、存活端完成计数、全文件摘要、原始控制台与成员报告摘要。使用 `keeper_evidence.py` 对两个新报告目录重放即可核对。该一次性移交在 Linux 系统调用边界发生。原 Linux 权威仍驻留 B。现行卷协议转移的是原挂载和打开文件的有限记录，未定义完整 Linux PID 表、等待队列、epoll 观察者和任务组的跨机重建。
 
+### 卷交接期间的 Alpine Nginx
+
+在 x86_64 上向同一 keeper 部署加入 Alpine 的 Nginx 1.30.9、单 worker 与单线程 aio 池。四个试次各自启动全新的三个节点。脚本沿用上文的 `root`、`cache`、`work` 和 `RXE`。
+
+```sh
+for mode in tls rc; do
+    for path in off on; do
+        set --
+        if [ "$mode" = rc ]; then set -- --allow-isolated-rc; fi
+        if [ "$path" = on ]; then set -- "$@" --sendfile; fi
+        python3 -B tests/cluster/persona/service.py x86_64 --glenda "$(command -v glenda)" \
+            --root "$root" --report "$work/http-$mode-$path" --dev-slice --rxe "$RXE" \
+            --worker --nginx "$cache" "$@"
+    done
+done
+python3 -B tests/cluster/persona/keeper_evidence.py \
+    "$work/http-tls-off" "$work/http-tls-on" "$work/http-rc-off" "$work/http-rc-on"
+```
+
+C 持有外部 TCP 和 ext4 卷。B 的 PID 1 把三条八字节命令分别转换成对 `/handoff` 的 HTTP Range 请求。Linux 上的 Nginx 从对应缓存页提供第 0…7、8…15、16…23 字节，依次返回 `aaaaaaaa`、`Glenda-B`、`Linux-B!`。PID 1 在每次回送前检查 206 和响应正文是否与原文件描述符的读取相符。新连接在原 Nginx 连接仍打开时建立，直到三次响应结束才通知 master 正常退出。
+
+[仿真记录](linux-persona-keeper-http.json)使用上一轮四片控制器根及 RXE 缓存，加入本轮 Linux 探针和 Alpine 文件。回放逐项检查 worker 的 clone、epoll、open、两次 accept、aio 线程的文件操作和三次 eventfd 通知。关闭 sendfile 时还检查 worker 的 writev，开启时直接检查 sendfile 的输出 FD。另按停机前后的系统调用记录核对子线程相同的文件描述符和读缓冲区，以及共享和私有 futex 各一次重排、一次唤醒、一次重复唤醒。
+
+此处外部协议是八字节命令，HTTP 连接由 B 上的 Linux 发起。跨机执行的是 PID 1 的子线程。Nginx 整组在 B 驻留。前述 A 上 Nginx 的 aio 线程跨机执行和这里的停机后服务连续性仍是各自独立的试次。
+
 ## 范围和差距
 
-- Alpine Nginx 的组合仅验证单一指定线程和 A 持有的 Linux 权威状态。关闭 sendfile 与开启的命令分别保留，不能以 pread 替代 sendfile 的实证。运行的是 Alpine 原始 Nginx 程序，启动环境为最小依赖卷，客户是自编 Linux 小程序。使用 A 的回环 TCP 和内存根盘，未接入 C 上外部 TCP 入口或持久卷。未证明撤空 A、停止 A 后继续服务、任意进程和多线程组迁移。
+- A 上 Alpine Nginx 的跨机线程组合仅验证单一指定线程和 A 持有的 Linux 权威状态。关闭 sendfile 与开启的命令分别保留，不能以 pread 替代 sendfile 的实证。运行的是 Alpine 原始 Nginx 程序，启动环境为最小依赖卷，客户是自编 Linux 小程序。使用 A 的回环 TCP 和内存根盘，未接入 C 上外部 TCP 入口或持久卷。未证明撤空 A、停止 A 后继续服务、任意进程和多线程组迁移。
 - 动态窗口限 126 MiB。每次地址空间改变都检查完整有序清单，尚未做增量压缩或热路径性能承诺。失败时关闭本执行实例，不提供中途续传、主从切换或跨重启重放。
 - 三台附加 Linux QEMU 只仿真设备。仿真结果不能说明真机一致性或 RNIC 性能。多套并发运行造成宿主严重换页时，出现过成员超时和在途结果未知。这些轮次未计通过。复跑时应限制并行套数，保存所有失败的串口及网络计数。

@@ -15,12 +15,94 @@ def ordered(data, *patterns):
         position += len(pattern)
 
 
+def verify_http(log, sendfile):
+    """Match Nginx's own worker and aio thread against all three range responses."""
+    [(master, worker)] = re.findall(rb"(\d+)#\d+: start worker process (\d+)", log)
+    ordered(
+        log,
+        b'using the "epoll" event method',
+        b"nginx/1.30.9",
+        b"start worker process " + worker,
+        b"KEEP HTTP first 206",
+        b"KEEP B open",
+        b"HANDOFF B A-disconnected",
+        b"KEEP HTTP reused 206",
+        b"KEEP B flushed",
+        b"KEEP HTTP fresh 206",
+        master + b"#" + master + b": worker process " + worker + b" exited with code 0",
+        b"KEEP HTTP graceful",
+    )
+    trace = re.findall(
+        rb"GLENDA:TRACE t=(\d+) a=(\d+) b=0x([a-f0-9]+) c=0x([a-f0-9]+) d=0x([a-f0-9]+)",
+        log,
+    )
+
+    def calls(tid, *numbers):
+        return [
+            (int(b, 16), int(c, 16), int(d, 16))
+            for t, a, b, c, d in trace
+            if int(t) == tid and int(a) in numbers
+        ]
+
+    [returned] = map(int, re.findall(rb"KEEP CPU returned tid=(\d+)", log))
+    first, after = log.split(b"HANDOFF B A-disconnected")
+    read = rb"TRACE t=%d a=0 b=0x([a-f0-9]+) c=0x([a-f0-9]+) d=0x8\r?\n" % returned
+    [(file_fd, buf)] = re.findall(read, first)
+    if re.findall(read, after) != [(file_fd, buf)] or len(calls(returned, 0)) != 2:
+        raise ValueError("returned thread lost the original descriptor or read buffer")
+    for source, target, flags, waiter in [
+        (0x3000000, 0x3000004, 0, 2),
+        (0x200000C, 0x2000010, 128, returned),
+    ]:
+        moved = f"TRACE t=1 a=202 b={source:#x} c={flags | 4:#x} d=0x1".encode()
+        wake = f"TRACE t=1 a=202 b={target:#x} c={flags | 1:#x} d=".encode()
+        waited = f"TRACE t={waiter} a=202 b={source:#x} c={flags:#x} d=0x0".encode()
+        ordered(first, moved, b"KEEP B open")
+        ordered(after, wake + b"0x1", wake + b"0x0", b"KEEP wake private")
+        ordered(after, waited, b"KEEP wake private")
+    worker = int(worker)
+    [(flags, _, thread)] = calls(worker, 56)
+    if not flags & 0x10000 or thread == worker or not calls(worker, 232, 281):
+        raise ValueError("missing Nginx thread or epoll")
+    sockets = [fd for _, _, fd in calls(worker, 288) if fd < 1 << 31]
+    if len(set(sockets)) != 2 or len(sockets) != 2:
+        raise ValueError("expected exactly two accepts by the same worker")
+    expected = [sockets[0], sockets[0], sockets[1]]
+    reads = calls(thread, 40 if sendfile else 17)
+    if [n for _, _, n in reads] != [8, 8, 8] or calls(thread, 17 if sendfile else 40):
+        raise ValueError("wrong aio path or byte count")
+    files = [c if sendfile else b for b, c, _ in reads]
+    opened = [fd for _, _, fd in calls(worker, 2, 257)]
+    if opened[-3:] != files:
+        raise ValueError("aio file descriptor mismatch")
+    writes = reads if sendfile else calls(worker, 20)
+    if [fd for fd, _, _ in writes] != expected:
+        raise ValueError("original and fresh Nginx TCP sockets")
+    events = {fd for _, _, fd in calls(worker, 290)}
+    if [n for fd, _, n in calls(thread, 1) if fd in events] != [8, 8, 8]:
+        raise ValueError("aio eventfd notifications")
+    return dict(
+        master=int(master),
+        worker=worker,
+        thread=thread,
+        sockets=expected,
+        files=files,
+        returned_fd=int(file_fd, 16),
+        operation="sendfile" if sendfile else "pread64", bytes=[n for _, _, n in reads],
+    )
+
+
 def verify(folder, record):
     a, b, c = logs = [(folder / f"fresh-{i}.log").read_bytes() for i in (1, 2, 3)]
     if any(
         marker in log
         for log in logs
-        for marker in [b"GLENDA:NODE failure", b"GLENDA:FAIL", b"KEEP FAIL", b"GLENDA:LINUX error"]
+        for marker in [
+            b"GLENDA:NODE failure",
+            b"GLENDA:FAIL",
+            b"KEEP FAIL",
+            b"GLENDA:LINUX error",
+        ]
     ):
         raise ValueError("guest failure")
     if b"GLENDA:LINUX" in c or b"Starting PID 1" in a + c:
@@ -57,6 +139,10 @@ def verify(folder, record):
         or b"sync-reopen inode=" + old[1] + b" offset=16" not in b
     ):
         raise ValueError("file or stream identity changed")
+    if "sendfile" in record:
+        verify_http(b, record["sendfile"])
+    elif b"KEEP HTTP" in b:
+        raise ValueError("unrecorded HTTP trial")
     task = None
     if record["worker"]:
         [(owner, epoch)] = re.findall(rb"REMOTE clone pid=1 tid=(\d+) epoch=(\d+)", b)
@@ -80,6 +166,9 @@ def verify(folder, record):
             b"KEEP CPU returned tid=" + tid + b" seq=1 dispatch=read",
             b"KEEP child resumed on B",
             b"KEEP B open",
+            b"HANDOFF B A-disconnected ext4 read-write-sync-reopen",
+            b"KEEP wake private=1 shared=1 duplicates=0 read=8",
+            b"KEEP B flushed",
             b"shared file retired",
             b"LINUX relay retired",
         )
@@ -130,6 +219,10 @@ def replay(folder):
             if n < 0 or (n > 0) != (record["profile"] == 1):
                 raise ValueError("surviving transport")
             delta.append(n)
+    if "sendfile" in record:
+        receipt["nginx"] = verify_http((folder / "fresh-2.log").read_bytes(), record["sendfile"])
+    if record["worker"]:
+        receipt["post_stop_wake"] = dict(private=1, shared=1, duplicates=0, read=8)
     return dict(
         **receipt,
         epoch=record["online"],

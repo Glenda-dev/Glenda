@@ -23,12 +23,18 @@ from persona.keeper_evidence import verify
 HERE = Path(__file__).resolve().parent
 
 
-def install(root, glenda, arch, node, worker):
+def install(root, glenda, arch, node, worker, nginx=None, sendfile=False):
     dst = root / "lib/glenda"
     dst.mkdir(exist_ok=True, parents=True)
     etc = root / "etc/glenda"
     with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
         out = Path(tmp)
+        populate = []
+        if nginx and node == 2:
+            from nginx import server_files
+
+            files = server_files(out, arch, nginx, sendfile, True, keeper=True)
+            populate = ["-d", files]
         subprocess.run(
             [
                 "clang",
@@ -39,7 +45,8 @@ def install(root, glenda, arch, node, worker):
                 "-fno-stack-protector",
                 "-fno-pie",
                 "-fuse-ld=lld",
-                "-Os",
+                "-Oz" if nginx else "-Os",
+                *(["-DKEEPER_HTTP"] if nginx else []),
                 *(["-DWORKER"] if worker else []),
                 *(["-mno-outline-atomics"] if arch == "aarch64" else []),
                 f"-Wl,-T,{HERE}/remote.ld,-z,max-page-size=4096",
@@ -73,6 +80,7 @@ def install(root, glenda, arch, node, worker):
                 "4096",
                 "-O",
                 "^orphan_file,^metadata_csum_seed",
+                *populate,
                 "disk",
                 "256M",
             ],
@@ -90,12 +98,28 @@ def install(root, glenda, arch, node, worker):
         block = int(subprocess.check_output(["debugfs", "-R", "blocks /handoff", "disk"], cwd=out))
         payload = struct.pack("<I", block)
         code = (
-            (b"GKA1" + text if node == 1 else b"GKB1" + payload + text) if worker else b"GKP1" + payload
+            (b"GKA1" + text if node == 1 else b"GKB1" + payload + text)
+            if worker
+            else b"GKP1" + payload
         )
         (etc / "worker.rx").write_bytes(code)
         if worker:
             stat = subprocess.check_output(["debugfs", "-R", "stat /grant", "disk"], cwd=out)
-            if not stat.startswith(b"Inode: 14 "):
+            if populate:
+                inode = int(stat.split()[1])
+                grant = bytearray((etc / "persona.map").read_bytes())
+                struct.pack_into("<Q", grant, len(grant) - 64, inode)
+                (etc / "persona.map").write_bytes(grant)
+                grant_block = int(
+                    subprocess.check_output(["debugfs", "-R", "blocks /grant", "disk"], cwd=out)
+                )
+                with (out / "disk").open("r+b") as disk:
+                    disk.seek(grant_block * 4096)
+                    if disk.read(len(grant)) != (out / "grant").read_bytes():
+                        raise ValueError("wrong Linux grant block")
+                    disk.seek(grant_block * 4096)
+                    disk.write(grant)
+            elif not stat.startswith(b"Inode: 14 "):
                 raise ValueError("unexpected grant inode")
         if node == 1:
             (dst / "linux.pkg").write_bytes(resident_set(glenda, arch))
@@ -145,6 +169,8 @@ def exercise(opts):
     run.bridge()
     members = run.test_identities()
     result = dict(arch=opts.arch, profile=opts.profile, worker=opts.worker)
+    if opts.nginx:
+        result["sendfile"] = opts.sendfile
     with tempfile.TemporaryDirectory(prefix="glenda-keeper-") as tmp:
         scratch = Path(tmp)
         run.volumes(scratch, opts)
@@ -156,10 +182,14 @@ def exercise(opts):
                 app = rc.deployment.app
                 identifier = staticmethod(rc.deployment.identifier)
 
+                @property
+                def space(self):
+                    return rc.deployment.space
+
                 def install(self, i, root, glenda):
                     rc.deployment.install(i, root, glenda)
                     if i == 2 or i == 1 and opts.worker:
-                        install(root, glenda, opts.arch, i, opts.worker)
+                        install(root, glenda, opts.arch, i, opts.worker, opts.nginx, opts.sendfile)
 
             run.build(opts, members, folder, True, opts.profile, Deployment())
             with run.Guests(opts, scratch, "fresh") as g:
@@ -198,7 +228,10 @@ def exercise(opts):
                     result["stopped"] = [(p.pid, p.returncode) for p in (source, adapter)]
                     exchange(g, old, b"after--A", b"Glenda-B")
                     with socket.create_connection(addr, timeout=opts.timeout) as fresh:
-                        result["after_stop"] = {"old": old.getsockname(), "new": fresh.getsockname()}
+                        result["after_stop"] = {
+                            "old": old.getsockname(),
+                            "new": fresh.getsockname(),
+                        }
                         exchange(g, fresh, b"confirm!", b"Linux-B!")
                 g.wait_for(
                     {
@@ -237,9 +270,17 @@ def main():
     p.add_argument("--timeout", type=int, default=240)
     p.add_argument("--isolated", action="store_true", help=argparse.SUPPRESS)
     p.add_argument(
-        "--worker", action="store_true", help="run a Linux clone child on A and resume its read on B"
+        "--worker",
+        action="store_true",
+        help="run a Linux clone child on A and resume its read on B",
     )
+    p.add_argument("--nginx", type=Path, help="Alpine package cache for HTTP range probes")
+    p.add_argument("--sendfile", action="store_true")
     opts = p.parse_args()
+    if opts.nginx and (not opts.worker or opts.arch != "x86_64"):
+        p.error("--nginx requires --worker on x86_64")
+    if opts.sendfile and not opts.nginx:
+        p.error("--sendfile requires --nginx")
     if opts.timeout <= 0:
         p.error("positive timeout required")
     opts.glenda = opts.glenda.resolve(strict=True)

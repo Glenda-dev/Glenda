@@ -5,11 +5,14 @@
 #include "remote.h"
 #ifdef WORKER
 #define SH ((struct handoff *)BASE)
-struct handoff { long fd; _Atomic int tid, done; char data[8]; };
+struct handoff { long fd; _Atomic int tid, done, resumed; char data[8]; };
 void child(void) {
     long n=sys(63,SH->fd,(long)SH->data,8,0,0,0);
     // Only B can resume the read after the one-shot A mapping is gone.
     atomic_store(&SH->done,n==8 && (long)tls()==BASE+0x10000 ? 1 : -1);
+    long wake=sys(98,(long)&SH->done,128,1,0,0,0);
+    n=sys(63,SH->fd,(long)SH->data,8,0,0,0);
+    atomic_store(&SH->resumed,wake==0 && n==8 && (long)tls()==BASE+0x10000 ? 1 : -1);
     sys(93,0,0,0,0,0,0);
     __builtin_unreachable();
 }
@@ -23,6 +26,9 @@ static __attribute__((noreturn)) void fail(long n) {
     __builtin_unreachable();
 }
 #define check(c) do { if (!(c)) fail(__LINE__); } while (0)
+#ifdef KEEPER_HTTP
+#include "keeper_http.h"
+#endif
 static void exchange(long fd, long op, char *buf) {
     long pos=0;
     while (pos<8) {
@@ -36,10 +42,44 @@ static void receive(long fd,const char *expected) {
     exchange(fd,63,buf);
     for(int i=0;i<8;i++) check(buf[i]==expected[i]);
 }
+#ifdef WORKER
+#define PROCESS ((_Atomic int *)0x3000000ul)
+static void queue(_Atomic int *from,_Atomic int *to,int flags) {
+    // CMP_REQUEUE proves the waiter is queued before releasing A.
+    for (;;) {
+        long moved=sys(98,(long)from,4|flags,0,1,(long)to,1);
+        if (moved==1) break;
+        check(moved==0 || (moved==-11 && atomic_load(from)==0));
+        sys(124,0,0,0,0,0,0);
+    }
+    check(sys(98,(long)from,1|flags,1,0,0,0)==0);
+}
+static void wake_once(_Atomic int *word,int flags) {
+    check(sys(98,(long)word,1|flags,1,0,0,0)==1);
+    check(sys(98,(long)word,1|flags,1,0,0,0)==0);
+}
+#endif
 #if defined(__x86_64__)
 __attribute__((force_align_arg_pointer))
 #endif
 __attribute__((noreturn)) void _start(void) {
+#ifdef WORKER
+    check(sys(222,(long)PROCESS,4096,3,0x21,-1,0)==(long)PROCESS);
+    atomic_store(PROCESS,1);
+    long pid=sys(220,17,0,0,0,0,0);
+    check(pid>=0);
+    if (!pid) {
+        check(sys(98,(long)PROCESS,0,1,0,0,0)==0);
+        atomic_store(PROCESS,2);
+        sys(93,0,0,0,0,0,0);
+        __builtin_unreachable();
+    }
+    queue(PROCESS,PROCESS+1,0);
+#endif
+#ifdef KEEPER_HTTP
+    long master=start_server();
+    long http=connect_server(500);
+#endif
     long file=sys(56,-100,(long)"/handoff",2,0,0,0);
     check(file>=0);
     long listener=sys(198,2,1,0,0,0,0);
@@ -56,7 +96,8 @@ __attribute__((noreturn)) void _start(void) {
     check(set_tls()==0);
     SH->fd=file;
     check(spawn(0x390f00,BASE+(2ul<<20),(long)&SH->tid,BASE+0x10000,(long)&SH->tid)>1);
-    while (atomic_load(&SH->tid)) sys(124,0,0,0,0,0,0);
+    while (!atomic_load(&SH->done)) sys(124,0,0,0,0,0,0);
+    queue(&SH->done,&SH->resumed,128);
     check(atomic_load(&SH->done)==1);
     for (int i=0;i<8;i++) data[i]=SH->data[i];
     say("KEEP child resumed on B\n");
@@ -64,14 +105,33 @@ __attribute__((noreturn)) void _start(void) {
     exchange(file,63,data);
 #endif
     check(sys(62,file,0,1,0,0,0)==8);
+#ifdef KEEPER_HTTP
+    range(http,"0-7",data);
+    say("KEEP HTTP first 206\n");
+#endif
     exchange(old,64,data);
     say("KEEP open offset=8\n");
     receive(old,"after--A");
     check(sys(62,file,0,1,0,0,0)==8);
+#ifdef WORKER
+    wake_once(PROCESS+1,0);
+    int status=-1;
+    check(sys(260,pid,(long)&status,0,0,0,0)==pid && status==0 && atomic_load(PROCESS)==2);
+    wake_once(&SH->resumed,128);
+    while (atomic_load(&SH->tid)) sys(124,0,0,0,0,0,0);
+    check(atomic_load(&SH->resumed)==1);
+    for (int i=0;i<8;i++) data[i]=SH->data[i];
+    say("KEEP wake private=1 shared=1 duplicates=0 read=8\n");
+#else
     exchange(file,63,data);
+#endif
     check(sys(62,file,0,1,0,0,0)==16);
     exchange(file,64,"Linux-B!");
     check(sys(62,file,0,1,0,0,0)==24);
+#ifdef KEEPER_HTTP
+    range(http,"8-15",data);
+    say("KEEP HTTP reused 206\n");
+#endif
     exchange(old,64,data);
     say("KEEP same-fd offset=24\n");
     long other=sys(202,listener,0,0,0,0,0);
@@ -79,6 +139,18 @@ __attribute__((noreturn)) void _start(void) {
     receive(other,"confirm!");
     check(sys(62,file,16,0,0,0,0)==16);
     exchange(file,63,data);
+#ifdef KEEPER_HTTP
+    long next=connect_server(1);
+    check(next!=http);
+    range(next,"16-23",data);
+    say("KEEP HTTP fresh 206\n");
+    check(!sys(57,http,0,0,0,0,0));
+    check(!sys(57,next,0,0,0,0,0));
+    check(!sys(129,master,3,0,0,0,0));
+    int exitcode=-1;
+    check(sys(260,master,(long)&exitcode,0,0,0,0)==master && !exitcode);
+    say("KEEP HTTP graceful\n");
+#endif
     exchange(other,64,data);
     say("KEEP PASS new-connection\n");
     for(int i=0;i<48;i++) sys(124,0,0,0,0,0,0);

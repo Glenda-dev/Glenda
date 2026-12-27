@@ -2,6 +2,9 @@
 // AMD64 has its own numbers and reverses TLS/child_tid at clone.
 extern long spawn(long,long,long,long,long);
 #if defined(__x86_64__)
+#if defined(KEEPER_HTTP)
+__attribute__((always_inline))
+#endif
 static inline long sys(long id,long a,long b,long c,long d,long e,long f) {
     long n;
     switch(id) {
