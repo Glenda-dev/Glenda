@@ -34,6 +34,7 @@ def install(
     remote_aio=False,
     blocked=False,
     wait_owner=False,
+    http_wire=False,
 ):
     worker = worker and not remote_aio
     dst = root / "lib/glenda"
@@ -45,7 +46,7 @@ def install(
         if nginx and node == 2:
             from nginx import server_files
 
-            files = server_files(out, arch, nginx, sendfile, True, keeper=True)
+            files = server_files(out, arch, nginx, sendfile, True, keeper=True, wire=http_wire)
             populate = ["-d", files]
         subprocess.run(
             [
@@ -58,6 +59,7 @@ def install(
                 "-fno-pie",
                 "-fuse-ld=lld",
                 "-Oz" if nginx else "-Os",
+                *(["-DHTTP_WIRE"] if http_wire else []),
                 *(["-DKEEPER_HTTP"] if nginx else []),
                 *(["-DWAIT_OWNER", "-Wl,--defsym=LOCAL_PID1=1"] if wait_owner else []),
                 *(["-DBLOCKED"] if blocked else []),
@@ -252,6 +254,7 @@ def exercise(opts):
                             opts.remote_aio,
                             opts.blocked,
                             opts.wait_owner,
+                            opts.http_wire,
                         )
 
             run.build(opts, members, folder, True, opts.profile, Deployment())
@@ -262,7 +265,13 @@ def exercise(opts):
                 g.wait_for({3: [b"GLENDA:KEEP C stream listener=8080"]})
                 addr = ("10.65.0.3", 8080)
                 with socket.create_connection(addr, timeout=opts.timeout) as old:
-                    exchange(g, old, b"before-A", b"aaaaaaaa")
+                    if opts.http_wire:
+                        from keeper_wire import Wire
+
+                        wire = Wire()
+                        wire.roundtrip(g, old, 0)
+                    else:
+                        exchange(g, old, b"before-A", b"aaaaaaaa")
                     if opts.profile:
                         rc.active()
                     else:
@@ -289,15 +298,22 @@ def exercise(opts):
                     if source.poll() is None or adapter.poll() is None:
                         raise RuntimeError("source still running")
                     result["stopped"] = [(p.pid, p.returncode) for p in (source, adapter)]
-                    exchange(g, old, b"after--A", b"Glenda-B")
+                    if opts.http_wire:
+                        wire.roundtrip(g, old, 1)
+                    else:
+                        exchange(g, old, b"after--A", b"Glenda-B")
                     with socket.create_connection(addr, timeout=opts.timeout) as fresh:
                         result["after_stop"] = {
                             "old": old.getsockname(),
                             "new": fresh.getsockname(),
                         }
-                        exchange(
-                            g, fresh, b"confirm!", b"Fresh-C!" if opts.blocked else b"Linux-B!"
-                        )
+                        if opts.http_wire:
+                            wire.roundtrip(g, fresh, 2)
+                            result["http_wire"] = wire.receipts
+                        else:
+                            exchange(
+                                g, fresh, b"confirm!", b"Fresh-C!" if opts.blocked else b"Linux-B!"
+                            )
                 g.wait_for(
                     {
                         2: [
@@ -353,10 +369,17 @@ def main():
     p.add_argument(
         "--wait-owner", action="store_true", help="transfer live shared futex waits from A"
     )
+    p.add_argument(
+        "--http-wire",
+        action="store_true",
+        help="forward external HTTP requests and preserve raw responses",
+    )
     p.add_argument("--sendfile", action="store_true")
     opts = p.parse_args()
     if opts.nginx and (not opts.worker or opts.arch != "x86_64"):
         p.error("--nginx requires --worker on x86_64")
+    if opts.http_wire and not opts.wait_owner:
+        p.error("--http-wire requires --wait-owner")
     if opts.wait_owner and not opts.blocked:
         p.error("--wait-owner requires --blocked")
     if opts.blocked and not opts.remote_aio:
@@ -372,7 +395,13 @@ def main():
     opts.profile = int(opts.allow_isolated_rc)
     opts.transfer, opts.web = (
         1,
-        3 if opts.wait_owner else 2 if opts.blocked else int(opts.remote_aio),
+        4
+        if opts.http_wire
+        else 3
+        if opts.wait_owner
+        else 2
+        if opts.blocked
+        else int(opts.remote_aio),
     )
     opts.debug = opts.web_libc = False
     opts.cold_only = True

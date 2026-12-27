@@ -28,6 +28,7 @@ import (
 // The only Linux instance is on B. Its process, local FDs and loopback TCP
 // stay alive. C owns the external sockets. A must surrender the actual mount.
 type keeperProgram struct {
+	wire     *wireHTTP
 	id       uint64
 	volume   *remote.Exercise
 	cpu      *personaProgram
@@ -45,12 +46,15 @@ type keeperProgram struct {
 }
 
 func configureKeeper(cfg *node.Config, spec deployment, x *remote.Exercise, s *stream.Exercise) (*keeperProgram, error) {
-	if spec.Transfer != 1 || spec.Web != 0 && (spec.Web > 3 || spec.Workload != "linux-keeper-worker" || runtime.GOARCH != "amd64") || !spec.Fresh {
+	if spec.Transfer != 1 || spec.Web != 0 && (spec.Web > 4 || spec.Workload != "linux-keeper-worker" || runtime.GOARCH != "amd64") || !spec.Fresh {
 		return nil, control.ErrDenied
 	}
 	s.ProviderOnly()
 	k := &keeperProgram{id: spec.Self, volume: x, streams: s, first: make(chan struct{})}
 	if spec.Self == 2 {
+		if spec.Web == 4 {
+			k.wire = &wireHTTP{}
+		}
 		handle := cfg.Business.Command
 		cfg.Business.Command = func(ctx context.Context, p portal.Peer, l uint8, f portal.Frame) ([]byte, int32) {
 			b, status := handle(ctx, p, l, f)
@@ -373,6 +377,9 @@ func (k *keeperProgram) connectLinux(ctx context.Context) error {
 }
 
 func (k *keeperProgram) exchange(ctx context.Context, c *stream.Client, id uint64) ([]byte, error) {
+	if k.wire != nil {
+		return k.exchangeHTTP(ctx, c, id)
+	}
 	b := make([]byte, 8)
 	n, e := c.Receive(ctx, id, stream.WaitAll, b)
 	if e != nil {
@@ -545,7 +552,12 @@ func (k *keeperProgram) target(ctx context.Context) error {
 	if e = k.connectLinux(ctx); e != nil {
 		return e
 	}
-	id, e := c.Accept(ctx, 0)
+	var id uint64
+	if k.wire == nil {
+		id, e = c.Accept(ctx, 0)
+	} else {
+		id, e = k.wire.first(ctx, c)
+	}
 	if e != nil {
 		return e
 	}
@@ -556,7 +568,7 @@ func (k *keeperProgram) target(ctx context.Context) error {
 	if !bytes.Equal(first, initial[:8]) {
 		return control.ErrInvalid
 	}
-	if e = sendAnswer(ctx, c, id, first); e != nil {
+	if e = k.answer(ctx, c, id, first); e != nil {
 		return e
 	}
 	logf("GLENDA:KEEP B open tcp=%d inode=%d offset=8 volume=40", id, k.inode)
@@ -604,8 +616,13 @@ func (k *keeperProgram) target(ctx context.Context) error {
 	if !bytes.Equal(active, check) {
 		return control.ErrInvalid
 	}
-	if e = sendAnswer(ctx, c, id, second); e != nil {
+	if e = k.answer(ctx, c, id, second); e != nil {
 		return e
+	}
+	if k.wire != nil {
+		if e = k.checkHTTP(ctx); e != nil {
+			return e
+		}
 	}
 	logf("GLENDA:KEEP B flushed tcp=%d inode=%d offset=24 volume=42", id, k.inode)
 	if _, e = relay(2, 0, 0, nil); e != nil {
@@ -632,7 +649,7 @@ func (k *keeperProgram) target(ctx context.Context) error {
 	if fresh == id || !bytes.Equal(final, expected) {
 		return control.ErrInvalid
 	}
-	if e = sendAnswer(ctx, c, fresh, final); e != nil {
+	if e = k.answer(ctx, c, fresh, final); e != nil {
 		return e
 	}
 	if e = c.Close(ctx, fresh); e != nil {

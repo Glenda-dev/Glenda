@@ -117,6 +117,10 @@ func (c *Client) Assign(ctx context.Context, id uint64, next portal.Peer) error 
 // Invoke accepts an existing operation identity for adapters that keep the
 // original B2/Unix request. It never retries an unknown operation as new.
 func (c *Client) Invoke(ctx context.Context, op portal.Op, method uint32, id uint64, flags uint32, p []byte, next portal.Peer) (uint64, error) {
+	return c.invoke(ctx, op, method, id, flags, p, next, false)
+}
+
+func (c *Client) invoke(ctx context.Context, op portal.Op, method uint32, id uint64, flags uint32, p []byte, next portal.Peer, deferSend bool) (uint64, error) {
 	e := c.e
 	if !slices.Contains(c.b.Methods, method) || !e.cfg.Authorize(c.peer, c.b, method) || e.link(c.peer) != c.a.link {
 		return 0, portal.ErrDenied
@@ -176,6 +180,11 @@ func (c *Client) Invoke(ctx context.Context, op portal.Op, method uint32, id uin
 	}
 	f.Body = body
 	reply, err := c.a.link.Call(ctx, portal.BusinessLane, f)
+	if deferSend && method == 2 && err == nil && (reply.Status == portal.InProgress || reply.Status == 0) {
+		// Admission alone conveys no byte count. Keep neither the payload
+		// nor the spent BULK token. Only Check may recover the result.
+		return 0, nil
+	}
 	delay := 200 * time.Microsecond
 	for err == nil && reply.Status == portal.InProgress {
 		select {
@@ -205,20 +214,8 @@ func (c *Client) Invoke(ctx context.Context, op portal.Op, method uint32, id uin
 	if err != nil || !r.Fits(call) || len(r.Payload) != 0 {
 		return 0, portal.ErrProtocol
 	}
-	switch r.Business {
-	case 0:
-	case again:
-		return 0, ErrAgain
-	case closed:
-		return 0, net.ErrClosed
-	case failure:
-		return 0, io.ErrUnexpectedEOF
-	case unsupported:
-		return 0, errors.ErrUnsupported
-	case exhausted:
-		return 0, portal.ErrCredit
-	default:
-		return 0, portal.ErrProtocol
+	if err := businessError(r.Business); err != nil {
+		return 0, err
 	}
 	if (method == 2 || method == 3) && r.Value > uint64(len(p)) {
 		return 0, portal.ErrProtocol
@@ -262,4 +259,23 @@ func (c *Client) SetNoDelay(ctx context.Context, id uint64, enabled bool) error 
 	}
 	_, err := c.Invoke(ctx, c.e.Next(), 9, id, flag, nil, portal.Peer{})
 	return err
+}
+
+func businessError(code int64) error {
+	switch code {
+	case 0:
+		return nil
+	case again:
+		return ErrAgain
+	case closed:
+		return net.ErrClosed
+	case failure:
+		return io.ErrUnexpectedEOF
+	case unsupported:
+		return errors.ErrUnsupported
+	case exhausted:
+		return portal.ErrCredit
+	default:
+		return portal.ErrProtocol
+	}
 }

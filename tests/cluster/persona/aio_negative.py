@@ -123,6 +123,22 @@ def negative(folder):
         check("stale wait", 1, b.replace(b"owner=2 version=2", b"owner=2 version=1", 1))
         post("winner rewritten", b"count=0 state=5", b"count=1 state=3")
         post("duplicate delivery", rb"(GLENDA:WAIT delivered .*?\r?\n)", rb"\1\1")
+    if "http_wire" in record:
+        check("missing peek", 1, b.replace(b"WIRE peek tcp=", b"missing"))
+        check("missing dup", 1, b.replace(b"TRACE t=1 a=32 ", b"lost dup "))
+        post("alias offset", f"TRACE t=1 a=8 b={info['alias_fd']:#x} c=0x0 d=0x18".encode())
+        post("no half-close", b"eof=1", b"eof=0")
+        post("wrong old Op", rb"(WIRE check epoch=\d+ op=)\d+", rb"\g<1>1")
+        post("missing old wait", b"WIRE wait op=")
+        post("different original bytes", rb"response=[0-9a-f]{64}", b"response=0")
+        bad = [dict(e) for e in record["http_wire"]]
+        bad[1]["nonce"] = bad[0]["nonce"]
+        try:
+            verify_serial(logs, dict(record, http_wire=bad))
+        except ValueError:
+            rejected.append("replayed client nonce")
+        else:
+            raise AssertionError("duplicate client nonce accepted")
     return dict(profile=report["profile"], operation=info["operation"], rejected=rejected)
 
 

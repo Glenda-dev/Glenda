@@ -15,7 +15,7 @@ def ordered(data, *patterns):
         position += len(pattern)
 
 
-def verify_http(log, sendfile, remote=False, blocked=False, cold=False):
+def verify_http(log, sendfile, remote=False, blocked=False, cold=False, wire=False):
     """Match Nginx's own worker and aio thread against all three range responses."""
     [(master, worker)] = re.findall(rb"(\d+)#\d+: start worker process (\d+)", log)
     ordered(
@@ -106,16 +106,43 @@ def verify_http(log, sendfile, remote=False, blocked=False, cold=False):
             if resumed in returned or parked in returned:
                 raise ValueError("early resumption")
         seeks = calls(1, 8)
-        [old_fd] = {fd for fd, _, _ in seeks}
-        if [(arg, pos) for _, arg, pos in seeks] != [(0, 8), (0, 8), (0, 16), (0, 24), (16, 16)]:
+        old_fd = seeks[0][0] if seeks else -1
+        expected_seeks = [
+            (old_fd, n, pos) for n, pos in [(0, 8), (0, 8), (0, 16), (0, 24), (16, 16)]
+        ]
+        expected_reads = [8, 8, 8]
+        if wire:
+            [(source, _, alias)] = calls(1, 32)
+            if source != old_fd or alias == old_fd or alias >= 1 << 31:
+                raise ValueError("missing original descriptor duplicate")
+            expected_seeks.insert(2, (alias, 0, 8))
+            expected_seeks.insert(5, (alias, 0, 24))
+            expected_reads = [8, 8]
+            alias_lifetime, _ = log.split(b"KEEP alias cursor=24 closed=1")
+            if re.findall(
+                f"TRACE t=1 a=0 b={alias:#x} c=0x[0-9a-f]+ d=0x([0-9a-f]+)".encode(), alias_lifetime
+            ) != [b"8"]:
+                raise ValueError("missing read through alias")
+            ordered(
+                alias_lifetime,
+                f"TRACE t=1 a=32 b={old_fd:#x} ".encode(),
+                b"KEEP B open",
+                b"HANDOFF B A-disconnected",
+                b"KEEP replacement first-read=8",
+                f"TRACE t=1 a=0 b={alias:#x} ".encode(),
+                f"TRACE t=1 a=3 b={alias:#x} ".encode(),
+            )
+            ordered(after, b"KEEP alias cursor=24 closed=1", b"KEEP HTTP reused")
+            details["alias_fd"] = alias
+        if seeks != expected_seeks:
             raise ValueError("lost Linux file cursor")
-        if [n for fd, _, n in calls(1, 0) if fd == old_fd] != [8, 8, 8]:
+        if [n for fd, _, n in calls(1, 0) if fd == old_fd] != expected_reads:
             raise ValueError("missing retained Linux descriptor reads")
         opens = calls(1, 257)
         if blocked:
             # This x86_64 probe only uses openat. Reject alternate open,
             # dup, fcntl or close_range calls that could recycle an FD.
-            if calls(1, 2, 32, 33, 72, 85, 292, 436, 437):
+            if calls(1, 2, 33, 72, 85, 292, 436, 437) or (not wire and calls(1, 32)):
                 raise ValueError("unexpected descriptor manipulation")
             if cold:
                 [(_, name, cold_fd)] = opens[1:2]
@@ -292,6 +319,76 @@ def verify_wait_owner(a, b):
     )
 
 
+def verify_wire(log, records, tcp, waits):
+    if __package__:
+        from .keeper_wire import request, validate
+    else:
+        from keeper_wire import request, validate
+    if len(records) != 3 or len({x["nonce"] for x in records}) != 3:
+        raise ValueError("expected three distinct requests")
+    messages = []
+    connections = []
+    prefixes = []
+    for i, entry in enumerate(records):
+        nonce = entry["nonce"]
+        if not re.fullmatch(r"[a-f0-9]{32}", nonce):
+            raise ValueError("bad client nonce")
+        req = request(i, nonce)
+        raw = entry["response"].encode("ascii")
+        connections.append(validate(i, nonce, raw))
+        req_hash = hashlib.sha256(req).hexdigest()
+        response_hash = hashlib.sha256(raw).hexdigest()
+        messages.append(dict(request=req_hash, response=response_hash, bytes=len(raw)))
+        prefixes.append(
+            f"WIRE message step={i} tcp={tcp[i // 2]} request={req_hash} response={response_hash} bytes={len(raw)}".encode()
+        )
+    if connections[0] != connections[1] or connections[2] == connections[0]:
+        raise ValueError("unexpected Nginx connection IDs")
+    prefix = request(1, records[1]["nonce"])[:-20]
+    [(epoch, accept, send)] = re.findall(
+        rb"WIRE peek tcp=%d bytes=%d digest=%s epoch=(\d+) accept=(\d+) send=(\d+)"
+        % (tcp[0], len(prefix), hashlib.sha256(prefix).hexdigest().encode()),
+        log,
+    )
+    if int(epoch) == 0 or int(send) <= int(accept):
+        raise ValueError("bad stream operation IDs")
+    ordered(
+        log,
+        prefixes[0],
+        b"WIRE peek tcp=",
+        b"KEEP B open",
+        b"HANDOFF B A-disconnected",
+        f"WIRE input tcp={tcp[0]} prefix={len(prefix)} eof=1".encode(),
+        prefixes[1],
+        b"WIRE check epoch=" + epoch + b" op=" + accept + f" value={tcp[0]} checks=2".encode(),
+        b"WIRE check epoch="
+        + epoch
+        + b" op="
+        + send
+        + f" value={messages[0]['bytes']} checks=2".encode(),
+        f"WIRE wait op={waits['operations'][2]} state=3 checks=2".encode(),
+        f"WIRE wait op={waits['operations'][3]} state=5 checks=2".encode(),
+        b"KEEP B flushed",
+        prefixes[2],
+        b"KEEP B new",
+    )
+    if (
+        log.count(b"WIRE message ") != 3
+        or log.count(b"WIRE check ") != 2
+        or log.count(b"WIRE wait ") != 2
+    ):
+        raise ValueError("unexpected HTTP or repeated result receipts")
+    return dict(
+        messages=messages,
+        connections=connections,
+        half_close=True,
+        prefix_bytes=len(prefix),
+        epoch=int(epoch),
+        accept=int(accept),
+        send=int(send),
+    )
+
+
 def verify_serial(logs, record, *, details=None):
     a, b, c = logs
     if any(
@@ -373,6 +470,14 @@ def verify_serial(logs, record, *, details=None):
         if details is not None:
             details["replacement_inode"] = int(replacement)
             details["post_stop_cow"] = dict(tid=2, address="0x3100000", parent=17, child=23)
+    if "http_wire" in record:
+        if not record.get("wait_owner"):
+            raise ValueError("wrong HTTP binding")
+        wire = verify_wire(b, record["http_wire"], [int(old[0]), int(new[0])], owner)
+        if details is not None:
+            details["wire"] = wire
+    elif b"GLENDA:WIRE " in b:
+        raise ValueError("missing raw HTTP records")
     if "sendfile" in record:
         http = verify_http(
             b,
@@ -380,6 +485,7 @@ def verify_serial(logs, record, *, details=None):
             record.get("remote_aio", False),
             blocked,
             record.get("wait_owner", False),
+            "http_wire" in record,
         )
         if details is not None:
             details["nginx"] = http

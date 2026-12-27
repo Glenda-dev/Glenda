@@ -36,7 +36,7 @@ def packages(arch, cache, download=False):
         yield path
 
 
-def server_files(out, arch, cache, sendfile, trace, *, keeper=False):
+def server_files(out, arch, cache, sendfile, trace, *, keeper=False, wire=False):
     files = out / "fs"
     for folder in [
         "etc/nginx",
@@ -78,6 +78,16 @@ def server_files(out, arch, cache, sendfile, trace, *, keeper=False):
         (files / "etc/glenda.trace").write_bytes(b"all\n")
     (files / "etc/passwd").write_text("root:x:0:0:root:/:/bin/sh\n")
     (files / "etc/group").write_text("root:x:0:\n")
+    proof = (
+        """
+    add_header X-Glenda $http_x_glenda always;
+    add_header X-Worker $pid always;
+    add_header X-Connection $connection always;
+    add_header X-Count $connection_requests always;
+"""
+        if wire
+        else ""
+    )
     (files / "etc/nginx/nginx.conf").write_text(f"""
 daemon off;
 master_process on;
@@ -88,7 +98,7 @@ pid /nginx.pid;
 thread_pool default threads=1;
 events {{ use epoll; worker_connections 128; }}
 http {{
-    access_log off;
+    access_log off;{proof}
     aio threads;
     sendfile {"on" if sendfile else "off"};
     server {{ listen 127.0.0.1:{18081 if keeper else 18080}; root {"/" if keeper else "/www"}; }}

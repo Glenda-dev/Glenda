@@ -28,6 +28,9 @@ static __attribute__((noreturn)) void fail(long n) {
 #define check(c) do { if (!(c)) fail(__LINE__); } while (0)
 #ifdef KEEPER_HTTP
 #include "keeper_http.h"
+#ifdef HTTP_WIRE
+#include "keeper_wire.h"
+#endif
 #endif
 static void exchange(long fd, long op, char *buf) {
     long pos=0;
@@ -101,6 +104,11 @@ __attribute__((noreturn)) void _start(void) {
 #ifdef WAIT_OWNER
     long cold=sys(56,-100,(long)"/input",0,0,0,0);
     check(cold==5 && cold!=file);
+#ifdef HTTP_WIRE
+    char packet[1034];
+    long alias=sys(23,file,0,0,0,0,0);
+    check(alias>=0&&alias!=file);
+#endif
 #endif
     long listener=sys(198,2,1,0,0,0,0);
     static const unsigned char address[16]={2,0,0x46,0xa0,127,0,0,1};
@@ -126,10 +134,18 @@ __attribute__((noreturn)) void _start(void) {
 #endif
     check(sys(62,file,0,1,0,0,0)==8);
 #ifdef KEEPER_HTTP
+#ifdef HTTP_WIRE
+    forward_http(old,http,data,packet);
+#else
     range(http,"0-7",data);
+#endif
     say("KEEP HTTP first 206\n");
 #endif
+#ifdef HTTP_WIRE
+    send_http(old,packet);
+#else
     exchange(old,64,data);
+#endif
     say("KEEP open offset=8\n");
     receive(old,"after--A");
 #ifdef BLOCKED
@@ -168,21 +184,37 @@ __attribute__((noreturn)) void _start(void) {
     check(atomic_load(&SH->resumed)==1);
     for (int i=0;i<8;i++) data[i]=SH->data[i];
     say("KEEP wake private=1 shared=1 duplicates=0 read=8\n");
+#elif defined(HTTP_WIRE)
+    check(sys(62,alias,0,1,0,0,0)==8);
+    exchange(alias,63,data);
 #else
     exchange(file,63,data);
 #endif
     check(sys(62,file,0,1,0,0,0)==16);
     exchange(file,64,"Linux-B!");
     check(sys(62,file,0,1,0,0,0)==24);
+#ifdef HTTP_WIRE
+    check(sys(62,alias,0,1,0,0,0)==24);
+    check(!sys(57,alias,0,0,0,0,0));
+    say("KEEP alias cursor=24 closed=1\n");
+#endif
 #ifdef KEEPER_HTTP
 #ifdef BLOCKED
+#ifdef HTTP_WIRE
+    forward_http(old,http,data,packet);
+#else
     fetch(http,"GET /renamed HTTP/1.1\r\nHost: localhost\r\nRange: bytes=8-15\r\n\r\n",data);
+#endif
 #else
     range(http,"8-15",data);
 #endif
     say("KEEP HTTP reused 206\n");
 #endif
+#ifdef HTTP_WIRE
+    send_http(old,packet);
+#else
     exchange(old,64,data);
+#endif
     say("KEEP same-fd offset=24\n");
     long other=sys(202,listener,0,0,0,0,0);
     check(other>=0 && other!=old);
@@ -204,7 +236,11 @@ __attribute__((noreturn)) void _start(void) {
         check(data[i]=="Linux-B!"[i]);
         data[i]=replacement[i];
     }
+#ifdef HTTP_WIRE
+    forward_http(other,next,data,packet);
+#else
     range(next,"0-7",data);
+#endif
 #else
     range(next,"16-23",data);
 #endif
@@ -216,7 +252,11 @@ __attribute__((noreturn)) void _start(void) {
     check(sys(260,master,(long)&exitcode,0,0,0,0)==master && !exitcode);
     say("KEEP HTTP graceful\n");
 #endif
+#ifdef HTTP_WIRE
+    send_http(other,packet);
+#else
     exchange(other,64,data);
+#endif
     say("KEEP PASS new-connection\n");
     for(int i=0;i<48;i++) sys(124,0,0,0,0,0,0);
     check(!sys(57,file,0,0,0,0,0));

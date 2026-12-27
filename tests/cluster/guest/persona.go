@@ -55,7 +55,7 @@ func configurePersona(cfg *node.Config, spec deployment) (*personaProgram, error
 		p.owner, p.executor = 2, 1
 		p.web = spec.Web != 0
 		p.blocked = spec.Web >= 2
-		if spec.Web == 3 {
+		if spec.Web >= 3 {
 			p.trial = &waitTrial{}
 		}
 	}

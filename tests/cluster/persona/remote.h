@@ -9,6 +9,7 @@ static inline long sys(long id,long a,long b,long c,long d,long e,long f) {
     long n;
     switch(id) {
 #ifdef BLOCKED
+    case 23: n=32;break;
     case 38: n=264;break;
     case 67: n=17;break;
 #endif
