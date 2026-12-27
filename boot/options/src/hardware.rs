@@ -71,6 +71,30 @@ pub struct Msix {
     pub pending_word: u32,
 }
 
+/// One LoongArch MADT EIO PIC and its PCH MSI message range. This
+/// address is a device message target, never a CPU mapping.
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub struct Pch {
+    pub address: u64,
+    pub first: u16,
+    pub count: u16,
+    pub cascade: u8,
+}
+impl Pch {
+    pub fn check(self) -> Result<()> {
+        if self.address == 0
+            || self.address % 4096 != 0
+            || self.address >= 1 << 48
+            || self.first < 32
+            || self.count == 0
+            || u32::from(self.first) + u32::from(self.count) > 256
+            || !(2..=5).contains(&self.cascade)
+        {
+            return Err("invalid PCH MSI topology");
+        }
+        Ok(())
+    }
+}
 /// Source compatibility with the original RNG-only inventory.
 pub type RngMsix = Msix;
 
@@ -79,6 +103,7 @@ pub struct Inventory {
     pub pm1a_port: u16,
     pub sleep: Region,
     pub block_msix: Option<Msix>,
+    pub pch: Option<Pch>,
     pub rng_msix: Option<RngMsix>,
     pub cmos: bool,
     pub epoch_ns: u64,
@@ -201,6 +226,7 @@ impl Console {
 
 // Private GHW1 tail, mutually exclusive with PLIC contexts. The original
 // RNG record and zero tail remain byte-compatible without a block grant.
+const PCH_MSIX: u64 = 0x1_584d5047; // GPMX, layout 1
 const BLOCK_MSIX: u64 = 0x1_584d4247; // GBMX, layout 1
 fn encode_msix(x: Msix, mut put: impl FnMut(u64)) {
     put(u64::from(x.bdf) | u64::from(x.offset) << 32 | u64::from(x.control) << 48);
@@ -278,6 +304,22 @@ impl Inventory {
             return Err("invalid PM1a control port");
         }
         self.check_contexts()?;
+        if let Some(pch) = self.pch {
+            pch.check()?;
+            if self.block_msix.is_none()
+                || self.rng_msix.is_some()
+                || self.cmos
+                || self.pm1a_port != 0
+            {
+                return Err("unbound PCH MSI topology");
+            }
+            for r in self.regions() {
+                let (pa, bytes) = r.pages()?;
+                if pa <= pch.address && pch.address < pa + bytes {
+                    return Err("overlapping PCH MSI target");
+                }
+            }
+        }
         if let Some(p) = self.plic {
             if !(1..=1023).contains(&p.ndev)
                 || p.priority.bytes != 4096
@@ -416,7 +458,13 @@ impl Inventory {
             put(v);
         }
         if let Some(x) = self.block_msix {
-            put(BLOCK_MSIX);
+            if let Some(p) = self.pch {
+                put(PCH_MSIX);
+                put(p.address);
+                put(u64::from(p.first) | (u64::from(p.count) << 16) | (u64::from(p.cascade) << 32));
+            } else {
+                put(BLOCK_MSIX);
+            }
             encode_msix(x, &mut put);
         } else if self.contexts.0[0] != 0 {
             put(contexts::VERSION);
@@ -516,6 +564,20 @@ impl Inventory {
         match get() {
             // Old loader. Only the verified bootstrap view is available.
             0 => (),
+            PCH_MSIX => {
+                let address = get();
+                let x = get();
+                if x >> 40 != 0 {
+                    return Err("PCH reserved flags");
+                }
+                inv.pch = Some(Pch {
+                    address,
+                    first: x as u16,
+                    count: (x >> 16) as u16,
+                    cascade: (x >> 32) as u8,
+                });
+                inv.block_msix = Some(decode_msix(&mut get)?);
+            }
             BLOCK_MSIX => inv.block_msix = Some(decode_msix(&mut get)?),
             contexts::VERSION => {
                 for group in inv.contexts.0.chunks_exact_mut(4) {
@@ -702,6 +764,17 @@ mod tests {
         }
         inv.block_msix = Some(x);
         inv.rng_msix = None;
+        inv.pch = Some(Pch {
+            address: 0x40000000,
+            first: 96,
+            count: 16,
+            cascade: 4,
+        });
+        inv.encode(7, &mut page).unwrap();
+        assert_eq!(Inventory::decode(7, &page), Ok(inv));
+        inv.pch.as_mut().unwrap().address = x.config.pa;
+        assert!(inv.check().is_err());
+        inv.pch = None;
         inv.encode(7, &mut page).unwrap();
         assert_eq!(Inventory::decode(7, &page), Ok(inv));
     }

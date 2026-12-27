@@ -12,8 +12,9 @@ import tempfile
 import time
 
 sys.dont_write_bytecode = True
+from runtime_platform import LABEL, command, controller  # noqa: E402
 from plic_runtime import (  # noqa: E402
-    ARCH, BASE, build, check, devices, digest, firmware, kernel_args,
+    ARCH, BASE, build, check, devices, digest,
 )
 
 CASES = ("NORMAL", "DEPENDENT", "CANCEL")
@@ -39,12 +40,9 @@ def launch(args, out):
             sp.run(["debugfs", "-w", "-R", f"write {app.resolve()} /ioprobe", layer], check=True)
             check(sp.check_output(["debugfs", "-R", "cat /ioprobe", layer]) == app.read_bytes(),
                   "probe installation")
-            cmd = firmware(args.arch, args.image.resolve(), Path(td), 4) + devices(args.arch, layer)
-            cmd += kernel_args("init=/ioprobe glenda.log=audit glenda.blk.batch=8 glenda.blk.irq=1 "
-                               "glenda.blk.runtime=async glenda.smp.batch=1 glenda.smp.depth=1",
-                               verbose=True)
+            cmd = command(args.arch, args.image, Path(td), devices(args.arch, layer))
             with (here / "console.log").open("xb") as f:
-                sp.run(cmd + ["-accel", "tcg"], stdin=sp.DEVNULL, stdout=f, stderr=sp.STDOUT,
+                sp.run(cmd, stdin=sp.DEVNULL, stdout=f, stderr=sp.STDOUT,
                        timeout=150, check=True)
             with (here / "check.log").open("xb") as f:
                 sp.run(["e2fsck", "-fn", layer], check=True, stdout=f, stderr=sp.STDOUT)
@@ -74,8 +72,7 @@ def verify(lines, kind, arch):
     drain, = records("IO_DRAIN", r"reservations=(\d+) withdrawn=(\d+) completed=(\d+) local=(\d+) live=0")
     commit, = records("COMMIT", r"seq=(\d+) blocks=(\d+)")
     sync, = records("SYNC_STATS", r"count=2 barriers=6 total_ns=\d+ read_ns=\d+ write_ns=\d+ flush_ns=\d+")
-    check(arch in (ARCH, "aarch64"), "architecture")
-    label = "mpidr" if arch == "aarch64" else "hart"
+    label = controller(lines, arch)
     cpus = records("IO_CPU", rf"cpu=(\d+) {label}=(\d+) serviced=(\d+)")
     check([r[1] for r in cpus] == list(range(4)) and sorted(r[2] for r in cpus) == list(range(4))
           and all(sum(x[2] == r[1] for x in io) == r[3] for r in cpus), "CPU totals")
@@ -144,7 +141,7 @@ def replay(out):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--arch", choices=(ARCH, "aarch64"), default=ARCH)
+    p.add_argument("--arch", choices=tuple(LABEL), default=ARCH)
     p.add_argument("--image", type=Path)
     p.add_argument("--root", type=Path)
     p.add_argument("--sysroot", type=Path)

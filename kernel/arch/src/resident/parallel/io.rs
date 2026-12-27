@@ -45,11 +45,34 @@ fn candidate(cpu: usize, d: &Domain, detach: bool) -> Option<usize> {
     if d.count < 2 || !cycle::enabled(cpu) {
         return None;
     }
-    let start = ISSUED.load(Relaxed) as usize % d.count;
+    let local = runtime::receives(cpu);
+    let issued = ISSUED.load(Relaxed) as usize;
+    // Rotate a forwarding-only CPU among reachable peers. Otherwise
+    // every gap in the target mask would bias the peer after that gap.
+    let start = if local {
+        issued % d.count
+    } else {
+        let destinations = d
+            .cpus()
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| cycle::enabled(**i) && runtime::receives(**i));
+        let count = destinations.clone().count();
+        destinations.into_iter().nth(issued.checked_rem(count)?)?.0
+    };
     let mut spare = None;
+    let mut reachable = None;
     for n in 0..d.count {
         let i = d.ids[(start + n) % d.count];
-        if i == cpu || !cycle::enabled(i) || LANES[i].ready.load(Acquire) != 0 {
+        if i == cpu || !cycle::enabled(i) || !runtime::receives(i) {
+            continue;
+        }
+        // A running peer revisits io::serve before the next POLICY
+        // try_lock. Even a full CPU inbox cannot block this separate loan.
+        if !local && reachable.is_none() {
+            reachable = Some(i);
+        }
+        if LANES[i].ready.load(Acquire) != 0 {
             continue;
         }
         if LANES[i].sleeping.load(SeqCst) {
@@ -61,7 +84,7 @@ fn candidate(cpu: usize, d: &Domain, detach: bool) -> Option<usize> {
             spare = Some(i);
         }
     }
-    spare
+    spare.or(reachable)
 }
 
 pub(crate) fn submit(cpu: usize, args: [u64; 3]) -> i64 {
@@ -76,7 +99,11 @@ fn issue(cpu: usize, args: [u64; 3], detach: bool) -> i64 {
     if !d.cpus().contains(&cpu) || !POLICY.is_locked() || CLOSING.load(Acquire) || !empty() {
         return -16;
     }
+    let local = runtime::receives(cpu);
     let Some(target) = candidate(cpu, d, detach) else {
+        if !local {
+            return -19;
+        }
         LOCAL.fetch_add(1, Relaxed);
         return runtime::execute(cpu, args);
     };
@@ -102,9 +129,18 @@ fn issue(cpu: usize, args: [u64; 3], detach: bool) -> i64 {
         return id as i64;
     }
     let now = machine::ticks();
-    let admit = now.saturating_add(d.hz.div_ceil(1000));
     let end = now.saturating_add(d.hz.saturating_mul(20));
+    // A forwarding-only owner has no safe local retry. Keep the original
+    // reservation until its terminal receipt or the existing fail-stop.
+    let admit = if local {
+        now.saturating_add(d.hz.div_ceil(1000))
+    } else {
+        end
+    };
     loop {
+        // Sample the clock before checking for terminal publication.
+        // A descheduled lender can resume after both DONE and its timer.
+        let now = machine::ticks();
         let phase = PHASE.load(Acquire);
         if phase == token | DONE {
             let status = RESULT.load(Relaxed) as i64;
@@ -112,10 +148,10 @@ fn issue(cpu: usize, args: [u64; 3], detach: bool) -> i64 {
             COMPLETED.fetch_add(1, Release);
             return status;
         }
-        if phase >> 8 != token >> 8 || machine::ticks() >= end {
+        if phase >> 8 != token >> 8 || now >= end {
             fail("lost storage receipt")
         }
-        if phase == token | OFFER && machine::ticks() >= admit {
+        if local && phase == token | OFFER && now >= admit {
             if PHASE.compare_exchange(phase, 0, AcqRel, Acquire).is_ok() {
                 // No target has read the controls. Only the local branch
                 // below can now allocate a driver ticket for this loan.
@@ -183,8 +219,11 @@ pub(crate) fn join(cpu: usize, id: u64) -> i64 {
     WAITER.store(cpu, SeqCst);
     let end = machine::ticks().saturating_add(d.hz.saturating_mul(20));
     loop {
+        // As in issue(), a completed receipt outranks a late timer sample.
+        // RETURNING still owns its IPI and is never sufficient for reuse.
+        let expired = machine::ticks() >= end;
         let phase = PHASE.load(SeqCst);
-        if phase >> 16 != id || machine::ticks() >= end {
+        if phase >> 16 != id || (expired && phase & 255 != DONE) {
             fail("lost flush receipt")
         }
         match phase & 255 {

@@ -10,7 +10,7 @@ pub struct Ecam {
 use crate::{Result, amd64, platform::Isa};
 use arrayvec::ArrayVec;
 use glenda_boot_options::hardware::{Console, PORT_16550, UART_16550};
-use glenda_boot_options::hardware::{Q35_PM1A, Region, VIRT_SLEEP};
+use glenda_boot_options::hardware::{Pch, Q35_PM1A, Region, VIRT_SLEEP};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Source {
@@ -28,6 +28,7 @@ pub struct Tables {
     pub console: Console,
     pub source: Source,
     pub qemu: bool,
+    pub pch: Option<Pch>,
     pub pm1a_port: u16,
     pub sleep: Region,
     pub pm1a: Option<(u8, u64)>,
@@ -73,6 +74,47 @@ fn qword(b: &[u8], i: usize) -> u64 {
     u64::from_le_bytes(b[i..i + 8].try_into().unwrap())
 }
 
+// ACPI 6.5 MADT types 20 and 21. The supported virt profile has one
+// EIO node (node 0), and one MSI domain. Neither supplies CPU mappings.
+fn pch_topology(madt: &[u8], limit: u64) -> Result<Pch> {
+    let mut entries = madt.get(44..).ok_or("short MADT")?;
+    let (mut cascade, mut range) = (None, None);
+    while !entries.is_empty() {
+        let len = usize::from(*entries.get(1).ok_or("short MADT entry")?);
+        if len < 2 || len > entries.len() {
+            return Err("MADT entry length");
+        }
+        let (e, rest) = entries.split_at(len);
+        entries = rest;
+        match e[0] {
+            20 if len == 13
+                && e[2] == 1
+                && e[4] == 0
+                && qword(e, 5) & 1 != 0
+                && cascade.is_none() =>
+            {
+                cascade = Some(e[3])
+            }
+            21 if len == 19 && e[2] == 1 && range.is_none() => {
+                range = Some((qword(e, 3), dword(e, 11), dword(e, 15)))
+            }
+            20 | 21 => return Err("unsupported MADT interrupt domain"),
+            _ => (),
+        }
+    }
+    let (address, first, count) = range.ok_or("missing MADT MSI PIC")?;
+    if address >= limit {
+        return Err("MSI PIC address width");
+    }
+    let pch = Pch {
+        address,
+        first: u16::try_from(first).map_err(|_| "MSI vector overflow")?,
+        count: u16::try_from(count).map_err(|_| "MSI count overflow")?,
+        cascade: cascade.ok_or("missing MADT EIO PIC")?,
+    };
+    pch.check()?;
+    Ok(pch)
+}
 fn processors(mut b: &[u8], isa: Isa, limit: u64) -> Result<(ArrayVec<u64, 256>, Option<u64>)> {
     if b.len() < 44 {
         return Err("short MADT");
@@ -455,6 +497,15 @@ pub fn parse<'a>(
         Tables {
             cpus,
             local_apic,
+            pch: if isa == Isa::Loongarch64 && option_env!("GLENDA_BLK_MSIX") == Some("1") {
+                let p = pch_topology(madt, limit)?;
+                if !qemu || overlaps(p.address) || p.address == console.address & !4095 {
+                    return Err("unsupported virt PCH MSI");
+                }
+                Some(p)
+            } else {
+                None
+            },
             ecam,
             console,
             source,
@@ -464,4 +515,56 @@ pub fn parse<'a>(
             pm1a,
         },
     ))
+}
+
+#[cfg(test)]
+mod pch_tests {
+    use super::*;
+
+    #[test]
+    fn one_complete_msi_domain() {
+        let mut m = [0u8; 76];
+        m[44..49].copy_from_slice(&[20, 13, 1, 4, 0]);
+        m[49] = 1;
+        m[57..60].copy_from_slice(&[21, 19, 1]);
+        m[60..68].copy_from_slice(&0x31000000u64.to_le_bytes());
+        m[68] = 96;
+        m[72] = 80;
+        let limit = 1 << 40;
+        assert_eq!(
+            pch_topology(&m, limit),
+            Ok(Pch {
+                address: 0x31000000,
+                first: 96,
+                count: 80,
+                cascade: 4
+            })
+        );
+        for (i, b) in [
+            (45, 0),
+            (46, 0),
+            (47, 9),
+            (48, 1),
+            (49, 0),
+            (57, 20),
+            (58, 18),
+            (59, 0),
+            (60, 1),
+            (67, 1),
+            (68, 0),
+            (68, 240),
+            (71, 1),
+            (72, 0),
+            (75, 1),
+        ] {
+            let mut bad = m;
+            bad[i] = b;
+            assert!(pch_topology(&bad, limit).is_err());
+        }
+        assert!(pch_topology(&m[..57], limit).is_err());
+        let mut duplicate = [0u8; 95];
+        duplicate[..76].copy_from_slice(&m);
+        duplicate[76..].copy_from_slice(&m[57..]);
+        assert!(pch_topology(&duplicate, limit).is_err());
+    }
 }

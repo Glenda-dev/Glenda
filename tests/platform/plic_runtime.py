@@ -115,7 +115,7 @@ def parse(out, name, count, mode, size, arch=ARCH, *, preload_cpu=None):
 
     receipts = records("GLENDA:IO_RECEIPT ", r"ticket=(\d+) cpu=(\d+) op=(\d+) offset=(\d+) bytes=(\d+) vectors=(\d+) waits=(\d+)")
     retired = records("GLENDA:IO_RETIRED ", r"tickets=(\d+) reads=(\d+) writes=(\d+) flushes=(\d+) vectors=(\d+) waits=(\d+) failed=0 zeroed=(\d+)")
-    ident = {"aarch64": "mpidr", "x86_64": "apic"}.get(arch, "hart")
+    ident = {"aarch64": "mpidr", "x86_64": "apic", "loongarch64": "cpuid"}.get(arch, "hart")
     cpus = records("GLENDA:IO_CPU ", rf"cpu=(\d+) {ident}=(\d+) serviced=(\d+)")
     fallback = records("GLENDA:IO_FALLBACK ", "reason=context tickets=0 mode=poll")
     if arm:

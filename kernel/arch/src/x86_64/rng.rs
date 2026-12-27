@@ -1,7 +1,7 @@
 //! Opt-in, boot-only MSI-X exercise for the authorized modern PCI RNG.
 //! Queue zero and the pinned DMA page are private to the BSP. The normal
 //! RDRAND path does not rely on this probe or the presence of a PCI RNG.
-use super::msix::{Resources, read, write};
+use crate::hardware::msix::{Resources, read, write};
 use core::{
     arch::{asm, global_asm},
     sync::atomic::{AtomicBool, Ordering},

@@ -11,12 +11,12 @@ pub(crate) struct Resources {
     pub bdf: u32,
     words: [u32; 2],
 }
-pub(super) fn read<T: Copy>(addr: u64) -> T {
+pub(crate) fn read<T: Copy>(addr: u64) -> T {
     // SAFETY: All calls use naturally aligned offsets in the validated
     // private device windows or the permanently pinned queue page.
     unsafe { (addr as *const T).read_volatile() }
 }
-pub(super) fn write<T>(addr: u64, value: T) {
+pub(crate) fn write<T>(addr: u64, value: T) {
     // SAFETY: As above. No other CPU or module owns these registers.
     unsafe { (addr as *mut T).write_volatile(value) }
 }
@@ -32,6 +32,11 @@ impl Registers for &Resources {
     }
     fn set_entry(&self, i: u16, w: u8, v: u32) {
         write(self.table.va + u64::from(i) * 16 + u64::from(w) * 4, v)
+    }
+    fn any_pending(&self, vectors: u16) -> bool {
+        glenda_interrupt::msix::pending_dwords(vectors, |word| {
+            read(self.pending.va + u64::from(word) * 4)
+        })
     }
     fn pending(&self, i: u16) -> bool {
         read::<u32>(self.pending.va + u64::from(i / 32) * 4) & (1 << (i % 32)) != 0
@@ -103,6 +108,48 @@ impl Resources {
             || read::<u32>(self.config.va + u64::from(self.cap.offset) + 8) != self.words[1]
         {
             return Err("PCI identity changed");
+        }
+        Ok(())
+    }
+}
+
+use glenda_interrupt::msix::{Message, Route};
+pub(crate) struct Line<'a> {
+    route: Route<&'a Resources>,
+    saved: [u32; 4],
+}
+fn get(c: u64, offset: u64) -> u16 {
+    // SAFETY: validated, naturally aligned common configuration words.
+    unsafe { ((c + offset) as *const u16).read_volatile() }
+}
+fn assign(c: u64, value: u16) -> u16 {
+    // SAFETY: common configuration offset 26 is queue_msix_vector.
+    unsafe { ((c + 26) as *mut u16).write_volatile(value) }
+    get(c, 26)
+}
+pub(crate) fn bind(common: u64, regs: &Resources, message: Message) -> Result<Line<'_>> {
+    let c = common;
+    if get(c, 22) != 0 || get(c, 28) != 1 || get(c, 26) != 0xffff || get(c, 16) != 0xffff {
+        return Err("block queue busy");
+    }
+    let mut route = Route::prepare(regs, &regs.cap, 0, message)?;
+    let saved = route.saved_entry();
+    route.unmask(assign(c, 0))?;
+    Ok(Line { route, saved })
+}
+impl Line<'_> {
+    pub(crate) fn drain(mut self, common: u64, regs: &Resources) -> Result<()> {
+        self.route.mask()?;
+        if get(common, 22) != 0 || assign(common, 0xffff) != 0xffff {
+            return Err("block vector release");
+        }
+        drop(self.route);
+
+        if regs.control() != regs.cap.control
+            || (0..4).any(|i| regs.entry(0, i) != self.saved[i as usize])
+            || regs.any_pending(regs.cap.vectors)
+        {
+            return Err("block MSI-X retirement");
         }
         Ok(())
     }

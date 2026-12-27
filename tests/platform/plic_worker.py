@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RV64, ARM64 and AMD64 TCG storage lending, concurrent policy helpers and CPU retirement."""
+"""RV64, ARM64, AMD64 and LoongArch64 TCG storage lending, concurrent policy helpers and CPU retirement."""
 
 import argparse
 from collections import Counter
@@ -34,6 +34,14 @@ ASYNC_CASES = (
 )
 
 
+def matrix(arch, asynchronous):
+    if asynchronous:
+        return ASYNC_CASES
+    if arch == "loongarch64":
+        return (*CASES, ("forward", 8, "worker", True, None))
+    return CASES
+
+
 def launch(args, out):
     meta = dict(arch=args.arch, image=digest(args.image), disk=digest(args.root), size=args.root.stat().st_size)
     if args.async_flush:
@@ -44,7 +52,7 @@ def launch(args, out):
         build(args.sysroot, app, args.arch, Path(__file__).with_name(source + ".c"))
         meta[source] = digest(app)
     (out / "inputs.json").write_text(json.dumps(meta, indent=2)+"\n")
-    for name, count, mode, concurrent, omit in (ASYNC_CASES if args.async_flush else CASES):
+    for name, count, mode, concurrent, omit in matrix(args.arch, args.async_flush):
         while args.min_free and int(Path("/proc/meminfo").read_text().split(
                 "MemAvailable:")[1].split()[0]) < args.min_free * 1024:
             time.sleep(5)
@@ -56,7 +64,7 @@ def launch(args, out):
             check(sp.check_output(["debugfs", "-R", "cat /ioprobe", layer]) == app.read_bytes(),
                   "probe installation")
             options = "init=/ioprobe glenda.log=audit glenda.blk.batch=8"
-            if args.arch != "x86_64":
+            if args.arch not in ("x86_64", "loongarch64"):
                 options += " glenda.blk.irq=1"
             # Use the same helper load in both worker comparisons. A
             # budget of one isolates lease handovers in the async cases.
@@ -65,6 +73,8 @@ def launch(args, out):
                 options += f" glenda.cpu.offline={omit}"
             with (out / (name + ".log")).open("xb") as f:
                 cmd = firmware(args.arch, args.image.resolve(), Path(td), count)
+                if args.arch == "loongarch64":
+                    cmd[cmd.index("-m") + 1] = "1536"
                 cmd += devices(args.arch, layer) + kernel_args(options, verbose=True)
                 if args.arch != "x86_64":
                     cmd += ["-accel", "tcg"]
@@ -104,7 +114,7 @@ def verify(out, size, name, count, mode, concurrent, omit, *, arch=ARCH, staged=
     events = records("GLENDA:IO_RECEIPT ", r"ticket=(\d+) cpu=(\d+) op=(\d+) offset=(\d+) bytes=(\d+) vectors=(\d+) waits=(\d+)")
     totals, = records("GLENDA:IO_RETIRED ", r"tickets=(\d+) reads=(\d+) writes=(\d+) flushes=(\d+) vectors=(\d+) waits=(\d+) failed=0 zeroed=(\d+)")
     drain = records("GLENDA:IO_DRAIN ", r"reservations=(\d+) withdrawn=(\d+) completed=(\d+) local=(\d+) live=0")
-    ident = {"aarch64": "mpidr", "x86_64": "apic"}.get(arch, "hart")
+    ident = {"aarch64": "mpidr", "x86_64": "apic", "loongarch64": "cpuid"}.get(arch, "hart")
     cpus = records("GLENDA:IO_CPU ", rf"cpu=(\d+) {ident}=(\d+) serviced=(\d+)")
     end, n, reads, writes, flushes, vectors, waits, pages = totals
     check(len(owner) == len(events) == n == reads+writes+flushes and pages > 0 and pages % 4096 == 0
@@ -116,6 +126,19 @@ def verify(out, size, name, count, mode, concurrent, omit, *, arch=ARCH, staged=
               and all(r[3] and r[3] % 4096 == 0 for r in lanes)
               and sum(r[3] for r in lanes) == pages and waits >= vectors == n,
               "wrong block MSI-X authority or retirement")
+    if arch == "loongarch64":
+        lanes = records("GLENDA:EXTIOI_LANE ",
+                        r"cpu=(\d+) cpuid=(\d+) bdf=0x20 vector=(\d+) cascade=(\d+) private=(\d+)")
+        forward = records("GLENDA:EXTIOI_FORWARD ", r"cpu=(\d+) cpuid=(\d+)")
+        check([r[1:3] for r in lanes] == [(i, i) for i in range(min(count, 4))]
+              and [r[1:] for r in forward] == [(i, i) for i in range(4, count)]
+              and len({r[3] for r in lanes}) == len(lanes)
+              and all(r[5] and r[5] % 4096 == 0 and 2 <= r[4] <= 5 for r in lanes)
+              and all(r[4] < 4 for r in owner)
+              and sum(r[5] for r in lanes) == pages and waits >= vectors == n,
+              "wrong EXTIOI authority or retirement")
+        if name == "forward":
+            check(any(r[3] >= 4 and r[4] < 4 for r in owner), "missing forwarded loan")
     served, helped = Counter(), Counter()
     remote = distinct = 0
     active = 48 if concurrent else n-2
@@ -213,9 +236,9 @@ def replay(out):
     meta = json.loads((out / "inputs.json").read_text())
     for app in ("plic_runtime", "plic_worker"):
         check(digest(out / app) == meta[app], "probe changed")
-    cases = ASYNC_CASES if meta.get("async_flush") else CASES
     arch = meta.get("arch", ARCH)
-    check(arch in (ARCH, "aarch64", "x86_64"), "unexpected ISA")
+    cases = matrix(arch, meta.get("async_flush"))
+    check(arch in (ARCH, "aarch64", "x86_64", "loongarch64"), "unexpected ISA")
     check(meta.get("continuations", 1) in (1, 2), "invalid journal format")
     rows = [verify(out, meta["size"], *case, arch=arch, staged=meta.get("continuations") == 2)
             for case in cases]
@@ -225,7 +248,7 @@ def replay(out):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--arch", choices=(ARCH, "aarch64", "x86_64"), default=ARCH)
+    p.add_argument("--arch", choices=(ARCH, "aarch64", "x86_64", "loongarch64"), default=ARCH)
     p.add_argument("--image", type=Path)
     p.add_argument("--async-flush", action="store_true")
     p.add_argument("--root", type=Path)

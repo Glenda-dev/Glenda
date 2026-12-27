@@ -5,6 +5,8 @@ use glenda_core::{
     invoke::{Reply, SELF, SPACE},
 };
 
+#[path="loongarch64/block_irq.rs"]
+pub(crate) mod block_irq;
 pub const MACHINE: u16 = 258;
 pub const BITS: u8 = 48;
 pub const TOP: u32 = 39;

@@ -139,6 +139,11 @@ pub fn platform<'a>(
         return Err("boot CPU missing from MADT");
     }
     let console = tables.console;
+    let (devices, [block_msix, _, _]) =
+        crate::uefi::pci::discover_pc(services, &tables.ecam, allowed, image)?;
+    if block_msix.is_some() != tables.pch.is_some() || block_msix.is_some_and(|x| x.bdf > 255) {
+        return Err("LoongArch MSI-X domain");
+    }
     let mut cpus = arrayvec::ArrayVec::new();
     cpus.push(id);
     // Only the tested QEMU virt firmware parks secondaries in the IOCSR
@@ -165,7 +170,9 @@ pub fn platform<'a>(
             hardware: glenda_boot_options::hardware::Inventory {
                 console,
                 sleep: tables.sleep,
-                devices: crate::uefi::pci::discover(services, &tables.ecam, allowed, image)?,
+                devices,
+                block_msix,
+                pch: tables.pch,
                 ..Default::default()
             },
             local_apic: None,

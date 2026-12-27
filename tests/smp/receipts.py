@@ -43,6 +43,15 @@ def drain(lines, online, depth, batch):
     return result
 
 
+def default_refill(lines, cpus, *, legacy=False):
+    rows = [s for s in lines if s.startswith("GLENDA:CPU_AUTO_REFILL")]
+    if legacy and not rows:
+        return 1
+    limit = min(cpus, 4)
+    check(rows == [f"GLENDA:CPU_AUTO_REFILL limit={limit}"], "wrong online CPU limit")
+    return limit
+
+
 def refill(lines, expected, services):
     rows = [line for line in lines if line.startswith("GLENDA:CPU_REFILL")]
     check(len(rows) == 1, "missing or duplicate refill report")

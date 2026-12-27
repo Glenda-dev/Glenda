@@ -44,7 +44,8 @@ def sample_work(directory, runs, meta):
     pooled = defaultdict(list)
     for run in runs:
         _, raw = bench.inspect(directory / run["event"]["name"], meta["arch"], run["cpus"],
-                               run["mode"], checked=meta.get("checked"))
+                               run["mode"], checked=meta.get("checked"),
+                               token_only=meta.get("handoff") == "token-only")
         for op in WORK:
             pooled[op].extend(raw[op])
     return {op: dict(median_per_s=median(r["work"][op]["throughput"]["per_s"] for r in runs),
@@ -66,6 +67,10 @@ def compact(directory):
         check(len(runs) == meta["rounds"], "missing trial")
         work = (sample_work(directory, runs, meta) if meta["smoke"]
                 else result["fixed_work"][key])
+        if meta.get("handoff") == "token-only":
+            work["handoff"]["actual_wakes"] = {
+                section: [r["work"]["handoff"][section]["wakes"] for r in runs]
+                for section in ("throughput", "timed")}
         rows[key] = dict(logs=[r["log"] for r in runs], work=work,
                          window=counters([r["window"] for r in runs]))
     return dict(inputs=meta, report_sha256=digest(original), boots=len(result["runs"]),

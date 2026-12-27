@@ -9,7 +9,11 @@ use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::*};
 use glenda_core::boot::{BootInfo, Cpu, MAX_CPUS};
 use spin::{Mutex, Once};
 
-#[cfg(any(target_arch = "aarch64", target_arch="x86_64"))]
+#[cfg(any(
+    target_arch = "aarch64",
+    target_arch = "x86_64",
+    target_arch = "loongarch64"
+))]
 use crate::machine::block_irq::Plan;
 #[cfg(target_arch = "riscv64")]
 use crate::machine::plic::owner::Plan;
@@ -24,6 +28,11 @@ pub(crate) trait Route: Sized {
     fn bind(boot: &BootInfo<'_>, tables: &mut Tables, cpu: Cpu) -> Result<Self>;
     fn hardware_id(&self) -> u64;
     fn owns_cpu(&self) -> bool;
+    /// A service CPU may originate a request without being an interrupt
+    /// destination. Only the latter can consume the driver lease.
+    fn receives(&self) -> bool {
+        true
+    }
     fn transfer(&self, op: u64, offset: u64, key: u64) -> Result<(i64, u64, u64)>;
     fn erase(&self) -> u64;
 }
@@ -113,6 +122,12 @@ pub(crate) fn prepare(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Cleanu
     Ok(guard)
 }
 
+pub(crate) fn receives(index: usize) -> bool {
+    PLANS
+        .get(index)
+        .and_then(Once::get)
+        .is_some_and(Route::receives)
+}
 pub(crate) fn enabled() -> bool {
     ACTIVE.load(Acquire)
 }
@@ -219,7 +234,7 @@ pub(crate) fn execute(index: usize, [op, offset, length]: [u64; 3]) -> i64 {
     let Some(plan) = PLANS.get(index).and_then(Once::get) else {
         return -19;
     };
-    if !enabled() || FAILED.load(Relaxed) || !plan.owns_cpu() {
+    if !enabled() || FAILED.load(Relaxed) || !plan.owns_cpu() || !plan.receives() {
         return -13;
     }
     let ticket = TICKET.load(Relaxed) + 1;

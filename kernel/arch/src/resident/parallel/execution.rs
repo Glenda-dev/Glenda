@@ -18,6 +18,7 @@ pub(super) struct Receipt {
 struct Output {
     page: u64,
     alias: u64,
+    wall_calls: u64,
 }
 
 impl Output {
@@ -89,9 +90,24 @@ impl Local {
                 stats.possible.fetch_add(1, Relaxed);
                 None
             }
-        } else if nr == self.time_op && first < 64 && self.clocks & (1 << first) != 0 {
+        } else if nr == self.time_op && first < 64 {
+            let bit = 1u64 << first;
+            let monotonic = self.clocks & bit != 0;
+            let wall = self.wall_clocks & bit != 0;
+            if monotonic == wall {
+                return None; // unknown or ambiguous clock
+            }
             let destination = output.address(grant, second, 16)?;
-            let now = HOST.get()?.nanos();
+            let now = if wall {
+                let ns = crate::sources::wall_ns();
+                if ns == 0 {
+                    return None;
+                }
+                output.wall_calls += 1;
+                ns
+            } else {
+                HOST.get()?.nanos()
+            };
             let words = [now / 1_000_000_000, now % 1_000_000_000];
             // SAFETY: The checked LP64 result fits the pinned private page.
             unsafe { crate::usercopy::fragment(words.as_ptr().cast(), destination, 16) }
@@ -246,6 +262,9 @@ pub(super) fn execute(
     lane.stats.longest_local.fetch_max(longest_local, Relaxed);
     lane.stats.entries.fetch_add(entries, Relaxed);
     lane.stats.calls.fetch_add(calls, Relaxed);
+    if output.wall_calls != 0 {
+        lane.stats.wall_calls.fetch_add(output.wall_calls, Relaxed);
+    }
     if immediate != 0 {
         lane.stats.values.fetch_add(immediate, Relaxed);
     }

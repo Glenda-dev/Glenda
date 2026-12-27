@@ -5,6 +5,9 @@ use glenda_boot_options::hardware::{Device, Inventory, MMIO as VIRTIO_MMIO, PORT
 use glenda_core::boot::{BOOT_DATA, BootInfo, MAX_BYTES, MMIO, Memory};
 use spin::Once;
 
+#[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
+#[path = "pci_msix.rs"]
+pub(crate) mod msix;
 type Result<T> = core::result::Result<T, &'static str>;
 struct Hardware {
     inventory: Inventory,
@@ -27,8 +30,23 @@ pub fn initialize(boot: &BootInfo<'_>, base: u64, bytes: u64) -> Result<()> {
         core::slice::from_raw_parts((base as *const u8).add(OFFSET), glenda_boot_options::PAGE)
     };
     let inv = Inventory::decode(boot.nonce(), raw)?;
-    if (inv.block_msix.is_some() || inv.rng_msix.is_some() || inv.cmos) && boot.machine() != 62 {
+    if inv.pch.is_some() && boot.machine() != 258
+        || (inv.block_msix.is_some() && inv.pch.is_none() || inv.rng_msix.is_some() || inv.cmos)
+            && boot.machine() != 62
+    {
         return Err("wrong architecture for PC resources");
+    }
+    if let Some(pch) = inv.pch {
+        // A PCH doorbell is never guest RAM or another retained device.
+        if pch.address >= 1u64 << boot.pa_bits()
+            || boot.memory().any(|r| {
+                r.kind != glenda_core::boot::RESERVED
+                    && r.pa <= pch.address
+                    && pch.address < r.pa + r.bytes
+            })
+        {
+            return Err("PCH MSI target overlaps boot grant");
+        }
     }
     if inv.pm1a_port != 0 && boot.machine() != 62 || inv.sleep.bytes != 0 && boot.machine() != 258 {
         return Err("wrong architecture for ACPI sleep register");
@@ -55,7 +73,10 @@ pub fn initialize(boot: &BootInfo<'_>, base: u64, bytes: u64) -> Result<()> {
     {
         return Err("wrong interrupt controller owner");
     }
-    if inv.contexts.0[boot.cpu_count() as usize..].iter().any(|&v| v != 0) {
+    if inv.contexts.0[boot.cpu_count() as usize..]
+        .iter()
+        .any(|&v| v != 0)
+    {
         return Err("context outside CPU topology");
     }
     for r in inv.regions().chain(inv.extra_context_pages()) {
@@ -257,8 +278,13 @@ pub(crate) fn controller_page(m: Memory) -> Result<bool> {
     if m.va >= END || m.va.checked_add(m.bytes).is_some_and(|v| v <= LIMIT) {
         return Ok(false);
     }
-    if m.kind != MMIO || m.flags != 3 || m.attr != 2 || m.bytes != PAGE
-        || !inventory().extra_context_pages().any(|r| r.pa == m.pa && r.va == m.va)
+    if m.kind != MMIO
+        || m.flags != 3
+        || m.attr != 2
+        || m.bytes != PAGE
+        || !inventory()
+            .extra_context_pages()
+            .any(|r| r.pa == m.pa && r.va == m.va)
     {
         return Err("overlap with private PLIC aperture");
     }

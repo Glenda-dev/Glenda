@@ -1,0 +1,716 @@
+{
+  "image_sha256": "57684201cc9c2df6b579ca2eb07ea7211d87812162b9d1d32920e9110106420a",
+  "source_sha256": "ed14a6537a936ce106d8314835c88f9e16b481ac4abce389c29e93d4111fd38c",
+  "refill_attempts": 0,
+  "refill_accepted": 0,
+  "reports": {
+    "aarch64": {
+      "summary_sha256": "e62dfd6d3d2e583310158ee176bdf33fa6e4cb04030ed38173044278a04c4490",
+      "app_sha256": "9e14912a8602b0dc30f9b0cc3fad9f6d09e676ab847e6b5d85f0abdef2fe9252",
+      "host_launch_ns": 97491806518,
+      "stages": {
+        "warm": {
+          "elapsed_ns": 1270636960,
+          "waits": 1536,
+          "wakes": 1536,
+          "attempts": 2188,
+          "empty_wakes": 652,
+          "yields": 652
+        },
+        "throughput": {
+          "elapsed_ns": 8529043088,
+          "waits": 12288,
+          "wakes": 12288,
+          "attempts": 17623,
+          "empty_wakes": 5335,
+          "yields": 5335
+        },
+        "latency": {
+          "elapsed_ns": 10955296464,
+          "waits": 12288,
+          "wakes": 12288,
+          "attempts": 17387,
+          "empty_wakes": 5099,
+          "yields": 5099
+        }
+      },
+      "trials": [
+        {
+          "cpus": 1,
+          "refill": 1,
+          "elapsed_ns": 734624304,
+          "empty_wakes": 11,
+          "latency_ns": {
+            "p50": 7101680,
+            "p99": 15321360,
+            "p999": 20409824
+          },
+          "width": 1
+        },
+        {
+          "cpus": 1,
+          "refill": 4,
+          "elapsed_ns": 717209456,
+          "empty_wakes": 13,
+          "latency_ns": {
+            "p50": 7056672,
+            "p99": 14546496,
+            "p999": 17046368
+          },
+          "width": 1
+        },
+        {
+          "cpus": 1,
+          "refill": 8,
+          "elapsed_ns": 717455568,
+          "empty_wakes": 13,
+          "latency_ns": {
+            "p50": 7406688,
+            "p99": 16282448,
+            "p999": 20905568
+          },
+          "width": 1
+        },
+        {
+          "cpus": 2,
+          "refill": 8,
+          "elapsed_ns": 506688864,
+          "empty_wakes": 46,
+          "latency_ns": {
+            "p50": 4541824,
+            "p99": 9640960,
+            "p999": 11026624
+          },
+          "width": 2
+        },
+        {
+          "cpus": 2,
+          "refill": 4,
+          "elapsed_ns": 515201072,
+          "empty_wakes": 53,
+          "latency_ns": {
+            "p50": 4680576,
+            "p99": 10114480,
+            "p999": 12252016
+          },
+          "width": 2
+        },
+        {
+          "cpus": 2,
+          "refill": 1,
+          "elapsed_ns": 447413424,
+          "empty_wakes": 22,
+          "latency_ns": {
+            "p50": 4577184,
+            "p99": 9607200,
+            "p999": 10670016
+          },
+          "width": 2
+        },
+        {
+          "cpus": 4,
+          "refill": 1,
+          "elapsed_ns": 741513376,
+          "empty_wakes": 747,
+          "latency_ns": {
+            "p50": 6245408,
+            "p99": 9025568,
+            "p999": 9893040
+          },
+          "width": 4
+        },
+        {
+          "cpus": 4,
+          "refill": 4,
+          "elapsed_ns": 815249840,
+          "empty_wakes": 769,
+          "latency_ns": {
+            "p50": 6683856,
+            "p99": 11074880,
+            "p999": 14947696
+          },
+          "width": 4
+        },
+        {
+          "cpus": 4,
+          "refill": 8,
+          "elapsed_ns": 783868464,
+          "empty_wakes": 776,
+          "latency_ns": {
+            "p50": 6327568,
+            "p99": 8903808,
+            "p999": 9740496
+          },
+          "width": 4
+        },
+        {
+          "cpus": 8,
+          "refill": 8,
+          "elapsed_ns": 816099264,
+          "empty_wakes": 984,
+          "latency_ns": {
+            "p50": 7393648,
+            "p99": 9522144,
+            "p999": 11990000
+          },
+          "width": 7
+        },
+        {
+          "cpus": 8,
+          "refill": 4,
+          "elapsed_ns": 871822208,
+          "empty_wakes": 934,
+          "latency_ns": {
+            "p50": 7660736,
+            "p99": 11237104,
+            "p999": 12094208
+          },
+          "width": 5
+        },
+        {
+          "cpus": 8,
+          "refill": 1,
+          "elapsed_ns": 861897248,
+          "empty_wakes": 967,
+          "latency_ns": {
+            "p50": 7542192,
+            "p99": 9529424,
+            "p999": 10123056
+          },
+          "width": 5
+        }
+      ]
+    },
+    "loongarch64": {
+      "summary_sha256": "b5076189b8ad4dafe09e6539726a8e91e7bf71315c4f2bc8c4e9b0019537e8fa",
+      "app_sha256": "b85f94ddcbd240f5107679831091c039e1c1269b56c2f3e54eb480e0b29ae7e1",
+      "host_launch_ns": 180073544043,
+      "stages": {
+        "warm": {
+          "elapsed_ns": 1931198300,
+          "waits": 1536,
+          "wakes": 1536,
+          "attempts": 2241,
+          "empty_wakes": 705,
+          "yields": 705
+        },
+        "throughput": {
+          "elapsed_ns": 13253660610,
+          "waits": 12288,
+          "wakes": 12288,
+          "attempts": 17711,
+          "empty_wakes": 5423,
+          "yields": 5423
+        },
+        "latency": {
+          "elapsed_ns": 19245333770,
+          "waits": 12288,
+          "wakes": 12288,
+          "attempts": 17470,
+          "empty_wakes": 5182,
+          "yields": 5182
+        }
+      },
+      "trials": [
+        {
+          "cpus": 1,
+          "refill": 1,
+          "elapsed_ns": 1583717480,
+          "empty_wakes": 21,
+          "latency_ns": {
+            "p50": 18623050,
+            "p99": 41589490,
+            "p999": 49339560
+          },
+          "width": 1
+        },
+        {
+          "cpus": 1,
+          "refill": 4,
+          "elapsed_ns": 1216227580,
+          "empty_wakes": 19,
+          "latency_ns": {
+            "p50": 18352710,
+            "p99": 41268520,
+            "p999": 48294360
+          },
+          "width": 1
+        },
+        {
+          "cpus": 1,
+          "refill": 8,
+          "elapsed_ns": 1929458710,
+          "empty_wakes": 31,
+          "latency_ns": {
+            "p50": 20941420,
+            "p99": 48769510,
+            "p999": 60329550
+          },
+          "width": 1
+        },
+        {
+          "cpus": 2,
+          "refill": 8,
+          "elapsed_ns": 1014806190,
+          "empty_wakes": 59,
+          "latency_ns": {
+            "p50": 11124880,
+            "p99": 32764400,
+            "p999": 40409540
+          },
+          "width": 2
+        },
+        {
+          "cpus": 2,
+          "refill": 4,
+          "elapsed_ns": 675207240,
+          "empty_wakes": 48,
+          "latency_ns": {
+            "p50": 6342320,
+            "p99": 12420130,
+            "p999": 13893720
+          },
+          "width": 2
+        },
+        {
+          "cpus": 2,
+          "refill": 1,
+          "elapsed_ns": 617580100,
+          "empty_wakes": 43,
+          "latency_ns": {
+            "p50": 5902240,
+            "p99": 11957420,
+            "p999": 18350920
+          },
+          "width": 2
+        },
+        {
+          "cpus": 4,
+          "refill": 1,
+          "elapsed_ns": 902679330,
+          "empty_wakes": 746,
+          "latency_ns": {
+            "p50": 7679750,
+            "p99": 11642120,
+            "p999": 12814760
+          },
+          "width": 3
+        },
+        {
+          "cpus": 4,
+          "refill": 4,
+          "elapsed_ns": 1009515470,
+          "empty_wakes": 801,
+          "latency_ns": {
+            "p50": 7906040,
+            "p99": 11609400,
+            "p999": 13947570
+          },
+          "width": 3
+        },
+        {
+          "cpus": 4,
+          "refill": 8,
+          "elapsed_ns": 962400660,
+          "empty_wakes": 781,
+          "latency_ns": {
+            "p50": 8305060,
+            "p99": 13322840,
+            "p999": 15140840
+          },
+          "width": 4
+        },
+        {
+          "cpus": 8,
+          "refill": 8,
+          "elapsed_ns": 1076466230,
+          "empty_wakes": 940,
+          "latency_ns": {
+            "p50": 9158580,
+            "p99": 11383330,
+            "p999": 12126650
+          },
+          "width": 4
+        },
+        {
+          "cpus": 8,
+          "refill": 4,
+          "elapsed_ns": 1111072000,
+          "empty_wakes": 986,
+          "latency_ns": {
+            "p50": 10386090,
+            "p99": 15506620,
+            "p999": 17170290
+          },
+          "width": 4
+        },
+        {
+          "cpus": 8,
+          "refill": 1,
+          "elapsed_ns": 1154529620,
+          "empty_wakes": 948,
+          "latency_ns": {
+            "p50": 8991320,
+            "p99": 11236330,
+            "p999": 14263930
+          },
+          "width": 4
+        }
+      ]
+    },
+    "riscv64": {
+      "summary_sha256": "a8e30a580f7d66b3bcbd84e74ece33c32f1f32fb02755578858f8082cbaf2f35",
+      "app_sha256": "a9e7e88a636b7f94f93be1c7a26a9983ebae48a8505130da95806cd4a7f2c842",
+      "host_launch_ns": 180862806450,
+      "stages": {
+        "warm": {
+          "elapsed_ns": 1768248500,
+          "waits": 1536,
+          "wakes": 1536,
+          "attempts": 2227,
+          "empty_wakes": 691,
+          "yields": 691
+        },
+        "throughput": {
+          "elapsed_ns": 11051662300,
+          "waits": 12288,
+          "wakes": 12288,
+          "attempts": 17468,
+          "empty_wakes": 5180,
+          "yields": 5180
+        },
+        "latency": {
+          "elapsed_ns": 13742961900,
+          "waits": 12288,
+          "wakes": 12288,
+          "attempts": 17292,
+          "empty_wakes": 5004,
+          "yields": 5004
+        }
+      },
+      "trials": [
+        {
+          "cpus": 1,
+          "refill": 1,
+          "elapsed_ns": 775861700,
+          "empty_wakes": 12,
+          "latency_ns": {
+            "p50": 7990500,
+            "p99": 15280800,
+            "p999": 16060000
+          },
+          "width": 1
+        },
+        {
+          "cpus": 1,
+          "refill": 4,
+          "elapsed_ns": 800880300,
+          "empty_wakes": 14,
+          "latency_ns": {
+            "p50": 8275500,
+            "p99": 16873400,
+            "p999": 23576700
+          },
+          "width": 1
+        },
+        {
+          "cpus": 1,
+          "refill": 8,
+          "elapsed_ns": 800420000,
+          "empty_wakes": 18,
+          "latency_ns": {
+            "p50": 7697500,
+            "p99": 15610700,
+            "p999": 16246700
+          },
+          "width": 1
+        },
+        {
+          "cpus": 2,
+          "refill": 8,
+          "elapsed_ns": 537620200,
+          "empty_wakes": 60,
+          "latency_ns": {
+            "p50": 5067800,
+            "p99": 9432000,
+            "p999": 10650700
+          },
+          "width": 2
+        },
+        {
+          "cpus": 2,
+          "refill": 4,
+          "elapsed_ns": 521526800,
+          "empty_wakes": 43,
+          "latency_ns": {
+            "p50": 4786800,
+            "p99": 8914100,
+            "p999": 10739800
+          },
+          "width": 2
+        },
+        {
+          "cpus": 2,
+          "refill": 1,
+          "elapsed_ns": 582126700,
+          "empty_wakes": 64,
+          "latency_ns": {
+            "p50": 4860500,
+            "p99": 9059000,
+            "p999": 10673500
+          },
+          "width": 2
+        },
+        {
+          "cpus": 4,
+          "refill": 1,
+          "elapsed_ns": 838931400,
+          "empty_wakes": 764,
+          "latency_ns": {
+            "p50": 7153600,
+            "p99": 9889200,
+            "p999": 10212300
+          },
+          "width": 3
+        },
+        {
+          "cpus": 4,
+          "refill": 4,
+          "elapsed_ns": 870527700,
+          "empty_wakes": 757,
+          "latency_ns": {
+            "p50": 7176600,
+            "p99": 10600500,
+            "p999": 11569200
+          },
+          "width": 3
+        },
+        {
+          "cpus": 4,
+          "refill": 8,
+          "elapsed_ns": 867272600,
+          "empty_wakes": 755,
+          "latency_ns": {
+            "p50": 7137500,
+            "p99": 10661100,
+            "p999": 11344600
+          },
+          "width": 3
+        },
+        {
+          "cpus": 8,
+          "refill": 8,
+          "elapsed_ns": 1189487300,
+          "empty_wakes": 917,
+          "latency_ns": {
+            "p50": 10129600,
+            "p99": 13416100,
+            "p999": 14125700
+          },
+          "width": 4
+        },
+        {
+          "cpus": 8,
+          "refill": 4,
+          "elapsed_ns": 1361574800,
+          "empty_wakes": 958,
+          "latency_ns": {
+            "p50": 13259600,
+            "p99": 22417800,
+            "p999": 40072200
+          },
+          "width": 5
+        },
+        {
+          "cpus": 8,
+          "refill": 1,
+          "elapsed_ns": 1905432800,
+          "empty_wakes": 818,
+          "latency_ns": {
+            "p50": 12846100,
+            "p99": 25244000,
+            "p999": 39383100
+          },
+          "width": 5
+        }
+      ]
+    },
+    "x86_64": {
+      "summary_sha256": "8fa776cbc3fcea04ddd4540587359b1098e86af1d5d824a5d75d7930a180b33e",
+      "app_sha256": "ca44722edc25704d07cc3646b9e2f0efcf74b0b08d2f340f8c547af6cee15dff",
+      "host_launch_ns": 110669522119,
+      "stages": {
+        "warm": {
+          "elapsed_ns": 1078682544,
+          "waits": 1536,
+          "wakes": 1536,
+          "attempts": 2230,
+          "empty_wakes": 694,
+          "yields": 694
+        },
+        "throughput": {
+          "elapsed_ns": 7285026718,
+          "waits": 12288,
+          "wakes": 12288,
+          "attempts": 17553,
+          "empty_wakes": 5265,
+          "yields": 5265
+        },
+        "latency": {
+          "elapsed_ns": 9287569757,
+          "waits": 12288,
+          "wakes": 12288,
+          "attempts": 17353,
+          "empty_wakes": 5065,
+          "yields": 5065
+        }
+      },
+      "trials": [
+        {
+          "cpus": 1,
+          "refill": 1,
+          "elapsed_ns": 570682327,
+          "empty_wakes": 12,
+          "latency_ns": {
+            "p50": 5813578,
+            "p99": 11108671,
+            "p999": 14209462
+          },
+          "width": 1
+        },
+        {
+          "cpus": 1,
+          "refill": 4,
+          "elapsed_ns": 579069825,
+          "empty_wakes": 10,
+          "latency_ns": {
+            "p50": 6716332,
+            "p99": 11407586,
+            "p999": 11997480
+          },
+          "width": 1
+        },
+        {
+          "cpus": 1,
+          "refill": 8,
+          "elapsed_ns": 592731984,
+          "empty_wakes": 12,
+          "latency_ns": {
+            "p50": 5775240,
+            "p99": 11280811,
+            "p999": 14722081
+          },
+          "width": 1
+        },
+        {
+          "cpus": 2,
+          "refill": 8,
+          "elapsed_ns": 369922508,
+          "empty_wakes": 8,
+          "latency_ns": {
+            "p50": 3625109,
+            "p99": 6311293,
+            "p999": 8054317
+          },
+          "width": 2
+        },
+        {
+          "cpus": 2,
+          "refill": 4,
+          "elapsed_ns": 385235199,
+          "empty_wakes": 18,
+          "latency_ns": {
+            "p50": 3799830,
+            "p99": 7420370,
+            "p999": 8640612
+          },
+          "width": 2
+        },
+        {
+          "cpus": 2,
+          "refill": 1,
+          "elapsed_ns": 388473240,
+          "empty_wakes": 18,
+          "latency_ns": {
+            "p50": 3647631,
+            "p99": 6289197,
+            "p999": 8382829
+          },
+          "width": 2
+        },
+        {
+          "cpus": 4,
+          "refill": 1,
+          "elapsed_ns": 625194921,
+          "empty_wakes": 756,
+          "latency_ns": {
+            "p50": 5149241,
+            "p99": 7481140,
+            "p999": 8538742
+          },
+          "width": 4
+        },
+        {
+          "cpus": 4,
+          "refill": 4,
+          "elapsed_ns": 642356777,
+          "empty_wakes": 767,
+          "latency_ns": {
+            "p50": 5186326,
+            "p99": 7452369,
+            "p999": 7822075
+          },
+          "width": 3
+        },
+        {
+          "cpus": 4,
+          "refill": 8,
+          "elapsed_ns": 725758561,
+          "empty_wakes": 746,
+          "latency_ns": {
+            "p50": 6826361,
+            "p99": 22453479,
+            "p999": 24470960
+          },
+          "width": 3
+        },
+        {
+          "cpus": 8,
+          "refill": 8,
+          "elapsed_ns": 815019010,
+          "empty_wakes": 976,
+          "latency_ns": {
+            "p50": 6493856,
+            "p99": 8409167,
+            "p999": 9987014
+          },
+          "width": 4
+        },
+        {
+          "cpus": 8,
+          "refill": 4,
+          "elapsed_ns": 785139597,
+          "empty_wakes": 979,
+          "latency_ns": {
+            "p50": 6309064,
+            "p99": 7922644,
+            "p999": 8249049
+          },
+          "width": 5
+        },
+        {
+          "cpus": 8,
+          "refill": 1,
+          "elapsed_ns": 805442769,
+          "empty_wakes": 963,
+          "latency_ns": {
+            "p50": 6176993,
+            "p99": 7311944,
+            "p999": 7547213
+          },
+          "width": 4
+        }
+      ]
+    }
+  }
+}

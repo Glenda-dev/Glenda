@@ -67,6 +67,7 @@ counters!(
     poll_hits,
     poll_time,
     values,
+    wall_calls,
     direct,
     notified,
     rechecked,
@@ -268,6 +269,11 @@ pub(super) fn report(host: &Host, d: &Domain) {
         waits += s.waits.load(Relaxed);
         #[cfg(debug_assertions)]
         audit::report(cpu);
+        detail(format_args!(
+            "GLENDA:CPU_WALL cpu={cpu} enabled={} calls={}",
+            u8::from(d.local && d.wall),
+            s.wall_calls.load(Relaxed)
+        ));
         detail(format_args!(
             "GLENDA:CPU_INTEREST cpu={cpu} enabled={} empty={} possible={}",
             u8::from(d.local && d.negative),

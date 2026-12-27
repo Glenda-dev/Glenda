@@ -144,6 +144,7 @@ impl Policy {
                 first: page[463] as usize,
                 second: page[464] as usize,
                 clocks: page[465],
+                wall_clocks: if d.wall { page[495] } else { 0 },
                 pid: if group == 0 { tid } else { group },
                 version: LOCAL_EPOCH.load(Acquire),
             })
@@ -393,7 +394,7 @@ impl Policy {
                 page[455] = 0;
                 page[473] = d.wake;
                 page[488..492].fill(0);
-                #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
+                page[495] = 0; // the ENV must grant UTC reads afresh
                 {
                     page[493] = u64::from(block_irq::asynchronous() && !remote);
                     if page[493] != 0 {
@@ -418,14 +419,10 @@ impl Policy {
                 ]);
             }
             stats.services.fetch_add(1, Relaxed);
-            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
             let _io_scope = block_irq::scope(self.last, cpu);
-            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
             barrier::enter(host);
             let result = host.call(ENV, op, args);
-            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
             barrier::turn(host, result);
-            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
             drop(_io_scope);
             host.transfer(true);
             self.retired();

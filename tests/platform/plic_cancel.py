@@ -12,8 +12,9 @@ import tempfile
 import time
 
 sys.dont_write_bytecode = True
+from runtime_platform import LABEL, command, controller  # noqa: E402
 from plic_runtime import (  # noqa: E402
-    ARCH, BASE, build, check, devices, digest, firmware, kernel_args,
+    ARCH, BASE, build, check, devices, digest,
 )
 
 
@@ -31,12 +32,9 @@ def launch(args, out):
         sp.run(["debugfs", "-w", "-R", f"write {app.resolve()} /ioprobe", root], check=True)
         check(sp.check_output(["debugfs", "-R", "cat /ioprobe", root]) == app.read_bytes(),
               "probe installation")
-        cmd = firmware(args.arch, args.image.resolve(), Path(td), 4) + devices(args.arch, root)
-        cmd += kernel_args("init=/ioprobe glenda.log=audit glenda.blk.batch=8 glenda.blk.irq=1 "
-                           "glenda.blk.runtime=async glenda.smp.batch=1 glenda.smp.depth=1",
-                           verbose=True)
+        cmd = command(args.arch, args.image, Path(td), devices(args.arch, root))
         with (out / "console.log").open("xb") as f:
-            sp.run(cmd + ["-accel", "tcg"], stdin=sp.DEVNULL, stdout=f, stderr=sp.STDOUT,
+            sp.run(cmd, stdin=sp.DEVNULL, stdout=f, stderr=sp.STDOUT,
                    timeout=150, check=True)
         with (out / "check.log").open("xb") as f:
             sp.run(["e2fsck", "-fn", root], check=True, stdout=f, stderr=sp.STDOUT)
@@ -81,8 +79,7 @@ def replay(out):
     check(digest(out / "probe") == inputs["probe"] and b"Pass 5:" in fs.read_bytes(), "probe or fsck")
     text = log.read_text(errors="replace")
     arch = inputs.get("arch", ARCH)
-    check(arch in (ARCH, "aarch64"), "wrong test architecture")
-    label = "mpidr" if arch == "aarch64" else "hart"
+    label = controller(text.splitlines(), arch)
     cpus = re.findall(rf"^GLENDA:IO_CPU cpu=(\d+) {label}=(\d+) serviced=\d+$", text, re.M)
     check([int(c) for c, _ in cpus] == list(range(4)) and
           sorted(int(hw) for _, hw in cpus) == list(range(4)), "CPU identity")
@@ -102,7 +99,7 @@ def replay(out):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--arch", choices=(ARCH, "aarch64"), default=ARCH)
+    p.add_argument("--arch", choices=tuple(LABEL), default=ARCH)
     p.add_argument("--image", type=Path)
     p.add_argument("--root", type=Path)
     p.add_argument("--sysroot", type=Path)

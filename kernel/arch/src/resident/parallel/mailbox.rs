@@ -63,7 +63,6 @@ impl Policy {
     }
 
     fn serve(&mut self, host: &Host, cpu: usize, d: &Domain) -> Check {
-        #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
         barrier::lease();
         let stats = &LANES[cpu].stats;
         let start = machine::ticks();
@@ -231,7 +230,6 @@ impl Channels {
             if p.capacity.view(None) != (d.online, d.count * d.depth) {
                 return Err("unbalanced execution capacity");
             }
-            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
             io::retired()?;
             drop(p);
             DRAINED.store(true, Release);
@@ -260,7 +258,6 @@ impl Channels {
             if CLOSING.load(SeqCst) {
                 return Ok(None);
             }
-            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
             if io::serve(cpu, d)? { continue; }
             if lane.pending.load(Acquire) != 0 {
                 // The other permit already owns a receipt slot. At
@@ -275,10 +272,7 @@ impl Channels {
                     // An async loan can be published by the previous
                     // policy owner after our first mailbox check. Never
                     // enter a service that might join our own reservation.
-                    #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
                     let loan = io::offered(cpu);
-                    #[cfg(not(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64")))]
-                    let loan = false;
                     if !loan {
                         service.serve(host, cpu, d)?;
                     }
@@ -300,7 +294,6 @@ impl Channels {
             if lane.ready.load(Acquire) != 0 {
                 // A newly issued execution or long clock wait cannot
                 // pass an earlier committed IO assignment.
-                #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
                 if io::offered(cpu) {
                     continue;
                 }
@@ -323,7 +316,6 @@ impl Channels {
             lane.signalled.store(false, SeqCst);
             lane.sleeping.store(true, SeqCst);
             fence(SeqCst);
-            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
             if io::offered(cpu) {
                 lane.sleeping.store(false, SeqCst);
                 continue;

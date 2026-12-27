@@ -47,6 +47,7 @@ def run(out, rounds, negative):
         for case in ("offer", "join", "finish", "rotate", "single", "depth1",
                      "depth2", "workfirst", "unmerged"):
             sp.run([binary, case], timeout=20, check=True)
+        sp.run([binary, "join", "late"], timeout=20, check=True)
 
     if negative:
         # Reintroduce the premature unlock only in the disposable host copy.

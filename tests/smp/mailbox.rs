@@ -97,7 +97,11 @@ mod barrier {
 }
 mod machine {
     use super::*;
+    pub static LATE: AtomicBool = AtomicBool::new(false);
     pub fn ticks() -> u64 {
+        if LATE.load(Acquire) && CPU.get() == 2 {
+            return u64::MAX;
+        }
         static START: OnceLock<Instant> = OnceLock::new();
         START.get_or_init(Instant::now).elapsed().as_nanos() as u64
     }
@@ -105,6 +109,7 @@ mod machine {
 }
 mod resident {
     pub mod block_irq {
+        pub fn receives(_: usize) -> bool { true }
         pub fn execute(cpu: usize, args: [u64; 3]) -> i64 {
             assert_eq!((cpu, args), (0, [6, 0, 0]));
             if crate::domain().case == "join" {
@@ -165,7 +170,14 @@ mod smp {
     pub fn idle(i: usize, _: u64) -> Check {
         assert_eq!((domain().case.as_str(), i), ("join", 2));
         JOINING.store(true, Release);
-        wait_notification(i)
+        wait_notification(i)?;
+        // Model a descheduled waiter. The worker published DONE before
+        // this CPU's first clock sample past the watchdog.
+        if std::env::args().nth(2).as_deref() == Some("late") {
+            until(|| io::ready(1));
+            machine::LATE.store(true, Release);
+        }
+        Ok(())
     }
 }
 fn until(f: impl Fn() -> bool) {

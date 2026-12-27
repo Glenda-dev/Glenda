@@ -26,7 +26,6 @@ mod dispatch;
 mod execution;
 mod idle;
 mod interest;
-#[cfg(any(target_arch = "riscv64", target_arch = "aarch64", target_arch = "x86_64"))]
 pub(crate) mod io;
 mod mailbox;
 mod seal;
@@ -47,6 +46,7 @@ struct Domain {
     local: bool,
     values: bool,
     negative: bool,
+    wall: bool,
     work_first: bool,
     wake: u64,
     poll_ticks: u64,
@@ -140,6 +140,7 @@ struct Local {
     first: usize,
     second: usize,
     clocks: u64,
+    wall_clocks: u64,
 }
 
 struct Run {
@@ -405,6 +406,7 @@ pub(super) fn session(host: &Host) -> Check {
         local: true,
         values: true,
         negative: false,
+        wall: false,
         work_first: false,
         wake: 3,
         merge: true,
@@ -430,7 +432,6 @@ pub(super) fn session(host: &Host) -> Check {
             if selections.replace(n).is_some() {
                 return Err("duplicate scheduling refill limit");
             }
-            domain.selections = n;
         }
         if let Some(value) = arg.strip_prefix("glenda.smp.poll_us=") {
             poll_us = value
@@ -468,6 +469,13 @@ pub(super) fn session(host: &Host) -> Check {
                 "service" => false,
                 "work" => true,
                 _ => return Err("invalid grant dispatch order"),
+            };
+        }
+        if let Some(value) = arg.strip_prefix("glenda.smp.wall=") {
+            domain.wall = match value {
+                "off" => false,
+                "on" => true,
+                _ => return Err("invalid local wall clock mode"),
             };
         }
         if let Some(value) = arg.strip_prefix("glenda.smp.negative=") {
@@ -519,8 +527,22 @@ pub(super) fn session(host: &Host) -> Check {
             domain.count += 1;
         }
     }
+    if block_irq::enabled() && !domain.cpus().iter().copied().any(block_irq::receives) {
+        return Err("no online block IRQ destination");
+    }
     if domain.count == 0 {
         return Err("cannot offline last CPU");
+    }
+    // A task that needs full policy handling (e.g. a registered wait or
+    // changed affinity) cannot be dispatched as a bare peer frame. Let a
+    // burst fill idle CPUs, without monopolizing the service graph. A
+    // solitary runnable thread never requests another selection.
+    domain.selections = selections.unwrap_or_else(|| domain.count.min(4));
+    if selections.is_none() {
+        detail(format_args!(
+            "GLENDA:CPU_AUTO_REFILL limit={}",
+            domain.selections
+        ));
     }
     cycle::configure(&domain)?;
     if let Some(cpu) = omit {

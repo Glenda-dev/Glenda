@@ -6,7 +6,7 @@ import re
 from statistics import median
 
 from run import check, check_amd64_aps, check_loongarch_aps, check_remote_calls, digest
-from receipts import drain, records, refill
+from receipts import default_refill, drain, records, refill
 
 WORK = {"gettid": 1, "gettid_x8": 8, "getuid": 1, "handoff": 1}
 WORKERS, SAMPLES, WARM = 8, 128, 16
@@ -111,7 +111,7 @@ def intervals(lines, online, channels, accounting, checked):
 
 
 def inspect(log, arch, cpus, mode, legacy=False, require_wake=False, require_notify=False,
-            checked=None):
+            checked=None, token_only=False):
     lines = log.read_text(errors="replace").splitlines()
     if arch == "x86_64":
         check_amd64_aps(lines, cpus, log)
@@ -173,7 +173,11 @@ def inspect(log, arch, cpus, mode, legacy=False, require_wake=False, require_not
         if name == "handoff":
             check(all(r[6] == group[i ^ 1][7] for i, r in enumerate(group)),
                   "unmatched wake receipt")
-            check(sum(r[7] for r in group) > 0, "no actual futex wake")
+            # The original comparison requires a real wake in *each*
+            # pass. A separate token-only experiment measures the exact
+            # same turns without claiming the peer necessarily slept.
+            if not token_only:
+                check(sum(r[7] for r in group) > 0, "no actual futex wake")
             stats.update(wakes=sum(r[7] for r in group), eagain=sum(r[8] for r in group),
                          eintr=sum(r[9] for r in group), rechecks=sum(r[10] for r in group))
         if timed:
@@ -258,7 +262,7 @@ def inspect(log, arch, cpus, mode, legacy=False, require_wake=False, require_not
                 channels[cpu].update(record, **pick)
             check(sum(r["switches"] for r in accounting.values()) > 0, "no real switches")
         if mode.startswith("fill") or any(s.startswith("GLENDA:CPU_REFILL") for s in lines):
-            limit = int(mode[4]) if mode.startswith("fill") else 1
+            limit = int(mode[4]) if mode.startswith("fill") else default_refill(lines, cpus, legacy=True)
             window["refill"] = refill(lines, limit, window["services"])
         window.update(channels=channels)
     elif checked is not None:

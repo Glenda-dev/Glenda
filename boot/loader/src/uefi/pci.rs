@@ -272,7 +272,7 @@ fn scan(
     image: efi::Handle,
 ) -> Result<Plan<Function>> {
     let mut plan = Plan::new(allowed)?;
-    plan.probe[0] = cfg!(target_arch = "x86_64") && option_env!("GLENDA_BLK_MSIX") == Some("1");
+    plan.probe[0] = option_env!("GLENDA_BLK_MSIX") == Some("1");
     plan.probe[2] = cfg!(target_arch = "x86_64") && option_env!("GLENDA_RNG_MSIX") == Some("1");
     if allowed == 0 {
         return Ok(plan);
@@ -351,7 +351,7 @@ fn scan(
     }
 }
 
-#[cfg(not(target_arch = "x86_64"))]
+#[cfg(not(any(target_arch = "x86_64", target_arch = "loongarch64")))]
 pub fn discover(
     services: &efi::BootServices,
     ecam: &[Ecam],
@@ -361,7 +361,7 @@ pub fn discover(
     Ok(scan(services, ecam, required, image)?.devices())
 }
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
 pub fn discover_pc(
     services: &efi::BootServices,
     ecam: &[Ecam],

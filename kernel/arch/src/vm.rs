@@ -383,14 +383,25 @@ impl Vm {
     /// Translate one ordinary private output page while a scheduler reader
     /// pins this root. Leave every exceptional mapping to the normal VM path.
     /// No alias reference escapes and no PTE or tracking state is mutated.
-    pub(crate) fn local_output(&self, root:u64, page:u64) -> Option<u64> {
-        if !(FIRST..LIMIT).contains(&page) || !page.is_multiple_of(PAGE)
-            || self.external.is_some() || self.cohort.live_worker(root) {
+    pub(crate) fn local_output(&self, root: u64, page: u64) -> Option<u64> {
+        if !(FIRST..LIMIT).contains(&page)
+            || !page.is_multiple_of(PAGE)
+            || self.external.is_some()
+            || self.cohort.live_worker(root)
+        {
             return None;
         }
-        let frame=self.decode(self.tables.lookup(root,page).ok()?.0).ok()?;
-        if frame.cow || frame.index==0 || frame.perm & (WRITE|EXEC)!=WRITE
-            || self.frame_state(frame.index)!=1 || self.cohort.address(frame.index).is_some() {
+        let frame = self.decode(self.tables.lookup(root, page).ok()?.0).ok()?;
+        // A private stack that has already taken its first-write fault
+        // retains DIRTY until the next tracking interval. This is valid
+        // output memory. A still-armed fault requires the ordinary VM
+        // path, as do file pages, shared pages and all other refcounts.
+        if frame.cow
+            || frame.index == 0
+            || frame.perm & (WRITE | EXEC) != WRITE
+            || self.frame_state(frame.index) & !DIRTY != 1
+            || self.cohort.address(frame.index).is_some()
+        {
             return None;
         }
         Some(self.alias(frame))

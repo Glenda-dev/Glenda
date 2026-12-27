@@ -112,6 +112,7 @@ func (p *page) authorizeLocal(i uint64) {
 	p[460], p[461], p[462] = 173, 113, 168
 	p[463], p[464] = p[457], p[457]+1
 	p[465] = 1<<1 | 1<<4 | 1<<6 | 1<<7 // clocks using the monotonic counter
+	p[495] = 1<<0 | 1<<5 // CLOCK_REALTIME and CLOCK_REALTIME_COARSE, same UTC source as clock()
 	switch p[1] {
 	case 62:
 		p[456], p[458], p[459] = xAX-32, 186, 39

@@ -12,8 +12,9 @@ import tempfile
 import time
 
 sys.dont_write_bytecode = True
+from runtime_platform import LABEL, command, controller  # noqa: E402
 from plic_runtime import (  # noqa: E402
-    ARCH, BASE, build, check, devices, digest, firmware, kernel_args,
+    ARCH, BASE, build, check, devices, digest,
 )
 
 FAULT = """[inject-error]
@@ -51,11 +52,9 @@ def launch(args, out):
             else:
                 pos, = [i for i, v in enumerate(dev) if ",drive=root," in v]
                 dev[pos] += ",config-wce=off,write-cache=off"
-            cmd = firmware(args.arch, args.image.resolve(), Path(td), 4) + dev
-            cmd += kernel_args("init=/ioprobe glenda.log=audit glenda.blk.batch=8 glenda.blk.irq=1 "
-                               "glenda.blk.runtime=async glenda.smp.batch=1", verbose=True)
+            cmd = command(args.arch, args.image, Path(td), dev, depth=False)
             with (out / (kind + ".log")).open("xb") as f:
-                sp.run(cmd + ["-accel", "tcg"], stdin=sp.DEVNULL, stdout=f, stderr=sp.STDOUT,
+                sp.run(cmd, stdin=sp.DEVNULL, stdout=f, stderr=sp.STDOUT,
                        timeout=150, check=True)
             # No journal commit may survive this first failed barrier. Run
             # offline recovery only on our private disposable image.
@@ -91,8 +90,7 @@ def verify(lines, dirty, arch):
     rejected, = rows("GLENDA:IO_REJECTED ", rf"ticket=(\d+) cpu=\d+ op=6 offset=0 status=-{errno} vectors=(\d+) waits=(\d+)")
     end, = rows("GLENDA:IO_RETIRED ", r"tickets=(\d+) reads=(\d+) writes=(\d+) flushes=0 vectors=(\d+) waits=(\d+) failed=1 zeroed=(\d+)")
     drain, = rows("GLENDA:IO_DRAIN ", r"reservations=(\d+) withdrawn=(\d+) completed=(\d+) local=(\d+) live=0")
-    check(arch in (ARCH, "aarch64"), "wrong architecture")
-    label = "mpidr" if arch == "aarch64" else "hart"
+    label = controller(lines, arch)
     cpus = rows("GLENDA:IO_CPU ", rf"cpu=(\d+) {label}=(\d+) serviced=(\d+)")
     check([c[1] for c in cpus] == list(range(4)) and
           sorted(c[2] for c in cpus) == list(range(4)) and
@@ -145,7 +143,7 @@ def replay(out):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--arch", choices=(ARCH, "aarch64"), default=ARCH)
+    p.add_argument("--arch", choices=tuple(LABEL), default=ARCH)
     p.add_argument("--image", type=Path)
     p.add_argument("--root", type=Path)
     p.add_argument("--sysroot", type=Path)

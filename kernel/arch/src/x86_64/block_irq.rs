@@ -1,10 +1,10 @@
 //! The serialized storage lease temporarily owns PCI queue zero and one
 //! physical APIC target. Only the private controller root maps MSI-X.
 use crate::{
+    hardware::msix::Resources,
     machine,
     paging::{PAGE, Tables},
     platform::{detail, fail},
-    sources::msix::Resources,
 };
 use core::arch::asm;
 use glenda_boot_options::hardware::{PCI, Q35_PM1A};
@@ -128,7 +128,11 @@ impl crate::resident::block_irq::Route for Plan {
             .checked_add(self.hz.checked_mul(15).ok_or("IO clock")?)
             .ok_or("IO deadline")?;
         machine::activate(self.controller, 0);
-        let route = line::bind(self).unwrap_or_else(|e| fail(e));
+        if !line::quiet() {
+            fail("block APIC busy");
+        }
+        let route = crate::hardware::msix::bind(self.common, &self.regs, self.message)
+            .unwrap_or_else(|e| fail(e));
         machine::activate(self.resident, 0);
         let mut status = crate::resident::irq_transfer(op, offset, 0x5342_0000_0000_0000 | key);
         machine::activate(self.controller, 0);
@@ -143,7 +147,12 @@ impl crate::resident::block_irq::Route for Plan {
             status = crate::resident::irq_transfer(op, offset, 0x4342_0000_0000_0000 | key);
             machine::activate(self.controller, 0);
         }
-        route.drain(self).unwrap_or_else(|e| fail(e));
+        route
+            .drain(self.common, &self.regs)
+            .unwrap_or_else(|e| fail(e));
+        if !line::quiet() {
+            fail("block APIC retirement");
+        }
         machine::activate(self.resident, 0);
         Ok((status, vectors, waits))
     }

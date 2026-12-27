@@ -130,6 +130,18 @@ pub trait Registers {
     fn entry(&self, index: u16, word: u8) -> u32;
     fn set_entry(&self, index: u16, word: u8, value: u32);
     fn pending(&self, index: u16) -> bool;
+    fn any_pending(&self, vectors: u16) -> bool {
+        (0..vectors).any(|i| self.pending(i))
+    }
+}
+
+/// Read each PBA dword at most once. Padding above the last vector has
+/// no destination and must not change the per-vector admission decision.
+pub fn pending_dwords(vectors: u16, mut read: impl FnMut(u16) -> u32) -> bool {
+    (0..vectors.div_ceil(32)).any(|word| {
+        let valid = (vectors - word * 32).min(32);
+        read(word) & (u32::MAX >> (32 - valid)) != 0
+    })
 }
 
 const ENABLE: u16 = 1 << 15;
@@ -153,7 +165,7 @@ impl<R: Registers> Route<R> {
         {
             return Err("MSI-X function busy or changed");
         }
-        if (0..cap.vectors).any(|i| regs.entry(i, 3) & 1 == 0 || regs.pending(i)) {
+        if (0..cap.vectors).any(|i| regs.entry(i, 3) & 1 == 0) || regs.any_pending(cap.vectors) {
             return Err("MSI-X not quiescent");
         }
         let saved = core::array::from_fn(|i| regs.entry(index, i as u8));
@@ -180,6 +192,10 @@ impl<R: Registers> Route<R> {
             return Err("MSI-X message write failed");
         }
         Ok(r)
+    }
+    /// Original entry retained for the caller's post-drop readback.
+    pub fn saved_entry(&self) -> [u32; 4] {
+        self.saved
     }
     pub fn unmask(&mut self, queue_vector: u16) -> Result<()> {
         if queue_vector != self.index
@@ -241,6 +257,24 @@ mod tests {
             4 => Ok((0x10000, 0x1000)),
             _ => Err("not memory"),
         })
+    }
+    #[test]
+    fn pba_word_boundaries() {
+        for n in [1u16, 2, 31, 32, 33, 63, 64, 65, 2047, 2048] {
+            let mut reads = 0;
+            assert!(!pending_dwords(n, |word| {
+                assert_eq!(word, reads);
+                reads += 1;
+                // Only reserved bits in the last dword are set.
+                u32::MAX.checked_shl(u32::from(n - word * 32)).unwrap_or(0)
+            }));
+            assert_eq!(reads, n.div_ceil(32));
+            for bit in 0..n {
+                assert!(pending_dwords(n, |word| {
+                    if word == bit / 32 { 1 << (bit % 32) } else { 0 }
+                }));
+            }
+        }
     }
     #[test]
     fn split_bars() {
@@ -318,6 +352,7 @@ mod tests {
         let cap = parse(2, 1, 4).unwrap();
         let message = Message::physical_cpu(&[7], 7, 61).unwrap();
         let mut route = Route::prepare(&regs, &cap, 0, message).unwrap();
+        assert_eq!(route.saved_entry(), [0, 0, 0, 1]);
         assert_eq!((&regs).control(), ENABLE | MASK | 1);
         assert!(route.unmask(1).is_err());
         assert_eq!((&regs).entry(0, 3), 1);

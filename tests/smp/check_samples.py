@@ -107,7 +107,8 @@ def verify(directory):
                         bench.inspect(fake, meta["arch"], cpus, mode, meta["legacy"],
                                       "GLENDA:CPU_WAKE " in original,
                                       "GLENDA:CPU_NOTIFY " in original,
-                                      meta.get("checked"))
+                                      meta.get("checked"),
+                                      token_only=meta.get("handoff") == "token-only")
                 except RuntimeError:
                     count += 1
                     continue

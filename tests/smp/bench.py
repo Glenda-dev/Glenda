@@ -24,6 +24,10 @@ MODES = ("on2", "off2", "on1", "off1", "base2", "single2", "poll20-2", "poll80-2
 
 def plan(config):
     counts, modes = config["cpus"], config["modes"]
+    if "handoff" in config:
+        check(config["handoff"] == "token-only" and not config["legacy"]
+              and not any(m in ("retry2", "resume2") for m in modes),
+              "token-only mode cannot validate a registered wake")
     check(config["arch"] in MACHINES and type(config["rounds"]) is int
           and config["rounds"] > 0, "bad architecture or rounds")
     for group, allowed in ((counts, COUNTS), (modes, MODES)):
@@ -62,7 +66,7 @@ def report(directory):
         last = event["stop_ns"]
         row, raw = inspect(directory / name, meta["arch"], count, mode, meta["legacy"],
                            bool({"retry2", "resume2"} & set(meta["modes"])),
-                           checked=meta.get("checked"))
+                           checked=meta.get("checked"), token_only=meta.get("handoff") == "token-only")
         check(row["log"] == event["sha256"], "log mismatch")
         trials[mode, count].append((row, raw))
         records.append(dict(event=event, **row))
@@ -76,6 +80,8 @@ def report(directory):
         unmeasured.append("in-guest fault injection")
     else:
         unmeasured.append("checked build and fault injection")
+    if meta.get("handoff") == "token-only":
+        unmeasured.append("forced wait and wake latency")
     return dict(inputs=meta, runs=records, fixed_work=None if meta["smoke"] else aggregate(trials),
                 unmeasured=unmeasured)
 
@@ -88,6 +94,8 @@ def capture(args):
         args.rounds = 5
     config = dict(arch=args.arch, rounds=args.rounds, cpus=args.cpus, modes=args.modes,
                   smoke=args.smoke, legacy=args.legacy)
+    if args.token_only:
+        config["handoff"] = "token-only"
     if args.checked or not args.legacy:
         config["checked"] = args.checked
     jobs = plan(config)
@@ -122,7 +130,7 @@ def capture(args):
             stop = time.monotonic_ns()
             row, _ = inspect(log, args.arch, count, mode, args.legacy,
                              bool({"retry2", "resume2"} & set(args.modes)),
-                             checked=config.get("checked"))
+                             checked=config.get("checked"), token_only=args.token_only)
             event = dict(name=log.name, start_ns=start, stop_ns=stop, sha256=row["log"])
             print(json.dumps(event), file=events, flush=True)
             print(log.name, "ok", flush=True)
@@ -142,6 +150,8 @@ def main():
     parser.add_argument("--min-memory-gib", type=int, default=5)
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--legacy", action="store_true")
+    parser.add_argument("--token-only", action="store_true",
+                        help="measure transferred tokens even when no participant had to block")
     parser.add_argument("--checked", action="store_true",
                         help="require a debug-assertions image and the full per-CPU grant audit")
     mode = parser.add_mutually_exclusive_group(required=True)

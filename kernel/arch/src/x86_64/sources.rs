@@ -1,7 +1,5 @@
 //! Prefer the EFI time sample. Only a recognized PC board uses the
 //! CMOS fallback. RDRAND remains independent of the optional IRQ test.
-#[path = "msix.rs"]
-pub(crate) mod msix;
 #[path = "rng.rs"]
 pub(crate) mod rng;
 use crate::machine::{input, output, ticks};
