@@ -83,6 +83,7 @@ const (
 )
 
 type task struct {
+	flushTicket                                                    uint64
 	affinity                                                       cpuSet
 	peerReady, privateBarrier                                      bool
 	rseq                                                           rseqState
@@ -229,6 +230,17 @@ func (p *page) trap(t *task) uint64 {
 		v = p.x86Special(t, n-x86Legacy, a, b, c, d, e)
 	} else {
 		v = p.syscall(t, n, a, b, c, d, e, f)
+	}
+	if t.flushTicket != 0 {
+		// The syscall PC is already committed. Only the task selected by
+		// schedule can collect this ticket and publish its result.
+		t.peerReady = false
+		t.waitnr, t.deadline = 0, 0
+		p[i] = ^uint64(4)
+		// Yield the first choice to another runnable thread. If this
+		// is the sole runnable task, join directly without polling.
+		p[494] = p[21]
+		return p.schedule()
 	}
 	if waiting != 0 && v >= 0 {
 		notifyIO(n)

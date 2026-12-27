@@ -64,6 +64,8 @@ impl Policy {
     }
 
     fn serve(&mut self, host: &Host, cpu: usize, d: &Domain) -> Check {
+        #[cfg(target_arch = "riscv64")]
+        barrier::lease();
         let stats = &LANES[cpu].stats;
         let start = machine::ticks();
         let mut count = 0;

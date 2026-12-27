@@ -225,6 +225,8 @@ func (p *page) exit(t *task, status uint64) uint64 {
 }
 
 func (p *page) schedule() uint64 {
+	flush := p[494]
+	p[494] = 0
 	// Consume the offer once. A recursive selection cannot reuse a reply.
 	offered := p[492] == 1 && p[320] != 0 && p[321] == 0
 	p[492] = 0
@@ -261,6 +263,12 @@ func (p *page) schedule() uint64 {
 		}
 		mask, hint = p.filterWaits(mask, pending, epoch)
 	}
+	if flush != 0 && flush <= 64 && flush == p[21] && tasks[flush].flushTicket != 0 {
+		other := mask &^ (uint64(1) << (flush - 1))
+		if other != 0 || p[321] != 0 {
+			mask = other
+		}
+	}
 	if mask == 0 {
 		p[8] = hint
 		return 2
@@ -291,6 +299,14 @@ func (p *page) schedule() uint64 {
 		return ^uint64(4)
 	}
 	t := &tasks[next]
+	if t.flushTicket != 0 {
+		r := p.core(19, 2, p[22], t.flushTicket, 0)
+		if r == -116 || r > 0 {
+			return ^uint64(4)
+		}
+		t.flushTicket = 0
+		p[p.argreg()] = uint64(r)
+	}
 	if p.parallelActive() {
 		p[396] = 0
 		if !t.affinity.empty() {

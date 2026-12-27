@@ -52,6 +52,8 @@ type Record = [u64; 512];
 
 mod remote;
 pub(crate) mod parallel;
+#[cfg(target_arch = "riscv64")]
+mod barrier;
 
 struct Host {
     embedded: bool,
@@ -607,9 +609,18 @@ impl Host {
     }
 
     fn checkpoint(&self, unmount: bool) -> Reply {
+        self.checkpoint_mode(unmount, 0)
+    }
+    fn checkpoint_mode(&self, unmount: bool, mode: u64) -> Reply {
+        #[cfg(target_arch = "riscv64")]
+        barrier::drain(self)?;
         self.sync_stats.lock().active = true;
         let start = machine::ticks();
-        let status = self.call(5, if unmount { 2 } else { 4 }, [0; 4]);
+        let status = self.call(5, if unmount { 2 } else { 4 }, [mode, 0, 0, 0]);
+        #[cfg(target_arch = "riscv64")]
+        if mode != 0 && status > 0 {
+            return barrier::publish(self, start, status as u64);
+        }
         let elapsed = machine::ticks().wrapping_sub(start);
         {
             let mut stats = self.sync_stats.lock();
@@ -1117,6 +1128,10 @@ impl Host {
                 _ => Err(-22),
             },
             13..=18 => self.context(op, a, b, c, d),
+            #[cfg(target_arch = "riscv64")]
+            19 if a != 0 && machine::plic::owner::runtime::asynchronous() => {
+                barrier::control(self, a, b, c, d)
+            }
             19 => self.checkpoint(false),
             20 => match a {
                 12 if c | d == 0 => parallel::cpu_info(self, b),
@@ -1378,6 +1393,8 @@ impl Host {
                     if n == a as usize || target.saved != 0 || target.root == 0 {
                         return Err(-22);
                     }
+                    #[cfg(target_arch = "riscv64")]
+                    barrier::cancel(self, a)?;
                     parallel::quiesce_root(target.root);
                     if !other_owner(&users, a as usize, target.root) {
                         vm.destroy(target.root)?;
@@ -1466,7 +1483,17 @@ extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
     }
     if caller == 5 && h == BLK && (4..=6).contains(&op) {
         let start = machine::ticks();
+        #[cfg(target_arch = "riscv64")]
+        let status = if op == 6 && a | b | d == 0 && c == barrier::CLEAN {
+            barrier::begin(host, start)
+        } else {
+            host.block(op, a, b)
+        };
+        #[cfg(not(target_arch = "riscv64"))]
         let status = host.block(op, a, b);
+        if op == 6 && status > 0 {
+            return status as u64;
+        }
         let elapsed = machine::ticks().wrapping_sub(start);
         let mut stats = host.sync_stats.lock();
         if stats.active {
@@ -1477,6 +1504,10 @@ extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
         return status as u64;
     }
     if caller == 4 && h == 3 && matches!(op, 6..=14 | 17 | 19 | 20) {
+        #[cfg(target_arch = "riscv64")]
+        if let Err(e) = barrier::drain(host) {
+            return e as u64;
+        }
         let r = host.call(5, 3, [0; 4]);
         if r != 0 {
             return r as u64;
@@ -1510,6 +1541,10 @@ pub(crate) fn irq_preload(
 #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
 pub(crate) fn irq_transfer(op: u64, off: u64, tag: u64) -> i64 {
     let Some(host) = HOST.get() else { return -19 };
+    #[cfg(target_arch = "riscv64")]
+    if let Some(result) = barrier::driver(host, op, off, tag) {
+        return result;
+    }
     if host.owner.load(Relaxed) != 5 || host.active.load(Relaxed) & (1 << 5) == 0 {
         return -13;
     }

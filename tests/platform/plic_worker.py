@@ -26,14 +26,24 @@ CASES = (
 )
 
 
+ASYNC_CASES = (
+    ("clean", 4, "async", True, None),
+    ("dirty", 4, "async", False, None),
+    ("single-clean", 1, "async", True, None),
+    ("worker-recheck", 4, "worker", True, None),
+)
+
+
 def launch(args, out):
     meta = dict(image=digest(args.image), disk=digest(args.root), size=args.root.stat().st_size)
+    if args.async_flush:
+        meta["async_flush"] = True
     for source in ("plic_runtime", "plic_worker"):
         app = out / source
         build(args.sysroot, app, ARCH, Path(__file__).with_name(source + ".c"))
         meta[source] = digest(app)
     (out / "inputs.json").write_text(json.dumps(meta, indent=2)+"\n")
-    for name, count, mode, concurrent, omit in CASES:
+    for name, count, mode, concurrent, omit in (ASYNC_CASES if args.async_flush else CASES):
         while args.min_free and int(Path("/proc/meminfo").read_text().split(
                 "MemAvailable:")[1].split()[0]) < args.min_free * 1024:
             time.sleep(5)
@@ -45,7 +55,7 @@ def launch(args, out):
             check(sp.check_output(["debugfs", "-R", "cat /ioprobe", layer]) == app.read_bytes(),
                   "probe installation")
             options = "init=/ioprobe glenda.log=audit glenda.blk.batch=8 glenda.blk.irq=1"
-            options += f" glenda.blk.runtime={mode} glenda.smp.batch=16"
+            options += f" glenda.blk.runtime={mode} glenda.smp.batch={1 if args.async_flush else 16}"
             if omit is not None:
                 options += f" glenda.cpu.offline={omit}"
             with (out / (name + ".log")).open("xb") as f:
@@ -113,7 +123,7 @@ def verify(out, size, name, count, mode, concurrent, omit):
             check(op == 6 and not (offset or length), "unexpected concurrent transfer")
     check([r[1] for r in cpus] == list(range(count)) and sorted(r[2] for r in cpus) == list(range(count))
           and [r[3] for r in cpus] == [served[i] for i in range(count)], "wrong executor counters")
-    if mode == "worker":
+    if mode in ("worker", "async"):
         (at, issued, withdrawn, completed, local), = drain
         check(events[active-1][0] < at < mark and issued == completed+withdrawn and local+issued == active
               and remote == completed, "worker accounting")
@@ -130,10 +140,24 @@ def verify(out, size, name, count, mode, concurrent, omit):
               lines.index("TEST_IO_CONCURRENT") < mark, "incomplete sync workload")
         counters = records("GLENDA:CPU_COMPLETIONS ",
                            r"cpu=(\d+) turns=\d+ drained=\d+ remote=(\d+) .*")
-        check(sum(helped.values()) > 0 and {r[1] for r in counters} == on and
+        check((count == 1 or sum(helped.values()) > 0) and {r[1] for r in counters} == on and
               all(helped[cpu] <= total for _, cpu, total in counters), "no remote policy help")
     else:
         row["data"] = parse(out, name, count, mode, size)["data"]
+    pending = records("GLENDA:IO_PENDING ", r"id=(\d+) slot=(\d+) tid=(\d+) generation=(\d+)")
+    resume = records("GLENDA:IO_RESUME ", r"id=(\d+) slot=(\d+) tid=(\d+) turns=(\d+) leases=(\d+) peers=(\d+) overlap=(\d+) cancel=0 status=0")
+    if name == "clean":
+        check(pending and len(pending) == len(resume) <= completed, "missing completion")
+        previous = last = 0
+        for p, r in zip(pending, resume):
+            check(previous < p[0] < r[0] < mark and p[1:4] == r[1:4] and p[4] > 0
+                  and last < p[1] <= issued and r[6] >= r[7], "continuation ownership")
+            previous, last = r[0], p[1]
+        check(any(r[4] and r[5] and r[6] for r in resume), "no peer progress across policy leases")
+        row.update(continuations=len(resume), peers=sum(r[6] for r in resume),
+                   worker_overlap=sum(r[7] for r in resume))
+    else:
+        check(not pending and not resume, "unexpected continuation")
     return row
 
 
@@ -141,7 +165,8 @@ def replay(out):
     meta = json.loads((out / "inputs.json").read_text())
     for app in ("plic_runtime", "plic_worker"):
         check(digest(out / app) == meta[app], "probe changed")
-    rows = [verify(out, meta["size"], *case) for case in CASES]
+    cases = ASYNC_CASES if meta.get("async_flush") else CASES
+    rows = [verify(out, meta["size"], *case) for case in cases]
     check(sum(row["distinct"] for row in rows), "no three-way service transfer")
     return json.dumps(dict(inputs=meta, results=rows), indent=2)+"\n"
 
@@ -149,6 +174,7 @@ def replay(out):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--image", type=Path)
+    p.add_argument("--async-flush", action="store_true")
     p.add_argument("--root", type=Path, default=BASE / ARCH / "base.ext4")
     p.add_argument("--sysroot", type=Path, default=BASE / ARCH / "probe-sysroot")
     p.add_argument("--min-free", type=int, default=0, help="minimum available host RAM in MiB")

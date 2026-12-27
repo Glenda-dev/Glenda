@@ -10,6 +10,20 @@ use glenda_core::boot::MAX_CPUS;
 use spin::Mutex;
 
 static PLANS: [Once<Plan>; MAX_CPUS] = [const { Once::new() }; MAX_CPUS];
+static ASYNC: AtomicBool = AtomicBool::new(false);
+static TRACE: AtomicU64 = AtomicU64::new(0);
+pub(crate) fn asynchronous() -> bool {
+    ASYNC.load(Acquire)
+}
+pub(crate) fn current() -> usize {
+    CURRENT.load(Relaxed)
+}
+pub(crate) fn snapshot() {
+    TRACE.store(
+        ((ORIGIN.load(Relaxed) as u64) << 32) | CURRENT.load(Relaxed) as u64,
+        Release,
+    );
+}
 static REMOTE: AtomicBool = AtomicBool::new(false);
 static ORIGIN: AtomicUsize = AtomicUsize::new(MAX_CPUS);
 static LEASE: Mutex<()> = Mutex::new(());
@@ -41,7 +55,7 @@ pub(crate) fn prepare(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Cleanu
     let Some(mode) = modes.next() else {
         return Ok(Cleanup);
     };
-    if !matches!(mode, "local" | "auto" | "worker") || modes.next().is_some() {
+    if !matches!(mode, "local" | "auto" | "worker" | "async") || modes.next().is_some() {
         return Err("invalid runtime IRQ selection");
     }
     // No lane has been activated and no request can have been submitted.
@@ -59,7 +73,16 @@ pub(crate) fn prepare(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Cleanu
         return Ok(Cleanup);
     }
     let guard = Cleanup;
-    REMOTE.store(mode == "worker", Release);
+    if mode == "async"
+        && options()
+            .text
+            .split_ascii_whitespace()
+            .any(|v| v.starts_with("glenda.cpu.cycle="))
+    {
+        return Err("async volume unavailable during CPU cycle");
+    }
+    ASYNC.store(mode == "async", Release);
+    REMOTE.store(matches!(mode, "worker" | "async"), Release);
     ACTIVE.store(true, Release);
     for c in boot.cpus().filter(|c| c.flags & 2 != 0) {
         let index = c.index as usize;
@@ -153,12 +176,16 @@ pub(crate) fn request(op: u64, offset: u64, length: u64) -> i64 {
     if machine::root() != plan.resident {
         return -13;
     }
+    snapshot();
     let args = [op, offset, length];
     let result = if REMOTE.load(Relaxed) && ORIGIN.load(Relaxed) != MAX_CPUS {
         crate::resident::parallel::io::submit(index, args)
     } else {
         execute(index, args)
     };
+    if asynchronous() {
+        report();
+    }
     if result < 0 {
         FAILED.store(true, Release)
     }
@@ -242,17 +269,65 @@ extern "C" fn trampoline(index: usize, args: *const [u64; 3]) -> i64 {
         SLEEPS.fetch_add(sleeps, Relaxed);
         // Keep audit volume bounded, even for large dirty journals.
         if key >> 16 <= 64 {
-            detail(format_args!(
-                "GLENDA:IO_OWNER ticket={} origin={} executor={} target={index}",
-                key >> 16,
-                ORIGIN.load(Relaxed),
-                CURRENT.load(Relaxed)
-            ));
-            detail(format_args!(
-                "GLENDA:IO_RECEIPT ticket={} cpu={index} op={op} offset={offset} bytes={status} vectors={vectors} waits={sleeps}",
-                key >> 16
-            ));
+            let receipt = Receipt {
+                ticket: key >> 16,
+                trace: TRACE.load(Acquire),
+                index,
+                op,
+                offset,
+                status,
+                vectors,
+                sleeps,
+            };
+            // Reporting is serialized by the borrower. In particular an
+            // independent worker must not write the UART concurrently.
+            if asynchronous() {
+                if AUDIT.lock().replace(receipt).is_some() {
+                    fail("uncollected device receipt")
+                }
+            } else {
+                receipt.report()
+            }
         }
     }
     status
+}
+
+static AUDIT: Mutex<Option<Receipt>> = Mutex::new(None);
+struct Receipt {
+    ticket: u64,
+    trace: u64,
+    index: usize,
+    op: u64,
+    offset: u64,
+    status: i64,
+    vectors: u64,
+    sleeps: u64,
+}
+impl Receipt {
+    fn report(self) {
+        let Self {
+            ticket,
+            trace,
+            index,
+            op,
+            offset,
+            status,
+            vectors,
+            sleeps,
+        } = self;
+        detail(format_args!(
+            "GLENDA:IO_OWNER ticket={ticket} origin={} executor={} target={index}",
+            trace >> 32,
+            trace as u32
+        ));
+        detail(format_args!(
+            "GLENDA:IO_RECEIPT ticket={ticket} cpu={index} op={op} offset={offset} bytes={status} vectors={vectors} waits={sleeps}"
+        ));
+    }
+}
+pub(crate) fn report() {
+    if let Some(receipt) = AUDIT.lock().take() {
+        receipt.report()
+    }
 }

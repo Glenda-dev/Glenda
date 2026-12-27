@@ -17,6 +17,8 @@ static CANCEL: AtomicU64 = AtomicU64::new(0);
 static COMPLETED: AtomicU64 = AtomicU64::new(0);
 static FROM: AtomicUsize = AtomicUsize::new(0);
 static ARGS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+static ASYNC: AtomicBool = AtomicBool::new(false);
+static WAITER: AtomicUsize = AtomicUsize::new(MAX_CPUS);
 static RESULT: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn empty() -> bool {
@@ -54,6 +56,13 @@ fn candidate(cpu: usize, d: &Domain) -> Option<usize> {
 }
 
 pub(crate) fn submit(cpu: usize, args: [u64; 3]) -> i64 {
+    issue(cpu, args, false)
+}
+pub(crate) fn flush(cpu: usize) -> i64 {
+    issue(cpu, [6, 0, 0], true)
+}
+
+fn issue(cpu: usize, args: [u64; 3], detach: bool) -> i64 {
     let d = domain();
     if !d.cpus().contains(&cpu) || !POLICY.is_locked() || CLOSING.load(Acquire) || !empty() {
         return -16;
@@ -68,6 +77,8 @@ pub(crate) fn submit(cpu: usize, args: [u64; 3]) -> i64 {
     }
     let token = (id << 16) | ((target as u64) << 8);
     FROM.store(cpu, Relaxed);
+    ASYNC.store(detach, Relaxed);
+    WAITER.store(MAX_CPUS, Relaxed);
     for (out, arg) in ARGS.iter().zip(args) {
         out.store(arg, Relaxed)
     }
@@ -81,6 +92,11 @@ pub(crate) fn submit(cpu: usize, args: [u64; 3]) -> i64 {
     }
     loop {
         let phase = PHASE.load(Acquire);
+        // Only a successful CPU claim can produce a continuation. The
+        // signalled worker may already have completed before we return.
+        if detach && phase >> 8 == token >> 8 && phase != token | OFFER {
+            return id as i64;
+        }
         if phase == token | DONE {
             let status = RESULT.load(Relaxed) as i64;
             PHASE.store(0, Release);
@@ -127,16 +143,58 @@ pub(super) fn serve(cpu: usize, d: &Domain) -> Check<bool> {
         return Ok(false);
     }
     let owner = FROM.load(Relaxed);
-    if owner == cpu || !d.cpus().contains(&owner) || !POLICY.is_locked() {
+    let detach = ASYNC.load(Relaxed);
+    if owner == cpu || !d.cpus().contains(&owner) || (!detach && !POLICY.is_locked()) {
         return Err("invalid storage lender");
     }
     // The worker may have been idle through earlier service-root edits.
     machine::activate(d.root, d.low);
     let args = core::array::from_fn(|i| ARGS[i].load(Relaxed));
+    if detach {
+        if args != [6, 0, 0] {
+            return Err("unexpected detached transfer");
+        }
+        cycle::kick(owner)?;
+    }
     let result = runtime::execute(cpu, args);
     RESULT.store(result as u64, Relaxed);
-    PHASE.store(token | RETURNING, Release);
-    cycle::kick(owner)?;
+    PHASE.store(token | RETURNING, SeqCst);
+    let to = if detach { WAITER.load(SeqCst) } else { owner };
+    if to != MAX_CPUS {
+        cycle::kick(to)?;
+    }
     PHASE.store(token | DONE, Release);
     Ok(true)
+}
+
+// POLICY admits one waiter. SC publication and recheck pair with the
+// worker's RETURNING marker. The receipt is consumed exactly once.
+pub(crate) fn join(cpu: usize, id: u64) -> i64 {
+    let d = domain();
+    if !d.cpus().contains(&cpu) || !POLICY.is_locked() || !ASYNC.load(Acquire) || id == 0 {
+        fail("invalid flush waiter")
+    }
+    WAITER.store(cpu, SeqCst);
+    let end = machine::ticks().saturating_add(d.hz.saturating_mul(20));
+    loop {
+        let phase = PHASE.load(SeqCst);
+        if phase >> 16 != id || machine::ticks() >= end {
+            fail("lost flush receipt")
+        }
+        match phase & 255 {
+            DONE => {
+                let status = RESULT.load(Relaxed) as i64;
+                PHASE.store(0, Release);
+                COMPLETED.fetch_add(1, Release);
+                return status;
+            }
+            OWNED => smp::idle(cpu, end).unwrap_or_else(|e| fail(e)),
+            RETURNING => core::hint::spin_loop(),
+            _ => fail("unclaimed flush"),
+        }
+    }
+}
+
+pub(crate) fn executing() -> bool {
+    PHASE.load(Acquire) & 255 == OWNED
 }

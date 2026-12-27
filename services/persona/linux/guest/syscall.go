@@ -337,6 +337,13 @@ func (p *page) syscall(t *task, n, a, b, c, d, e, f uint64) int64 {
 		if r := p.syncViews(p.groupSlot(t), 0, userLimit); r < 0 {
 			return r
 		}
+		if p[493] == 1 && p[22] != 0 && !traceAll && t.filter == 0 {
+			r := p.core(19, 1, p[22], 0, 0)
+			if r > 0 {
+				t.flushTicket = uint64(r)
+			}
+			return r
+		}
 		return p.core(19, 0, 0, 0, 0)
 	case 90:
 		return p.capget(a, b)

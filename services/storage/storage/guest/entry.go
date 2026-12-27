@@ -33,6 +33,7 @@ const (
 
 type volume struct {
 	mapping
+	deferFlush                       bool
 	count                            *uint64
 	base, marks                      unsafe.Pointer
 	gate, blocks, journal, js, table uint64
@@ -147,7 +148,7 @@ func Entry(op, arg uint64) uint64 {
 	if p[31]&7 != 0 {
 		return fault
 	}
-	return dispatch(op, volume{count: (*uint64)(address(p[31])), base: address(p[26]), marks: address(p[20]), gate: p[0]}, p[27])
+	return dispatch(op, volume{deferFlush: p[4] == 0x31464c47, count: (*uint64)(address(p[31])), base: address(p[26]), marks: address(p[20]), gate: p[0]}, p[27])
 }
 
 func dispatch(op uint64, d volume, length uint64) uint64 {
@@ -251,6 +252,16 @@ func dispatch(op uint64, d volume, length uint64) uint64 {
 	}
 	if d.be(d.js+28) != 0 || d.le(super+96)&recoverFlag != 0 {
 		return corrupt
+	}
+	// A clean mounted flush borrows no data and makes no changes to
+	// journal state. A positive reply is a private pending receipt,
+	// never success. The host joins it before any subsequent mutation.
+	if op == 4 && d.deferFlush && !d.paged() && count == 1 && !d.dirty(0) {
+		r := call(d.gate, 6, 6, 0, 0, 0x31464c47, 0)
+		if int64(r) < 0 {
+			*blocked = true
+		}
+		return r
 	}
 	*blocked = true
 	if count == 1 && !d.dirty(0) {
