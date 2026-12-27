@@ -82,7 +82,7 @@ type activity struct {
 }
 type Machine struct {
 	mu         sync.Mutex
-	transfer   atomic.Pointer[threadTransfer]
+	transfer   atomic.Pointer[machineTransfer]
 	cfg        Options
 	current    Op
 	entries    map[Op]*activity
@@ -98,7 +98,7 @@ type Machine struct {
 // witness inspection must not turn lock contention into an authorization
 // failure. Publish only the current operation's transfer permission, not
 // its mutable activity, witness or pending command. Writers hold m.mu.
-type threadTransfer struct {
+type machineTransfer struct {
 	op         Op
 	recipient  Peer
 	generation uint64
@@ -107,7 +107,14 @@ type threadTransfer struct {
 
 func (m *Machine) acceptsImage(op Op) bool {
 	p := m.transfer.Load()
-	return p != nil && p.op == op && p.phase == control.Prepared
+	return m.cfg.Family == ThreadFamily && p != nil && p.op == op && p.phase == control.Prepared
+}
+
+// Keep 73 retryable after a committed decision, including a lost reply.
+// A withdrawal or abort closes the list even if 72 is replayed later.
+func (m *Machine) acceptsPairList(op Op) bool {
+	p := m.transfer.Load()
+	return m.cfg.Family == WaitFamily && p != nil && p.op == op && (p.phase == control.Prepared || p.phase == control.Settled)
 }
 
 func (m *Machine) runningAt(op Op, peer Peer, generation uint64, phase uint32) bool {
@@ -276,9 +283,11 @@ func (m *Machine) Apply(peer Peer, q Request, data []byte) (State, error) {
 	case PrepareThread:
 		// Staging remains authorized during the drain. Retransmissions of
 		// this command return above and cannot reopen a closed permission.
-		m.transfer.Store(&threadTransfer{op: q.Op, phase: control.Prepared})
+		m.transfer.Store(&machineTransfer{op: q.Op, phase: control.Prepared})
 	case DecideThread:
 		m.transfer.Store(nil)
+	case PreparePair, DecidePair:
+		m.transfer.Store(&machineTransfer{op: q.Op, phase: a.state.Phase})
 	}
 	return a.state, nil
 }
@@ -456,5 +465,5 @@ func (m *Machine) Activate(op Op) (State, error) {
 }
 
 func (m *Machine) publishLocation(op Op, a *activity) {
-	m.transfer.Store(&threadTransfer{op: op, recipient: a.state.Peer, generation: a.state.Generation, phase: a.state.Phase})
+	m.transfer.Store(&machineTransfer{op: op, recipient: a.state.Peer, generation: a.state.Generation, phase: a.state.Phase})
 }

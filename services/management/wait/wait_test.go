@@ -429,3 +429,13 @@ func TestRouteCost(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoteWakeCannotBecomeLocal(t *testing.T) {
+	a := Mapping{Mapping: ref(2), Backing: ref(3), Start: 4096, Length: 4096, Version: 1, OwnerGeneration: 1, Coherent: true, Authorized: true}
+	k, e := a.Key(4100, false)
+	check(t, e)
+	v := &Ticket{c: Command{Protocol: Word, Method: 2, Operation: op(1), Address: 4100, Argument: 1}, work: remoteWake{key: k, owner: 1}}
+	if e := v.WordStep(m.NewWordQueues(2), ref(1), 1, a, 0, m.Pending); e != Conflict || v.done {
+		t.Fatal(e, v.done)
+	}
+}

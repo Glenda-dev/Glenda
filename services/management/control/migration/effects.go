@@ -215,7 +215,7 @@ func (m *Machine) Handle(peer Peer, q control.Request) ([]byte, error) {
 	if err := c.Hooks.Withdraw(q.Op); err != nil {
 		return nil, err
 	}
-	if c.Family == ThreadFamily {
+	if c.Family == ThreadFamily || c.Family == WaitFamily {
 		m.transfer.Store(nil)
 	}
 	a.state.Phase = control.Aborted

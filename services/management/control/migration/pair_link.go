@@ -172,8 +172,7 @@ func (lookup PairLookup) Configure(base portal.Config) portal.Config {
 		if s.self != s.grant.Destination || t != s.transfer() || s.link() == nil || !s.admit() {
 			return false
 		}
-		st, err := s.Inspect()
-		return err == nil && (st.Phase == control.Prepared || st.Phase == control.Settled)
+		return s.machine.acceptsPairList(s.grant.Operation)
 	}
 	cfg.SealDigest = func(p portal.Peer, f portal.Frame, t portal.Transfer) [32]byte {
 		if s := find(p, f); s != nil {

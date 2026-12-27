@@ -36,6 +36,7 @@ type Runner struct {
 }
 
 type trial struct {
+	wakeEpoch      uint64
 	id             uint64
 	me             c.Peer
 	g              m.PairGrant
@@ -106,7 +107,8 @@ func (r *Runner) setup() (*portal.Config, error) {
 		}
 		h.s = s
 		h.d, err = m.NewPairDelivery(s, m.DeliveryGrant{
-			Actor: h.ref(201).ID, Partition: h.ref(202).ID, Branch: h.ref(203).ID, Generation: 1, SID: namespace + h.id,
+			WakeEpoch: h.wakeEpoch,
+			Actor:     h.ref(201).ID, Partition: h.ref(202).ID, Branch: h.ref(203).ID, Generation: 1, SID: namespace + h.id,
 			Next: func() c.Op { return h.op(1000 + h.serial.Add(1)) },
 		})
 		if err != nil {

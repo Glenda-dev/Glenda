@@ -288,3 +288,40 @@ func TestMapOldPermissionCannotReachNewBacking(t *testing.T) {
 		t.Fatal(grant, publication, active)
 	}
 }
+
+func TestPairListPermission(t *testing.T) {
+	_, _, pair, _ := splitFixture(t)
+	for _, outcome := range []uint32{0, control.Abort, control.Commit} {
+		m := machine(t, WaitFamily, other, Hooks{
+			HoldPair:  func(Op, PreparePair) error { return nil },
+			ApplyPair: func(Op, DecidePair, []Waiter) error { return nil },
+			Withdraw:  func(Op) error { return nil },
+		})
+		if m.acceptsPairList(op) {
+			t.Fatal("before reservation")
+		}
+		prepare := req(72, pair)
+		apply(t, m, peer, prepare, nil)
+		m.mu.Lock()
+		allowed := m.acceptsPairList(op) && !m.acceptsPairList(Op{Epoch: op.Epoch, Serial: op.Serial + 1}) && !m.acceptsImage(op)
+		m.mu.Unlock()
+		if !allowed {
+			t.Fatal("pair permission must survive simultaneous inspection")
+		}
+		if outcome == 0 {
+			if _, e := m.Handle(peer, control.Request{Method: 8, Object: ref, Expected: 8, Op: op, Family: WaitFamily}); e != nil {
+				t.Fatal(e)
+			}
+		} else {
+			apply(t, m, peer, req(73, DecidePair{Choice: Choice{Decision: outcome}, YGen: pair.YGen}), nil)
+		}
+		apply(t, m, peer, prepare, nil)
+		if m.acceptsPairList(op) != (outcome == control.Commit) {
+			t.Fatal("wrong duplicate authorization", outcome)
+		}
+		m.Close()
+		if m.acceptsPairList(op) {
+			t.Fatal("closed")
+		}
+	}
+}

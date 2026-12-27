@@ -18,17 +18,21 @@ type DeliveryGrant struct {
 	Actor, Partition, Branch ID
 	Generation, SID          uint64
 	Next                     func() Op
+	// A nonzero WakeEpoch grants the original event owner an additional, narrowly scoped
+	// call on the destination's shared key after this pair has committed.
+	WakeEpoch uint64
 }
 
 // PairDelivery lets the original event owner retain its Port and writeback
 // responsibility while only the queue authority changes. No user pointers,
 // Port selectors, absolute host timer readings or local register values travel on this link.
 type PairDelivery struct {
-	s       *PairSession
-	grant   DeliveryGrant
-	binding []byte
-	bound   atomic.Pointer[portal.Association]
-	movers  map[Ref]Registration
+	s        *PairSession
+	grant    DeliveryGrant
+	binding  []byte
+	bound    atomic.Pointer[portal.Association]
+	movers   map[Ref]Registration
+	reserved map[Op]bool
 }
 
 func NewPairDelivery(s *PairSession, g DeliveryGrant) (*PairDelivery, error) {
@@ -39,17 +43,28 @@ func NewPairDelivery(s *PairSession, g DeliveryGrant) (*PairDelivery, error) {
 	b := portal.Binding{Actor: portal.ID(g.Actor), Partition: portal.ID(g.Partition),
 		Branch: portal.ID(g.Branch), BranchGen: g.Generation, Object: portal.Ref{ID: portal.ID(p.Y.Base.ID), Sub: p.Y.Base.Sub},
 		OwnerGen: p.YGen, Protocol: "glenda.internal.WordReceipt@1.0.0", Methods: []uint32{1}}
+	if g.WakeEpoch != 0 {
+		if p.X.Scope != 2 || p.Y.Scope != 2 || len(s.grant.Roster) <= int(p.Wake) {
+			return nil, ErrInvalid
+		}
+		b.Methods = append(b.Methods, 2)
+	}
 	buf, err := b.MarshalBinary()
 	if err != nil {
 		return nil, err
 	}
 	movers := make(map[Ref]Registration)
+	reserved := map[Op]bool{s.grant.Operation: true}
 	for i, r := range s.grant.Roster {
+		if reserved[r.Operation] {
+			return nil, ErrInvalid
+		}
+		reserved[r.Operation] = true
 		if uint32(i) >= p.Wake {
 			movers[r.Wait] = r
 		}
 	}
-	return &PairDelivery{s: s, grant: g, binding: buf, movers: movers}, nil
+	return &PairDelivery{s: s, grant: g, binding: buf, movers: movers, reserved: reserved}, nil
 }
 
 func (d *PairDelivery) owns(f portal.Frame) bool {
@@ -74,8 +89,13 @@ func (d *PairDelivery) Configure(base portal.Config) portal.Config {
 		if l == portal.ControlLane && f.Kind == portal.Bind {
 			return portal.New
 		}
-		if l == portal.BusinessLane && f.Kind == portal.Invoke && f.Method == 1 {
-			return portal.Progress
+		if l == portal.BusinessLane && f.Kind == portal.Invoke {
+			if f.Method == 1 {
+				return portal.Progress
+			}
+			if f.Method == 2 && d.grant.WakeEpoch != 0 {
+				return portal.New
+			}
 		}
 		return portal.Deny
 	}
@@ -86,7 +106,7 @@ func (d *PairDelivery) Configure(base portal.Config) portal.Config {
 			}
 			return nil, -5
 		}
-		if d.s.self != d.s.grant.Destination || cfg.Classify(p, l, f) == portal.Deny || !Op(f.Op).Valid() || Op(f.Op) == d.s.grant.Operation {
+		if d.s.self != d.s.grant.Destination || cfg.Classify(p, l, f) == portal.Deny || !Op(f.Op).Valid() || d.reserved[Op(f.Op)] {
 			return nil, -5
 		}
 		a := d.s.link()
@@ -102,6 +122,9 @@ func (d *PairDelivery) Configure(base portal.Config) portal.Config {
 		}
 		if a != d.bound.Load() {
 			return nil, -5
+		}
+		if f.Method == 2 {
+			return d.handleWake(f)
 		}
 		c, err := portal.ParseCall(f.Body)
 		if err != nil || !c.Signature(f, 64, false, nil) || len(c.Parts) != 0 {
@@ -138,7 +161,7 @@ func (d *PairDelivery) Configure(base portal.Config) portal.Config {
 
 func (d *PairDelivery) send(ctx context.Context, a *portal.Association, l uint8, f portal.Frame, w Waiter) ([]byte, error) {
 	op := d.grant.Next()
-	if op.Epoch != d.s.grant.Source.Boot || !op.Valid() || op == d.s.grant.Operation || op == w.Operation {
+	if op.Epoch != d.s.grant.Source.Boot || !op.Valid() || d.reserved[op] || op == w.Operation {
 		return nil, control.ErrDenied
 	}
 	f.Op = portal.Op(op)
@@ -169,19 +192,9 @@ func (d *PairDelivery) Settle(ctx context.Context, q *WordQueues, r Registration
 	if err := q.moving(s.grant.Operation, r, false); err != nil {
 		return Pending, Key{}, err
 	}
-	a := s.link()
-	if a == nil {
-		return Pending, Key{}, control.ErrAgain
-	}
-	if a != d.bound.Load() {
-		b, e := d.send(ctx, a, portal.ControlLane, portal.Frame{Kind: portal.Bind, Body: d.binding}, r.Waiter)
-		if e != nil {
-			return Pending, Key{}, e
-		}
-		if len(b) != 8 || le.Uint64(b) != d.grant.SID {
-			return Pending, Key{}, control.ErrDenied
-		}
-		d.bound.Store(a)
+	a, err := d.association(ctx, r.Waiter)
+	if err != nil {
+		return Pending, Key{}, err
 	}
 	v, err := binary.Append(nil, le, r.Waiter)
 	if err != nil {
@@ -207,4 +220,22 @@ func (d *PairDelivery) Settle(ctx context.Context, q *WordQueues, r Registration
 		return Pending, Key{}, err
 	}
 	return Outcome(result.Value), s.grant.Plan.Y, nil
+}
+
+func (d *PairDelivery) association(ctx context.Context, w Waiter) (*portal.Association, error) {
+	a := d.s.link()
+	if a == nil {
+		return nil, control.ErrAgain
+	}
+	if a != d.bound.Load() {
+		b, err := d.send(ctx, a, portal.ControlLane, portal.Frame{Kind: portal.Bind, Body: d.binding}, w)
+		if err != nil {
+			return nil, err
+		}
+		if len(b) != 8 || le.Uint64(b) != d.grant.SID {
+			return nil, control.ErrDenied
+		}
+		d.bound.Store(a)
+	}
+	return a, nil
 }

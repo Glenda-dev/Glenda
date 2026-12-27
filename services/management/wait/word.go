@@ -63,6 +63,9 @@ func (t *Ticket) WordStep(q *m.WordQueues, wait Ref, generation uint64, a Mappin
 	}
 	x, ok := t.work.(*wordWork)
 	if !ok {
+		if t.work != nil {
+			return Conflict
+		}
 		key, e := a.Key(c.Address, c.Options&Private != 0)
 		if e != nil {
 			return e
@@ -149,6 +152,52 @@ func (t *Ticket) TransferredWordStep(ctx context.Context, d *m.PairDelivery, now
 	}
 	x.transferred = key
 	return t.finishWord(state)
+}
+
+type remoteWake struct {
+	delivery *m.PairDelivery
+	key      m.Key
+	owner    uint64
+}
+
+// RemoteWake executes a previously authorized shared Word.wake on the
+// destination of a committed requeue. The bound object and relative position
+// are fixed before calling out, so retries cannot address another mapping.
+func (t *Ticket) RemoteWake(ctx context.Context, d *m.PairDelivery, a Mapping) error {
+	t.mu.Lock()
+	c := t.c
+	if d == nil || c.Protocol != Word || c.Method != 2 || c.Options != 0 {
+		t.mu.Unlock()
+		return Invalid
+	}
+	key, err := a.Key(c.Address, false)
+	if err != nil {
+		t.mu.Unlock()
+		return err
+	}
+	w := remoteWake{d, key, a.OwnerGeneration}
+	if t.work == nil {
+		t.work = w
+	}
+	if current, ok := t.work.(remoteWake); !ok || current != w {
+		t.mu.Unlock()
+		return Conflict
+	}
+	done := t.done
+	t.mu.Unlock()
+	if done {
+		return nil
+	}
+	n, err := d.Wake(ctx, key, w.owner, c.Operation, c.Argument)
+	if err != nil {
+		return err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !t.done {
+		t.settle(Result{Value: int64(n)}, 0)
+	}
+	return nil
 }
 
 func (t *Ticket) finishWord(state m.Outcome) error {
