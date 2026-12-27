@@ -135,7 +135,7 @@ def inventory(directory, output):
 def tool_paths(root, arch):
     """Resolve tool links inside the staged filesystem and check ELF e_machine."""
     tools = {}
-    names = ("rustc cargo llvm-config llvm-readelf llvm-nm clang clang++ ld.lld lld-link "
+    names = ("rustc cargo llvm-config llvm-link llvm-readelf llvm-nm clang clang++ ld.lld lld-link "
              "gcc g++ make go cmake ninja mformat mmd mcopy sfdisk flock bash tar python3")
     for name in names.split():
         choices = [root/folder/name for folder in ("bin", "sbin", "usr/bin", "usr/sbin")]

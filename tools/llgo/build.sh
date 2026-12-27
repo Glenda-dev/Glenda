@@ -43,6 +43,7 @@ if [[ ${3:---offline} != --offline ]]; then
 fi
 tools/llgo/ir.sh "$llgo" -cache-dir "$host/cache/$rev/$1" -O2 -gc precise -coro stackless \
     -tags "$tags" -triple "$triple" -o "$out.ll" "./$package"
+tools/llgo/link-ir.sh "$out.ll"
 grep -Fxq "target triple = \"$triple\"" "$out.ll"
 grep -Eq '^target datalayout = "e-.*i64:64.*S128' "$out.ll"
 grep -Eq '^define i64 @glenda_entry\(i64 %[^,]+, i64 %[^)]+\)' "$out.ll"

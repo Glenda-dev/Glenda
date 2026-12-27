@@ -109,6 +109,7 @@ pub fn check(plan: &Plan) -> Result<()> {
         }
         if language == "go" {
             tool("go")?;
+            tool("llvm-link")?;
         } else {
             tool("cmake")?;
         }
