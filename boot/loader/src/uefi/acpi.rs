@@ -11,6 +11,7 @@ pub(crate) fn discover<'a>(
     system: &'a efi::SystemTable,
     isa: Isa,
     bits: u8,
+    allowed: u8,
 ) -> Result<(&'a [u8], Tables)> {
     if system.configuration_table.is_null() || system.number_of_table_entries > 65536 {
         return Err("no EFI configuration tables");
@@ -51,7 +52,7 @@ pub(crate) fn discover<'a>(
     {
         return Err("ACPI memory map");
     }
-    acpi::parse(root, isa, bits, |addr, n| {
+    acpi::parse_for_devices(root, isa, bits, allowed, |addr, n| {
         let regions = map[..len].chunks_exact(stride).map(|b| {
             // SAFETY: The stride includes the entire EFI descriptor.
             let d = unsafe { b.as_ptr().cast::<efi::MemoryDescriptor>().read_unaligned() };

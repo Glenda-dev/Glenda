@@ -287,7 +287,7 @@ fn remapping_requires_an_explicit_policy() {
 #[test]
 fn pch_policy_distinguishes_absence_from_damage() {
     let mut b = fixture(true);
-    let enabled = matches!(option_env!("GLENDA_BLK_MSIX"), Some("prefer" | "1"));
+    let enabled = option_env!("GLENDA_BLK_MSIX") != Some("0");
     assert_eq!(decode(&b, true).unwrap().pch.is_some(), enabled);
     b[0x3000 + 59 + 13 + 3] = 1;
     fix(&mut b, 0x3000);
@@ -299,4 +299,32 @@ fn pch_policy_distinguishes_absence_from_damage() {
     } else {
         assert!(result.unwrap().pch.is_none());
     }
+}
+
+#[test]
+fn closed_products_do_not_require_a_pch_domain() {
+    let mut b = fixture(true);
+    // Well-formed MADT entries but a PCH revision outside the supported profile.
+    b[0x3000 + 59 + 13 + 2] = 2;
+    fix(&mut b, 0x3000);
+    let decode = |bytes: &[u8], allowed| {
+        glenda_loader::acpi::parse_for_devices(0x1000, Isa::Loongarch64, 48, allowed, |addr, n| {
+            bytes
+                .get(addr as usize..addr as usize + n)
+                .ok_or("bad address")
+        })
+        .map(|(_, t)| t.pch)
+    };
+    for allowed in [0, 2, 4, 6] {
+        if option_env!("GLENDA_BLK_MSIX") == Some("1") {
+            assert_eq!(
+                decode(&b, allowed),
+                Err("unsupported MADT interrupt domain")
+            );
+        } else {
+            assert_eq!(decode(&b, allowed), Ok(None));
+        }
+    }
+    b[0x3000 + 9] ^= 1;
+    assert_eq!(decode(&b, 0), Err("ACPI checksum"));
 }

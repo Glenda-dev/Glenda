@@ -1,11 +1,13 @@
 # Ordered mounted checkpoint on RV64 and AArch64
 
-The explicit `glenda.blk.runtime=async` mode uses the existing serialized
+The explicit `glenda.blk.runtime=async` mode without optional write flags uses the existing serialized
 storage grant. Only FLUSH can outlive the service call. The driver worker
 borrows the generation, queue, dedicated control word and BLK stack. No
 pointer to a suspended Go frame or caller buffer survives. Reads and writes
 finish before their caller returns. Handing off those transfers would
-require lifetime tracking for their data pages and is outside this mode.
+require lifetime tracking for their data pages. The [automatic policy](automatic.md) also
+enables tracked journal writes and frozen data writeback on stable multi-CPU
+domains with suitable IRQ routes. Its admission rules differ from this control.
 
 A dirty mounted checkpoint keeps one address-free cursor in storage. Each
 positive receipt suspends the syscall. The next group starts after the

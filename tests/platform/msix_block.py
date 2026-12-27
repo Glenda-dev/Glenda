@@ -52,7 +52,7 @@ def run(args, case, probe):
         time.sleep(5)
     la = args.arch == "loongarch64"
     image = args.default_image if case in ("legacy-auto", "strict", "default") else args.image
-    mode = {"legacy-auto": "auto", "default": "", "poll": ""}.get(case, "local")
+    mode = {"legacy-auto": "auto", "default": "", "poll": "poll"}.get(case, "local")
     with tempfile.TemporaryDirectory() as tmp:
         td = Path(tmp)
         disk = td / "layer.ext4"
@@ -108,7 +108,7 @@ def one(text, pattern):
     return matches[0]
 
 
-def verify(out, case, arch, size, legacy=False):
+def verify(out, case, arch, size, legacy=False, automatic=False):
     log = out / (case + ".log")
     text = log.read_text(errors="replace")
     row = dict(case=case, log=digest(log))
@@ -152,7 +152,11 @@ def verify(out, case, arch, size, legacy=False):
                   + f"zeroed={allocated}")
         return dict(**row, zeroed=allocated)
     mode = {"move": "local", "legacy-auto": "auto"}.get(case, "")
-    parsed = parse(out, case, 1, mode, size, arch)
+    implicit = automatic and case == "default"
+    if automatic and case in ("poll", "default", "legacy-auto"):
+        request = "poll" if case == "poll" else "auto"
+        one(text, f"GLENDA:IO_POLICY request={request} mode=poll cpus=1 journal=0 writeback=0 refill=0")
+    parsed = parse(out, case, 1, mode, size, arch, implicit_fallback=implicit)
     row.update(fsck=parsed["fsck"], data=parsed["data"])
     if case == "move":
         check(parsed["zeroed"] == allocated and parsed["waits"] >= parsed["vectors"] == parsed["tickets"],
@@ -172,7 +176,7 @@ def replay(out, arch=None, unbound=False):
         fields = {"arch", "size", "probe", "image", "default_image", "disk"}
         if "routing" in meta:
             fields.add("routing")
-            check(meta["routing"] == "forward-v1", "unknown controller routing model")
+            check(meta["routing"] in ("forward-v1", "auto-v2"), "unknown controller routing model")
         check(set(meta) == fields
               and (arch is None or arch == meta["arch"])
               and all(re.fullmatch("[0-9a-f]{64}", meta[k]) for k in ("probe", "image", "default_image", "disk"))
@@ -182,7 +186,8 @@ def replay(out, arch=None, unbound=False):
           "wrong grant probe or size")
     expected = cases(arch)
     check({p.stem for p in out.glob("*.log")} == set(expected), "wrong grant matrix")
-    rows = [verify(out, case, arch, meta["size"], legacy="routing" not in meta) for case in expected]
+    rows = [verify(out, case, arch, meta["size"], legacy="routing" not in meta,
+                   automatic=meta.get("routing") == "auto-v2") for case in expected]
     return json.dumps(dict(bound=not unbound, inputs=meta, results=rows), indent=2) + "\n"
 
 
@@ -216,13 +221,13 @@ def main():
     probe = args.report / "probe"
     build(args.sysroot, probe, args.arch, Path(__file__).with_name("plic_runtime.c"))
     originals = {p: digest(p) for p in (args.root, args.image, args.default_image)}
-    meta = dict(arch=args.arch, routing="forward-v1", image=originals[args.image], default_image=originals[args.default_image],
+    meta = dict(arch=args.arch, routing="auto-v2", image=originals[args.image], default_image=originals[args.default_image],
                 disk=originals[args.root], size=args.root.stat().st_size, probe=digest(probe))
     check(meta["image"] != meta["default_image"], "unchanged default ESP")
     (args.report / "inputs.json").write_text(json.dumps(meta, indent=2) + "\n")
     for case in cases(args.arch):
         run(args, case, probe)
-        verify(args.report, case, args.arch, meta["size"])
+        verify(args.report, case, args.arch, meta["size"], automatic=True)
         print(case, flush=True)
     check(all(digest(path) == expected for path, expected in originals.items()), "changed source")
     (args.report / "summary.json").write_text(replay(args.report))

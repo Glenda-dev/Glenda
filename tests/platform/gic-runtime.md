@@ -57,7 +57,7 @@ preload processed 64 chains in 8 kicks with 8 real SPI vectors and
 retired its own 45056 bytes of page tables before journal replay.
 WFI counts vary when the interrupt is already pending.
 
-The additional 2-CPU cases cover preload alone on CPU 1, default polling,
+The additional 2-CPU cases cover preload alone on CPU 1, explicit polling,
 missing SPI with explicit auto fallback, strict rejection of a missing
 SPI, an unavailable preload CPU, duplicate CPU selection and an invalid
 runtime mode. Rejections precede the first root read. No operation
@@ -65,9 +65,9 @@ switches to polling once the driver has accepted a split submission.
 
 ## Scope and choices
 
-Polling remains the default. The independent controls are
+Preload uses polling by default. The independent controls are
 `glenda.blk.irq=1` with optional `glenda.blk.cpu=N` for preload and
-`glenda.blk.runtime=local` or `auto` for the runtime. The service worker
+`glenda.blk.runtime=poll`, `local`, `auto` (default), `worker` or `async` for the runtime. The service worker
 uses its own MPIDR. The SPI is routed to a single CPU per operation.
 A pre-mount AP receives the loan through release/acquire and SEV/WFE,
 then restores its original root and stack before returning the loan.

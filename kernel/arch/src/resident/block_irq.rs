@@ -98,11 +98,7 @@ impl Drop for Cleanup {
 
 pub(crate) fn prepare(boot: &BootInfo<'_>, tables: &mut Tables, fabric: bool) -> Result<Cleanup> {
     let opts = options();
-    let Some(config) =
-        Selection::parse(opts.text, opts.level == glenda_boot_options::Level::Audit)?
-    else {
-        return Ok(Cleanup);
-    };
+    let config = Selection::parse(opts.text, opts.level == glenda_boot_options::Level::Audit)?;
     let request = config.mode;
     let (config, count) = config.negotiate(
         fabric,

@@ -1,4 +1,12 @@
 fn main() {
+    // Ninja invokes Cargo for every loader build. Invalidate direct Cargo
+    // builds too, including transitions from an explicit value to unset.
+    println!("cargo:rerun-if-env-changed=GLENDA_BLK_MSIX");
+    match std::env::var("GLENDA_BLK_MSIX").as_deref() {
+        Ok("0" | "1" | "prefer") | Err(std::env::VarError::NotPresent) => {}
+        _ => panic!("GLENDA_BLK_MSIX must be unset, 0, 1 or prefer"),
+    }
+
     if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("loongarch64") {
         let dir = env!("CARGO_MANIFEST_DIR");
         println!("cargo:rerun-if-changed=loongarch64.ld");

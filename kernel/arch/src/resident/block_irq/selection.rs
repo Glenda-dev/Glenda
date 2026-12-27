@@ -22,7 +22,7 @@ pub(super) struct Selection {
 
 const ALL: u64 = (1 << 2) | (1 << 3) | (1 << 5);
 impl Selection {
-    pub(super) fn parse(text: &str, audit: bool) -> Result<Option<Self>, &'static str> {
+    pub(super) fn parse(text: &str, audit: bool) -> Result<Self, &'static str> {
         let mut runtime = None;
         let mut commit = None;
         let mut writeback = None;
@@ -53,12 +53,11 @@ impl Selection {
             }
         }
         let mode = match runtime {
-            None => None,
-            Some("poll") => Some(Mode::Poll),
-            Some("auto") => Some(Mode::Auto),
-            Some("local") => Some(Mode::Local),
-            Some("worker") => Some(Mode::Worker),
-            Some("async") => Some(Mode::Async),
+            None | Some("auto") => Mode::Auto,
+            Some("poll") => Mode::Poll,
+            Some("local") => Mode::Local,
+            Some("worker") => Mode::Worker,
+            Some("async") => Mode::Async,
             _ => return Err("invalid runtime IRQ selection"),
         };
         let auto_writes = commit.is_none();
@@ -68,10 +67,10 @@ impl Selection {
             Some("all") => ALL,
             _ => return Err("invalid journal write selection"),
         };
-        if commit != 0 && mode != Some(Mode::Async) {
+        if commit != 0 && mode != Mode::Async {
             return Err("requires async journal commit");
         }
-        if writeback.is_some() && (writeback != Some("1") || mode != Some(Mode::Async)) {
+        if writeback.is_some() && (writeback != Some("1") || mode != Mode::Async) {
             return Err("requires async writeback");
         }
         if refill.is_some() && (refill != Some("1") || commit != ALL) {
@@ -81,10 +80,10 @@ impl Selection {
         {
             return Err("requires audit and async journal writes");
         }
-        if cycle && mode == Some(Mode::Async) {
+        if cycle && mode == Mode::Async {
             return Err("async volume unavailable during CPU cycle");
         }
-        Ok(mode.map(|mode| Self {
+        Ok(Self {
             mode,
             commit,
             cycle,
@@ -93,7 +92,7 @@ impl Selection {
             writeback: writeback.is_some(),
             refill: refill.is_some(),
             trace: trace.is_some(),
-        }))
+        })
     }
 
     /// Resolve Auto before admitting any IO. The input describes the

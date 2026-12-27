@@ -6,7 +6,7 @@ use glenda_boot_options::hardware::{Device, IDS, Inventory, Msix, PCI, Region};
 use glenda_loader::la_efi as r_efi;
 use glenda_loader::{
     Result,
-    acpi::Ecam,
+    acpi::{BlockPolicy, Ecam},
     amd64::{virtio_slot, virtio_with_irq},
 };
 use r_efi::{
@@ -17,9 +17,13 @@ use r_efi::{
 #[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
 use glenda_loader::{acpi::Tables, platform::Isa};
 
-fn prefer() -> bool {
-    cfg!(any(target_arch = "x86_64", target_arch = "loongarch64"))
-        && option_env!("GLENDA_BLK_MSIX") == Some("prefer")
+fn block_policy(allowed: u8) -> BlockPolicy {
+    if cfg!(any(target_arch = "x86_64", target_arch = "loongarch64")) {
+        BlockPolicy::configured(allowed)
+    } else {
+        // FDT discovery only hands off devices, never PCI interrupt grants.
+        BlockPolicy::Off
+    }
 }
 
 /// Local to EFI. An omitted record is still compared on the final read-only
@@ -70,6 +74,13 @@ impl<T: Copy> Plan<T> {
             targets: [None; 3],
             allowed,
         })
+    }
+
+    pub(crate) fn for_firmware(allowed: u8) -> Result<Self> {
+        let mut plan = Self::new(allowed)?;
+        plan.probe[0] = block_policy(allowed) != BlockPolicy::Off;
+        plan.probe[2] = cfg!(target_arch = "x86_64") && option_env!("GLENDA_RNG_MSIX") == Some("1");
+        Ok(plan)
     }
 
     pub(crate) fn consider(
@@ -340,9 +351,7 @@ fn scan(
     allowed: u8,
     image: efi::Handle,
 ) -> Result<Plan<Function>> {
-    let mut plan = Plan::new(allowed)?;
-    plan.probe[0] = prefer() || option_env!("GLENDA_BLK_MSIX") == Some("1");
-    plan.probe[2] = cfg!(target_arch = "x86_64") && option_env!("GLENDA_RNG_MSIX") == Some("1");
+    let mut plan = Plan::for_firmware(allowed)?;
     if allowed == 0 {
         return Ok(plan);
     }
@@ -440,7 +449,12 @@ pub fn discover_pc(
     bsp: u64,
 ) -> Result<(Devices, [Option<Msix>; 3], BlockChoice)> {
     let mut plan = scan(services, &tables.ecam, required, image)?;
-    let choice = plan.resolve(tables, isa, bsp, prefer())?;
+    let choice = plan.resolve(
+        tables,
+        isa,
+        bsp,
+        block_policy(required) == BlockPolicy::Prefer,
+    )?;
     Ok((plan.devices(), plan.msix, choice))
 }
 
@@ -536,6 +550,44 @@ mod preference {
             });
         }
         p
+    }
+
+    #[test]
+    fn installed_driver_mask_and_boot_only_media() {
+        let configured = option_env!("GLENDA_BLK_MSIX");
+        for allowed in 0..=7 {
+            let mut p = Plan::<u8>::for_firmware(allowed).unwrap();
+            let requested = allowed & 1 != 0;
+            assert_eq!(
+                p.probe[0],
+                match configured {
+                    Some("0") => false,
+                    None => requested,
+                    _ => true,
+                }
+            );
+            assert_eq!(
+                p.probe[2],
+                cfg!(target_arch = "x86_64") && option_env!("GLENDA_RNG_MSIX") == Some("1")
+            );
+            // The only disk is the EFI boot controller, not a data disk.
+            assert!(!eligible(allowed, [0xf4, 0x1a, 0x42, 0x10], 1, Some(1)));
+            let optional = block_policy(allowed) == BlockPolicy::Prefer;
+            let result = p.resolve(&tables(), Isa::X86_64, 0, optional);
+            if configured == Some("1") {
+                assert!(matches!(result, Err("requested block MSI-X unavailable")));
+            } else {
+                let reason = match (configured, requested) {
+                    (Some("0"), _) | (None, false) => None,
+                    (_, true) => Some("no-device"),
+                    (_, false) => Some("no-grant"),
+                };
+                assert_eq!(result.unwrap().reason, reason);
+            }
+            assert_eq!(p.msix, [None; 3]);
+            p.enable(&[None; 3], |_, _| panic!("boot disk activation"))
+                .unwrap();
+        }
     }
 
     #[test]

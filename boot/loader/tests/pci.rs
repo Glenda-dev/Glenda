@@ -260,7 +260,7 @@ fn activation_rechecks_identity_and_rolls_back_failed_commands() {
 fn exclude_only_the_boot_block_controller() {
     let config = header(2);
     let block = config[..4].try_into().unwrap();
-    let mut plan = Plan::new(1).unwrap();
+    let mut plan = Plan::for_firmware(1).unwrap();
     assert!(pci::eligible(1, block, 7, None));
     assert!(pci::eligible(1, block, 7, Some(99)));
     assert!(pci::eligible(
@@ -312,6 +312,26 @@ fn check_msix(id: u16) {
         d[14..22].copy_from_slice(&0x60000000u64.to_le_bytes());
         Ok(d)
     };
+    // Exercise the probe mask actually used by both read-only EFI passes.
+    let mut requested = vec![];
+    let mut plan = Plan::for_firmware(5).unwrap();
+    plan.consider(9, &c, LOCATION, &MCFG, |i| {
+        requested.push(i);
+        desc(i)
+    })
+    .unwrap();
+    let expected = if id == 2 {
+        cfg!(any(target_arch = "x86_64", target_arch = "loongarch64"))
+            && option_env!("GLENDA_BLK_MSIX") != Some("0")
+    } else {
+        cfg!(target_arch = "x86_64") && option_env!("GLENDA_RNG_MSIX") == Some("1")
+    };
+    assert_eq!(requested.contains(&1), expected);
+    let mut ignored = Plan::for_firmware(if id == 2 { 4 } else { 1 }).unwrap();
+    ignored
+        .consider(9, &c, LOCATION, &MCFG, |_| panic!("unselected device"))
+        .unwrap();
+
     let mut read = vec![];
     let (d, x) = virtio_with_irq(
         &c,

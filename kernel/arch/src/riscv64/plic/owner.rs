@@ -65,9 +65,7 @@ fn create(
     let p = hw
         .controller(index, cpu.hwid)
         .ok_or("root context unavailable")?;
-    let disk = hw.devices[0]
-        .filter(|d| d.id == 2 && d.transport == glenda_boot_options::hardware::MMIO && d.irq != 0)
-        .ok_or("root IRQ unavailable")?;
+    let disk = hw.block_line(1, p.ndev).ok_or("root IRQ unavailable")?;
     let stack = if cpu.flags == 3 {
         boot.first_stack()
     } else {
@@ -308,8 +306,9 @@ impl crate::resident::block_irq::Route for Plan {
     const ID_NAME: &'static str = "hart";
 
     fn available(_: &BootInfo<'_>, cpu: glenda_core::boot::Cpu) -> bool {
-        crate::hardware::inventory()
-            .controller(cpu.index as usize, cpu.hwid)
+        let hw = crate::hardware::inventory();
+        hw.controller(cpu.index as usize, cpu.hwid)
+            .and_then(|p| hw.block_line(1, p.ndev))
             .is_some()
     }
     fn bind(

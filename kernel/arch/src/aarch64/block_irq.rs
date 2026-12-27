@@ -1,5 +1,5 @@
 //! An exclusive block SPI in the current worker's GICv3 CPU interface.
-//! Only an explicit preload or runtime split operation lends
+//! Only an admitted preload or runtime split operation lends
 //! the CPU to this root, on a serialized private kernel-image stack.
 use super::spi::DIST;
 use crate::{
@@ -37,18 +37,12 @@ fn available(boot: &BootInfo<'_>) -> bool {
         && boot
             .memory()
             .any(|m| m.kind == MMIO && m.va == DIST && m.bytes >= DIST_SIZE)
-        && crate::hardware::inventory().devices[0].is_some_and(|d| d.irq != 0)
+        && crate::hardware::inventory().block_line(32, 1019).is_some()
 }
 fn create(boot: &BootInfo<'_>, tables: &mut Tables, index: usize, mpidr: u64) -> Result<Plan> {
     let hw = crate::hardware::inventory();
-    let disk = hw.devices[0]
-        .filter(|d| {
-            d.id == 2
-                && d.transport == glenda_boot_options::hardware::MMIO
-                && (32..1020).contains(&d.irq)
-        })
-        .ok_or("block SPI unavailable")?;
-    if !available(boot) || hw.devices[1..].iter().flatten().any(|d| d.irq == disk.irq) {
+    let disk = hw.block_line(32, 1019).ok_or("block SPI unavailable")?;
+    if !available(boot) {
         return Err("exclusive GIC route unavailable");
     }
     let dist = boot

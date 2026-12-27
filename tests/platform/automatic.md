@@ -2,12 +2,15 @@
 
 Use a universal Linux boot image with block MSI-X grants on both PCI
 platforms and a second build from the same source without those grants.
-The second image is used only for missing-grant cases. Supply Alpine
+Build the first with `GLENDA_BLK_MSIX=prefer` on supported machines and
+the second with `GLENDA_BLK_MSIX=0`. The second image is used only for
+missing-grant cases. Its option names `--no-grant-image`, `--default-image`
+and `--default` are aliases. Supply Alpine
 `ARCH/base.ext4` and `ARCH/probe-sysroot` under the roots directory.
 Use an empty output location that does not yet exist.
 
 ```sh
-python3 -B tests/platform/automatic.py --image "$granted" --default-image "$ordinary" \
+python3 -B tests/platform/automatic.py --image "$granted" --default-image "$disabled" \
   --roots target/alpine --report "$out" --min-free 7168
 python3 -B tests/platform/automatic.py --replay "$out" | cmp - "$out/summary.json"
 python3 -B tests/platform/test_automatic.py
@@ -60,3 +63,36 @@ Evacuation, restart and balanced control notifications must be visible
 before accepting this case. The session must reopen before the first
 commit. This tests I/O after restart, without assuming a transfer was
 in flight during evacuation.
+
+## Testing the kernel default
+
+```sh
+python3 -B tests/platform/automatic.py --implicit --image "$granted" \
+  --no-grant-image "$disabled" --roots target/alpine --report "$defaults"
+python3 -B tests/platform/test_automatic.py --replay "$defaults"
+python3 -B tests/platform/automatic_report.py --replay "$defaults" > default-index.json
+python3 -B tests/platform/automatic_report.py --replay "$defaults" --check default-index.json
+```
+
+The separate 32-boot matrix omits `glenda.blk.runtime` in every auto
+case above. It keeps explicit poll and adds explicit async on four CPUs
+on each architecture. The latter must have ten flush continuations, no
+automatic policy or fallback record and no detached journal page or
+home writes. The extra PCI case on each platform uses the ungranted
+image with `vectors=0` on the root disk. It requires the same zero-ticket
+fallback and durable readback as the missing-grant case.
+
+The kernel uses `request=auto` for both omitted and explicit auto.
+For the new matrix the collector saves the actual vCPU count, root
+device and firmware command line from each launch in `.boot.json`.
+Replay checks these against the plan. The distinction between omitted
+and explicit auto relies on host launch evidence. Serial output alone
+cannot establish it. The old 26-boot format remains replayable.
+
+The index command accepts either format and requires a full four-ISA
+report. It first replays the original receipts and verifies the source
+summary. Each row follows the index's `fields` list. `null` indicates a
+counter unavailable for polling, and `fallback` is a subset of `poll`.
+The summary digest binds the index to the full per-run evidence hashes.
+Keep original reports outside git for replay. A compact index alone
+cannot verify a guest run.

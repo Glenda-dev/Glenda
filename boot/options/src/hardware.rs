@@ -261,6 +261,19 @@ fn decode_msix(mut get: impl FnMut() -> u64) -> Result<Msix> {
     Ok(x)
 }
 impl Inventory {
+    /// MMIO sources may only be driven exclusively on a controller that
+    /// covers their interrupt number. Sharing a page does not imply sharing
+    /// an interrupt. Missing routes can be probed without touching hardware.
+    pub fn block_line(&self, first: u32, last: u32) -> Option<Device> {
+        self.devices[0].filter(|d| {
+            d.id == IDS[0]
+                && d.transport == MMIO
+                && d.irq != 0
+                && (first..=last).contains(&d.irq)
+                && !self.devices[1..].iter().flatten().any(|v| v.irq == d.irq)
+        })
+    }
+
     pub fn regions(&self) -> impl Iterator<Item = Region> + '_ {
         core::iter::once(self.rtc)
             .chain(core::iter::once(self.sleep))
@@ -628,6 +641,29 @@ mod tests {
         }
         inv
     }
+    #[test]
+    fn block_line_requires_an_exclusive_mmio_source() {
+        let mut inv = fixture();
+        assert!(inv.block_line(0, 1023).is_none());
+        for irq in [1, 31, 32, 1019, 1020, u32::MAX] {
+            inv.devices[0].as_mut().unwrap().irq = irq;
+            assert_eq!(
+                inv.block_line(32, 1019).is_some(),
+                (32..=1019).contains(&irq)
+            );
+            assert_eq!(inv.block_line(1, 31).is_some(), irq <= 31);
+        }
+        inv.devices[0].as_mut().unwrap().irq = 9;
+        inv.devices[1].as_mut().unwrap().irq = 9;
+        assert!(inv.block_line(1, 10).is_none());
+        inv.devices[1] = None;
+        assert_eq!(inv.block_line(9, 9), inv.devices[0]);
+        inv.devices[0].as_mut().unwrap().transport = PCI;
+        assert!(inv.block_line(1, 10).is_none());
+        inv.devices[0] = None;
+        assert!(inv.block_line(1, 10).is_none());
+    }
+
     #[test]
     fn separate_views_on_one_aperture() {
         let inv = fixture();

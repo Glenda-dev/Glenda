@@ -1,6 +1,6 @@
 # LoongArch64 virt 的块设备 MSI-X
 
-装入器与 AMD64 共用 `GLENDA_BLK_MSIX=1`。运行时选项为 `glenda.blk.runtime=local`、`auto`、`worker` 或 `async`。编译开关只允许装入器发布授权，默认仍轮询，预读仍用批量轮询。缺少授权时只有 `auto` 可在签发首张运行时票据前退回轮询。
+装入器对获准的块设备[默认优选 MSI-X](msix-preference.md)，`GLENDA_BLK_MSIX=1` 要求严格授权，`0` 用于无授权对照。运行时默认采用[自动协商](automatic.md)，也可显式选择 `glenda.blk.runtime=poll|local|worker|async`。只有自动模式在授权缺失时能于首张票据签发前退回轮询。PCI 根卷的挂载前预读另走轮询。
 
 ## 固件和设备
 
@@ -26,7 +26,7 @@ build_virt() {
     glenda --offline --config loongarch64-linux image --release --dev-slice --image-dir "$work/$1"
 }
 unset GLENDA_BLK_MSIX
-build_virt default
+GLENDA_BLK_MSIX=0 build_virt default
 GLENDA_BLK_MSIX=1 build_virt irq
 python3 -B tests/platform/msix_block.py --arch loongarch64 --min-free 6145 \
     --image "$work/irq/glenda.img" --default-image "$work/default/glenda.img" --report "$work/grant"

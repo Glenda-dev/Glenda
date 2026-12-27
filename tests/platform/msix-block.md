@@ -1,6 +1,6 @@
 # Q35 块设备的 MSI-X 运行时测试
 
-装入器的 `GLENDA_BLK_MSIX=1` 允许发布一份块设备控制器授权。内核仅在命令行选择 `glenda.blk.runtime=local|auto|worker|async` 时启用运行时路由。默认及根卷预读沿用轮询。缺少授权时只有 `auto` 能在分配首张票据前退回轮询。AMD64 不接受 `glenda.blk.irq=1` 的预读请求。
+装入器对获准的块设备[默认优选 MSI-X](msix-preference.md)，`GLENDA_BLK_MSIX=1` 要求严格授权，`0` 用于无授权对照。运行时默认采用[自动协商](automatic.md)，也可显式选择 `glenda.blk.runtime=poll|local|worker|async`。只有自动模式在授权缺失时能于首张票据签发前退回轮询。PCI 根卷的挂载前预读另走轮询。
 
 ## 授权与回收
 
@@ -19,7 +19,7 @@ build_q35() {
     glenda --offline --config x86_64-linux image --release --dev-slice --image-dir "$work/$1"
 }
 unset GLENDA_RNG_MSIX GLENDA_BLK_MSIX
-build_q35 default
+GLENDA_BLK_MSIX=0 build_q35 default
 GLENDA_BLK_MSIX=1 build_q35 block
 GLENDA_BLK_MSIX=1 GLENDA_RNG_MSIX=1 build_q35 both
 python3 -B tests/platform/msix_block.py --min-free 6145 \
@@ -29,4 +29,4 @@ python3 -B tests/platform/plic_worker.py --arch x86_64 --min-free 6145 \
 python3 -B tests/platform/plic_worker.py --replay "$work/async"
 ```
 
-授权测试包含无向量、DMAR、无授权严格拒绝、移动 BDF、自动回退、已授权但未选择中断、默认镜像。异步测试覆盖四核并发同步、两轮有序脏事务、单核同步与四核工作线程复核。证据限于 Q35 虚拟机。
+授权测试包含无向量、DMAR、无授权严格拒绝、移动 BDF、自动回退、显式轮询、无授权镜像的默认回退。异步测试覆盖四核并发同步、两轮有序脏事务、单核同步与四核工作线程复核。证据限于 Q35 虚拟机。

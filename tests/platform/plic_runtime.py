@@ -83,6 +83,8 @@ def launch(args, out):
                 if not arm:
                     options += " glenda.blk.irq=1"
                 options += f" glenda.blk.runtime={mode}"
+            else:
+                options += " glenda.blk.runtime=poll"
             medium = old if name.startswith("legacy-") else image
             with (out / (name + ".log")).open("xb") as f:
                 cmd = firmware(arch, medium, Path(td), count)
@@ -98,7 +100,7 @@ def launch(args, out):
     check(digest(disk) == meta["disk"] and digest(image) == meta["image"], "changed source")
 
 
-def parse(out, name, count, mode, size, arch=ARCH, *, preload_cpu=None):
+def parse(out, name, count, mode, size, arch=ARCH, *, preload_cpu=None, implicit_fallback=False):
     arm = arch == "aarch64"
     log = out / (name + ".log")
     lines = log.read_text(errors="replace").splitlines()
@@ -173,7 +175,8 @@ def parse(out, name, count, mode, size, arch=ARCH, *, preload_cpu=None):
           < lines.index("GLENDA:ENVIRONMENT_REAPED"), "journal order")
     if not mode or name == "legacy-auto":
         check(not receipts and not cpus and not retired, "unexpected IRQ mode")
-        check(len(fallback) == int(bool(mode)) and (not mode or fallback[0][0] < commits[0][0]),
+        expected = bool(mode) or implicit_fallback
+        check(len(fallback) == int(expected) and (not expected or fallback[0][0] < commits[0][0]),
               "silent fallback")
         return row
     check(not fallback and len(cpus) == count and len(retired) == 1, "missing IRQ report")

@@ -371,6 +371,26 @@ fn board_power(isa: Isa, f: &[u8], ecam: &[Ecam]) -> Option<(u16, Region)> {
     }
 }
 
+/// Only the PC loader uses this policy. Closed products have no block
+/// grant. Preserve explicitly requested diagnostics even on those boots.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlockPolicy {
+    Off,
+    Prefer,
+    Required,
+}
+
+impl BlockPolicy {
+    pub fn configured(allowed: u8) -> Self {
+        match option_env!("GLENDA_BLK_MSIX") {
+            Some("1") => Self::Required,
+            Some("0") => Self::Off,
+            None if allowed & 1 == 0 => Self::Off,
+            _ => Self::Prefer, // build.rs validates explicit values
+        }
+    }
+}
+
 /// Every full table is fetched through the same bounded mapping as its header.
 /// Retain only copied values and the original checked RSDP.
 pub fn parse<'a>(
@@ -379,6 +399,19 @@ pub fn parse<'a>(
     bits: u8,
     read: impl Fn(u64, usize) -> Result<&'a [u8]>,
 ) -> Result<(&'a [u8], Tables)> {
+    parse_for_devices(address, isa, bits, 1, read)
+}
+
+/// EFI supplies the installed driver mask before inspecting interrupt
+/// domains. CPU, console and table integrity checks are unconditional.
+pub fn parse_for_devices<'a>(
+    address: u64,
+    isa: Isa,
+    bits: u8,
+    allowed: u8,
+    read: impl Fn(u64, usize) -> Result<&'a [u8]>,
+) -> Result<(&'a [u8], Tables)> {
+    let policy = BlockPolicy::configured(allowed);
     if !(32..=52).contains(&bits) || !matches!(isa, Isa::Loongarch64 | Isa::X86_64) {
         return Err("unsupported ACPI platform");
     }
@@ -425,7 +458,7 @@ pub fn parse<'a>(
             b"DBG2" => 3,
             b"FACP" => 4,
             b"DMAR" | b"IVRS" => {
-                if cfg!(target_arch = "x86_64") && option_env!("GLENDA_BLK_MSIX") == Some("1") {
+                if cfg!(target_arch = "x86_64") && policy == BlockPolicy::Required {
                     return Err("block MSI-X remapping unsupported");
                 }
                 remapping = true;
@@ -521,9 +554,10 @@ pub fn parse<'a>(
             local_apic,
             remapping,
             pch: if isa == Isa::Loongarch64
-                && matches!(option_env!("GLENDA_BLK_MSIX"), Some("1" | "prefer"))
+                && (policy == BlockPolicy::Required
+                    || (policy == BlockPolicy::Prefer && allowed & 1 != 0))
             {
-                let optional = option_env!("GLENDA_BLK_MSIX") == Some("prefer");
+                let optional = policy == BlockPolicy::Prefer;
                 let pch = pch_topology(madt, limit, optional)?;
                 if pch.is_some_and(|p| {
                     (!qemu && !optional)

@@ -7,8 +7,23 @@ use selection::{Mode, Selection};
 fn optional_and_explicit_modes() {
     assert_eq!(
         Selection::parse("glenda.blk.commit=off glenda.blk.irq=1 unrelated", false),
-        Ok(None)
+        Selection::parse("glenda.blk.runtime=auto glenda.blk.commit=off", false)
     );
+    for audit in [true, false] {
+        for suffix in [
+            "",
+            "glenda.cpu.offline=0",
+            "glenda.cpu.cycle=2",
+            "glenda.blk.commit=off",
+        ] {
+            let implicit = Selection::parse(suffix, audit).unwrap();
+            assert_eq!(
+                implicit,
+                Selection::parse(&format!("glenda.blk.runtime=auto {suffix}"), audit).unwrap()
+            );
+            assert_eq!(implicit.mode, Mode::Auto);
+        }
+    }
     for (text, mode, remote) in [
         ("local", Mode::Local, false),
         ("auto", Mode::Auto, false),
@@ -16,7 +31,7 @@ fn optional_and_explicit_modes() {
         ("async", Mode::Async, true),
     ] {
         let opts = format!("glenda.blk.runtime={text}");
-        let s = Selection::parse(&opts, false).unwrap().unwrap();
+        let s = Selection::parse(&opts, false).unwrap();
         assert_eq!(s.mode, mode);
         assert_eq!(s.remote(), remote);
         assert_eq!(s.forward(), remote);
@@ -25,7 +40,7 @@ fn optional_and_explicit_modes() {
         if mode == Mode::Async {
             assert!(with_cycle.is_err());
         } else {
-            assert!(!with_cycle.unwrap().unwrap().forward());
+            assert!(!with_cycle.unwrap().forward());
         }
     }
 }
@@ -97,7 +112,7 @@ fn option_matrix_in_both_orders() {
                 words.reverse();
                 assert_eq!(parsed, Selection::parse(&words.join(" "), audit));
                 assert_eq!(parsed.is_ok(), allowed, "{text} audit={audit}");
-                if let Ok(Some(s)) = parsed {
+                if let Ok(s) = parsed {
                     assert_eq!(
                         (s.track_writes(), s.writeback, s.refill, s.trace),
                         (writing, wb, refill, trace)
@@ -125,7 +140,6 @@ fn automatic_routes_respect_sparse_ids_lifecycle_and_cpu_zero_evacuation() {
         [(0, true, false), (6, false, true), (233, false, true)];
     let pick = |text: &str, fabric, lanes: &[(usize, bool, bool)]| {
         Selection::parse(&format!("glenda.blk.runtime=auto {text}"), true)
-            .unwrap()
             .unwrap()
             .negotiate(fabric, lanes.iter().copied())
     };
@@ -183,9 +197,7 @@ fn only_automatic_selection_can_fall_back() {
         ("worker", Mode::Worker),
         ("async", Mode::Async),
     ] {
-        let sel = Selection::parse(&format!("glenda.blk.runtime={text}"), true)
-            .unwrap()
-            .unwrap();
+        let sel = Selection::parse(&format!("glenda.blk.runtime={text}"), true).unwrap();
         let (actual, _) = sel.negotiate(false, [(1, false, false), (4, false, false)].into_iter());
         assert_eq!(actual.mode, want);
         assert_eq!(actual, sel);

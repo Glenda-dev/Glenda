@@ -134,7 +134,7 @@ pub fn platform<'a>(
     allowed: u8,
     image: efi::Handle,
 ) -> Result<(Platform, &'a [u8], crate::uefi::pci::BlockChoice)> {
-    let (rsdp, tables) = crate::uefi::acpi::discover(services, system, ISA, pa_bits)?;
+    let (rsdp, tables) = crate::uefi::acpi::discover(services, system, ISA, pa_bits, allowed)?;
     if !tables.cpus.contains(&id) {
         return Err("boot CPU missing from MADT");
     }

@@ -1,10 +1,11 @@
 # PCI 根盘 MSI-X 的装入器策略
 
-`GLENDA_BLK_MSIX` 是编译装入器时的环境变量。xtask 通过 Ninja 运行 Cargo 的装入器目标，继承构建环境，Cargo 跟踪 `option_env!`。同一次镜像生成必须留存装入器或整盘摘要。该选择与内核运行模式、挂载前预读、RNG 授权彼此独立。
+`GLENDA_BLK_MSIX` 是编译装入器时的环境变量。xtask 通过 Ninja 运行 Cargo 的装入器目标，继承构建环境，Cargo 通过 `build.rs` 跟踪该变量并拒绝非法取值。同一次镜像生成必须留存装入器或整盘摘要。该选择与内核运行模式、挂载前预读、RNG 授权彼此独立。
 
 | 构建环境 | x86_64 Q35 与 LoongArch64 virt |
 | --- | --- |
-| 未设置 | 沿用原策略，不申请块设备 MSI-X |
+| 未设置 | 仅对清单已申请的块设备执行优选，无此角色时跳过块设备中断发现 |
+| `0` | 不申请块设备 MSI-X，供无授权对照和兼容性排查 |
 | `1` | 严格请求，固件授权或向量缺失时失败 |
 | `prefer` | 完整执行只读发现，满足条件才发布块设备中断授权 |
 
@@ -31,11 +32,11 @@
 在工作区运行以下宿主检查。
 
 ```sh
-for mode in default 1 prefer; do
+for mode in default 0 1 prefer; do
     if test "$mode" = default; then unset GLENDA_BLK_MSIX; else export GLENDA_BLK_MSIX="$mode"; fi
     cargo test --offline -p glenda-loader --lib --test pci --test acpi || exit 1
 done
 unset GLENDA_BLK_MSIX
 ```
 
-来宾验收应保存默认、严格、优选三类独立镜像。在支持的两种 PCI 平台分别比较正常设备、移动 BDF、无向量、只有 RNG 以及同时申请 RNG 与块设备。Q35 另测 DMAR/IVRS，LoongArch64 另测启动核与其他 CPU 的目的地范围。优选模式应核对串口授予原因，显式严格内核模式应拒绝缺失授权。成功访问磁盘的每个用例都应复核读回、文件系统检查与在途数归零。
+来宾验收应保存默认、禁用、严格、显式优选四类独立镜像。在支持的两种 PCI 平台分别比较正常设备、移动 BDF、无向量、只有 RNG 以及同时申请 RNG 与块设备。Q35 另测 DMAR/IVRS，LoongArch64 另测启动核与其他 CPU 的目的地范围。优选模式应核对串口授予原因，显式严格内核模式应拒绝缺失授权。成功访问磁盘的每个用例都应复核读回、文件系统检查与在途数归零。
