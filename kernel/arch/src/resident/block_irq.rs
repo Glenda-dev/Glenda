@@ -27,6 +27,11 @@ type Result<T> = core::result::Result<T, &'static str>;
 pub(crate) trait Route: Sized {
     const ID_NAME: &'static str;
     fn available(boot: &BootInfo<'_>, cpu: Cpu) -> bool;
+    /// A platform may describe a CPU which can originate IO only by
+    /// forwarding it to one of the actual interrupt destinations.
+    fn forward_only(_cpu: Cpu) -> bool {
+        false
+    }
     fn bind(boot: &BootInfo<'_>, tables: &mut Tables, cpu: Cpu, forward: bool) -> Result<Self>;
     fn hardware_id(&self) -> u64;
     fn owns_cpu(&self) -> bool;
@@ -91,24 +96,55 @@ impl Drop for Cleanup {
     }
 }
 
-pub(crate) fn prepare(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Cleanup> {
+pub(crate) fn prepare(boot: &BootInfo<'_>, tables: &mut Tables, fabric: bool) -> Result<Cleanup> {
     let opts = options();
     let Some(config) =
         Selection::parse(opts.text, opts.level == glenda_boot_options::Level::Audit)?
     else {
         return Ok(Cleanup);
     };
-    // No lane has been activated and no request can have been submitted.
-    // Auto is the only explicit authorization for a polling fallback.
-    if config.mode == Mode::Auto
-        && boot
-            .cpus()
-            .filter(|c| c.flags & 2 != 0)
-            .any(|c| !Plan::available(boot, c))
-    {
-        detail(format_args!(
-            "GLENDA:IO_FALLBACK reason=context tickets=0 mode=poll"
-        ));
+    let request = config.mode;
+    let (config, count) = config.negotiate(
+        fabric,
+        boot.cpus().filter(|c| c.flags & 2 != 0).map(|c| {
+            let probe = request == Mode::Auto;
+            (
+                c.index as usize,
+                probe && Plan::available(boot, c),
+                probe && Plan::forward_only(c),
+            )
+        }),
+    );
+    let report = || {
+        if matches!(request, Mode::Poll | Mode::Auto) {
+            let request = if request == Mode::Auto {
+                "auto"
+            } else {
+                "poll"
+            };
+            let mode = match config.mode {
+                Mode::Local => "local",
+                Mode::Async => "async",
+                Mode::Poll => "poll",
+                _ => unreachable!(),
+            };
+            detail(format_args!(
+                "GLENDA:IO_POLICY request={request} mode={mode} cpus={count} journal={} writeback={} refill={}",
+                u8::from(config.may_write(3)),
+                u8::from(config.writeback),
+                u8::from(config.refill)
+            ));
+        }
+    };
+    if config.mode == Mode::Poll {
+        // This is the only point at which capability fallback is legal.
+        // A later bind or transfer error never retries a published write.
+        report();
+        if request == Mode::Auto {
+            detail(format_args!(
+                "GLENDA:IO_FALLBACK reason=context tickets=0 mode=poll"
+            ));
+        }
         return Ok(Cleanup);
     }
     // One release publication after all required lanes have bound.
@@ -124,6 +160,7 @@ pub(crate) fn prepare(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Cleanu
     }
     CURRENT.store(current, Relaxed);
     CONFIG.call_once(|| config);
+    report();
     Ok(Cleanup)
 }
 

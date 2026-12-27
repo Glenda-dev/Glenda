@@ -80,14 +80,14 @@ pub fn platform<'a>(
     nonce: u64,
     allowed: u8,
     image: efi::Handle,
-) -> Result<(Platform, &'a [u8])> {
+) -> Result<(Platform, &'a [u8], crate::uefi::pci::BlockChoice)> {
     let (rsdp, tables) = crate::uefi::acpi::discover(services, system, ISA, pa_bits)?;
     if !tables.cpus.contains(&id) {
         return Err("boot CPU missing from MADT");
     }
     let console = tables.console;
-    let (devices, [block_msix, _, rng_msix]) =
-        crate::uefi::pci::discover_pc(services, &tables.ecam, allowed, image)?;
+    let (devices, [block_msix, _, rng_msix], choice) =
+        crate::uefi::pci::discover_pc(services, &tables, allowed, image, ISA, id)?;
     if block_msix.is_some()
         && (!tables.qemu
             || tables.pm1a_port != glenda_boot_options::hardware::Q35_PM1A
@@ -120,6 +120,7 @@ pub fn platform<'a>(
             local_apic,
         },
         rsdp,
+        choice,
     ))
 }
 

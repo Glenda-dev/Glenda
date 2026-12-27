@@ -116,3 +116,83 @@ fn option_matrix_in_both_orders() {
         }
     }
 }
+
+#[test]
+fn automatic_routes_respect_sparse_ids_lifecycle_and_cpu_zero_evacuation() {
+    const LOCAL: [(usize, bool, bool); 3] =
+        [(15, true, false), (0, true, false), (238, true, false)];
+    const REMOTE: [(usize, bool, bool); 3] =
+        [(0, true, false), (6, false, true), (233, false, true)];
+    let pick = |text: &str, fabric, lanes: &[(usize, bool, bool)]| {
+        Selection::parse(&format!("glenda.blk.runtime=auto {text}"), true)
+            .unwrap()
+            .unwrap()
+            .negotiate(fabric, lanes.iter().copied())
+    };
+    for (opts, fabric, routes, count, mode) in [
+        ("", false, &LOCAL[..], 3, Mode::Async),
+        ("", true, &LOCAL[..], 3, Mode::Local),
+        ("", false, &LOCAL[..1], 1, Mode::Local),
+        ("glenda.cpu.cycle=0", false, &LOCAL[..], 3, Mode::Local),
+        ("glenda.cpu.offline=0", false, &LOCAL[..], 2, Mode::Async),
+        ("glenda.cpu.offline=0", false, &LOCAL[..2], 1, Mode::Local),
+        ("", false, &REMOTE[..], 3, Mode::Async),
+        ("glenda.cpu.offline=0", false, &REMOTE[..], 2, Mode::Poll),
+        ("", true, &REMOTE[..], 3, Mode::Poll),
+        ("glenda.cpu.cycle=0", false, &REMOTE[..], 3, Mode::Poll),
+        (
+            "",
+            false,
+            &[(1, true, false), (7, false, false)][..],
+            2,
+            Mode::Poll,
+        ),
+        (
+            "",
+            false,
+            &[(7, false, true), (8, false, true)][..],
+            2,
+            Mode::Poll,
+        ),
+    ] {
+        let (s, n) = pick(opts, fabric, routes);
+        assert_eq!((s.mode, n), (mode, count));
+        for enabled in [
+            s.writeback,
+            s.refill,
+            s.track_writes(),
+            s.may_write(2),
+            s.may_write(3),
+            s.may_write(5),
+            s.remote(),
+        ] {
+            assert_eq!(enabled, mode == Mode::Async);
+        }
+        assert!(!s.trace && !s.may_write(4));
+    }
+    let (s, n) = pick("glenda.blk.commit=off", false, &LOCAL);
+    assert_eq!((s.mode, n), (Mode::Async, 3));
+    assert!(!s.writeback && !s.refill && !s.track_writes());
+}
+
+#[test]
+fn only_automatic_selection_can_fall_back() {
+    for (text, want) in [
+        ("local", Mode::Local),
+        ("poll", Mode::Poll),
+        ("worker", Mode::Worker),
+        ("async", Mode::Async),
+    ] {
+        let sel = Selection::parse(&format!("glenda.blk.runtime={text}"), true)
+            .unwrap()
+            .unwrap();
+        let (actual, _) = sel.negotiate(false, [(1, false, false), (4, false, false)].into_iter());
+        assert_eq!(actual.mode, want);
+        assert_eq!(actual, sel);
+    }
+    for name in ["commit=all", "writeback=1", "refill=1", "trace=1"] {
+        assert!(
+            Selection::parse(&format!("glenda.blk.runtime=poll glenda.blk.{name}"), true).is_err()
+        );
+    }
+}

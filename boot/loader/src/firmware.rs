@@ -141,7 +141,9 @@ fn load(boot: Boot<'_>, system: &efi::SystemTable) -> Result<core::convert::Infa
                 Ok(unsafe{[ptr.read_volatile(),ptr.add(1).read_volatile(),ptr.add(2).read_volatile()]})
             }, |ecam| crate::uefi::pci::discover(boot.services, ecam, allowed, boot.image))?;
     #[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
-    let (mut platform, dtb) = arch::platform(boot.services, system, id, hz, pa_bits, nonce, allowed, boot.image)?;
+    let (mut platform, dtb, choice) = arch::platform(boot.services, system, id, hz, pa_bits, nonce, allowed, boot.image)?;
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "loongarch64")))]
+    let choice = crate::uefi::pci::BlockChoice::default();
     crate::serial::install(platform.hardware.console)?;
     platform.hardware.epoch_ns=crate::uefi::wall_time(system).unwrap_or_default();
     let mut command_line = [0; glenda_boot_options::MAX + 1];
@@ -252,7 +254,14 @@ fn load(boot: Boot<'_>, system: &efi::SystemTable) -> Result<core::convert::Infa
         record.mappings(),
     )?;
     if platform.hardware.devices.iter().flatten().any(|d| d.transport == glenda_boot_options::hardware::PCI) {
-        crate::uefi::pci::activate(boot.services, &platform.hardware, boot.image)?;
+        crate::uefi::pci::activate(boot.services, &platform.hardware, boot.image, &choice)?;
+    }
+    if let Some(reason) = choice.reason {
+        serial("GLENDA:BLK_MSIX policy=prefer grant=");
+        serial(if platform.hardware.block_msix.is_some() { "1" } else { "0" });
+        serial(" reason=");
+        serial(reason);
+        serial("\r\n");
     }
     serial("Glenda UEFI: exiting boot services\r\n");
     let map = boot.exit()?;

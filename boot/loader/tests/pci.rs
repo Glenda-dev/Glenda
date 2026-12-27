@@ -339,3 +339,14 @@ fn check_msix(id: u16) {
     c[162] = 1;
     assert!(virtio_with_irq(&c, 15, desc, true).is_err());
 }
+
+#[test]
+fn missing_msix_cannot_hide_an_active_msi_owner() {
+    use glenda_loader::amd64::virtio_with_irq;
+    let mut c = header(2);
+    c[125] = 144;
+    c[144] = 5;
+    assert!(virtio_with_irq(&c, 8, resource, true).unwrap().1.is_none());
+    c[146] = 1;
+    assert_eq!(virtio_with_irq(&c, 8, resource, true), Err("PCI MSI owned"));
+}

@@ -34,7 +34,16 @@ fn fixture(la: bool) -> Vec<u8> {
         b[0x302c..0x302f].copy_from_slice(&[17, 15, 1]);
         put(&mut b, 0x3033, 7);
         put(&mut b, 0x3037, 1);
-        table(&mut b, 0x3000, b"APIC", 59)
+        // Keep this general-purpose firmware fixture valid even when the
+        // EFI build explicitly requires an EIO PIC and a PCH MSI domain.
+        let eio = 0x3000 + 59;
+        b[eio..eio + 6].copy_from_slice(&[20, 13, 1, 4, 0, 1]);
+        let msi = eio + 13;
+        b[msi..msi + 3].copy_from_slice(&[21, 19, 1]);
+        put(&mut b, msi + 3, 0x3100_0000);
+        put(&mut b, msi + 11, 96);
+        put(&mut b, msi + 15, 80);
+        table(&mut b, 0x3000, b"APIC", 59 + 13 + 19)
     } else {
         put(&mut b, 0x3024, 0xfee00000);
         b[0x302c..0x3034].copy_from_slice(&[0, 8, 1, 2, 1, 0, 0, 0]);
@@ -256,5 +265,38 @@ fn only_matching_bxpc_board_and_control_gas_can_power_off() {
             fix(&mut c, 0x6000);
             denied(&c);
         }
+    }
+}
+
+#[test]
+fn remapping_requires_an_explicit_policy() {
+    for name in [b"DMAR", b"IVRS"] {
+        let mut c = fixture(false);
+        table(&mut c, 0x6000, name, 48);
+        let result = decode(&c, false);
+        if cfg!(target_arch = "x86_64") && option_env!("GLENDA_BLK_MSIX") == Some("1") {
+            assert!(matches!(result, Err("block MSI-X remapping unsupported")));
+        } else {
+            assert!(result.unwrap().remapping);
+        }
+        c[0x6028] ^= 1;
+        assert!(decode(&c, false).is_err());
+    }
+}
+
+#[test]
+fn pch_policy_distinguishes_absence_from_damage() {
+    let mut b = fixture(true);
+    let enabled = matches!(option_env!("GLENDA_BLK_MSIX"), Some("prefer" | "1"));
+    assert_eq!(decode(&b, true).unwrap().pch.is_some(), enabled);
+    b[0x3000 + 59 + 13 + 3] = 1;
+    fix(&mut b, 0x3000);
+    assert_eq!(decode(&b, true).is_err(), enabled);
+    table(&mut b, 0x3000, b"APIC", 59);
+    let result = decode(&b, true);
+    if option_env!("GLENDA_BLK_MSIX") == Some("1") {
+        assert!(matches!(result, Err("missing MADT MSI PIC")));
+    } else {
+        assert!(result.unwrap().pch.is_none());
     }
 }

@@ -1,6 +1,7 @@
 //! Pure runtime admission. No plans or global state are touched during parsing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
+    Poll,
     Auto,
     Local,
     Worker,
@@ -15,6 +16,8 @@ pub(super) struct Selection {
     pub(super) trace: bool,
     commit: u64,
     cycle: bool,
+    auto_writes: bool,
+    omit: Option<usize>,
 }
 
 const ALL: u64 = (1 << 2) | (1 << 3) | (1 << 5);
@@ -26,6 +29,7 @@ impl Selection {
         let mut refill = None;
         let mut trace = None;
         let mut cycle = false;
+        let mut omit = None;
         for word in text.split_ascii_whitespace() {
             let (key, value) = word.split_once('=').unwrap_or((word, ""));
             let slot = match key {
@@ -36,6 +40,11 @@ impl Selection {
                 "glenda.blk.trace" => &mut trace,
                 _ => {
                     cycle |= word.starts_with("glenda.cpu.cycle=");
+                    // The scheduler separately validates membership and
+                    // rejects repeated or malformed CPU selections.
+                    if key == "glenda.cpu.offline" {
+                        omit = value.parse().ok();
+                    }
                     continue;
                 }
             };
@@ -45,12 +54,14 @@ impl Selection {
         }
         let mode = match runtime {
             None => None,
+            Some("poll") => Some(Mode::Poll),
             Some("auto") => Some(Mode::Auto),
             Some("local") => Some(Mode::Local),
             Some("worker") => Some(Mode::Worker),
             Some("async") => Some(Mode::Async),
             _ => return Err("invalid runtime IRQ selection"),
         };
+        let auto_writes = commit.is_none();
         let commit = match commit {
             None | Some("off") => 0,
             Some("1" | "commit") => 1 << 3,
@@ -77,10 +88,50 @@ impl Selection {
             mode,
             commit,
             cycle,
+            omit,
+            auto_writes,
             writeback: writeback.is_some(),
             refill: refill.is_some(),
             trace: trace.is_some(),
         }))
+    }
+
+    /// Resolve Auto before admitting any IO. The input describes the
+    /// logical CPU, local IRQ capability and forwarding-only capability.
+    /// The firmware CPU must still have its own lane outside the session.
+    pub(super) fn negotiate(
+        mut self,
+        fabric: bool,
+        routes: impl Iterator<Item = (usize, bool, bool)>,
+    ) -> (Self, usize) {
+        let mut count = 0;
+        let mut receivers = 0;
+        let mut all_local = true;
+        let mut routable = true;
+        for (cpu, local, forward) in routes {
+            all_local &= local;
+            routable &= local || forward;
+            if self.omit != Some(cpu) {
+                count += 1;
+                receivers += usize::from(local);
+            }
+        }
+        if self.mode == Mode::Auto {
+            let stable = count > 1 && !self.cycle && !fabric;
+            self.mode = if stable && routable && receivers != 0 {
+                if self.auto_writes {
+                    self.commit = ALL;
+                    self.writeback = true;
+                    self.refill = true;
+                }
+                Mode::Async
+            } else if all_local && receivers != 0 {
+                Mode::Local
+            } else {
+                Mode::Poll
+            };
+        }
+        (self, count)
     }
 
     pub(super) fn remote(&self) -> bool {

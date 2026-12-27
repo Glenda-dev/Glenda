@@ -241,7 +241,9 @@ pub fn virtio_with_irq(
     if result.regions[..required].iter().any(|r| r.bytes == 0) {
         return Err("missing VirtIO PCI capability");
     }
-    if msix.is_some() && msi_active {
+    // A block probe must not interpret an active legacy MSI owner as an
+    // absent MSI-X capability and then authorize polling on that function.
+    if msi_active && (msix.is_some() || requested && slot == 0) {
         return Err("PCI MSI owned");
     }
     Ok((result, msix))

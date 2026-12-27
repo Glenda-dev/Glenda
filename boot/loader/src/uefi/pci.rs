@@ -14,6 +14,22 @@ use r_efi::{
     protocols::{device_path, loaded_image, pci_io as pci},
 };
 
+#[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
+use glenda_loader::{acpi::Tables, platform::Isa};
+
+fn prefer() -> bool {
+    cfg!(any(target_arch = "x86_64", target_arch = "loongarch64"))
+        && option_env!("GLENDA_BLK_MSIX") == Some("prefer")
+}
+
+/// Local to EFI. An omitted record is still compared on the final read-only
+/// enumeration, but is never mapped, encoded in GHW1, or given to a driver.
+#[derive(Default)]
+pub(crate) struct BlockChoice {
+    pub reason: Option<&'static str>,
+    omitted: Option<Msix>,
+}
+
 type Devices = [Option<Device>; 3];
 
 fn location([seg, bus, dev, fun]: [usize; 4], ecam: &[Ecam]) -> Result<u32> {
@@ -113,6 +129,59 @@ impl<T: Copy> Plan<T> {
         Ok(())
     }
 
+    #[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
+    fn resolve(
+        &mut self,
+        tables: &Tables,
+        isa: Isa,
+        bsp: u64,
+        optional: bool,
+    ) -> Result<BlockChoice> {
+        let missing = tables.ecam.is_empty();
+        if self.probe[0] && !optional && (missing || self.msix[0].is_none()) {
+            return Err("requested block MSI-X unavailable");
+        }
+        if self.probe[2] && self.devices[2].is_some() && (missing || self.msix[2].is_none()) {
+            return Err("requested RNG MSI-X unavailable");
+        }
+        if !optional {
+            return Ok(BlockChoice::default());
+        }
+        let reason = if self.allowed & 1 == 0 {
+            "no-grant"
+        } else if self.devices[0].is_none() {
+            "no-device"
+        } else if tables.remapping {
+            "remapping"
+        } else if missing {
+            "no-ecam"
+        } else if !tables.qemu {
+            "board"
+        } else if isa == Isa::X86_64 && tables.pm1a_port != glenda_boot_options::hardware::Q35_PM1A
+        {
+            "not-q35"
+        } else if isa == Isa::X86_64 && tables.cpus.iter().any(|&id| id >= 255) {
+            "apic-id"
+        } else if isa == Isa::Loongarch64 && tables.pch.is_none() {
+            "no-pch"
+        } else if isa == Isa::Loongarch64 && bsp >= 4 {
+            "boot-cpuid"
+        } else if self.devices[0].is_some_and(|d| d.bdf > 255) {
+            "pci-domain"
+        } else if self.msix[0].is_none() {
+            "no-vectors"
+        } else {
+            return Ok(BlockChoice {
+                reason: Some("available"),
+                omitted: None,
+            });
+        };
+        Ok(BlockChoice {
+            reason: Some(reason),
+            omitted: self.msix[0].take(),
+        })
+    }
+
     pub(crate) fn devices(&self) -> Devices {
         self.devices
     }
@@ -141,7 +210,7 @@ impl<T: Copy> Plan<T> {
             let Some((io, original)) = *target else {
                 continue;
             };
-            // Both drivers and entropy use polling. Suppress legacy INTx.
+            // Runtime MSI-X activation is separate. Suppress legacy INTx.
             let command = original | 0x406;
             if original != command && write(io, command).is_err() {
                 // A failed write may have reached the device. Restore this
@@ -272,7 +341,7 @@ fn scan(
     image: efi::Handle,
 ) -> Result<Plan<Function>> {
     let mut plan = Plan::new(allowed)?;
-    plan.probe[0] = option_env!("GLENDA_BLK_MSIX") == Some("1");
+    plan.probe[0] = prefer() || option_env!("GLENDA_BLK_MSIX") == Some("1");
     plan.probe[2] = cfg!(target_arch = "x86_64") && option_env!("GLENDA_RNG_MSIX") == Some("1");
     if allowed == 0 {
         return Ok(plan);
@@ -364,24 +433,22 @@ pub fn discover(
 #[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
 pub fn discover_pc(
     services: &efi::BootServices,
-    ecam: &[Ecam],
+    tables: &Tables,
     required: u8,
     image: efi::Handle,
-) -> Result<(Devices, [Option<Msix>; 3])> {
-    let plan = scan(services, ecam, required, image)?;
-    if plan.probe[0] && (ecam.is_empty() || plan.msix[0].is_none()) {
-        return Err("requested block MSI-X unavailable");
-    }
-    if plan.probe[2] && plan.devices[2].is_some() && (ecam.is_empty() || plan.msix[2].is_none()) {
-        return Err("requested RNG MSI-X unavailable");
-    }
-    Ok((plan.devices(), plan.msix))
+    isa: Isa,
+    bsp: u64,
+) -> Result<(Devices, [Option<Msix>; 3], BlockChoice)> {
+    let mut plan = scan(services, &tables.ecam, required, image)?;
+    let choice = plan.resolve(tables, isa, bsp, prefer())?;
+    Ok((plan.devices(), plan.msix, choice))
 }
 
 pub fn activate(
     services: &efi::BootServices,
     hardware: &Inventory,
     image: efi::Handle,
+    choice: &BlockChoice,
 ) -> Result<()> {
     let selected = hardware.devices.map(|d| d.filter(|x| x.transport == PCI));
     let mut mask = 0;
@@ -392,14 +459,185 @@ pub fn activate(
     }
     // Exact BDF equality binds activation to the already validated ECAM.
     let plan = scan(services, &[], mask, image)?;
-    let mut expected = [hardware.block_msix, None, hardware.rng_msix];
-    for x in expected.iter_mut().flatten() {
-        x.config = Region::default();
-        x.table.va = 0;
-        x.pending.va = 0;
-    }
-    if plan.msix != expected {
-        return Err("MSI-X changed before activation");
-    }
+    plan.recheck(hardware, choice)?;
     plan.enable(&selected, Function::command)
+}
+
+impl<T: Copy> Plan<T> {
+    fn recheck(&self, hardware: &Inventory, choice: &BlockChoice) -> Result<()> {
+        if choice.omitted.is_some() && hardware.block_msix.is_some() {
+            return Err("unexpected block MSI-X grant");
+        }
+        let mut expected = [
+            hardware.block_msix.or(choice.omitted),
+            None,
+            hardware.rng_msix,
+        ];
+        for x in expected.iter_mut().flatten() {
+            x.config = Region::default();
+            x.table.va = 0;
+            x.pending.va = 0;
+        }
+        if self.msix != expected {
+            return Err("MSI-X changed before activation");
+        }
+        Ok(())
+    }
+}
+
+// The host PCI fixture includes this module directly.
+#[cfg(all(test, any(target_arch = "x86_64", target_arch = "loongarch64")))]
+mod preference {
+    use super::*;
+    use glenda_boot_options::hardware::{Pch, Q35_PM1A};
+    use glenda_loader::acpi::Source;
+
+    fn tables() -> Tables {
+        Tables {
+            cpus: [0, 1].into_iter().collect(),
+            local_apic: None,
+            console: Default::default(),
+            source: Source::Q35,
+            pm1a_port: Q35_PM1A,
+            pm1a: None,
+            sleep: Region::default(),
+            ecam: [Ecam {
+                base: 0xb0000000,
+                segment: 0,
+                first: 0,
+                last: 255,
+            }]
+            .into_iter()
+            .collect(),
+            qemu: true,
+            pch: Some(Pch {
+                address: 0x31000000,
+                first: 96,
+                count: 80,
+                cascade: 4,
+            }),
+            remapping: false,
+        }
+    }
+    fn plan() -> Plan<u8> {
+        let mut p = Plan::new(5).unwrap();
+        for slot in [0, 2] {
+            p.probe[slot] = true;
+            p.devices[slot] = Some(Device {
+                id: IDS[slot],
+                bdf: slot as u32,
+                transport: PCI,
+                ..Default::default()
+            });
+            p.msix[slot] = Some(Msix {
+                bdf: slot as u32,
+                offset: 144,
+                ..Default::default()
+            });
+        }
+        p
+    }
+
+    #[test]
+    fn block_is_optional_rng_is_independent() {
+        let mut t = tables();
+        for isa in [Isa::X86_64, Isa::Loongarch64] {
+            let mut p = plan();
+            let grants = p.msix;
+            assert_eq!(
+                p.resolve(&t, isa, 0, true).unwrap().reason,
+                Some("available")
+            );
+            assert_eq!(p.msix, grants);
+            p.msix[0] = None;
+            assert!(matches!(
+                p.resolve(&t, isa, 0, false),
+                Err("requested block MSI-X unavailable")
+            ));
+            assert_eq!(
+                p.resolve(&t, isa, 0, true).unwrap().reason,
+                Some("no-vectors")
+            );
+            assert_eq!(p.msix[2], grants[2]);
+            p.msix[2] = None;
+            assert!(matches!(
+                p.resolve(&t, isa, 0, true),
+                Err("requested RNG MSI-X unavailable")
+            ));
+        }
+        let mut p = Plan::<u8>::new(0).unwrap();
+        assert_eq!(p.resolve(&t, Isa::X86_64, 0, false).unwrap().reason, None);
+        assert_eq!(
+            p.resolve(&t, Isa::X86_64, 0, true).unwrap().reason,
+            Some("no-grant")
+        );
+        t.pch = None;
+        assert_eq!(
+            plan()
+                .resolve(&t, Isa::Loongarch64, 0, true)
+                .unwrap()
+                .reason,
+            Some("no-pch")
+        );
+        t.ecam.clear();
+        let mut p = plan();
+        p.probe[2] = false;
+        p.msix[2] = None;
+        assert_eq!(
+            p.resolve(&t, Isa::X86_64, 0, true).unwrap().reason,
+            Some("no-ecam")
+        );
+    }
+
+    #[test]
+    fn omitted_capability_still_requires_exact_recheck() {
+        let mut t = tables();
+        t.remapping = true;
+        let mut initial = plan();
+        let choice = initial.resolve(&t, Isa::X86_64, 0, true).unwrap();
+        assert_eq!(choice.reason, Some("remapping"));
+        assert_eq!(initial.msix[0], None);
+        let mut hw = Inventory {
+            rng_msix: initial.msix[2],
+            ..Default::default()
+        };
+        let mut final_read = plan();
+        final_read.recheck(&hw, &choice).unwrap();
+        final_read.msix[0].as_mut().unwrap().table_word += 8;
+        assert!(final_read.recheck(&hw, &choice).is_err());
+        final_read.msix[0] = None;
+        assert!(final_read.recheck(&hw, &choice).is_err());
+        hw.block_msix = choice.omitted;
+        assert!(plan().recheck(&hw, &choice).is_err());
+    }
+
+    #[test]
+    fn physical_targets_and_domain_limits() {
+        let mut t = tables();
+        t.cpus.push(255);
+        assert_eq!(
+            plan().resolve(&t, Isa::X86_64, 0, true).unwrap().reason,
+            Some("apic-id")
+        );
+        assert_eq!(
+            plan()
+                .resolve(&t, Isa::Loongarch64, 4, true)
+                .unwrap()
+                .reason,
+            Some("boot-cpuid")
+        );
+        assert_eq!(
+            plan()
+                .resolve(&t, Isa::Loongarch64, 0, true)
+                .unwrap()
+                .reason,
+            Some("available")
+        );
+        let mut p = plan();
+        p.devices[0].as_mut().unwrap().bdf = 256;
+        assert_eq!(
+            p.resolve(&t, Isa::Loongarch64, 0, true).unwrap().reason,
+            Some("pci-domain")
+        );
+    }
 }

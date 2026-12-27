@@ -29,6 +29,7 @@ pub struct Tables {
     pub source: Source,
     pub qemu: bool,
     pub pch: Option<Pch>,
+    pub remapping: bool,
     pub pm1a_port: u16,
     pub sleep: Region,
     pub pm1a: Option<(u8, u64)>,
@@ -76,7 +77,7 @@ fn qword(b: &[u8], i: usize) -> u64 {
 
 // ACPI 6.5 MADT types 20 and 21. The supported virt profile has one
 // EIO node (node 0), and one MSI domain. Neither supplies CPU mappings.
-fn pch_topology(madt: &[u8], limit: u64) -> Result<Pch> {
+fn pch_topology(madt: &[u8], limit: u64, optional: bool) -> Result<Option<Pch>> {
     let mut entries = madt.get(44..).ok_or("short MADT")?;
     let (mut cascade, mut range) = (None, None);
     while !entries.is_empty() {
@@ -102,6 +103,24 @@ fn pch_topology(madt: &[u8], limit: u64) -> Result<Pch> {
             _ => (),
         }
     }
+    // Missing records can disable the preference. An invalid record must
+    // still fail even when its partner is absent.
+    if optional && (range.is_none() || cascade.is_none()) {
+        if cascade.is_some_and(|line| !(2..=5).contains(&line))
+            || range.is_some_and(|(address, first, count)| {
+                address == 0
+                    || address >= limit
+                    || address >= 1 << 48
+                    || address % 4096 != 0
+                    || first < 32
+                    || count == 0
+                    || u64::from(first) + u64::from(count) > 256
+            })
+        {
+            return Err("invalid partial PCH MSI topology");
+        }
+        return Ok(None);
+    }
     let (address, first, count) = range.ok_or("missing MADT MSI PIC")?;
     if address >= limit {
         return Err("MSI PIC address width");
@@ -113,7 +132,7 @@ fn pch_topology(madt: &[u8], limit: u64) -> Result<Pch> {
         cascade: cascade.ok_or("missing MADT EIO PIC")?,
     };
     pch.check()?;
-    Ok(pch)
+    Ok(Some(pch))
 }
 fn processors(mut b: &[u8], isa: Isa, limit: u64) -> Result<(ArrayVec<u64, 256>, Option<u64>)> {
     if b.len() < 44 {
@@ -396,6 +415,7 @@ pub fn parse<'a>(
         return Err("invalid XSDT");
     }
     let mut slots = [None; 5];
+    let mut remapping = false;
     for addr in xsdt[36..].chunks_exact(8) {
         let b = table(qword(addr, 0))?;
         let i = match &b[..4] {
@@ -404,10 +424,12 @@ pub fn parse<'a>(
             b"SPCR" => 2,
             b"DBG2" => 3,
             b"FACP" => 4,
-            b"DMAR" | b"IVRS"
-                if cfg!(target_arch = "x86_64") && option_env!("GLENDA_BLK_MSIX") == Some("1") =>
-            {
-                return Err("block MSI-X remapping unsupported");
+            b"DMAR" | b"IVRS" => {
+                if cfg!(target_arch = "x86_64") && option_env!("GLENDA_BLK_MSIX") == Some("1") {
+                    return Err("block MSI-X remapping unsupported");
+                }
+                remapping = true;
+                continue;
             }
             _ => continue,
         };
@@ -497,12 +519,20 @@ pub fn parse<'a>(
         Tables {
             cpus,
             local_apic,
-            pch: if isa == Isa::Loongarch64 && option_env!("GLENDA_BLK_MSIX") == Some("1") {
-                let p = pch_topology(madt, limit)?;
-                if !qemu || overlaps(p.address) || p.address == console.address & !4095 {
+            remapping,
+            pch: if isa == Isa::Loongarch64
+                && matches!(option_env!("GLENDA_BLK_MSIX"), Some("1" | "prefer"))
+            {
+                let optional = option_env!("GLENDA_BLK_MSIX") == Some("prefer");
+                let pch = pch_topology(madt, limit, optional)?;
+                if pch.is_some_and(|p| {
+                    (!qemu && !optional)
+                        || overlaps(p.address)
+                        || p.address == console.address & !4095
+                }) {
                     return Err("unsupported virt PCH MSI");
                 }
-                Some(p)
+                pch
             } else {
                 None
             },
@@ -532,13 +562,13 @@ mod pch_tests {
         m[72] = 80;
         let limit = 1 << 40;
         assert_eq!(
-            pch_topology(&m, limit),
-            Ok(Pch {
+            pch_topology(&m, limit, false),
+            Ok(Some(Pch {
                 address: 0x31000000,
                 first: 96,
                 count: 80,
                 cascade: 4
-            })
+            }))
         );
         for (i, b) in [
             (45, 0),
@@ -559,12 +589,23 @@ mod pch_tests {
         ] {
             let mut bad = m;
             bad[i] = b;
-            assert!(pch_topology(&bad, limit).is_err());
+            assert!(pch_topology(&bad, limit, false).is_err());
         }
-        assert!(pch_topology(&m[..57], limit).is_err());
+        assert!(pch_topology(&m[..57], limit, false).is_err());
+        assert_eq!(pch_topology(&m[..57], limit, true), Ok(None));
+        assert_eq!(pch_topology(&m[..44], limit, true), Ok(None));
+        assert!(pch_topology(&m[..58], limit, true).is_err());
+        let mut partial = m;
+        partial[47] = 9;
+        assert!(pch_topology(&partial[..57], limit, true).is_err());
+        partial[44] = 0;
+        assert_eq!(pch_topology(&partial, limit, true), Ok(None));
+        partial[60] = 1;
+        assert!(pch_topology(&partial, limit, true).is_err());
         let mut duplicate = [0u8; 95];
         duplicate[..76].copy_from_slice(&m);
         duplicate[76..].copy_from_slice(&m[57..]);
-        assert!(pch_topology(&duplicate, limit).is_err());
+        assert!(pch_topology(&duplicate, limit, false).is_err());
+        assert!(pch_topology(&duplicate, limit, true).is_err());
     }
 }

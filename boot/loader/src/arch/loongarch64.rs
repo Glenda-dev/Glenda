@@ -133,15 +133,21 @@ pub fn platform<'a>(
     nonce: u64,
     allowed: u8,
     image: efi::Handle,
-) -> Result<(Platform, &'a [u8])> {
+) -> Result<(Platform, &'a [u8], crate::uefi::pci::BlockChoice)> {
     let (rsdp, tables) = crate::uefi::acpi::discover(services, system, ISA, pa_bits)?;
     if !tables.cpus.contains(&id) {
         return Err("boot CPU missing from MADT");
     }
     let console = tables.console;
-    let (devices, [block_msix, _, _]) =
-        crate::uefi::pci::discover_pc(services, &tables.ecam, allowed, image)?;
-    if block_msix.is_some() != tables.pch.is_some() || block_msix.is_some_and(|x| x.bdf > 255) {
+    let (devices, [block_msix, _, _], choice) =
+        crate::uefi::pci::discover_pc(services, &tables, allowed, image, ISA, id)?;
+    // Do not publish an orphaned PCH grant on a negotiated fallback.
+    let pch = if choice.reason.is_some() && block_msix.is_none() {
+        None
+    } else {
+        tables.pch
+    };
+    if block_msix.is_some() != pch.is_some() || block_msix.is_some_and(|x| x.bdf > 255) {
         return Err("LoongArch MSI-X domain");
     }
     let mut cpus = arrayvec::ArrayVec::new();
@@ -172,11 +178,12 @@ pub fn platform<'a>(
                 sleep: tables.sleep,
                 devices,
                 block_msix,
-                pch: tables.pch,
+                pch,
                 ..Default::default()
             },
             local_apic: None,
         },
         rsdp,
+        choice,
     ))
 }

@@ -44,13 +44,11 @@ impl crate::resident::block_irq::Route for Plan {
             })
             && io::supported()
     }
-    fn bind(
-        boot: &BootInfo<'_>,
-        tables: &mut Tables,
-        cpu: Cpu,
-        forward: bool,
-    ) -> Result<Self> {
-        if cpu.hwid >= 4 && cpu.flags == 2 {
+    fn forward_only(cpu: Cpu) -> bool {
+        cpu.hwid >= 4 && cpu.flags == 2
+    }
+    fn bind(boot: &BootInfo<'_>, tables: &mut Tables, cpu: Cpu, forward: bool) -> Result<Self> {
+        if Self::forward_only(cpu) {
             if !forward {
                 return Err("restricted EXTIOI requires worker or async without CPU cycle");
             }

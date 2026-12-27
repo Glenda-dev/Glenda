@@ -400,6 +400,7 @@ pub fn run(
         .filter(|m| m.kind == 1)
         .map(|m| leaf::file(boot, m).map(|file| (m.id, file)));
     let (mut tables, entries, approved) = stage(boot, ram, layout, index, modules, false)?;
+    let is_fabric = fabric.is_some();
     let mut approved_file = None;
     let mut executor = None;
     if let Some(p) = fabric {
@@ -423,7 +424,7 @@ pub fn run(
     let _irq_cleanup = machine::plic::owner::prepare(boot, &mut tables);
     #[cfg(target_arch = "aarch64")]
     let _preload = machine::block_irq::preload::prepare(boot, &mut tables)?;
-    let _runtime = block_irq::prepare(boot, &mut tables)?;
+    let _runtime = block_irq::prepare(boot, &mut tables, is_fabric)?;
     let host = publish(
         tables,
         layout,

@@ -94,7 +94,9 @@ def cases(arch):
     return ("novectors", topology, "strict", "move", "legacy-auto", "poll", "default")
 
 
-def rejection(case, arch):
+def rejection(case, arch, legacy=False):
+    if arch == "loongarch64" and case == "unreachable" and not legacy:
+        return b"GLENDA:FAIL restricted EXTIOI requires worker or async without CPU cycle"
     if arch == "loongarch64" and case in ("strict", "unreachable"):
         return b"GLENDA:FAIL no authorized EXTIOI block MSI-X"
     return REJECT.get(case)
@@ -106,11 +108,11 @@ def one(text, pattern):
     return matches[0]
 
 
-def verify(out, case, arch, size):
+def verify(out, case, arch, size, legacy=False):
     log = out / (case + ".log")
     text = log.read_text(errors="replace")
     row = dict(case=case, log=digest(log))
-    marker = rejection(case, arch)
+    marker = rejection(case, arch, legacy)
     la = arch == "loongarch64"
     if marker:
         check(one(text, r"(?:Glenda UEFI failed:|GLENDA:FAIL).*") == marker.decode()
@@ -167,7 +169,11 @@ def replay(out, arch=None, unbound=False):
         meta = dict(arch=arch, size=size, probe=digest(out / "probe"))
     else:
         meta = json.loads((out / "inputs.json").read_text())
-        check(set(meta) == {"arch", "size", "probe", "image", "default_image", "disk"}
+        fields = {"arch", "size", "probe", "image", "default_image", "disk"}
+        if "routing" in meta:
+            fields.add("routing")
+            check(meta["routing"] == "forward-v1", "unknown controller routing model")
+        check(set(meta) == fields
               and (arch is None or arch == meta["arch"])
               and all(re.fullmatch("[0-9a-f]{64}", meta[k]) for k in ("probe", "image", "default_image", "disk"))
               and meta["image"] != meta["default_image"], "invalid grant manifest")
@@ -176,7 +182,7 @@ def replay(out, arch=None, unbound=False):
           "wrong grant probe or size")
     expected = cases(arch)
     check({p.stem for p in out.glob("*.log")} == set(expected), "wrong grant matrix")
-    rows = [verify(out, case, arch, meta["size"]) for case in expected]
+    rows = [verify(out, case, arch, meta["size"], legacy="routing" not in meta) for case in expected]
     return json.dumps(dict(bound=not unbound, inputs=meta, results=rows), indent=2) + "\n"
 
 
@@ -210,7 +216,7 @@ def main():
     probe = args.report / "probe"
     build(args.sysroot, probe, args.arch, Path(__file__).with_name("plic_runtime.c"))
     originals = {p: digest(p) for p in (args.root, args.image, args.default_image)}
-    meta = dict(arch=args.arch, image=originals[args.image], default_image=originals[args.default_image],
+    meta = dict(arch=args.arch, routing="forward-v1", image=originals[args.image], default_image=originals[args.default_image],
                 disk=originals[args.root], size=args.root.stat().st_size, probe=digest(probe))
     check(meta["image"] != meta["default_image"], "unchanged default ESP")
     (args.report / "inputs.json").write_text(json.dumps(meta, indent=2) + "\n")
