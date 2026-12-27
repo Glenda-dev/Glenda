@@ -162,7 +162,7 @@ opt -passes='internalize,globaldce' -internalize-public-api-list=kernel_bootstra
 llvm-nm --undefined-only --just-symbol-name bootstrap.bc | LC_ALL=C sort -u > "$out/mach.bootstrap-externs"
 opt -passes='internalize,globaldce' -internalize-public-api-list=glenda_xnu_step,glenda_xnu_boot,glenda_xnu_user_fault \
     selected.ll -S -o reachable.ll
-for name in restartable_init carrier_restartable_ready host_statistics_init exception_init \
+for name in kernel_thread_create carrier_load_context carrier_kernel_continue restartable_init carrier_restartable_ready host_statistics_init exception_init \
         waitq_assert_wait64_locked waitq_pull_thread_locked task_deallocate_grp task_deallocate_internal machine_task_terminate thread_start clear_wait thread_go thread_setrun \
         sched_dualq_initial_thread_sched_mode sched_compute_timeshare_priority sched_set_thread_base_priority thread_recompute_sched_pri set_sched_pri \
         mach_init_activity_id mach_generate_activity_id thread_zone_startup carrier_thread_zone_wire task_reference_grp \

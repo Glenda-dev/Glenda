@@ -95,7 +95,34 @@ extern void carrier_ipc_check(task_t a, task_t b);
 extern bool carrier_restartable_ready(void);
 extern uint64_t host_statistics_time_window;
 extern bool panic_on_exception_triage;
-void carrier_start_scheduling(void) {
+// The supervisor already supplied this sole kernel stack. Attaching it
+// records its ownership; the carrier never loads SP from guest memory.
+void carrier_bind_stack(thread_t thread) {
+  if (!on_carrier_stack() || thread != kernel_worker || thread->kernel_stack ||
+      get_threadtask(thread) != kernel_task || current_thread() != &init_thread)
+    __builtin_trap();
+  thread->kernel_stack = carrier_top - 65536;
+}
+
+static bool carrier_worker_live(void) {
+  thread_t th = kernel_worker;
+  return th && th == boot_thread && current_thread() == th &&
+         BootCpuData.cpu_active_thread == th && current_processor() == &cpu &&
+         get_threadtask(th) == kernel_task && kernel_task->thread_count == 1 &&
+         kernel_task->active_thread_count == 1 && th->active && th->started &&
+         th->state == TH_RUN && th->map == kernel_map && !th->continuation &&
+         th->kernel_stack == carrier_top - 65536 &&
+         th->reserved_stack == th->kernel_stack && th->ctid &&
+         ctid_get_thread_unsafe(th->ctid) == th && th->ipc_active &&
+         !th->machine.upcb && !th->machine.uNeon && !th->machine.cthread_self &&
+         th->sched_mode == TH_MODE_FIXED && th->sched_pri == MAXPRI_KERNEL &&
+         carrier_ledger_live(th->t_threadledger, thread_ledgers.cpu_time);
+}
+
+void carrier_kernel_continue(void *parameter, wait_result_t result) {
+  if (parameter || result != THREAD_AWAKENED || !carrier_worker_live() ||
+      !on_carrier_stack() || threads_count != 1 || tasks_count != 1)
+    __builtin_trap();
   if (!carrier_restartable_ready() || !frequency ||
       host_statistics_time_window != frequency || exception_option_reads != 1 ||
       panic_on_exception_triage)
@@ -106,4 +133,24 @@ void carrier_start_scheduling(void) {
         check_rejections(&carrier_tasks[1]))
       initialized = 3;
   }
+}
+
+// Translate load_context into a one-shot continuation handoff on the
+// current approved stack. The temporary init_thread is never scheduled.
+void carrier_load_context(thread_t thread) {
+  if (initialized != 2 || !on_carrier_stack() || thread != kernel_worker ||
+      boot_thread != &init_thread || current_thread() != boot_thread ||
+      thread->machine.CpuDatap != &BootCpuData || thread->state != TH_RUN ||
+      thread->continuation != carrier_kernel_continue || thread->parameter ||
+      thread->last_made_runnable_time != ticks || thread_ref_release(thread))
+    __builtin_trap();
+  thread_continue_t continuation = thread->continuation;
+  thread->continuation = NULL;
+  thread->started = TRUE;
+  boot_thread = thread;
+  BootCpuData.cpu_active_thread = cpu.active_thread = thread;
+  uintptr_t before = physical_sp();
+  continuation(thread->parameter, THREAD_AWAKENED);
+  if (before != physical_sp() || !carrier_worker_live() || initialized != 3)
+    __builtin_trap();
 }

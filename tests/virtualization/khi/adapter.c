@@ -571,6 +571,7 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
                      "kernel_startup_bootstrap SCHED clock online\n" LABEL
                      "kernel_bootstrap KHI profile VM IPC task_create_internal "
                      "online\n" LABEL
+                     "kernel_thread_create init_thread retired fixed CTID ledger stack bound\n" LABEL
                      "thread_create_internal A B private ports checked\n" LABEL
                      "rejected SP TLS x18 tagged-PC PSTATE x29 LR FAR ESR FP SIMD unknown-SVC\n");
     }

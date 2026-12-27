@@ -39,7 +39,7 @@ void carrier_ipc_zones(void) {
       "ipc spaces", sizeof(struct ipc_space), 5, ZONE_ID_ANY);
   tables =
       carrier_zone_reserve("ipc entry tables", table_bytes, 3, ZONE_ID_ANY);
-  carrier_zone_reserve("ipc ports", sizeof(struct ipc_port), 8,
+  carrier_zone_reserve("ipc ports", sizeof(struct ipc_port), 9,
                        ZONE_ID_IPC_PORT);
 }
 
@@ -183,7 +183,7 @@ void carrier_ipc_drop(task_t task) {
 }
 
 bool carrier_ipc_drained(void) {
-  return zone_count_allocated(&zone_array[ZONE_ID_IPC_PORT]) == 2 &&
+  return zone_count_allocated(&zone_array[ZONE_ID_IPC_PORT]) == 3 &&
          zone_count_allocated(&zone_array[carrier_ipc_space_id]) == 3 &&
          zone_count_allocated(&zone_array[tables]) == 1;
 }

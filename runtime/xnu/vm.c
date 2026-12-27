@@ -289,10 +289,10 @@ bool carrier_zone_contains(zone_id_t id, uintptr_t addr) {
 vm_size_t mem_size = sizeof(arena);
 uint64_t max_mem_actual = sizeof(arena);
 
-// Two private thread ledgers share an early, bounded zone. No CPU limit
+// Three private thread ledgers share an early, bounded zone. No CPU limit
 // service, per-CPU tabs or dynamic expansion is available in this port.
 zone_t carrier_thread_ledger_zone(const char *name, vm_size_t size) {
-  return &zone_array[carrier_zone_reserve(name, size, 2, ZONE_ID_ANY)];
+  return &zone_array[carrier_zone_reserve(name, size, 3, ZONE_ID_ANY)];
 }
 
 // task_zone_init computes its native stride and creates the real zone.
@@ -338,11 +338,11 @@ void carrier_task_drop(task_t task, unsigned remaining) {
 void carrier_thread_zone_wire(zone_t zone, vm_size_t size) {
   if (!zone || size != sizeof(struct thread) || zone_index(zone) != ZONE_ID_THREAD)
     __builtin_trap();
-  wire_zone(zone, "threads", size, 2, ZC_SEQUESTER | ZC_ZFREE_CLEARMEM);
+  wire_zone(zone, "threads", size, 3, ZC_SEQUESTER | ZC_ZFREE_CLEARMEM);
 }
 
 thread_t carrier_thread_alloc(zone_t zone, unsigned existing) {
-  if (!zone || zone_index(zone) != ZONE_ID_THREAD || existing > 1 ||
+  if (!zone || zone_index(zone) != ZONE_ID_THREAD || existing > 2 ||
       zone_count_allocated(zone) != existing)
     __builtin_trap();
   thread_t thread = (zalloc_id)(ZONE_ID_THREAD, Z_WAITOK_ZERO_NOFAIL);
@@ -355,7 +355,7 @@ thread_t carrier_thread_alloc(zone_t zone, unsigned existing) {
 void carrier_thread_drop(thread_t thread, unsigned remaining) {
   zone_t z = &zone_array[ZONE_ID_THREAD];
   uintptr_t addr = (uintptr_t)thread;
-  if (!carrier_zone_contains(ZONE_ID_THREAD, addr) || remaining > 1 ||
+  if (!carrier_zone_contains(ZONE_ID_THREAD, addr) || remaining > 2 ||
       thread->active || thread->t_tro || thread->map || thread->t_threadledger)
     __builtin_trap();
   zfree_id(ZONE_ID_THREAD, thread);

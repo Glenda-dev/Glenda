@@ -27,7 +27,7 @@ def body(src, name):
 # load_context are unavailable; do not enter those phases.
 orig = (work/"startup.c").read_text()
 boot = body(orig, "kernel_bootstrap")
-s = span(boot, "\tkern_return_t", "\tprintf(", "")
+s = span(boot, "\tchar            namep", "\tprintf(", "")
 s = span(s, "#if CONFIG_ATM", "\tkernel_startup_initialize_upto(STARTUP_SUB_OSLOG)", "")
 s = span(s, "#if CONFIG_UBSAN_MINIMAL", "\tkernel_startup_initialize_upto(STARTUP_SUB_MACH_IPC)", "")
 s = span(s, "\t/*", '\tkernel_bootstrap_log("thread_machine_init_template")', "")
@@ -35,10 +35,16 @@ s = span(s, "\t/*", '\tkernel_bootstrap_log("task_init")', "")
 # Skip workqueues, turnstiles and page workers until their owners exist.
 late = s.index('\tkernel_bootstrap_log("workq_init")')
 resume = s.index('\tkernel_bootstrap_log("mach_init_activity_id")', late)
-s = s[:late] + s[resume:s.index("#if CONFIG_SCHED_SFI", resume)] + '''
-	extern void carrier_start_scheduling(void);
-	carrier_start_scheduling();
-}'''
+# Preserve creation, startup priority and runnable timestamp. The kernel
+# continuation stays on its own approved KHI stack; no physical SP switch.
+worker = s.index('\tkernel_bootstrap_log("kernel_thread_create")', resume)
+s = s[:late] + s[resume:s.index("#if CONFIG_SCHED_SFI", resume)] + """
+	extern void carrier_kernel_continue(void *, wait_result_t);
+	extern void carrier_load_context(thread_t);
+""" + s[worker:]
+s = once(s, "(thread_continue_t)kernel_bootstrap_thread", "carrier_kernel_continue")
+s = span(s, "\tthread_set_thread_name(thread,", '\tkernel_bootstrap_log("load_context - done")', "")
+s = s[:s.index("\tload_context(thread);")] + "\tcarrier_load_context(thread);\n}"
 orig = once(orig, boot, s)
 orig = once(orig, "\tbsd_scale_setup(scale);", "\tif (scale) __builtin_trap();")
 (work/"khi_startup.c").write_text(orig)
@@ -231,16 +237,21 @@ orig = once(orig, "ZC_SEQUESTER | ZC_ZFREE_CLEARMEM, ZONE_ID_THREAD, NULL);",
 orig = once(orig, 'LEDGER_ENTRY_CALLBACK("cpu_time", "sched", "ns", LFEAT_REFILL,\n    thread_cpu_time_usage_exceeded, NULL)',
             'LEDGER_ENTRY("cpu_time", "sched", "ns", LFEAT_REFILL)')
 create = body(orig, "thread_create_internal")
-s = span(create, "\tnew_thread = zalloc_flags", "\tos_ref_init_count_raw", """	extern thread_t carrier_thread_storage(task_t);
+s = span(create, "\tnew_thread = zalloc_flags", "\tif (__improbable(current_thread() == &init_thread))", """	extern thread_t carrier_thread_storage(task_t);
 	extern void carrier_tasks_lock(void);
-	if (!parent_task || parent_task == kernel_task || options ||
-	    !continuation || !out_thread || parent_task->thread_count ||
-	    parent_task->max_priority <= MAXPRI_THROTTLE)
+	extern void carrier_kernel_continue(void *, wait_result_t);
+	if (!parent_task || options || !continuation || !out_thread ||
+	    parent_task->thread_count || parent_task->max_priority <= MAXPRI_THROTTLE)
+		return KERN_NOT_SUPPORTED;
+	if ((parent_task == kernel_task) != (current_thread() == &init_thread) ||
+	    (parent_task == kernel_task && (priority != MAXPRI_KERNEL ||
+	    continuation != carrier_kernel_continue || parameter)))
 		return KERN_NOT_SUPPORTED;
 	new_thread = carrier_thread_storage(parent_task);
-	init_thread_from_template(new_thread);
-
 """)
+# Retain the original init_thread copy and initial CTID handoff.
+# This profile never turns its first kernel thread into a pageout daemon.
+s = span(s, "\t\t/*", "\t\tfirst_thread = true;", "")
 s = span(s, "\tmachine_thread_process_signature", "\tthread_lock_init", "")
 s = span(s, "\tipc_thread_init(", "\tnew_thread->continuation", """	ipc_thread_init(parent_task, new_thread);
 	extern void carrier_thread_ro_init(task_t, thread_t);
@@ -265,6 +276,18 @@ s = span(s, "\tif (parent_task->max_priority <= MAXPRI_THROTTLE)", "\tqueue_ente
 s = span(s, "\tif (task_is_a_corpse_fork(parent_task))", "\t*out_thread = new_thread;", "")
 s = s[:s.index("\tif (kdebug_enable)")] + "\treturn KERN_SUCCESS;\n}"
 orig = once(orig, create, s)
+# CTIDs never leave this instance. Keep the existing private, unrandomized
+# table mapping, and retire the early static thread entry.
+orig = once(orig, "ctid_nonce = (uint32_t)early_random() & CTID_MASK;", "ctid_nonce = 0;")
+worker = body(orig, "kernel_thread_create")
+s = span(worker, "\ttask_unlock(task);", "\tassert(thread->kernel_stack", """	extern void carrier_tasks_unlock(void);
+	extern void carrier_bind_stack(thread_t);
+	carrier_tasks_unlock();
+	carrier_bind_stack(thread);
+""")
+s = span(s, "\tif (debug_task & 1)", "\t*new_thread = thread;", "")
+orig = once(orig, worker, s)
+
 # Synchronous reaping in the serialized boot carrier. No BSD joiners, GPU,
 # QoS, inspection/corpse reporting, or deferred deallocation daemon.
 old = body(orig, "thread_terminate_queue_invoke")
@@ -386,13 +409,13 @@ g = once(f, "task_require(task);", """extern void carrier_task_require(task_t);
 	carrier_task_require(task);""")
 (work/"khi_task_ref.c").write_text(orig[:release] + once(section, f, g))
 
-# The boot carrier only creates timeshare threads before enqueue.
+# The boot carrier creates one fixed kernel thread and two timeshare threads.
 # Reject changes to live/current threads before touching their state.
 orig = Path("osfmk/kern/sched_prim.c").read_text()
 pri = body(orig, "set_sched_pri")
 s = span(pri, "\tbool is_current_thread", "\tint16_t old_priority", """	if (thread == current_thread() || (thread->state & TH_RUN) ||
 	    thread_get_runq(thread) != PROCESSOR_NULL ||
-	    thread->sched_mode != TH_MODE_TIMESHARE || options != SETPRI_DEFAULT)
+	    thread->sched_mode != (get_threadtask(thread) == kernel_task ? TH_MODE_FIXED : TH_MODE_TIMESHARE) ||\n\t    options != SETPRI_DEFAULT)
 		__builtin_trap();
 
 """)
@@ -419,7 +442,7 @@ s = s[:s.index("\tif (SCHED(can_update_priority)")] + """	if (SCHED(can_update_p
 
 orig = Path("osfmk/kern/priority.c").read_text()
 base = body(orig, "sched_set_thread_base_priority")
-s = once(base, "\tassert(priority >= MINPRI);", """	if (thread == current_thread() || thread->sched_mode != TH_MODE_TIMESHARE ||
+s = once(base, "\tassert(priority >= MINPRI);", """	if (thread == current_thread() ||\n\t    thread->sched_mode != (get_threadtask(thread) == kernel_task ? TH_MODE_FIXED : TH_MODE_TIMESHARE) ||
 	    (thread->state & TH_RUN) || thread_get_runq(thread) != PROCESSOR_NULL ||
 	    priority < MINPRI || priority >= BASEPRI_RTQUEUES)
 		__builtin_trap();

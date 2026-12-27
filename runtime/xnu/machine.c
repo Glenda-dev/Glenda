@@ -41,7 +41,8 @@ arm_context_t *carrier_state(thread_t th) {
   __builtin_trap();
 }
 #define cpu (*master_processor)
-static thread_t boot_thread, quantum_owner;
+static thread_t boot_thread, kernel_worker, quantum_owner;
+static struct thread_ro worker_ro;
 static uint64_t ticks;
 static unsigned failure;
 static uintptr_t carrier_top;
@@ -64,7 +65,7 @@ void ml_get_power_state(boolean_t *interrupt, boolean_t *idle) {
 
 void zone_require_ro(zone_id_t zone, vm_size_t size, void *ptr) {
   if (zone != ZONE_ID_THREAD_RO || size != sizeof(struct thread_ro) ||
-      (ptr != &carrier_tasks[0].ro && ptr != &carrier_tasks[1].ro))
+      (ptr != &worker_ro && ptr != &carrier_tasks[0].ro && ptr != &carrier_tasks[1].ro))
     __builtin_trap();
 }
 
@@ -246,15 +247,25 @@ static void run(void *parameter, wait_result_t result) {
 extern thread_t carrier_thread_alloc(zone_t, unsigned);
 extern void carrier_thread_drop(thread_t, unsigned);
 thread_t carrier_thread_storage(task_t task) {
+  if (task && task == kernel_task && !kernel_worker) {
+    kernel_worker = carrier_thread_alloc(thread_zone, 0);
+    return kernel_worker;
+  }
   for (unsigned i = 0; i < 2; ++i)
     if (task && task == carrier_tasks[i].task && !carrier_tasks[i].thread) {
-      carrier_tasks[i].thread = carrier_thread_alloc(thread_zone, i);
+      carrier_tasks[i].thread = carrier_thread_alloc(thread_zone, i + 1);
       return carrier_tasks[i].thread;
     }
   __builtin_trap();
 }
 
 void carrier_thread_ro_init(task_t task, thread_t th) {
+  if (task == kernel_task && th == kernel_worker && !th->t_tro) {
+    worker_ro.tro_owner = th;
+    worker_ro.tro_task = task;
+    th->t_tro = &worker_ro;
+    return;
+  }
   for (unsigned i = 0; i < 2; ++i) {
     struct carrier_task *t = &carrier_tasks[i];
     if (task == t->task && th == t->thread && !th->t_tro) {
@@ -446,7 +457,7 @@ static int finish_task(struct carrier_task *t) {
   t->ro.tro_task = NULL;
   t->ro.tro_owner = NULL;
   t->thread = NULL;
-  carrier_thread_drop(th, t == &carrier_tasks[0] ? 1 : 0);
+  carrier_thread_drop(th, t == &carrier_tasks[0] ? 2 : 1);
   task_deallocate(task);
   if (t->task || terminated_tasks_count)
     return -17;
@@ -506,10 +517,11 @@ static int dispatch(uint64_t now, uint64_t expiry) {
       return status;
     if (SCHED(processor_queue_empty)(&cpu) &&
         (!carrier_vm_drained() || !carrier_ipc_drained() ||
-         ctid_table.cidt_count != 1 || tasks_count != 1 || threads_count ||
+         ctid_table.cidt_count != 2 || tasks_count != 1 || threads_count != 1 ||
          queue_first(&tasks) != (queue_entry_t)kernel_task ||
          !queue_empty(&terminated_tasks) || !queue_empty(&terminated_threads) ||
-         !queue_empty(&threads) || sched_run_buckets[TH_BUCKET_RUN] ||
+         queue_first(&threads) != (queue_entry_t)kernel_worker ||
+         !carrier_worker_live() || sched_run_buckets[TH_BUCKET_RUN] ||
          carrier_tasks[0].thread || carrier_tasks[1].thread ||
          carrier_tasks[0].task || carrier_tasks[1].task))
       return -11;
@@ -548,6 +560,7 @@ void lck_spin_assert(const lck_spin_t *lock, unsigned type) {
     return;
   if (!owned || type != LCK_ASSERT_OWNED ||
       (lock != &sched_available_cores_lock &&
+       (!kernel_worker || lock != &kernel_worker->sched_lock) &&
        (!carrier_tasks[0].thread || lock != &carrier_tasks[0].thread->sched_lock) &&
        (!carrier_tasks[1].thread || lock != &carrier_tasks[1].thread->sched_lock)))
     __builtin_trap();
@@ -567,7 +580,7 @@ uint32_t glenda_xnu_boot(uint64_t now, uint64_t hz, uintptr_t top) {
     ticks = now;
     if (on_carrier_stack()) {
       carrier_arm_init();
-      if (initialized == 3 && tasks_count == 3 && threads_count == 2 &&
+      if (initialized == 3 && tasks_count == 3 && threads_count == 3 && carrier_worker_live() &&
           startup_phase == STARTUP_SUB_MACH_IPC && log_records)
         quantum = std_quantum;
     }
@@ -582,7 +595,7 @@ int glenda_xnu_step(uint64_t now, uint64_t expiry) {
   if (__atomic_test_and_set(&owned, __ATOMIC_ACQUIRE))
     return -12;
   int result = -15;
-  if (initialized == 3 && on_carrier_stack())
+  if (initialized == 3 && on_carrier_stack() && carrier_worker_live())
     result = dispatch(now, expiry);
   if (lock_depth)
     __builtin_trap();

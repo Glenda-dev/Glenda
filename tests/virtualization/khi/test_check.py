@@ -14,6 +14,7 @@ XNU Mach: full 32 unique completions drained
 XNU Mach: IPI masked retained acknowledged Idle
 XNU Mach: kernel_startup_bootstrap SCHED clock online
 XNU Mach: kernel_bootstrap KHI profile VM IPC task_create_internal online
+XNU Mach: kernel_thread_create init_thread retired fixed CTID ledger stack bound
 XNU Mach: thread_create_internal A B private ports checked
 XNU Mach: rejected SP TLS x18 tagged-PC PSTATE x29 LR FAR ESR FP SIMD unknown-SVC
 """
@@ -104,6 +105,7 @@ GLENDA:CHIMERA retired monitor_calls=105
             ("Mach activity traps=4", "Mach activity traps=3"),
             ("refs=2 underflow denied", "refs=1"), ("stale cleared", "stale live"),
             ("task holds=2", "task holds=1"), ("abort APC", "missing"),
+            ("init_thread retired", "init_thread retained"),
             ("thread_create_internal", "thread template")])
 
     def test_actual_zero_index_required(self):
