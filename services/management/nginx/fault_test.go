@@ -68,6 +68,36 @@ func testReceipts(t *testing.T, ctx context.Context, a *Service) {
 	}
 	ack(first)
 	ack(second)
+
+	// A supplies a local 0407 deadline. B has no clock hook. A deadline
+	// met during polling cannot cancel the original Word operation.
+	var tick uint64
+	a.cfg.Monotonic = func() (uint64, bool) { tick++; return tick, true }
+	defer func() { a.cfg.Monotonic = nil }()
+	timed := func(id, deadline, code uint64) []byte {
+		t.Helper()
+		var payload []byte
+		for _, v := range []uint64{port, workerEpoch, id, 0, deadline, 48} {
+			payload = le.AppendUint64(payload, v)
+		}
+		r, e := a.Handle(ctx, Request{Ticket: id, PID: 3, TID: 5, Handle: port, Method: 1, Payload: payload}, waitPages(nil))
+		if e != nil || r.Business != code || code != 0 && len(r.Payload) > 0 {
+			t.Fatalf("remote Take expected %d got %+v %v", code, r, e)
+		}
+		return r.Payload
+	}
+	checked(wordHandle, 1, 508, 0x40, 0, 0)
+	timed(509, 2, 8)
+	checked(port, 7, 508, 0, 0, 2)
+	checked(port, 6, 508, 0, 0, 0)
+	timed(509, 2, 8)
+	timed(509, 3, 10)
+	batch := timed(510, 3, 0)
+	if len(batch) != 64 || le.Uint64(batch[24:]) != 508 || int32(le.Uint32(batch[44:])) != -13 ||
+		string(batch) != string(timed(510, 3, 0)) {
+		t.Fatal("remote deadline changed claim")
+	}
+	ack(le.Uint64(batch))
 	if _, e := a.call(ctx, operation{identity: identity{2, 5, wordHandle}, method: 1, arg: [7]uint64{workerEpoch, 503, 1, 0, 87, 0x40}}); e == nil {
 		t.Fatal("wrong process admitted")
 	}

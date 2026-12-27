@@ -66,6 +66,7 @@ type Streams interface {
 	SetNoDelay(context.Context, uint64, bool) error
 }
 type Config struct {
+	Monotonic                      func() (uint64, bool)
 	Local, Machine, Master, Worker uint64
 	ReplayMaps                     bool
 	WaitResult                     func(tid, offset uint64, b []byte) error

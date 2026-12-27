@@ -1,6 +1,7 @@
 // Distributed libc probe. Only ordinary user interfaces can advance the test.
 #define _GNU_SOURCE
 #include <errno.h>
+#include <time.h>
 #include <fcntl.h>
 #include <fenv.h>
 #include <netinet/in.h>
@@ -164,6 +165,11 @@ static void *waiter(void *unused) {
 #ifdef GLENDA_TEST_CONDITIONS
 #include "conditions.h"
 #endif
+#ifdef GLENDA_TEST_TAKE
+static unsigned arm;
+static int bell;
+extern int glenda_take_race(int, unsigned *, int);
+#endif
 static _Atomic int entering, spawned;
 static void *new_thread(void *addr) {
   CHECK(!pthread_getspecific(key) && !tls && *(volatile unsigned *)addr == 73);
@@ -173,6 +179,17 @@ static void *new_thread(void *addr) {
   CHECK(!pthread_mutex_lock(&owner));
   CHECK(!pthread_mutex_unlock(&owner));
   spawned = 1;
+#ifdef GLENDA_TEST_TAKE
+  while (!__atomic_load_n(&arm, __ATOMIC_ACQUIRE))
+    sched_yield();
+  struct timespec start, now;
+  CHECK(!clock_gettime(CLOCK_MONOTONIC, &start));
+  do {
+    sched_yield();
+    CHECK(!clock_gettime(CLOCK_MONOTONIC, &now));
+  } while ((now.tv_sec-start.tv_sec)*1000000000L + now.tv_nsec-start.tv_nsec < 20000000);
+  CHECK(!eventfd_write(bell, 1));
+#endif
 #ifdef GLENDA_TEST_CONDITIONS
   timed_waiter();
 #endif
@@ -303,6 +320,22 @@ int main(void) {
     sched_yield();
   CHECK(!pthread_mutex_lock(&owner) && !pthread_mutex_unlock(&owner));
   NOTE("C3 complete");
+#ifdef GLENDA_TEST_TAKE
+  int remote_ep = epoll_create1(EPOLL_CLOEXEC);
+  int remote_bell = eventfd(0, EFD_NONBLOCK);
+  CHECK(remote_ep >= 0 && remote_bell >= 0);
+  add(remote_ep, remote_bell, EPOLLIN);
+  CHECK(!take(remote_ep, 1, remote_bell));
+  int remote_step = glenda_take_race(remote_ep, NULL, remote_bell);
+  if (remote_step) {
+    dprintf(1, "GLENDA:LIBC remote take failure step=%d\n", remote_step);
+    _Exit(84);
+  }
+  eventfd_t remote_count;
+  CHECK(!eventfd_read(remote_bell, &remote_count) && remote_count == 1);
+  CHECK(!close(remote_ep) && !close(remote_bell));
+  NOTE("Port remote timeout and same batch");
+#endif
 #ifdef GLENDA_TEST_SIGNALS
   CHECK(!kill(getppid(), SIGURG));
   NOTE("C8 split sent");
@@ -438,6 +471,12 @@ int main(void) {
   pthread_t t;
   void *ret;
   CHECK(!pthread_mutex_lock(&owner));
+#ifdef GLENDA_TEST_TAKE
+  int probe = epoll_create1(EPOLL_CLOEXEC);
+  bell = eventfd(0, EFD_NONBLOCK);
+  struct epoll_event ready = {.events = EPOLLIN, .data.fd = bell};
+  CHECK(probe >= 0 && bell >= 0 && !epoll_ctl(probe, EPOLL_CTL_ADD, bell, &ready));
+#endif
   CHECK(!pthread_create(&t, 0, new_thread, (void *)page));
   while (!entering)
     sched_yield();
@@ -450,6 +489,17 @@ int main(void) {
   NOTE("new page and thread");
   transfer_condition(a1, t, (void *)page);
 #else
+#ifdef GLENDA_TEST_TAKE
+  int step = glenda_take_race(probe, &arm, -1);
+  if (step) {
+    dprintf(1, "GLENDA:LIBC take failure step=%d\n",step);
+    _Exit(83);
+  }
+  eventfd_t count;
+  CHECK(!eventfd_read(bell, &count) && count == 1);
+  CHECK(!close(probe) && !close(bell));
+  NOTE("Port timeout pending wake replay once");
+#endif
   CHECK(!pthread_join(t, &ret) && ret == page && spawned);
   NOTE("new page and thread");
 

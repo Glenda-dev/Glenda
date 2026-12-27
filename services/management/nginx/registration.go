@@ -105,37 +105,30 @@ func (s *Service) waitAdapter(ctx context.Context, r Request, mem Memory) (Reply
 		}
 	case portBase + r.TID:
 		switch {
-		case r.Method == 1 && n == 48 && le.Uint64(p[24:]) == 0 && le.Uint64(p[32:]) == 0 && le.Uint64(p[40:]) == 48:
+		case r.Method == 1 && n == 48 && le.Uint64(p[24:]) == 0 && le.Uint64(p[40:]) == 48:
 			v[0], v[1] = le.Uint64(p[8:]), le.Uint64(p[16:])
 			q.limit = 64
+			v[6] = le.Uint64(p[32:])
+			if v[6] != 0 {
+				ready, err := s.awaitTake(ctx, q, mem)
+				if err != nil || ready.code != 0 {
+					return Reply{Business: ready.code}, err
+				}
+				if ready.value == retryClaim {
+					q.method, v[3] = 7, 2
+				}
+			}
 		case r.Method == 3 && n == 16:
 			v[0] = le.Uint64(p[8:])
 		case r.Method == 6 && n == 24:
 			v[0], v[1] = le.Uint64(p[8:]), le.Uint64(p[16:])
 		case r.Method == 7 && n == 24:
 			v[0], v[1] = le.Uint64(p[8:]), le.Uint64(p[16:])
-			if asks := s.lowVector(r.TID, w.Op{Epoch: v[0], Serial: v[1]}); len(asks) != 0 {
-				observed, err := observeLocal(mem, asks)
-				if err != nil {
-					return denied, nil
-				}
-				q.in = observed
-				break
+			var err error
+			q.in, err = s.observeWait(r.TID, w.Op{Epoch: v[0], Serial: v[1]}, mem)
+			if err != nil {
+				return denied, nil
 			}
-			s.localMu.Lock()
-			for fd, mask := range s.local {
-				ready, e := mem.PollLocal(fd, mask)
-				if e != nil {
-					s.localMu.Unlock()
-					return Reply{}, e
-				}
-				if ready == 0 {
-					continue
-				}
-				q.in = le.AppendUint32(q.in, uint32(fd))
-				q.in = le.AppendUint32(q.in, ready)
-			}
-			s.localMu.Unlock()
 		default:
 			return denied, nil
 		}
@@ -152,7 +145,7 @@ func (s *Service) waitAdapter(ctx context.Context, r Request, mem Memory) (Reply
 	if e != nil {
 		return Reply{}, e
 	}
-	if local.op.Valid() && a.code == 0 && s.cfg.Local == 1 {
+	if (r.Handle == wordHandle || r.Handle == readyHandle || r.Handle == pipeHandle) && a.code == 0 && s.cfg.Local == 1 {
 		s.localMu.Lock()
 		s.vectors[r.TID] = local
 		s.localMu.Unlock()
@@ -176,6 +169,8 @@ type waitRegistry struct {
 	began time.Time
 }
 type waitPort struct {
+	reserved             w.Op
+	receipts             map[w.Op]takeReceipt
 	input                *descriptor
 	levels               levelVector
 	port                 *w.Port
@@ -260,6 +255,16 @@ func (a *authority) waitCall(ctx context.Context, q operation) answer {
 	if q.h != portBase+q.tid {
 		return fail(3)
 	}
+	if q.method == 7 && q.arg[6] != 0 {
+		if q.arg[3] != 2 {
+			return a.probeTake(ctx, p, q, op, now)
+		}
+		if q.sender != 1 || p.take != op || p.claim == 0 || q.limit != 64 || len(q.in) != 0 {
+			return fail(3)
+		}
+		a.cfg.Log("GLENDA:WEB take reissue peer=1 tid=%d serial=%d take=%d batch=%d", q.tid, p.op.Serial, op.Serial, p.claim)
+		q.method = 1
+	}
 	if q.method == 7 && p.acknowledged[op] != 0 {
 		return ok(4)
 	}
@@ -314,6 +319,22 @@ func (a *authority) waitCall(ctx context.Context, q operation) answer {
 		if op.Epoch != workerEpoch || q.limit != 64 {
 			return fail(1)
 		}
+		if p.reserved.Valid() && p.reserved != op {
+			return fail(10)
+		}
+		if receipt, ok := p.receipts[op]; ok {
+			if receipt.until != q.arg[6] || receipt.code == takePolling {
+				return fail(10)
+			}
+			if receipt.code == 0 && receipt.business != p.op {
+				return fail(3)
+			}
+			if receipt.code != 0 {
+				return fail(receipt.code)
+			}
+		} else if q.arg[6] != 0 {
+			return fail(10)
+		}
 		id, items, e := p.port.Take(p.session, op, 1)
 		if e != nil || len(items) != 1 {
 			return fail(7)
@@ -338,6 +359,10 @@ func (a *authority) waitCall(ctx context.Context, q operation) answer {
 		if p.claim != 0 && p.route.Generation > 1 {
 			a.cfg.Log("GLENDA:WEB claim replay tid=%d serial=%d batch=%d take=%d", q.tid, p.op.Serial, id, op.Serial)
 		}
+		if q.arg[6] != 0 {
+			a.cfg.Log("GLENDA:WEB take ready tid=%d serial=%d take=%d batch=%d", q.tid, p.op.Serial, op.Serial, id)
+		}
+		p.reserved = w.Op{}
 		p.take, p.claim = op, id
 		return answer{out: out}
 	case 3:
@@ -634,4 +659,26 @@ func wordMapping(a *authority) w.Mapping {
 		}
 		return a.cfg.LoadWord(off)
 	}}
+}
+
+func (s *Service) observeWait(tid uint64, op w.Op, mem Memory) ([]byte, error) {
+	var data []byte
+	if asks := s.lowVector(tid, op); len(asks) != 0 {
+		return observeLocal(mem, asks)
+	}
+	s.localMu.Lock()
+	for fd, mask := range s.local {
+		ready, e := mem.PollLocal(fd, mask)
+		if e != nil {
+			s.localMu.Unlock()
+			return nil, e
+		}
+		if ready == 0 {
+			continue
+		}
+		data = le.AppendUint32(data, uint32(fd))
+		data = le.AppendUint32(data, ready)
+	}
+	s.localMu.Unlock()
+	return data, nil
 }

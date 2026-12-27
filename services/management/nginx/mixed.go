@@ -48,14 +48,14 @@ func (s *Service) lowVector(tid uint64, op w.Op) []uint64 {
 		reg := &s.authority.waits
 		reg.mu.Lock()
 		defer reg.mu.Unlock()
-		if p := reg.ports[tid]; p != nil && p.op == op && p.levels != nil {
+		if p := reg.ports[tid]; p != nil && (!op.Valid() || p.op == op) && p.levels != nil {
 			return p.levels.low()
 		}
 		return nil
 	}
 	s.localMu.Lock()
 	defer s.localMu.Unlock()
-	if old := s.vectors[tid]; old.op == op {
+	if old := s.vectors[tid]; !op.Valid() || old.op == op {
 		return old.asks
 	}
 	return nil

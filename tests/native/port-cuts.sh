@@ -8,6 +8,7 @@ stage=${2:?new staging directory}
 flags=()
 case ${3:-} in
     "") ;;
+    --take) flags+=(-DGLENDA_TEST_TAKE) ;;
     --conditions) flags+=(-DGLENDA_TEST_CONDITIONS) ;;
     --signals) flags+=(-DGLENDA_TEST_SIGNALS) ;;
     --prefix) flags+=(-DGLENDA_TEST_PREFIX) ;;
@@ -20,7 +21,7 @@ case ${3:-} in
     --levels) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS) ;;
     --mixed) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_CLAIM -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS -DGLENDA_TEST_MIXED) ;;
     --mixed-pending|--messages) flags+=(-DGLENDA_TEST_PIPE -DGLENDA_TEST_PENDING -DGLENDA_TEST_MAPS -DGLENDA_TEST_REUSE -DGLENDA_TEST_SELECT -DGLENDA_TEST_LEVELS -DGLENDA_TEST_MIXED) ;;
-    *) echo "expected --signals, --conditions, --prefix, --pipe, --pipe-claim, --claim, --maps, --reuse, --select, --levels, --mixed, --mixed-pending or --messages" >&2; exit 2 ;;
+    *) echo "expected --take, --signals, --conditions, --prefix, --pipe, --pipe-claim, --claim, --maps, --reuse, --select, --levels, --mixed, --mixed-pending or --messages" >&2; exit 2 ;;
 esac
 if [[ ${3:-} == --messages ]]; then flags+=(-DGLENDA_TEST_MESSAGES); fi
 mkdir -- "$stage"
@@ -32,7 +33,9 @@ for isa in riscv64 x86_64 aarch64 loongarch64; do
     mkdir "$sdk"
     cp -a "$web/fat-$isa"/{musl,sysroot,libbridge.a,invoke.o,safepoint.o} "$sdk/"
     cat "$here/port-cuts.h" >>"$sdk/musl/src/env/glenda.c"
-    if [[ ${3:-} == --conditions ]]; then
+    if [[ ${3:-} == --take ]]; then
+        cat "$here/take.h" >>"$sdk/musl/src/env/glenda.c"
+    elif [[ ${3:-} == --conditions ]]; then
         python3 - "$sdk/musl/src" <<'PYTHON'
 from pathlib import Path
 import sys

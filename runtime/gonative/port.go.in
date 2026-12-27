@@ -43,6 +43,18 @@ func glendaCheck() {
 	}
 }
 
+// GlendaMonotonic reads the local 0407 clock without converting clock
+// domains. Failed or negative readings cannot be used for deadlines.
+//
+//go:nosplit
+func GlendaMonotonic() (uint64, bool) {
+	status, t, _ := glendaInvoke(glendaLoad(glendaArgs[3], 272), 0x407, 0, 0, 0, 0)
+	if status != 0 || int64(t) < 0 {
+		return 0, false
+	}
+	return uint64(t), true
+}
+
 //go:nosplit
 func glendaNow() int64 {
 	s, t, _ := glendaInvoke(glendaLoad(glendaArgs[3], 272), 0x407, 0, 0, 0, 0)

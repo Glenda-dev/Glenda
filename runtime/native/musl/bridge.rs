@@ -32,6 +32,16 @@ unsafe extern "C" fn __g_handle(
     }
 }
 #[unsafe(no_mangle)]
+unsafe extern "C" fn __g_monotonic(proxy: u64, rx: usize) -> i64 {
+    // SAFETY: the adapter supplies the current thread's GUB1 binding.
+    unsafe { Client::attach(proxy, rx) }
+        .and_then(|c| c.clock())
+        .ok()
+        .and_then(|ns| i64::try_from(ns).ok())
+        .unwrap_or(-1)
+}
+
+#[unsafe(no_mangle)]
 unsafe extern "C" fn __g_request(
     proxy: u64,
     rx: usize,
