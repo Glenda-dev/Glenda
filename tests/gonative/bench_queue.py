@@ -17,10 +17,12 @@ from smp import (PLATFORMS, check, devices, firmware, firmware_paths, kernel_arg
 
 MODES = ("gate", "ack-only", "checked")
 COUNTS = (2, 4, 8)
+RESUME = ("off", "local")
+DECISIONS = ("resumed", "limit", "ready", "service", "due", "interrupted")
 COST = ("entries", "wait", "hold", "max_wait", "max_hold")
 
 
-def accounting(lines, n, mode, requests, tids, clock):
+def accounting(lines, n, mode, requests, tids, clock, resume=None):
     prefix = "GLENDA:NATIVE_"
 
     def lanes(tag, keys, extra=""):
@@ -46,6 +48,10 @@ def accounting(lines, n, mode, requests, tids, clock):
     terminal = lanes("INFLIGHT", ("tid", "method", "published", "stale"))
     check(calls.keys() == clocks.keys() == online and (not terminal or terminal.keys() == online),
           "missing terminal or Invoke census")
+    decisions = lanes("RESUME", DECISIONS)
+    check(resume is None or resume in RESUME and terminal.keys() == online,
+          "resume comparison requires terminal receipts")
+    check(decisions.keys() == (online if resume == "local" else set()), "wrong resume census")
     stopped = set()
     methods = {cpu: {} for cpu in online}
     for s in lines:
@@ -114,6 +120,12 @@ def accounting(lines, n, mode, requests, tids, clock):
         check(calls[cpu]["calls"] == kicks+ack_gate+direct+clocks[cpu]["attempts"]+int(bool(tid))
               and m["other"]["entries"] >= clocks[cpu]["gate"]+int(bool(tid)),
               "unreconciled CPU syscall count")
+        if decisions:
+            r = decisions[cpu]
+            # A terminal submission has no local return. A stopped ACK
+            # that was already published still lacks a delivery proof.
+            check(sum(r.values()) == clocks[cpu]["local"] + direct and r["limit"] <= r["resumed"],
+                  "unreconciled resume decisions")
         result.append(dict(cpu=cpu, stopped_kick=lost_kick, stopped_ack=lost_ack,
                            stopped_clock=lost_clock, stopped_published=published, kick=kicks, local_kick=local_kick, kick_fallback=kick_fallback,
                            ack=ack_gate+direct, local_ack=local_ack, direct=direct, changed=changed,
@@ -142,29 +154,40 @@ def accounting(lines, n, mode, requests, tids, clock):
                   and queue[a]["accepted"] and queue[b]["accepted"], "invalid local submit witness")
             senders.add(a)
             sends.append(dict(cpus=[a, b], tids=[ta, tb], overlap_ticks=min(end, right)-max(start, left)))
-    return dict(totals=totals, exit_gap=gap, lanes=result, senders=sends,
-                inflight=[dict(cpu=i, **terminal[i]) for i in sorted(terminal)])
+    report = dict(totals=totals, exit_gap=gap, lanes=result, senders=sends,
+                  inflight=[dict(cpu=i, **terminal[i]) for i in sorted(terminal)])
+    if decisions:
+        check(any(r["resumed"] for r in decisions.values()), "no actual local continuation")
+        report["decisions"] = [dict(cpu=i, **decisions[i]) for i in sorted(decisions)]
+    return report
 
 
-def inspect(text, arch, n, clock, queue):
+def inspect(text, arch, n, clock, queue, resume=None):
     trace = bench.inspect(text, arch, n, clock)
     lines = text.splitlines()
     stop = lines.index("GLENDA:PROCESS exit pid=1 status=0 wait=0")
     done = lines.index(f"GLENDA:NATIVE EXIT status=0 requests={trace['requests']}")
-    markers = tuple("GLENDA:NATIVE_"+t for t in ("QUEUE", "GATE", "METHOD", "ACK", "SEND", "INFLIGHT"))
+    markers = tuple("GLENDA:NATIVE_"+t for t in ("QUEUE", "GATE", "METHOD", "ACK", "SEND", "INFLIGHT", "RESUME"))
     check(all(stop < i < done for i, s in enumerate(lines) if s.startswith(markers)),
           "queue receipt outside shutdown")
     tids = {1, *map(int, re.findall(r"^GLENDA:THREAD started tid=(\d+)$", text, re.M))}
     check(len(tids) == trace["carriers"], "carrier mismatch")
     trace["queue"] = queue
-    trace["sender"] = accounting(lines, n, queue, trace["requests"], tids, clock)
+    if resume is not None:
+        trace["resume"] = resume
+    trace["sender"] = accounting(lines, n, queue, trace["requests"], tids, clock, resume)
     return trace
 
 
+def filename(name):
+    m = re.fullmatch(r"([a-z0-9_]+)-([248])-(gate|ack-only|checked)(?:-(off|local))?(?:-\d+)?\.log", name)
+    check(m, "expected ARCH-N-QUEUE[-RESUME][-ROUND].log")
+    return m
+
+
 def read(path, clock):
-    m = re.fullmatch(r"([a-z0-9_]+)-([248])-(gate|ack-only|checked)(?:-(\d+))?\.log", path.name)
-    check(m, "expected ARCH-N-QUEUE[-ROUND].log")
-    result = inspect(path.read_text(errors="replace"), m[1], int(m[2]), clock, m[3])
+    m = filename(path.name)
+    result = inspect(path.read_text(errors="replace"), m[1], int(m[2]), clock, m[3], m[4])
     return dict(name=path.name, sha256=sha(path), **result)
 
 
@@ -176,23 +199,32 @@ def schedule(meta):
     policies = meta["queue"]
     check(all(type(n) is int for n in meta["cpus"]) and meta["clock"] in ("gate", "local")
           and type(meta["rounds"]) is int and 1 <= meta["rounds"] <= 20, "invalid run schedule")
-    check("gate" in policies and len(policies) >= 2, "select gate and at least one candidate explicitly")
+    variants = [None]
+    if "resume" in meta:
+        variants = meta["resume"]
+        check(variants in (list(RESUME), list(reversed(RESUME))), "select both resume variants")
+        check(meta["clock"] == "local" or "gate" not in policies, "no local return to resume")
+    else:
+        check("gate" in policies and len(policies) >= 2, "select gate and at least one candidate explicitly")
     for r in range(meta["rounds"]):
         for arch in meta["arches"]:
             for i, n in enumerate(meta["cpus"]):
                 offset = (r+i) % len(policies)
                 for policy in policies[offset:]+policies[:offset]:
-                    yield arch, n, policy, f"{arch}-{n}-{policy}-{r}.log"
+                    for resume in (variants if (r+i) % 2 == 0 else variants[::-1]):
+                        suffix = f"-{resume}" if resume else ""
+                        yield arch, n, policy, f"{arch}-{n}-{policy}{suffix}-{r}.log"
 
 
 def analyze(runs):
     check(runs and len({r["sha256"] for r in runs}) == len(runs), "empty or repeated measurement")
     groups = {}
     for row in runs:
-        groups.setdefault((row["arch"], row["cpus"], row["clock"], row["queue"]), []).append(row)
+        groups.setdefault((row["arch"], row["cpus"], row["clock"], row["queue"], row.get("resume", "")), []).append(row)
     comparisons = []
-    for (arch, n, clock, mode), group in sorted(groups.items()):
-        baseline = groups.get((arch, n, clock, "gate"), [])
+    for (arch, n, clock, mode, resume), group in sorted(groups.items()):
+        baseline = groups.get((arch, n, clock, "gate", resume), [])
+        off = groups.get((arch, n, clock, mode, "off"), [])
         totals = {key: sum(r["sender"]["totals"][key] for r in group)
                   for key in group[0]["sender"]["totals"]}
         phases = {}
@@ -202,9 +234,18 @@ def analyze(runs):
             base = [r["phases"][phase]["elapsed_ns"] for r in baseline]
             phases[phase] = dict(median_ns=mid, minimum_ns=min(values), maximum_ns=max(values),
                                  vs_gate=round(median(base)/mid, 5) if base else None)
+            if resume:
+                paired = [r["phases"][phase]["elapsed_ns"] for r in off]
+                phases[phase]["vs_off"] = round(median(paired)/mid, 5) if paired else None
         comparisons.append(dict(arch=arch, cpus=n, clock=clock, queue=mode, samples=len(group),
                                 totals=totals, direct_fraction=round(totals["direct"]/totals["ack"], 6),
                                 exit_gap=sum(r["sender"]["exit_gap"] for r in group), phases=phases))
+        if resume:
+            comparisons[-1]["resume"] = resume
+        if resume == "local":
+            comparisons[-1]["decisions"] = {
+                key: sum(lane[key] for r in group for lane in r["sender"]["decisions"])
+                for key in DECISIONS}
     return comparisons
 
 
@@ -220,6 +261,8 @@ def replay(out):
 def capture(args):
     out, image = args.report, args.image.resolve()
     meta = dict(arches=args.arch, cpus=args.cpus, clock=args.clock, queue=args.queue, rounds=args.rounds)
+    if args.resume:
+        meta["resume"] = args.resume
     jobs = list(schedule(meta))
     meta.update(image=sha(image), source=sha(bench.SOURCE),
                 firmware={a: [sha(p) for p in firmware_paths(a)] for a in args.arch},
@@ -233,7 +276,11 @@ def capture(args):
                     args.min_memory_gib << 20):
                 time.sleep(5)
             cmd = firmware(arch, image, Path(tmp), n)+devices(arch, None)
-            cmd += kernel_args(f"glenda.native.overlap=on glenda.native.clock={args.clock} glenda.native.queue={mode}")
+            line = f"glenda.native.overlap=on glenda.native.clock={args.clock} glenda.native.queue={mode}"
+            resume = filename(name)[4]
+            if resume:
+                line += f" glenda.native.resume={resume}"
+            cmd += kernel_args(line)
             with (out/name).open("xb") as log:
                 sp.run(cmd, stdin=sp.DEVNULL, stdout=log, stderr=sp.STDOUT, timeout=120, check=True)
             result = read(out/name, args.clock)
@@ -252,6 +299,7 @@ if __name__ == "__main__":
     p.add_argument("--min-memory-gib", type=int, default=6)
     p.add_argument("--clock", choices=("gate", "local"))
     p.add_argument("--queue", nargs="+", choices=MODES)
+    p.add_argument("--resume", nargs="+", choices=RESUME, help="paired off local with the same queue policy")
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--report", type=Path)
     g.add_argument("--replay", type=Path)
@@ -259,10 +307,10 @@ if __name__ == "__main__":
     args = p.parse_args()
     if args.report:
         if not args.image or not args.clock or not args.queue:
-            p.error("--report requires --image, --clock and --queue gate ack-only [checked]")
+            p.error("--report requires --image, --clock and --queue")
         capture(args)
-    elif args.queue or args.image:
-        p.error("--queue and --image are capture options")
+    elif args.queue or args.image or args.resume:
+        p.error("--queue, --image and --resume are capture options")
     elif args.inspect:
         if not args.clock:
             p.error("--inspect requires an explicit --clock")

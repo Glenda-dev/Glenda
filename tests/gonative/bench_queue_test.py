@@ -13,12 +13,12 @@ import bench_queue as queue  # noqa: E402
 def cases(path, clock):
     run = queue.read(path, clock)
     text = path.read_text(errors="replace")
-    mode, n = run["queue"], run["cpus"]
+    mode, n, resume = run["queue"], run["cpus"], run.get("resume")
 
     class NativeQueue(unittest.TestCase):
         def reject(self, changed, policy=mode, timing=clock):
             with self.assertRaises((ValueError, RuntimeError)):
-                queue.inspect(changed, run["arch"], n, timing, policy)
+                queue.inspect(changed, run["arch"], n, timing, policy, resume)
 
         def mutate(self, prefix, name):
             original = next(s for s in text.splitlines() if s.startswith(prefix))
@@ -79,6 +79,52 @@ def cases(path, clock):
                     empty = original.split(" tid=")[0]+" tid=0 method=0 published=0 stale=0"
                     self.reject(text.replace(original, empty, 1))
 
+        def test_resume(self):
+            prefix = "GLENDA:NATIVE_RESUME "
+            entries = [s for s in text.splitlines() if s.startswith(prefix)]
+            if resume == "local":
+                self.assertEqual(len(entries), n)
+                self.assertTrue(sum(row["resumed"] for row in run["sender"]["decisions"]))
+                for key in queue.DECISIONS:
+                    self.mutate(prefix, key)
+                self.reject(text.replace(entries[0], "", 1))
+                self.reject(text.replace(entries[0], entries[0]+"\n"+entries[0], 1))
+                self.reject(entries[0]+"\n"+text.replace(entries[0], "", 1))
+                with self.assertRaises(RuntimeError):
+                    queue.inspect(text, run["arch"], n, clock, mode, "off")
+            else:
+                self.assertFalse(entries)
+                self.reject(text+"\n"+prefix+"cpu=0")
+                with self.assertRaises(RuntimeError):
+                    queue.inspect(text, run["arch"], n, clock, mode, "local")
+
+        def test_decision_cuts(self):
+            # Exercise the parser offline even before a registered set of
+            # resume runs exists. Synthetic rows never leave this test.
+            stripped = re.sub(r"^GLENDA:NATIVE_RESUME .*\n", "", text, flags=re.M)
+            if not run["sender"]["inflight"]:
+                with self.assertRaisesRegex(RuntimeError, "terminal receipts"):
+                    queue.inspect(stripped, run["arch"], n, clock, mode, "off")
+                return
+            clocks = {int(c): int(k) for c, k in re.findall(
+                r"GLENDA:NATIVE_CLOCK cpu=(\d+) mode=\w+ attempts=\d+ local=(\d+)", text)}
+            budget = [clocks[row["cpu"]] + row["direct"] for row in run["sender"]["lanes"]]
+            if not sum(budget):
+                return
+            def decision(field):
+                lines = []
+                for cpu, count in enumerate(budget):
+                    values = " ".join(f"{key}={count if key == field else 0}" for key in queue.DECISIONS)
+                    lines.append(f"GLENDA:NATIVE_RESUME cpu={cpu} {values}")
+                marker = "GLENDA:NATIVE EXIT "
+                evidence = stripped.replace(marker, "\n".join(lines)+"\n"+marker)
+                return queue.inspect(evidence, run["arch"], n, clock, mode, "local")
+            self.assertEqual(len(decision("resumed")["sender"]["decisions"]), n)
+            with self.assertRaisesRegex(RuntimeError, "unreconciled resume"):
+                decision("limit")
+            with self.assertRaisesRegex(RuntimeError, "no actual"):
+                decision("ready")
+
         @unittest.skipIf(mode == "gate", "no local receipts")
         def test_ack(self):
             for name in ("drained", "direct"):
@@ -91,6 +137,17 @@ def cases(path, clock):
 
 
 class Schedule(unittest.TestCase):
+    def test_resume_schedule(self):
+        meta = dict(arches=["x86_64"], cpus=[4], clock="local", queue=["checked"],
+                    resume=["off", "local"], rounds=2)
+        names = [name for _, _, _, name in queue.schedule(meta)]
+        self.assertEqual(len(set(names)), 4)
+        self.assertEqual([queue.filename(name)[4] for name in names], ["off", "local", "local", "off"])
+        for change in (dict(resume=[]), dict(resume=["off"]), dict(resume=["local", "local"]),
+                       dict(clock="gate", queue=["gate"]), dict(resume=["off", "bad"])):
+            with self.assertRaises(RuntimeError):
+                list(queue.schedule(meta | change))
+
     def test_explicit(self):
         meta = dict(arches=["x86_64"], cpus=[2], clock="gate", queue=["gate", "ack-only"], rounds=2)
         self.assertEqual([q for _, _, q, _ in queue.schedule(meta)], ["gate", "ack-only", "ack-only", "gate"])

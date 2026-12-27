@@ -30,6 +30,8 @@ mod clock;
 mod deadlines;
 mod queue;
 mod quiet;
+mod resume;
+static WAITERS: resume::Waiters = resume::Waiters::new();
 mod terminal;
 mod wake_claim;
 static TERMINAL: terminal::Terminal = terminal::Terminal::new();
@@ -96,6 +98,7 @@ struct Settings {
     queue: queue::Policy,
     detail: bool,
     local_clock: bool,
+    resume: bool,
 }
 static INIT: Once<Settings> = Once::new();
 pub(super) fn sampling() -> bool {
@@ -329,6 +332,7 @@ static HISTORY: overlap::History<LIMIT> = overlap::History::new();
 #[derive(Clone, Copy)]
 struct Stats {
     queues: queue::Stats,
+    resumes: resume::Counts,
     service: ServiceStats,
     migrations: u64,
     defer: bool,
@@ -354,6 +358,7 @@ static LANES: [Lane; MAX_CPUS] = [const {
         last: Mutex::new(EMPTY),
         totals: Mutex::new(Stats {
             queues: queue::Stats::ZERO,
+            resumes: resume::Counts::ZERO,
             service: ServiceStats::EMPTY,
             migrations: 0,
             defer: false,
@@ -488,6 +493,13 @@ fn report(app: &Process, detail: bool) {
         let s = *LANES[cpu].totals.lock();
         moves += s.migrations;
         s.queues.report(cpu);
+        if INIT.get().unwrap().resume {
+            let r = s.resumes;
+            log(format_args!(
+                "GLENDA:NATIVE_RESUME cpu={cpu} resumed={} limit={} ready={} service={} due={} interrupted={}",
+                r.resumed, r.limit, r.ready, r.service, r.due, r.interrupted
+            ));
+        }
         let d = s.service;
         if app.go_smp {
             let (tid, method, published) = d.inflight;
@@ -693,12 +705,17 @@ fn enter(cpu: usize, stats: &mut Stats, kind: u64) -> Visit<'_> {
     let before = machine::ticks();
     // Retain the spin mutex's read-only contention loop, but give
     // drained contenders an IRQ wait during the final root reap.
-    let guard = loop {
-        if let Some(guard) = SERVICE.try_lock() {
-            break guard;
-        }
-        while SERVICE.is_locked() {
-            relax(cpu);
+    let guard = if let Some(guard) = SERVICE.try_lock() {
+        guard
+    } else {
+        let _waiting = INIT.get().unwrap().resume.then(|| WAITERS.join());
+        loop {
+            while SERVICE.is_locked() {
+                relax(cpu);
+            }
+            if let Some(guard) = SERVICE.try_lock() {
+                break guard;
+            }
         }
     };
     let mut start = machine::ticks();
@@ -883,6 +900,12 @@ pub(super) fn worker(cpu: usize, count: usize) {
     let settings = INIT.call_once(|| {
         let hint = policy();
         let local_queue = queue::policy();
+        let resume = resume::enabled(
+            crate::platform::options().text,
+            app.go_smp && !app.go_cluster_smp,
+            hint,
+        )
+        .unwrap_or_else(|e| fail(e));
         let detail = overlap::enabled(crate::platform::options().text).unwrap_or_else(|e| fail(e));
         let local_clock = clock::local(crate::platform::options().text, app.go_runtime, app.go_smp)
             .unwrap_or_else(|e| fail(e));
@@ -895,11 +918,12 @@ pub(super) fn worker(cpu: usize, count: usize) {
             queue: local_queue,
             detail,
             local_clock,
+            resume,
         }
     });
     let try_local = settings.local_clock || settings.queue != queue::Policy::Gate;
     let (hint, detail) = (settings.hint, settings.detail);
-    while !STOP.load(Acquire) {
+    'worker: while !STOP.load(Acquire) {
         // Only one worker enters for a due alarm. Recompute after
         // taking SERVICE: cancellation or a new reply may have won.
         let deadline = POLL.load(Acquire);
@@ -981,31 +1005,49 @@ pub(super) fn worker(cpu: usize, count: usize) {
         let Some((slot, mut job)) = take(&mut cursor, hint, &mut stats) else {
             continue;
         };
-        let grant = grants.issue(
-            slot as usize,
-            job.tid,
-            job.root,
-            cpu,
-            machine::ticks() + hz / 100,
-        );
-        let r = local
-            .run(&lease, &grant, &mut job.frame)
-            .unwrap_or_else(|e| fail(e));
-        grants.collect(grant, &r);
-        let timer = matches!(r.trap, Trap::Timer);
-        let mut direct = timer;
-        let mut submitted = None;
-        let mut sample = None;
-        if try_local && matches!(r.trap, Trap::Syscall) {
-            match queue::run(app, &lease, slot, &mut job, aliases, &mut stats, settings) {
-                queue::Outcome::Gate => (),
-                queue::Outcome::Returned => direct = true,
-                queue::Outcome::Service(done, span) => {
-                    submitted = Some(done);
-                    sample = span;
+        let deadline = machine::ticks() + hz / 100;
+        let mut resumed = false;
+        let (r, direct, submitted, sample) = loop {
+            let grant = grants.issue(slot as usize, job.tid, job.root, cpu, deadline);
+            let r = local
+                .run(&lease, &grant, &mut job.frame)
+                .unwrap_or_else(|e| fail(e));
+            grants.collect(grant, &r);
+            if try_local && matches!(r.trap, Trap::Syscall) {
+                match queue::run(app, &lease, slot, &mut job, aliases, &mut stats, settings) {
+                    queue::Outcome::Gate => (),
+                    queue::Outcome::Service(done, span) => break (r, false, Some(done), span),
+                    queue::Outcome::Returned { resumable } => {
+                        if settings.resume && resumable {
+                            // No job or endpoint guard survives queue::run. Only
+                            // this CPU's lane and non-blocking peer samples are
+                            // touched before the final scheduling checks.
+                            stats.record(app, cpu, job.tid, &r, detail);
+                            let now = machine::ticks();
+                            if stats.resumes.allow(
+                                resumed,
+                                READY.load(SeqCst) != 0,
+                                &WAITERS,
+                                now >= deadline
+                                    || now >= POLL.load(SeqCst)
+                                    || POLLING.load(Acquire),
+                                r.kicked || STOP.load(Acquire) || lease.closing(),
+                            ) {
+                                // Round selection with no other ready slot
+                                // would leave the cursor in exactly this state.
+                                resumed = true;
+                                continue;
+                            }
+                            put(slot, job);
+                            continue 'worker;
+                        }
+                        break (r, true, None, None);
+                    }
                 }
             }
-        }
+            let timer = matches!(r.trap, Trap::Timer);
+            break (r, timer, None, None);
+        };
         if direct {
             put(slot, job)
         }

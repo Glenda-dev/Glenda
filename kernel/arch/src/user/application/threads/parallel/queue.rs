@@ -30,7 +30,7 @@ pub(super) fn policy() -> Policy {
 
 pub(super) enum Outcome {
     Gate,
-    Returned,
+    Returned { resumable: bool },
     Service(Submitted, Option<(u64, u64)>),
 }
 
@@ -103,7 +103,7 @@ pub(super) fn run(
         lane.service
             .clock
             .returned(end.saturating_sub(start), reply.0 != 0);
-        return returned(job, reply);
+        return returned(job, reply, true);
     }
     let cursors = pair.cursors();
     stats.local += 1;
@@ -136,15 +136,22 @@ pub(super) fn run(
         let sample = (req.method == 0x510 && reply.1 != 0 && start < end).then_some((start, end));
         return Outcome::Service(Submitted { reply, cursors }, sample);
     }
-    returned(job, reply)
+    // A drained ACK reaches this point only after its delivery proof.
+    returned(
+        job,
+        reply,
+        req.method == 0x511 && head == ack && ack == tail,
+    )
 }
 
-fn returned(job: &mut Job, reply: Reply) -> Outcome {
+fn returned(job: &mut Job, reply: Reply, candidate: bool) -> Outcome {
     let [s, a, b, ..] = machine::OUTPUTS;
     job.frame.regs[s] = reply.0 as u64;
     job.frame.regs[a] = reply.1;
     job.frame.regs[b] = reply.2;
-    Outcome::Returned
+    Outcome::Returned {
+        resumable: candidate && reply.0 == 0,
+    }
 }
 
 // Successful submit spans only. No other CPU writes this lane. Publish

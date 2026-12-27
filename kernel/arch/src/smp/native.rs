@@ -85,6 +85,13 @@ fn join(index: usize, l: &Layout) -> ! {
 // either observes closure or publishes before the writer scans its CPU.
 // Readers never enter the service lock until their root has been retired.
 pub(crate) struct Lease(usize);
+impl Lease {
+    // The existing reader still protects the stopped frame. A seal after
+    // this check follows the same kick-and-join path as initial admission.
+    pub(crate) fn closing(&self) -> bool {
+        SEALED.load(SeqCst)
+    }
+}
 impl Drop for Lease {
     fn drop(&mut self) {
         READER[self.0].0.store(false, SeqCst)
