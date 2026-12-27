@@ -6,6 +6,7 @@ use super::{BANK, Bank, LIMIT, Record, machine};
 use core::ptr;
 use spin::Mutex;
 
+mod order;
 mod select;
 type Result<T> = core::result::Result<T, i64>;
 #[derive(Clone, Copy, Default)]
@@ -53,15 +54,20 @@ struct State {
     returning: bool,
     interrupted: bool,
 }
-static THREADS: Mutex<[State; 65]> = Mutex::new(
-    [State {
+struct WaitTable {
+    rows: [State; 65],
+    words: order::Order,
+}
+static THREADS: Mutex<WaitTable> = Mutex::new(WaitTable {
+    words: order::Order::new(),
+    rows: [State {
         task: 0,
         parent: 0,
         wait: Pending::Idle,
         returning: false,
         interrupted: false,
     }; 65],
-);
+});
 
 impl Bank {
     fn field(&self, n: usize) -> u64 {
@@ -115,11 +121,14 @@ impl Bank {
     }
     fn park(&self, wait: Pending) -> Result<i64> {
         let mut states = THREADS.lock();
-        let s = &mut states[self.field(34) as usize];
+        let s = &mut states.rows[self.field(34) as usize];
         if matches!(wait, Pending::Word { .. }) && core::mem::take(&mut s.interrupted) {
             return Err(-4);
         }
         s.wait = wait;
+        if matches!(wait, Pending::Word { .. }) {
+            states.words.append(self.field(34) as usize);
+        }
         Err(-11)
     }
     fn wait_child(&self, id: u64, options: u64, status: u64) -> Result<i64> {
@@ -193,7 +202,7 @@ pub(in super::super) fn bind(
         return Err("native Unix identity");
     }
     let mut states = THREADS.lock();
-    let s = &mut states[tid as usize];
+    let s = &mut states.rows[tid as usize];
     if s.task != task && !(s.task == 0 && task == 1 && tid == 1) {
         return Err("unregistered Unix thread");
     }
@@ -209,7 +218,7 @@ fn register(child: u64, tid: u64, process: bool) -> Result<()> {
         return Err(-22);
     }
     let mut states = THREADS.lock();
-    if states[tid as usize].task != 0 {
+    if states.rows[tid as usize].task != 0 {
         return Err(-11);
     }
     if process {
@@ -226,7 +235,8 @@ fn register(child: u64, tid: u64, process: bool) -> Result<()> {
         }
         return Err(e);
     }
-    states[tid as usize] = State {
+    states.words.remove(tid as usize);
+    states.rows[tid as usize] = State {
         task: child,
         parent: if process { current } else { bank.field(23) },
         ..State::default()
@@ -244,7 +254,8 @@ pub(in super::super) fn retire(tid: u64) {
         return;
     }
     let mut states = THREADS.lock();
-    let state = core::mem::take(&mut states[tid as usize]);
+    states.words.remove(tid as usize);
+    let state = core::mem::take(&mut states.rows[tid as usize]);
     if let Some(bank) = BANK.get()
         && state.task != 0
     {
@@ -259,7 +270,7 @@ pub(in super::super) fn exit(task: u64, status: i32) {
         return;
     }
     for tid in 1..=64 {
-        if THREADS.lock()[tid as usize].task == task {
+        if THREADS.lock().rows[tid as usize].task == task {
             retire(tid);
         }
     }
@@ -269,17 +280,17 @@ pub(in super::super) fn exit(task: u64, status: i32) {
     let _ = bank.process(4, [status as u32 as u64, 0, 0, 0]);
 }
 pub(in super::super) fn blocked(tid: u64) -> bool {
-    valid(tid) && !matches!(THREADS.lock()[tid as usize].wait, Pending::Idle)
+    valid(tid) && !matches!(THREADS.lock().rows[tid as usize].wait, Pending::Idle)
 }
 pub(in super::super) fn returning(tid: u64) -> bool {
-    valid(tid) && core::mem::take(&mut THREADS.lock()[tid as usize].returning)
+    valid(tid) && core::mem::take(&mut THREADS.lock().rows[tid as usize].returning)
 }
 pub(in super::super) fn delivery(tid: u64) -> Option<[u64; 4]> {
     let bank = BANK.get()?;
     if !valid(tid) {
         return None;
     }
-    let s = THREADS.lock()[tid as usize];
+    let s = THREADS.lock().rows[tid as usize];
     if s.task == 0 || s.returning || !matches!(s.wait, Pending::Idle) {
         return None;
     }
@@ -292,7 +303,7 @@ pub(in super::super) fn poll(tid: u64) -> Option<i64> {
     if !valid(tid) {
         return None;
     }
-    let s = THREADS.lock()[tid as usize];
+    let s = THREADS.lock().rows[tid as usize];
     if matches!(s.wait, Pending::Idle) {
         return None;
     }
@@ -311,7 +322,7 @@ pub(in super::super) fn poll(tid: u64) -> Option<i64> {
             if at >= until {
                 Some(0)
             } else if s.interrupted || bank.process(87, [0; 4]).ok() == Some(1) {
-                THREADS.lock()[tid as usize].interrupted = false;
+                THREADS.lock().rows[tid as usize].interrupted = false;
                 let left = until - at;
                 let mut bytes = [0u8; 16];
                 bytes[..8].copy_from_slice(&(left / 1_000_000_000).to_le_bytes());
@@ -383,7 +394,11 @@ pub(in super::super) fn poll(tid: u64) -> Option<i64> {
     {
         sel.remaining(bank);
     }
-    THREADS.lock()[tid as usize].wait = Pending::Idle;
+    let mut states = THREADS.lock();
+    if matches!(s.wait, Pending::Word { .. }) {
+        states.words.remove(tid as usize);
+    }
+    states.rows[tid as usize].wait = Pending::Idle;
     Some(result)
 }
 
@@ -458,23 +473,41 @@ fn word_wait(bank: &Bank, r: &Args) -> Result<i64> {
             };
             let mut count = 0;
             let task = bank.field(21);
-            for state in THREADS.lock().iter_mut() {
-                if state.task == task
-                    && let Pending::Word { addr: key, until } = state.wait
-                    && key == addr
-                {
-                    if count < value {
-                        state.wait = Pending::Ready(0);
-                    } else if count < value + move_count {
-                        state.wait = Pending::Word {
-                            addr: target,
-                            until,
-                        };
-                    } else {
-                        break;
-                    }
-                    count += 1;
+            let mut states = THREADS.lock();
+            // Take a bounded order snapshot. Requeued entries join the
+            // destination tail and cannot be visited again by this wake.
+            let order = states.words;
+            let at = now();
+            for &raw in order.entries() {
+                if count == value + move_count {
+                    break;
                 }
+                let slot = usize::from(raw);
+                let state = states.rows[slot];
+                if state.task != task {
+                    continue;
+                }
+                let Pending::Word { addr: key, until } = state.wait else {
+                    continue;
+                };
+                if key != addr {
+                    continue;
+                }
+                if at >= until || count < value {
+                    states.words.remove(slot);
+                    states.rows[slot].wait = Pending::Ready(if at >= until { -110 } else { 0 });
+                    super::super::threads::ready(u64::from(raw));
+                    if at >= until {
+                        continue;
+                    }
+                } else {
+                    states.rows[slot].wait = Pending::Word {
+                        addr: target,
+                        until,
+                    };
+                    states.words.append(slot);
+                }
+                count += 1;
             }
             Ok(count as i64)
         }
@@ -585,7 +618,7 @@ pub(super) fn request(bank: &Bank, op: u64, a: u64, b: u64, c: u64, d: u64) -> R
         }
         27 => {
             bank.process(89, [a, 0, 0, 0])?;
-            THREADS.lock()[bank.field(34) as usize].returning = true;
+            THREADS.lock().rows[bank.field(34) as usize].returning = true;
             return Ok(0);
         }
         28 if b == 32 && a != 0 && a & 7 == 0 => {
@@ -641,8 +674,8 @@ pub(in super::super) fn exec(task: u64, tid: u64) -> Result<()> {
     }
     let bank = BANK.get().ok_or(-38)?;
     let mut all = THREADS.lock();
-    let state = all[tid as usize];
-    if state.task != task || all.iter().filter(|s| s.task == task).count() != 1 {
+    let state = all.rows[tid as usize];
+    if state.task != task || all.rows.iter().filter(|s| s.task == task).count() != 1 {
         return Err(-16);
     }
     bank.select(tid, state);
@@ -653,8 +686,9 @@ pub(in super::super) fn exec(task: u64, tid: u64) -> Result<()> {
     }
     // The old image cannot consume a private claim after successful exec.
     bank.forward(0, 21, 88, [0; 4]);
-    all[tid as usize].wait = Pending::Idle;
-    all[tid as usize].returning = false;
+    all.words.remove(tid as usize);
+    all.rows[tid as usize].wait = Pending::Idle;
+    all.rows[tid as usize].returning = false;
     Ok(())
 }
 
@@ -796,7 +830,7 @@ pub(in super::super) fn interrupt(tid: u64) {
         return;
     }
     let mut states = THREADS.lock();
-    let s = &mut states[tid as usize];
+    let s = &mut states.rows[tid as usize];
     if matches!(s.wait, Pending::Idle | Pending::Sleep { .. }) {
         s.interrupted = true;
         return;
@@ -818,9 +852,11 @@ pub(in super::super) fn interrupt(tid: u64) {
                 let _ = bank.process(92, [0; 4]);
             }
             if valid(old) {
-                bank.select(old, states[old as usize]);
+                bank.select(old, states.rows[old as usize]);
             }
         }
-        states[tid as usize].wait = Pending::Ready(-4);
+        states.words.remove(tid as usize);
+        states.rows[tid as usize].wait = Pending::Ready(-4);
+        super::super::threads::ready(tid);
     }
 }

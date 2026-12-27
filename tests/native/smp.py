@@ -43,7 +43,21 @@ def parse(arch, n, log, dynamic=False, probe="smp"):
     prepared = rows(
         r"GLENDA:THREAD prepared tid=(\d+) stack=(0x[0-9a-f]+) size=\d+ rx=(0x[0-9a-f]+)"
     )
-    if probe in ("route", "unbound"):
+    if probe in ("contention", "park"):
+        ids = [2, 3, 4, 5, 66, 67, 68, 69]
+        check(
+            [int(x[0]) for x in prepared] == ids and len({x[2] for x in prepared}) == 4,
+            "contention slot generations",
+        )
+        for tid in ids:
+            one(f"GLENDA:THREAD started tid={tid}")
+            one(f"GLENDA:THREAD exit tid={tid} status=0")
+        if probe == "park":
+            one("native park waves=2 timed=2 cancelled=2 broadcast=4 joined=8")
+        else:
+            one("native sync locks=256 handoffs=128 joined=8")
+        tids = {1, *ids}
+    elif probe in ("route", "unbound"):
         ids = [2, 66, 130, 194]
         check(
             [int(x[0]) for x in prepared] == ids and len({x[2] for x in prepared}) == 1,
@@ -104,6 +118,13 @@ def parse(arch, n, log, dynamic=False, probe="smp"):
     if probe == "batch":
         check(requests >= 418, "missing requests")
     report = dict(cpus=n, requests=requests, log_sha256=hashlib.sha256(log).hexdigest())
+    if probe == "park" and n > 1:
+        one("GLENDA:NATIVE_WAIT all_idle_pending=5")
+        report["all_idle_pending"] = 5
+    if probe == "contention":
+        from contention import audit
+
+        report["timing"] = audit(one, rows, check)
     cpus = [
         list(map(int, r))
         for r in rows(r"GLENDA:NATIVE_CPU cpu=(\d+) calls=(\d+) timers=(\d+) idle=(\d+) ipi=(\d+)")
@@ -211,6 +232,8 @@ def summary(arch, image, out, dynamic=False, probe="smp"):
         owner=probe == "owner",
         window=probe == "window",
         batch=probe == "batch",
+        contention=probe == "contention",
+        park=probe == "park",
         route=probe == "route",
         unbound=probe == "unbound",
         image_sha256=sha(image),
@@ -225,7 +248,16 @@ def replay(out):
     record = json.loads((out / "report.json").read_text())
     modes = [
         name
-        for name in ("owner", "window", "batch", "route", "unbound", "dynamic")
+        for name in (
+            "owner",
+            "window",
+            "batch",
+            "route",
+            "unbound",
+            "park",
+            "contention",
+            "dynamic",
+        )
         if record.get(name, False)
     ]
     check(len(modes) <= 1, "conflicting modes")
@@ -243,6 +275,8 @@ def replay(out):
         "smp": b"arithmetic=ok",
         "owner": b"replay=once",
         "batch": b"verified=418",
+        "contention": b"2320498688",
+        "park": b"all_idle_pending=5",
         "window": b"ack=ok",
         "route": b"bypass=4",
         "unbound": b"unchanged=4",
@@ -267,7 +301,7 @@ def main():
     p.add_argument("--arch", choices=PLATFORMS, default="x86_64")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--dynamic", action="store_true")
-    for name in ("owner", "window", "batch", "route", "unbound"):
+    for name in ("owner", "window", "batch", "route", "unbound", "park", "contention"):
         mode.add_argument("--" + name, dest="probe", action="store_const", const=name)
     p.set_defaults(probe="smp")
     p.add_argument("--glenda", default="glenda")

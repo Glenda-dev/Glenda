@@ -4,6 +4,7 @@
 use super::*;
 mod completion;
 mod parallel;
+pub(super) use parallel::ready;
 pub(super) mod web;
 pub(super) use completion::managed;
 

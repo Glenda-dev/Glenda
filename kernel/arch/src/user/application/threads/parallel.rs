@@ -14,6 +14,14 @@ use glenda_core::boot::MAX_CPUS;
 
 static READY: AtomicU64 = AtomicU64::new(0);
 static NEW: AtomicU64 = AtomicU64::new(0);
+// Only a hint. The wait record, pending reply and live slot remain
+// authoritative under SERVICE. No wake calls back onto a service stack.
+static SIGNALLED: AtomicU64 = AtomicU64::new(0);
+pub(in super::super) fn ready(slot: u64) {
+    if native::selected() {
+        SIGNALLED.fetch_or(bit(slot), Relaxed);
+    }
+}
 static WAITS: AtomicU64 = AtomicU64::new(0);
 static STOP: AtomicBool = AtomicBool::new(false);
 static POLL: AtomicU64 = AtomicU64::new(0);
@@ -21,7 +29,17 @@ static LEFT: AtomicUsize = AtomicUsize::new(0);
 static STATUS: AtomicU64 = AtomicU64::new(0);
 static SERVICE: Mutex<()> = Mutex::new(());
 static INIT: Once<()> = Once::new();
-static SLEEP: [AtomicBool; MAX_CPUS] = [const { AtomicBool::new(false) }; MAX_CPUS];
+#[repr(align(128))]
+struct Idle {
+    armed: AtomicBool,
+    epoch: AtomicU64,
+}
+static SLEEP: [Idle; MAX_CPUS] = [const {
+    Idle {
+        armed: AtomicBool::new(false),
+        epoch: AtomicU64::new(0),
+    }
+}; MAX_CPUS];
 static JOBS: [Mutex<Option<Job>>; LIMIT] = [const { Mutex::new(None) }; LIMIT];
 #[derive(Clone, Copy)]
 struct Job {
@@ -45,6 +63,7 @@ pub(super) fn withdraw(slot: u64) {
         READY.fetch_and(!bit(slot), AcqRel);
         NEW.fetch_and(!bit(slot), Relaxed);
         WAITS.fetch_and(!bit(slot), Relaxed);
+        SIGNALLED.fetch_and(!bit(slot), Relaxed);
         *JOBS[slot as usize - 1].lock() = None;
     }
 }
@@ -96,8 +115,8 @@ fn publish(slot: u64) {
         },
     );
 }
-fn poll(app: &Process) {
-    let mut waits = WAITS.load(Relaxed);
+fn poll(app: &Process, mask: u64) {
+    let mut waits = WAITS.load(Relaxed) & mask;
     while waits != 0 {
         let slot = 1 + waits.trailing_zeros() as u64;
         waits &= waits - 1;
@@ -119,7 +138,7 @@ fn notify(app: &Process, cpu: usize, all: bool) {
             break;
         }
         let index = c.index as usize;
-        if index != cpu && SLEEP[index].swap(false, SeqCst) {
+        if index != cpu && SLEEP[index].armed.swap(false, SeqCst) {
             smp::kick(index).unwrap_or_else(|e| fail(e));
             others = others.saturating_sub(1);
         }
@@ -140,6 +159,7 @@ const EMPTY: Run = Run {
 };
 #[derive(Clone, Copy)]
 struct Stats {
+    idle_waiters: u32,
     calls: u64,
     timers: u64,
     overlap: u64,
@@ -154,6 +174,7 @@ static LANES: [Lane; MAX_CPUS] = [const {
     Lane {
         last: Mutex::new(EMPTY),
         totals: Mutex::new(Stats {
+            idle_waiters: 0,
             calls: 0,
             timers: 0,
             overlap: 0,
@@ -197,11 +218,43 @@ impl Stats {
         }
     }
 }
+// Odd epochs bracket entry to the local idle primitive. Two identical
+// scans exclude wake-and-reentry between observations. Only consider a
+// new high-water mark for pending replies, never poll all CPUs on traps.
+fn idle_waiters(app: &Process, peak: u32) -> u32 {
+    let mask = WAITS.load(SeqCst);
+    if mask.count_ones() <= peak {
+        return peak;
+    }
+    let mut sampled = [0; MAX_CPUS];
+    let online = || {
+        app.boot
+            .cpus()
+            .filter(|c| c.flags & 2 != 0)
+            .map(|c| c.index as usize)
+    };
+    for index in online() {
+        sampled[index] = SLEEP[index].epoch.load(SeqCst);
+        if sampled[index] & 1 == 0 {
+            return peak;
+        }
+    }
+    if READY.load(SeqCst) != 0
+        || WAITS.load(SeqCst) != mask
+        || online().any(|i| SLEEP[i].epoch.load(SeqCst) != sampled[i])
+    {
+        return peak;
+    }
+    mask.count_ones()
+}
+
 fn report(app: &Process) {
+    let mut idle_waiters = 0;
     let mut best = *LANES[0].totals.lock();
     for c in app.boot.cpus().filter(|c| c.flags & 2 != 0) {
         let cpu = c.index as usize;
         let s = *LANES[cpu].totals.lock();
+        idle_waiters = idle_waiters.max(s.idle_waiters);
         if s.overlap > best.overlap {
             best = s
         }
@@ -211,6 +264,9 @@ fn report(app: &Process) {
             s.calls, s.timers
         ))
     }
+    log(format_args!(
+        "GLENDA:NATIVE_WAIT all_idle_pending={idle_waiters}"
+    ));
     let [a, b] = best.pair;
     log(format_args!(
         "GLENDA:NATIVE_SMP hz={} overlap={} a={},{},{},{} b={},{},{},{}",
@@ -298,6 +354,9 @@ fn service(app: &Process, cpu: usize, slot: u64, job: Job, r: Receipt, aliases: 
         publish(1 + added.trailing_zeros() as u64);
         added &= added - 1;
     }
+    if SIGNALLED.load(Relaxed) != 0 {
+        poll(app, SIGNALLED.swap(0, Relaxed));
+    }
     memory::detach();
     native::reopen();
     notify(app, cpu, false);
@@ -318,17 +377,18 @@ pub(super) fn worker(cpu: usize, count: usize) {
         if WAITS.load(Acquire) != 0 {
             let now = machine::ticks();
             let deadline = POLL.load(Relaxed);
-            if deadline <= now
+            let due = deadline <= now
                 && POLL
                     .compare_exchange(deadline, now + hz / 1000, AcqRel, Relaxed)
-                    .is_ok()
-            {
+                    .is_ok();
+            if due || SIGNALLED.load(Relaxed) != 0 {
                 let _guard = SERVICE.lock();
                 if STOP.load(Acquire) {
                     break;
                 }
                 memory::refresh(&mut aliases);
-                poll(app);
+                let signals = SIGNALLED.swap(0, Relaxed);
+                poll(app, if due { u64::MAX } else { signals });
                 // A resumed suffix may have edited a mapping.
                 memory::detach();
                 native::reopen();
@@ -336,11 +396,14 @@ pub(super) fn worker(cpu: usize, count: usize) {
             }
         }
         if READY.load(Acquire) == 0 {
-            SLEEP[cpu].store(true, SeqCst);
+            SLEEP[cpu].armed.store(true, SeqCst);
             if READY.load(SeqCst) == 0 && !STOP.load(SeqCst) {
+                SLEEP[cpu].epoch.fetch_add(1, SeqCst);
+                stats.idle_waiters = idle_waiters(app, stats.idle_waiters);
                 smp::idle(cpu, machine::ticks() + hz / 1000).unwrap_or_else(|e| fail(e));
+                SLEEP[cpu].epoch.fetch_add(1, SeqCst);
             }
-            SLEEP[cpu].store(false, SeqCst);
+            SLEEP[cpu].armed.store(false, SeqCst);
             continue;
         }
         let Some(lease) = native::borrow(cpu) else {

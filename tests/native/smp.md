@@ -162,3 +162,39 @@ The two FIFO heads and occupancy counters are independent. A single thread
 owns its SQ, cookie namespace, completion budget and CQ. Both endpoints
 run through the same authorized service instance. This experiment covers
 progress during a parked operation, not parallel Go service invocation.
+
+## Contention and parked waiters
+
+Use each supported ISA with the static SDK. Keep each report directory
+with its four serial logs for replay.
+
+```sh
+python3 -B tests/native/smp.py --arch x86_64 --sdk "$SDK" --glenda "$GLENDA" --contention --report /tmp/locks
+python3 -B tests/native/smp.py --arch x86_64 --sdk "$SDK" --glenda "$GLENDA" --park --report /tmp/park
+python3 -B tests/native/smp.py --replay /tmp/locks
+python3 -B tests/native/smp.py --replay /tmp/park
+```
+
+Each contention run creates four pthreads twice, reusing slots in a new
+generation. Each worker takes the mutex 32 times, tries the fast path
+and blocks on EBUSY. A guard checks mutual exclusion during 8192 steps
+of a deterministic recurrence. Each worker then passes a turn 16 times,
+broadcasting and rechecking the predicate under the mutex.
+
+Guest CLOCK_MONOTONIC intervals include measurement and syscall costs.
+Throughput divides 256 acquisitions and 128 turns by the respective
+summed phase durations across both waves. The split is the last arrival
+at the turn phase. Turn wait starts at the predicate loop, clipped at
+the split, and includes mutex reacquisition. P95 uses nearest rank.
+Jain's index measures shares of the first 64 acquisitions per wave.
+Full-wave shares are equal by construction. The longest gap counts peer
+acquisitions before a worker's first success or between successes.
+These finite observations cannot establish starvation freedom.
+
+The park run waits for four condition waiters and then sleeps for 50 ms.
+One waiter times out, one is cancelled under mutex contention and runs
+cleanup exactly once, and two leave on broadcast. Both waves must join
+all threads. On SMP the kernel must also observe all workers inside
+their idle-entry intervals with five pending replies and no runnable
+work. The observation brackets the idle calls and cannot establish
+simultaneous physical CPU halt.

@@ -147,11 +147,11 @@ impl Bank {
             if let Some(mask) = mask {
                 self.process(86, [mask, 0, 0, 0])?;
             }
-            states[tid].wait = Pending::Select(selection);
+            states.rows[tid].wait = Pending::Select(selection);
         }
         let rc = selection.scan(self);
         if rc != Err(-11) {
-            THREADS.lock()[tid].wait = Pending::Idle;
+            THREADS.lock().rows[tid].wait = Pending::Idle;
             if selection.masked {
                 self.process(92, [0; 4])?;
             }
