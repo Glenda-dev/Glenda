@@ -4,6 +4,7 @@
 //! deferred until the outer provider invocation has fully returned.
 use super::*;
 mod motion;
+mod port;
 use core::sync::atomic::{AtomicBool, AtomicU64};
 pub(in super::super) use motion::{detached, safe_point};
 
@@ -179,7 +180,7 @@ fn poll(ptr: u64) -> u64 {
 fn lookup(ticket: u64) -> Option<Call> {
     SLOTS[1..]
         .iter()
-        .find_map(|s| (*s.lock()).filter(|q| q.consumed && !q.local && q.ticket == ticket))
+        .find_map(|s| (*s.lock()).filter(|q| port::live(ticket, q.ticket, q.consumed, q.local)))
 }
 
 fn answer(app: &Process, q: Call, business: u64, value: u64, len: u64, words: &[u64]) -> u64 {
@@ -320,8 +321,7 @@ pub(super) fn command(app: &Process, op: u64, a: u64, b: u64, c: u64, d: u64) ->
             if d == 1 {
                 if q.p[1] != 3
                     || !motion::forward_ports()
-                    || !(q.p[6] == 47 && matches!(q.p[4], 1 | 2)
-                        || (q.p[6], q.p[4]) == (0x20000 + q.p[2], 7))
+                    || !(q.p[6] == 47 && matches!(q.p[4], 1 | 2) || port::observes(&q.p))
                 {
                     return errno(13);
                 }
@@ -330,7 +330,7 @@ pub(super) fn command(app: &Process, op: u64, a: u64, b: u64, c: u64, d: u64) ->
             }
             let interest = q.p[1] == 3
                 && motion::forward_ports()
-                && ((q.p[6], q.p[4]) == (47, 3) || (q.p[6], q.p[4]) == (0x20000 + q.p[2], 7));
+                && ((q.p[6], q.p[4]) == (47, 3) || port::observes(&q.p));
             if !matches!((q.p[6], q.p[4]), (8, 2 | 3 | 6)) && !interest {
                 return errno(13);
             }
