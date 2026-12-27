@@ -363,7 +363,7 @@ def foreground_session(guest, forward, command):
             guest.command('true')  # restore the console prompt for Forward.connect
 
 
-def trial(arch, mirror, layer, args, command):
+def trial(arch, mirror, layer, args, command, *, on_boot=None):
     if command is None:
         require(sys.stdin.isatty() and sys.stdout.isatty(), 'interactive SSH needs a terminal')
     stage_packages(mirror, arch, layer)
@@ -371,7 +371,9 @@ def trial(arch, mirror, layer, args, command):
                                         start_new_session=True) as proc:
         try:
             guest = Bootstrap(proc)
-            guest.expect('/ # ')
+            boot = guest.expect('/ # ')
+            if on_boot is not None:
+                on_boot(boot)
             guest.command('apk verify /root/offline/*.apk')
             guest.expect('/ # ')
             _, install = guest.command('apk --no-network add /root/offline/*.apk')

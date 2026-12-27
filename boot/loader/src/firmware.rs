@@ -1,35 +1,9 @@
 use core::arch::naked_asm;
-#[cfg(not(target_arch = "x86_64"))]
-use core::ptr;
 #[cfg(target_arch = "loongarch64")]
 use glenda_loader::la_efi as r_efi;
 use r_efi::efi;
 
-fn serial(msg: &str) {
-    for byte in msg.bytes() {
-        // SAFETY: QEMU virt exposes an identity-mapped 16550 or PL011 before
-        // the final switch. No service thread or driver owns the UART yet.
-        unsafe {
-            #[cfg(target_arch = "x86_64")]
-            core::arch::asm!("out dx, al", in("dx") 0x3f8u16, in("al") byte,options(nomem,nostack,preserves_flags));
-            #[cfg(any(target_arch = "loongarch64", target_arch = "riscv64"))]
-            {
-                let port = arch::ISA.uart() as usize;
-                while ptr::read_volatile((port + 5) as *const u8) & 0x20 == 0 {
-                    core::hint::spin_loop();
-                }
-                ptr::write_volatile(port as *mut u8, byte);
-            }
-            #[cfg(target_arch = "aarch64")]
-            {
-                while ptr::read_volatile(0x0900_0018 as *const u32) & 0x20 != 0 {
-                    core::hint::spin_loop();
-                }
-                ptr::write_volatile(0x0900_0000 as *mut u32, u32::from(byte));
-            }
-        }
-    }
-}
+use crate::serial::write as serial;
 
 pub fn halt(message: &str) -> ! {
     serial("Glenda UEFI failed: ");
@@ -54,10 +28,11 @@ unsafe extern "efiapi" fn efi_main(
     image: efi::Handle,
     system: *mut efi::SystemTable,
 ) -> efi::Status {
-    serial("Glenda UEFI: loading boot.index\r\n");
     // SAFETY: Firmware calls this function with the live application handle
     // and system table. The boot CPU is the sole caller until the handoff.
     let system = unsafe { system.as_ref() }.unwrap_or_else(|| halt("missing EFI system table"));
+    crate::serial::early(system);
+    serial("Glenda UEFI: loading boot.index\r\n");
     let boot = unsafe { Boot::start(image, system) }.unwrap_or_else(|e| halt(e));
 
     // Some firmware stacks are smaller than the bounded parser's temporary
@@ -139,17 +114,38 @@ fn load(boot: Boot<'_>, system: &efi::SystemTable) -> Result<core::convert::Infa
 
     let (id, hz, pa_bits) = arch::cpu(boot.services)?;
     let nonce = boot.nonce()?;
+    // Legacy assembly explicitly names the installed drivers. The closed
+    // minimal, rescue and VM products grant no physical data devices.
+    let mut allowed = 0u8;
+    for module in &index.modules {
+        if let Some(driver) = glenda_module::resident::DRIVERS.iter().find(|d| d.name == module.name)
+            && let Some(slot) = glenda_boot_options::hardware::IDS.iter().position(|&id| id == driver.id)
+        {
+            allowed |= 1 << slot;
+        }
+    }
+    if !index.binary() && (index.product.as_ref().is_some_and(|p|p.rootfs.is_some()) || !index.native_users()) {
+        allowed |= 4;
+    }
     // SAFETY: Use the firmware DTB before boot-service exit only. The kernel
     // receives a page-isolated copy in the reserved read-only region.
     #[cfg(not(any(target_arch = "x86_64", target_arch = "loongarch64")))]
     let dtb = unsafe { Boot::dtb(system)? };
     #[cfg(not(any(target_arch = "x86_64", target_arch = "loongarch64")))]
-    let platform =
-        glenda_loader::platform::Platform::discover(arch::ISA, id, dtb, hz, pa_bits, nonce)?;
+    let mut platform =
+        glenda_loader::platform::Platform::discover(arch::ISA, id, dtb, hz, pa_bits, nonce, allowed,
+            |address|{
+                let ptr=address as *const u32;
+                // SAFETY: This callback sees only aligned, active firmware
+                // VirtIO nodes after parent-bus range and extent validation.
+                Ok(unsafe{[ptr.read_volatile(),ptr.add(1).read_volatile(),ptr.add(2).read_volatile()]})
+            })?;
     #[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
-    let (platform, dtb) = arch::platform(boot.services, system, id, hz, pa_bits, nonce)?;
+    let (mut platform, dtb) = arch::platform(boot.services, system, id, hz, pa_bits, nonce, allowed, boot.image)?;
+    crate::serial::install(platform.hardware.console)?;
+    platform.hardware.epoch_ns=crate::uefi::wall_time(system).unwrap_or_default();
     let mut command_line = [0; glenda_boot_options::MAX + 1];
-    let mut len = crate::fw_cfg::command_line(&mut command_line)?;
+    let mut len = crate::fw_cfg::command_line(platform.fw_cfg,&mut command_line)?;
     if len == 0 {
         len = boot.load_options(&mut command_line)?;
     }
@@ -255,6 +251,10 @@ fn load(boot: Boot<'_>, system: &efi::SystemTable) -> Result<core::convert::Infa
         &mut tail[..TABLE_BYTES],
         record.mappings(),
     )?;
+    #[cfg(any(target_arch="x86_64",target_arch="loongarch64"))]
+    if platform.hardware.devices.iter().any(Option::is_some) {
+        crate::uefi::pci::activate(boot.services, &platform.hardware, boot.image)?;
+    }
     serial("Glenda UEFI: exiting boot services\r\n");
     let map = boot.exit()?;
     record.finish(map)?;

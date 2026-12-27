@@ -3,6 +3,10 @@
 //! ownership is described by GBI1, or reserved until reclaimed by the kernel.
 
 pub(crate) mod fabric;
+#[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
+pub(crate) mod pci;
+#[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
+pub(crate) mod acpi;
 use core::{mem::size_of, ptr, slice};
 #[cfg(target_arch = "loongarch64")]
 use glenda_loader::la_efi as r_efi;
@@ -14,7 +18,7 @@ use r_efi::{
 
 pub struct Boot<'fw> {
     pub services: &'fw efi::BootServices,
-    image: efi::Handle,
+    pub(crate) image: efi::Handle,
 }
 
 impl<'fw> Boot<'fw> {
@@ -294,107 +298,16 @@ impl<'fw> Boot<'fw> {
     }
 }
 
-#[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
-pub fn rsdp(system: &efi::SystemTable) -> Result<&[u8]> {
-    if system.configuration_table.is_null() || system.number_of_table_entries > 65536 {
-        return Err("no ACPI configuration tables");
-    }
-    // SAFETY: The firmware keeps the configuration array and its ACPI 2.0
-    // descriptor live until ExitBootServices. Only the RSDP is copied.
-    let rsdp = unsafe {
-        let tables =
-            slice::from_raw_parts(system.configuration_table, system.number_of_table_entries);
-        let ptr = tables
-            .iter()
-            .find(|t| t.vendor_guid == efi::ACPI_20_TABLE_GUID)
-            .ok_or("missing ACPI 2.0")?
-            .vendor_table;
-        if ptr.is_null() {
-            return Err("null ACPI root");
-        }
-        slice::from_raw_parts(ptr.cast::<u8>(), 36)
+/// Take a UTC sample before firmware exit. No runtime mapping survives handoff.
+/// Platforms with a disabled firmware-owned RTC need no write access to it.
+pub(crate) fn wall_time(system: &efi::SystemTable) -> Option<u64> {
+    let mut time = core::mem::MaybeUninit::<efi::Time>::uninit();
+    // SAFETY: The system table and runtime prefix are firmware-owned until
+    // ExitBootServices. GetTime initializes all calendar fields on success.
+    let t = unsafe {
+        let rt = system.runtime_services.as_ref()?;
+        if (rt.get_time)(time.as_mut_ptr(), ptr::null_mut()).is_error() {return None;}
+        time.assume_init()
     };
-    glenda_loader::amd64::check_rsdp(rsdp)?;
-    Ok(rsdp)
-}
-
-#[cfg(any(target_arch = "x86_64", target_arch = "loongarch64"))]
-pub fn devices(services: &efi::BootServices) -> Result<[Option<u64>; 3]> {
-    use r_efi::protocols::pci_io as pci;
-    let mut result = [None; 3];
-    let mut guid = pci::PROTOCOL_GUID;
-    let mut count = 0;
-    let mut list = ptr::null_mut();
-    // SAFETY: The firmware owns the protocol handles. Each out pointer refers
-    // to a local value of the size specified by EFI_PCI_IO_PROTOCOL.
-    unsafe {
-        if (services.locate_handle_buffer)(
-            efi::BY_PROTOCOL,
-            &mut guid,
-            ptr::null_mut(),
-            &mut count,
-            &mut list,
-        )
-        .is_error()
-            || list.is_null()
-            || count > 4096
-        {
-            return Err("PCI discovery failed");
-        }
-        for &handle in slice::from_raw_parts(list, count) {
-            let mut interface = ptr::null_mut();
-            if (services.handle_protocol)(handle, &mut guid, &mut interface).is_error()
-                || interface.is_null()
-            {
-                return Err("PCI protocol unavailable");
-            }
-            let io = interface.cast::<pci::Protocol>();
-            let (mut seg, mut bus, mut dev, mut fun) = (0, 0, 0, 0);
-            if ((*io).get_location)(io, &mut seg, &mut bus, &mut dev, &mut fun).is_error() {
-                return Err("invalid PCI location");
-            }
-            if (seg, bus, fun) != (0, 0, 0)
-                || (!matches!(dev, 4 | 5) && !(cfg!(target_arch = "loongarch64") && dev == 6))
-            {
-                continue;
-            }
-            let mut config = [0u8; 256];
-            if ((*io).pci.read)(
-                io,
-                pci::WIDTH_UINT8,
-                0,
-                config.len(),
-                config.as_mut_ptr().cast(),
-            )
-            .is_error()
-            {
-                return Err("PCI config read failed");
-            }
-            let expected = match dev {
-                4 => 0x1042,
-                5 => 0x1041,
-                _ => 0x1044,
-            };
-            let base = glenda_loader::amd64::bar4(&config, expected)?;
-            if result[dev - 4].replace(base).is_some() {
-                return Err("duplicate PCI slot");
-            }
-            // Decode memory, allow bus mastering and suppress legacy INTx.
-            // Both drivers poll their private split queues.
-            let mut command = u16::from_le_bytes([config[4], config[5]]) | 0x406;
-            if ((*io).pci.write)(
-                io,
-                pci::WIDTH_UINT16,
-                4,
-                1,
-                ptr::from_mut(&mut command).cast(),
-            )
-            .is_error()
-            {
-                return Err("PCI command rejected");
-            }
-        }
-        (services.free_pool)(list.cast());
-    }
-    Ok(result)
+    glenda_loader::platform::utc(t.year,t.month,t.day,t.hour,t.minute,t.second,t.nanosecond)
 }

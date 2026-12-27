@@ -1,4 +1,4 @@
-//! Q35 BSP, four-level IA-32e paging and the native Invoke gateway.
+//! Q35 processors, four-level IA-32e paging and the native Invoke gateway.
 use crate::tasks::Frame;
 use core::{
     arch::{asm, global_asm},
@@ -16,7 +16,6 @@ pub const MACHINE: u16 = 62;
 pub const BITS: u8 = 48;
 pub const TOP: u32 = 39;
 pub const DIRECT: u64 = 0xffff_8000_0000_0000;
-pub const UART_PA: u64 = 0;
 const PA: u64 = 0x000f_ffff_ffff_f000;
 
 global_asm!(
@@ -79,15 +78,7 @@ pub fn output(port: u16, value: u8) {
         asm!("out dx,al",in("dx")port,in("al")value,options(nostack));
     }
 }
-pub fn put(byte: u8) {
-    while input(0x3fd) & 32 == 0 {
-        core::hint::spin_loop()
-    }
-    output(0x3f8, byte)
-}
-pub fn serial_read() -> Option<u8> {
-    (input(0x3fd) & 1 != 0).then(|| input(0x3f8))
-}
+pub(crate) use crate::serial::put;
 pub fn root() -> u64 {
     let value: u64;
     // SAFETY: CPL0 may query CR3.
@@ -113,15 +104,15 @@ pub fn translation() -> u64 {
     value
 }
 pub fn verify(boot: &BootInfo<'_>) -> bool {
-    for (port, value) in [(1, 0), (3, 0x80), (0, 1), (1, 0), (3, 3), (2, 7), (4, 3)] {
-        output(0x3f8 + port, value)
-    }
     boot.cpu_count() >= 1
         && boot.pa_bits() <= 52
         && boot.clock_hz() != 0
         && control() & 0x80010001 == 0x80010001
         && translation() & (1 << 12) == 0
-        && boot.cpus().find(|c| c.flags == 3).is_some_and(|c| interrupts::init(c.index as usize, true))
+        && boot
+            .cpus()
+            .find(|c| c.flags == 3)
+            .is_some_and(|c| interrupts::init(c.index as usize, true))
 }
 pub fn ticks() -> u64 {
     // SAFETY: TSC and SSE2 ordering fences are available in long mode.
@@ -236,6 +227,7 @@ pub const START_RX: usize = 1;
 pub const INPUTS: [usize; 6] = [7, 6, 2, 10, 8, 9];
 pub const OUTPUTS: [usize; 6] = [0, 2, 8, 7, 6, 10];
 pub const NUMBER: usize = 0;
+// BSP-only IPC fixture. Scheduled tasks pass the root directly to tasks::run.
 static FIXTURE_ROOT: AtomicU64 = AtomicU64::new(0);
 pub struct UserState;
 impl UserState {

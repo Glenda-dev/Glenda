@@ -167,7 +167,7 @@ unsafe extern "C" {
 /// Called once from the no-return assembly entry with the incoming SP saved.
 #[unsafe(no_mangle)]
 extern "C" fn glenda_boot(va: u64, bytes: u64, magic: u64, hwid: u64, sp: u64) -> ! {
-    log(format_args!("GLENDA:ENTRY"));
+
     let entry = Entry {
         va,
         bytes,
@@ -202,6 +202,8 @@ extern "C" fn glenda_boot(va: u64, bytes: u64, magic: u64, hwid: u64, sp: u64) -
         log(format_args!("GBI1 {error:?}"));
         fail("invalid boot record")
     });
+    crate::hardware::initialize(&boot, va, bytes).unwrap_or_else(|e| fail(e));
+    log(format_args!("GLENDA:ENTRY"));
     if boot.first_pc() != BASE + 0x100 || boot.mode() != 1 || !machine::verify(&boot) {
         fail("platform mismatch");
     }
@@ -222,6 +224,7 @@ extern "C" fn glenda_boot(va: u64, bytes: u64, magic: u64, hwid: u64, sp: u64) -
             boot.clock_hz()
         ),
     );
+    crate::hardware::report(&boot);
     log(format_args!("GLENDA:BOOTINFO"));
     let available = boot
         .memory()

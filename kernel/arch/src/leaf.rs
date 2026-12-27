@@ -29,7 +29,7 @@ use crate::{
     paging::{PAGE, Tables},
     platform::{BASE, log},
 };
-use glenda_core::boot::{BootInfo, MMIO, MODULE, Memory, Module};
+use glenda_core::boot::{BootInfo, MODULE, Memory, Module};
 use glenda_module::{Image, MAX_IMAGE};
 use sha2::{Digest, Sha256};
 use spin::Once;
@@ -51,45 +51,20 @@ struct Arena {
 /// This QEMU-only path uses an untranslated coherent bus. Pin two dedicated
 /// pages until poweroff, outside the reusable module arena, even on failure.
 struct Probe {
-    registers: Memory,
     dma: u64,
     data: u64,
 }
 
 impl Probe {
     fn prepare(boot: &BootInfo<'_>, tables: &mut Tables) -> Result<Option<Self>, &'static str> {
-        // Only slot 4's modern PCI BAR is a block grant on Q35. Its
-        // registers are disjoint from the two DMA pages in the leaf ABI.
-        let va = match boot.machine() {
-            62 | 258 => crate::resident::BLOCK_BAR,
-            183 | 243 => BLOCK,
-            _ => return Err("unexpected MMIO platform"),
-        };
-        let Some(registers) = boot.memory().find(|r| r.va == va) else {
-            return Ok(None);
-        };
-        let pa = registers.pa;
-        let valid = match boot.machine() {
-            62 | 258 => {
-                registers.bytes == 4 * PAGE
-                    && pa != 0
-                    && pa < 1 << 48
-                    && pa.is_multiple_of(4 * PAGE)
-            }
-            183 => registers.bytes == PAGE && pa == 0x0a00_0000,
-            243 => registers.bytes == PAGE && pa == 0x1000_1000,
-            _ => false,
-        };
-        if !valid || registers.kind != MMIO || registers.flags != 3 || registers.attr != 2 {
-            return Err("invalid diagnostic window");
-        }
+        let Some(d) = crate::hardware::device(0) else {return Ok(None);};
+        if !boot.memory().any(|r|crate::hardware::owns(d,r)) {return Err("missing diagnostic device");}
         let dma = tables.allocate()?;
         let buffer = tables.allocate()?;
         if buffer != dma + PAGE {
             return Err("noncontiguous diagnostic RAM");
         }
         Ok(Some(Self {
-            registers,
             dma,
             data: tables.page_va(buffer)?,
         }))
@@ -225,7 +200,7 @@ impl Arena {
         #[cfg(target_arch = "x86_64")]
         for r in boot
             .memory()
-            .filter(|r| r.kind == MMIO && r.va == machine::APIC)
+            .filter(|r| r.kind == glenda_core::boot::MMIO && r.va == machine::APIC)
         {
             tables.map(tables.root, r.va, r.pa, r.bytes, r.flags, r.attr)?;
         }
@@ -325,8 +300,10 @@ impl Arena {
         let mut tables = self.tables(boot, ordinary.is_none())?;
         let probe = self.probe.as_ref().filter(|_| image.name == "virtio-blk");
         if let Some(p) = probe {
-            let r = p.registers;
-            tables.map(tables.root, r.va, r.pa, r.bytes, r.flags, r.attr)?;
+            let d=crate::hardware::device(0).ok_or("missing diagnostic device")?;
+            for r in boot.memory().filter(|r|crate::hardware::owns(d,*r)) {
+                tables.map(tables.root, r.va, r.pa, r.bytes, r.flags, r.attr)?;
+            }
             tables.map(tables.root, BLOCK + PAGE, p.dma, 2 * PAGE, 3, 0)?;
         }
         self.map_code(&mut tables, &image, 0, MAX_IMAGE)?;
@@ -338,7 +315,10 @@ impl Arena {
                 (
                     glenda_leaf_call(image.entry, STACK + STACK_BYTES, 1, argument),
                     glenda_leaf_call(image.entry, STACK + STACK_BYTES, 1, 0),
-                    probe.map(|p| glenda_leaf_call(image.entry, STACK + STACK_BYTES, 2, p.dma)),
+                    probe.map(|p| {
+                        let args=crate::hardware::block(BLOCK+PAGE,0,p.dma,1);
+                        glenda_leaf_call(image.entry, STACK + STACK_BYTES, 2, args.as_ptr() as u64)
+                    }),
                 )
             };
             if (value, empty) == (expected, 0) {

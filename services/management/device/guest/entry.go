@@ -1,22 +1,101 @@
-// Package guest matches the kernel's validated transport identities against
-// the resident driver apertures. No data request passes through this package.
+// Package guest binds validated bus providers to approved driver candidates.
+// Only discovery and lifecycle events enter the registry. The driver handles
+// its own data path using a generation-scoped resource view from the host.
 package guest
 
 import "unsafe"
 
 const (
-	blockVA      = 0xffffffffe1000000
-	armNetVA     = 0xffffffffe1000200
-	rvNetVA      = 0xffffffffe1800000
-	modernVirtio = 2<<32 | 0x74726976
-	noDevice     = ^uint64(18)
-	stale        = ^uint64(115)
-	busy         = ^uint64(15)
+	noDevice = ^uint64(18)
+	stale    = ^uint64(115)
+	busy     = ^uint64(15)
 )
 
+// The host proposes a counted catalogue at words 64..127. Each
+// row encodes a role in 0..5, buses in 8..9, product priority in 16..23, ID in
+// bits 32..47. Runtime claims are separate from driver personalities and
+// never contain a pointer or bus address.
 type page struct {
 	header              [32]uint64
 	epoch, roles, bound uint64
+	reserved            [29]uint64
+	rows                [64]uint64
+	owner               [64]uint64
+	catalog             [64]uint64
+}
+
+func (p *page) publish(epoch, roles uint64) uint64 {
+	if p.roles != 0 {
+		return busy
+	}
+	if epoch <= p.epoch {
+		return stale
+	}
+	count := p.rows[0]
+	if count == 0 || count >= 64 {
+		return noDevice
+	}
+	var accepted uint64
+	for i := uint64(1); i <= count; i++ {
+		row := p.rows[i]
+		role := row & 63
+		if role == 0 || row & ^uint64(0xffff00ff033f) != 0 || row&0x300 == 0 ||
+			row>>32 == 0 || accepted&(1<<role) != 0 {
+			return noDevice
+		}
+		accepted |= 1 << role
+	}
+	if accepted != roles {
+		return noDevice
+	}
+	// A stale or busy publish may have overwritten the proposal area.
+	// Bind and teardown only consult this accepted snapshot.
+	for i := uint64(0); i <= count; i++ {
+		p.catalog[i] = p.rows[i]
+	}
+	p.epoch, p.roles = epoch, roles
+	return 0
+}
+
+func (p *page) bind(instance, identity, id uint64) uint64 {
+	transport := identity & 0xffffffff
+	if instance == 0 || identity>>32 != 2 || (transport != 1 && transport != 2) ||
+		id == 0 || id > 0xffff {
+		return noDevice
+	}
+	// Probe is side-effect free. Only an explicit product priority
+	// may break a tie, even if one candidate supports fewer transports.
+	var best, score, ties, claimed uint64
+	for i := uint64(1); i <= p.catalog[0]; i++ {
+		row := p.catalog[i]
+		role := row & 63
+		if p.owner[role] == instance {
+			return busy
+		}
+		buses := row >> 8 & 3
+		if row>>32 != id || buses&transport == 0 {
+			continue
+		}
+		if p.owner[role] != 0 {
+			claimed = 1
+			continue
+		}
+		rank := 1 + (row >> 16 & 255)
+		if rank > score {
+			best, score, ties = role, rank, 0
+		} else if rank == score {
+			ties = 1
+		}
+	}
+	if best == 0 && claimed != 0 || ties != 0 {
+		return busy
+	}
+	if best == 0 {
+		return noDevice
+	}
+	p.owner[best] = instance
+	p.bound |= 1 << best
+	return best
 }
 
 //export glenda_entry
@@ -26,42 +105,19 @@ func Entry(op, arg uint64) uint64 {
 	}
 	p := (*page)(*(*unsafe.Pointer)(unsafe.Pointer(&arg)))
 	a, b, c, d := p.header[4], p.header[5], p.header[6], p.header[7]
-	if op == 1 { // Register the product's driver candidates.
-		if p.roles != 0 {
-			return busy
-		}
-		if a <= p.epoch {
-			return stale
-		}
-		if b != 1<<6|1<<19 || (p.header[1] != 62 && p.header[1] != 183 && p.header[1] != 243 && p.header[1] != 258) {
-			return noDevice
-		}
-		p.epoch, p.roles = a, b
-		return 0
+	if op == 1 {
+		return p.publish(a, b)
 	}
 	if a != p.epoch || p.roles == 0 {
 		return stale
 	}
 	switch op {
-	case 2: // Discover, probe and bind one exclusive transport.
-		if c != modernVirtio {
-			return noDevice
+	case 2:
+		return p.bind(b, c, d)
+	case 3: // The supervisor has already drained DMA and reset all drivers.
+		for i := uint64(1); i <= p.catalog[0]; i++ {
+			p.owner[p.catalog[i]&63] = 0
 		}
-		var role uint64
-		switch {
-		case b == blockVA && d == 2:
-			role = 6
-		case d == 1 && ((p.header[1] == 183 && b == armNetVA) || ((p.header[1] == 62 || p.header[1] == 243 || p.header[1] == 258) && b == rvNetVA)):
-			role = 19
-		default:
-			return noDevice
-		}
-		if p.bound&(1<<role) != 0 {
-			return busy
-		}
-		p.bound |= 1 << role
-		return role
-	case 3: // Called after the host has reset DMA for all started drivers.
 		p.bound, p.roles = 0, 0
 		return 0
 	case 4:

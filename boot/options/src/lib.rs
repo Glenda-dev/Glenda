@@ -2,6 +2,7 @@
 //! read-only BootData allocation. This page is outside the GBI1 record.
 //! The caller validates the region before passing a slice to this parser.
 #![no_std]
+pub mod hardware;
 
 pub const PAGE: usize = 4096;
 pub const MAX: usize = 1023;

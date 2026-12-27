@@ -2,7 +2,10 @@
 
 use crate::{PAGE, Result};
 use arrayvec::ArrayVec;
-use fdt::Fdt;
+use fdt::{Fdt, node::FdtNode};
+use glenda_boot_options::hardware::Inventory;
+mod plic;
+mod tree;
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum Isa {
@@ -21,14 +24,6 @@ impl Isa {
             Self::Arm64 => elf::abi::EM_AARCH64,
         }
     }
-    pub const fn uart(self) -> u64 {
-        match self {
-            Self::X86_64 => 0, // COM1 uses port I/O.
-            Self::Loongarch64 => 0x1fe0_01e0,
-            Self::Riscv64 => 0x1000_0000,
-            Self::Arm64 => 0x0900_0000,
-        }
-    }
     pub const fn va_bits(self) -> u8 {
         match self {
             Self::Riscv64 => 39,
@@ -44,84 +39,24 @@ pub struct Platform {
     pub pa_bits: u8,
     pub nonce: u64,
     pub gic: Option<Gic>,
-    pub diagnostic_mmio: Option<u64>,
-    pub resident_rtc: Option<u64>,
-    pub pci: [Option<u64>; 3],
+    pub hardware: Inventory,
+    pub fw_cfg: Option<u64>,
     pub local_apic: Option<u64>,
 }
 
-// Only the QEMU virt boot fixture owns these slots. Do not infer a DMA
-// policy from an arbitrary compatible device, or touch translated buses.
-fn virtio_slot(fdt: &Fdt<'_>, isa: Isa, slot: u64) -> Option<u64> {
-    let (machine, pa, span) = match isa {
-        Isa::X86_64 | Isa::Loongarch64 => return None,
-        Isa::Riscv64 => ("riscv-virtio", 0x1000_1000, 0x1000),
-        Isa::Arm64 => ("linux,dummy-virt", 0x0a00_0000, 0x200),
-    };
-    let pa = pa + slot * span as u64;
-    if !fdt
-        .find_node("/")?
-        .compatible()?
-        .all()
-        .any(|s| s == machine)
-    {
-        return None;
-    }
-    for node in fdt.all_nodes() {
-        if node.property("iommu-map").is_some() || node.property("iommus").is_some() {
-            return None;
-        }
-    }
-    fdt.all_nodes().find_map(|n| {
-        if !n.compatible()?.all().any(|s| s == "virtio,mmio")
-            || n.property("status")
-                .is_some_and(|s| s.as_str() != Some("okay"))
-            || (isa == Isa::Arm64 && n.property("dma-coherent").is_none())
-        {
-            return None;
-        }
-        let r = n.reg()?.next()?;
-        (r.starting_address as u64 == pa && r.size == Some(span)).then_some(pa)
-    })
-}
-
-// The resident fixture uses slot one for networking and slot two for
-// entropy. On Arm these share the kernel-private page of slot zero.
-fn resident_rtc(fdt: &Fdt<'_>, isa: Isa) -> Option<u64> {
-    virtio_slot(fdt, isa, 1)?;
-    virtio_slot(fdt, isa, 2)?;
-    let (name, pa) = match isa {
-        Isa::X86_64 | Isa::Loongarch64 => return None,
-        Isa::Riscv64 => ("google,goldfish-rtc", 0x0010_1000),
-        Isa::Arm64 => ("arm,pl031", 0x0901_0000),
-    };
-    let node = fdt.find_compatible(&[name])?;
-    // ArmVirt EDK2 reserves PL031 for EFI runtime services and marks it
-    // disabled. On this QEMU fixture Glenda never calls runtime services
-    // after ExitBootServices. Take just one read-only data-register sample
-    // without binding an RTC driver or touching its interrupt state.
-    if let Some(status) = node.property("status")
-        && !matches!(status.as_str(), Some("okay" | "ok"))
-        && !(isa == Isa::Arm64 && status.as_str() == Some("disabled"))
-    {
-        return None;
-    }
-    let reg = node.reg()?.next()?;
-    (reg.starting_address as u64 == pa && reg.size == Some(PAGE as usize)).then_some(pa)
-}
-
-/// The virt machine places the distributor and the first redistributor bank
-/// below 4 GiB. Large CPU configurations can also describe a second bank.
+/// Active translated GICv3 register banks. Only the frames needed for
+/// enabled CPUs are retained across boot.
 pub struct Gic {
     pub distributor: u64,
     pub redistributors: ArrayVec<(u64, u64), 2>,
 }
 
 impl Gic {
-    fn discover(fdt: &Fdt<'_>, cpus: usize) -> Result<Option<Self>> {
-        let Some(gic) = fdt.find_compatible(&["arm,gic-v3"]) else {
-            return Ok(None);
-        };
+    fn bind(
+        gic: FdtNode<'_, '_>,
+        cpus: usize,
+        mut bank: impl FnMut(usize) -> Result<glenda_boot_options::hardware::Region>,
+    ) -> Result<Self> {
         if gic.property("interrupt-controller").is_none() {
             return Err("missing interrupt controller property");
         }
@@ -136,24 +71,21 @@ impl Gic {
         if !(1..=2).contains(&count) || stride != 128 << 10 {
             return Err("unsupported GICR layout");
         }
-        let mut windows = gic.reg().ok_or("missing GIC register ranges")?;
-        let mut next = || {
-            let r = windows.next().ok_or("missing GIC register bank")?;
-            let pa = r.starting_address as u64;
-            let bytes = r.size.ok_or("missing GIC register bank length")? as u64;
-            if pa == 0 || !pa.is_multiple_of(PAGE) || pa.checked_add(bytes).is_none() {
+        let mut next = |index| {
+            let r = bank(index)?;
+            if !r.pa.is_multiple_of(PAGE) {
                 return Err("invalid GIC register bank");
             }
-            Ok((pa, bytes))
+            Ok((r.pa, r.bytes))
         };
-        let (distributor, size) = next()?;
+        let (distributor, size) = next(0)?;
         if size < 64 << 10 {
             return Err("truncated GIC distributor");
         }
         let mut redistributors = ArrayVec::new();
         let mut remaining = (cpus * stride) as u64;
-        for _ in 0..count {
-            let (pa, bytes) = next()?;
+        for index in 1..=count {
+            let (pa, bytes) = next(index)?;
             let used = bytes.min(remaining);
             if !used.is_multiple_of(stride as u64) {
                 return Err("truncated GIC redistributor");
@@ -166,10 +98,10 @@ impl Gic {
         if remaining != 0 {
             return Err("insufficient GIC redistributors");
         }
-        Ok(Some(Self {
+        Ok(Self {
             distributor,
             redistributors,
-        }))
+        })
     }
 }
 
@@ -181,6 +113,8 @@ impl Platform {
         counter_hz: u64,
         pa_bits: u8,
         nonce: u64,
+        allowed: u8,
+        probe: impl FnMut(u64) -> Result<[u32; 3]>,
     ) -> Result<Self> {
         let fdt = Fdt::new(dtb).map_err(|_| "invalid device tree")?;
         let nodes = fdt.find_node("/cpus").ok_or("missing CPU topology")?;
@@ -219,10 +153,9 @@ impl Platform {
         if hz == 0 || nonce == 0 || !(32..=56).contains(&pa_bits) {
             return Err("invalid clock, nonce or physical width");
         }
-        let gic = match isa {
-            Isa::Arm64 => Gic::discover(&fdt, cpus.len())?,
-            Isa::Loongarch64 | Isa::Riscv64 | Isa::X86_64 => None,
-        };
+        let tree = tree::Tree::discover(&fdt, isa, pa_bits, allowed, &cpus, probe)?;
+        let (hardware, gic) = (tree.hardware, tree.gic);
+        let fw_cfg = tree.fw_cfg;
         Ok(Self {
             isa,
             cpus,
@@ -230,10 +163,57 @@ impl Platform {
             pa_bits,
             nonce,
             gic,
-            diagnostic_mmio: virtio_slot(&fdt, isa, 0),
-            resident_rtc: resident_rtc(&fdt, isa),
-            pci: [None; 3],
+            hardware,
+            fw_cfg,
             local_apic: None,
         })
     }
+}
+
+/// EFI_TIME stores UTC with a display offset. The offset is informational.
+pub fn utc(
+    year: u16,
+    month: u8,
+    day: u8,
+    hour: u8,
+    minute: u8,
+    second: u8,
+    nanos: u32,
+) -> Option<u64> {
+    if !(1970..=2554).contains(&year)
+        || !(1..=12).contains(&month)
+        || hour > 23
+        || minute > 59
+        || second > 59
+        || nanos >= 1_000_000_000
+    {
+        return None;
+    }
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let months = [
+        31,
+        28 + u8::from(leap),
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ];
+    let i = usize::from(month - 1);
+    if !(1..=months[i]).contains(&day) {
+        return None;
+    }
+    let through = |y: u64| y * 365 + y / 4 - y / 100 + y / 400;
+    let days = through(u64::from(year) - 1) - through(1969)
+        + months[..i].iter().map(|v| u64::from(*v)).sum::<u64>()
+        + u64::from(day - 1);
+    let seconds = ((days * 24 + u64::from(hour)) * 60 + u64::from(minute)) * 60 + u64::from(second);
+    seconds
+        .checked_mul(1_000_000_000)?
+        .checked_add(u64::from(nanos))
 }

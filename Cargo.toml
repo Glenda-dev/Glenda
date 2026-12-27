@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["boot/options", "boot/loader", "kernel/arch", "kernel/core", "kernel/entry", "runtime/module", "runtime/native", "runtime/go", "tools/idl", "tools/xtask"]
-default-members = ["boot/options", "kernel/core", "runtime/module", "runtime/native", "runtime/go", "tools/idl", "tools/xtask"]
+members = ["drivers/interrupt", "drivers/serial", "boot/options", "boot/loader", "kernel/arch", "kernel/core", "kernel/entry", "runtime/module", "runtime/native", "runtime/go", "tools/idl", "tools/xtask"]
+default-members = ["drivers/interrupt", "drivers/serial", "boot/options", "kernel/core", "runtime/module", "runtime/native", "runtime/go", "tools/idl", "tools/xtask"]
 
 [profile.dev]
 panic = "abort"

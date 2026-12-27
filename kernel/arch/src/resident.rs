@@ -9,7 +9,7 @@ use crate::{
         layout::{ALLOCATOR, LARGE_META, LARGE_VOLUMES, Layout, SMALL},
     },
     paging::{PAGE, Tables},
-    platform::{INITIAL, UART, debug, detail, fail, log, options, show_details, status},
+    platform::{INITIAL, debug, detail, fail, log, options, show_details, status},
     tasks::{self, Frame, Trap},
     vm::Vm,
 };
@@ -17,7 +17,7 @@ use core::{
     ptr,
     sync::atomic::{AtomicU64, Ordering::Relaxed},
 };
-use glenda_core::boot::{BootInfo, FREE, MMIO, Memory};
+use glenda_core::boot::{BootInfo, FREE, Memory};
 use glenda_module::{
     Approval, MAX_IMAGE,
     resident::{ROLES, Routes},
@@ -38,15 +38,6 @@ const BLK: u64 = 6;
 const ENV: u64 = 16;
 const SYSTEM: u64 = 17;
 const NET: u64 = 19;
-const PCI: bool = matches!(machine::MACHINE, 62 | 258);
-pub(super) const BLOCK_BAR: u64 = 0xffff_ffff_e1c0_0000;
-const NET_BAR: u64 = 0xffff_ffff_e1c1_0000;
-const BLK_VA: u64 = QUEUE - PAGE;
-const NET_VA: u64 = if machine::MACHINE == 183 {
-    BLK_VA + 512
-} else {
-    0xffff_ffff_e180_0000
-};
 const N: usize = ROLES.len();
 // The product's pinned grants, indexed by caller, provider and operation.
 // Only the signed supervisor publishes a generation. On this CPU a change
@@ -73,6 +64,7 @@ struct Host {
     approved: Routes,
     scale: glenda_core::clock::ClockScale,
     dma_net: u64,
+    generation: AtomicU64,
     owner: AtomicU64,
     active: AtomicU64,
     slot: AtomicU64,
@@ -150,12 +142,7 @@ fn stage<'a>(
     parallel::map_stacks(boot, &mut tables)?;
     let root = tables.root;
     tables.map(root, pool.va, pa, pool.bytes, 3, 0)?;
-    for r in boot.memory().filter(|r| {
-        (!embedded || machine::MACHINE == 62 && r.va == 0xffff_ffff_e1c2_0000)
-            && r.kind == MMIO
-            && r.va != UART
-            && r.va != 0
-    }) {
+    for r in boot.memory().filter(|r| crate::hardware::resident_region(*r, embedded)) {
         tables.map(root, r.va, r.pa, r.bytes, r.flags, r.attr)?;
     }
     tables.map(root, layout.volume_va, layout.start, volume, 3, 0)?;
@@ -315,6 +302,7 @@ fn publish(
         approved,
         scale: scale,
         dma_net: layout.extra + 24 * M,
+        generation: AtomicU64::new(0),
         owner: AtomicU64::new(0),
         active: AtomicU64::new(0),
         slot: AtomicU64::new(1),
@@ -361,42 +349,6 @@ pub fn run(
         "GLENDA:CLOCK utc_ns={}",
         crate::sources::wall_ns()
     ));
-    let block_pa = if machine::MACHINE == 183 {
-        0x0a00_0000
-    } else {
-        0x1000_1000
-    };
-    let mut present = [true; 2];
-    for (slot, (va, pa)) in [
-        (BLK_VA, block_pa),
-        (
-            NET_VA & !(PAGE - 1),
-            block_pa + (NET_VA & !(PAGE - 1) != BLK_VA) as u64 * PAGE,
-        ),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let bar = if va == BLK_VA { BLOCK_BAR } else { NET_BAR };
-        // PCI has no transport aperture for an empty slot. Record absence
-        // for the management service, but never accept a malformed grant.
-        if PCI && !boot.memory().any(|r| r.va == bar) {
-            present[slot] = false;
-            continue;
-        }
-        if !boot.memory().any(|r| {
-            r.kind == MMIO
-                && (if PCI {
-                    r.va == bar && r.pa.is_multiple_of(4 * PAGE) && r.bytes == 4 * PAGE
-                } else {
-                    r.va == va && r.pa == pa && r.bytes == PAGE
-                })
-                && r.attr == 2
-                && r.flags == 3
-        }) {
-            return Err("invalid device grant");
-        }
-    }
     let ram = boot
         .memory()
         .find(|r| r.kind == FREE && r.pa == base && r.bytes == bytes && r.attr == 0)
@@ -405,31 +357,22 @@ pub fn run(
     // or unrecognized disk still traverses normal driver admission and
     // teardown. Never issue I/O before the negotiated size matches.
     let mut volume = SMALL;
-    if present[0] && bytes >= LARGE_VOLUMES[0] {
-        // SAFETY: The checked MMIO grant is already present in the boot
-        // root. Read the two little-endian virtio-blk capacity words only
-        // on the known modern block transport.
-        let regs = BLK_VA as *const u32;
-        unsafe {
-            if PCI
-                || regs.read_volatile() == 0x74726976
-                    && regs.add(1).read_volatile() == 2
-                    && regs.add(2).read_volatile() == 2
-            {
-                let capacity = if PCI {
-                    (BLOCK_BAR + 0x2000) as *const u32
-                } else {
-                    regs.add(64)
-                };
-                let low = u64::from(capacity.read_volatile());
-                let high = u64::from(capacity.add(1).read_volatile());
-                if let Some(size) = (low | high << 32).checked_mul(512)
-                    && LARGE_VOLUMES.contains(&size)
-                    && Layout::new(base, bytes, size).is_ok()
-                {
-                    volume = size;
-                }
-            }
+    if bytes >= LARGE_VOLUMES[0] && let Some(d) = crate::hardware::device(0) {
+        // SAFETY: GHW1 and the boot memory grants bound the two capacity
+        // words in the admitted device's configuration view. No status write.
+        let capacity = (if d.transport == glenda_boot_options::hardware::PCI {
+            d.regions[3].va
+        } else {
+            d.regions[0].va + 0x100
+        }) as *const u32;
+        let sectors = unsafe {
+            u64::from(capacity.read_volatile()) | u64::from(capacity.add(1).read_volatile()) << 32
+        };
+        if let Some(size) = sectors.checked_mul(512)
+            && LARGE_VOLUMES.contains(&size)
+            && Layout::new(base, bytes, size).is_ok()
+        {
+            volume = size;
         }
     }
     let fabric = index
@@ -503,6 +446,7 @@ pub fn run(
         "GLENDA:PARTITION epoch={epoch} roles={roles:#x}"
     ));
     host.vm.lock().claim(epoch)?;
+    host.generation.store(epoch, Relaxed);
     let mut console = false;
     let mut block = false;
     let mut persona = false;
@@ -511,37 +455,24 @@ pub fn run(
             return Err("console admission");
         }
         console = true;
-        for (slot, (role, va)) in [(BLK, BLK_VA), (NET, NET_VA)].into_iter().enumerate() {
-            // SAFETY: The transport aperture lies inside a checked device
-            // grant. Read only its identification registers before admission.
-            let (magic, version, id) = if PCI {
-                // The loader verifies the ID and BAR of each present device.
-                // ID zero denies admission before any driver can use a BAR.
-                (0x74726976, 2, if present[slot] { [2, 1][slot] } else { 0 })
-            } else {
-                unsafe {
-                    let mmio = va as *const u32;
-                    (
-                        u64::from(mmio.read_volatile()),
-                        u64::from(mmio.add(1).read_volatile()),
-                        u64::from(mmio.add(2).read_volatile()),
-                    )
-                }
-            };
+        for (slot, role) in [BLK, NET].into_iter().enumerate() {
+            let grant = crate::hardware::grant(slot, epoch);
+            let (id, transport, instance) = (grant[2], grant[3], grant[15]);
+            let version = 2;
             detail(format_args!(
                 "GLENDA:DEVICE role={role} virtio={id} version={version}"
             ));
             debug(
                 "Virtio",
                 format_args!(
-                    "{}  transport={}  version={}  device={}",
+                    "{}  transport={}  version={}  device={}  instance={instance}",
                     if role == BLK { "block" } else { "network" },
-                    if PCI { "PCI" } else { "MMIO" },
+                    match transport {1 => "MMIO", 2 => "PCI", _ => "absent"},
                     version,
                     id
                 ),
             );
-            if host.manage(2, [epoch, va, magic | version << 32, id]) != Ok(role) {
+            if host.manage(2, [epoch, instance, transport | version << 32, id]) != Ok(role) {
                 return Err(if role == BLK {
                     "root device unavailable"
                 } else {
@@ -1027,7 +958,11 @@ impl Host {
         }
         let caller = self.owner.swap(h, Relaxed);
         let bank = control(h);
-        let argument = if matches!(h, 1 | BLK) {
+        let block_call;
+        let argument = if h == BLK {
+            block_call = crate::hardware::block(QUEUE, DEVICE, args[0], self.generation.load(Relaxed));
+            block_call.as_ptr() as u64
+        } else if h == 1 {
             args[0]
         } else {
             let slot = self.slot.load(Relaxed);
@@ -1053,6 +988,14 @@ impl Host {
                 p[19] = crate::sources::wall_ns() / 1_000_000_000;
             }
             p[20] = 0;
+            if h == 18 && op == 1 {
+                // Derive matching rows from loaded modules. Only the signed
+                // system supervisor can ask to publish this exact subset.
+                let allowed = self.entries.iter().enumerate().fold(0u64, |roles, (i, &entry)| {
+                    roles | (u64::from(entry != 0) << i)
+                });
+                glenda_module::resident::catalog(allowed & args[1], (&mut p[64..128]).try_into().unwrap());
+            }
             if h == SYSTEM {
                 p[28] = self.layout.end() - self.layout.start;
                 p[29] = self.layout.volume;
@@ -1077,6 +1020,7 @@ impl Host {
                 p[26] = EXTRA + 24 * M;
                 p[27] = 2 * M;
                 p[28] = self.dma_net;
+                p[64..80].copy_from_slice(&crate::hardware::grant(1, self.generation.load(Relaxed)));
             }
             if h == 5 {
                 p[20] = DIRTY;
@@ -1500,33 +1444,8 @@ extern "C" fn glenda_committed(sequence: u64, blocks: u64) {
     }
 }
 
-#[cfg(target_arch = "x86_64")]
 pub(super) fn uart_get() -> Reply {
-    machine::serial_read().map(u64::from).ok_or(-11)
-}
-
-#[cfg(not(target_arch = "x86_64"))]
-pub(super) fn uart_get() -> Reply {
-    // SAFETY: The validated diagnostic UART is device memory, privately
-    // polled on the boot CPU. Empty reads never consume a data register.
-    unsafe {
-        #[cfg(target_arch = "aarch64")]
-        {
-            if ((UART + 24) as *const u32).read_volatile() & 16 != 0 {
-                return Err(-11);
-            }
-            Ok(((UART as *const u32).read_volatile() & 255).into())
-        }
-        #[cfg(any(target_arch = "riscv64", target_arch = "loongarch64"))]
-        {
-            #[cfg(target_arch = "loongarch64")]
-            const UART: u64 = crate::platform::UART + 0x1e0;
-            if ((UART + 5) as *const u8).read_volatile() & 1 == 0 {
-                return Err(-11);
-            }
-            Ok((UART as *const u8).read_volatile().into())
-        }
-    }
+    crate::serial::get().map(u64::from).ok_or(-11)
 }
 
 extern "C" fn gate(h: u64, op: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {

@@ -1,9 +1,10 @@
-//! Boot CPU sources for the QEMU virt resident environment. Only the RTC
+//! Boot CPU sources selected from the validated device inventory. Only the RTC
 //! sample and a seeded generator survive retirement of the boot mappings.
 
-use crate::{machine, paging::PAGE, platform::BASE};
+use crate::{machine, paging::PAGE};
 use core::arch::asm;
-use glenda_core::boot::{BootInfo, IMAGE, MMIO};
+use glenda_boot_options::hardware::{Device, GOLDFISH, MMIO, PCI, PL031};
+use glenda_core::boot::{BootInfo, IMAGE};
 use rand_chacha::{
     ChaCha20Rng,
     rand_core::{RngCore, SeedableRng},
@@ -11,16 +12,11 @@ use rand_chacha::{
 use spin::{Mutex, Once};
 
 const SECOND: u64 = 1_000_000_000;
-const RTC: u64 = BASE + 0x61a0_0000;
-#[cfg(target_arch = "loongarch64")]
-#[path = "loongarch64/sources.rs"]
 mod pci;
-#[cfg(not(target_arch = "loongarch64"))]
-const ARM: bool = machine::MACHINE == 183;
-#[cfg(not(target_arch = "loongarch64"))]
-const TRANSPORT: u64 = BASE + if ARM { 0x6100_0000 } else { 0x6190_0000 };
-#[cfg(not(target_arch = "loongarch64"))]
-const RNG: u64 = TRANSPORT + if ARM { 0x400 } else { 0 };
+#[cfg(target_arch = "riscv64")]
+use machine::plic as interrupts;
+#[cfg(target_arch = "aarch64")]
+use machine::spi as interrupts;
 
 struct Sources {
     epoch: u64,
@@ -59,48 +55,18 @@ pub fn wall_ns() -> u64 {
 }
 
 fn start(boot: &BootInfo<'_>) -> Result<Sources, &'static str> {
-    let mapped = |va, pa, flags| {
-        boot.memory().any(|r| {
-            r.kind == MMIO
-                && r.va == va
-                && r.pa == pa
-                && r.bytes == PAGE
-                && r.attr == 2
-                && r.flags == flags
-        })
-    };
-    #[cfg(not(target_arch = "loongarch64"))]
-    if !mapped(RTC, if ARM { 0x0901_0000 } else { 0x0010_1000 }, 1)
-        || !mapped(TRANSPORT, if ARM { 0x0a00_0000 } else { 0x1000_3000 }, 3)
-    {
-        return Err("resident source mapping");
-    }
-    // SAFETY: DTB discovery and the boot record identify this aligned
-    // read-only device page. Goldfish latches the high word on the low read.
-    #[cfg(not(target_arch = "loongarch64"))]
-    let epoch = unsafe {
-        let lo = (RTC as *const u32).read_volatile() as u64;
-        if ARM {
-            lo * SECOND
-        } else {
+    let hw = crate::hardware::inventory();
+    let rtc = hw.rtc.va as *const u32;
+    // SAFETY: The kernel checked the RTC's size and the read-only GBI1
+    // mapping. Goldfish latches the high word when the low word is read.
+    let epoch = match hw.rtc_kind {
+        PL031 => unsafe { u64::from(rtc.read_volatile()) * SECOND },
+        GOLDFISH => unsafe {
+            let lo = u64::from(rtc.read_volatile());
             barrier();
-            lo | (((RTC + 4) as *const u32).read_volatile() as u64) << 32
-        }
-    };
-    #[cfg(target_arch = "loongarch64")]
-    let epoch = {
-        if !mapped(RTC, 0x100d_0000, 1)
-            || !boot.memory().any(|r| {
-                r.kind == MMIO
-                    && r.va == pci::BAR
-                    && r.bytes == 4 * PAGE
-                    && r.attr == 2
-                    && r.flags == 3
-            })
-        {
-            return Err("resident PCI source mapping");
-        }
-        pci::epoch()?
+            lo | u64::from(rtc.add(1).read_volatile()) << 32
+        },
+        _ => hw.epoch_ns,
     };
     let ticks = machine::ticks();
     if !(946_684_800 * SECOND..=u32::MAX as u64 * SECOND).contains(&epoch) {
@@ -139,6 +105,9 @@ const BUFFER: usize = 320;
 struct Entropy {
     page: *mut u8,
     pa: u64,
+    device: &'static Device,
+    #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+    hart: u64,
 }
 
 impl Entropy {
@@ -152,35 +121,35 @@ impl Entropy {
         let dev = Self {
             page,
             pa: r.pa + (va - r.va),
+            device: crate::hardware::device(2).ok_or("missing entropy device")?,
+            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+            hart: boot.boot_cpu(),
         };
-        #[cfg(not(target_arch = "loongarch64"))]
-        if dev.read(0) != 0x7472_6976 || dev.read(4) != 2 || dev.read(8) != 4 {
+        if dev.device.transport == MMIO
+            && (dev.read(0) != 0x7472_6976 || dev.read(4) != 2 || dev.read(8) != 4)
+        {
             return Err("missing modern virtio-rng");
         }
         Ok(dev)
     }
 
     fn read(&self, offset: usize) -> u32 {
-        #[cfg(target_arch = "loongarch64")]
-        {
-            pci::read(offset)
+        if self.device.transport == PCI {
+            return pci::read(self.device, offset);
         }
-        // SAFETY: Fixed aligned offsets within the validated 512-byte slot.
-        #[cfg(not(target_arch = "loongarch64"))]
-        unsafe {
-            ((RNG as usize + offset) as *const u32).read_volatile()
-        }
+        // SAFETY: All offsets are naturally aligned within the MMIO view.
+        unsafe { ((self.device.regions[0].va as usize + offset) as *const u32).read_volatile() }
     }
 
     fn write(&self, offset: usize, value: u32) {
-        #[cfg(target_arch = "loongarch64")]
-        pci::write(offset, value);
-        // SAFETY: Only the boot CPU owns this device until reset. Each
-        // register is naturally aligned within the verified transport.
-        #[cfg(not(target_arch = "loongarch64"))]
-        unsafe {
-            ((RNG as usize + offset) as *mut u32).write_volatile(value)
-        };
+        if self.device.transport == PCI {
+            pci::write(self.device, offset, value);
+        } else {
+            // SAFETY: Only the boot CPU owns this device until reset.
+            unsafe {
+                ((self.device.regions[0].va as usize + offset) as *mut u32).write_volatile(value)
+            };
+        }
         barrier();
     }
 
@@ -252,6 +221,8 @@ impl Entropy {
             self.write(reg + 4, (addr >> 32) as u32);
         }
         self.write(0x44, 1);
+        #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+        let mut irq = interrupts::install(crate::hardware::inventory(), self.hart)?;
         self.write(0x70, 15);
         let mut filled = 0;
         let mut index = 0u16;
@@ -277,6 +248,26 @@ impl Entropy {
                 // SAFETY: Poll the aligned device-owned used index only.
                 unsafe { self.page.add(USED + 2).cast::<u16>().read_volatile() != index }
             })?;
+            #[cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
+            if let Some(route) = irq.as_mut()
+                && route.receive(hz)?
+            {
+                #[cfg(target_arch = "aarch64")]
+                let name = "GICv3";
+                #[cfg(target_arch = "riscv64")]
+                let name = "PLIC";
+                crate::platform::status(
+                    "IRQ",
+                    format_args!(
+                        "{name}  |  virtio-rng on line {} acknowledged",
+                        self.device.irq
+                    ),
+                );
+                crate::platform::detail(format_args!(
+                    "GLENDA:IRQ virtio-rng irq={} vector claim ack complete",
+                    self.device.irq
+                ));
+            }
             let slot = USED + 4 + 8 * (index as usize % 8);
             // SAFETY: The acquire barrier in wait precedes these reads of
             // the published used entry. Its location is independent of DMA.

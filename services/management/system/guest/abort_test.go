@@ -5,7 +5,7 @@ package guest
 import "testing"
 
 func TestAbortPartialBindings(t *testing.T) {
-	for isa, va := range map[uint64]uint64{62: blkVA + 0x800000, 183: blkVA + 512, 243: blkVA + 0x800000} {
+	for _, isa := range []uint64{62, 183, 243, 258} {
 		for bound := 0; bound <= 2; bound++ {
 			h := setup(t, isa)
 			start := func() uint64 { return h.invoke(1, required|waitRoles, arena, 1, 73) }
@@ -14,17 +14,17 @@ func TestAbortPartialBindings(t *testing.T) {
 				t.Fatal("start")
 			}
 			if bound == 0 {
-				if int64(h.invoke(2, e, blkVA, identity, 0)) >= 0 {
+				if int64(h.invoke(2, e, blockID, identity, 0)) >= 0 {
 					t.Fatal("missing disk")
 				}
 			} else {
-				if h.invoke(2, e, blkVA, identity, 2) != block {
+				if h.invoke(2, e, blockID, identity, 2) != block {
 					t.Fatal("disk")
 				}
-				if bound == 1 && int64(h.invoke(2, e, va, identity, 0)) >= 0 {
+				if bound == 1 && int64(h.invoke(2, e, netID, identity, 0)) >= 0 {
 					t.Fatal("missing net")
 				}
-				if bound == 2 && h.invoke(2, e, va, identity, 1) != net {
+				if bound == 2 && h.invoke(2, e, netID, identity, 1) != net {
 					t.Fatal("net")
 				}
 			}

@@ -229,7 +229,7 @@ fn merges_coalesced_firmware_ranges_and_preserves_handoff_ownership() {
     let blob = payload(&[243]);
     let image = Image::parse(&blob, 243).unwrap();
     let platform = Platform {
-        pci: Default::default(),
+        fw_cfg: None,
         local_apic: None,
         isa: Isa::Riscv64,
         cpus: [13, 4].into_iter().collect(),
@@ -237,8 +237,10 @@ fn merges_coalesced_firmware_ranges_and_preserves_handoff_ownership() {
         pa_bits: 48,
         nonce: 456,
         gic: None,
-        diagnostic_mmio: None,
-        resident_rtc: None,
+        hardware: glenda_boot_options::hardware::Inventory {
+            console: glenda_boot_options::hardware::Console {kind:1, width:1, shift:0, address:0x1234_5000},
+            ..Default::default()
+        },
     };
     let layout = Layout::new(&platform, 128).unwrap();
     let mut storage = vec![0; INFO_BYTES + G];
@@ -296,7 +298,7 @@ fn hands_off_read_only_modules_with_distinct_padded_names() {
     let blob = payload(&[183]);
     let image = Image::parse(&blob, 183).unwrap();
     let platform = Platform {
-        pci: Default::default(),
+        fw_cfg: None,
         local_apic: None,
         isa: Isa::Arm64,
         cpus: [0].into_iter().collect(),
@@ -304,8 +306,10 @@ fn hands_off_read_only_modules_with_distinct_padded_names() {
         pa_bits: 48,
         nonce: 99,
         gic: None,
-        diagnostic_mmio: None,
-        resident_rtc: None,
+        hardware: glenda_boot_options::hardware::Inventory {
+            console: glenda_boot_options::hardware::Console {kind:2, width:4, shift:0, address:0x0890_0000},
+            ..Default::default()
+        },
     };
     let layout = Layout::new(&platform, 50).unwrap();
     let mut storage = vec![0; layout.bytes as usize + 4 * G];
@@ -385,7 +389,7 @@ fn walks_bootstrap_tables_and_checks_wx_and_device_attributes() {
             Region::new(0x8020_0000, IMAGE, PAGE, 2, READ | EXECUTE),
             Region::new(0x8020_1000, IMAGE + PAGE, PAGE, 2, READ | WRITE),
             Region::new(
-                isa.uart() & !(PAGE - 1),
+                0x2400_0000,
                 IMAGE + PAGE * 2,
                 PAGE,
                 MMIO,
@@ -475,7 +479,7 @@ fn sipi_workspace_is_low_exclusive_and_never_a_free_grant() {
     let blob = payload(&[62]);
     let image = Image::parse(&blob, 62).unwrap();
     let platform = Platform {
-        pci: Default::default(),
+        fw_cfg: None,
         local_apic: Some(0xfee0_0000),
         isa: Isa::X86_64,
         cpus: [9, 27].into_iter().collect(),
@@ -483,8 +487,10 @@ fn sipi_workspace_is_low_exclusive_and_never_a_free_grant() {
         pa_bits: 48,
         nonce: 123,
         gic: None,
-        diagnostic_mmio: None,
-        resident_rtc: None,
+        hardware: glenda_boot_options::hardware::Inventory {
+            console: glenda_boot_options::hardware::Console {kind:3, width:1, shift:0, address:0x2f8},
+            ..Default::default()
+        },
     };
     let layout = Layout::new(&platform, 36).unwrap();
     let mut storage = vec![0; INFO_BYTES + G];

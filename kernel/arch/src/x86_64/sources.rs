@@ -1,5 +1,7 @@
-//! Q35 uses the battery-backed CMOS clock and CPU entropy instead of
-//! Goldfish/PL031 and virtio-mmio. Only the boot CPU touches CMOS.
+//! Prefer the EFI time sample. Only a recognized PC board uses the
+//! CMOS fallback. RDRAND remains independent of the optional IRQ test.
+#[path = "rng.rs"]
+pub(crate) mod rng;
 use crate::machine::{input, output, ticks};
 use glenda_core::{boot::BootInfo, clock::ClockScale};
 use rand_chacha::{
@@ -99,7 +101,23 @@ pub fn initialize(boot: &BootInfo<'_>) -> Result<(), &'static str> {
         }
         chunk.copy_from_slice(&word.to_le_bytes());
     }
-    let epoch = rtc()?;
+    let hw = crate::hardware::inventory();
+    let epoch = if hw.epoch_ns != 0 {
+        hw.epoch_ns
+    } else if hw.cmos {
+        rtc()?
+    } else {
+        return Err("no firmware clock");
+    };
+    if let Some(x) = hw.rng_msix {
+        let d = hw.devices[2].as_ref().ok_or("missing PCI RNG")?;
+        rng::probe(boot, d, &x.into())?;
+        crate::platform::log(format_args!(
+            "GLENDA:MSIX rng bdf={:#x} vector={} irq completion reset",
+            d.bdf,
+            rng::VECTOR
+        ));
+    }
     SOURCE.call_once(|| Clock {
         epoch,
         sample: ticks(),

@@ -145,14 +145,59 @@ pub fn check(plan: &Plan) -> Result<()> {
         "no SDK sources configured for {}",
         plan.dependencies.join(", ")
     );
-    for file in [
-        "boot/loader/Cargo.toml",
-        "kernel/entry/Cargo.toml",
-        "kernel/entry/kernel.ld",
-    ] {
-        ensure!(plan.root.join(file).is_file(), "missing build input {file}");
+    check_inputs(
+        &plan.root,
+        plan.config.modules.keys().any(|name| plan.native[name].language == "cpp"),
+    )
+}
+
+// The loader and kernel share these Cargo inputs even on a system without
+// a resident module. Only a selected C++ transport needs the device headers.
+const PLATFORM_INPUTS: &[&str] = &[
+    "boot/loader/Cargo.toml",
+    "boot/options/Cargo.toml",
+    "boot/options/src/hardware.rs",
+    "drivers/interrupt/Cargo.toml",
+    "drivers/interrupt/src/lib.rs",
+    "drivers/serial/Cargo.toml",
+    "drivers/serial/src/lib.rs",
+    "kernel/entry/Cargo.toml",
+    "kernel/entry/kernel.ld",
+    "runtime/module/build.rs",
+];
+const VIRTIO_INPUTS: &[&str] = &[
+    "libs/virtio/grant.hpp",
+    "libs/virtio/mmio.hpp",
+    "libs/virtio/pci.hpp",
+    "libs/virtio/split.hpp",
+];
+
+fn check_inputs(root: &Path, virtio: bool) -> Result<()> {
+    let headers = if virtio { VIRTIO_INPUTS } else { &[] };
+    for file in PLATFORM_INPUTS.iter().chain(headers) {
+        ensure!(root.join(file).is_file(), "missing build input {file}");
     }
     Ok(())
+}
+
+#[test]
+fn check_platform_inputs_before_starting_build() {
+    let temp = tempfile::tempdir().unwrap();
+    for &file in PLATFORM_INPUTS.iter().chain(VIRTIO_INPUTS) {
+        let path = temp.path().join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "").unwrap();
+    }
+    check_inputs(temp.path(), true).unwrap();
+    fs::remove_file(temp.path().join("libs/virtio/grant.hpp")).unwrap();
+    assert!(check_inputs(temp.path(), true).unwrap_err().to_string().contains("grant.hpp"));
+    check_inputs(temp.path(), false).unwrap();
+    for &file in PLATFORM_INPUTS {
+        let path = temp.path().join(file);
+        fs::remove_file(&path).unwrap();
+        assert!(check_inputs(temp.path(), false).unwrap_err().to_string().contains(file));
+        fs::write(path, "").unwrap();
+    }
 }
 
 fn genfw(plan: &Plan) -> PathBuf {

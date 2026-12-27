@@ -46,7 +46,7 @@ struct Qtest {
   void write32(unsigned offset, uint32_t value) { store(offset, value); }
 };
 
-static void configure(Qtest bar, bool ecam) {
+static virtio::Grant configure(Qtest bar, bool ecam) {
   // Slot 4 function 0, Q35 config ports or LoongArch virt ECAM.
   auto read = [ecam](unsigned off) {
     if (ecam) return Qtest::command("readl", 0x20020000 + off);
@@ -59,17 +59,23 @@ static void configure(Qtest bar, bool ecam) {
     Qtest::command("outl", 0xcfc, value);
   };
   assert(read(0) == 0x10421af4);
+  virtio::Grant grant{{virtio::Grant::magic, 1, 2, virtio::Grant::pci}};
+  grant.words[14] = 4 << 3;
+  grant.words[15] = 1;
   unsigned seen = 0, count = 0;
   for (auto pos = read(0x34) & 255; pos;) {
     assert(++count <= 48 && pos >= 0x40 && pos % 4 == 0);
     auto cap = read(pos);
     auto kind = cap >> 24;
     if ((cap & 255) == 9 && kind >= 1 && kind <= 4) {
-      constexpr unsigned offsets[] = {0, 0, 0x3000, 0x1000, 0x2000};
-      assert((read(pos + 4) & 255) == 4 && read(pos + 8) == offsets[kind] &&
-             read(pos + 12) == 4096 && !(seen & (1u << kind)));
+      const auto offset = read(pos + 8), bytes = read(pos + 12);
+      assert((read(pos + 4) & 255) == 4 && !(seen & (1u << kind)) &&
+             ((cap >> 16) & 255) >= (kind == 2 ? 20u : 16u) && offset < 16384 &&
+             bytes <= 16384 - offset);
+      grant.words[6 + 2 * (kind - 1)] = uint64_t(bar.base) + offset;
+      grant.words[7 + 2 * (kind - 1)] = bytes;
       if (kind == 2)
-        assert(read(pos + 16) == 4);
+        grant.words[5] = read(pos + 16);
       seen |= 1u << kind;
     }
     pos = (cap >> 8) & 255;
@@ -78,6 +84,8 @@ static void configure(Qtest bar, bool ecam) {
   write(0x20, bar.base);
   write(0x24, 0);
   write(4, 0x406);
+  assert(grant.valid(2));
+  return grant;
 }
 
 template <class IO> void exercise(IO io, const char *path, uint64_t ram, unsigned skip = 0) {
@@ -195,8 +203,8 @@ int main(int argc, char **argv) {
   auto ram = std::strtoull(argv[3], nullptr, 0);
   const bool ecam = !std::strcmp(argv[4], "loongarch64");
   if (ecam || !std::strcmp(argv[4], "x86_64")) {
-    configure(io, ecam);
-    exercise(virtio::PciIo<2, Qtest>(io), argv[1], ram, ecam ? 256 << 20 : 0);
+    auto grant = configure(io, ecam);
+    exercise(virtio::PciIo<2, Qtest>(grant), argv[1], ram, ecam ? 256 << 20 : 0);
   } else {
     exercise(io, argv[1], ram);
   }

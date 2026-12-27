@@ -1,6 +1,8 @@
 //! Supervisor-mode Sv39 bootstrap and the native register gateway.
 
-use crate::platform::UART;
+#[path = "riscv64/plic.rs"]
+pub(crate) mod plic;
+
 use core::arch::{asm, global_asm};
 use glenda_core::{
     boot::BootInfo,
@@ -11,7 +13,6 @@ pub const MACHINE: u16 = 243;
 pub const BITS: u8 = 39;
 pub const TOP: u32 = 30;
 pub const DIRECT: u64 = 0xffff_ffc0_0000_0000;
-pub const UART_PA: u64 = 0x1000_0000;
 
 // SAFETY: The EFI adapter enters with a mapped private stack and SIE clear.
 // The first subject has its own 16-byte aligned stack. The gateway preserves
@@ -101,16 +102,7 @@ pub fn verify(boot: &BootInfo<'_>) -> bool {
     satp() >> 60 == 8 && status & 2 == 0 && boot.pa_bits() <= 56 && ticks() != 0
 }
 
-pub fn put(byte: u8) {
-    let base = UART as *mut u8;
-    // SAFETY: Both roots map the QEMU virt 16550 page with device semantics.
-    unsafe {
-        while base.add(5).read_volatile() & 32 == 0 {
-            core::hint::spin_loop();
-        }
-        base.write_volatile(byte);
-    }
-}
+pub(crate) use crate::serial::put;
 
 pub fn table(pa: u64) -> u64 {
     (pa >> 2) | 1

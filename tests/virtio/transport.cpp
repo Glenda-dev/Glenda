@@ -1,5 +1,6 @@
 #include "block.hpp"
 #include <cassert>
+#include "grant.hpp"
 #include <virtio/mmio.hpp>
 
 using namespace virtio;
@@ -217,6 +218,9 @@ static void resident() {
 }
 
 int main() {
+  grant_tests::pci();
+  grant_tests::blockEntry();
+  grant_tests::network();
   timedFlush(0, false);
   timedFlush(UINT64_MAX - 100, false);
   timedFlush(123, true);

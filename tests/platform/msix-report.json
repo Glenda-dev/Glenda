@@ -1,0 +1,42 @@
+{
+  "arch": "x86_64",
+  "root_sha256": "09e9ba5ba8dc6d7cec89fb6917b5789a86d0b0d974493b941b3f3734b071ccba",
+  "cases": {
+    "normal": {
+      "esp_sha256": "2804d14264a8a37a8c3f963f241f64c1c85ef3a87dcf4df08b19973e753b7105",
+      "serial": [
+        "GLENDA:MSIX rng bdf=0x30 vector=225 irq completion reset",
+        "GLENDA:ROOT_DEVICE bytes=268435456",
+        "GLENDA_MSIX_RESULT=x86_64"
+      ]
+    },
+    "move": {
+      "esp_sha256": "2804d14264a8a37a8c3f963f241f64c1c85ef3a87dcf4df08b19973e753b7105",
+      "serial": [
+        "GLENDA:MSIX rng bdf=0x68 vector=225 irq completion reset",
+        "GLENDA:ROOT_DEVICE bytes=268435456",
+        "GLENDA_MSIX_RESULT=x86_64"
+      ]
+    },
+    "novectors": {
+      "esp_sha256": "2804d14264a8a37a8c3f963f241f64c1c85ef3a87dcf4df08b19973e753b7105",
+      "serial": [
+        "Glenda UEFI failed: requested RNG MSI-X unavailable"
+      ]
+    },
+    "none": {
+      "esp_sha256": "2804d14264a8a37a8c3f963f241f64c1c85ef3a87dcf4df08b19973e753b7105",
+      "serial": [
+        "GLENDA:ROOT_DEVICE bytes=268435456",
+        "GLENDA_MSIX_RESULT=x86_64"
+      ]
+    },
+    "default": {
+      "esp_sha256": "0cf01218ed44def9871c515629da9daaadb4219e6e3e57cf9b9e7756d26974a6",
+      "serial": [
+        "GLENDA:ROOT_DEVICE bytes=268435456",
+        "GLENDA_MSIX_RESULT=x86_64"
+      ]
+    }
+  }
+}

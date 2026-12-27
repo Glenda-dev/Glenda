@@ -6,6 +6,8 @@ publish = false
 
 [dependencies]
 glenda-boot-options = { path = "../options" }
+glenda-serial = { path = "../../drivers/serial" }
+glenda-interrupt = { path = "../../drivers/interrupt" }
 glenda-module = { path = "../../runtime/module" }
 arrayvec = { version = "0.7", default-features = false, features = ["serde"] }
 bytemuck = { version = "1", features = ["derive"] }

@@ -4,15 +4,6 @@
 #include <virtio/pci.hpp>
 
 namespace virtio::block {
-#if !__STDC_HOSTED__ && (defined(__x86_64__) || defined(__loongarch64))
-using BlockIo = PciIo<2>;
-constexpr uintptr_t registers = 0xffffffffe1c00000ull;
-#else
-using BlockIo = MappedIo;
-constexpr uintptr_t registers = 0xffffffffe1000000ull;
-#endif
-template class Device<BlockIo>;
-
 static uint64_t negotiate(uint64_t offered) {
   constexpr auto supported = version1 | access_platform | read_only | flush;
   return offered & version1 ? offered & supported : 0;
@@ -104,10 +95,7 @@ Result Queue::poll(uint64_t epoch, uint64_t &cookie) {
                        : Result::unsupported;
 }
 
-#if !__STDC_HOSTED__ && ((defined(__x86_64__) || defined(__loongarch64)) || defined(__aarch64__) ||        \
-                         (defined(__riscv) && __riscv_xlen == 64))
-// QEMU slot 0 only. The HAL grants a private register window followed by
-// two coherent pages (zeroed queue, read buffer) with identity bus addressing.
+// Reason 2 is an authorized read-and-reset self-test, not discovery.
 enum Probe : uint64_t {
   absent,
   success,
@@ -129,6 +117,7 @@ enum Probe : uint64_t {
 static constexpr uint32_t page = 4096;
 static_assert(sizeof(Memory) <= page);
 
+template <class BlockIo>
 static Probe readPage(Device<BlockIo> &device, Queue &queue, uint64_t buffer) {
   constexpr uint64_t expected = 1;
   if (queue.submit(1, {Op::read, 0, buffer, page, expected}) != Result::ok)
@@ -155,11 +144,10 @@ static Probe readPage(Device<BlockIo> &device, Queue &queue, uint64_t buffer) {
   return timeout;
 }
 
-static uint64_t probe(uint64_t base) {
+template <class BlockIo>
+static uint64_t probe(BlockIo io, Memory &memory, uint64_t base) {
   if (!base || base % page || base > UINT64_MAX - 2 * page)
     return badDma;
-  constexpr uintptr_t window = 0xffffffffe1000000ull;
-  BlockIo io(reinterpret_cast<volatile uint32_t *>(registers));
   if (io.read32(0) != 0x74726976)
     return badMagic;
   if (!io.read32(8))
@@ -167,7 +155,7 @@ static uint64_t probe(uint64_t base) {
 
   Device<BlockIo> device(io);
   uint64_t features, sectors;
-  const auto start = device.start(0x200, base, false, features, sectors);
+  const auto start = device.start(0x108, base, false, features, sectors);
   if (start == StartResult::wrongDevice)
     return wrongDevice;
   if (start == StartResult::invalidMapping)
@@ -180,30 +168,46 @@ static uint64_t probe(uint64_t base) {
     return startError + static_cast<uint64_t>(start);
   }
 
-  auto &memory = *reinterpret_cast<Memory *>(window + page);
   Queue queue(memory, base, sectors, features, 1, false);
   const auto result = readPage(device, queue, base + page);
   device.acknowledge();
   return device.reset() ? result : resetFailed;
 }
-#endif
+
+static uint64_t invoke(uint64_t reason, uint64_t arg) {
+  Region params{arg, 19 * sizeof(uint64_t)};
+  if (!params.valid(params.bytes, alignof(uint64_t)))
+    return reason == 2 ? uint64_t(badDma) : uint64_t(-14);
+  const auto *p = reinterpret_cast<const uint64_t *>(arg);
+  Grant g;
+  g.copy(p);
+  Region queue{p[16], reason == 2 ? 2 * page : page};
+  Region control{p[17], page};
+  const auto value = p[18];
+  if (!g.valid(2))
+    return reason == 2 ? uint64_t(wrongDevice) : uint64_t(-19);
+  if (!queue.valid(queue.bytes, page) || queue.overlaps(params) ||
+      !g.separate(queue) || !g.separate(params) ||
+      ((reason != 2 || control.va) &&
+       (!control.valid(page, page) || control.overlaps(queue) ||
+        control.overlaps(params) || !g.separate(control))))
+    return reason == 2 ? uint64_t(badDma) : uint64_t(-14);
+  auto run = [&](auto io) -> uint64_t {
+    auto &memory = *reinterpret_cast<Memory *>(queue.va);
+    if (reason == 2)
+      return probe(io, memory, value);
+    return dispatch(io, g, memory, *reinterpret_cast<Control *>(control.va),
+                    reason, value);
+  };
+  if (g.transport() == Grant::pci)
+    return run(PciIo<2>(g));
+  return run(MappedIo(reinterpret_cast<volatile uint32_t *>(g.region(0).va)));
+}
 } // namespace virtio::block
 
 extern "C" [[gnu::visibility("default")]]
 uint64_t glenda_entry(uint64_t reason, uint64_t arg) {
-#if !__STDC_HOSTED__ && ((defined(__x86_64__) || defined(__loongarch64)) || defined(__aarch64__) ||        \
-                         (defined(__riscv) && __riscv_xlen == 64))
-  if (reason == 2)
-    return virtio::block::probe(arg);
-  if (reason >= 3 && reason <= 7) {
-    using namespace virtio;
-    using namespace virtio::block;
-    constexpr uintptr_t window = 0xffffffffe1000000ull;
-    BlockIo io(reinterpret_cast<volatile uint32_t *>(registers));
-    return Resident<BlockIo>::invoke(
-        io, *reinterpret_cast<Memory *>(window + page),
-        *reinterpret_cast<Control *>(window + 3 * page), reason, arg);
-  }
-#endif
+  if (reason >= 2 && reason <= 7)
+    return virtio::block::invoke(reason, arg);
   return reason == 1 ? virtio::block::negotiate(arg) : 0;
 }

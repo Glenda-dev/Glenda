@@ -131,8 +131,14 @@ pub fn platform<'a>(
     clock_hz: u64,
     pa_bits: u8,
     nonce: u64,
+    allowed: u8,
+    image: efi::Handle,
 ) -> Result<(Platform, &'a [u8])> {
-    let rsdp = crate::uefi::rsdp(system)?;
+    let (rsdp, tables) = crate::uefi::acpi::discover(services, system, ISA, pa_bits)?;
+    if !tables.cpus.contains(&id) {
+        return Err("boot CPU missing from MADT");
+    }
+    let console = tables.console;
     let mut cpus = arrayvec::ArrayVec::new();
     cpus.push(id);
     Ok((
@@ -143,9 +149,12 @@ pub fn platform<'a>(
             pa_bits,
             nonce,
             gic: None,
-            diagnostic_mmio: None,
-            resident_rtc: None,
-            pci: crate::uefi::devices(services)?,
+            fw_cfg: tables.qemu.then_some(0x1e02_0000),
+            hardware: glenda_boot_options::hardware::Inventory {
+                console,
+                devices: crate::uefi::pci::discover(services, &tables.ecam, allowed, image)?,
+                ..Default::default()
+            },
             local_apic: None,
         },
         rsdp,

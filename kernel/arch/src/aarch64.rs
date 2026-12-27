@@ -1,6 +1,8 @@
 //! Non-secure EL1h, 4 KiB translation and the AArch64 Invoke gateway.
 
-use crate::platform::UART;
+#[path = "aarch64/spi.rs"]
+pub(crate) mod spi;
+
 use arm_gic::{
     IntId, InterruptGroup, UniqueMmioPointer,
     gicv3::{
@@ -23,7 +25,6 @@ pub const MACHINE: u16 = 183;
 pub const BITS: u8 = 48;
 pub const TOP: u32 = 39;
 pub const DIRECT: u64 = 0xffff_8000_0000_0000;
-pub const UART_PA: u64 = 0x0900_0000;
 
 // SAFETY: The adapter enters in EL1h with the ABI stack aligned and all DAIF
 // bits set. The register gateway saves x6, x7 and the volatile registers not
@@ -83,7 +84,7 @@ glenda_aarch64_vectors_vector:
     mrs x0, elr_el1
     mrs x1, spsr_el1
     stp x0, x1, [sp, #160]
-    bl glenda_budget_irq
+    bl glenda_arm_local_irq
     ldp x0, x1, [sp, #160]
     msr elr_el1, x0
     msr spsr_el1, x1
@@ -163,16 +164,7 @@ pub fn verify(boot: &BootInfo<'_>) -> bool {
         && ticks() != 0
 }
 
-pub fn put(byte: u8) {
-    let base = UART as *mut u32;
-    // SAFETY: Both roots map this PL011 page with Device-nGnRE attributes.
-    unsafe {
-        while base.add(6).read_volatile() & (1 << 5) != 0 {
-            core::hint::spin_loop();
-        }
-        base.write_volatile(byte as u32);
-    }
-}
+pub(crate) use crate::serial::put;
 
 pub fn table(pa: u64) -> u64 {
     pa | 3
@@ -426,7 +418,9 @@ fn physical_timer() -> IntId {
 }
 
 pub fn setup_timer(boot: &BootInfo<'_>) -> Result<(), &'static str> {
-    configure_timer(boot,boot.boot_cpu())
+    configure_timer(boot,boot.boot_cpu())?;
+    spi::READY.store(true, core::sync::atomic::Ordering::Release);
+    Ok(())
 }
 
 /// SMP mailbox startup is serialized with the boot CPU. Only the selected
@@ -437,7 +431,7 @@ pub(crate) fn setup_secondary_timer(boot:&BootInfo<'_>, hwid:u64)->Result<(),&'s
 }
 
 fn configure_timer(boot:&BootInfo<'_>,hwid:u64)->Result<(),&'static str>{
-    const DIST: u64 = crate::platform::BASE + 0x7200_0000;
+    const DIST: u64 = spi::DIST;
     const REDIST: u64 = crate::platform::BASE + 0x7300_0000;
     let count = boot.cpu_count() as usize;
     let device = |va: u64, bytes: u64| {

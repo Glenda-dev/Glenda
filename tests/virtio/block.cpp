@@ -32,7 +32,7 @@ int main() {
   assert(glenda_entry(1, version1 | flush | (1ull << 28)) ==
          (version1 | flush));
   assert(!glenda_entry(1, 0) && !glenda_entry(1, flush) &&
-         !glenda_entry(2, version1));
+         glenda_entry(2, 0) == 2);
   assert(glenda_entry(1, UINT64_MAX) ==
          (version1 | access_platform | flush | read_only));
 

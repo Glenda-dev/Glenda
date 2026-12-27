@@ -9,6 +9,7 @@ pub(super) fn enumerate(
     services: &efi::BootServices,
     id: u64,
     x2: bool,
+    madt: &[u64],
 ) -> Result<ArrayVec<u64, 256>> {
     let mut cpus = ArrayVec::new();
     cpus.push(id);
@@ -66,5 +67,6 @@ pub(super) fn enumerate(
             return Err("MP Services enabled count");
         }
     }
+    glenda_loader::acpi::match_processors(madt, &cpus)?;
     Ok(cpus)
 }

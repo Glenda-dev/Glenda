@@ -32,6 +32,33 @@ pub const ROLES: [&str; 25] = [
     "views",
 ];
 
+/// Compiled matching data, restricted to approved roles at publication.
+/// The bus bits follow GVD1. These rows contain no platform addresses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Driver {
+    pub name: &'static str,
+    pub id: u16,
+    pub transports: u8,
+}
+
+pub const DRIVERS: &[Driver] = include!(concat!(env!("OUT_DIR"), "/drivers.rs"));
+
+/// Publish the driver rows present in this product into a private control
+/// page. Role zero is reserved. Revision 7 assigns no explicit priority.
+/// The registry rejects equally ranked candidates for a single provider.
+pub fn catalog(approved: u64, output: &mut [u64; 64]) {
+    output[0] = 0;
+    for driver in DRIVERS {
+        if let Some(role) = ROLES.iter().position(|&name| name == driver.name)
+            && role != 0 && approved & (1 << role) != 0
+        {
+            output[0] += 1;
+            output[output[0] as usize] = role as u64
+                | u64::from(driver.transports) << 8 | u64::from(driver.id) << 32;
+        }
+    }
+}
+
 /// Sorted by caller, then callee. Concrete method masks come from the
 /// IDL rights on the explicitly bound product ports.
 pub const LINKS: [(u64, u64); 27] = [
@@ -129,4 +156,17 @@ mod tests {
             assert_ne!(from, to);
         }
     }
+}
+
+#[test]
+fn driver_personalities_are_limited_to_approved_roles() {
+    let mut rows=[0;64];
+    catalog(0,&mut rows);
+    assert_eq!(rows[0],0);
+    for (role,id) in [(6,2),(19,1)] {
+        catalog(1<<role,&mut rows);
+        assert_eq!(&rows[..2],&[1, role | 3<<8 | id<<32]);
+    }
+    catalog((1<<6)|(1<<19), &mut rows);
+    assert_eq!(rows[0],2);
 }

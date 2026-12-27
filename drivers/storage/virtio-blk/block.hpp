@@ -1,4 +1,5 @@
 #pragma once
+#include <virtio/grant.hpp>
 #include <virtio/transport.hpp>
 
 #if __STDC_HOSTED__
@@ -98,7 +99,9 @@ struct Control {
   uint64_t dma, bytes, length, clockHz;
   enum class State : uint64_t { idle, quarantine, running } state;
   uint64_t timeoutTicks, maxSampleGap, samples;
-  alignas(16) unsigned char storage[4096 - 64];
+  alignas(16) unsigned char storage[4096 - 64 - sizeof(Grant) - 16];
+  Grant binding;
+  uint64_t queueVA, controlVA;
 };
 static_assert(sizeof(Control) == 4096);
 static_assert(offsetof(Control, timeoutTicks) == 5 * sizeof(uint64_t));
@@ -257,15 +260,16 @@ public:
     const auto size = control.bytes;
     if (!arg || !dma || (arg | dma) % 4096 || arg > UINT64_MAX - 4096 ||
         (size != windowBytes && size != (512ull << 20) &&
-         size != (1ull << 30) && size != (2ull << 30) &&
-         size != (4ull << 30) && size != (6ull << 30) &&
-         size != (8ull << 30)) ||
+         size != (1ull << 30) && size != (2ull << 30) && size != (4ull << 30) &&
+         size != (6ull << 30) && size != (8ull << 30)) ||
         dma > UINT64_MAX - size || (arg < dma + size && dma < arg + 4096))
       return invalid;
     if (registers.read32(0) != 0x74726976)
       return noDevice;
     if (!registers.read32(8))
       return 0;
+    if (registers.read32(4) != 2 || registers.read32(8) != 2)
+      return noDevice;
 
     // Reset does not clear the split ring's producer/consumer indices.
     memory.ring.avail.index = memory.ring.used.index = 0;
@@ -273,7 +277,7 @@ public:
     auto *session = new (control.storage) Resident(registers, dma, size);
     uint64_t features{}, sectors{};
     const auto result =
-        session->device.start(0x200, arg, false, features, sectors);
+        session->device.start(0x108, arg, false, features, sectors);
     if (result == StartResult::wrongDevice)
       return noDevice;
     state = State::quarantine;
@@ -288,4 +292,35 @@ public:
     return sectors * 512;
   }
 };
+
+// The control page belongs to this instance until the stop succeeds. It
+// also holds the generation floor for any subsequent attachment.
+template <class IO>
+int64_t dispatch(IO io, const Grant &grant, Memory &memory, Control &control,
+                 uint64_t reason, uint64_t arg) {
+  using State = Control::State;
+  if (!grant.valid(2))
+    return -19;
+  const uint64_t queueVA = reinterpret_cast<uint64_t>(&memory);
+  const uint64_t controlVA = reinterpret_cast<uint64_t>(&control);
+  if (control.state != State::idle || reason != 3) {
+    if (!control.binding.same(grant) || control.queueVA != queueVA ||
+        control.controlVA != controlVA)
+      return -116;
+  } else if (control.binding.words[15] == grant.words[15] &&
+             grant.generation() <= control.binding.generation()) {
+    return -116;
+  }
+  if (control.state != State::idle && control.state != State::running &&
+      control.state != State::quarantine)
+    return -5;
+  const bool starting = control.state == State::idle && reason == 3;
+  const auto result = Resident<IO>::invoke(io, memory, control, reason, arg);
+  if (starting && control.state != State::idle) {
+    control.binding.copy(grant.words);
+    control.queueVA = queueVA;
+    control.controlVA = controlVA;
+  }
+  return result;
+}
 } // namespace virtio::block

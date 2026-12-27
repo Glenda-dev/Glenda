@@ -412,7 +412,9 @@ dependencies = [
  "glenda-boot-options",
  "glenda-core",
  "glenda-go-runtime",
+ "glenda-interrupt",
  "glenda-module",
+ "glenda-serial",
  "rand_chacha",
  "sbi-rt",
  "sha2",
@@ -480,6 +482,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "glenda-interrupt"
+version = "0.1.0"
+dependencies = [
+ "arm-gic",
+]
+
+[[package]]
 name = "glenda-loader"
 version = "0.1.0"
 dependencies = [
@@ -488,7 +497,9 @@ dependencies = [
  "elf",
  "fdt",
  "glenda-boot-options",
+ "glenda-interrupt",
  "glenda-module",
+ "glenda-serial",
  "hex",
  "r-efi",
  "serde",
@@ -508,11 +519,20 @@ dependencies = [
  "serde",
  "serde-json-core",
  "sha2",
+ "toml",
 ]
 
 [[package]]
 name = "glenda-native"
 version = "0.1.0"
+
+[[package]]
+name = "glenda-serial"
+version = "0.1.0"
+dependencies = [
+ "glenda-boot-options",
+ "spin",
+]
 
 [[package]]
 name = "hashbrown"

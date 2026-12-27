@@ -2,6 +2,13 @@
 #include <stdint.h>
 
 namespace virtio {
+template <class IO> bool kick(IO &io, uint16_t queue) {
+  if constexpr (requires { io.kick(queue); })
+    return io.kick(queue);
+  io.write32(0x50, queue);
+  return true;
+}
+
 constexpr uint64_t version1 = 1ull << 32;
 constexpr uint64_t access_platform = 1ull << 33;
 constexpr uint16_t next = 1, writable = 2;

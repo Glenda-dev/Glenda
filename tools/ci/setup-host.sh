@@ -22,7 +22,7 @@ echo 'deb [signed-by=/etc/apt/keyrings/glenda-llvm.asc] https://apt.llvm.org/nob
     | sudo tee /etc/apt/sources.list.d/glenda-llvm.list
 sudo apt-get -o Acquire::Retries=3 update
 sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
-    build-essential cmake ninja-build bzip2 fdisk util-linux uuid-dev dosfstools zstd python3 jq \
+    build-essential cmake ninja-build device-tree-compiler bzip2 fdisk util-linux uuid-dev dosfstools zstd python3 jq \
     'clang-23=1:23.1.8*' 'lld-23=1:23.1.8*' 'llvm-23=1:23.1.8*'
 
 export RUSTUP_TOOLCHAIN=nightly-2026-12-24

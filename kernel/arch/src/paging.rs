@@ -106,7 +106,7 @@ impl Tables {
                 tables.map(tables.root, va, r.pa, r.bytes, 3, 0)?;
                 tables.mapped += r.bytes;
             } else if r.va >= machine::DIRECT && !matches!(r.kind, BOOT_DATA | BOOT_TABLES) {
-                if r.va == UART && r.pa == machine::UART_PA && r.attr == 2 && r.flags & 7 == 3 {
+                if r.va == UART && r.pa == crate::hardware::console_page() && r.attr == 2 && r.flags & 7 == 3 {
                     has_uart = true;
                 }
                 tables.map(tables.root, r.va, r.pa, r.bytes, r.flags, r.attr)?;
@@ -116,7 +116,7 @@ impl Tables {
                 }
             }
         }
-        if !has_uart && machine::MACHINE != 62 {
+        if !has_uart && crate::hardware::inventory().console.kind != glenda_boot_options::hardware::PORT_16550 {
             return Err("UART alias");
         }
         Ok(tables)

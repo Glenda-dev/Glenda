@@ -28,6 +28,7 @@ pub mod efi {
     impl Status {
         pub const SUCCESS: Self = Self(0);
         pub const INVALID_PARAMETER: Self = Self((1 << 63) | 2);
+        pub const NOT_FOUND: Self = Self((1 << 63) | 14);
         pub fn is_error(self) -> bool {
             self.0 >> 63 != 0
         }
@@ -46,8 +47,36 @@ pub mod efi {
         pub vendor_table: Handle,
     }
     #[repr(C)]
+    pub struct TextOutput {
+        reset: usize,
+        pub output_string: unsafe extern "C" fn(*mut Self, *mut u16) -> Status,
+    }
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug)]
+    pub struct Time {
+        pub year: u16,
+        pub month: u8,
+        pub day: u8,
+        pub hour: u8,
+        pub minute: u8,
+        pub second: u8,
+        pub pad1: u8,
+        pub nanosecond: u32,
+        pub timezone: i16,
+        pub daylight: u8,
+        pub pad2: u8,
+    }
+    #[repr(C)]
+    pub struct RuntimeServices {
+        header: [usize; 3],
+        pub get_time: unsafe extern "C" fn(*mut Time, *mut core::ffi::c_void) -> Status,
+    }
+    #[repr(C)]
     pub struct SystemTable {
-        reserved: [usize; 12],
+        reserved: [usize; 8],
+        pub con_out: *mut TextOutput,
+        standard_error: [usize; 2],
+        pub runtime_services: *mut RuntimeServices,
         pub boot_services: *mut BootServices,
         pub number_of_table_entries: usize,
         pub configuration_table: *mut ConfigurationTable,
@@ -68,7 +97,13 @@ pub mod efi {
         pub free_pool: unsafe extern "C" fn(Handle) -> Status,
         events_install: [usize; 9],
         pub handle_protocol: unsafe extern "C" fn(Handle, *mut Guid, *mut Handle) -> Status,
-        locate_load_exit: [usize; 9],
+        reserved_notify_locate: [usize; 3],
+        pub locate_device_path: unsafe extern "C" fn(
+            *mut Guid,
+            *mut *mut super::protocols::device_path::Protocol,
+            *mut Handle,
+        ) -> Status,
+        install_load_exit: [usize; 5],
         pub exit_boot_services: unsafe extern "C" fn(Handle, usize) -> Status,
         pub get_next_monotonic_count: unsafe extern "C" fn(*mut u64) -> Status,
         stall: usize,
@@ -79,6 +114,19 @@ pub mod efi {
     }
 }
 pub mod protocols {
+    pub mod device_path {
+        use super::super::efi::*;
+        pub const PROTOCOL_GUID: Guid = Guid(
+            0x09576e91,
+            0x6d3f,
+            0x11d2,
+            [0x8e, 0x39, 0, 0xa0, 0xc9, 0x69, 0x72, 0x3b],
+        );
+        #[repr(C)]
+        pub struct Protocol {
+            header: [u8; 4],
+        }
+    }
     pub mod pci_io {
         use super::super::efi::*;
         pub const PROTOCOL_GUID: Guid = Guid(
@@ -107,8 +155,9 @@ pub mod protocols {
                 *mut usize,
                 *mut usize,
             ) -> Status,
-            attributes:usize,
-            pub get_bar_attributes:unsafe extern "C" fn(*mut Self,u8,*mut u64,*mut Handle)->Status,
+            attributes: usize,
+            pub get_bar_attributes:
+                unsafe extern "C" fn(*mut Self, u8, *mut u64, *mut Handle) -> Status,
         }
     }
     pub mod file {
@@ -172,15 +221,41 @@ mod tests {
         }
         compare!(
             efi::SystemTable,
+            con_out,
+            runtime_services,
             boot_services,
             number_of_table_entries,
             configuration_table
+        );
+        compare!(efi::RuntimeServices, get_time);
+        compare!(
+            efi::Time,
+            year,
+            month,
+            day,
+            hour,
+            minute,
+            second,
+            pad1,
+            nanosecond,
+            timezone,
+            daylight,
+            pad2
+        );
+        assert_eq!(size_of::<efi::Time>(), size_of::<r_efi::efi::Time>());
+        assert_eq!(
+            offset_of!(efi::TextOutput, output_string),
+            offset_of!(
+                r_efi::protocols::simple_text_output::Protocol,
+                output_string
+            )
         );
         compare!(
             efi::BootServices,
             allocate_pages,
             get_memory_map,
             handle_protocol,
+            locate_device_path,
             exit_boot_services,
             get_next_monotonic_count,
             set_watchdog_timer,

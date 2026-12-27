@@ -5,6 +5,8 @@
 mod firmware;
 #[cfg(any(target_os = "uefi", target_os = "none"))]
 mod fw_cfg;
+#[cfg(any(target_os = "uefi", target_os = "none"))]
+mod serial;
 
 #[cfg(any(target_os = "uefi", target_os = "none"))]
 mod arch;

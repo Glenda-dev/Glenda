@@ -37,6 +37,10 @@ func (h *host) nested(gate, role, op, a, b, c, d uint64) uint64 {
 	var entry func(uint64, uint64) uint64
 	switch role {
 	case device:
+		if op == 1 {
+			row := &h.banks[device]
+			row[64], row[65], row[66] = 2, 2<<32|3<<8|block, 1<<32|3<<8|net
+		}
 		entry = dev.Entry
 	case partition:
 		entry = view.Entry
@@ -61,12 +65,13 @@ func (h *host) invoke(op, a, b, c, d uint64) uint64 {
 }
 
 const (
-	identity = 2<<32 | 0x74726976
-	blkVA    = 0xffffffffe1000000
+	identity = 2<<32 | 1
+	blockID  = 1
+	netID    = 2
 )
 
 func TestSupervise(t *testing.T) {
-	for isa, netVA := range map[uint64]uint64{62: blkVA + 0x800000, 183: blkVA + 512, 243: blkVA + 0x800000} {
+	for _, isa := range []uint64{62, 183, 243, 258} {
 		h := setup(t, isa)
 		start := func() uint64 { return h.invoke(1, required, arena, 10000000, 73) }
 		e := start()
@@ -76,13 +81,13 @@ func TestSupervise(t *testing.T) {
 		if h.invoke(3, e, 256<<20, 2, 0) != denied {
 			t.Fatal("root visible before bind")
 		}
-		if h.invoke(2, e, blkVA, identity, 2) != block || h.invoke(2, e, blkVA, identity, 2) != busy {
+		if h.invoke(2, e, blockID, identity, 2) != block || h.invoke(2, e, blockID, identity, 2) != busy {
 			t.Fatal("block binding")
 		}
 		if h.invoke(3, e, 256<<20, 2, 0) != denied {
 			t.Fatal("missing network")
 		}
-		if h.invoke(2, e, netVA, identity, 1) != net {
+		if h.invoke(2, e, netID, identity, 1) != net {
 			t.Fatal("network binding")
 		}
 		if h.invoke(3, e, 256<<20, 3, 0) != invalid || h.invoke(3, e, 0, 2, 0) != invalid {
@@ -127,7 +132,7 @@ func TestRollback(t *testing.T) {
 		t.Fatal("rollback failed", int64(e))
 	}
 	h.failRole, h.failOp = partition, 2
-	if h.invoke(2, e, blkVA, identity, 2) != denied || h.nested(1, resource, 4, e, 1, e<<10|5<<5|block, 5) != stale {
+	if h.invoke(2, e, blockID, identity, 2) != denied || h.nested(1, resource, 4, e, 1, e<<10|5<<5|block, 5) != stale {
 		t.Fatal("failed import leaked authority")
 	}
 	if h.invoke(4, e, 0, 0, 0) != 0 {
@@ -160,9 +165,9 @@ func TestPublishedEdges(t *testing.T) {
 	if cache[4][3] != (2<<20)-2 || cache[17][resource] != 0x7e {
 		t.Fatal("bootstrap")
 	}
-	h.invoke(2, e, blkVA, identity, 2)
+	h.invoke(2, e, blockID, identity, 2)
 	check(1)
-	h.invoke(2, e, blkVA+512, identity, 1)
+	h.invoke(2, e, netID, identity, 1)
 	check(1)
 	if cache[5][6] != 0x70 || cache[15][19] != 0x2e || cache[16][4] != 0 {
 		t.Fatal("device permissions")
@@ -198,8 +203,8 @@ func BenchmarkBootPolicy(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		e := h.invoke(1, required, arena, 10000000, 73)
-		if int64(e) <= 0 || h.invoke(2, e, blkVA, identity, 2) != block ||
-			h.invoke(2, e, blkVA+0x800000, identity, 1) != net ||
+		if int64(e) <= 0 || h.invoke(2, e, blockID, identity, 2) != block ||
+			h.invoke(2, e, netID, identity, 1) != net ||
 			h.invoke(3, e, 256<<20, 2, 0) != 0 || h.invoke(4, e, 0, 0, 0) != 0 {
 			b.Fatal("boot")
 		}
@@ -223,7 +228,7 @@ func TestExpandedArena(t *testing.T) {
 		if e != 2 || h.nested(1, domain, 5, e, 0, 0, 0) != 0 || p[8] != charge {
 			t.Fatal("arena accounting")
 		}
-		if h.invoke(2, e, blkVA, identity, 2) != block || h.invoke(2, e, blkVA+0x800000, identity, 1) != net {
+		if h.invoke(2, e, blockID, identity, 2) != block || h.invoke(2, e, netID, identity, 1) != net {
 			t.Fatal("device admission")
 		}
 		if h.invoke(3, e, 256<<20, 2, 0) != invalid || h.invoke(3, e, volume, 2, 0) != 0 || h.invoke(4, e, 0, 0, 0) != 0 {

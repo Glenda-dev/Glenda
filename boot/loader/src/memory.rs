@@ -159,7 +159,7 @@ const _: () = {
     assert!(size_of::<BootModule>() == 48 && offset_of!(BootModule, name_off) == 24);
     assert!(
         256 + 256 * 64 + RANGE_BYTES + MODULE_BYTES + MAX_ITEMS * 256
-            <= INFO_BYTES - glenda_boot_options::PAGE
+            <= INFO_BYTES - 2 * glenda_boot_options::PAGE
     );
 };
 
@@ -252,6 +252,7 @@ impl<'a> Record<'a> {
         // exit. Reserve fixed capacities so no in-place moves are necessary.
         info.fill(0);
         let (info, options) = info.split_at_mut(INFO_BYTES - glenda_boot_options::PAGE);
+        let (info, hardware) = info.split_at_mut(INFO_BYTES - 2 * glenda_boot_options::PAGE);
         let (header, tail) = info.split_at_mut(size_of::<Header>());
         let (cpus, tail) = tail.split_at_mut(size_of::<Cpu>() * platform.cpus.len());
         let (ranges, tail) = tail.split_at_mut(RANGE_BYTES);
@@ -378,63 +379,19 @@ impl<'a> Record<'a> {
             READ,
         )?;
         workspace(layout.dtb_offset, pages(dtb_bytes)?, RESERVED, READ)?;
-        if matches!(platform.isa, Isa::X86_64 | Isa::Loongarch64) {
-            if let Some(pa) = platform.local_apic {
-                record.add(Region::new(pa, IMAGE + 0x61c2_0000, PAGE, MMIO, RW))?;
-            }
-            // Q35 modern VirtIO capabilities occupy four device pages per BAR.
-            // The Q35 PCI aperture is never included in the RAM grant.
-            for (index, pa) in platform.pci.iter().enumerate() {
-                if let Some(base) = pa {
-                    record.add(Region::new(
-                        *base,
-                        IMAGE + 0x61c0_0000 + (index as u64) * 0x10000,
-                        4 * PAGE,
-                        MMIO,
-                        RW,
-                    ))?;
-                }
-            }
+        if let Some(pa) = platform.local_apic {
+            record.add(Region::new(pa, IMAGE + 0x61c2_0000, PAGE, MMIO, RW))?;
         }
-        if platform.isa != Isa::X86_64 {
-            if platform.isa == Isa::Loongarch64 {
-                record.add(Region::new(
-                    0x100d0000,
-                    IMAGE + 0x61a0_0000,
-                    PAGE,
-                    MMIO,
-                    READ,
-                ))?;
-                record.add(Region::new(0x100e0000, IMAGE + 0x71f00000, PAGE, MMIO, RW))?;
-            }
-            record.add(Region::new(
-                platform.isa.uart() & !(PAGE - 1),
-                UART,
-                PAGE,
-                MMIO,
-                RW,
-            ))?;
+        let uart = platform.hardware.console;
+        if uart.kind != glenda_boot_options::hardware::PORT_16550 {
+            record.add(Region::new(uart.address & !(PAGE - 1), UART, PAGE, MMIO, RW))?;
         }
-        if let Some(pa) = platform.diagnostic_mmio {
-            // Private QEMU transports. Exclude from
-            // the general boot grant directory and from user mappings.
-            record.add(Region::new(pa, IMAGE + 0x6100_0000, PAGE, MMIO, RW))?;
-            if let Some(rtc) = platform.resident_rtc {
-                // Arm uses a 512-byte stride within the same physical page.
-                // RISC-V provides a separate 4 KiB page for each device.
-                if platform.isa == Isa::Riscv64 {
-                    record.add(Region::new(pa + PAGE, IMAGE + 0x6180_0000, PAGE, MMIO, RW))?;
-                    record.add(Region::new(
-                        pa + 2 * PAGE,
-                        IMAGE + 0x6190_0000,
-                        PAGE,
-                        MMIO,
-                        RW,
-                    ))?;
-                }
-                record.add(Region::new(rtc, IMAGE + 0x61a0_0000, PAGE, MMIO, READ))?;
-            }
+        if platform.isa == Isa::Loongarch64 && platform.fw_cfg.is_some() {
+            // The LS7A shutdown register is not a portable ACPI S5 binding.
+            record.add(Region::new(0x100e0000, IMAGE + 0x71f00000, PAGE, MMIO, RW))?;
         }
+        crate::resources::map(platform.hardware, platform.pa_bits, hardware, platform.nonce,
+            |region|record.add(region))?;
         if let Some(gic) = &platform.gic {
             // The distributor and per-CPU redistributors are private to the
             // interrupt controller HAL. Never set the boot delivery bit.

@@ -78,20 +78,36 @@ pub fn platform<'a>(
     clock_hz: u64,
     pa_bits: u8,
     nonce: u64,
+    allowed: u8,
+    image: efi::Handle,
 ) -> Result<(Platform, &'a [u8])> {
-    let rsdp = crate::uefi::rsdp(system)?;
+    let (rsdp, tables) = crate::uefi::acpi::discover(services, system, ISA, pa_bits)?;
+    if !tables.cpus.contains(&id) {
+        return Err("boot CPU missing from MADT");
+    }
+    let console = tables.console;
+    let (devices, rng_msix) =
+        crate::uefi::pci::discover_pc(services, &tables.ecam, allowed, image)?;
     let local_apic = local_apic(pa_bits)?;
+    if local_apic.is_some() && local_apic != tables.local_apic {
+        return Err("MADT local APIC disagrees with MSR");
+    }
     Ok((
         Platform {
             isa: ISA,
-            cpus: processors::enumerate(services, id, local_apic.is_none())?,
+            cpus: processors::enumerate(services, id, local_apic.is_none(), &tables.cpus)?,
             clock_hz,
             pa_bits,
             nonce,
             gic: None,
-            diagnostic_mmio: None,
-            resident_rtc: None,
-            pci: crate::uefi::devices(services)?,
+            fw_cfg: tables.qemu.then_some(0x510),
+            hardware: glenda_boot_options::hardware::Inventory {
+                console,
+                devices,
+                rng_msix,
+                cmos: tables.qemu,
+                ..Default::default()
+            },
             local_apic,
         },
         rsdp,

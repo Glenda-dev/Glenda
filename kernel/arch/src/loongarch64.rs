@@ -1,5 +1,4 @@
 //! LoongArch64 PLV0 host, paired 4 KiB or 1 MiB translations, ASID zero.
-use crate::platform::UART;
 use core::arch::{asm, global_asm};
 use glenda_core::{
     boot::BootInfo,
@@ -9,7 +8,6 @@ use glenda_core::{
 pub const MACHINE: u16 = 258;
 pub const BITS: u8 = 48;
 pub const TOP: u32 = 39;
-pub const UART_PA: u64 = 0x1fe00000;
 pub const DIRECT: u64 = 0xffff_8000_0000_0000;
 pub const USER_SP: usize = 3;
 pub const START_RX: usize = 7;
@@ -64,16 +62,7 @@ pub fn verify(boot: &BootInfo<'_>) -> bool {
         .iter()
         .all(|v| v & 15 == 0)
 }
-pub fn put(byte: u8) {
-    let port = (UART + 0x1e0) as *mut u8;
-    // SAFETY: Every host root maps the PLV0-only 16550 UART page.
-    unsafe {
-        while port.add(5).read_volatile() & 32 == 0 {
-            core::hint::spin_loop()
-        }
-        port.write_volatile(byte);
-    }
-}
+pub(crate) use crate::serial::put;
 pub fn table(pa: u64) -> u64 {
     pa
 }

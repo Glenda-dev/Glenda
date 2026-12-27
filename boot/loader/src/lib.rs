@@ -4,6 +4,7 @@
 //! own snapshot without linking this library.
 #![no_std]
 
+pub mod acpi;
 pub mod amd64;
 pub mod image;
 pub mod index;
@@ -13,6 +14,7 @@ pub mod la_efi;
 pub mod memory;
 pub mod paging;
 pub mod platform;
+mod resources;
 
 pub type Result<T> = core::result::Result<T, &'static str>;
 pub const PAGE: u64 = 4096;

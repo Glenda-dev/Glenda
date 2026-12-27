@@ -118,8 +118,7 @@ public:
   bool notify() {
     if (!ready())
       return false;
-    io.write32(0x50, 0);
-    return true;
+    return kick(io, 0);
   }
   uint32_t acknowledge() {
     if (!running)

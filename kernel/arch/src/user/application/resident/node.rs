@@ -13,6 +13,11 @@ pub(super) struct Devices {
     dma: u64,
 }
 
+fn call_block(block: &Service, op: u64, arg: u64) -> u64 {
+    let call = crate::hardware::block(QUEUE, CONTROL, arg, 1);
+    block.invoke(op, call.as_ptr() as u64)
+}
+
 impl Devices {
     pub(super) fn start(
         boot: &BootInfo<'_>,
@@ -25,16 +30,9 @@ impl Devices {
             &[id @ 1..=3] => u64::from(id),
             _ => return Err("native node identity"),
         };
-        let pci = matches!(machine::MACHINE, 62 | 258);
-        let regs = if pci {
-            0xffff_ffff_e1c0_0000
-        } else {
-            QUEUE - PAGE
-        };
-        let len = if pci { 4 * PAGE } else { PAGE };
-        if !boot.memory().any(|r| {
-            r.kind == MMIO && r.va == regs && r.bytes == len && r.attr == 2 && r.flags == 3
-        }) {
+        if !crate::hardware::device(0)
+            .is_some_and(|d| boot.memory().any(|r| crate::hardware::owns(d,r)))
+        {
             return Err("control disk transport grant");
         }
         let queue = ram.take(PAGE, PAGE)?;
@@ -51,7 +49,7 @@ impl Devices {
             p.add(1).write(BYTES);
             p.add(3).write(boot.clock_hz());
         }
-        let capacity = block.invoke(3, queue);
+        let capacity = call_block(&block, 3, queue);
         if capacity != BYTES {
             log(format_args!("cluster disk returned {}", capacity as i64));
             return Err("cluster requires a private 256 MiB disk");
@@ -65,7 +63,7 @@ impl Devices {
     fn io(&self, op: u64, offset: u64, addr: u64, n: u64) -> u64 {
         if op == 6 {
             return if offset | addr | n == 0 {
-                self.block.invoke(6, 0)
+                call_block(&self.block, 6, 0)
             } else {
                 error(22)
             };
@@ -83,7 +81,7 @@ impl Devices {
         unsafe {
             (CONTROL as *mut u64).add(2).write(n);
         }
-        let result = self.block.invoke(op, offset);
+        let result = call_block(&self.block, op, offset);
         if (result as i64) < 0 {
             return result;
         }

@@ -1,5 +1,6 @@
 #pragma once
 #include <stddef.h>
+#include <virtio/grant.hpp>
 #include <virtio/split.hpp>
 
 namespace virtio::net {
@@ -24,6 +25,8 @@ struct State {
   uint64_t va, bus, features, mac;
   uint16_t mtu, rxDone, rxPosted, txDone, txPosted;
   bool up, live[depth];
+  Grant binding;
+  uint64_t bytes;
 };
 
 template <class IO> class Driver {
@@ -140,7 +143,8 @@ template <class IO> class Driver {
     if (!advance(15))
       return fail(failed);
     s.life = State::running;
-    io.write32(0x50, 0);
+    if (!kick(io, 0))
+      return fail(failed);
     return int64_t(s.mac);
   }
 
@@ -173,7 +177,8 @@ template <class IO> class Driver {
                        uint32_t(header + n), 0, 0};
     s.live[id] = true;
     dma.tx.publish(s.txPosted++, id);
-    io.write32(0x50, 1);
+    if (!kick(io, 1))
+      return fail(failed);
     return int64_t(n);
   }
   int64_t receive(uint8_t *buf, uint64_t capacity) {
@@ -198,7 +203,8 @@ template <class IO> class Driver {
     }
     s.rxDone++;
     dma.rx.publish(s.rxPosted++, uint16_t(entry.head));
-    io.write32(0x50, 0);
+    if (!kick(io, 0))
+      return fail(failed);
     return result;
   }
 
@@ -246,4 +252,43 @@ private:
   Driver(IO &registers, State &state, Memory &mem, uint64_t *p)
       : io(registers), s(state), dma(mem), page(p) {}
 };
+
+template <class IO>
+int64_t dispatch(IO &io, State &s, uint64_t *p, const Grant &g, uint64_t op) {
+  const Region scratch{reinterpret_cast<uint64_t>(p), 80 * sizeof(uint64_t)};
+  const Region dma{p[26], p[27]};
+  if (!g.valid(1))
+    return -19;
+  if (!dma.valid(sizeof(Memory), 4096) || !g.separate(dma) ||
+      !g.separate(scratch) || dma.overlaps(scratch) ||
+      !Region{p[28], p[27]}.valid(sizeof(Memory), 4096))
+    return -14;
+  if (op == 2 || op == 3) {
+    const Region packet{p[2], p[3]};
+    if (!packet.valid(p[4], 1) || packet.overlaps(dma) ||
+        packet.overlaps(scratch) || !g.separate(packet))
+      return -14;
+  }
+  // A CPU-only session may never open a socket. There is no live DMA
+  // lease to retire on that path. Do not touch an unclaimed device.
+  if (op == 4 && s.life == State::idle && !s.binding.generation())
+    return 0;
+  if (s.life != State::idle || op != 1) {
+    if (!s.binding.same(g) || p[26] != s.va || p[27] != s.bytes ||
+        p[28] != s.bus)
+      return -116;
+    if (op == 4 && s.life == State::idle)
+      return 0;
+  } else {
+    if (s.binding.words[15] == g.words[15] &&
+        g.generation() <= s.binding.generation())
+      return -116;
+  }
+  auto result = Driver<IO>::invoke(io, s, p, op);
+  if (op == 1 && s.life != State::idle) {
+    s.binding.copy(g.words);
+    s.bytes = p[27];
+  }
+  return result;
+}
 } // namespace virtio::net

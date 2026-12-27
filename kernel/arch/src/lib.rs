@@ -28,6 +28,10 @@ mod paging;
 #[cfg(target_os = "none")]
 mod platform;
 #[cfg(target_os = "none")]
+mod serial;
+#[cfg(target_os = "none")]
+mod hardware;
+#[cfg(target_os = "none")]
 mod preempt;
 #[cfg(target_os = "none")]
 mod resident;

@@ -1,0 +1,56 @@
+[
+  {
+    "arch": "aarch64",
+    "duplicate_rejected": true,
+    "events": [
+      "GLENDA:CONSOLE kind=2 address=0x9000000 width=4 shift=0",
+      "GLENDA:RESOURCE instance=1 virtio=2 transport=1 bdf=0x0 irq=77 pa=0xa003a00 bytes=512 va=0xffffffffe1d02a00",
+      "GLENDA:RESOURCE instance=2 virtio=1 transport=1 bdf=0x0 irq=58 pa=0xa001400 bytes=512 va=0xffffffffe1d00400",
+      "GLENDA:RESOURCE instance=3 virtio=4 transport=1 bdf=0x0 irq=67 pa=0xa002600 bytes=512 va=0xffffffffe1d01600",
+      "GLENDA:IRQ virtio-rng irq=67 vector claim ack complete"
+    ],
+    "ext4_readback": true,
+    "image_sha256": "2d7dfec5367fd80b71b4d60507f6f36ad7baf893b783f2412d82744615e580fa",
+    "ssh": true
+  },
+  {
+    "arch": "loongarch64",
+    "duplicate_rejected": true,
+    "events": [
+      "GLENDA:CONSOLE kind=1 address=0x1fe001e0 width=1 shift=0",
+      "GLENDA:RESOURCE instance=1 virtio=2 transport=2 bdf=0x58 irq=0 pa=0x40008000 bytes=4096 va=0xffffffffe1d04000",
+      "GLENDA:RESOURCE instance=2 virtio=1 transport=2 bdf=0x48 irq=0 pa=0x40004000 bytes=4096 va=0xffffffffe1d00000",
+      "GLENDA:RESOURCE instance=3 virtio=4 transport=2 bdf=0x68 irq=0 pa=0x4000c000 bytes=4096 va=0xffffffffe1d08000"
+    ],
+    "ext4_readback": true,
+    "image_sha256": "2d7dfec5367fd80b71b4d60507f6f36ad7baf893b783f2412d82744615e580fa",
+    "ssh": true
+  },
+  {
+    "arch": "riscv64",
+    "duplicate_rejected": true,
+    "events": [
+      "GLENDA:CONSOLE kind=1 address=0x10000000 width=1 shift=0",
+      "GLENDA:RESOURCE instance=1 virtio=2 transport=1 bdf=0x0 irq=8 pa=0x10008000 bytes=4096 va=0xffffffffe1d06000",
+      "GLENDA:RESOURCE instance=2 virtio=1 transport=1 bdf=0x0 irq=4 pa=0x10004000 bytes=4096 va=0xffffffffe1d04000",
+      "GLENDA:RESOURCE instance=3 virtio=4 transport=1 bdf=0x0 irq=6 pa=0x10006000 bytes=4096 va=0xffffffffe1d05000",
+      "GLENDA:IRQ virtio-rng irq=6 vector claim ack complete"
+    ],
+    "ext4_readback": true,
+    "image_sha256": "2d7dfec5367fd80b71b4d60507f6f36ad7baf893b783f2412d82744615e580fa",
+    "ssh": true
+  },
+  {
+    "arch": "x86_64",
+    "duplicate_rejected": true,
+    "events": [
+      "GLENDA:CONSOLE kind=3 address=0x3f8 width=1 shift=0",
+      "GLENDA:RESOURCE instance=1 virtio=2 transport=2 bdf=0x58 irq=0 pa=0x8000008000 bytes=4096 va=0xffffffffe1d04000",
+      "GLENDA:RESOURCE instance=2 virtio=1 transport=2 bdf=0x48 irq=0 pa=0x8000004000 bytes=4096 va=0xffffffffe1d00000",
+      "GLENDA:RESOURCE instance=3 virtio=4 transport=2 bdf=0x68 irq=0 pa=0x800000c000 bytes=4096 va=0xffffffffe1d08000"
+    ],
+    "ext4_readback": true,
+    "image_sha256": "2d7dfec5367fd80b71b4d60507f6f36ad7baf893b783f2412d82744615e580fa",
+    "ssh": true
+  }
+]

@@ -24,7 +24,7 @@ elif [[ $# != 2 || $movement == 1 ]]; then
 fi
 clean_inputs() {
     git diff --exit-code HEAD --quiet &&
-        [[ -z $(git ls-files --others --exclude-standard -- '*.go' '*.rs' '*.c' '*.h' '*.cpp' '*.S' '*.py' '*.sh' '*.toml' '*.ld') ]]
+        [[ -z $(git ls-files --others --exclude-standard -- '*.go' '*.rs' '*.c' '*.h' '*.hpp' '*.cpp' '*.S' '*.py' '*.sh' '*.toml' '*.ld') ]]
 }
 clean_inputs || { echo "Use a clean source tree with no untracked build inputs" >&2; exit 1; }
 export GLENDA_REVISION

@@ -11,7 +11,7 @@ use core::{
     sync::atomic::{AtomicU64, Ordering::Relaxed},
 };
 use glenda_core::{
-    boot::{BootInfo, MMIO},
+    boot::BootInfo,
     clock::ClockScale,
 };
 use glenda_module::{Approval, product::Root};
@@ -50,36 +50,7 @@ struct Bank {
 static BANK: Once<Bank> = Once::new();
 
 fn network(boot: &BootInfo<'_>) -> bool {
-    if matches!(machine::MACHINE, 62 | 258) {
-        return boot.memory().any(|r| {
-            r.kind == MMIO
-                && r.va == 0xffff_ffff_e1c1_0000
-                && r.pa.is_multiple_of(4 * PAGE)
-                && r.bytes == 4 * PAGE
-                && r.attr == 2
-                && r.flags == 3
-        });
-    }
-    let (va, pa) = if machine::MACHINE == 183 {
-        (0xffff_ffff_e100_0200u64, 0x0a00_0000)
-    } else {
-        (0xffff_ffff_e180_0000, 0x1000_2000)
-    };
-    if !boot.memory().any(|r| {
-        r.kind == MMIO
-            && r.va == (va & !(PAGE - 1))
-            && r.pa == pa
-            && r.bytes == PAGE
-            && r.attr == 2
-            && r.flags == 3
-    }) {
-        return false;
-    }
-    // SAFETY: The loader granted the containing transport page as MMIO.
-    unsafe {
-        ptr::read_volatile(va as *const u32) == 0x74726976
-            && ptr::read_volatile((va + 8) as *const u32) == 1
-    }
+    crate::hardware::device(1).is_some_and(|d| boot.memory().any(|r| crate::hardware::owns(d,r)))
 }
 
 pub(super) fn setup(
@@ -391,6 +362,7 @@ impl Bank {
                 p[26] = machine::DIRECT + self.dma;
                 p[27] = 2 * M;
                 p[28] = self.dma;
+                p[64..80].copy_from_slice(&crate::hardware::grant(1, 1));
             }
         }
         let result = service.invoke(op, dst);
