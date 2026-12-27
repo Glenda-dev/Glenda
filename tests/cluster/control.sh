@@ -6,17 +6,20 @@ cd "$(dirname "$0")/../.."
 
 usage() {
     echo "usage: $0 {cuts|pairs|handles|partition|review} NEW_OUTPUT [--allow-isolated-rc RXE_DIR]" >&2
+    echo "       $0 {shared|private|scale|admission} NEW_OUTPUT {--fabric|--allow-isolated-rc} RXE_DIR" >&2
     exit 2
 }
+movement=0
 case ${1-} in
     cuts|pairs|handles|partition|review) work=$1 ;;
+    shared|private|scale|admission) work=$1; movement=1 ;;
     *) usage ;;
 esac
 rxe=
-if [[ $# == 4 && $3 == --allow-isolated-rc ]]; then
+if [[ $# == 4 && ( $3 == --allow-isolated-rc || ( $3 == --fabric && $movement == 1 && $work != admission ) ) ]]; then
     rxe=$(realpath -e "$4")
     test -s "$rxe/linux/arch/x86/boot/bzImage" && test -s "$rxe/initrd" || usage
-elif [[ $# != 2 ]]; then
+elif [[ $# != 2 || $movement == 1 ]]; then
     usage
 fi
 clean_inputs() {
@@ -35,6 +38,14 @@ cp "$target/debug/glenda" "$out/glenda"
 for arch in "${arches[@]}"; do
     python3 -B tools/gonative/build.py "$arch" ./tests/cluster/guest "$out/root/$arch/init"
 done
+if ((movement)); then
+    python3 -B tests/cluster/movement_matrix.py "$work" "$out" "$3" "$rxe"
+    test "$(git rev-parse HEAD)" = "$GLENDA_REVISION"
+    clean_inputs
+    mv "$out/summary.tmp" "$out/summary.json"
+    echo "Verified $work in $out/summary.json"
+    exit
+fi
 common=(--glenda "$out/glenda" --root "$out/root" --workload "$work" --timeout 350)
 checks=()
 if [[ $work == cuts ]]; then

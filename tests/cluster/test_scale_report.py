@@ -6,6 +6,7 @@ import unittest
 
 import scale_report as report
 import serial_clock
+import movement_matrix
 
 
 def recording(markers, times):
@@ -18,6 +19,25 @@ def recording(markers, times):
 
 
 class ScaleEvidence(unittest.TestCase):
+    def test_isolated_grant_is_explicit(self):
+        for work, lengths in (("shared", (12, 36)), ("private", (12, 36)), ("scale", (16, 32)),
+                              ("admission", (0, 8))):
+            for rc, size in enumerate(lengths):
+                if not size:
+                    with self.assertRaises(ValueError):
+                        list(movement_matrix.trials(work, False))
+                    continue
+                entries = list(movement_matrix.trials(work, rc))
+                self.assertEqual(len(entries), size)
+                self.assertEqual(len({name for name, _ in entries}), size)
+                for _, flags in entries:
+                    mode = int(flags[flags.index("--transfer") + 1])
+                    self.assertEqual("--allow-isolated-rc" in flags, mode in (2, 3))
+                    self.assertEqual("--profile" in flags, mode in (2, 3))
+                    self.assertNotIn("--dev-slice", flags)
+                    if not rc:
+                        self.assertEqual(mode, 1)
+
     def test_serial(self):
         data = b"first\n" + b"_" * 65537 + b"\r\nlast"
         with tempfile.TemporaryDirectory() as tmp:

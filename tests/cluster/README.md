@@ -82,6 +82,47 @@ before proceeding. B must reject exports, gaps and cursor reuse. Use
 The RNIC is real Soft-RoCE in an isolated VM. The observation is a live registration
 before the device posts the transfer. This exercise cannot establish hardware DMA drain.
 
+## Reproducing a complete movement run
+
+The controller builds all four guest init programs once, checks the source revision,
+and writes a replayed summary on success. Each line below starts an independent run.
+Use an empty output path outside the source tree. The fabric supplies the emulated
+windows even for TLS-only trials. The three dual-path commands require approval for
+cleartext RC inside the isolated lab.
+
+```sh
+bash tests/cluster/control.sh shared "$work/shared-tls" --fabric "$rxe"
+bash tests/cluster/control.sh private "$work/private" --allow-isolated-rc "$rxe"
+bash tests/cluster/control.sh admission "$work/admission" --allow-isolated-rc "$rxe"
+bash tests/cluster/control.sh scale "$work/scale" --allow-isolated-rc "$rxe"
+python3 -B tests/cluster/scale_report.py --matrix "$work/scale"/*-move-claim-* > "$work/scale-replay.json"
+cmp "$work/scale/summary.json" "$work/scale-replay.json"
+```
+
+For the full 36 shared trials, also select the isolated profile on the first command.
+The scale run uses 32 cases. Each compares one and 100,000 filesystem aliases with
+three fixed method ceilings on both the shared and private memory paths, using TLS
+and RC WRITE. The actual Open uses the last alias in the signed process table.
+Ordinary movement checks the immutable relation on both ends. Each endpoint still
+checks the authorized Portal binding. The alias count does not represent a count of
+different open file descriptions. Console receive times use the host monotonic clock.
+The first dispatch and the next program effect are separate observations. Both include
+serial buffering and host scheduling. The initial BIND calls, thread and map CONTROL
+requests, and GMG1 payload bytes are reported separately. The byte totals exclude the
+membership and Port protocols, BULK framing, replies, encryption and lower layers.
+
+The [service benchmark](../bench/movement.py) uses paired commits with a common fixture.
+It runs mutual TLS over in-process Go connections, with a local platform adapter and one
+optional pending Word. Only the second thread in the reuse case can reuse the prior
+joins. Output from the benchmark must be kept separate from the three-guest observations.
+
+```sh
+python3 -B tests/bench/movement.py "$work/movement" --base c0609d8 --head f0fe50c > "$work/perf.json"
+python3 -B tests/bench/movement.py "$work/movement" | cmp - "$work/perf.json"
+```
+
+## Web and Linux
+
 For the web matrix see [Native Nginx](../../docs/implementation/native-nginx.md)
 and [Linux Persona](../../docs/implementation/linux-persona.md). Use
 `matrix.py verify` for the 32 Native Nginx measurements and `web_report.py --matrix`
