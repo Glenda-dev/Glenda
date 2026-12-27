@@ -1,0 +1,443 @@
+{
+  "walk-before-fork-8": {
+    "image_sha256": "7de94f753a6f4bae5ce4df45f4cbf99c66ce0054d8edb35b611dbdc773b673ed",
+    "probe_sha256": "8c604b80ed9a8d029f899377320b3708d24704ad99af5d62af20991d816a74d4",
+    "serial_sha256": "676da0e4a4f29424689d07fefc245aa86dc06f9dbbb6438c34923b64237b4ce8",
+    "metrics": {
+      "map": {
+        "id": 1,
+        "calls": 84,
+        "bytes": 28426240,
+        "total_ns": 167403699,
+        "max_ns": 146988823
+      },
+      "create": {
+        "id": 13,
+        "calls": 98,
+        "bytes": 0,
+        "total_ns": 186899073,
+        "max_ns": 3662313
+      },
+      "commit": {
+        "id": 15,
+        "calls": 2,
+        "bytes": 0,
+        "total_ns": 112101,
+        "max_ns": 104573
+      },
+      "destroy": {
+        "id": 16,
+        "calls": 98,
+        "bytes": 0,
+        "total_ns": 158361053,
+        "max_ns": 2775473
+      },
+      "large_copyout": {
+        "id": 64,
+        "calls": 64,
+        "bytes": 22455867,
+        "total_ns": 43824867,
+        "max_ns": 5896177
+      },
+      "ext4_read": {
+        "id": 83,
+        "calls": 131,
+        "bytes": 23020796,
+        "total_ns": 16659744,
+        "max_ns": 3345967
+      },
+      "vfs": {
+        "id": 164,
+        "calls": 1701,
+        "bytes": 0,
+        "total_ns": 63641345,
+        "max_ns": 5126775
+      },
+      "vm_share": {
+        "id": 200,
+        "calls": 96,
+        "bytes": 0,
+        "total_ns": 183038748,
+        "max_ns": 3204663
+      },
+      "vm_clear": {
+        "id": 201,
+        "calls": 125,
+        "bytes": 0,
+        "total_ns": 148057633,
+        "max_ns": 2642094
+      },
+      "vm_cow": {
+        "id": 202,
+        "calls": 15263,
+        "bytes": 0,
+        "total_ns": 207978031,
+        "max_ns": 7209435
+      },
+      "vm_destroy": {
+        "id": 203,
+        "calls": 98,
+        "bytes": 0,
+        "total_ns": 155835983,
+        "max_ns": 2739460
+      }
+    }
+  },
+  "walk-after-fork-8": {
+    "image_sha256": "41bff68deeb8ab583eabc32a5122799cd2d31f629816485484855901d0b2ee5e",
+    "probe_sha256": "8c604b80ed9a8d029f899377320b3708d24704ad99af5d62af20991d816a74d4",
+    "serial_sha256": "94a3a6282301a60235426aff0fddfc7038103c1427cc483e5477942245915609",
+    "metrics": {
+      "map": {
+        "id": 1,
+        "calls": 84,
+        "bytes": 28426240,
+        "total_ns": 56068000,
+        "max_ns": 29250191
+      },
+      "create": {
+        "id": 13,
+        "calls": 98,
+        "bytes": 0,
+        "total_ns": 126536657,
+        "max_ns": 2875846
+      },
+      "commit": {
+        "id": 15,
+        "calls": 2,
+        "bytes": 0,
+        "total_ns": 223250,
+        "max_ns": 214860
+      },
+      "destroy": {
+        "id": 16,
+        "calls": 98,
+        "bytes": 0,
+        "total_ns": 116843515,
+        "max_ns": 2383501
+      },
+      "large_copyout": {
+        "id": 64,
+        "calls": 64,
+        "bytes": 22455867,
+        "total_ns": 99706345,
+        "max_ns": 34641748
+      },
+      "ext4_read": {
+        "id": 83,
+        "calls": 131,
+        "bytes": 23020796,
+        "total_ns": 24625943,
+        "max_ns": 6243447
+      },
+      "vfs": {
+        "id": 164,
+        "calls": 1701,
+        "bytes": 0,
+        "total_ns": 76901884,
+        "max_ns": 6256156
+      },
+      "vm_share": {
+        "id": 200,
+        "calls": 96,
+        "bytes": 0,
+        "total_ns": 122258801,
+        "max_ns": 2404965
+      },
+      "vm_clear": {
+        "id": 201,
+        "calls": 125,
+        "bytes": 0,
+        "total_ns": 106343654,
+        "max_ns": 2240686
+      },
+      "vm_cow": {
+        "id": 202,
+        "calls": 15263,
+        "bytes": 0,
+        "total_ns": 246313770,
+        "max_ns": 38450439
+      },
+      "vm_destroy": {
+        "id": 203,
+        "calls": 98,
+        "bytes": 0,
+        "total_ns": 114204024,
+        "max_ns": 2350170
+      }
+    }
+  },
+  "walk-before-tail-8": {
+    "image_sha256": "7de94f753a6f4bae5ce4df45f4cbf99c66ce0054d8edb35b611dbdc773b673ed",
+    "probe_sha256": "3407179f8586c74ff8bdcfad3088c1f304c3d2d842d7cf0bd041c4ec41bc319d",
+    "serial_sha256": "d68d0ac4fc4ec2c50732db14fed92ee2d01f9a9ea3c4cf1b5a63226e3bf0ac47",
+    "metrics": {
+      "map": {
+        "id": 1,
+        "calls": 3080,
+        "bytes": 1887141888,
+        "total_ns": 4234203774,
+        "max_ns": 90713415
+      },
+      "create": {
+        "id": 13,
+        "calls": 142,
+        "bytes": 0,
+        "total_ns": 432196659,
+        "max_ns": 13468042
+      },
+      "commit": {
+        "id": 15,
+        "calls": 82,
+        "bytes": 0,
+        "total_ns": 537419391,
+        "max_ns": 186057003
+      },
+      "destroy": {
+        "id": 16,
+        "calls": 142,
+        "bytes": 0,
+        "total_ns": 167681214,
+        "max_ns": 5432165
+      },
+      "large_copyout": {
+        "id": 64,
+        "calls": 2505,
+        "bytes": 736035243,
+        "total_ns": 6638768432,
+        "max_ns": 385185047
+      },
+      "ext4_read": {
+        "id": 83,
+        "calls": 4171,
+        "bytes": 747750176,
+        "total_ns": 580360354,
+        "max_ns": 3465950
+      },
+      "ext4_write": {
+        "id": 86,
+        "calls": 4620,
+        "bytes": 9903340,
+        "total_ns": 571846410,
+        "max_ns": 1063722
+      },
+      "vfs": {
+        "id": 164,
+        "calls": 34321,
+        "bytes": 0,
+        "total_ns": 1861067520,
+        "max_ns": 7978346
+      },
+      "vm_share": {
+        "id": 200,
+        "calls": 100,
+        "bytes": 0,
+        "total_ns": 418469088,
+        "max_ns": 9661667
+      },
+      "vm_clear": {
+        "id": 201,
+        "calls": 1845,
+        "bytes": 0,
+        "total_ns": 505160825,
+        "max_ns": 8235556
+      },
+      "vm_cow": {
+        "id": 202,
+        "calls": 20950,
+        "bytes": 0,
+        "total_ns": 2498927718,
+        "max_ns": 50499430
+      },
+      "vm_destroy": {
+        "id": 203,
+        "calls": 182,
+        "bytes": 0,
+        "total_ns": 698979747,
+        "max_ns": 186019460
+      }
+    }
+  },
+  "walk-after-tail-8": {
+    "image_sha256": "41bff68deeb8ab583eabc32a5122799cd2d31f629816485484855901d0b2ee5e",
+    "probe_sha256": "3407179f8586c74ff8bdcfad3088c1f304c3d2d842d7cf0bd041c4ec41bc319d",
+    "serial_sha256": "bcb7da9ca9575c302c2b9ab20ee76137d4b4304613e0280bb82a46e3b2a69fde",
+    "metrics": {
+      "map": {
+        "id": 1,
+        "calls": 3080,
+        "bytes": 1887141888,
+        "total_ns": 4117519033,
+        "max_ns": 107652268
+      },
+      "create": {
+        "id": 13,
+        "calls": 142,
+        "bytes": 0,
+        "total_ns": 285435375,
+        "max_ns": 7421670
+      },
+      "commit": {
+        "id": 15,
+        "calls": 82,
+        "bytes": 0,
+        "total_ns": 201526779,
+        "max_ns": 5548868
+      },
+      "destroy": {
+        "id": 16,
+        "calls": 142,
+        "bytes": 0,
+        "total_ns": 128252428,
+        "max_ns": 3472585
+      },
+      "large_copyout": {
+        "id": 64,
+        "calls": 2506,
+        "bytes": 736039339,
+        "total_ns": 6786474196,
+        "max_ns": 383496431
+      },
+      "ext4_read": {
+        "id": 83,
+        "calls": 4171,
+        "bytes": 747750176,
+        "total_ns": 596656449,
+        "max_ns": 4164275
+      },
+      "ext4_write": {
+        "id": 86,
+        "calls": 4620,
+        "bytes": 9903340,
+        "total_ns": 612696221,
+        "max_ns": 1113759
+      },
+      "vfs": {
+        "id": 164,
+        "calls": 34321,
+        "bytes": 0,
+        "total_ns": 1942669489,
+        "max_ns": 5293132
+      },
+      "vm_share": {
+        "id": 200,
+        "calls": 100,
+        "bytes": 0,
+        "total_ns": 279142882,
+        "max_ns": 7327923
+      },
+      "vm_clear": {
+        "id": 201,
+        "calls": 1845,
+        "bytes": 0,
+        "total_ns": 330852931,
+        "max_ns": 5214176
+      },
+      "vm_cow": {
+        "id": 202,
+        "calls": 21003,
+        "bytes": 0,
+        "total_ns": 2770360174,
+        "max_ns": 38345258
+      },
+      "vm_destroy": {
+        "id": 203,
+        "calls": 182,
+        "bytes": 0,
+        "total_ns": 323443557,
+        "max_ns": 5504422
+      }
+    }
+  },
+  "walk-zero-tail-8": {
+    "image_sha256": "d10f5a773920d80f05d63a0bc8c85adbb38553f4a49fb23a0e36bf14a8c334e1",
+    "probe_sha256": "3407179f8586c74ff8bdcfad3088c1f304c3d2d842d7cf0bd041c4ec41bc319d",
+    "serial_sha256": "3aa0ad849eb4393b04fab409a68df1f37a3f6577342a933e182fb7d920afdc18",
+    "metrics": {
+      "map": {
+        "id": 1,
+        "calls": 3080,
+        "bytes": 1887141888,
+        "total_ns": 3894009677,
+        "max_ns": 74173747
+      },
+      "create": {
+        "id": 13,
+        "calls": 142,
+        "bytes": 0,
+        "total_ns": 272357543,
+        "max_ns": 7309932
+      },
+      "commit": {
+        "id": 15,
+        "calls": 82,
+        "bytes": 0,
+        "total_ns": 185186842,
+        "max_ns": 5213302
+      },
+      "destroy": {
+        "id": 16,
+        "calls": 142,
+        "bytes": 0,
+        "total_ns": 120432356,
+        "max_ns": 3534062
+      },
+      "large_copyout": {
+        "id": 64,
+        "calls": 2505,
+        "bytes": 736035243,
+        "total_ns": 6632482257,
+        "max_ns": 407891225
+      },
+      "ext4_read": {
+        "id": 83,
+        "calls": 4171,
+        "bytes": 747750176,
+        "total_ns": 574604118,
+        "max_ns": 4121311
+      },
+      "ext4_write": {
+        "id": 86,
+        "calls": 4620,
+        "bytes": 9903340,
+        "total_ns": 608362893,
+        "max_ns": 1278377
+      },
+      "vfs": {
+        "id": 164,
+        "calls": 34321,
+        "bytes": 0,
+        "total_ns": 1880012676,
+        "max_ns": 5176819
+      },
+      "vm_share": {
+        "id": 200,
+        "calls": 100,
+        "bytes": 0,
+        "total_ns": 265960048,
+        "max_ns": 7251485
+      },
+      "vm_clear": {
+        "id": 201,
+        "calls": 1845,
+        "bytes": 0,
+        "total_ns": 304946119,
+        "max_ns": 4869869
+      },
+      "vm_cow": {
+        "id": 202,
+        "calls": 21305,
+        "bytes": 0,
+        "total_ns": 2666027845,
+        "max_ns": 54809737
+      },
+      "vm_destroy": {
+        "id": 203,
+        "calls": 182,
+        "bytes": 0,
+        "total_ns": 299394755,
+        "max_ns": 5162969
+      }
+    }
+  }
+}

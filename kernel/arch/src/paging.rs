@@ -9,6 +9,8 @@ use glenda_core::boot::{
     BOOT_DATA, BOOT_TABLES, BOOTSTRAP, BootInfo, FREE, IMAGE, MMIO, Memory, POOL,
 };
 
+pub(crate) mod leaf;
+
 pub const PAGE: u64 = 4096;
 pub const BIG: u64 = 2 << 20;
 pub const USER: u32 = 1 << 31;
@@ -252,12 +254,17 @@ impl Tables {
 
     /// Return the descriptor and the first address past this leaf or hole.
     /// Sparse walks skip entire absent subtrees.
-    pub fn lookup(&self, mut page: u64, va: u64) -> Result<(u64, u64), i64> {
+    pub fn lookup(&self, page: u64, va: u64) -> Result<(u64, u64), i64> {
+        let (_, shift, value) = self.descend(page, va)?;
+        Ok((value, ((va >> shift) + 1) << shift))
+    }
+
+    fn descend(&self, mut page: u64, va: u64) -> Result<(u64, u32, u64), i64> {
         let mut shift = machine::TOP;
         loop {
             let value = self.entry(page, va, shift)?;
             if value == 0 || shift == 12 || (shift == 21 && value == RESERVED) {
-                return Ok((value, ((va >> shift) + 1) << shift));
+                return Ok((page, shift, value));
             }
             page = machine::child(value).ok_or(-14)?;
             shift -= 9;
@@ -267,12 +274,18 @@ impl Tables {
     /// Obtain a writable entry in a detached tree. When an edit touches
     /// only part of a guard block, expand it into 512 inaccessible aliases
     /// of the pinned zero frame. This changes no observable permissions.
-    fn path(&mut self, mut page: u64, va: u64, target: u32, zero: u64) -> Result<*mut u64, i64> {
+    fn path(&mut self, page: u64, va: u64, target: u32, zero: u64) -> Result<*mut u64, i64> {
+        self.path_slot(page, va, target, zero).map(|(_, slot)| slot)
+    }
+
+    fn path_slot(
+        &mut self, mut page: u64, va: u64, target: u32, zero: u64,
+    ) -> Result<(u64, *mut u64), i64> {
         let mut shift = machine::TOP;
         loop {
             let slot = self.slot(page, (va >> shift) & 511).map_err(|_| -14)?;
             if shift == target {
-                return Ok(slot);
+                return Ok((page, slot));
             }
             let old = self.entry(page, va, shift)?;
             page = if old == 0 || (shift == 21 && old == RESERVED && zero != 0) {

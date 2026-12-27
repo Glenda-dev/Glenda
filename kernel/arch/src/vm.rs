@@ -14,7 +14,7 @@ mod smaps;
 use crate::{
     machine,
     pages::Pages,
-    paging::{BIG, PAGE, RESERVED, Tables, USER},
+    paging::{BIG, PAGE, RESERVED, Tables, USER, leaf::Walk},
 };
 
 use crate::pages::layout::{Layout, SMALL};
@@ -413,6 +413,11 @@ impl Vm {
 
     fn install(&mut self, root: u64, va: u64, frame: Frame) -> Result<(), i64> {
         self.cohort.changed(root);
+        let value = self.descriptor(frame)?;
+        self.tables.set_leaf(root, va, value)
+    }
+
+    fn descriptor(&self, frame: Frame) -> Result<u64, i64> {
         if frame.perm & EXEC != 0 && self.cohort.active(frame.index) {
             return Err(-13);
         }
@@ -427,8 +432,7 @@ impl Vm {
         } else {
             machine::leaf(pa, USER | frame.perm as u32, 0, false)
         };
-        self.tables
-            .set_leaf(root, va, value | if frame.tag { TAG } else { 0 })
+        Ok(value | if frame.tag { TAG } else { 0 })
     }
 
     fn alias_perm(&mut self, frame: Frame, writable: bool) -> Result<(), i64> {
@@ -663,8 +667,9 @@ impl Vm {
     }
 
     fn clear_range(&mut self, root: u64, mut va: u64, end: u64) -> Result<(), i64> {
+        let mut walk = Walk::new(root);
         while va < end {
-            let (value, next) = self.tables.lookup(root, va)?;
+            let (value, next) = walk.read(&self.tables, va)?;
             if value == RESERVED {
                 if next > end {
                     return Err(-14);
@@ -672,7 +677,7 @@ impl Vm {
                 self.tables.guard(root, va, false)?;
             } else if value != 0 {
                 let frame = self.decode(value)?;
-                self.tables.set_leaf(root, va, 0)?;
+                walk.write(&mut self.tables, va, 0)?;
                 // Only the last owner may restore a writable pool alias.
                 // Never alter the pinned zero page or any live CoW sibling.
                 if self.batch_aliases
@@ -1008,9 +1013,12 @@ impl Vm {
     }
 
     fn share(&mut self, child: u64) -> Result<(), i64> {
+        let mut source = Walk::new(self.current);
+        let mut target = Walk::new(child);
+        let mut aliases = Walk::new(self.tables.root);
         let mut va = FIRST;
         while va < LIMIT {
-            let (value, next) = self.tables.lookup(self.current, va)?;
+            let (value, next) = source.read(&self.tables, va)?;
             if value == RESERVED {
                 self.tables.guard(child, va, true)?;
             } else if value != 0 {
@@ -1025,13 +1033,17 @@ impl Vm {
                 {
                     if !frame.cow {
                         frame.cow = true;
-                        self.install(self.current, va, frame)?;
+                        self.cohort.changed(self.current);
+                        let leaf = self.descriptor(frame)?;
+                        source.write(&mut self.tables, va, leaf)?;
                     }
                     let readonly = machine::leaf(self.pa(frame), 1, 0, false);
-                    self.tables
-                        .set_leaf(self.tables.root, self.alias(frame), readonly)?;
+                    let alias = self.alias(frame);
+                    aliases.write(&mut self.tables, alias, readonly)?;
                 }
-                self.install(child, va, frame)?;
+                self.cohort.changed(child);
+                let leaf = self.descriptor(frame)?;
+                target.write(&mut self.tables, va, leaf)?;
                 // The shared bit stays intact even for multiple aliases.
                 if frame.index != 0 {
                     self.metadata_mut().refs[frame.index] += 1;
