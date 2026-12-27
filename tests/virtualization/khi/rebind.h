@@ -3,9 +3,36 @@
 static unsigned rebinding;
 static int rebind_block(uint64_t *f) {
   static struct receipt reset;
-  volatile uint8_t *disk = khi_view(&ctx, DISK, 1536);
+  volatile uint8_t *disk = khi_view(&ctx, DISK, 2560);
   uint16_t *used = khi_view(&ctx, DISK + 256, 68);
   struct khi_event event;
+#ifdef KHI_LATE
+  static unsigned delayed;
+  if (!rebinding) {
+    switch (delayed++) {
+    case 0:
+      *(uint16_t *)khi_view(&ctx, DISK + 128, 2) = 1; // suppress interrupt
+      return read_sector(f, 2);
+    case 1:
+      if (khi_acquire(used + 1) != 2 || disk[400] != 0xff)
+        return -122;
+      return direct(f, KHI_YIELD, 0, 0, 0, 0);
+    case 2:
+      if (khi_acquire(used + 1) != 3 || disk[400])
+        return -123;
+      for (unsigned i = 1536; i < 2048; ++i)
+        if (disk[i] != disk[i - 512])
+          return -124;
+      return read_sector(f, 3);
+    case 3:
+      if (khi_acquire(used + 1) != 3 || disk[400] != 0xff)
+        return -125;
+      break;
+    default:
+      return -126;
+    }
+  }
+#endif
   switch (rebinding++) {
   case 0:
     return slow_request(f, KHI_DEVICE_STATE, 2, 1, 2);
@@ -62,7 +89,15 @@ static int rebind_block(uint64_t *f) {
   case 12:
     if (previous[2])
       return -99;
+#ifdef KHI_LATE
+    for (unsigned i = 2048; i < 2560; ++i)
+      if (disk[i] != 0x55)
+        return -127;
+    return console(f, LABEL "deferred sector completed reset retained sentinel\n" LABEL
+                   "block reset gen=2 stale=2 untouched=512 used=1 duplicate=empty IRQ acknowledged\n");
+#else
     return console(f, LABEL "block reset gen=2 stale=2 untouched=512 used=1 duplicate=empty IRQ acknowledged\n");
+#endif
   default:
     return -100;
   }

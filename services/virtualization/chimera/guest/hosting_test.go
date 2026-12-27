@@ -15,6 +15,7 @@ func TestSharedBootAndControlBetweenCarriers(t *testing.T) {
 	payload[0] = 7
 	for _, mode := range []khi.Backend{khi.Hardware, khi.Hosted} {
 		args := [16]uint64{5, ram, ramBytes, pointer(t, payload), 8192, 4096, uint64(mode) - 1, 1, 24000000, 1, 32768, 0}
+		args[14] = 1
 		if mode == khi.Hardware {
 			args[15] = 1
 		}
@@ -32,6 +33,13 @@ func TestSharedBootAndControlBetweenCarriers(t *testing.T) {
 				return uint64(copy(buf, guestMem(c, b)))
 			}
 			return uint64(copy(guestMem(c, b), buf))
+		}
+		prior := machine
+		invalid := args
+		invalid[14] = 4
+		Dispatch(invalid[:])
+		if invalid[0] == 0 || machine != prior {
+			t.Fatal("unknown supervisor option changed state")
 		}
 		Dispatch(args[:])
 		if args[0] != 0 || args[1] != ramBase || args[2] != khBase || args[3] != 416 || guestMem(ramBase, 1)[0] != 7 {
@@ -79,10 +87,26 @@ func TestSharedBootAndControlBetweenCarriers(t *testing.T) {
 			}
 			return reply
 		}
+		for _, fn := range []uint64{khi.Idle, khi.Yield, khi.Leave} {
+			foreign := [16]uint64{carrier, 1, fn, 1, 100}
+			Dispatch(foreign[:])
+			if foreign[0] != 1 || foreign[2] != fn || foreign[10] != 0 || machine.kh.sealed {
+				t.Fatal("other CPU submitted direct return", fn, foreign)
+			}
+		}
+		if direct(khi.Idle, 1, 0, 0, 0)[10] != 0 || direct(khi.Idle, 0, ^uint64(0), 0, 0)[10] != 0 {
+			t.Fatal("invalid sleeper")
+		}
+		snapshot := [16]uint64{3}
+		Dispatch(snapshot[:])
+		if snapshot[0] != 0 || snapshot[3] != 1 || snapshot[4] != 1 || snapshot[5] != 0 ||
+			snapshot[6] != ^uint64(0) || snapshot[7] != 0 {
+			t.Fatal("bad idle snapshot", snapshot)
+		}
 		if direct(khi.Idle, 1, 100, 0, 0)[10] != 2 {
 			t.Fatal("idle")
 		}
-		if call(khi.Accept, 7, 3, 15).R[0] != 15 {
+		if call(khi.Accept, 7, 3, 31).R[0] != 31 {
 			t.Fatal("accept")
 		}
 		if direct(khi.Yield, 0, 0, 0, 0)[10] != 1 {
@@ -187,6 +211,62 @@ func TestSharedBootAndControlBetweenCarriers(t *testing.T) {
 		if !ok || e.Deadline != 560 || e.Pending&7 != 7 || p[2] != 8 {
 			t.Fatal(e, p)
 		}
+		reads := 0
+		device = func(g, h, op, a, b, c, d uint64) uint64 {
+			if op != 3 || b != 512 || c != 0 {
+				t.Fatal(op, b, c)
+			}
+			reads++
+			dst := HostBuffer(a, b)
+			for i := range dst {
+				dst[i] = byte(reads)
+			}
+			return uint64(len(dst))
+		}
+		addr := uint64(dataBase + block*dataExtent)
+		disk := page(addr)
+		clear(disk)
+		call(khi.Features, 2, 1, versionOne)
+		call(khi.QueueSet, 2, 1, 8<<32, addr, addr+128, addr+256)
+		call(khi.DeviceState, 2, 1, 1)
+		off := uint32(addr - ramBase)
+		descriptor(disk, off+384, 16, 1, 1)
+		descriptor(disk[16:], off+512, 512, 3, 2)
+		descriptor(disk[32:], off+400, 1, 2, 0)
+		disk[128] = 1
+		disk[130], disk[400] = 1, 255
+		direct(khi.Notify, 2, 1, 0, 1)
+		if reads != 1 || disk[258] != 0 || disk[400] != 255 || disk[512] != 0 {
+			t.Fatal("premature commit")
+		}
+		direct(khi.Yield, 0, 0, 0, 0)
+		if reads != 1 || disk[258] != 1 || disk[400] != 0 || disk[512] != 1 {
+			t.Fatal("sector delivery")
+		}
+		disk[130], disk[400] = 2, 255
+		direct(khi.Notify, 2, 1, 0, 1)
+		seq, status := q.Publish(khi.Request{Op: khi.DeviceState, Target: 2, Gen: 1, P: [4]uint64{3}})
+		if status != khi.OK {
+			t.Fatal(status)
+		}
+		direct(khi.Notify, 0, 3, 0, 3)
+		reply, result := q.Reap()
+		if result != khi.OK || reply.Status != khi.Pending || reply.Seq != seq || reply.R[0] == 0 {
+			t.Fatal(reply, result)
+		}
+		if machine.deferred.payload != 0 || machine.deferred.status != 0 || machine.deferred.queue.ready ||
+			machine.deferred.generation != 1 || machine.devices[block].state != 5 {
+			t.Fatal("retained loan")
+		}
+		direct(khi.Yield, 0, 0, 0, 0)
+		direct(khi.Yield, 0, 0, 0, 0)
+		if reads != 2 || disk[258] != 1 || disk[400] != 255 || disk[512] != 1 ||
+			machine.deferred.published != 1 || machine.deferred.dropped != 1 || machine.deferred.generation != 0 ||
+			machine.deferred.data != ([512]byte{}) {
+			t.Fatal("late delivery after detach")
+		}
+		call(khi.Poll, reply.R[0], 3, seq)
+		call(khi.Forget, reply.R[0], 3, seq)
 		bad := [16]uint64{carrier, 0, khi.Leave, 0}
 		Dispatch(bad[:])
 		if int64(bad[2]) != -2 || machine.kh.sealed {

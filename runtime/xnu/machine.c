@@ -191,6 +191,12 @@ static void run(void *parameter, wait_result_t result) {
     if (carrier_wait(th, disk_completion))
       failure = 4;
   } else {
+#ifdef KHI_REMAP
+    if (!reattach_stack(&carrier_tasks[0].thread, th)) {
+      failure = 0x54;
+      return;
+    }
+#endif
     if (!release_blocked(&carrier_tasks[0])) {
       failure = 25;
       return;
@@ -338,8 +344,8 @@ static int finish_task(struct carrier_task *t) {
   if (!queue_empty(&task->threads) || task_is_active(task) ||
       thread_is_active(th))
     return -9;
-  *pmap_pte(th->map->pmap, tls_va) = 0;
-  *pmap_pte(th->map->pmap, stack_va) = 0;
+  if (!retire_pages(th))
+    return -16;
   if (resolve(th, tls_va) || resolve(th, t->context.ss.ss_64.sp))
     return -16;
   ctid_t old_id = th->ctid;
@@ -420,6 +426,10 @@ static int dispatch(uint64_t now, uint64_t expiry) {
     BootCpuData.cpu_active_thread = cpu.active_thread = boot_thread;
     if (id || !hold_blocked(t))
       return -24;
+#ifdef KHI_REMAP
+    if (!detach_stack(th))
+      return -54;
+#endif
     status = 1;
   } else {
     // Keep the current selection until KHI reports the quantum expiry.

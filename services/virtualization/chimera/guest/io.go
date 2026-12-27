@@ -235,6 +235,9 @@ func (m *vm) pump(index, number int) {
 		var used uint32
 		var ok bool
 		if index == block {
+			if m.deferred.hz != 0 && m.stageSector(q, head) {
+				return
+			}
 			used, ok = m.blockRequest()
 		} else {
 			var completed bool

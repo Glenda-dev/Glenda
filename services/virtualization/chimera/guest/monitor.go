@@ -26,6 +26,7 @@ type device struct {
 }
 
 type vm struct {
+	deferred                  deferredBlock
 	fast                      fastLinks
 	stale                     bool
 	copied                    uint64
@@ -114,6 +115,13 @@ func Dispatch(p []uint64) {
 		machine.pump(network, 0)
 		p[2] = 0
 		if machine.kh.backend != 0 {
+			// A parked KHI owner rechecks the monitor snapshot before WFI.
+			// The direct caller receives only the original HVC result.
+			k := &machine.kh
+			p[3], p[4], p[5], p[6], p[7] = k.event, 1, k.pending, k.deadline, 0
+			if k.sealed {
+				p[7] = 1
+			}
 			if machine.kh.pending != 0 {
 				p[2] = 8
 			}
@@ -125,6 +133,9 @@ func Dispatch(p []uint64) {
 			}
 		}
 	case 4:
+		if p[2] == khIdle && machine.kh.backend == 1 {
+			machine.tick(p[13])
+		}
 		machine.hostingCall(p, 1)
 	case 6:
 		if machine.kh.backend == 2 {

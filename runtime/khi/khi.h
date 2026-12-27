@@ -44,7 +44,7 @@ struct khi_desc {
 
 struct khi_context {
   uintptr_t ram;
-  uint64_t instance, generation, counter_hz;
+  uint64_t instance, generation, counter_hz, offered, catalog;
   uint64_t desc, avail, used, pool, events;
   uint64_t published, reaped, masked;
   uint64_t inflight[32], prepared[32], reservation;

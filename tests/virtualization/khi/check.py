@@ -17,6 +17,36 @@ VERSION = "xnu-12377.121.6 ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
 MODES = (("xnu", "xnu-vm", "XnuVm"), ("hosted", "xnu-hosted", "XnuHosted"))
 
 
+def control_sample(output, hosted, exports, wrap):
+    blocks = re.findall(rb"GLENDA:KHI KHB1 bytes=416 offered=(\d+) copy=([01]) sha256=([0-9a-f]{64})\r?$", output, re.M)
+    control = re.findall(rb"GLENDA:KHI control accepted=(\d+) absolute=(\d+) avail=(\d+) used=(\d+)\r?$", output, re.M)
+    if len(blocks) != 1 or len(control) != 1:
+        raise RuntimeError("missing or duplicate KHI evidence")
+    selected, seq, avail, used = map(int,control[0])
+    if (int(blocks[0][0]) != (223 if exports else 31) or int(blocks[0][1]) != int(hosted)
+            or selected not in ((223,) if exports else (15,31)) or seq < (65537 if wrap else 1)
+            or not (avail == used == (seq & 65535))):
+        raise RuntimeError("KHI feature negotiation or control cursor mismatch")
+    return dict(khb_sha256=blocks[0][2].decode(), selected=selected, seq=seq, index=used)
+
+
+def idle_sample(output, enabled):
+    matches = re.findall(rb"GLENDA:KHI idle outcome=([a-z]+) registered=1 slept=1 original=(\d+) settled=(\d+)\r?$",
+                         output, re.M)
+    proof = [reason for reason, _, _ in matches]
+    previous = None
+    for reason, original, settled in matches:
+        if ((previous is not None and previous != int(original)) or
+                int(settled) - int(original) != int(reason != b"deadline")):
+            raise RuntimeError("lost local notification sequence")
+        previous = int(settled)
+    if (output.count(b"GLENDA:KHI idle outcome=") != len(proof) or
+            output.count(b"XNU Mach: Idle stale IPI finite masked timer recall no self-wake") != int(enabled) or
+            proof != ([b"deadline", b"event", b"recall"] if enabled else [])):
+        raise RuntimeError("incomplete or duplicate Idle registration / wake")
+    return [s.decode() for s in proof]
+
+
 def task_sample(output, flat, enabled, hosted):
     # Locate the unique arithmetic interval in the already digest-checked RX.
     signature = struct.pack("<6I", 0xd2884a0f, 0xf2a9690f, 0x91000e94,
@@ -321,6 +351,7 @@ def main():
     parser.add_argument("--access-probe", action="store_true")
     parser.add_argument("--channels", action="store_true")
     parser.add_argument("--native-exports", action="store_true")
+    parser.add_argument("--late-block", action="store_true")
     parser.add_argument("--disorder", action="store_true")
     parser.add_argument("--tool", action="store_true")
     parser.add_argument("--placement", choices=("kernel", "user", "both"), default="kernel")
@@ -359,6 +390,10 @@ def main():
         slow = images["xnu"].get("slow_records", 0)
         if type(slow) is not int or slow not in (0, 64) or images["hosted"].get("slow_records", 0) != slow:
             raise ValueError("inconsistent slow record workload")
+        common = images["xnu"].get("common_rx",False)
+        if any(i.get("common_rx",False) is not common or (common and i["rx_bytes"]!=131072) for i in images.values()):
+            raise ValueError("invalid common RX profile")
+        common_proof=None
         wrap = images["xnu"].get("ring_wrap", False)
         if type(wrap) is not bool or images["hosted"].get("ring_wrap", False) is not wrap:
             raise ValueError("backends use different queue rollover profiles")
@@ -381,6 +416,10 @@ def main():
             parser.error("--disorder requires --native-exports and matching KHI_DISORDER=1 payloads")
         if args.native_exports and not (args.channels and args.tool):
             parser.error("--native-exports requires --channels --tool")
+        if any(i.get("late", False) is not args.late_block for i in images.values()):
+            parser.error("--late-block requires matching KHI_LATE=1 payloads")
+        if args.late_block:
+            (policy.parent/"chimera.block").write_text("defer-read-v1\n")
         if args.channels:
             (policy.parent/"chimera.channels").write_text("clients-v2\n" if args.disorder else "clients-v1\n" if args.native_exports else "probe-v1\n")
         if args.tool:
@@ -414,6 +453,9 @@ def main():
                         raise RuntimeError(f"{path}: {failure[0].decode('utf-8', 'replace')}")
                     if data.count(b"VM functional clock=icount shift=1 tcg=single") != int(args.icount):
                         raise RuntimeError("incorrect functional timing configuration")
+                    remap = b"XNU Mach: A wait stack withdrawn B private A restored TLS checked old leaf cleared"
+                    if data.count(remap) != int(images[stem].get("remap", False)):
+                        raise RuntimeError("missing or unexpected suspended stack remap")
                     reset = b"XNU Mach: block reset gen=2 stale=2 untouched=512 used=1 duplicate=empty IRQ acknowledged"
                     if data.count(reset) != int(images[stem].get("rebind", False)):
                         raise RuntimeError("missing or unexpected block rebind")
@@ -422,6 +464,17 @@ def main():
                         raise RuntimeError("control producer proof mismatch")
                     calls = markers(data, mode, workload, wrap, slow)
                     proof = evidence(data, mode, args.dev_slice)
+                    if (data.count(b"GLENDA:KHI deferred ") != int(args.late_block) or
+                            data.count(b"GLENDA:KHI deferred published=1 stale=1\r\n") != int(args.late_block) or
+                            data.count(b"XNU Mach: deferred sector completed reset retained sentinel") != int(args.late_block)):
+                        raise RuntimeError("delayed block delivery mismatch")
+                    sample=control_sample(data, stem=="hosted", args.channels, wrap)
+                    if common and common_proof is not None and sample!=common_proof:
+                        raise RuntimeError("KHB1 bytes or control results diverged across carriers")
+                    common_proof=sample
+                    proof["control"]=sample
+                    proof["late_block"] = args.late_block
+                    proof["idle"] = idle_sample(data, images[stem].get("idle_test", False))
                     proof["task_sample"] = task_sample(
                         data, (root / f"{stem}.bin").read_bytes()[:images[stem]["rx_bytes"]],
                         images[stem].get("preempt", False), stem == "hosted")

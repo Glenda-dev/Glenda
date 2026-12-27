@@ -25,6 +25,7 @@ pub(super) struct Provider<'a> {
     pub ready_bells:u64,
     pub management: &'a mut super::manager::Manager,
     pub khi: bool,
+    pub idle: Option<super::idle::Lane>,
     pub count: &'a mut u64,
 }
 
@@ -182,6 +183,29 @@ impl hypervisor::Monitor for Provider<'_> {
         result.map_err(|_|"VM1 call without Go permit")??;
         if words[0] != 0 {
             return Err("VM1 provider rejected command");
+        }
+        if self.khi && op == 4 && words[10] == 3 {
+            super::observe_block(words);
+        }
+        if self.khi && op == 4 && words[10] == 2 {
+            use super::idle::Step;
+            let charged = owner.charged_ticks();
+            let mut lane=self.idle.take().ok_or("KHI concurrent idle")?;
+            lane.park(words,self.boot.clock_hz(),|step| {
+                match step {
+                    Step::Poll(w) => {
+                        w[13]=owner.vm.virtual_count(machine::ticks());
+                        self.call(w,owner)?;
+                    }
+                    Step::Recall => {
+                        owner.gate(3,machine::ticks()).map_err(|_|"KHI idle pause")?;
+                        owner.gate(2,machine::ticks()).map_err(|_|"KHI idle resume")?;
+                    }
+                }
+                if owner.charged_ticks()!=charged {return Err("KHI idle charged")}
+                Ok(())
+            })?;
+            self.idle=Some(lane);
         }
         if self.links && !self.khi && matches!(op,1|2|3|11) {
             self.ready_bells=words[12];

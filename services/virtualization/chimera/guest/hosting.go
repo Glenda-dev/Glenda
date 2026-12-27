@@ -8,6 +8,9 @@ const (
 	khDepth    = 64
 	khTotal    = 416
 	khFeatures = 15
+	khCatalog  = 16
+	khTunnel   = 64
+	khTyped    = 128
 	khInstance = 7
 	khGen      = 3
 	khYield    = 0xc6004700
@@ -17,6 +20,7 @@ const (
 )
 
 type hosting struct {
+	offered, selected               uint64
 	resets                          resetLedger
 	catalog                         uint64
 	backend                         uint64
@@ -41,8 +45,18 @@ func bootHosted(p []uint64) bool {
 		p[7] != 1 || p[8] == 0 || p[10]%512 != 0 || p[11] > 1 {
 		return false
 	}
+	if p[14]&^3 != 0 || p[14] != 0 && p[9] == 0 || p[14]&1 != 0 && p[10] < 512 {
+		return false
+	}
+	offered := uint64(khFeatures | khCatalog)
+	if p[14]&2 != 0 {
+		offered |= khTunnel | khTyped
+	}
 	machine = vm{ram: ram, cpus: 1, gate: p[9], capacity: p[10], readonly: p[11] != 0}
-	machine.kh = hosting{catalog: 1, backend: backend, event: 1, deadline: ^uint64(0)}
+	if p[14]&1 != 0 {
+		machine.deferred.hz = p[8]
+	}
+	machine.kh = hosting{offered: offered, catalog: 1, backend: backend, event: 1, deadline: ^uint64(0)}
 	if machine.gate != 0 {
 		for i := 0; i < tunnel; i++ {
 			if i != block || machine.capacity != 0 {
@@ -53,7 +67,7 @@ func bootHosted(p []uint64) bool {
 	copy(machine.mem(ramBase, file), data(source, file))
 	pages := machine.mem(khBase, 6*4096)
 	clear(pages)
-	words(pages, 0x13142484b, khTotal|1<<32|7<<48, khFeatures, khFeatures)
+	words(pages, 0x13142484b, khTotal|1<<32|7<<48, offered, khFeatures)
 	words(pages[32:], khInstance, khGen, 183|12<<16|khDepth<<32, khBase)
 	words(pages[64:], p[8], 160|192<<32, khBase+4096, khBase+8192)
 	words(pages[96:], khBase+12288, khBase+16384, 4096, khBase+20480)
@@ -105,6 +119,9 @@ func (m *vm) tick(now uint64) {
 		return
 	}
 	k.now = now
+	if m.deferred.generation != 0 && m.deferred.deadline <= now {
+		m.finishSector()
+	}
 	if k.deadline > now || k.deadline == ^uint64(0) {
 		return
 	}
@@ -137,6 +154,7 @@ func (m *vm) hostingCall(p []uint64, backend uint64) {
 			p[2] = ^uint64(1)
 			return
 		}
+		m.finishSector()
 		p[10] = 1
 	case khIdle:
 		if c|d != 0 || b != ^uint64(0) && b > k.now && b-k.now > 1<<63-1 {
@@ -155,6 +173,9 @@ func (m *vm) hostingCall(p []uint64, backend uint64) {
 		// The single-CPU boot policy retires this context for every valid
 		// Leave. Only the supervisor may decide the terminal status or
 		// start a new instance. Retain no callable device/RAM pointers.
+		m.finishSector()
+		p[7], p[8] = k.seq, uint64(m.deferred.published)<<32|uint64(m.deferred.dropped)
+		p[14], p[15] = k.selected, uint64(m.load16(khBase+8192+2))|uint64(m.load16(khBase+12288+2))<<16
 		p[10], p[11], p[12] = 3, a, b
 		k.sealed = true
 		m.ram, m.gate, m.indirect = 0, 0, false
@@ -304,9 +325,10 @@ func (m *vm) control(req [64]byte, out []byte) int64 {
 			if b != 0 {
 				return -2
 			}
-			if a != khFeatures {
+			if a&^k.offered != 0 || a&khFeatures != khFeatures {
 				return -1
 			}
+			k.selected = a
 			k.accepted = true
 			store64(out, a)
 			return 0

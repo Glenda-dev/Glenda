@@ -9,6 +9,7 @@
 
 static struct khi_context ctx;
 static unsigned phase;
+static uint64_t selected;
 static uint64_t previous[8];
 static int command_outstanding;
 #if defined(KHI_MACH)
@@ -378,6 +379,9 @@ static int cross_wrap(uint64_t *frame) {
 #ifdef KHI_CHANNELS
 #include "exports.h"
 #endif
+#ifdef KHI_IDLE_TEST
+#include "idle.h"
+#endif
 #ifdef KHI_PRODUCERS
 #include "producers.h"
 #endif
@@ -404,6 +408,10 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
       return -3;
     command_outstanding = 0;
   }
+#ifdef KHI_IDLE_TEST
+  if (phase == 13 && idle_phase < 10)
+    return idle_probe(frame);
+#endif
   if (phase == 7 && filling < 70)
     return fill_records(frame);
 #ifdef KHI_MACH
@@ -437,10 +445,18 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
 #endif
   switch (phase++) {
   case 0:
-    return command(frame, KHI_ACCEPT, ctx.instance, ctx.generation, 15, 0, 0,
+    selected = ctx.offered & 31;
+#ifdef KHI_CHANNELS
+    if ((ctx.offered & 192) != 192)
+      return -128;
+    selected |= 192;
+#endif
+    if (ctx.catalog != catalog)
+      return -129;
+    return command(frame, KHI_ACCEPT, ctx.instance, ctx.generation, selected, 0, 0,
                    0);
   case 1:
-    if (previous[2] != 15)
+    if (previous[2] != selected)
       return -4;
     return command(frame, KHI_DEVICE_NEXT, ctx.instance, ctx.generation, catalog, 0,
                    0, 0);
@@ -527,7 +543,11 @@ static int step(uint64_t *frame, uintptr_t ram, const void *block,
                      LABEL "task B wake A\n" LABEL
                      "A resumed after nested holds mismatched resumes refused\n");
     case 3:
-      return console(frame, LABEL "task A resumed exited\n");
+      return console(frame,
+#ifdef KHI_REMAP
+                     LABEL "A wait stack withdrawn B private A restored TLS checked old leaf cleared\n"
+#endif
+                     LABEL "task A resumed exited\n");
     default:
       return console(frame, LABEL "task B resumed exited\n" LABEL
                      "task_terminate_internal abort APC reaped A B\n");

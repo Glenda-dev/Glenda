@@ -15,6 +15,10 @@ func TestExportSelectionIsolationAndBackpressure(t *testing.T) {
 	}
 	m.kh.backend = 1
 	m.gate = 1
+	if m.installExports(plan) {
+		t.Fatal("unsigned exports")
+	}
+	m.kh.offered = khFeatures | khCatalog | khTunnel | khTyped
 	for i, wrong := range map[int]uint64{1: 1, 2: 0, 3: 102, 4: 0, 5: 1 << 56} {
 		q := append([]uint64(nil), plan...)
 		q[i] = wrong
@@ -26,6 +30,12 @@ func TestExportSelectionIsolationAndBackpressure(t *testing.T) {
 		t.Fatal("install once")
 	}
 	m.kh.accepted = true
+	m.kh.selected = khFeatures
+	var out [48]byte
+	if m.notifyDevice(4, 101, 0, 1) != -1 || m.deviceCommand(3, 1, 5, 102, 0, 0, 0, 0, out[:]) != -1 {
+		t.Fatal("unselected channel")
+	}
+	m.kh.selected = m.kh.offered
 	for i := tunnel; i <= agent; i++ {
 		base := uint64(dataBase + 3*dataExtent + (i-tunnel)*channelExtent)
 		if !m.allowed(i, base, channelExtent) || m.allowed(i, base+1, channelExtent) || m.allowed(i, base-1, 1) {
@@ -75,4 +85,25 @@ func TestExportSelectionIsolationAndBackpressure(t *testing.T) {
 		t.Fatal("wrong direction")
 	}
 	runtime.KeepAlive(data)
+}
+
+func TestNegotiatedKHIResources(t *testing.T) {
+	var request, reply [64]byte
+	for _, allowed := range []uint64{15, 31, 95, 159, 223} {
+		for _, choice := range []uint64{0, 14, 15, 31, 47, 95, 159, 223, 271} {
+			var m vm
+			m.kh.offered = allowed
+			words(request[:], 1, 1, khInstance, khGen)
+			store64(request[32:], choice)
+			status := m.control(request, reply[16:])
+			valid := choice&15 == 15 && choice&^allowed == 0
+			if m.kh.accepted != valid || (status == 0) != valid {
+				t.Fatalf("offer=%d choice=%d result=%d", allowed, choice, status)
+			}
+			if valid && (m.kh.selected != choice || m.selected(tunnel) != (choice&64 != 0) ||
+				m.selected(files) != (choice&128 != 0) || m.selected(agent) != (choice&128 != 0)) {
+				t.Fatal("unnegotiated device access")
+			}
+		}
+	}
 }

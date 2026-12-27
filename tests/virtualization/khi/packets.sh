@@ -12,3 +12,6 @@ clang -O2 -Wall -Wextra -Werror -fno-strict-aliasing -fsanitize=undefined,addres
 clang -O2 -pthread -Wall -Wextra -Werror -fno-strict-aliasing -fsanitize=undefined,address \
     -Iruntime/khi tests/virtualization/khi/producers.c runtime/khi/khi.c -o "$tmp/producers"
 "$tmp/producers"
+clang -O2 -Wall -Wextra -Werror -fsanitize=undefined,address \
+    -Iruntime/khi tests/virtualization/khi/boot_test.c runtime/khi/khi.c -o "$tmp/boot"
+"$tmp/boot"

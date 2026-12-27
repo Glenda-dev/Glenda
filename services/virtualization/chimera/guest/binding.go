@@ -21,11 +21,21 @@ func (m *vm) allowed(index int, addr, n uint64) bool {
 	return addr >= base && addr+n <= base+dataExtent
 }
 
+func (m *vm) selected(index int) bool {
+	if index == tunnel {
+		return m.kh.selected&khTunnel != 0
+	}
+	if index > tunnel {
+		return m.kh.selected&khTyped != 0
+	}
+	return true
+}
+
 func (m *vm) deviceNext(after uint64, out []byte) int64 {
 	for index := range m.devices {
 		d := &m.devices[index]
 		id := uint64(index + 1)
-		if id <= after || d.binding == 0 || d.state == 5 {
+		if !m.selected(index) || id <= after || d.binding == 0 || d.state == 5 {
 			continue
 		}
 		if index >= tunnel {
@@ -49,6 +59,9 @@ func (m *vm) deviceCommand(op uint32, seq, id, gen, a, b, c, e uint64, out []byt
 		return -3
 	}
 	index := int(id - 1)
+	if !m.selected(index) {
+		return -1
+	}
 	d := &m.devices[index]
 	if d.binding == 0 || d.state == 5 || gen != d.binding {
 		return -4
@@ -122,7 +135,7 @@ func (m *vm) deviceCommand(op uint32, seq, id, gen, a, b, c, e uint64, out []byt
 			d.state = 3
 			d.status = 15
 		case 2, 3:
-			if index >= tunnel {
+			if index >= tunnel || a == 3 && m.kh.selected&khCatalog == 0 {
 				return -1
 			}
 			return m.deferReset(seq, id, a, out)
@@ -150,6 +163,9 @@ func (m *vm) notifyDevice(id, gen, index, qgen uint64) int64 {
 	if !m.kh.accepted || id == 0 || id > uint64(len(m.devices)) {
 		return -3
 	}
+	if !m.selected(int(id - 1)) {
+		return -1
+	}
 	d := &m.devices[id-1]
 	if d.binding == 0 || d.binding != gen || qgen != 1 {
 		return -4
@@ -159,6 +175,12 @@ func (m *vm) notifyDevice(id, gen, index, qgen uint64) int64 {
 	}
 	if d.state != 3 {
 		return -8
+	}
+	if id == block+1 && m.deferred.generation != 0 {
+		m.finishSector()
+		if m.fault {
+			return -8
+		}
 	}
 	m.pump(int(id-1), int(index))
 	return 0

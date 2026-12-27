@@ -187,6 +187,9 @@ fn psci(
             w[0] = 4;
             w[1] = id as u64;
             w[2..10].copy_from_slice(&x[..8]);
+            if fid == 0xc600_4701 {
+                w[13] = owner.vm.virtual_count(ticks());
+            }
             call(owner, monitor, &mut w)?;
             let mut values = core::array::from_fn::<_, 3, _>(|i| {
                 [

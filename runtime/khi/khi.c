@@ -23,7 +23,7 @@ int khi_open(struct khi_context *ctx, uintptr_t ram, const void *block,
       h[6] != (183ull | 12ull << 16 | 64ull << 32) || h[7] != BOOT || !h[8] ||
       h[9] != (160ull | 192ull << 32) || h[10] != BOOT + 4096 ||
       h[11] != BOOT + 8192 || h[12] != BOOT + 12288 || h[13] != BOOT + 16384 ||
-      h[14] != 4096 || h[15] != BOOT + 20480 || h[16] != 64 || h[17] || h[18] ||
+      h[14] != 4096 || h[15] != BOOT + 20480 || h[16] != 64 || h[17] || h[18] || !h[19] ||
       h[20] || h[21] || h[22] != 64 || h[23] != 1)
     return -2;
   const uint64_t *r = h + 24;
@@ -45,6 +45,8 @@ int khi_open(struct khi_context *ctx, uintptr_t ram, const void *block,
   ctx->instance = h[4];
   ctx->generation = h[5];
   ctx->counter_hz = h[8];
+  ctx->offered = h[2];
+  ctx->catalog = h[19];
   ctx->desc = h[10];
   ctx->avail = h[11];
   ctx->used = h[12];

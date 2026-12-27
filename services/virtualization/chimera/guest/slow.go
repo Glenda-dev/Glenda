@@ -100,6 +100,9 @@ func (m *vm) settleResets() bool {
 			d.state, d.status = r.state, r.previous
 			r.status = -11
 		} else {
+			if r.device == block+1 && m.deferred.generation == d.binding {
+				m.deferred.unpin()
+			}
 			if r.action == 2 {
 				*d = device{binding: d.binding + 1, state: 1, irqSeq: 1}
 			} else {

@@ -13,7 +13,7 @@ const (
 // Private supervisor order, only before Accept. No guest request can
 // choose the protocol, open a binding or install a new generation.
 func (m *vm) installExports(p []uint64) bool {
-	if m.kh.backend == 0 || m.kh.accepted || m.kh.sealed || m.gate == 0 || m.devices[tunnel].binding != 0 || p[1] != 0 || p[2] != 7 {
+	if m.kh.offered&(khTunnel|khTyped) != (khTunnel|khTyped) || m.kh.backend == 0 || m.kh.accepted || m.kh.sealed || m.gate == 0 || m.devices[tunnel].binding != 0 || p[1] != 0 || p[2] != 7 {
 		return false
 	}
 	for i := 3; i < 6; i++ {

@@ -3,6 +3,7 @@
 use super::*;
 mod external;
 mod guest_ram;
+mod idle;
 mod hosted;
 mod manager;
 mod channels;
@@ -185,6 +186,11 @@ pub(super) fn run(
     let cpus = if khi { 1 } else { 2 };
     let backend = if hosted { 3 } else if khi { 2 } else { 1 };
     let mut management = manager::Manager::load(boot, root, ram, tables, backend, image, aux, cpus, execution)?;
+    let deferred = match root.get(b"etc/glenda/chimera.block") {
+        Ok(b"defer-read-v1\n") if khi => true,
+        Ok(_) => return Err("invalid block delivery policy"),
+        Err(_) => false,
+    };
     let unordered = khi && root.get(b"etc/glenda/chimera.channels") == Ok(b"clients-v2\n");
     let client = match root.get(b"etc/glenda/chimera.client") {
         Ok(b"tool-v2\n") => Some((root.get(b"guest.elf")?,ram.take(if unordered {6*BIG}else{3*BIG},BIG)?)),
@@ -240,6 +246,7 @@ pub(super) fn run(
             start[12] = b.roles.as_ptr() as u64;
             start[13] = b.roles.len() as u64;
         }
+        start[14] = u64::from(deferred) | (u64::from(exports) << 1);
         if !hosted {
             start[15] = 1;
         }
@@ -256,6 +263,9 @@ pub(super) fn run(
         let rx_bytes = if khi { start[4] } else { 0 };
         let arg0 = start[2];
         let arg1 = if khi { start[3] } else { 0 };
+        if khi {
+            inspect_khb(direct, &start, hosted, exports)?;
+        }
         let cfg = Config {
             ram_pa,
             ram_bytes: VM_BYTES,
@@ -334,6 +344,7 @@ pub(super) fn run(
                 count: &mut count,
                 management: &mut management,
                 khi,
+                idle: if khi {Some(idle::Lane::install()?)} else {None},
                 pause: serial_peer && !khi,
                 links, ready_bells:0,
             };
@@ -589,6 +600,7 @@ fn run_hosted(
     let mut frame = [0u64; 16];
     let origin = machine::ticks();
     let mut account = hosted::Account::default();
+    let mut lane = idle::Lane::install()?;
     frame[12] = 0x535643;
     let mut external_started = false;
     loop {
@@ -610,12 +622,23 @@ fn run_hosted(
         }
         frame[13] = machine::ticks().saturating_sub(origin);
         monitor(&mut frame)?;
+        if frame[10] == 2 {
+            lane.park(&mut frame,boot.clock_hz(),|step| {
+                if b.carrier.access().is_ok() { return Err("active hosted idle"); }
+                if let idle::Step::Poll(w) = step {
+                    w[13]=machine::ticks().saturating_sub(origin);
+                    monitor(w)?;
+                }
+                Ok(())
+            })?;
+        }
         if frame[9]==1 {management.observe()?;}
         if channels::ready(){management.step_exports(boot,client,tables)?;}
         if frame[0] != 0 {
             return Err("KHI hosted request");
         }
         if frame[10] == 3 {
+            observe_block(&frame);
             if account.samples != 0 {
                 log(format_args!(
                     "GLENDA:KHI sample count={} pc_offset={} stack_depth={} invalid={}",
@@ -641,4 +664,54 @@ fn run_hosted(
             };
         }
     }
+}
+
+
+fn observe_block(frame: &[u64; 16]) {
+    let counts = frame[8];
+    log(format_args!(
+        "GLENDA:KHI control accepted={} absolute={} avail={} used={}",
+        frame[14], frame[7], frame[15] as u16, frame[15] >> 16
+    ));
+    if counts != 0 {
+        log(format_args!(
+            "GLENDA:KHI deferred published={} stale={}",
+            counts >> 32, counts as u32
+        ));
+    }
+}
+
+// The boot loan still has a unique owner. Inspect exact validated lengths
+// before sealing, with no direct RAM read in the running monitor.
+fn inspect_khb(direct: u64, start: &[u64; 16], hosted: bool, exports: bool) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let [_, _, base, size, rx, ro, _, _, _, bind, ..] = *start;
+    if base != 0x5fc0_0000 || size != 416 {
+        return Err("KHI boot extent");
+    }
+    let view = |offset: u64| -> Result<&[u8]> {
+        if offset > VM_BYTES - size {
+            return Err("KHI boot range");
+        }
+        let va = direct.checked_add(offset).ok_or("KHI boot address")?;
+        // SAFETY: Direct denotes the pinned boot allocation of VM_BYTES.
+        // No runner is live and both ends lie inside that allocation.
+        Ok(unsafe { core::slice::from_raw_parts(va as *const u8, size as usize) })
+    };
+    let block = view(base - 0x4000_0000)?;
+    let offered = u64::from_le_bytes(block[16..24].try_into().unwrap());
+    if offered != if exports { 223 } else { 31 } {
+        return Err("KHI offered features");
+    }
+    if hosted {
+        let local = bind.checked_add(1024).ok_or("KHI bind address")?;
+        if local.checked_add(size).is_none_or(|end| end > ro)
+            || view(rx.checked_add(local).ok_or("KHI bind overflow")?)? != block
+        {
+            return Err("KHI binding copy");
+        }
+    }
+    let hash = Sha256::digest(block);
+    log(format_args!("GLENDA:KHI KHB1 bytes={size} offered={offered} copy={} sha256={hash:x}", hosted as u8));
+    Ok(())
 }

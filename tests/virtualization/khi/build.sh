@@ -7,11 +7,29 @@ mkdir -p "$out"
 cd "$(dirname "$0")/../../.."
 flags=(--target=aarch64-none-elf -ffreestanding -fno-stack-protector -mgeneral-regs-only -ffixed-x18
        -fno-unwind-tables -fpie -fvisibility=hidden -Os -Wall -Wextra -Werror -Iruntime/khi)
+case ${KHI_IDLE_TEST:-0} in
+    0) ;;
+    1) [[ ${KHI_MACH:-0} == 1 ]] || { echo 'KHI_IDLE_TEST requires Mach clock' >&2; exit 1; }
+       flags+=(-DKHI_IDLE_TEST) ;;
+    *) echo 'KHI_IDLE_TEST must be 0 or 1' >&2; exit 1 ;;
+esac
+case ${KHI_LATE:-0} in
+    0) ;;
+    1) [[ ${KHI_REBIND:-0} == 1 ]] || { echo 'KHI_LATE requires KHI_REBIND=1' >&2; exit 1; }
+       flags+=(-DKHI_LATE) ;;
+    *) echo 'KHI_LATE must be 0 or 1' >&2; exit 1 ;;
+esac
 case ${KHI_REBIND:-0} in
     0) ;;
     1) [[ ${KHI_MACH:-0} == 1 ]] || { echo 'KHI_REBIND requires Mach block workload' >&2; exit 1; }
        flags+=(-DKHI_REBIND) ;;
     *) echo 'KHI_REBIND must be 0 or 1' >&2; exit 1 ;;
+esac
+case ${KHI_REMAP:-0} in
+    0) ;;
+    1) [[ ${KHI_MACH:-0} == 1 ]] || { echo 'KHI_REMAP requires Mach tasks' >&2; exit 1; }
+       flags+=(-DKHI_REMAP) ;;
+    *) echo 'KHI_REMAP must be 0 or 1' >&2; exit 1 ;;
 esac
 case ${KHI_PREEMPT:-0} in
     0) ;;
@@ -54,6 +72,11 @@ if [[ ${KHI_PREEMPT:-0} == 1 ]]; then
     clang "${flags[@]}" -c tests/virtualization/khi/preempt.S -o "$out/preempt.o"
     probe=("$out/preempt.o")
 fi
+case ${KHI_COMMON_RX:-0} in
+    0) span=0 ;;
+    1) span=131072 ;;
+    *) echo 'KHI_COMMON_RX must be 0 or 1' >&2; exit 1 ;;
+esac
 for mode in xnu hosted; do
     arch=("$out/start.o")
     base=0x40000000
@@ -66,7 +89,7 @@ for mode in xnu hosted; do
     fi
     clang "${flags[@]}" -c tests/virtualization/khi/adapter.c -o "$out/$mode.o"
     ld.lld -static --no-undefined --build-id=none -T tests/virtualization/khi/image.ld \
-        "--defsym=image_base=$base" --entry="$entry" -o "$out/$mode.elf" \
+        "--defsym=image_base=$base" "--defsym=shared_rx=$span" --entry="$entry" -o "$out/$mode.elf" \
         "${arch[@]}" "${probe[@]}" "$out/$mode.o" "$out/khi.o" "$@"
     llvm-objcopy -O binary "$out/$mode.elf" "$out/$mode.bin"
     python3 tests/virtualization/khi/pack.py "$out/$mode" "$#"

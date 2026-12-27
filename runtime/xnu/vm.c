@@ -195,6 +195,40 @@ bool carrier_vm_writable(vm_map_t map, vm_map_address_t addr) {
          addr <= e->vme_end - 8;
 }
 
+#ifdef KHI_REMAP
+// The one stopped mapping remains owned by this carrier. No allocator
+// callback or new mapping may consume the withdrawn entry until restore.
+static vm_map_entry_t sleeping_stack;
+static vm_map_t sleeping_owner;
+
+bool carrier_remove_stack(vm_map_t map, vm_map_address_t va) {
+  if (sleeping_stack || !map || map == kernel_map || map->hdr.nentries != 2 ||
+      map->size != 8192 || va + 4096 != map->max_offset)
+    return false;
+  vm_map_entry_t entry = vm_map_store_lookup_entry(map, va, false);
+  if (!entry || entry->vme_start != va || entry->vme_end != va + 4096)
+    return false;
+  vm_map_store_remove(map, entry, VMS_REMOVE_NONE);
+  sleeping_stack = entry;
+  sleeping_owner = map;
+  return map->size == 4096 && map->hdr.nentries == 1 &&
+         !vm_map_store_lookup_entry(map, va, false);
+}
+
+bool carrier_restore_stack(vm_map_t map, vm_map_address_t va) {
+  vm_map_entry_t entry = sleeping_stack;
+  if (!entry || map != sleeping_owner || entry->vme_start != va ||
+      entry->vme_end != va + 4096 || map->hdr.nentries != 1 ||
+      vm_map_store_lookup_entry(map, va, false))
+    return false;
+  vm_map_store_insert(map, entry);
+  sleeping_stack = NULL;
+  sleeping_owner = NULL;
+  return map->size == 8192 && map->hdr.nentries == 2 &&
+         vm_map_store_lookup_entry(map, va + 4095, false) == entry;
+}
+#endif
+
 void carrier_vm_drop(vm_map_t map) {
   if (map == kernel_map || !map || map->hdr.nentries != 2)
     __builtin_trap();

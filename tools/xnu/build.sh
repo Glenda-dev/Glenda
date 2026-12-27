@@ -52,6 +52,11 @@ flags=("-ffile-prefix-map=$work=/xnu-khi" "-ffile-prefix-map=$src=/xnu" "-ffile-
     -DIMPORTANCE_INHERITANCE -DCONFIG_MEMORYSTATUS -DCONFIG_DEFERRED_RECLAIM
     -I"$work/inc" -Iosfmk -Ibsd -Iosfmk/libsa -Ilibkern -Ipexpert -Iiokit -IEXTERNAL_HEADERS
     -I. -include "$root/runtime/xnu/config.h" -O2)
+case ${KHI_REMAP:-0} in
+    0) ;;
+    1) flags+=(-DKHI_REMAP) ;;
+    *) echo 'KHI_REMAP must be 0 or 1' >&2; exit 1 ;;
+esac
 case ${KHI_PREEMPT:-0} in
     0) ;;
     1) [[ ${KHI_PRODUCERS:-0} == 1 ]] || { echo 'KHI_PREEMPT requires KHI_PRODUCERS=1' >&2; exit 1; }
