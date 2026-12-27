@@ -80,7 +80,7 @@ def main():
     if args.replay:
         actual = json.dumps(replay(args.replay), indent=2) + "\n"
         check(actual == (args.replay / "summary.json").read_text(), "changed report")
-        print(actual)
+        print(actual, end="")
         return
     if not (args.arch and args.image):
         parser.error("missing --arch or --image")
