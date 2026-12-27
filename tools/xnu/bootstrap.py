@@ -47,6 +47,21 @@ s = span(s, "\tthread_set_thread_name(thread,", '\tkernel_bootstrap_log("load_co
 s = s[:s.index("\tload_context(thread);")] + "\tcarrier_load_context(thread);\n}"
 orig = once(orig, boot, s)
 orig = once(orig, "\tbsd_scale_setup(scale);", "\tif (scale) __builtin_trap();")
+# Run the original bootstrap thread's bind, clock-service and unbind
+# phases on the sole worker. Idle, maintenance and BSD are not available.
+phase = body(orig, "kernel_bootstrap_thread")
+s = span(phase, "#if HAS_UPSI_FAILURE_INJECTION", '\tkernel_bootstrap_thread_log("thread_bind")', "")
+s = once(s, "\tsuspend_cluster_powerdown();", "")
+s = span(s, "\t/*", '\tkernel_bootstrap_thread_log("clock_service_create")', """	if (current_thread()->bound_processor != processor)
+		__builtin_trap();
+
+""")
+s = span(s, "\t/*", "\tthread_bind(PROCESSOR_NULL);", "")
+s = s[:s.index("\tresume_cluster_powerdown();")] + """	if (current_thread()->bound_processor)
+		__builtin_trap();
+}"""
+orig = once(orig, phase, s)
+orig += "\nvoid carrier_bootstrap_services(void) { kernel_bootstrap_thread(); }\n"
 (work/"khi_startup.c").write_text(orig)
 
 # Keep task_t, unique IDs, queue and reference counts, policy, accounting
@@ -490,3 +505,12 @@ for name in ("machine_thread_get_state", "machine_thread_set_state"):
              "\tdefault:\n\t\treturn KERN_NOT_SUPPORTED;")
     orig = once(orig, old, s)
 (work/"khi_status.c").write_text(orig)
+
+# KHI only supplies a monotonic source. Its clock is already initialized
+# and does not need the platform timer/interrupt hooks.
+orig = Path("osfmk/kern/clock_oldops.c").read_text()
+orig = once(orig, ".c_init     = rtclock_init,", ".c_init     = NULL,")
+orig = once(orig, ".cl_ops     = &calend_ops,", ".cl_ops     = NULL,")
+(work/"khi_clock_oldops.c").write_text(orig)
+orig = Path("osfmk/arm/rtclock.c").read_text()
+(work/"inc/khi_system_time.inc").write_text("void" + body(orig, "clock_get_system_nanotime") + "\n")

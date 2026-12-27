@@ -105,13 +105,13 @@ files=(
     "$work/"{pcb,processor}.c
     osfmk/kern/timer_call.c osfmk/arm/{cpu_common,arm_timer}.c
     bsd/kern/qsort.c "$work/khi_status.c" osfmk/arm64/{machine_task,sme}.c
-    osfmk/kern/{clock,clock_oldops,lock_mtx,lock_group,lock_rw,turnstile,sched_rt,sched_common,thread_group}.c
+    "$work/khi_clock_oldops.c" osfmk/kern/{clock,ipc_clock,lock_mtx,lock_group,lock_rw,turnstile,sched_rt,sched_common,thread_group}.c
     osfmk/kern/{task_policy,thread_policy}.c "$work/khi_sched_prim.c"
     osfmk/kern/{sched_dualq,bsd_kern,timer}.c "$work/khi_priority.c"
     libkern/os/refcnt.c libkern/gen/OSAtomicOperations.c
 )
 diagnostic=("${modules[@]}")
-inventory_files=("$work/startup.c" osfmk/arm64/status.c osfmk/kern/{priority,sched_prim,task_ref,task,thread_act,compact_id,ipc_tt}.c
+inventory_files=("$work/startup.c" osfmk/arm64/status.c osfmk/kern/{clock_oldops,priority,sched_prim,task_ref,task,thread_act,compact_id,ipc_tt}.c
     osfmk/ipc/{ipc_init,ipc_space,ipc_entry,ipc_policy}.c)
 for file in "${files[@]}" "${inventory_files[@]}"; do
     object="$work/$(basename "$file" .c).bc"
@@ -135,7 +135,7 @@ for file in "${files[@]}" "${inventory_files[@]}"; do
         clang "${flags[@]}" -DKHI_BOOTSTRAP_INVENTORY -c "$file" -o "$work/inventory_machine.bc"
         diagnostic+=("$work/inventory_machine.bc");;
       "$work/khi_"*) modules+=("$object");;
-      "$work/startup.c"|osfmk/arm64/status.c|osfmk/kern/priority.c|osfmk/kern/sched_prim.c|osfmk/kern/task_ref.c|osfmk/kern/task.c|osfmk/kern/thread_act.c|osfmk/kern/compact_id.c|osfmk/kern/ipc_tt.c|\
+      "$work/startup.c"|osfmk/arm64/status.c|osfmk/kern/clock_oldops.c|osfmk/kern/priority.c|osfmk/kern/sched_prim.c|osfmk/kern/task_ref.c|osfmk/kern/task.c|osfmk/kern/thread_act.c|osfmk/kern/compact_id.c|osfmk/kern/ipc_tt.c|\
       osfmk/ipc/ipc_init.c|osfmk/ipc/ipc_space.c|osfmk/ipc/ipc_entry.c|osfmk/ipc/ipc_policy.c)
         diagnostic+=("$object");;
       *) diagnostic+=("$object"); modules+=("$object");;
@@ -162,7 +162,8 @@ opt -passes='internalize,globaldce' -internalize-public-api-list=kernel_bootstra
 llvm-nm --undefined-only --just-symbol-name bootstrap.bc | LC_ALL=C sort -u > "$out/mach.bootstrap-externs"
 opt -passes='internalize,globaldce' -internalize-public-api-list=glenda_xnu_step,glenda_xnu_boot,glenda_xnu_user_fault \
     selected.ll -S -o reachable.ll
-for name in kernel_thread_create carrier_load_context carrier_kernel_continue restartable_init carrier_restartable_ready host_statistics_init exception_init \
+for name in carrier_bootstrap_services thread_bind clock_service_create ipc_clock_init clock_get_time clock_get_system_nanotime \
+        kernel_thread_create carrier_load_context carrier_kernel_continue restartable_init carrier_restartable_ready host_statistics_init exception_init \
         waitq_assert_wait64_locked waitq_pull_thread_locked task_deallocate_grp task_deallocate_internal machine_task_terminate thread_start clear_wait thread_go thread_setrun \
         sched_dualq_initial_thread_sched_mode sched_compute_timeshare_priority sched_set_thread_base_priority thread_recompute_sched_pri set_sched_pri \
         mach_init_activity_id mach_generate_activity_id thread_zone_startup carrier_thread_zone_wire task_reference_grp \

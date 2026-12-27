@@ -14,7 +14,7 @@ XNU Mach: full 32 unique completions drained
 XNU Mach: IPI masked retained acknowledged Idle
 XNU Mach: kernel_startup_bootstrap SCHED clock online
 XNU Mach: kernel_bootstrap KHI profile VM IPC task_create_internal online
-XNU Mach: kernel_thread_create init_thread retired fixed CTID ledger stack bound
+XNU Mach: kernel_thread_create init_thread retired fixed CTID ledger stack bound CPU bind clock verified
 XNU Mach: thread_create_internal A B private ports checked
 XNU Mach: rejected SP TLS x18 tagged-PC PSTATE x29 LR FAR ESR FP SIMD unknown-SVC
 """

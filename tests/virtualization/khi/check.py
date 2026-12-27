@@ -227,7 +227,7 @@ def markers(output, mode, workload, wrap=False, slow=0):
         expected += [label + event for event in
                      (b"kernel_startup_bootstrap SCHED clock online",
                       b"kernel_bootstrap KHI profile VM IPC task_create_internal online",
-                      b"kernel_thread_create init_thread retired fixed CTID ledger stack bound",
+                      b"kernel_thread_create init_thread retired fixed CTID ledger stack bound CPU bind clock verified",
                       b"thread_create_internal A B private ports checked",
                       b"rejected SP TLS x18 tagged-PC PSTATE x29 LR FAR ESR FP SIMD unknown-SVC",
                       b"task A blocked",

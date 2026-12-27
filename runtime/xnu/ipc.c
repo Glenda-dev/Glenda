@@ -1,6 +1,8 @@
 // Mach IPC for private kernel tasks. Tables have a fixed resident backing.
 // No host rights are installed and no external sender can use these names.
 #include <kern/task.h>
+#include <kern/clock.h>
+#include <mach/clock_server.h>
 #include <kern/zalloc_internal.h>
 #include <ipc/ipc_space.h>
 #include <ipc/ipc_entry.h>
@@ -39,7 +41,7 @@ void carrier_ipc_zones(void) {
       "ipc spaces", sizeof(struct ipc_space), 5, ZONE_ID_ANY);
   tables =
       carrier_zone_reserve("ipc entry tables", table_bytes, 3, ZONE_ID_ANY);
-  carrier_zone_reserve("ipc ports", sizeof(struct ipc_port), 9,
+  carrier_zone_reserve("ipc ports", sizeof(struct ipc_port), 10,
                        ZONE_ID_IPC_PORT);
 }
 
@@ -183,7 +185,21 @@ void carrier_ipc_drop(task_t task) {
 }
 
 bool carrier_ipc_drained(void) {
-  return zone_count_allocated(&zone_array[ZONE_ID_IPC_PORT]) == 3 &&
+  return zone_count_allocated(&zone_array[ZONE_ID_IPC_PORT]) == 4 &&
          zone_count_allocated(&zone_array[carrier_ipc_space_id]) == 3 &&
          zone_count_allocated(&zone_array[tables]) == 1;
+}
+
+extern struct clock clock_list[];
+bool carrier_clock_service(uint64_t ticks, uint32_t hz) {
+  clock_t system = &clock_list[SYSTEM_CLOCK];
+  mach_timespec_t when;
+  if (!hz || !system->cl_ops || !system->cl_service ||
+      clock_list[CALENDAR_CLOCK].cl_ops || clock_list[CALENDAR_CLOCK].cl_service ||
+      clock_get_time(CLOCK_NULL, &when) != KERN_INVALID_ARGUMENT ||
+      clock_get_time(system, &when) != KERN_SUCCESS)
+    return false;
+  check_port(system->cl_service, system, IKOT_CLOCK);
+  return when.tv_sec == ticks / hz &&
+         when.tv_nsec == ((ticks % hz) * NSEC_PER_SEC) / hz;
 }

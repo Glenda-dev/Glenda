@@ -481,6 +481,8 @@ static int dispatch(uint64_t now, uint64_t expiry) {
   if (now < ticks)
     return -1;
   ticks = now;
+  if (!carrier_clock_service(ticks, frequency))
+    return -57;
   if (quantum_owner) {
     if (!expiry || expiry > now ||
         carrier_switch_context(boot_thread, quantum_owner))

@@ -2,7 +2,12 @@
 // register reader is an admitted entry on the hosted carrier.
 #define mach_absolute_time unavailable_physical_time
 #define mach_approximate_time unavailable_approximate_time
+#define clock_get_system_nanotime unavailable_platform_nanotime
 #include <arm/rtclock.c>
+#undef clock_get_system_nanotime
+#undef mach_absolute_time
+extern uint64_t mach_absolute_time(void);
+#include <khi_system_time.inc>
 
 rtclock_data_t RTClockData;
 static uint32_t boot_hz;

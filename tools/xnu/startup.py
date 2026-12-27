@@ -19,6 +19,14 @@ for name in required:
     if len(found) != 1:
         raise ValueError(f"missing or ambiguous STARTUP entry for {name}")
     records.append(found[0])
+# Select the original clock kobject registration by its argument.
+clock = re.findall(
+    r"^@__startup_MACH_IPC_entry_ipc_kobject_register_startup_\d+ = internal constant "
+    r"(%struct\.startup_entry \{[^\n]+?ptr @ipc_kobject_ops_IKOT_CLOCK \}), section ",
+    ir, re.MULTILINE)
+if len(clock) != 1:
+    raise ValueError("missing or ambiguous clock registration")
+records.append(clock[0])
 layout = f"[{len(records)} x %struct.startup_entry]"
 symbol = "@carrier_startup"
 for edge, target in (

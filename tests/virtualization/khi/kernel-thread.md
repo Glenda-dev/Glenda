@@ -31,3 +31,16 @@ DualQ 为内核线程选择 TH_MODE_FIXED，优先级为 MAXPRI_KERNEL。
 [常用开关](common.md)、`KHI_SIMD=1` 和 user 管理。VHE 和托管分别
 完成 5116 和 3035 次调用，常驻栈写入深度为 3360 和 3216 字节。
 两次都验证了 25 次 B 的 IRQ 样本。
+
+## 内核续执行的时钟服务
+
+从上游 `kernel_bootstrap_thread` 保留 `thread_bind`、
+`clock_service_create` 和解除绑定，核对前后处理器归属。
+MACH_IPC 启动表恢复 IKOT_CLOCK 注册，`ipc_clock_init` 建立
+SYSTEM_CLOCK 内核端口。内核保有的四个端口包括该时钟，
+A、B 不持有时钟权利。每次调度前，`clock_get_time` 拒绝空对象，
+系统时钟走上游 ARM 纳秒换算并逐项比对 KHI 计数和频率。
+该配置禁用日历时钟和物理时钟设备初始化，未接入宿主 RTC。
+
+[固定步进时钟报告](clock-service-report.json)沿用上述 UEFI 测试树及完整
+基础向量配置，改用 kernel 管理。VHE 和托管分别完成 5116 和 3035 次调用。

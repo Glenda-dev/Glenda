@@ -119,9 +119,14 @@ static bool carrier_worker_live(void) {
          carrier_ledger_live(th->t_threadledger, thread_ledgers.cpu_time);
 }
 
+extern void carrier_bootstrap_services(void);
+extern bool carrier_clock_service(uint64_t, uint32_t);
 void carrier_kernel_continue(void *parameter, wait_result_t result) {
   if (parameter || result != THREAD_AWAKENED || !carrier_worker_live() ||
       !on_carrier_stack() || threads_count != 1 || tasks_count != 1)
+    __builtin_trap();
+  carrier_bootstrap_services();
+  if (!carrier_clock_service(ticks, frequency))
     __builtin_trap();
   if (!carrier_restartable_ready() || !frequency ||
       host_statistics_time_window != frequency || exception_option_reads != 1 ||
