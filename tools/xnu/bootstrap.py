@@ -116,6 +116,34 @@ s = once(s, "\t\tthread_terminate_internal(thread);", """		if (thread_terminate_
 s = span(s, "#ifdef MACH_BSD", "\tqueue_remove(&tasks,", "")
 s = s[:s.index("\tlck_mtx_unlock(&tasks_threads_lock);")] + "\treturn KERN_SUCCESS;\n}"
 orig = once(orig, old, s)
+# Retain all three task releases and the final unhook from the upstream
+# terminated list. This task has no BSD proc or importance donation.
+old = body(orig, "task_deallocate_internal")
+s = span(old, "\tledger_amount_t", "\tif (task == TASK_NULL)", """	extern void carrier_tasks_lock(void);
+	extern void carrier_tasks_unlock(void);
+	extern void carrier_ipc_drop(task_t);
+	extern void carrier_vm_drop(vm_map_t);
+	extern void carrier_task_free(task_t);
+
+""")
+s = span(s, "#if IMPORTANCE_INHERITANCE", "\tif (refs > 0)", "")
+s = span(s, "\tassert(queue_empty(&task->threads));", "\tqueue_remove(&terminated_tasks", """	if (task == kernel_task || task->active || task->active_thread_count ||
+	    task->thread_count || !queue_empty(&task->threads))
+		__builtin_trap();
+	carrier_tasks_lock();
+	if (terminated_tasks_count != 1 ||
+	    queue_first(&terminated_tasks) != (queue_entry_t)task)
+		__builtin_trap();
+""")
+s = span(s, "\tlck_mtx_unlock(&tasks_threads_lock);", "\tmachine_task_terminate(task);", """	carrier_tasks_unlock();
+	if (task->task_debug) __builtin_trap();
+""")
+s = span(s, "\tipc_task_terminate(task);", "\ttask_ref_count_fini(task);", """	carrier_ipc_drop(task);
+	carrier_vm_drop(task->map);
+	task->map = NULL;
+""")
+s = s[:s.index("\tkfree_type(struct task_token_data")] + "\tcarrier_task_free(task);\n}"
+orig = once(orig, old, s)
 (work/"khi_task.c").write_text(orig + """
 bool carrier_task_hold(task_t t) { return task_hold_locked(t); }
 void carrier_task_release(task_t t) { task_release_locked(t); }
@@ -368,14 +396,6 @@ s = span(pri, "\tbool is_current_thread", "\tint16_t old_priority", """	if (thre
 s = span(s, "\tif (is_current_thread)", "\tthread->sched_pri = new_priority;", "")
 s = s[:s.index("\tif (removed_from_runq)")] + "}"
 orig = once(orig, pri, s)
-# A newly created thread has no waitq. For the only completion FIFO
-# wait.c already removes the chosen thread before taking its lock.
-wait = body(orig, "clear_wait_internal")
-s = span(wait, "\t/* may drop and retake the thread lock */", "\tthread_go(thread", """	if (!waitq_is_null(waitq))
-		return KERN_NOT_SUPPORTED;
-
-""")
-orig = once(orig, wait, s)
 # This CPU owns the sole DualQ. There is no processor placement, remote
 # IPI, or handoff. Keep dispatch after the standard wait transition.
 run = body(orig, "thread_setrun")
@@ -405,3 +425,26 @@ s = once(base, "\tassert(priority >= MINPRI);", """	if (thread == current_thread
 s = span(s, "\t/*\n\t * Currently the perfcontrol_attr", "#if !CONFIG_SCHED_CLUTCH", "")
 s = once(s, "\tuint64_t ctime = 0;", "\tuint64_t ctime __unused = 0;")
 (work/"khi_priority.c").write_text(once(orig, base, s))
+
+# The only admitted FIFO is IRQ-safe, private and has no timeout or set.
+orig = Path("osfmk/kern/waitq.c").read_text()
+wait = body(orig, "waitq_assert_wait64_locked")
+s = once(wait, "\tuintptr_t eventmask;", """	if (waitq_type(waitq) != WQT_QUEUE || !waitq_irq_safe(waitq) ||
+	    wait_event == NO_EVENT64 || thread != current_thread() ||
+	    interruptible != THREAD_ABORTSAFE || deadline || leeway || urgency)
+		__builtin_trap();""")
+s = span(s, "\t/*\n\t * early-out", "\t/* lock the thread now", """	safeq = waitq.wq_q;
+
+""")
+s = span(s, "\t\tif (deadline != 0)", "\t\twaitq_stats_count_wait", "")
+s = span(s, "\t/* update the inheritor", "\tsplx(s);", "")
+orig = once(orig, wait, s)
+pull = body(orig, "waitq_pull_thread_locked")
+s = span(pull, "\tuint32_t ticket;", "\twaitq_thread_remove(safeq, thread);", """	if (waitq_type(waitq) != WQT_QUEUE || !waitq_irq_safe(waitq) ||
+	    !waitq_same(waitq, thread->waitq))
+		return false;
+	safeq = waitq.wq_q;
+	if (!waitq_lock_try(safeq))
+		return false;
+""")
+(work/"inc/khi_waitq.inc").write_text(once(orig, pull, s))

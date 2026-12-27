@@ -220,15 +220,15 @@ static void run(void *parameter, wait_result_t result) {
       failure = 25;
       return;
     }
-    thread_t waiting = carrier_wake(disk_completion);
-    if (waiting != carrier_tasks[0].thread || !(waiting->state & TH_WAIT) ||
-        !(waiting->state & TH_WAKING)) {
+    thread_t waiting = carrier_tasks[0].thread;
+    if (carrier_wake(disk_completion + 1) || !waiting ||
+        !(waiting->state & TH_WAIT) ||
+        carrier_wake(disk_completion) != waiting || carrier_wake(disk_completion)) {
       failure = 5;
       return;
     }
     spl_t level = splsched();
     thread_lock(waiting);
-    thread_go(waiting, THREAD_AWAKENED, false);
     if (waiting->state != TH_RUN || waiting->chosen_processor != &cpu ||
         thread_get_runq(waiting) != &cpu)
       failure = 5;
@@ -263,6 +263,18 @@ void carrier_thread_ro_init(task_t task, thread_t th) {
 
 extern task_t carrier_task_alloc(unsigned);
 extern void carrier_task_drop(task_t, unsigned);
+void carrier_task_free(task_t task) {
+  for (unsigned i = 0; i < 2; ++i) {
+    struct carrier_task *t = &carrier_tasks[i];
+    if (t->task == task && !t->thread) {
+      t->task = NULL;
+      carrier_task_drop(task, 2 - i);
+      return;
+    }
+  }
+  __builtin_trap();
+}
+
 static int start_task(unsigned i) {
   struct carrier_task *t = &carrier_tasks[i];
   task_t task = t->task = carrier_task_alloc(i + 1);
@@ -396,13 +408,9 @@ static int finish_task(struct carrier_task *t) {
     __builtin_trap();
   queue_remove(&terminated_threads, th, thread_t, threads);
   --terminated_threads_count;
-  queue_remove(&terminated_tasks, task, task_t, tasks);
-  --terminated_tasks_count;
   carrier_tasks_unlock();
-  extern void carrier_ipc_drop(task_t);
   extern void carrier_thread_ipc_drop(thread_t);
   carrier_thread_ipc_drop(th);
-  carrier_ipc_drop(task);
   if (!queue_empty(&task->threads) || task_is_active(task) ||
       thread_is_active(th))
     return -9;
@@ -412,26 +420,29 @@ static int finish_task(struct carrier_task *t) {
     return -16;
   ctid_t old_id = th->ctid;
   ctid_table_remove(th);
-  if (ctid_get_thread_unsafe(old_id) || os_ref_release(&task->ref_count) != 2)
+  task_deallocate_grp(task, TASK_GRP_INTERNAL);
+  if (ctid_get_thread_unsafe(old_id) || os_ref_get_count(&task->ref_count) != 2)
     return -20;
   if (!carrier_ledger_drop(th, thread_ledgers.cpu_time))
     return -31;
   machine_thread_destroy(th);
-  if (thread_ref_release(th) || !thread_ref_release(th) ||
-      os_ref_release(&task->ref_count) != 1 || os_ref_release(&task->ref_count))
+  if (thread_ref_release(th) || !thread_ref_release(th))
     return -17;
-  task_ref_count_fini(task);
+  task_deallocate(task);
+  if (os_ref_get_count(&task->ref_count) != 1 || task->map != th->map ||
+      !task->itk_space || terminated_tasks_count != 1)
+    return -17;
   th->machine.CpuDatap = NULL;
   th->machine.cthread_self = 0;
-  carrier_vm_drop(th->map);
-  th->map = task->map = NULL;
+  th->map = NULL;
   th->t_tro = NULL;
   t->ro.tro_task = NULL;
   t->ro.tro_owner = NULL;
   t->thread = NULL;
   carrier_thread_drop(th, t == &carrier_tasks[0] ? 1 : 0);
-  t->task = NULL;
-  carrier_task_drop(task, t == &carrier_tasks[0] ? 2 : 1);
+  task_deallocate(task);
+  if (t->task || terminated_tasks_count)
+    return -17;
   t->context.ss.ss_64.pc = t->context.ss.ss_64.sp = t->saved_tls = 0;
   return 0;
 }

@@ -59,6 +59,12 @@ void hw_lck_ticket_init_locked(hw_lck_ticket_t *lock, lck_grp_t *group) {
   hw_lck_ticket_init(lock, group);
   acquire_local(lock);
 }
+bool hw_lck_ticket_lock_try(hw_lck_ticket_t *lock, lck_grp_t *group) {
+  if (!owned || __atomic_load_n((const unsigned char *)lock, __ATOMIC_ACQUIRE))
+    return false;
+  acquire_local(lock);
+  return true;
+}
 void hw_lck_ticket_unlock(hw_lck_ticket_t *lock) { release_local(lock); }
 
 static unsigned char control_locks[2];
