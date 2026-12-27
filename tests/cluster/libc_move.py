@@ -197,9 +197,12 @@ def verify_maps(a, b):
     result = web_layout.verify(a, b, required=True)
     pages = re.findall(rb"GLENDA:WEB (un)?map-published tid=3 ticket=\d+ va=0x([0-9a-f]+) bytes=4096 ", a)
     offsets = [int(addr, 16) for _, addr in pages]
+    reused = bool(result.get("replacements"))
     if (len(pages) != 5 or [flag for flag, _ in pages] != [b"", b"", b"", b"un", b""]
             or offsets[:4] != [offsets[0]+k*4096 for k in (0, 1, 2, 1)]
-            or offsets[4] <= offsets[2] or a.count(b"maps neighbours intact") != 1
+            or (offsets[4] != offsets[1] if reused else offsets[4] <= offsets[2])
+            or a.count(b"maps same address fresh page") != int(reused)
+            or a.count(b"maps neighbours intact") != 1
             or not b.index(b"maps joined sealed replaced") < b.index(b"maps after withdrawal")):
         raise RuntimeError("mapping replacement sequence")
     return dict(result, addresses=offsets)
@@ -376,6 +379,7 @@ if __name__ == "__main__":
     parser.add_argument("--pipe", action="store_true", help="require transferred pipe data and EOF")
     parser.add_argument("--claim", action="store_true", help="require W6 claim and exact replay across 70/71")
     parser.add_argument("--maps", action="store_true", help="also check both layout journals and affected pages")
+    parser.add_argument("--remap", action="store_true", help="require same-VA replacement and both delayed 60/61 proofs")
     parser.add_argument("--reuse", action="store_true", help="also check aliases, reused numbers and rearming")
     parser.add_argument("--select", action="store_true", help="include W3 counts and invalid descriptor handling")
     parser.add_argument("--pipe-claim", action="store_true", help="verify saved Pipe.read result before readv writes 64+36")
@@ -385,7 +389,9 @@ if __name__ == "__main__":
     parser.add_argument("--levels", action="store_true", help="include nonzero timeout Ready.1 and Ready.2")
     options = parser.parse_args()
     reports = [audit(d, options.stack, options.tsd, options.stream, options.port,
-                     options.pipe, options.claim, options.maps, options.reuse, options.select, options.levels, options.mixed, options.mixed_pending, options.messages, options.pipe_claim) for d in options.folders]
+                     options.pipe, options.claim, options.maps or options.remap, options.reuse, options.select, options.levels, options.mixed, options.mixed_pending, options.messages, options.pipe_claim) for d in options.folders]
+    if options.remap and any(len(r["mapping"].get("replacements", [])) != 1 for r in reports):
+        raise RuntimeError("one complete same-address remap required per trial")
     if options.matrix:
         arches = {"x86_64", "aarch64", "riscv64", "loongarch64"}
         if len(reports) != 4 or {r["arch"] for r in reports} != arches:

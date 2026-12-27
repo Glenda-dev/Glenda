@@ -37,7 +37,11 @@ type movePlatform struct {
 
 func (p *movePlatform) PrepareGrowth(seq uint64, r [4]uint64, remove bool) error {
 	i := uint64(p.growth.Load())
-	if p.staged[0] != 0 || seq != uint64(p.published.Load())+2 || r[1] != 4096 || r[2] != 3 || !remove && (r[0] != 0x6000000+i*4096 || r[3] != (20<<20)+i*4096) {
+	va := 0x6000000 + i*4096
+	if i == 4 {
+		va = 0x6001000
+	}
+	if p.staged[0] != 0 || seq != uint64(p.published.Load())+2 || r[1] != 4096 || r[2] != 3 || !remove && (r[0] != va || r[3] != (20<<20)+i*4096) {
 		return ErrInvalid
 	}
 	p.staged, p.remove = r, remove
@@ -104,7 +108,7 @@ func TestMoveOverPortal(t *testing.T) {
 	defer cancel()
 	pa, pb := &movePlatform{node: 1}, &movePlatform{node: 2}
 	config := func(p *movePlatform) MoveConfig {
-		return MoveConfig{Growth: p, Faults: true, Local: p.node, Platform: p, Profile: [8]uint64{183, 2, 520, 4}, App: [16]byte{1}, Build: digest, Admit: func() bool { return true }, Log: t.Logf}
+		return MoveConfig{Growth: p, ReplayMaps: true, Faults: true, Local: p.node, Platform: p, Profile: [8]uint64{183, 2, 520, 4}, App: [16]byte{1}, Build: digest, Admit: func() bool { return true }, Log: t.Logf}
 	}
 	a, err := NewMove(config(pa))
 	if err != nil {
@@ -217,6 +221,34 @@ func TestMoveOverPortal(t *testing.T) {
 	}
 	if pa.growth.Load() != 4 || pb.growth.Load() != 4 {
 		t.Fatal("duplicate growth")
+	}
+	replacement := victim
+	replacement[3] = (20 << 20) + 4*4096
+	for _, bad := range [][4]uint64{
+		victim,
+		{victim[0], 8192, 3, replacement[3]},
+		{victim[0] + 4096, 4096, 3, replacement[3]},
+	} {
+		if err := a.Grow(ctx, bad); err == nil {
+			t.Fatal("accepted stale backing or overlapping extent", bad)
+		}
+	}
+	if err := a.Grow(ctx, replacement); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Unmap(ctx, victim); err == nil {
+		t.Fatal("old unmap reached the replacement")
+	}
+	for _, m := range []*Move{a, b} {
+		live := m.Updated(nil)
+		if m.MapSequence() != 7 || len(live) != 4 || live[1] != replacement || live[2][0] != victim[0]+4096 {
+			t.Fatalf("remap lost address order or backing %d %+v", m.MapSequence(), live)
+		}
+	}
+	for _, p := range []*movePlatform{pa, pb} {
+		if p.growth.Load() != 5 || p.sealed.Load() != 1 || p.published.Load() != 6 {
+			t.Fatal("late map mutated an installed translation")
+		}
 	}
 	if !b.session.Load().releaseLost.Load() {
 		t.Fatal("missing 0522 reconciliation")

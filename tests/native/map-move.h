@@ -1,5 +1,7 @@
 // Application-only synchronization. Publish a pointer only once both
 // translations exist. Do not access a released address.
+#include <stdint.h>
+
 static _Atomic unsigned map_phase;
 static volatile unsigned *regions[3];
 
@@ -21,9 +23,14 @@ static void extend_source(void) {
   while (map_phase != 2)
     sched_yield();
   CHECK(regions[0][0] == 301 && regions[1][0] == 302 && regions[2][0] == 303);
-  CHECK(munmap((void *)regions[1], 4096) == 0);
-  volatile unsigned *replacement = fresh_page();
-  CHECK(replacement != regions[1]);
+  uintptr_t retired = (uintptr_t)regions[1];
+  CHECK(munmap((void *)retired, 4096) == 0);
+  // The old mapping is fully drained before the non-fixed hint is honored.
+  // Never use a pointer to the old object after its lifetime has ended.
+  volatile unsigned *replacement = mmap((void *)retired, 4096,
+      PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  CHECK((uintptr_t)replacement == retired && !replacement[0] && !replacement[1023]);
+  NOTE("maps same address fresh page");
   regions[1] = replacement;
   replacement[0] = 501;
   map_phase = 3;

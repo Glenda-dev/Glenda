@@ -34,6 +34,8 @@ func (s *moveSession) planView() Plan {
 // No source pointers, kernel objects or local stop evidence enter the plan.
 type MoveConfig struct {
 	Growth Growth
+	// ReplayMaps enables the delayed 60/61 diagnostic in a test cohort.
+	ReplayMaps bool
 	// MapSequence fixes the cut observed by a later member of this cohort.
 	MapSequence func() uint64
 	// PID, TID and Point identify an approved dynamic continuation. Leaving
@@ -78,6 +80,7 @@ type moveSession struct {
 type moveObject struct {
 	seq      uint64
 	removal  bool
+	previous *moveObject
 	report   sync.Once
 	contents moveBlock
 	machine  *Machine

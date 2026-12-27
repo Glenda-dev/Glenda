@@ -229,6 +229,7 @@ func (x *Movement) Run(ctx context.Context) error {
 		}
 		if tid == 4 {
 			c.Growth, _ = x.local.(memoryPlatform)
+			c.ReplayMaps = cfg.ReplayMaps
 		}
 		if tid == 5 || tid == 3 {
 			c.MapSequence = x.moves[4].MapSequence

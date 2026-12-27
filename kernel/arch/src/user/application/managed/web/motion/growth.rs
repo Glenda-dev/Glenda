@@ -15,6 +15,9 @@ pub(super) struct Growth {
     stage: Option<Stage>,
     first: Option<usize>,
     created: usize,
+    // Only a completed 62/63 drain makes a whole VA range hintable again.
+    // Its backing stays retired. The next allocation has a distinct offset.
+    retired: Option<(u64, u64)>,
     next_va: u64,
     next_off: u64,
 }
@@ -26,6 +29,7 @@ impl Growth {
             stage: None,
             first: None,
             created: 0,
+            retired: None,
             next_va: MAP_BASE,
             next_off: 0,
         }
@@ -39,7 +43,7 @@ impl Growth {
 static SERVICES: Mutex<[u8; 16384]> = Mutex::new([0; 16384]);
 
 impl Movement {
-    fn next(&self, n: u64) -> Result<[u64; 4]> {
+    fn next(&self, hint: u64, n: u64) -> Result<[u64; 4]> {
         let mut start = self.growth.next_va;
         let mut offset = self.growth.next_off;
         for &[pid, va, len, f, off, _] in &self.regions[..self.count] {
@@ -49,6 +53,11 @@ impl Movement {
             if f != 0 {
                 offset = offset.max(off + len);
             }
+        }
+        // A non-fixed mmap can ignore any hint other than the exact
+        // tombstone. Both participants derive this choice independently.
+        if self.growth.retired == Some((hint, n)) {
+            start = hint;
         }
         if n == 0
             || n % PAGE != 0
@@ -91,6 +100,7 @@ impl Movement {
             return Err("unsupported live web mapping");
         }
         self.next(
+            p[7],
             p[8].checked_next_multiple_of(PAGE)
                 .ok_or("web mapping size")?,
         )
@@ -177,7 +187,7 @@ impl Movement {
             self.growth.stage = Some(Stage::Retiring(i, false));
             return Ok(());
         }
-        if self.next(n)? != r {
+        if self.next(va, n)? != r {
             return Err("stale growth");
         }
         let mut task = process::task(WORKER);
@@ -217,7 +227,10 @@ impl Movement {
                 self.regions[self.count] = range;
                 self.windows[self.count] = Some(w);
                 self.count += 1;
-                self.growth.next_va = range[1] + range[2];
+                if self.growth.retired == Some((range[1], range[2])) {
+                    self.growth.retired = None;
+                }
+                self.growth.next_va = self.growth.next_va.max(range[1] + range[2]);
                 self.growth.next_off = range[4] + range[2];
             }
             Some(Stage::Retiring(i, true)) => {
@@ -225,6 +238,7 @@ impl Movement {
                 // SAFETY: 62 already removed this unsplit extension's
                 // user and supervisor leaves. No fork alias references it.
                 unsafe { fabric::release(self.node, w) }?;
+                self.growth.retired = Some((self.regions[i][1], self.regions[i][2]));
                 self.regions.copy_within(i + 1..self.count, i);
                 self.windows.copy_within(i + 1..self.count, i);
                 self.count -= 1;

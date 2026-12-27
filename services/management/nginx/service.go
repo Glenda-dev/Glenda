@@ -67,6 +67,7 @@ type Streams interface {
 }
 type Config struct {
 	Local, Machine, Master, Worker uint64
+	ReplayMaps                     bool
 	WaitResult                     func(tid, offset uint64, b []byte) error
 	Peer                           func(node uint64) uint64
 	LoadWord                       func(uint64) (uint32, error)

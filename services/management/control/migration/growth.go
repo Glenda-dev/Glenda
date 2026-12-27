@@ -1,8 +1,10 @@
 package migration
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
+	"slices"
 	"sync"
 
 	"glenda/services/management/control"
@@ -28,6 +30,29 @@ type growthState struct {
 	committed [][4]uint64                // rights zero is a retained tombstone
 	staged    *moveObject
 	changes   uint64
+}
+
+// A virtual address may return only after 62 drained the whole previous
+// mapping and 63 published its tombstone. Backing offsets always advance,
+// including across removals. A late grant can never name the replacement.
+// The caller holds mu and has already checked the extent bounds.
+func (g *growthState) replacement(region [4]uint64) (*moveObject, bool) {
+	var previous *moveObject
+	end := uint64(0)
+	for j, r := range g.committed {
+		if region[3] < r[3]+r[1] {
+			return nil, false
+		}
+		end = max(end, r[0]+r[1])
+		if region[0] >= r[0]+r[1] || region[0]+region[1] <= r[0] {
+			continue
+		}
+		if r[2] != 0 || r[0] != region[0] || r[1] != region[1] {
+			return nil, false
+		}
+		previous = g.items[j]
+	}
+	return previous, previous != nil || region[0] >= end
 }
 
 func (x *moveObject) expected() uint64 {
@@ -136,12 +161,11 @@ func (s *moveSession) growthHooks(i uint64) Hooks {
 				if i != uint64(len(g.committed)) {
 					return control.ErrDenied
 				}
-				if i > 0 {
-					prev := g.committed[i-1]
-					if region[0] < prev[0]+prev[1] || region[3] < prev[3]+prev[1] {
-						return control.ErrDenied
-					}
+				previous, ok := g.replacement(region)
+				if !ok {
+					return control.ErrDenied
 				}
+				x.previous = previous
 			}
 			if err := s.cfg.Growth.PrepareGrowth(x.seq, region, x.removal); err != nil {
 				return err
@@ -245,7 +269,10 @@ func (m *Move) changeMap(ctx context.Context, region [4]uint64, remove bool) err
 	if err = s.apply(ctx, x, 63, commit, b); err != nil {
 		return err
 	}
-	return s.rpc(ctx, x, 63, commit, b)
+	if err = s.rpc(ctx, x, 63, commit, b); err != nil {
+		return err
+	}
+	return s.replayMap(ctx, x)
 }
 
 func (m *Move) MapSequence() uint64 {
@@ -275,6 +302,11 @@ func (m *Move) Updated(initial [][4]uint64) [][4]uint64 {
 			out = append(out, r)
 		}
 	}
+	// Joining threads compare the layout in virtual address order. Do not
+	// rearrange the operation history or the caller's initial snapshot.
+	if len(out) > len(initial) {
+		slices.SortFunc(out, func(a, b [4]uint64) int { return cmp.Compare(a[0], b[0]) })
+	}
 	return out
 }
 
@@ -284,6 +316,10 @@ func (s *moveSession) reportGrowth(x *moveObject) {
 			step := uint32(4)
 			if x.removal {
 				step = 2
+			}
+			if err := s.replayMap(s.growth.ctx, x); err != nil {
+				s.cfg.Log("GLENDA:MOVE map replay seq=%d error=%v", x.seq, err)
+				return
 			}
 			err := s.rpc(s.growth.ctx, x, 61, ReportMap{x.seq, step, 0, s.plan}, nil)
 			if err != nil {

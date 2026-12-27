@@ -37,7 +37,7 @@ func configureNginx(_ context.Context, cfg *node.Config, spec deployment, volume
 		return p, nil
 	}
 	machine := map[string]uint64{"amd64": 62, "arm64": 183, "riscv64": 243, "loong64": 258}[runtime.GOARCH]
-	s, e := nginx.New(nginx.Config{Local: spec.Self, Machine: machine, Master: 2, Worker: 3, Log: logf, Admit: func() bool { return p.node != nil && p.node.Status().Valid }, LoadWord: platform.Word, WaitResult: platform.WaitResult, Peer: func(id uint64) uint64 {
+	s, e := nginx.New(nginx.Config{Local: spec.Self, Machine: machine, Master: 2, Worker: 3, ReplayMaps: spec.WebLibc, Log: logf, Admit: func() bool { return p.node != nil && p.node.Status().Valid }, LoadWord: platform.Word, WaitResult: platform.WaitResult, Peer: func(id uint64) uint64 {
 		if p.node == nil {
 			return 0
 		}
