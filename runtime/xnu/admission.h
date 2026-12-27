@@ -4,7 +4,7 @@
 static __attribute__((noinline)) kern_return_t
 admit_state(struct carrier_task *t, const arm_context_t *state, uint64_t tls,
             uintptr_t physical_sp) {
-  thread_t th = &t->thread;
+  thread_t th = t->thread;
   const arm_saved_state64_t *regs = &state->ss.ss_64;
   if (physical_sp < carrier_top - 65536 || physical_sp > carrier_top ||
       (physical_sp & 15) || th->kernel_stack || regs->sp != stack_top - 16 ||

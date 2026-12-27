@@ -188,6 +188,13 @@ s = modified[:modified.index("\tKERNEL_DEBUG_CONSTANT(")] + "}"
 # Carrier tasks are created with preapproved thread/PCB records, not the
 # BSD uthread tail. The physical init thread remains the real boot carrier.
 orig = Path("osfmk/kern/thread.c").read_text()
+# No BSD uthread tail. Keep the actual STARTUP descriptor and native
+# thread zone allocation, then give it fixed backing during ZALLOC.
+orig = once(orig, "size += roundup(uthread_size, _Alignof(struct thread));", "")
+orig = once(orig, "ZC_SEQUESTER | ZC_ZFREE_CLEARMEM, ZONE_ID_THREAD, NULL);",
+            """ZC_SEQUESTER | ZC_ZFREE_CLEARMEM, ZONE_ID_THREAD, NULL);
+	extern void carrier_thread_zone_wire(zone_t, vm_size_t);
+	carrier_thread_zone_wire(thread_zone, size);""")
 # CPU-limit warnings depend on BSD exception delivery. The admitted
 # thread ledger has an infinite limit and no warning callback.
 orig = once(orig, 'LEDGER_ENTRY_CALLBACK("cpu_time", "sched", "ns", LFEAT_REFILL,\n    thread_cpu_time_usage_exceeded, NULL)',

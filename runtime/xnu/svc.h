@@ -6,7 +6,7 @@ static unsigned svc_stage;
 static uint64_t svc_reply;
 
 static int user_fault(uint64_t *frame) {
-  thread_t th = &carrier_tasks[0].thread;
+  thread_t th = carrier_tasks[0].thread;
   uint64_t *stack = (uint64_t *)resolve(th, stack_va);
   uint64_t *tls = (uint64_t *)resolve(th, tls_va);
   if (!stack || !tls || !on_carrier_stack() || initialized != 3 ||

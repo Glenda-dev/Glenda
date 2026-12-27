@@ -9,7 +9,7 @@ import re
 import sys
 
 ir = Path(sys.argv[1]).read_text()
-required = ("startup_debug", "serverperfmode", "sched_init", "carrier_cpu_init",
+required = ("startup_debug", "serverperfmode", "thread_zone_startup", "sched_init", "carrier_cpu_init",
             "carrier_time_init", "ipc_init", "carrier_kobject_types", "ipc_policy_set_defaults", "vm_map_steal_memory")
 records = []
 for name in required:

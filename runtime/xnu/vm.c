@@ -9,7 +9,7 @@
 #include <vm/vm_kern.h>
 #include <zone_size.inc>
 
-enum { reserved_pages = 26, zone_count = ZONE_ID__FIRST_DYNAMIC + 12 };
+enum { reserved_pages = 27, zone_count = ZONE_ID__FIRST_DYNAMIC + 12 };
 static uint8_t arena[reserved_pages][PAGE_SIZE]
     __attribute__((aligned(PAGE_SIZE)));
 extern vm_page_t vm_pages;
@@ -333,4 +333,32 @@ void carrier_task_drop(task_t task, unsigned remaining) {
       carrier_zone_contains(ZONE_ID_PROC_TASK, addr))
     __builtin_trap();
   carrier_task_require(kernel_task);
+}
+
+void carrier_thread_zone_wire(zone_t zone, vm_size_t size) {
+  if (!zone || size != sizeof(struct thread) || zone_index(zone) != ZONE_ID_THREAD)
+    __builtin_trap();
+  wire_zone(zone, "threads", size, 2, ZC_SEQUESTER | ZC_ZFREE_CLEARMEM);
+}
+
+thread_t carrier_thread_alloc(zone_t zone, unsigned existing) {
+  if (!zone || zone_index(zone) != ZONE_ID_THREAD || existing > 1 ||
+      zone_count_allocated(zone) != existing)
+    __builtin_trap();
+  thread_t thread = (zalloc_id)(ZONE_ID_THREAD, Z_WAITOK_ZERO_NOFAIL);
+  if (!carrier_zone_contains(ZONE_ID_THREAD, (uintptr_t)thread) ||
+      zone_count_allocated(zone) != existing + 1)
+    __builtin_trap();
+  return thread;
+}
+
+void carrier_thread_drop(thread_t thread, unsigned remaining) {
+  zone_t z = &zone_array[ZONE_ID_THREAD];
+  uintptr_t addr = (uintptr_t)thread;
+  if (!carrier_zone_contains(ZONE_ID_THREAD, addr) || remaining > 1 ||
+      thread->active || thread->t_tro || thread->map || thread->t_threadledger)
+    __builtin_trap();
+  zfree_id(ZONE_ID_THREAD, thread);
+  if (zone_count_allocated(z) != remaining || carrier_zone_contains(ZONE_ID_THREAD, addr))
+    __builtin_trap();
 }

@@ -3,7 +3,7 @@
 // Internal Mach state only. The physical carrier keeps its own SP, TLS,
 // interrupt state and callee-saved registers throughout these operations.
 static bool save_context(struct carrier_task *t) {
-  thread_t th = &t->thread;
+  thread_t th = t->thread;
   if (t->stored || !th->continuation || th->parameter != t ||
       t->context.ss.ss_64.pc != (uintptr_t)th->continuation)
     return false;
@@ -20,9 +20,9 @@ static bool save_context(struct carrier_task *t) {
 
 static bool context_matches(struct carrier_task *t, const arm_thread_state64_t *s) {
   const arm_saved_state64_t *r = &t->context.ss.ss_64;
-  return s->pc == (uintptr_t)t->thread.continuation && s->sp == r->sp &&
+  return s->pc == (uintptr_t)t->thread->continuation && s->sp == r->sp &&
          s->pc == r->pc && !s->lr && !s->fp && !s->x[18] &&
-         s->x[19] == t->resumes && s->x[20] == thread_tid(&t->thread) &&
+         s->x[19] == t->resumes && s->x[20] == thread_tid(t->thread) &&
          s->x[21] == t->saved_tls && s->cpsr == r->cpsr;
 }
 

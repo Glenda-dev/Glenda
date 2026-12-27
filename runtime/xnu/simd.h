@@ -47,7 +47,7 @@ static bool neon_live(unsigned id) {
 // All port C is general-register-only. Check the normally clear control
 // bank, then retain a distinct control value across the actual switch.
 static bool neon_enter(struct carrier_task *t, neon_bank *control) {
-  if (neon_owner || current_thread() != &t->thread || !neon_live(0))
+  if (neon_owner || current_thread() != t->thread || !neon_live(0))
     return false;
   neon_bank *bank = &t->context.ns.ns_64;
   neon_seed(control, 3);
@@ -76,7 +76,7 @@ rejected:
 
 static bool neon_leave(struct carrier_task *t, neon_bank *control) {
   neon_bank *bank = &t->context.ns.ns_64;
-  bool ok = neon_owner == t && current_thread() == &t->thread &&
+  bool ok = neon_owner == t && current_thread() == t->thread &&
             neon_matches(bank, 0);
   khi_neon_save(bank);
   ok = ok && neon_matches(bank, neon_id(t));
@@ -85,7 +85,7 @@ static bool neon_leave(struct carrier_task *t, neon_bank *control) {
   ok = ok && neon_live(3);
   neon_clear(control);
   khi_neon_load(control);
-  if (!ok || !t->thread.continuation)
+  if (!ok || !t->thread->continuation)
     neon_clear(bank);
   return ok && neon_live(0);
 }

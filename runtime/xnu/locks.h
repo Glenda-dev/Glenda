@@ -64,7 +64,7 @@ void hw_lck_ticket_unlock(hw_lck_ticket_t *lock) { release_local(lock); }
 static unsigned char control_locks[2];
 static unsigned char *control_lock(thread_t th) {
   for (unsigned i = 0; i < 2; ++i)
-    if (th == &carrier_tasks[i].thread && task_list_lock)
+    if (th == carrier_tasks[i].thread && task_list_lock)
       return &control_locks[i];
   __builtin_trap();
 }
