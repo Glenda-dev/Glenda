@@ -165,6 +165,18 @@ impl<const W: usize> Notification<W> {
         allowed: u64,
         mask: u64,
     ) -> Result<u64, i64> {
+        self.check_signal(space, h, allowed, mask)?;
+        self.publish(mask);
+        Ok(self.seq)
+    }
+
+    pub(crate) fn check_signal<const C: usize>(
+        &self,
+        space: &Space<C>,
+        h: u64,
+        allowed: u64,
+        mask: u64,
+    ) -> Result<(), i64> {
         access(space, h, 7, self.oid, SIGNAL)?;
         if mask == 0 {
             return Err(INVALID);
@@ -175,8 +187,7 @@ impl<const W: usize> Notification<W> {
         if self.seq == u64::MAX {
             return Err(EXHAUSTED);
         }
-        self.publish(mask);
-        Ok(self.seq)
+        Ok(())
     }
 
     pub fn peek<const C: usize>(&self, space: &Space<C>, h: u64) -> Result<Reply, i64> {

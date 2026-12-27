@@ -1,10 +1,21 @@
 # 启动阶段的设备中断
 
-这些驱动只服务于启动核已获准的设备。设备的提交、DMA 页和完成项校验仍由队列所有者处理。中断次数不能代替完成项数。每条路径都保留原有的轮询或 CPU 熵源。当前没有通用的热插拔和 IRQ 绑定服务。
+这些驱动只服务于启动核已获准的设备。设备的提交、DMA 页和完成项校验仍由队列所有者处理。中断次数不能代替完成项数。每条路径都保留原有的轮询或 CPU 熵源。RV64 的引导 RNG 走核心 IRQ 绑定接口，未向普通主体开放热插拔或外设管理权。
 
 ## RISC-V PLIC 和 Arm GICv3
 
 RV64 从 DTB 的 `interrupts-extended` 选择启动 hart 的 supervisor external 上下文。M 模式条目参与索引计算。装入器只交付优先级、使能字和对应阈值与 claim/complete 的寄存器范围。启动时检查上下文没有其他使能源。设备更新 used ring 后，启动核在一个短窗口内只开放 SEIE，临时向量记录 scause 并关闭投递。返回后执行 claim、设备状态确认、complete，最后恢复原使能字、优先级和阈值。
+
+RV64 适配器仅把已核验的独占 RNG 交给启动核的私有 CSpace 和 Notification。0420 绑定时先使阈值等于线路优先级，0421 降低阈值。收到中断后屏蔽通知，保持 PLIC 源使能直至设备 ACK 和控制器 complete。启动核读取通知和 0426 序号，通过 0422 确认并重新启用。最后用 0423 和 0425 分别等待排空和撤销，读回使能字、优先级和阈值，再通过 Finish 取得结果。没有交付其他 hart 的上下文，换核请求返回不支持。任何未证实的停止都阻止启动继续。原有设备复位和 DMA 页常驻规则保持不变。
+
+[PLIC 实测记录](../../tests/platform/plic.json)覆盖默认 IRQ 3、改址 IRQ 6 和每次只产生 8 字节的限速 RNG。第三种配置要求四次独立向量和最终序号 4。每次使用 QEMU TCG 及独立根卷快照。
+
+```sh
+work=$(mktemp -d)
+glenda --offline --config riscv64-linux image --release --dev-slice --image-dir "$work/image"
+python3 -B tests/platform/plic.py --image "$work/image/glenda.img" --report "$work/logs" >"$work/report.json"
+python3 -B tests/platform/plic.py --replay "$work/logs" | cmp - "$work/report.json"
+```
 
 Arm 非 VHE 启动核复用已初始化的 GICv3。驱动使用 arm-gic 将单一 SPI 路由到当前 PE，在队列提交后短暂开放本核 IRQ。EL1 的本地异常向量先确认事件归属，检查 HPPIR，再经 IAR 领取、设备 ACK 和 EOI。正常返回后屏蔽本核 IRQ，撤销发布，释放 SPI。超时有界且不会报告向量成功。EL2 跳过这一分支。
 

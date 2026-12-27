@@ -30,7 +30,7 @@ const WRITE: u64 = 64;
 const MAP: u64 = 256;
 const CREATE: u64 = 512;
 const WAIT: u64 = 1 << 13;
-const SIGNAL: u64 = 1 << 12;
+pub(crate) const SIGNAL: u64 = 1 << 12;
 const RUN: u64 = 1 << 14;
 const BIND: u64 = 1 << 15;
 const SCHED: u64 = 1 << 17;
@@ -157,8 +157,8 @@ fn modify<const N: usize>(space: &mut Space<N>, principal: u64, req: Request) ->
         7 => space
             .restrict(principal, req.handle, a)
             .map(|t| Reply(-16, t, 0)),
-        0x501 => space.progress(principal, a).map(|_| Reply(0, 1, 0)),
-        0x502 => space.finish(principal, a).map(|_| Reply(0, 0, 0)),
+        0x501 => space.progress_reply(principal, a),
+        0x502 => space.finish_reply(principal, a),
         _ => unreachable!(),
     };
     result.unwrap_or_else(Reply::error)
@@ -422,6 +422,7 @@ impl BootInfo<'_> {
                 CTL
             }
             0x410..=0x417 => SCHED,
+            0x420..=0x426 => crate::irq::IRQ,
             // The boot dispatcher has no live domain-3 object owner. Check
             // primary rights before returning UNSUPPORTED for VM calls.
             _ => match crate::hypervisor::required_rights(op) {

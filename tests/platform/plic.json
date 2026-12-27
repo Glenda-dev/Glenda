@@ -1,0 +1,41 @@
+[
+  {
+    "name": "normal",
+    "irq": 3,
+    "events": 1,
+    "records": [
+      "GLENDA:RESOURCE instance=3 virtio=4 transport=1 bdf=0x0 irq=3 pa=0x10003000 bytes=4096 va=0xffffffffe1d06000",
+      "GLENDA:IRQ virtio-rng irq=3 vector claim ack complete",
+      "GLENDA:PLIC_RETIRED irq=3 seq=1 mask=drained unbind=restored",
+      "GLENDA:FLUSH status=0",
+      "GLENDA:ENVIRONMENT_REAPED"
+    ],
+    "sha256": "8aa8931557ffd87411f06e54783eac730b135f37d8f72555220e5110c48ab69b"
+  },
+  {
+    "name": "moved",
+    "irq": 6,
+    "events": 1,
+    "records": [
+      "GLENDA:RESOURCE instance=3 virtio=4 transport=1 bdf=0x0 irq=6 pa=0x10006000 bytes=4096 va=0xffffffffe1d05000",
+      "GLENDA:IRQ virtio-rng irq=6 vector claim ack complete",
+      "GLENDA:PLIC_RETIRED irq=6 seq=1 mask=drained unbind=restored",
+      "GLENDA:FLUSH status=0",
+      "GLENDA:ENVIRONMENT_REAPED"
+    ],
+    "sha256": "800e1e2584bd355a4469fd50b142cc57d4f0284b1db528041fdfe96402dd2909"
+  },
+  {
+    "name": "fragmented",
+    "irq": 3,
+    "events": 4,
+    "records": [
+      "GLENDA:RESOURCE instance=3 virtio=4 transport=1 bdf=0x0 irq=3 pa=0x10003000 bytes=4096 va=0xffffffffe1d06000",
+      "GLENDA:IRQ virtio-rng irq=3 vector claim ack complete",
+      "GLENDA:PLIC_RETIRED irq=3 seq=4 mask=drained unbind=restored",
+      "GLENDA:FLUSH status=0",
+      "GLENDA:ENVIRONMENT_REAPED"
+    ],
+    "sha256": "2b6bd6ee4884eb2d77afd39c2aecc78ab9634f58ede03b94957c416a31fbc86e"
+  }
+]

@@ -284,6 +284,10 @@ impl Entropy {
             index = next;
             filled += len;
         }
+        #[cfg(target_arch = "riscv64")]
+        if let Some(route) = irq {
+            route.retire()?;
+        }
         Ok(())
     }
 }

@@ -7,7 +7,7 @@ pub(crate) mod give;
 pub use endpoint::{EndpointAccess, EndpointClient, EndpointLease};
 pub use give::import::{ImportDomain, ImportedSend};
 
-use crate::invoke::{BAD_HANDLE, DENIED, INVALID};
+use crate::invoke::{BAD_HANDLE, DENIED, INVALID, Reply};
 
 pub const STALE: i64 = -6;
 pub const NO_RESOURCE: i64 = -9;
@@ -67,6 +67,9 @@ enum Drain {
     // Zero denotes branch closure. A nonzero mask is a local restriction.
     Rights { node: usize, removed: u64 },
     Reservation(u64),
+    // Once settled, reuse the drain payload for the two ABI result words.
+    Success(u64, u64),
+    Failure(i64),
 }
 
 /// The small-space layout in §16.2. Node storage is separate so that closing
@@ -443,6 +446,26 @@ impl<const N: usize> Space<N> {
         Ok(())
     }
 
+    /// Replace a protected hardware reservation with its terminal result.
+    /// A generic 0502 must deliver the same result as the hardware adapter.
+    pub(crate) fn settle_result(
+        &mut self,
+        subject: u64,
+        reservation: u64,
+        key: (u64, u64),
+        result: Reply,
+    ) -> Result<(), i64> {
+        let drain = match result {
+            Reply(0, a, b) => Drain::Success(a, b),
+            Reply(code @ (-22..=-17 | -15..=-1), 0, 0) => Drain::Failure(code),
+            _ => return Err(INVALID),
+        };
+        self.settle_drain(subject, reservation, key)?;
+        let pos = self.ready_slot(subject, key.1)?;
+        self.tickets[pos].as_mut().ok_or(STALE)?.drain = drain;
+        Ok(())
+    }
+
     pub fn revoke(&mut self, subject: u64, h: u64) -> Result<u64, i64> {
         let n = self.resolve(h)?;
         if self.node(n).view.rights & REV == 0 {
@@ -532,15 +555,31 @@ impl<const N: usize> Space<N> {
         Ok(())
     }
 
-    pub fn finish(&mut self, subject: u64, id: u64) -> Result<(), i64> {
+    pub fn progress_reply(&mut self, subject: u64, id: u64) -> Result<Reply, i64> {
         self.progress(subject, id)?;
-        let ticket = self
-            .tickets
-            .iter_mut()
-            .find(|x| x.is_some_and(|t| t.id == id))
-            .ok_or(STALE)?;
-        *ticket = None;
-        Ok(())
+        let t = self.tickets[self.ready_slot(subject, id)?].ok_or(STALE)?;
+        Ok(match t.drain {
+            Drain::Failure(code) => Reply(0, if code == -21 { 2 } else { 3 }, code as u64),
+            _ => Reply(0, 1, 0),
+        })
+    }
+
+    pub fn finish_reply(&mut self, subject: u64, id: u64) -> Result<Reply, i64> {
+        self.progress(subject, id)?;
+        let pos = self.ready_slot(subject, id)?;
+        let t = self.tickets[pos].take().ok_or(STALE)?;
+        Ok(match t.drain {
+            Drain::Success(a, b) => Reply(0, a, b),
+            Drain::Failure(code) => Reply::error(code),
+            _ => Reply(0, 0, 0),
+        })
+    }
+
+    pub fn finish(&mut self, subject: u64, id: u64) -> Result<(), i64> {
+        match self.finish_reply(subject, id)? {
+            Reply(0, _, _) => Ok(()),
+            Reply(code, _, _) => Err(code),
+        }
     }
 }
 
