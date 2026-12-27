@@ -184,7 +184,10 @@ pub fn disable_preemption() {
     local().budget.store(false, Ordering::Relaxed)
 }
 #[unsafe(no_mangle)]
-extern "C" fn glenda_x86_irq() {
+extern "C" fn glenda_x86_irq(vector: u64) {
+    if vector == 33 {
+        return crate::smp::ipi::kernel_kick(super::index());
+    }
     if local().budget.load(Ordering::Relaxed) {
         crate::preempt::glenda_budget_irq()
     } else {
@@ -235,4 +238,24 @@ pub fn retire_boot_irq() -> Result<(), &'static str> {
         }
     }
     Err("pending boot timer")
+}
+
+pub(crate) fn ipi_index() -> usize {
+    super::index()
+}
+pub(crate) fn complete_kick() {
+    set(0xb0, 0)
+}
+pub(crate) fn ipi_valid(id: u64) -> bool {
+    id < if X2.load(Ordering::Acquire) {
+        u32::MAX as u64
+    } else {
+        255
+    }
+}
+pub(crate) fn send_kick(id: u64, hz: u64) -> Result<(), &'static str> {
+    if !ipi_valid(id) || !startup::send(id, 0x4021, hz) {
+        return Err("directed APIC interrupt");
+    }
+    Ok(())
 }

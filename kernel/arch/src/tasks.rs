@@ -115,6 +115,19 @@ unsafe extern "C" {
 /// Keep all mappings stable until return. RV64 requires the F and D extensions,
 /// the task root already installed and SUM clear.
 pub unsafe fn run(frame: &mut Frame, root: u64) -> Trap {
+    // SAFETY: Same contract, without interrupt admission.
+    unsafe { resume(None, frame, root) }
+}
+
+/// # Safety
+/// Same as run, with the scheduler IPI also eligible. The caller owns
+/// the local online CPU identified by index.
+pub(crate) unsafe fn run_on(index: usize, frame: &mut Frame, root: u64) -> Trap {
+    // SAFETY: Caller guarantees CPU identity and exclusive ownership.
+    unsafe { resume(Some(index), frame, root) }
+}
+
+unsafe fn resume(index: Option<usize>, frame: &mut Frame, root: u64) -> Trap {
     #[cfg(target_arch = "x86_64")]
     if !machine::prepare_user(frame) {
         return Trap::Exception {
@@ -122,10 +135,16 @@ pub unsafe fn run(frame: &mut Frame, root: u64) -> Trap {
             value: frame.pc,
         };
     }
+    if index.is_some() {
+        crate::smp::ipi::enter();
+    }
     // SAFETY: The caller guarantees stable translations and exclusive CPU
     // ownership. The aligned frame is exclusively borrowed until the assembly
     // restores kernel translations, exception vectors and stack.
     let Syndrome { cause, value } = unsafe { glenda_task_run(frame, root) };
+    if index.is_some() {
+        crate::smp::ipi::leave();
+    }
     #[cfg(target_arch = "riscv64")]
     {
         frame.tls = frame.regs[4];
@@ -146,6 +165,10 @@ pub unsafe fn run(frame: &mut Frame, root: u64) -> Trap {
                 execute: matches!(cause, 3 | 6),
             };
         }
+    }
+    if index.is_some_and(|i| crate::smp::ipi::interrupted(i, cause)) {
+        machine::stop_timer().unwrap_or_else(|error| crate::platform::fail(error));
+        return Trap::Timer;
     }
     if cause == machine::TIMER_CAUSE {
         machine::acknowledge_timer().unwrap_or_else(|error| crate::platform::fail(error));

@@ -508,6 +508,10 @@ fn configure_timer(boot:&BootInfo<'_>,hwid:u64)->Result<(),&'static str>{
         .map_err(|_| "timer priority")?;
     gic.enable_interrupt(physical_timer(), Some(slot), true)
         .map_err(|_| "timer PPI")?;
+    if !at_el2() {
+        gic.set_interrupt_priority(IntId::sgi(1), Some(slot), 0x60).map_err(|_| "SGI priority")?;
+        gic.enable_interrupt(IntId::sgi(1), Some(slot), true).map_err(|_| "SGI enable")?;
+    }
     gic.gicr_barrier(slot).map_err(|_| "timer enable")?;
     Ok(())
 }
@@ -539,6 +543,15 @@ pub fn wait_until_timer(_deadline: u64) -> Result<(), &'static str> {
 }
 
 pub fn acknowledge_timer() -> Result<(), &'static str> {
+    if acknowledge_local_irq()? {
+        return Err("unexpected scheduler interrupt");
+    }
+    Ok(())
+}
+
+// Claim once. Sampling HPPIR and then reading IAR separately could
+// misidentify a higher-priority SGI racing the timer.
+pub(crate) fn acknowledge_local_irq() -> Result<bool, &'static str> {
     let id = GicCpuInterface::get_and_acknowledge_interrupt(InterruptGroup::Group1)
         .ok_or("spurious IRQ")?;
     if id == physical_timer() {
@@ -548,10 +561,13 @@ pub fn acknowledge_timer() -> Result<(), &'static str> {
         }
     }
     GicCpuInterface::end_interrupt(id, InterruptGroup::Group1);
-    if id != physical_timer() {
-        return Err("unexpected IRQ");
+    if id == physical_timer() {
+        Ok(false)
+    } else if id == IntId::sgi(1) && !at_el2() {
+        Ok(true)
+    } else {
+        Err("unexpected IRQ")
     }
-    Ok(())
 }
 
 pub fn enable_preemption() {
@@ -1135,3 +1151,10 @@ pub fn replace_user(low: u64, incoming: &mut UserState) {
 
 #[path = "aarch64/hypervisor.rs"]
 pub mod hypervisor;
+
+pub(crate) fn local_irq_pending() -> bool {
+    let id: u64;
+    // SAFETY: A masked WFI can also return spuriously.
+    unsafe { asm!("mrs {}, ICC_HPPIR1_EL1",out(reg)id,options(nostack)) };
+    id < 1020
+}

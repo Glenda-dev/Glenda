@@ -26,7 +26,7 @@ fn idle(hz: u64) -> bool {
     }
     true
 }
-fn send(id: u64, command: u32, hz: u64) -> bool {
+pub(super) fn send(id: u64, command: u32, hz: u64) -> bool {
     if !idle(hz) {
         return false;
     }

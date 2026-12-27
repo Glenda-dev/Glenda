@@ -6,8 +6,10 @@
 mod arm;
 #[cfg(target_arch = "aarch64")]
 pub(crate) mod hosted;
+pub(crate) mod ipi;
 #[cfg(target_arch = "loongarch64")]
 mod la;
+pub(crate) use ipi::{idle, kick, kick_counts, offline, online};
 mod permit;
 mod rendezvous;
 #[cfg(target_arch = "riscv64")]
@@ -45,6 +47,7 @@ unsafe extern "C" {
 }
 
 pub fn prepare(boot: BootInfo<'static>, tables: &mut Tables) -> Result<(), &'static str> {
+    ipi::cache(&boot);
     if !boot.cpus().any(|c| c.flags == 2) {
         return Ok(());
     }

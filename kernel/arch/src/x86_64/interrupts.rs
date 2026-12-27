@@ -47,7 +47,7 @@ fn index() -> usize {
 }
 
 unsafe extern "C" {
-    static glenda_vectors: [u64; 33];
+    static glenda_vectors: [u64; 34];
     fn glenda_syscall();
     fn glenda_spurious();
 }

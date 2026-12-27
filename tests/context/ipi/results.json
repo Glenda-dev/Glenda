@@ -1,0 +1,26 @@
+[
+  {
+    "arch": "loongarch64",
+    "cpus": 2,
+    "serial_sha256": "3b92f89b5d21bece101cc4e36d83747e957770ee9f60e2d6f2fddf9a7b82fd1b",
+    "proof": "GLENDA:IPI directed=2 idle=66 user=66 pending=128 race=2 timer=2 regs=ok fp=ok tls=ok root=ok offline=denied"
+  },
+  {
+    "arch": "x86_64",
+    "cpus": 2,
+    "serial_sha256": "ee29c8d782f42249c1ce1c4c7f32b7c5d8ac25cb6a69e70921729771bb08f7c1",
+    "proof": "GLENDA:IPI directed=2 idle=66 user=66 pending=128 race=2 timer=2 regs=ok fp=ok tls=ok root=ok offline=denied"
+  },
+  {
+    "arch": "aarch64",
+    "cpus": 2,
+    "serial_sha256": "21114db9523952047dbdfff904f055d74f2ea6687e189c8aad037cef806ce620",
+    "proof": "GLENDA:IPI directed=2 idle=66 user=66 pending=128 race=2 timer=2 regs=ok fp=ok tls=ok root=ok offline=denied"
+  },
+  {
+    "arch": "riscv64",
+    "cpus": 2,
+    "serial_sha256": "40b3e41f4248716851ff5a65143117cb21ea5cbb2fd3f61eaf90e53bd398a7c1",
+    "proof": "GLENDA:IPI directed=2 idle=66 user=66 pending=128 race=2 timer=2 regs=ok fp=ok tls=ok root=ok offline=denied"
+  }
+]
